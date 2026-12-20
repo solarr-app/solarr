@@ -1,0 +1,49 @@
+# A movie title lost its first letters to the website-prefix rule.
+#
+# A website prefix with a listed top-level domain needs no separator before
+# the title (`www.site.com Movie Title 2019`). The rule did not require the
+# domain to end there, so any dotted name whose second word starts with a
+# listed domain lost everything up to it: `The.Secret.Life.2011.720p…` read
+# `The.Se` as a site and gave the title `cret Life`; `Some.Dead.Movie.2006…`
+# gave `ad Movie`.
+#
+# An unbracketed site now counts only when it starts with `www.` and ends
+# there, or when a spaced dash sets it apart. A dot-joined prefix
+# (`www.site.com.Movie.Title.2019`) is no longer removed either: nothing
+# separates such a site from the title's own words.
+source:
+  project: solarr
+assertion: movie
+cases:
+  - postTitle: The.Secret.Life.2011.720p.BluRay.x264-GRP
+    title: The Secret Life
+    year: 2011
+    normalizedTitle: thesecretlife2011
+  - postTitle: Some.Dead.Movie.2006.1080p.BluRay.DTS.x264.D-Z0N3
+    title: Some Dead Movie
+    year: 2006
+  - postTitle: Death.Series.2017.German.DD51.DL.1080p.NetflixHD.x264-TVS
+    title: Death Series
+    year: 2017
+  - postTitle: Me.To.You.2019.1080p.WEB-GRP
+    title: Me To You
+    year: 2019
+  - postTitle: Despicable.Me (2010) 1080p BluRay x264-GRP
+    title: Despicable Me
+    year: 2010
+  - postTitle: Love.Me-Do.2014.720p.WEB-GRP
+    title: Love Me-Do
+    year: 2014
+  - postTitle: Kiss.Me_Deadly_1955_720p_BluRay-GRP
+    title: Kiss Me Deadly
+    year: 1955
+  # Real prefixes are still removed.
+  - postTitle: www.site.com Movie Title 2019 1080p WEB-GRP
+    title: Movie Title
+    year: 2019
+  - postTitle: site.to - Movie.Title.2019.1080p.WEB-GRP
+    title: Movie Title
+    year: 2019
+  - postTitle: '[site.to] Movie Title 2019 1080p WEB-GRP'
+    title: Movie Title
+    year: 2019

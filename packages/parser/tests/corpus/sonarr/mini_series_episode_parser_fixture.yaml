@@ -1,0 +1,58 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/MiniSeriesEpisodeParserFixture.cs
+groups:
+  should_parse_mini_series_episode:
+    params:
+    - postTitle
+    - title
+    - episodeNumber
+    cases:
+    - postTitle: The.Big.Series.Leader.Part.2.DSR.XviD-SYS
+      title: The Big Series Leader
+      episodeNumber: 2
+    - postTitle: kill-roy-was-here-e07-720p
+      title: kill-roy-was-here
+      episodeNumber: 7
+    - postTitle: Series and Show 2012 Part 1 REPACK 720p HDTV x264 2HD
+      title: Series and Show 2012
+      episodeNumber: 1
+    - postTitle: Series Show.2016.E04.Power.720p.WEB-DL.DD5.1.H.264-MARS
+      title: Series Show 2016
+      episodeNumber: 4
+  should_parse_korean_series_episode:
+    params:
+    - postTitle
+    - title
+    - episodeNumber
+    - airdate
+    cases:
+    - postTitle: It's a Series Title.E56.190121.720p-NEXT.mp4
+      title: It's a Series Title
+      episodeNumber: 56
+      airdate: '2019-01-21'
+    - postTitle: My Only Series Title.E37.190120.1080p-NEXT.mp4
+      title: My Only Series Title
+      episodeNumber: 37
+      airdate: '2019-01-20'
+    - postTitle: Series.E191.190121.720p-NEXT.mp4
+      title: Series
+      episodeNumber: 191
+      airdate: '2019-01-21'
+    - postTitle: The Series Title Challenge.E932.190120.720p-NEXT.mp4
+      title: The Series Title Challenge
+      episodeNumber: 932
+      airdate: '2019-01-20'
+    - postTitle: 백번의 추억.E12.251019.1080p-F1RST
+      title: 백번의 추억
+      episodeNumber: 12
+      airdate: '2025-01-19'
+    - postTitle: 나는 SOLO <나는 솔로>.E223.251015.1080p-F1RST
+      title: 나는 SOLO 나는 솔로
+      episodeNumber: 223
+      airdate: '2025-10-15'
+    - postTitle: 나는 SOLO 그 후, 사랑은 계속된다(나솔사계).E135.251016.1080p-F1RST
+      title: 나는 SOLO 그 후, 사랑은 계속된다(나솔사계)
+      episodeNumber: 135
+      airdate: '2025-10-16'

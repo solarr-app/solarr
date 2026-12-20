@@ -1,0 +1,167 @@
+"""Scanning, previewing and running a manual import."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
+
+from solarr import api_models as wire
+from solarr.manual_import import (
+    ImportRequest,
+    InvalidImportFolder,
+    MatchCandidate,
+    SelectionPreview,
+)
+from solarr.native import item_group_payload
+from solarr.routes.kernel import LibraryManage, RuntimeDep, parse_target, problem
+
+
+class ManualImportFileBody(BaseModel):
+    """One reviewed file: its path below the folder and the items it is."""
+
+    path: str
+    target: str
+    item_keys: list[str]
+
+
+class ManualImportBody(BaseModel):
+    folder: str
+    files: list[ManualImportFileBody] = Field(min_length=1)
+
+
+def _manual_candidate(candidate: MatchCandidate) -> wire.ManualImportCandidateResponse:
+    return wire.ManualImportCandidateResponse(
+        target=f"{candidate.target.owner}/{candidate.target.key}",
+        owner=candidate.target.owner,
+        key=candidate.target.key,
+        kind=candidate.kind,
+        title=candidate.title,
+        year=candidate.year,
+        item_keys=list(candidate.item_keys),
+        item_labels=list(candidate.item_labels),
+        item_summary=candidate.item_summary,
+        group=(
+            None
+            if candidate.group is None
+            else wire.ItemGroupResponse.model_validate(item_group_payload(candidate.group))
+        ),
+    )
+
+
+def _manual_preview(preview: SelectionPreview) -> wire.ManualImportPreviewResponse:
+    return wire.ManualImportPreviewResponse(
+        path=preview.path,
+        target=None if preview.target is None else f"{preview.target.owner}/{preview.target.key}",
+        item_keys=list(preview.item_keys),
+        status=preview.status,
+        destination=preview.destination,
+        quality=preview.quality,
+        reason=preview.reason,
+        warning=preview.warning,
+    )
+
+
+def build_router() -> APIRouter:
+    router = APIRouter(dependencies=[LibraryManage])
+
+    def manual_import_requests(body: ManualImportBody) -> tuple[ImportRequest, ...]:
+        return tuple(
+            ImportRequest(file.path, parse_target(file.target), tuple(file.item_keys))
+            for file in body.files
+        )
+
+    def manual_import_folder_problem(error: Exception) -> HTTPException:
+        if isinstance(error, InvalidImportFolder):
+            return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error))
+        if isinstance(error, FileNotFoundError):
+            return HTTPException(status.HTTP_404_NOT_FOUND, "folder does not exist")
+        if isinstance(error, NotADirectoryError):
+            return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "folder is not a directory")
+        if isinstance(error, PermissionError):
+            return HTTPException(status.HTTP_403_FORBIDDEN, "folder cannot be read")
+        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error))
+
+    @router.get(
+        "/api/v1/manual-import",
+        operation_id="scanManualImport",
+        response_model=wire.ManualImportScanResponse,
+    )
+    def scan_manual_import(folder: str, host: RuntimeDep) -> wire.ManualImportScanResponse:
+        """Read every video file below one folder and what it could be; writes nothing."""
+
+        try:
+            scan = host.manual_imports.scan(folder)
+        except (InvalidImportFolder, OSError) as error:
+            raise manual_import_folder_problem(error) from None
+        return wire.ManualImportScanResponse(
+            folder=scan.folder,
+            truncated=scan.truncated,
+            files=[
+                wire.ManualImportFileResponse(
+                    path=item.path,
+                    size=item.size,
+                    match=item.match,
+                    candidates=[_manual_candidate(candidate) for candidate in item.candidates],
+                    proposal=None if item.proposal is None else _manual_preview(item.proposal),
+                    reading=(
+                        None
+                        if item.reading is None
+                        else wire.ManualImportReadingResponse(
+                            title=item.reading.title, year=item.reading.year
+                        )
+                    ),
+                )
+                for item in scan.files
+            ],
+        )
+
+    @router.post(
+        "/api/v1/manual-import/preview",
+        operation_id="previewManualImport",
+        response_model=list[wire.ManualImportPreviewResponse],
+    )
+    def preview_manual_import(
+        body: ManualImportBody, host: RuntimeDep
+    ) -> list[wire.ManualImportPreviewResponse]:
+        """Validate a reviewed selection and name each destination; writes nothing."""
+
+        requests = manual_import_requests(body)
+        try:
+            previews = host.manual_imports.preview(body.folder, requests)
+        except (InvalidImportFolder, OSError) as error:
+            raise manual_import_folder_problem(error) from None
+        return [_manual_preview(preview) for preview in previews]
+
+    @router.post(
+        "/api/v1/manual-import",
+        operation_id="runManualImport",
+        response_model=wire.ManualImportRunResponse,
+    )
+    def run_manual_import(body: ManualImportBody, host: RuntimeDep) -> wire.ManualImportRunResponse:
+        """Import each reviewed file independently and report every outcome."""
+
+        requests = manual_import_requests(body)
+        try:
+            results = host.manual_imports.run(body.folder, requests)
+        except (InvalidImportFolder, OSError) as error:
+            raise manual_import_folder_problem(error) from None
+        except ValueError as error:
+            raise problem(error) from None
+        return wire.ManualImportRunResponse(
+            imported=sum(result.status == "imported" for result in results),
+            already_imported=sum(result.status == "already_imported" for result in results),
+            failed=sum(result.status == "failed" for result in results),
+            results=[
+                wire.ManualImportResultResponse(
+                    path=result.path,
+                    target=f"{result.target.owner}/{result.target.key}",
+                    item_keys=list(result.item_keys),
+                    status=result.status,
+                    destination=result.destination,
+                    message=result.message,
+                )
+                for result in results
+            ],
+        )
+
+    return router

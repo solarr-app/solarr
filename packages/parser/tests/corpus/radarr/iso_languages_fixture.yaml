@@ -1,0 +1,100 @@
+source:
+  project: radarr
+  commit: 62c6addd04969f02cdaa2490c7608e792ecfa9de
+  file: src/NzbDrone.Core.Test/ParserTests/IsoLanguagesFixture.cs
+groups:
+  should_return_iso_language_for_English:
+    params:
+    - isoCode
+    cases:
+    - isoCode: en
+    - isoCode: eng
+    - isoCode: en-US
+    - isoCode: en-GB
+  unknown_or_invalid_code_should_return_null:
+    params:
+    - isoCode
+    cases:
+    - isoCode: enus
+    - isoCode: enusa
+    - isoCode: wo
+    - isoCode: fr-CA
+  should_return_portuguese:
+    params:
+    - isoCode
+    cases:
+    - isoCode: pt
+    - isoCode: por
+    - isoCode: pt-PT
+  should_not_return_portuguese:
+    params:
+    - isoCode
+    cases:
+    - isoCode: de-AU
+  should_return_telugu:
+    params:
+    - isoCode
+    cases:
+    - isoCode: te
+    - isoCode: tel
+    - isoCode: te-IN
+  should_return_afrikaans:
+    params:
+    - isoCode
+    cases:
+    - isoCode: af
+    - isoCode: afr
+    - isoCode: af-ZA
+  should_return_marathi:
+    params:
+    - isoCode
+    cases:
+    - isoCode: mr
+    - isoCode: mar
+    - isoCode: mr-IN
+  should_return_tagalog:
+    params:
+    - isoCode
+    cases:
+    - isoCode: tl
+    - isoCode: tgl
+    - isoCode: tl-PH
+  should_return_urdu:
+    params:
+    - isoCode
+    cases:
+    - isoCode: ur
+    - isoCode: urd
+    - isoCode: ur-PK
+  should_return_romansh:
+    params:
+    - isoCode
+    cases:
+    - isoCode: rm
+    - isoCode: roh
+    - isoCode: rm-CH
+  should_return_mongolian:
+    params:
+    - isoCode
+    cases:
+    - isoCode: mn
+    - isoCode: mon
+    - isoCode: khk
+    - isoCode: mvf
+    - isoCode: mn-Cyrl
+  should_return_bengali:
+    params:
+    - isoCode
+    cases:
+    - isoCode: bn
+    - isoCode: ben
+    - isoCode: bn-BD
+    - isoCode: bn-IN
+  should_return_georgian:
+    params:
+    - isoCode
+    cases:
+    - isoCode: ka
+    - isoCode: geo
+    - isoCode: kat
+    - isoCode: ka-GE

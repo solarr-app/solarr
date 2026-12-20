@@ -1,0 +1,30 @@
+# Changelog
+
+User-facing changes to the Solarr application. Versions follow Semantic
+Versioning; before 1.0 a minor release may contain breaking changes, and each
+one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
+
+## [0.1.0] - 2026-12-20
+
+First public release. Solarr manages movies and TV in one application.
+
+### Added
+
+- One library, queue, calendar and activity history for movies and series,
+  with a web UI for desktop and phone, a native API and a command-line client.
+- Acquisition: quality profiles with size limits, custom-format scoring,
+  manual and automatic search, RSS sync, a scheduled missing-items sweep,
+  season packs, upgrades, proper/repack handling and a release blocklist.
+- Import of completed downloads, organizing and renaming of library files,
+  and matching of existing files on disk to library entries.
+- Integrations: Newznab and Torznab indexers, qBittorrent and SABnzbd download
+  clients, TMDb, TVDB and TVmaze metadata, and Jellyfin.
+- Compatibility APIs at `/sonarr` and `/radarr` for ecosystem tools, including
+  indexer sync from Prowlarr; deliberate differences are listed in
+  [divergences](docs/divergences.md).
+- Migration from existing Sonarr and Radarr databases, read-only.
+- User accounts with built-in roles, a generated API key and a one-time setup
+  code for the first administrator.
+- Plugins for indexers, download clients and other integrations through the
+  `solarr-plugin-api` contract.
+- A Docker Compose setup in which one container serves the API and the web UI.

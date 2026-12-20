@@ -1,0 +1,410 @@
+"""The periodic search for monitored, missing or below-cutoff items (ADR-0055).
+
+Upstream leaves these to a manual "Search all"; Solarr searches them again on
+its own, by the maintainer's decision. Each pass takes a bounded
+number of due items, recently dated first, and each item that is searched
+without a grab waits longer before the next try, so a large backlog cannot
+exhaust an indexer's API limit.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Protocol
+
+from solarr.availability import AvailabilityGate
+from solarr.diagnostics import SettingValues
+from solarr.log_text import counted, strip_urls
+from solarr.media import Availability, LibraryTarget, MediaTypeModule
+from solarr.media.presentation import PresentableModule, unreleased
+from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
+from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
+from solarr.search_operations import SearchBusyError, SearchTerminalError
+from solarr.storage import SearchSweepStore, SweepBackoff
+from solarr.upgrades import UpgradeCandidate
+
+__all__ = [
+    "SEARCH_SWEEP_TASK",
+    "SearchSweep",
+    "SearchSweepSettings",
+    "SweepCandidate",
+    "SweepConfiguration",
+    "backoff_after",
+    "search_sweep_payload",
+]
+
+logger = logging.getLogger(__name__)
+
+SEARCH_SWEEP_TASK = "search.sweep"
+
+ENABLED_SETTING = "search_sweep.enabled"
+INTERVAL_SETTING = "search_sweep.interval_hours"
+BUDGET_SETTING = "search_sweep.budget"
+
+DEFAULT_INTERVAL_HOURS = 6
+DEFAULT_BUDGET = 25
+INTERVAL_HOURS_RANGE = (1, 168)
+BUDGET_RANGE = (1, 500)
+
+#: Waits after the first, second and later searches that grabbed nothing.
+_BACKOFF = (timedelta(days=1), timedelta(days=3), timedelta(days=7))
+
+
+def backoff_after(attempts: int) -> timedelta:
+    """How long an item waits after its ``attempts``-th search without a grab."""
+
+    return _BACKOFF[min(max(attempts, 1), len(_BACKOFF)) - 1]
+
+
+class UnmetItems(Protocol):
+    def monitored_cutoff_unmet(self) -> tuple[UpgradeCandidate, ...]: ...
+
+
+class SweepAcquisitions(Protocol):
+    def start(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        category: str = "",
+        *,
+        quiet: bool = False,
+    ) -> AcquisitionRecord: ...
+
+    def live(self) -> tuple[AcquisitionRecord, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SweepConfiguration:
+    enabled: bool
+    interval_hours: int
+    budget: int
+
+
+class SearchSweepSettings:
+    """The sweep's saved settings; an unsaved or unreadable value is its default."""
+
+    def __init__(self, settings: SettingValues) -> None:
+        self._settings = settings
+
+    def current(self) -> SweepConfiguration:
+        return SweepConfiguration(
+            self._settings.get(ENABLED_SETTING) != "false",
+            _bounded(
+                self._settings.get(INTERVAL_SETTING), DEFAULT_INTERVAL_HOURS, INTERVAL_HOURS_RANGE
+            ),
+            _bounded(self._settings.get(BUDGET_SETTING), DEFAULT_BUDGET, BUDGET_RANGE),
+        )
+
+    def update(self, configuration: SweepConfiguration) -> SweepConfiguration:
+        for name, value, (low, high) in (
+            ("interval", configuration.interval_hours, INTERVAL_HOURS_RANGE),
+            ("budget", configuration.budget, BUDGET_RANGE),
+        ):
+            if not low <= value <= high:
+                raise ValueError(f"search sweep {name} must be between {low} and {high}")
+        self._settings.set(ENABLED_SETTING, "true" if configuration.enabled else "false")
+        self._settings.set(INTERVAL_SETTING, str(configuration.interval_hours))
+        self._settings.set(BUDGET_SETTING, str(configuration.budget))
+        logger.info(
+            "automatic search sweep %s: every %d h, up to %s per pass",
+            "on" if configuration.enabled else "off",
+            configuration.interval_hours,
+            counted(configuration.budget, "item"),
+        )
+        return configuration
+
+
+def _bounded(saved: str | None, default: int, bounds: tuple[int, int]) -> int:
+    try:
+        value = int(saved) if saved is not None else default
+    except ValueError:
+        return default
+    return value if bounds[0] <= value <= bounds[1] else default
+
+
+@dataclass(frozen=True, slots=True)
+class SweepCandidate:
+    """One aired, monitored item that still wants a file or a better one."""
+
+    target: LibraryTarget
+    item_key: str
+    dated: date | None
+
+
+class SearchSweep:
+    def __init__(
+        self,
+        modules: Callable[[], Sequence[MediaTypeModule]],
+        upgrades: UnmetItems,
+        acquisitions: SweepAcquisitions,
+        store: SearchSweepStore,
+        settings: SearchSweepSettings,
+        *,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        availability: AvailabilityGate | None = None,
+    ) -> None:
+        self._modules = modules
+        self._availability = availability
+        self._upgrades = upgrades
+        self._acquisitions = acquisitions
+        self._store = store
+        self._settings = settings
+        self._clock = clock
+
+    def task(self) -> ScheduledTask:
+        return ScheduledTask(
+            SEARCH_SWEEP_TASK,
+            lambda: timedelta(hours=self._settings.current().interval_hours),
+            lambda: self._settings.current().enabled,
+            self.run,
+        )
+
+    def run(self, stop: StopSignal | None = None) -> str:
+        """Search up to the budget of due items and log the pass in one line."""
+
+        now = self._clock()
+        budget = self._settings.current().budget
+        candidates, unaired, in_flight, held = self._eligible(now.date())
+        backoffs = self._reconcile(candidates, in_flight)
+        due = sorted(
+            (
+                candidate
+                for candidate in candidates
+                if (backoff := backoffs.get((candidate.target, candidate.item_key))) is None
+                or backoff.next_due <= now
+            ),
+            key=lambda candidate: _priority(candidate, backoffs),
+        )
+        searched = grabbed = nothing = busy = failed = covered = 0
+        halted = ""
+        # Items a grab of this pass covered: a multi-episode release or a pack
+        # grabbed for one item must not be downloaded again for the next
+        # (RSS sync keeps the same set).
+        live: set[tuple[LibraryTarget, str]] = set()
+        for candidate in due[:budget]:
+            if stop is not None and stop.is_set():
+                halted = "stopped by shutdown"
+                break
+            key = (candidate.target, candidate.item_key)
+            if key in live:
+                covered += 1
+                continue
+            try:
+                record = self._acquisitions.start(
+                    candidate.target, (candidate.item_key,), quiet=True
+                )
+            except SearchBusyError:
+                # Someone else's search holds the item; it is not an attempt.
+                busy += 1
+                continue
+            except SearchTerminalError as error:
+                if error.operation.started is None:
+                    # Cancelled or expired before it ran: nothing was asked.
+                    busy += 1
+                    continue
+                # It reached the indexers and failed; a failure that repeats
+                # must back off like an empty answer, or it would take the
+                # front of every pass.
+                logger.warning("sweep search of %s failed: %s", candidate.item_key, error)
+                failed += 1
+                self._back_off(candidate, backoffs)
+                continue
+            except Exception as error:  # noqa: BLE001 -- one item never ends the pass
+                logger.warning("sweep search of %s failed: %s", candidate.item_key, error)
+                failed += 1
+                self._back_off(candidate, backoffs)
+                continue
+            if record.search_failure is SearchFailure.INDEXERS_UNAVAILABLE:
+                # No indexer could be asked: the rest of the pass would only
+                # repeat it and spend every item's backoff on an outage.
+                halted = "no indexer answered"
+                break
+            if record.state is not AcquisitionState.GRABBED and record.release is not None:
+                # A release was accepted but no client took it: the item is
+                # fetchable now, so it keeps its place; later items would
+                # only repeat the refusal.
+                halted = f"no download client took a release: {strip_urls(record.message)}"
+                break
+            searched += 1
+            if record.state is AcquisitionState.GRABBED:
+                grabbed += 1
+                live.update((record.target, item_key) for item_key in record.item_keys)
+                self._store.forget((key,))
+                continue
+            nothing += 1
+            self._back_off(candidate, backoffs)
+        remaining = len(due) - searched - busy - failed - covered
+        summary = (
+            f"searched {searched} of {counted(len(due), 'due item')}: {grabbed} grabbed, "
+            f"{nothing} with nothing found"
+            if due
+            else "nothing was due a search"
+        )
+        if covered:
+            summary += f", {covered} covered by an earlier grab"
+        if failed:
+            summary += f", {failed} failed"
+        if busy:
+            summary += f", {busy} skipped as busy"
+        summary += f"; {max(remaining, 0)} still due, " if due else "; "
+        summary += f"{len(in_flight)} downloading, {len(unaired)} not aired"
+        waiting = sum(1 for verdict in held.values() if verdict.dated)
+        if waiting:
+            summary += f", {waiting} not yet available"
+        if len(held) > waiting:
+            summary += f", {len(held) - waiting} with no release date known"
+        if halted:
+            summary += f"; {halted}"
+        logger.info("missing and cutoff search sweep %s", summary)
+        return summary
+
+    def _back_off(
+        self,
+        candidate: SweepCandidate,
+        backoffs: dict[tuple[LibraryTarget, str], SweepBackoff],
+    ) -> None:
+        previous = backoffs.get((candidate.target, candidate.item_key))
+        attempts = 1 if previous is None else previous.attempts + 1
+        searched_at = self._clock()
+        self._store.save(
+            SweepBackoff(
+                candidate.target,
+                candidate.item_key,
+                attempts,
+                searched_at,
+                searched_at + backoff_after(attempts),
+                candidate.dated,
+            )
+        )
+
+    def _eligible(
+        self, today: date
+    ) -> tuple[
+        list[SweepCandidate],
+        set[tuple[LibraryTarget, str]],
+        set[tuple[LibraryTarget, str]],
+        dict[tuple[LibraryTarget, str], Availability],
+    ]:
+        """Split the monitored unmet items into searchable, unaired, in flight and
+        held back with the verdict holding them (ADR-0060: upstream's automatic
+        search skips a movie before its minimum availability)."""
+
+        modules = {module.owner: module for module in self._modules()}
+        dates = self._dates(tuple(modules.values()))
+        verdicts: dict[LibraryTarget, Availability | None] = {}
+        live = {
+            (record.target, item_key)
+            for record in self._acquisitions.live()
+            for item_key in record.item_keys
+        }
+        candidates: list[SweepCandidate] = []
+        unaired: set[tuple[LibraryTarget, str]] = set()
+        in_flight: set[tuple[LibraryTarget, str]] = set()
+        held: dict[tuple[LibraryTarget, str], Availability] = {}
+        for unmet in self._upgrades.monitored_cutoff_unmet():
+            if not unmet.upgradable:
+                # Wanted lists it, as upstream does, but no grab may replace
+                # the file its profile keeps.
+                continue
+            key = (unmet.target, unmet.item_key)
+            dated, date_bound = dates.get(key, (None, False))
+            if unreleased(dated, date_bound, today):
+                # Dated today may not have aired yet (compat `_aired`); an
+                # undated item in a dated target is not yet announced.
+                unaired.add(key)
+            elif key in live:
+                in_flight.add(key)
+            elif (verdict := self._held(unmet.target, modules, verdicts)) is not None:
+                held[key] = verdict
+            else:
+                candidates.append(SweepCandidate(unmet.target, unmet.item_key, dated))
+        return candidates, unaired, in_flight, held
+
+    def _held(
+        self,
+        target: LibraryTarget,
+        modules: dict[str, MediaTypeModule],
+        known: dict[LibraryTarget, Availability | None],
+    ) -> Availability | None:
+        if self._availability is None:
+            return None
+        if target not in known:
+            known[target] = self._availability.held(modules.get(target.owner), target)
+        return known[target]
+
+    def _dates(
+        self, modules: Sequence[MediaTypeModule]
+    ) -> dict[tuple[LibraryTarget, str], tuple[date | None, bool]]:
+        """Each item's date, and whether its target dates its items at all."""
+
+        dates: dict[tuple[LibraryTarget, str], tuple[date | None, bool]] = {}
+        for module in modules:
+            if not isinstance(module, PresentableModule):
+                continue
+            for presentation in module.presentations():
+                date_bound = any(item.dated is not None for item in presentation.items)
+                for item in presentation.items:
+                    dates[(presentation.target, item.item.key)] = (item.dated, date_bound)
+        return dates
+
+    def _reconcile(
+        self,
+        candidates: Sequence[SweepCandidate],
+        in_flight: set[tuple[LibraryTarget, str]],
+    ) -> dict[tuple[LibraryTarget, str], SweepBackoff]:
+        """Drop backoff for items that left the sweep or whose date changed.
+
+        An item downloading keeps its backoff: the transfer may fail, and a
+        grab the sweep made already cleared it.
+        """
+
+        current = {(candidate.target, candidate.item_key): candidate for candidate in candidates}
+        backoffs = self._store.all()
+        stale = [
+            key
+            for key, backoff in backoffs.items()
+            if key not in in_flight
+            and ((candidate := current.get(key)) is None or candidate.dated != backoff.dated)
+        ]
+        self._store.forget(stale)
+        for key in stale:
+            del backoffs[key]
+        return backoffs
+
+
+def _priority(
+    candidate: SweepCandidate, backoffs: dict[tuple[LibraryTarget, str], SweepBackoff]
+) -> tuple[bool, bool, int, str, str, str]:
+    """Never searched first, then most recently dated, undated last."""
+
+    return (
+        (candidate.target, candidate.item_key) in backoffs,
+        candidate.dated is None,
+        0 if candidate.dated is None else -candidate.dated.toordinal(),
+        candidate.target.owner,
+        candidate.target.key,
+        candidate.item_key,
+    )
+
+
+def search_sweep_payload(
+    settings: SearchSweepSettings, scheduler: TaskScheduler, sweep: SearchSweep
+) -> dict[str, object]:
+    configuration = settings.current()
+    last = scheduler.last_run(SEARCH_SWEEP_TASK)
+    due = scheduler.next_due(sweep.task())
+    return {
+        "enabled": configuration.enabled,
+        "interval_hours": configuration.interval_hours,
+        "budget": configuration.budget,
+        "running": scheduler.running,
+        "last_started": None if last is None else last.started.isoformat(),
+        "last_finished": (
+            None if last is None or last.finished is None else last.finished.isoformat()
+        ),
+        "last_summary": "" if last is None else last.summary,
+        "next_due": None if due is None else due.isoformat(),
+    }

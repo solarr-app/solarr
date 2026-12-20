@@ -1,0 +1,45 @@
+# Changelog generation from conventional commits (docs/releasing.md).
+#   uv run --group release git-cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md
+# The generated section is a draft: edit it for readers before tagging.
+
+[changelog]
+header = """
+# Changelog
+
+User-facing changes to the Solarr application. Versions follow Semantic
+Versioning; before 1.0 a minor release may contain breaking changes, and each
+one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
+"""
+body = """
+{% if version %}\
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else %}\
+## [Unreleased]
+{% endif %}\
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.breaking %}**Breaking:** {% endif %}\
+{% if commit.scope %}{{ commit.scope }}: {% endif %}\
+{{ commit.message | upper_first }}\
+{% endfor %}
+{% endfor %}
+"""
+trim = false
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+protect_breaking_commits = true
+sort_commits = "oldest"
+# Application tags only; parser-v*, plugin-api-v*, cli-v* and sdk-python-v* release separately.
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+"
+commit_parsers = [
+    { message = "^feat", group = "<!-- 0 -->Added" },
+    { message = "^fix", group = "<!-- 1 -->Fixed" },
+    { message = "^perf", group = "<!-- 2 -->Performance" },
+    { message = "^revert", group = "<!-- 3 -->Reverted" },
+    # Everything else (docs, test, chore, ci, build, style, refactor and
+    # non-standard types) stays out of the changelog unless it is breaking.
+    { message = ".*", skip = true },
+]

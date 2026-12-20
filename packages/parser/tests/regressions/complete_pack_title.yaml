@@ -1,0 +1,26 @@
+# A complete-series pack lost the start of its title.
+#
+# `Show.Complete.S01-S10` gave the title `plete`: the website-prefix rule read
+# `Show.Com` as a site (a defect fixed in `website_prefix_series_title.yaml`). With the word left
+# whole the title was `Show Complete`. A trailing `Complete` in front of the
+# season marker is pack wording, like upstream's `Complete Series`, and is no
+# part of the title.
+source:
+  project: solarr
+assertion: primary
+cases:
+  - postTitle: Show.Complete.S01-S10.720p
+    title: Show
+    seasonNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  - postTitle: Show.Complete.Series.S01-S05
+    title: Show
+    seasonNumbers: [1, 2, 3, 4, 5]
+  - postTitle: The.Network.Complete.S01-S03.1080p
+    title: The Network
+    seasonNumbers: [1, 2, 3]
+  - postTitle: Show.Complete.S01.720p
+    title: Show
+    seasonNumber: 1
+  - postTitle: Inside.Comedy.S01-S02
+    title: Inside Comedy
+    seasonNumbers: [1, 2]

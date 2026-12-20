@@ -1,0 +1,6470 @@
+{
+  "scenario": "recyclarr_sync",
+  "surfaces": [
+    "radarr",
+    "sonarr"
+  ],
+  "exchanges": [
+    {
+      "seq": 145,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:54 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": {
+          "appName": "Radarr",
+          "instanceName": "Radarr",
+          "version": "6.3.0.10514",
+          "buildTime": "2026-07-12T15:09:31Z",
+          "isDebug": false,
+          "isProduction": true,
+          "isAdmin": false,
+          "isUserInteractive": true,
+          "startupPath": "/app/radarr/bin",
+          "appData": "/config",
+          "osName": "alpine",
+          "osVersion": "3.24.1",
+          "isNetCore": true,
+          "isLinux": true,
+          "isOsx": false,
+          "isWindows": false,
+          "isDocker": true,
+          "mode": "console",
+          "branch": "master",
+          "databaseType": "sqLite",
+          "databaseVersion": "3.50.4",
+          "authentication": "external",
+          "migrationVersion": 242,
+          "urlBase": "",
+          "runtimeVersion": "8.0.27",
+          "runtimeName": "netcore",
+          "startTime": "2026-08-22T13:12:50Z",
+          "packageVersion": "6.3.0.10514-ls313",
+          "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+          "packageUpdateMechanism": "docker"
+        }
+      }
+    },
+    {
+      "seq": 146,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/customformat",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:54 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": []
+      }
+    },
+    {
+      "seq": 147,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/qualitydefinition",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:54 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": [
+          {
+            "quality": {
+              "id": 0,
+              "name": "Unknown",
+              "source": "unknown",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "Unknown",
+            "weight": 1,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 1
+          },
+          {
+            "quality": {
+              "id": 24,
+              "name": "WORKPRINT",
+              "source": "workprint",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "WORKPRINT",
+            "weight": 2,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 2
+          },
+          {
+            "quality": {
+              "id": 25,
+              "name": "CAM",
+              "source": "cam",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "CAM",
+            "weight": 3,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 3
+          },
+          {
+            "quality": {
+              "id": 26,
+              "name": "TELESYNC",
+              "source": "telesync",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "TELESYNC",
+            "weight": 4,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 4
+          },
+          {
+            "quality": {
+              "id": 27,
+              "name": "TELECINE",
+              "source": "telecine",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "TELECINE",
+            "weight": 5,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 5
+          },
+          {
+            "quality": {
+              "id": 29,
+              "name": "REGIONAL",
+              "source": "dvd",
+              "resolution": 480,
+              "modifier": "regional"
+            },
+            "title": "REGIONAL",
+            "weight": 6,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 6
+          },
+          {
+            "quality": {
+              "id": 28,
+              "name": "DVDSCR",
+              "source": "dvd",
+              "resolution": 480,
+              "modifier": "screener"
+            },
+            "title": "DVDSCR",
+            "weight": 7,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 7
+          },
+          {
+            "quality": {
+              "id": 1,
+              "name": "SDTV",
+              "source": "tv",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "SDTV",
+            "weight": 8,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 8
+          },
+          {
+            "quality": {
+              "id": 2,
+              "name": "DVD",
+              "source": "dvd",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "DVD",
+            "weight": 9,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 9
+          },
+          {
+            "quality": {
+              "id": 23,
+              "name": "DVD-R",
+              "source": "dvd",
+              "resolution": 480,
+              "modifier": "remux"
+            },
+            "title": "DVD-R",
+            "weight": 10,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 10
+          },
+          {
+            "quality": {
+              "id": 8,
+              "name": "WEBDL-480p",
+              "source": "webdl",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "WEBDL-480p",
+            "weight": 11,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 11
+          },
+          {
+            "quality": {
+              "id": 12,
+              "name": "WEBRip-480p",
+              "source": "webrip",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "WEBRip-480p",
+            "weight": 11,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 12
+          },
+          {
+            "quality": {
+              "id": 20,
+              "name": "Bluray-480p",
+              "source": "bluray",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "Bluray-480p",
+            "weight": 12,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 13
+          },
+          {
+            "quality": {
+              "id": 21,
+              "name": "Bluray-576p",
+              "source": "bluray",
+              "resolution": 576,
+              "modifier": "none"
+            },
+            "title": "Bluray-576p",
+            "weight": 13,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 14
+          },
+          {
+            "quality": {
+              "id": 4,
+              "name": "HDTV-720p",
+              "source": "tv",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "HDTV-720p",
+            "weight": 14,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 15
+          },
+          {
+            "quality": {
+              "id": 5,
+              "name": "WEBDL-720p",
+              "source": "webdl",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "WEBDL-720p",
+            "weight": 15,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 16
+          },
+          {
+            "quality": {
+              "id": 14,
+              "name": "WEBRip-720p",
+              "source": "webrip",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "WEBRip-720p",
+            "weight": 15,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 17
+          },
+          {
+            "quality": {
+              "id": 6,
+              "name": "Bluray-720p",
+              "source": "bluray",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "Bluray-720p",
+            "weight": 16,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 18
+          },
+          {
+            "quality": {
+              "id": 9,
+              "name": "HDTV-1080p",
+              "source": "tv",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "HDTV-1080p",
+            "weight": 17,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 19
+          },
+          {
+            "quality": {
+              "id": 3,
+              "name": "WEBDL-1080p",
+              "source": "webdl",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "WEBDL-1080p",
+            "weight": 18,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 20
+          },
+          {
+            "quality": {
+              "id": 15,
+              "name": "WEBRip-1080p",
+              "source": "webrip",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "WEBRip-1080p",
+            "weight": 18,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 21
+          },
+          {
+            "quality": {
+              "id": 7,
+              "name": "Bluray-1080p",
+              "source": "bluray",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "Bluray-1080p",
+            "weight": 19,
+            "minSize": 0,
+            "id": 22
+          },
+          {
+            "quality": {
+              "id": 30,
+              "name": "Remux-1080p",
+              "source": "bluray",
+              "resolution": 1080,
+              "modifier": "remux"
+            },
+            "title": "Remux-1080p",
+            "weight": 20,
+            "minSize": 0,
+            "id": 23
+          },
+          {
+            "quality": {
+              "id": 16,
+              "name": "HDTV-2160p",
+              "source": "tv",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "HDTV-2160p",
+            "weight": 21,
+            "minSize": 0,
+            "id": 24
+          },
+          {
+            "quality": {
+              "id": 18,
+              "name": "WEBDL-2160p",
+              "source": "webdl",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "WEBDL-2160p",
+            "weight": 22,
+            "minSize": 0,
+            "id": 25
+          },
+          {
+            "quality": {
+              "id": 17,
+              "name": "WEBRip-2160p",
+              "source": "webrip",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "WEBRip-2160p",
+            "weight": 22,
+            "minSize": 0,
+            "id": 26
+          },
+          {
+            "quality": {
+              "id": 19,
+              "name": "Bluray-2160p",
+              "source": "bluray",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "Bluray-2160p",
+            "weight": 23,
+            "minSize": 0,
+            "id": 27
+          },
+          {
+            "quality": {
+              "id": 31,
+              "name": "Remux-2160p",
+              "source": "bluray",
+              "resolution": 2160,
+              "modifier": "remux"
+            },
+            "title": "Remux-2160p",
+            "weight": 24,
+            "minSize": 0,
+            "id": 28
+          },
+          {
+            "quality": {
+              "id": 22,
+              "name": "BR-DISK",
+              "source": "bluray",
+              "resolution": 1080,
+              "modifier": "brdisk"
+            },
+            "title": "BR-DISK",
+            "weight": 25,
+            "minSize": 0,
+            "id": 29
+          },
+          {
+            "quality": {
+              "id": 10,
+              "name": "Raw-HD",
+              "source": "tv",
+              "resolution": 1080,
+              "modifier": "rawhd"
+            },
+            "title": "Raw-HD",
+            "weight": 26,
+            "minSize": 0,
+            "id": 30
+          }
+        ]
+      }
+    },
+    {
+      "seq": 148,
+      "surface": "radarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/qualitydefinition/update",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ],
+          [
+            "Content-Type",
+            "application/json; charset=UTF-8"
+          ],
+          [
+            "Content-Length",
+            "2129"
+          ]
+        ],
+        "body": [
+          {
+            "id": 15,
+            "quality": {
+              "id": 4,
+              "modifier": "none",
+              "name": "HDTV-720p",
+              "source": "tv",
+              "resolution": 720
+            },
+            "title": "HDTV-720p",
+            "weight": 14,
+            "minSize": 17.1
+          },
+          {
+            "id": 16,
+            "quality": {
+              "id": 5,
+              "modifier": "none",
+              "name": "WEBDL-720p",
+              "source": "webdl",
+              "resolution": 720
+            },
+            "title": "WEBDL-720p",
+            "weight": 15,
+            "minSize": 12.5
+          },
+          {
+            "id": 17,
+            "quality": {
+              "id": 14,
+              "modifier": "none",
+              "name": "WEBRip-720p",
+              "source": "webrip",
+              "resolution": 720
+            },
+            "title": "WEBRip-720p",
+            "weight": 15,
+            "minSize": 12.5
+          },
+          {
+            "id": 18,
+            "quality": {
+              "id": 6,
+              "modifier": "none",
+              "name": "Bluray-720p",
+              "source": "bluray",
+              "resolution": 720
+            },
+            "title": "Bluray-720p",
+            "weight": 16,
+            "minSize": 25.7
+          },
+          {
+            "id": 19,
+            "quality": {
+              "id": 9,
+              "modifier": "none",
+              "name": "HDTV-1080p",
+              "source": "tv",
+              "resolution": 1080
+            },
+            "title": "HDTV-1080p",
+            "weight": 17,
+            "minSize": 33.8
+          },
+          {
+            "id": 20,
+            "quality": {
+              "id": 3,
+              "modifier": "none",
+              "name": "WEBDL-1080p",
+              "source": "webdl",
+              "resolution": 1080
+            },
+            "title": "WEBDL-1080p",
+            "weight": 18,
+            "minSize": 12.5
+          },
+          {
+            "id": 21,
+            "quality": {
+              "id": 15,
+              "modifier": "none",
+              "name": "WEBRip-1080p",
+              "source": "webrip",
+              "resolution": 1080
+            },
+            "title": "WEBRip-1080p",
+            "weight": 18,
+            "minSize": 12.5
+          },
+          {
+            "id": 22,
+            "quality": {
+              "id": 7,
+              "modifier": "none",
+              "name": "Bluray-1080p",
+              "source": "bluray",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p",
+            "weight": 19,
+            "minSize": 50.8
+          },
+          {
+            "id": 23,
+            "quality": {
+              "id": 30,
+              "modifier": "remux",
+              "name": "Remux-1080p",
+              "source": "bluray",
+              "resolution": 1080
+            },
+            "title": "Remux-1080p",
+            "weight": 20,
+            "minSize": 102
+          },
+          {
+            "id": 24,
+            "quality": {
+              "id": 16,
+              "modifier": "none",
+              "name": "HDTV-2160p",
+              "source": "tv",
+              "resolution": 2160
+            },
+            "title": "HDTV-2160p",
+            "weight": 21,
+            "minSize": 85
+          },
+          {
+            "id": 25,
+            "quality": {
+              "id": 18,
+              "modifier": "none",
+              "name": "WEBDL-2160p",
+              "source": "webdl",
+              "resolution": 2160
+            },
+            "title": "WEBDL-2160p",
+            "weight": 22,
+            "minSize": 34.5
+          },
+          {
+            "id": 26,
+            "quality": {
+              "id": 17,
+              "modifier": "none",
+              "name": "WEBRip-2160p",
+              "source": "webrip",
+              "resolution": 2160
+            },
+            "title": "WEBRip-2160p",
+            "weight": 22,
+            "minSize": 34.5
+          },
+          {
+            "id": 27,
+            "quality": {
+              "id": 19,
+              "modifier": "none",
+              "name": "Bluray-2160p",
+              "source": "bluray",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p",
+            "weight": 23,
+            "minSize": 102
+          },
+          {
+            "id": 28,
+            "quality": {
+              "id": 31,
+              "modifier": "remux",
+              "name": "Remux-2160p",
+              "source": "bluray",
+              "resolution": 2160
+            },
+            "title": "Remux-2160p",
+            "weight": 24,
+            "minSize": 187.4
+          }
+        ]
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 202,
+        "reason": "Accepted",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:54 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": [
+          {
+            "quality": {
+              "id": 0,
+              "name": "Unknown",
+              "source": "unknown",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "Unknown",
+            "weight": 1,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 1
+          },
+          {
+            "quality": {
+              "id": 24,
+              "name": "WORKPRINT",
+              "source": "workprint",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "WORKPRINT",
+            "weight": 2,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 2
+          },
+          {
+            "quality": {
+              "id": 25,
+              "name": "CAM",
+              "source": "cam",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "CAM",
+            "weight": 3,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 3
+          },
+          {
+            "quality": {
+              "id": 26,
+              "name": "TELESYNC",
+              "source": "telesync",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "TELESYNC",
+            "weight": 4,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 4
+          },
+          {
+            "quality": {
+              "id": 27,
+              "name": "TELECINE",
+              "source": "telecine",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "TELECINE",
+            "weight": 5,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 5
+          },
+          {
+            "quality": {
+              "id": 29,
+              "name": "REGIONAL",
+              "source": "dvd",
+              "resolution": 480,
+              "modifier": "regional"
+            },
+            "title": "REGIONAL",
+            "weight": 6,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 6
+          },
+          {
+            "quality": {
+              "id": 28,
+              "name": "DVDSCR",
+              "source": "dvd",
+              "resolution": 480,
+              "modifier": "screener"
+            },
+            "title": "DVDSCR",
+            "weight": 7,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 7
+          },
+          {
+            "quality": {
+              "id": 1,
+              "name": "SDTV",
+              "source": "tv",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "SDTV",
+            "weight": 8,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 8
+          },
+          {
+            "quality": {
+              "id": 2,
+              "name": "DVD",
+              "source": "dvd",
+              "resolution": 0,
+              "modifier": "none"
+            },
+            "title": "DVD",
+            "weight": 9,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 9
+          },
+          {
+            "quality": {
+              "id": 23,
+              "name": "DVD-R",
+              "source": "dvd",
+              "resolution": 480,
+              "modifier": "remux"
+            },
+            "title": "DVD-R",
+            "weight": 10,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 10
+          },
+          {
+            "quality": {
+              "id": 8,
+              "name": "WEBDL-480p",
+              "source": "webdl",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "WEBDL-480p",
+            "weight": 11,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 11
+          },
+          {
+            "quality": {
+              "id": 12,
+              "name": "WEBRip-480p",
+              "source": "webrip",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "WEBRip-480p",
+            "weight": 11,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 12
+          },
+          {
+            "quality": {
+              "id": 20,
+              "name": "Bluray-480p",
+              "source": "bluray",
+              "resolution": 480,
+              "modifier": "none"
+            },
+            "title": "Bluray-480p",
+            "weight": 12,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 13
+          },
+          {
+            "quality": {
+              "id": 21,
+              "name": "Bluray-576p",
+              "source": "bluray",
+              "resolution": 576,
+              "modifier": "none"
+            },
+            "title": "Bluray-576p",
+            "weight": 13,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 14
+          },
+          {
+            "quality": {
+              "id": 4,
+              "name": "HDTV-720p",
+              "source": "tv",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "HDTV-720p",
+            "weight": 14,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 15
+          },
+          {
+            "quality": {
+              "id": 5,
+              "name": "WEBDL-720p",
+              "source": "webdl",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "WEBDL-720p",
+            "weight": 15,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 16
+          },
+          {
+            "quality": {
+              "id": 14,
+              "name": "WEBRip-720p",
+              "source": "webrip",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "WEBRip-720p",
+            "weight": 15,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 17
+          },
+          {
+            "quality": {
+              "id": 6,
+              "name": "Bluray-720p",
+              "source": "bluray",
+              "resolution": 720,
+              "modifier": "none"
+            },
+            "title": "Bluray-720p",
+            "weight": 16,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 18
+          },
+          {
+            "quality": {
+              "id": 9,
+              "name": "HDTV-1080p",
+              "source": "tv",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "HDTV-1080p",
+            "weight": 17,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 19
+          },
+          {
+            "quality": {
+              "id": 3,
+              "name": "WEBDL-1080p",
+              "source": "webdl",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "WEBDL-1080p",
+            "weight": 18,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 20
+          },
+          {
+            "quality": {
+              "id": 15,
+              "name": "WEBRip-1080p",
+              "source": "webrip",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "WEBRip-1080p",
+            "weight": 18,
+            "minSize": 0,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 21
+          },
+          {
+            "quality": {
+              "id": 7,
+              "name": "Bluray-1080p",
+              "source": "bluray",
+              "resolution": 1080,
+              "modifier": "none"
+            },
+            "title": "Bluray-1080p",
+            "weight": 19,
+            "minSize": 0,
+            "id": 22
+          },
+          {
+            "quality": {
+              "id": 30,
+              "name": "Remux-1080p",
+              "source": "bluray",
+              "resolution": 1080,
+              "modifier": "remux"
+            },
+            "title": "Remux-1080p",
+            "weight": 20,
+            "minSize": 0,
+            "id": 23
+          },
+          {
+            "quality": {
+              "id": 16,
+              "name": "HDTV-2160p",
+              "source": "tv",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "HDTV-2160p",
+            "weight": 21,
+            "minSize": 0,
+            "id": 24
+          },
+          {
+            "quality": {
+              "id": 18,
+              "name": "WEBDL-2160p",
+              "source": "webdl",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "WEBDL-2160p",
+            "weight": 22,
+            "minSize": 0,
+            "id": 25
+          },
+          {
+            "quality": {
+              "id": 17,
+              "name": "WEBRip-2160p",
+              "source": "webrip",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "WEBRip-2160p",
+            "weight": 22,
+            "minSize": 0,
+            "id": 26
+          },
+          {
+            "quality": {
+              "id": 19,
+              "name": "Bluray-2160p",
+              "source": "bluray",
+              "resolution": 2160,
+              "modifier": "none"
+            },
+            "title": "Bluray-2160p",
+            "weight": 23,
+            "minSize": 0,
+            "id": 27
+          },
+          {
+            "quality": {
+              "id": 31,
+              "name": "Remux-2160p",
+              "source": "bluray",
+              "resolution": 2160,
+              "modifier": "remux"
+            },
+            "title": "Remux-2160p",
+            "weight": 24,
+            "minSize": 0,
+            "id": 28
+          },
+          {
+            "quality": {
+              "id": 22,
+              "name": "BR-DISK",
+              "source": "bluray",
+              "resolution": 1080,
+              "modifier": "brdisk"
+            },
+            "title": "BR-DISK",
+            "weight": 25,
+            "minSize": 0,
+            "id": 29
+          },
+          {
+            "quality": {
+              "id": 10,
+              "name": "Raw-HD",
+              "source": "tv",
+              "resolution": 1080,
+              "modifier": "rawhd"
+            },
+            "title": "Raw-HD",
+            "weight": 26,
+            "minSize": 0,
+            "id": 30
+          }
+        ]
+      }
+    },
+    {
+      "seq": 149,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:54 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "appName": "Sonarr",
+          "instanceName": "Sonarr",
+          "version": "4.0.19.2979",
+          "buildTime": "2026-06-26T17:21:08Z",
+          "isDebug": false,
+          "isProduction": true,
+          "isAdmin": false,
+          "isUserInteractive": true,
+          "startupPath": "/app/sonarr/bin",
+          "appData": "/config",
+          "osName": "alpine",
+          "osVersion": "3.24.1",
+          "isNetCore": true,
+          "isLinux": true,
+          "isOsx": false,
+          "isWindows": false,
+          "isDocker": true,
+          "mode": "console",
+          "branch": "main",
+          "authentication": "external",
+          "migrationVersion": 217,
+          "urlBase": "",
+          "runtimeVersion": "6.0.13",
+          "runtimeName": ".NET",
+          "startTime": "2026-08-22T13:12:50Z",
+          "packageVersion": "4.0.19.2979-ls322",
+          "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+          "packageUpdateMechanism": "docker",
+          "databaseVersion": "3.53.4",
+          "databaseType": "sqLite"
+        }
+      }
+    },
+    {
+      "seq": 150,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/customformat",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": []
+      }
+    },
+    {
+      "seq": 151,
+      "surface": "sonarr",
+      "request": {
+        "method": "POST",
+        "path": "/api/v3/customformat",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ],
+          [
+            "Content-Type",
+            "application/json; charset=UTF-8"
+          ],
+          [
+            "Content-Length",
+            "1119"
+          ]
+        ],
+        "body": {
+          "id": 0,
+          "name": "Asian LQ",
+          "includeCustomFormatWhenRenaming": false,
+          "specifications": [
+            {
+              "name": "AppleTor",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(AppleTor)$"
+                }
+              ]
+            },
+            {
+              "name": "Luvmichelle",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(Luvmichelle)$"
+                }
+              ]
+            },
+            {
+              "name": "MagicStar",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(MagicStar)$"
+                }
+              ]
+            },
+            {
+              "name": "NEXT",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(NEXT)$"
+                }
+              ]
+            },
+            {
+              "name": "Taengoo",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(Taengoo)$"
+                }
+              ]
+            },
+            {
+              "name": "unco",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(unco)$"
+                }
+              ]
+            },
+            {
+              "name": "unco@AvistaZ",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(unco@AvistaZ)$"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 201,
+        "reason": "Created",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:8989/api/v3/customformat/1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "id": 1,
+          "name": "Asian LQ",
+          "includeCustomFormatWhenRenaming": false,
+          "specifications": [
+            {
+              "name": "AppleTor",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(AppleTor)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "Luvmichelle",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(Luvmichelle)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "MagicStar",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(MagicStar)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "NEXT",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(NEXT)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "Taengoo",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(Taengoo)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "unco",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(unco)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "unco@AvistaZ",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(unco@AvistaZ)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seq": 152,
+      "surface": "sonarr",
+      "request": {
+        "method": "POST",
+        "path": "/api/v3/customformat",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ],
+          [
+            "Content-Type",
+            "application/json; charset=UTF-8"
+          ],
+          [
+            "Content-Length",
+            "2493"
+          ]
+        ],
+        "body": {
+          "id": 0,
+          "name": "Asian Tier 01",
+          "includeCustomFormatWhenRenaming": false,
+          "specifications": [
+            {
+              "name": "ANDY",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(ANDY)$"
+                }
+              ]
+            },
+            {
+              "name": "Archie",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(Archie)$"
+                }
+              ]
+            },
+            {
+              "name": "ECLiPSE",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(ECLiPSE)$"
+                }
+              ]
+            },
+            {
+              "name": "HBO",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(HBO)$"
+                }
+              ]
+            },
+            {
+              "name": "HeavenlyOppa",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(HeavenlyOppa)$"
+                }
+              ]
+            },
+            {
+              "name": "iTsOK",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(iTsOK)$"
+                }
+              ]
+            },
+            {
+              "name": "JKCT",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(JKCT)$"
+                }
+              ]
+            },
+            {
+              "name": "LoveBug",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(LoveBug)$"
+                }
+              ]
+            },
+            {
+              "name": "MARK",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(MARK)$"
+                }
+              ]
+            },
+            {
+              "name": "MMR",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(MMR)$"
+                }
+              ]
+            },
+            {
+              "name": "MrHulk",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(MrHulk)$"
+                }
+              ]
+            },
+            {
+              "name": "Phanteam",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(Phanteam)$"
+                }
+              ]
+            },
+            {
+              "name": "SH3LBY",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(SH3LBY)$"
+                }
+              ]
+            },
+            {
+              "name": "SYNFM",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(SYNFM)$"
+                }
+              ]
+            },
+            {
+              "name": "Wendy",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(Wendy)$"
+                }
+              ]
+            },
+            {
+              "name": "WEBDL",
+              "implementation": "SourceSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": 3
+                }
+              ]
+            },
+            {
+              "name": "WEBRIP",
+              "implementation": "SourceSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 201,
+        "reason": "Created",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:8989/api/v3/customformat/2"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "id": 2,
+          "name": "Asian Tier 01",
+          "includeCustomFormatWhenRenaming": false,
+          "specifications": [
+            {
+              "name": "ANDY",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(ANDY)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "Archie",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(Archie)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "ECLiPSE",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(ECLiPSE)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "HBO",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(HBO)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "HeavenlyOppa",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(HeavenlyOppa)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "iTsOK",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(iTsOK)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "JKCT",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(JKCT)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "LoveBug",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(LoveBug)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "MARK",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(MARK)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "MMR",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(MMR)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "MrHulk",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(MrHulk)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "Phanteam",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(Phanteam)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "SH3LBY",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(SH3LBY)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "SYNFM",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(SYNFM)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "Wendy",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(Wendy)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "WEBDL",
+              "implementation": "SourceSpecification",
+              "implementationName": "Source",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Source",
+                  "value": 3,
+                  "type": "select",
+                  "advanced": false,
+                  "selectOptions": [
+                    {
+                      "value": 0,
+                      "name": "Unknown",
+                      "order": 0
+                    },
+                    {
+                      "value": 1,
+                      "name": "Television",
+                      "order": 1
+                    },
+                    {
+                      "value": 2,
+                      "name": "TelevisionRaw",
+                      "order": 2
+                    },
+                    {
+                      "value": 3,
+                      "name": "Web",
+                      "order": 3
+                    },
+                    {
+                      "value": 4,
+                      "name": "WebRip",
+                      "order": 4
+                    },
+                    {
+                      "value": 5,
+                      "name": "DVD",
+                      "order": 5
+                    },
+                    {
+                      "value": 6,
+                      "name": "Bluray",
+                      "order": 6
+                    },
+                    {
+                      "value": 7,
+                      "name": "BlurayRaw",
+                      "order": 7
+                    }
+                  ],
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "WEBRIP",
+              "implementation": "SourceSpecification",
+              "implementationName": "Source",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Source",
+                  "value": 4,
+                  "type": "select",
+                  "advanced": false,
+                  "selectOptions": [
+                    {
+                      "value": 0,
+                      "name": "Unknown",
+                      "order": 0
+                    },
+                    {
+                      "value": 1,
+                      "name": "Television",
+                      "order": 1
+                    },
+                    {
+                      "value": 2,
+                      "name": "TelevisionRaw",
+                      "order": 2
+                    },
+                    {
+                      "value": 3,
+                      "name": "Web",
+                      "order": 3
+                    },
+                    {
+                      "value": 4,
+                      "name": "WebRip",
+                      "order": 4
+                    },
+                    {
+                      "value": 5,
+                      "name": "DVD",
+                      "order": 5
+                    },
+                    {
+                      "value": 6,
+                      "name": "Bluray",
+                      "order": 6
+                    },
+                    {
+                      "value": 7,
+                      "name": "BlurayRaw",
+                      "order": 7
+                    }
+                  ],
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seq": 153,
+      "surface": "sonarr",
+      "request": {
+        "method": "POST",
+        "path": "/api/v3/customformat",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ],
+          [
+            "Content-Type",
+            "application/json; charset=UTF-8"
+          ],
+          [
+            "Content-Length",
+            "493"
+          ]
+        ],
+        "body": {
+          "id": 0,
+          "name": "Asian Tier 02",
+          "includeCustomFormatWhenRenaming": false,
+          "specifications": [
+            {
+              "name": "PandaMoon",
+              "implementation": "ReleaseGroupSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": "^(PandaMoon)$"
+                }
+              ]
+            },
+            {
+              "name": "WEBDL",
+              "implementation": "SourceSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": 3
+                }
+              ]
+            },
+            {
+              "name": "WEBRIP",
+              "implementation": "SourceSpecification",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "name": "value",
+                  "value": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 201,
+        "reason": "Created",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:8989/api/v3/customformat/3"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "id": 3,
+          "name": "Asian Tier 02",
+          "includeCustomFormatWhenRenaming": false,
+          "specifications": [
+            {
+              "name": "PandaMoon",
+              "implementation": "ReleaseGroupSpecification",
+              "implementationName": "Release Group",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Regular Expression",
+                  "helpText": "Custom Format RegEx is Case Insensitive",
+                  "value": "^(PandaMoon)$",
+                  "type": "textbox",
+                  "advanced": false,
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "WEBDL",
+              "implementation": "SourceSpecification",
+              "implementationName": "Source",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Source",
+                  "value": 3,
+                  "type": "select",
+                  "advanced": false,
+                  "selectOptions": [
+                    {
+                      "value": 0,
+                      "name": "Unknown",
+                      "order": 0
+                    },
+                    {
+                      "value": 1,
+                      "name": "Television",
+                      "order": 1
+                    },
+                    {
+                      "value": 2,
+                      "name": "TelevisionRaw",
+                      "order": 2
+                    },
+                    {
+                      "value": 3,
+                      "name": "Web",
+                      "order": 3
+                    },
+                    {
+                      "value": 4,
+                      "name": "WebRip",
+                      "order": 4
+                    },
+                    {
+                      "value": 5,
+                      "name": "DVD",
+                      "order": 5
+                    },
+                    {
+                      "value": 6,
+                      "name": "Bluray",
+                      "order": 6
+                    },
+                    {
+                      "value": 7,
+                      "name": "BlurayRaw",
+                      "order": 7
+                    }
+                  ],
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            },
+            {
+              "name": "WEBRIP",
+              "implementation": "SourceSpecification",
+              "implementationName": "Source",
+              "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+              "negate": false,
+              "required": false,
+              "fields": [
+                {
+                  "order": 0,
+                  "name": "value",
+                  "label": "Source",
+                  "value": 4,
+                  "type": "select",
+                  "advanced": false,
+                  "selectOptions": [
+                    {
+                      "value": 0,
+                      "name": "Unknown",
+                      "order": 0
+                    },
+                    {
+                      "value": 1,
+                      "name": "Television",
+                      "order": 1
+                    },
+                    {
+                      "value": 2,
+                      "name": "TelevisionRaw",
+                      "order": 2
+                    },
+                    {
+                      "value": 3,
+                      "name": "Web",
+                      "order": 3
+                    },
+                    {
+                      "value": 4,
+                      "name": "WebRip",
+                      "order": 4
+                    },
+                    {
+                      "value": 5,
+                      "name": "DVD",
+                      "order": 5
+                    },
+                    {
+                      "value": 6,
+                      "name": "Bluray",
+                      "order": 6
+                    },
+                    {
+                      "value": 7,
+                      "name": "BlurayRaw",
+                      "order": 7
+                    }
+                  ],
+                  "privacy": "normal",
+                  "isFloat": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seq": 154,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/qualityprofile",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": [
+          {
+            "name": "Any",
+            "upgradeAllowed": false,
+            "cutoff": 1,
+            "items": [
+              {
+                "quality": {
+                  "id": 0,
+                  "name": "Unknown",
+                  "source": "unknown",
+                  "resolution": 0
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 1,
+                  "name": "SDTV",
+                  "source": "television",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "name": "WEB 480p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 12,
+                      "name": "WEBRip-480p",
+                      "source": "webRip",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 8,
+                      "name": "WEBDL-480p",
+                      "source": "web",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1000
+              },
+              {
+                "quality": {
+                  "id": 2,
+                  "name": "DVD",
+                  "source": "dvd",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 13,
+                  "name": "Bluray-480p",
+                  "source": "bluray",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 22,
+                  "name": "Bluray-576p",
+                  "source": "bluray",
+                  "resolution": 576
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 4,
+                  "name": "HDTV-720p",
+                  "source": "television",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 9,
+                  "name": "HDTV-1080p",
+                  "source": "television",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 10,
+                  "name": "Raw-HD",
+                  "source": "televisionRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 720p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 14,
+                      "name": "WEBRip-720p",
+                      "source": "webRip",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 5,
+                      "name": "WEBDL-720p",
+                      "source": "web",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1001
+              },
+              {
+                "quality": {
+                  "id": 6,
+                  "name": "Bluray-720p",
+                  "source": "bluray",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "name": "WEB 1080p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 15,
+                      "name": "WEBRip-1080p",
+                      "source": "webRip",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 3,
+                      "name": "WEBDL-1080p",
+                      "source": "web",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1002
+              },
+              {
+                "quality": {
+                  "id": 7,
+                  "name": "Bluray-1080p",
+                  "source": "bluray",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 20,
+                  "name": "Bluray-1080p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 16,
+                  "name": "HDTV-2160p",
+                  "source": "television",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 2160p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 17,
+                      "name": "WEBRip-2160p",
+                      "source": "webRip",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 18,
+                      "name": "WEBDL-2160p",
+                      "source": "web",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1003
+              },
+              {
+                "quality": {
+                  "id": 19,
+                  "name": "Bluray-2160p",
+                  "source": "bluray",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 21,
+                  "name": "Bluray-2160p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              }
+            ],
+            "minFormatScore": 0,
+            "cutoffFormatScore": 0,
+            "minUpgradeFormatScore": 1,
+            "formatItems": [
+              {
+                "format": 3,
+                "name": "Asian Tier 02",
+                "score": 0
+              },
+              {
+                "format": 2,
+                "name": "Asian Tier 01",
+                "score": 0
+              },
+              {
+                "format": 1,
+                "name": "Asian LQ",
+                "score": 0
+              }
+            ],
+            "id": 1
+          },
+          {
+            "name": "SD",
+            "upgradeAllowed": false,
+            "cutoff": 1,
+            "items": [
+              {
+                "quality": {
+                  "id": 0,
+                  "name": "Unknown",
+                  "source": "unknown",
+                  "resolution": 0
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 1,
+                  "name": "SDTV",
+                  "source": "television",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "name": "WEB 480p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 12,
+                      "name": "WEBRip-480p",
+                      "source": "webRip",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 8,
+                      "name": "WEBDL-480p",
+                      "source": "web",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1000
+              },
+              {
+                "quality": {
+                  "id": 2,
+                  "name": "DVD",
+                  "source": "dvd",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 13,
+                  "name": "Bluray-480p",
+                  "source": "bluray",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 22,
+                  "name": "Bluray-576p",
+                  "source": "bluray",
+                  "resolution": 576
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 4,
+                  "name": "HDTV-720p",
+                  "source": "television",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 9,
+                  "name": "HDTV-1080p",
+                  "source": "television",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 10,
+                  "name": "Raw-HD",
+                  "source": "televisionRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 720p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 14,
+                      "name": "WEBRip-720p",
+                      "source": "webRip",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 5,
+                      "name": "WEBDL-720p",
+                      "source": "web",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1001
+              },
+              {
+                "quality": {
+                  "id": 6,
+                  "name": "Bluray-720p",
+                  "source": "bluray",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 1080p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 15,
+                      "name": "WEBRip-1080p",
+                      "source": "webRip",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 3,
+                      "name": "WEBDL-1080p",
+                      "source": "web",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1002
+              },
+              {
+                "quality": {
+                  "id": 7,
+                  "name": "Bluray-1080p",
+                  "source": "bluray",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 20,
+                  "name": "Bluray-1080p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 16,
+                  "name": "HDTV-2160p",
+                  "source": "television",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 2160p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 17,
+                      "name": "WEBRip-2160p",
+                      "source": "webRip",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 18,
+                      "name": "WEBDL-2160p",
+                      "source": "web",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1003
+              },
+              {
+                "quality": {
+                  "id": 19,
+                  "name": "Bluray-2160p",
+                  "source": "bluray",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 21,
+                  "name": "Bluray-2160p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              }
+            ],
+            "minFormatScore": 0,
+            "cutoffFormatScore": 0,
+            "minUpgradeFormatScore": 1,
+            "formatItems": [
+              {
+                "format": 3,
+                "name": "Asian Tier 02",
+                "score": 0
+              },
+              {
+                "format": 2,
+                "name": "Asian Tier 01",
+                "score": 0
+              },
+              {
+                "format": 1,
+                "name": "Asian LQ",
+                "score": 0
+              }
+            ],
+            "id": 2
+          },
+          {
+            "name": "HD-720p",
+            "upgradeAllowed": false,
+            "cutoff": 4,
+            "items": [
+              {
+                "quality": {
+                  "id": 0,
+                  "name": "Unknown",
+                  "source": "unknown",
+                  "resolution": 0
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 1,
+                  "name": "SDTV",
+                  "source": "television",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 480p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 12,
+                      "name": "WEBRip-480p",
+                      "source": "webRip",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 8,
+                      "name": "WEBDL-480p",
+                      "source": "web",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1000
+              },
+              {
+                "quality": {
+                  "id": 2,
+                  "name": "DVD",
+                  "source": "dvd",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 13,
+                  "name": "Bluray-480p",
+                  "source": "bluray",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 22,
+                  "name": "Bluray-576p",
+                  "source": "bluray",
+                  "resolution": 576
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 4,
+                  "name": "HDTV-720p",
+                  "source": "television",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 9,
+                  "name": "HDTV-1080p",
+                  "source": "television",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 10,
+                  "name": "Raw-HD",
+                  "source": "televisionRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 720p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 14,
+                      "name": "WEBRip-720p",
+                      "source": "webRip",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 5,
+                      "name": "WEBDL-720p",
+                      "source": "web",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1001
+              },
+              {
+                "quality": {
+                  "id": 6,
+                  "name": "Bluray-720p",
+                  "source": "bluray",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "name": "WEB 1080p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 15,
+                      "name": "WEBRip-1080p",
+                      "source": "webRip",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 3,
+                      "name": "WEBDL-1080p",
+                      "source": "web",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1002
+              },
+              {
+                "quality": {
+                  "id": 7,
+                  "name": "Bluray-1080p",
+                  "source": "bluray",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 20,
+                  "name": "Bluray-1080p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 16,
+                  "name": "HDTV-2160p",
+                  "source": "television",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 2160p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 17,
+                      "name": "WEBRip-2160p",
+                      "source": "webRip",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 18,
+                      "name": "WEBDL-2160p",
+                      "source": "web",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1003
+              },
+              {
+                "quality": {
+                  "id": 19,
+                  "name": "Bluray-2160p",
+                  "source": "bluray",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 21,
+                  "name": "Bluray-2160p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              }
+            ],
+            "minFormatScore": 0,
+            "cutoffFormatScore": 0,
+            "minUpgradeFormatScore": 1,
+            "formatItems": [
+              {
+                "format": 3,
+                "name": "Asian Tier 02",
+                "score": 0
+              },
+              {
+                "format": 2,
+                "name": "Asian Tier 01",
+                "score": 0
+              },
+              {
+                "format": 1,
+                "name": "Asian LQ",
+                "score": 0
+              }
+            ],
+            "id": 3
+          },
+          {
+            "name": "HD-1080p",
+            "upgradeAllowed": false,
+            "cutoff": 9,
+            "items": [
+              {
+                "quality": {
+                  "id": 0,
+                  "name": "Unknown",
+                  "source": "unknown",
+                  "resolution": 0
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 1,
+                  "name": "SDTV",
+                  "source": "television",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 480p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 12,
+                      "name": "WEBRip-480p",
+                      "source": "webRip",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 8,
+                      "name": "WEBDL-480p",
+                      "source": "web",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1000
+              },
+              {
+                "quality": {
+                  "id": 2,
+                  "name": "DVD",
+                  "source": "dvd",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 13,
+                  "name": "Bluray-480p",
+                  "source": "bluray",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 22,
+                  "name": "Bluray-576p",
+                  "source": "bluray",
+                  "resolution": 576
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 4,
+                  "name": "HDTV-720p",
+                  "source": "television",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 9,
+                  "name": "HDTV-1080p",
+                  "source": "television",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 10,
+                  "name": "Raw-HD",
+                  "source": "televisionRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 720p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 14,
+                      "name": "WEBRip-720p",
+                      "source": "webRip",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 5,
+                      "name": "WEBDL-720p",
+                      "source": "web",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1001
+              },
+              {
+                "quality": {
+                  "id": 6,
+                  "name": "Bluray-720p",
+                  "source": "bluray",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 1080p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 15,
+                      "name": "WEBRip-1080p",
+                      "source": "webRip",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 3,
+                      "name": "WEBDL-1080p",
+                      "source": "web",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1002
+              },
+              {
+                "quality": {
+                  "id": 7,
+                  "name": "Bluray-1080p",
+                  "source": "bluray",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 20,
+                  "name": "Bluray-1080p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 16,
+                  "name": "HDTV-2160p",
+                  "source": "television",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 2160p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 17,
+                      "name": "WEBRip-2160p",
+                      "source": "webRip",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 18,
+                      "name": "WEBDL-2160p",
+                      "source": "web",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1003
+              },
+              {
+                "quality": {
+                  "id": 19,
+                  "name": "Bluray-2160p",
+                  "source": "bluray",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 21,
+                  "name": "Bluray-2160p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              }
+            ],
+            "minFormatScore": 0,
+            "cutoffFormatScore": 0,
+            "minUpgradeFormatScore": 1,
+            "formatItems": [
+              {
+                "format": 3,
+                "name": "Asian Tier 02",
+                "score": 0
+              },
+              {
+                "format": 2,
+                "name": "Asian Tier 01",
+                "score": 0
+              },
+              {
+                "format": 1,
+                "name": "Asian LQ",
+                "score": 0
+              }
+            ],
+            "id": 4
+          },
+          {
+            "name": "Ultra-HD",
+            "upgradeAllowed": false,
+            "cutoff": 16,
+            "items": [
+              {
+                "quality": {
+                  "id": 0,
+                  "name": "Unknown",
+                  "source": "unknown",
+                  "resolution": 0
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 1,
+                  "name": "SDTV",
+                  "source": "television",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 480p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 12,
+                      "name": "WEBRip-480p",
+                      "source": "webRip",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 8,
+                      "name": "WEBDL-480p",
+                      "source": "web",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1000
+              },
+              {
+                "quality": {
+                  "id": 2,
+                  "name": "DVD",
+                  "source": "dvd",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 13,
+                  "name": "Bluray-480p",
+                  "source": "bluray",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 22,
+                  "name": "Bluray-576p",
+                  "source": "bluray",
+                  "resolution": 576
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 4,
+                  "name": "HDTV-720p",
+                  "source": "television",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 9,
+                  "name": "HDTV-1080p",
+                  "source": "television",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 10,
+                  "name": "Raw-HD",
+                  "source": "televisionRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 720p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 14,
+                      "name": "WEBRip-720p",
+                      "source": "webRip",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 5,
+                      "name": "WEBDL-720p",
+                      "source": "web",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1001
+              },
+              {
+                "quality": {
+                  "id": 6,
+                  "name": "Bluray-720p",
+                  "source": "bluray",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 1080p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 15,
+                      "name": "WEBRip-1080p",
+                      "source": "webRip",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 3,
+                      "name": "WEBDL-1080p",
+                      "source": "web",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1002
+              },
+              {
+                "quality": {
+                  "id": 7,
+                  "name": "Bluray-1080p",
+                  "source": "bluray",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 20,
+                  "name": "Bluray-1080p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 16,
+                  "name": "HDTV-2160p",
+                  "source": "television",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "name": "WEB 2160p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 17,
+                      "name": "WEBRip-2160p",
+                      "source": "webRip",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 18,
+                      "name": "WEBDL-2160p",
+                      "source": "web",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1003
+              },
+              {
+                "quality": {
+                  "id": 19,
+                  "name": "Bluray-2160p",
+                  "source": "bluray",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 21,
+                  "name": "Bluray-2160p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              }
+            ],
+            "minFormatScore": 0,
+            "cutoffFormatScore": 0,
+            "minUpgradeFormatScore": 1,
+            "formatItems": [
+              {
+                "format": 3,
+                "name": "Asian Tier 02",
+                "score": 0
+              },
+              {
+                "format": 2,
+                "name": "Asian Tier 01",
+                "score": 0
+              },
+              {
+                "format": 1,
+                "name": "Asian LQ",
+                "score": 0
+              }
+            ],
+            "id": 5
+          },
+          {
+            "name": "HD - 720p/1080p",
+            "upgradeAllowed": false,
+            "cutoff": 4,
+            "items": [
+              {
+                "quality": {
+                  "id": 0,
+                  "name": "Unknown",
+                  "source": "unknown",
+                  "resolution": 0
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 1,
+                  "name": "SDTV",
+                  "source": "television",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 480p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 12,
+                      "name": "WEBRip-480p",
+                      "source": "webRip",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 8,
+                      "name": "WEBDL-480p",
+                      "source": "web",
+                      "resolution": 480
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1000
+              },
+              {
+                "quality": {
+                  "id": 2,
+                  "name": "DVD",
+                  "source": "dvd",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 13,
+                  "name": "Bluray-480p",
+                  "source": "bluray",
+                  "resolution": 480
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 22,
+                  "name": "Bluray-576p",
+                  "source": "bluray",
+                  "resolution": 576
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 4,
+                  "name": "HDTV-720p",
+                  "source": "television",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 9,
+                  "name": "HDTV-1080p",
+                  "source": "television",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 10,
+                  "name": "Raw-HD",
+                  "source": "televisionRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 720p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 14,
+                      "name": "WEBRip-720p",
+                      "source": "webRip",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 5,
+                      "name": "WEBDL-720p",
+                      "source": "web",
+                      "resolution": 720
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1001
+              },
+              {
+                "quality": {
+                  "id": 6,
+                  "name": "Bluray-720p",
+                  "source": "bluray",
+                  "resolution": 720
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "name": "WEB 1080p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 15,
+                      "name": "WEBRip-1080p",
+                      "source": "webRip",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": true
+                  },
+                  {
+                    "quality": {
+                      "id": 3,
+                      "name": "WEBDL-1080p",
+                      "source": "web",
+                      "resolution": 1080
+                    },
+                    "items": [],
+                    "allowed": true
+                  }
+                ],
+                "allowed": true,
+                "id": 1002
+              },
+              {
+                "quality": {
+                  "id": 7,
+                  "name": "Bluray-1080p",
+                  "source": "bluray",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": true
+              },
+              {
+                "quality": {
+                  "id": 20,
+                  "name": "Bluray-1080p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 1080
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 16,
+                  "name": "HDTV-2160p",
+                  "source": "television",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "name": "WEB 2160p",
+                "items": [
+                  {
+                    "quality": {
+                      "id": 17,
+                      "name": "WEBRip-2160p",
+                      "source": "webRip",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  },
+                  {
+                    "quality": {
+                      "id": 18,
+                      "name": "WEBDL-2160p",
+                      "source": "web",
+                      "resolution": 2160
+                    },
+                    "items": [],
+                    "allowed": false
+                  }
+                ],
+                "allowed": false,
+                "id": 1003
+              },
+              {
+                "quality": {
+                  "id": 19,
+                  "name": "Bluray-2160p",
+                  "source": "bluray",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              },
+              {
+                "quality": {
+                  "id": 21,
+                  "name": "Bluray-2160p Remux",
+                  "source": "blurayRaw",
+                  "resolution": 2160
+                },
+                "items": [],
+                "allowed": false
+              }
+            ],
+            "minFormatScore": 0,
+            "cutoffFormatScore": 0,
+            "minUpgradeFormatScore": 1,
+            "formatItems": [
+              {
+                "format": 3,
+                "name": "Asian Tier 02",
+                "score": 0
+              },
+              {
+                "format": 2,
+                "name": "Asian Tier 01",
+                "score": 0
+              },
+              {
+                "format": 1,
+                "name": "Asian LQ",
+                "score": 0
+              }
+            ],
+            "id": 6
+          }
+        ]
+      }
+    },
+    {
+      "seq": 155,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/qualityprofile/schema",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "name": "",
+          "upgradeAllowed": false,
+          "cutoff": 0,
+          "items": [
+            {
+              "quality": {
+                "id": 0,
+                "name": "Unknown",
+                "source": "unknown",
+                "resolution": 0
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 1,
+                "name": "SDTV",
+                "source": "television",
+                "resolution": 480
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "name": "WEB 480p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 12,
+                    "name": "WEBRip-480p",
+                    "source": "webRip",
+                    "resolution": 480
+                  },
+                  "items": [],
+                  "allowed": false
+                },
+                {
+                  "quality": {
+                    "id": 8,
+                    "name": "WEBDL-480p",
+                    "source": "web",
+                    "resolution": 480
+                  },
+                  "items": [],
+                  "allowed": false
+                }
+              ],
+              "allowed": false,
+              "id": 1000
+            },
+            {
+              "quality": {
+                "id": 2,
+                "name": "DVD",
+                "source": "dvd",
+                "resolution": 480
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 13,
+                "name": "Bluray-480p",
+                "source": "bluray",
+                "resolution": 480
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 22,
+                "name": "Bluray-576p",
+                "source": "bluray",
+                "resolution": 576
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 4,
+                "name": "HDTV-720p",
+                "source": "television",
+                "resolution": 720
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 9,
+                "name": "HDTV-1080p",
+                "source": "television",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 10,
+                "name": "Raw-HD",
+                "source": "televisionRaw",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "name": "WEB 720p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 14,
+                    "name": "WEBRip-720p",
+                    "source": "webRip",
+                    "resolution": 720
+                  },
+                  "items": [],
+                  "allowed": false
+                },
+                {
+                  "quality": {
+                    "id": 5,
+                    "name": "WEBDL-720p",
+                    "source": "web",
+                    "resolution": 720
+                  },
+                  "items": [],
+                  "allowed": false
+                }
+              ],
+              "allowed": false,
+              "id": 1001
+            },
+            {
+              "quality": {
+                "id": 6,
+                "name": "Bluray-720p",
+                "source": "bluray",
+                "resolution": 720
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "name": "WEB 1080p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 15,
+                    "name": "WEBRip-1080p",
+                    "source": "webRip",
+                    "resolution": 1080
+                  },
+                  "items": [],
+                  "allowed": false
+                },
+                {
+                  "quality": {
+                    "id": 3,
+                    "name": "WEBDL-1080p",
+                    "source": "web",
+                    "resolution": 1080
+                  },
+                  "items": [],
+                  "allowed": false
+                }
+              ],
+              "allowed": false,
+              "id": 1002
+            },
+            {
+              "quality": {
+                "id": 7,
+                "name": "Bluray-1080p",
+                "source": "bluray",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 20,
+                "name": "Bluray-1080p Remux",
+                "source": "blurayRaw",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 16,
+                "name": "HDTV-2160p",
+                "source": "television",
+                "resolution": 2160
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "name": "WEB 2160p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 17,
+                    "name": "WEBRip-2160p",
+                    "source": "webRip",
+                    "resolution": 2160
+                  },
+                  "items": [],
+                  "allowed": false
+                },
+                {
+                  "quality": {
+                    "id": 18,
+                    "name": "WEBDL-2160p",
+                    "source": "web",
+                    "resolution": 2160
+                  },
+                  "items": [],
+                  "allowed": false
+                }
+              ],
+              "allowed": false,
+              "id": 1003
+            },
+            {
+              "quality": {
+                "id": 19,
+                "name": "Bluray-2160p",
+                "source": "bluray",
+                "resolution": 2160
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 21,
+                "name": "Bluray-2160p Remux",
+                "source": "blurayRaw",
+                "resolution": 2160
+              },
+              "items": [],
+              "allowed": false
+            }
+          ],
+          "minFormatScore": 0,
+          "cutoffFormatScore": 0,
+          "minUpgradeFormatScore": 1,
+          "formatItems": [
+            {
+              "format": 1,
+              "name": "Asian LQ",
+              "score": 0
+            },
+            {
+              "format": 2,
+              "name": "Asian Tier 01",
+              "score": 0
+            },
+            {
+              "format": 3,
+              "name": "Asian Tier 02",
+              "score": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seq": 156,
+      "surface": "sonarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/qualityprofile/1",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ],
+          [
+            "Content-Type",
+            "application/json; charset=UTF-8"
+          ],
+          [
+            "Content-Length",
+            "2813"
+          ]
+        ],
+        "body": {
+          "id": 1,
+          "name": "Any",
+          "upgradeAllowed": false,
+          "minFormatScore": 0,
+          "minUpgradeFormatScore": 1,
+          "cutoff": 1,
+          "cutoffFormatScore": 0,
+          "formatItems": [
+            {
+              "format": 1,
+              "name": "Asian LQ",
+              "score": -10000
+            },
+            {
+              "format": 2,
+              "name": "Asian Tier 01",
+              "score": 1650
+            },
+            {
+              "format": 3,
+              "name": "Asian Tier 02",
+              "score": 1600
+            }
+          ],
+          "items": [
+            {
+              "allowed": false,
+              "quality": {
+                "id": 0,
+                "name": "Unknown",
+                "source": "unknown",
+                "resolution": 0
+              },
+              "items": []
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 1,
+                "name": "SDTV",
+                "source": "television",
+                "resolution": 480
+              },
+              "items": []
+            },
+            {
+              "id": 1000,
+              "name": "WEB 480p",
+              "allowed": true,
+              "items": [
+                {
+                  "allowed": true,
+                  "quality": {
+                    "id": 12,
+                    "name": "WEBRip-480p",
+                    "source": "webRip",
+                    "resolution": 480
+                  },
+                  "items": []
+                },
+                {
+                  "allowed": true,
+                  "quality": {
+                    "id": 8,
+                    "name": "WEBDL-480p",
+                    "source": "web",
+                    "resolution": 480
+                  },
+                  "items": []
+                }
+              ]
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 2,
+                "name": "DVD",
+                "source": "dvd",
+                "resolution": 480
+              },
+              "items": []
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 13,
+                "name": "Bluray-480p",
+                "source": "bluray",
+                "resolution": 480
+              },
+              "items": []
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 22,
+                "name": "Bluray-576p",
+                "source": "bluray",
+                "resolution": 576
+              },
+              "items": []
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 4,
+                "name": "HDTV-720p",
+                "source": "television",
+                "resolution": 720
+              },
+              "items": []
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 9,
+                "name": "HDTV-1080p",
+                "source": "television",
+                "resolution": 1080
+              },
+              "items": []
+            },
+            {
+              "allowed": false,
+              "quality": {
+                "id": 10,
+                "name": "Raw-HD",
+                "source": "televisionRaw",
+                "resolution": 1080
+              },
+              "items": []
+            },
+            {
+              "id": 1001,
+              "name": "WEB 720p",
+              "allowed": true,
+              "items": [
+                {
+                  "allowed": true,
+                  "quality": {
+                    "id": 14,
+                    "name": "WEBRip-720p",
+                    "source": "webRip",
+                    "resolution": 720
+                  },
+                  "items": []
+                },
+                {
+                  "allowed": true,
+                  "quality": {
+                    "id": 5,
+                    "name": "WEBDL-720p",
+                    "source": "web",
+                    "resolution": 720
+                  },
+                  "items": []
+                }
+              ]
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 6,
+                "name": "Bluray-720p",
+                "source": "bluray",
+                "resolution": 720
+              },
+              "items": []
+            },
+            {
+              "id": 1002,
+              "name": "WEB 1080p",
+              "allowed": true,
+              "items": [
+                {
+                  "allowed": true,
+                  "quality": {
+                    "id": 15,
+                    "name": "WEBRip-1080p",
+                    "source": "webRip",
+                    "resolution": 1080
+                  },
+                  "items": []
+                },
+                {
+                  "allowed": true,
+                  "quality": {
+                    "id": 3,
+                    "name": "WEBDL-1080p",
+                    "source": "web",
+                    "resolution": 1080
+                  },
+                  "items": []
+                }
+              ]
+            },
+            {
+              "allowed": true,
+              "quality": {
+                "id": 7,
+                "name": "Bluray-1080p",
+                "source": "bluray",
+                "resolution": 1080
+              },
+              "items": []
+            },
+            {
+              "allowed": false,
+              "quality": {
+                "id": 20,
+                "name": "Bluray-1080p Remux",
+                "source": "blurayRaw",
+                "resolution": 1080
+              },
+              "items": []
+            },
+            {
+              "allowed": false,
+              "quality": {
+                "id": 16,
+                "name": "HDTV-2160p",
+                "source": "television",
+                "resolution": 2160
+              },
+              "items": []
+            },
+            {
+              "id": 1003,
+              "name": "WEB 2160p",
+              "allowed": false,
+              "items": [
+                {
+                  "allowed": false,
+                  "quality": {
+                    "id": 17,
+                    "name": "WEBRip-2160p",
+                    "source": "webRip",
+                    "resolution": 2160
+                  },
+                  "items": []
+                },
+                {
+                  "allowed": false,
+                  "quality": {
+                    "id": 18,
+                    "name": "WEBDL-2160p",
+                    "source": "web",
+                    "resolution": 2160
+                  },
+                  "items": []
+                }
+              ]
+            },
+            {
+              "allowed": false,
+              "quality": {
+                "id": 19,
+                "name": "Bluray-2160p",
+                "source": "bluray",
+                "resolution": 2160
+              },
+              "items": []
+            },
+            {
+              "allowed": false,
+              "quality": {
+                "id": 21,
+                "name": "Bluray-2160p Remux",
+                "source": "blurayRaw",
+                "resolution": 2160
+              },
+              "items": []
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 202,
+        "reason": "Accepted",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:8989/api/v3/qualityprofile/1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "name": "Any",
+          "upgradeAllowed": false,
+          "cutoff": 1,
+          "items": [
+            {
+              "quality": {
+                "id": 0,
+                "name": "Unknown",
+                "source": "unknown",
+                "resolution": 0
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 1,
+                "name": "SDTV",
+                "source": "television",
+                "resolution": 480
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "name": "WEB 480p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 12,
+                    "name": "WEBRip-480p",
+                    "source": "webRip",
+                    "resolution": 480
+                  },
+                  "items": [],
+                  "allowed": true
+                },
+                {
+                  "quality": {
+                    "id": 8,
+                    "name": "WEBDL-480p",
+                    "source": "web",
+                    "resolution": 480
+                  },
+                  "items": [],
+                  "allowed": true
+                }
+              ],
+              "allowed": true,
+              "id": 1000
+            },
+            {
+              "quality": {
+                "id": 2,
+                "name": "DVD",
+                "source": "dvd",
+                "resolution": 480
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "quality": {
+                "id": 13,
+                "name": "Bluray-480p",
+                "source": "bluray",
+                "resolution": 480
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "quality": {
+                "id": 22,
+                "name": "Bluray-576p",
+                "source": "bluray",
+                "resolution": 576
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "quality": {
+                "id": 4,
+                "name": "HDTV-720p",
+                "source": "television",
+                "resolution": 720
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "quality": {
+                "id": 9,
+                "name": "HDTV-1080p",
+                "source": "television",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "quality": {
+                "id": 10,
+                "name": "Raw-HD",
+                "source": "televisionRaw",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "name": "WEB 720p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 14,
+                    "name": "WEBRip-720p",
+                    "source": "webRip",
+                    "resolution": 720
+                  },
+                  "items": [],
+                  "allowed": true
+                },
+                {
+                  "quality": {
+                    "id": 5,
+                    "name": "WEBDL-720p",
+                    "source": "web",
+                    "resolution": 720
+                  },
+                  "items": [],
+                  "allowed": true
+                }
+              ],
+              "allowed": true,
+              "id": 1001
+            },
+            {
+              "quality": {
+                "id": 6,
+                "name": "Bluray-720p",
+                "source": "bluray",
+                "resolution": 720
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "name": "WEB 1080p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 15,
+                    "name": "WEBRip-1080p",
+                    "source": "webRip",
+                    "resolution": 1080
+                  },
+                  "items": [],
+                  "allowed": true
+                },
+                {
+                  "quality": {
+                    "id": 3,
+                    "name": "WEBDL-1080p",
+                    "source": "web",
+                    "resolution": 1080
+                  },
+                  "items": [],
+                  "allowed": true
+                }
+              ],
+              "allowed": true,
+              "id": 1002
+            },
+            {
+              "quality": {
+                "id": 7,
+                "name": "Bluray-1080p",
+                "source": "bluray",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": true
+            },
+            {
+              "quality": {
+                "id": 20,
+                "name": "Bluray-1080p Remux",
+                "source": "blurayRaw",
+                "resolution": 1080
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 16,
+                "name": "HDTV-2160p",
+                "source": "television",
+                "resolution": 2160
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "name": "WEB 2160p",
+              "items": [
+                {
+                  "quality": {
+                    "id": 17,
+                    "name": "WEBRip-2160p",
+                    "source": "webRip",
+                    "resolution": 2160
+                  },
+                  "items": [],
+                  "allowed": false
+                },
+                {
+                  "quality": {
+                    "id": 18,
+                    "name": "WEBDL-2160p",
+                    "source": "web",
+                    "resolution": 2160
+                  },
+                  "items": [],
+                  "allowed": false
+                }
+              ],
+              "allowed": false,
+              "id": 1003
+            },
+            {
+              "quality": {
+                "id": 19,
+                "name": "Bluray-2160p",
+                "source": "bluray",
+                "resolution": 2160
+              },
+              "items": [],
+              "allowed": false
+            },
+            {
+              "quality": {
+                "id": 21,
+                "name": "Bluray-2160p Remux",
+                "source": "blurayRaw",
+                "resolution": 2160
+              },
+              "items": [],
+              "allowed": false
+            }
+          ],
+          "minFormatScore": 0,
+          "cutoffFormatScore": 0,
+          "minUpgradeFormatScore": 1,
+          "formatItems": [
+            {
+              "format": 1,
+              "name": "Asian LQ",
+              "score": -10000
+            },
+            {
+              "format": 2,
+              "name": "Asian Tier 01",
+              "score": 1650
+            },
+            {
+              "format": 3,
+              "name": "Asian Tier 02",
+              "score": 1600
+            }
+          ],
+          "id": 1
+        }
+      }
+    },
+    {
+      "seq": 157,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/qualitydefinition",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": [
+          {
+            "quality": {
+              "id": 0,
+              "name": "Unknown",
+              "source": "unknown",
+              "resolution": 0
+            },
+            "title": "Unknown",
+            "weight": 1,
+            "minSize": 1,
+            "maxSize": 199.9,
+            "preferredSize": 95,
+            "id": 1
+          },
+          {
+            "quality": {
+              "id": 1,
+              "name": "SDTV",
+              "source": "television",
+              "resolution": 480
+            },
+            "title": "SDTV",
+            "weight": 2,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 2
+          },
+          {
+            "quality": {
+              "id": 12,
+              "name": "WEBRip-480p",
+              "source": "webRip",
+              "resolution": 480
+            },
+            "title": "WEBRip-480p",
+            "weight": 3,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 3
+          },
+          {
+            "quality": {
+              "id": 8,
+              "name": "WEBDL-480p",
+              "source": "web",
+              "resolution": 480
+            },
+            "title": "WEBDL-480p",
+            "weight": 3,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 4
+          },
+          {
+            "quality": {
+              "id": 2,
+              "name": "DVD",
+              "source": "dvd",
+              "resolution": 480
+            },
+            "title": "DVD",
+            "weight": 4,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 5
+          },
+          {
+            "quality": {
+              "id": 13,
+              "name": "Bluray-480p",
+              "source": "bluray",
+              "resolution": 480
+            },
+            "title": "Bluray-480p",
+            "weight": 5,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 6
+          },
+          {
+            "quality": {
+              "id": 22,
+              "name": "Bluray-576p",
+              "source": "bluray",
+              "resolution": 576
+            },
+            "title": "Bluray-576p",
+            "weight": 6,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 7
+          },
+          {
+            "quality": {
+              "id": 4,
+              "name": "HDTV-720p",
+              "source": "television",
+              "resolution": 720
+            },
+            "title": "HDTV-720p",
+            "weight": 7,
+            "minSize": 3,
+            "maxSize": 125,
+            "preferredSize": 95,
+            "id": 8
+          },
+          {
+            "quality": {
+              "id": 9,
+              "name": "HDTV-1080p",
+              "source": "television",
+              "resolution": 1080
+            },
+            "title": "HDTV-1080p",
+            "weight": 8,
+            "minSize": 4,
+            "maxSize": 125,
+            "preferredSize": 95,
+            "id": 9
+          },
+          {
+            "quality": {
+              "id": 10,
+              "name": "Raw-HD",
+              "source": "televisionRaw",
+              "resolution": 1080
+            },
+            "title": "Raw-HD",
+            "weight": 9,
+            "minSize": 4,
+            "preferredSize": 95,
+            "id": 10
+          },
+          {
+            "quality": {
+              "id": 14,
+              "name": "WEBRip-720p",
+              "source": "webRip",
+              "resolution": 720
+            },
+            "title": "WEBRip-720p",
+            "weight": 10,
+            "minSize": 3,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 11
+          },
+          {
+            "quality": {
+              "id": 5,
+              "name": "WEBDL-720p",
+              "source": "web",
+              "resolution": 720
+            },
+            "title": "WEBDL-720p",
+            "weight": 10,
+            "minSize": 3,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 12
+          },
+          {
+            "quality": {
+              "id": 6,
+              "name": "Bluray-720p",
+              "source": "bluray",
+              "resolution": 720
+            },
+            "title": "Bluray-720p",
+            "weight": 11,
+            "minSize": 4,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 13
+          },
+          {
+            "quality": {
+              "id": 15,
+              "name": "WEBRip-1080p",
+              "source": "webRip",
+              "resolution": 1080
+            },
+            "title": "WEBRip-1080p",
+            "weight": 12,
+            "minSize": 4,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 14
+          },
+          {
+            "quality": {
+              "id": 3,
+              "name": "WEBDL-1080p",
+              "source": "web",
+              "resolution": 1080
+            },
+            "title": "WEBDL-1080p",
+            "weight": 12,
+            "minSize": 4,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 15
+          },
+          {
+            "quality": {
+              "id": 7,
+              "name": "Bluray-1080p",
+              "source": "bluray",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p",
+            "weight": 13,
+            "minSize": 4,
+            "maxSize": 155,
+            "preferredSize": 95,
+            "id": 16
+          },
+          {
+            "quality": {
+              "id": 20,
+              "name": "Bluray-1080p Remux",
+              "source": "blurayRaw",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p Remux",
+            "weight": 14,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 17
+          },
+          {
+            "quality": {
+              "id": 16,
+              "name": "HDTV-2160p",
+              "source": "television",
+              "resolution": 2160
+            },
+            "title": "HDTV-2160p",
+            "weight": 15,
+            "minSize": 35,
+            "maxSize": 199.9,
+            "preferredSize": 95,
+            "id": 18
+          },
+          {
+            "quality": {
+              "id": 17,
+              "name": "WEBRip-2160p",
+              "source": "webRip",
+              "resolution": 2160
+            },
+            "title": "WEBRip-2160p",
+            "weight": 16,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 19
+          },
+          {
+            "quality": {
+              "id": 18,
+              "name": "WEBDL-2160p",
+              "source": "web",
+              "resolution": 2160
+            },
+            "title": "WEBDL-2160p",
+            "weight": 16,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 20
+          },
+          {
+            "quality": {
+              "id": 19,
+              "name": "Bluray-2160p",
+              "source": "bluray",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p",
+            "weight": 17,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 21
+          },
+          {
+            "quality": {
+              "id": 21,
+              "name": "Bluray-2160p Remux",
+              "source": "blurayRaw",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p Remux",
+            "weight": 18,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 22
+          }
+        ]
+      }
+    },
+    {
+      "seq": 158,
+      "surface": "sonarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/qualitydefinition/update",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, deflate"
+          ],
+          [
+            "Content-Type",
+            "application/json; charset=UTF-8"
+          ],
+          [
+            "Content-Length",
+            "2105"
+          ]
+        ],
+        "body": [
+          {
+            "id": 8,
+            "quality": {
+              "id": 4,
+              "modifier": "",
+              "name": "HDTV-720p",
+              "source": "television",
+              "resolution": 720
+            },
+            "title": "HDTV-720p",
+            "weight": 7,
+            "minSize": 10
+          },
+          {
+            "id": 9,
+            "quality": {
+              "id": 9,
+              "modifier": "",
+              "name": "HDTV-1080p",
+              "source": "television",
+              "resolution": 1080
+            },
+            "title": "HDTV-1080p",
+            "weight": 8,
+            "minSize": 15
+          },
+          {
+            "id": 11,
+            "quality": {
+              "id": 14,
+              "modifier": "",
+              "name": "WEBRip-720p",
+              "source": "webRip",
+              "resolution": 720
+            },
+            "title": "WEBRip-720p",
+            "weight": 10,
+            "minSize": 10
+          },
+          {
+            "id": 12,
+            "quality": {
+              "id": 5,
+              "modifier": "",
+              "name": "WEBDL-720p",
+              "source": "web",
+              "resolution": 720
+            },
+            "title": "WEBDL-720p",
+            "weight": 10,
+            "minSize": 10
+          },
+          {
+            "id": 13,
+            "quality": {
+              "id": 6,
+              "modifier": "",
+              "name": "Bluray-720p",
+              "source": "bluray",
+              "resolution": 720
+            },
+            "title": "Bluray-720p",
+            "weight": 11,
+            "minSize": 17.1
+          },
+          {
+            "id": 14,
+            "quality": {
+              "id": 15,
+              "modifier": "",
+              "name": "WEBRip-1080p",
+              "source": "webRip",
+              "resolution": 1080
+            },
+            "title": "WEBRip-1080p",
+            "weight": 12,
+            "minSize": 15
+          },
+          {
+            "id": 15,
+            "quality": {
+              "id": 3,
+              "modifier": "",
+              "name": "WEBDL-1080p",
+              "source": "web",
+              "resolution": 1080
+            },
+            "title": "WEBDL-1080p",
+            "weight": 12,
+            "minSize": 15
+          },
+          {
+            "id": 16,
+            "quality": {
+              "id": 7,
+              "modifier": "",
+              "name": "Bluray-1080p",
+              "source": "bluray",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p",
+            "weight": 13,
+            "minSize": 50.4
+          },
+          {
+            "id": 17,
+            "quality": {
+              "id": 20,
+              "modifier": "",
+              "name": "Bluray-1080p Remux",
+              "source": "blurayRaw",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p Remux",
+            "weight": 14,
+            "minSize": 69.1
+          },
+          {
+            "id": 18,
+            "quality": {
+              "id": 16,
+              "modifier": "",
+              "name": "HDTV-2160p",
+              "source": "television",
+              "resolution": 2160
+            },
+            "title": "HDTV-2160p",
+            "weight": 15,
+            "minSize": 25
+          },
+          {
+            "id": 19,
+            "quality": {
+              "id": 17,
+              "modifier": "",
+              "name": "WEBRip-2160p",
+              "source": "webRip",
+              "resolution": 2160
+            },
+            "title": "WEBRip-2160p",
+            "weight": 16,
+            "minSize": 25
+          },
+          {
+            "id": 20,
+            "quality": {
+              "id": 18,
+              "modifier": "",
+              "name": "WEBDL-2160p",
+              "source": "web",
+              "resolution": 2160
+            },
+            "title": "WEBDL-2160p",
+            "weight": 16,
+            "minSize": 25
+          },
+          {
+            "id": 21,
+            "quality": {
+              "id": 19,
+              "modifier": "",
+              "name": "Bluray-2160p",
+              "source": "bluray",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p",
+            "weight": 17,
+            "minSize": 94.6
+          },
+          {
+            "id": 22,
+            "quality": {
+              "id": 21,
+              "modifier": "",
+              "name": "Bluray-2160p Remux",
+              "source": "blurayRaw",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p Remux",
+            "weight": 18,
+            "minSize": 187.4
+          }
+        ]
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 202,
+        "reason": "Accepted",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:14:55 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": [
+          {
+            "quality": {
+              "id": 0,
+              "name": "Unknown",
+              "source": "unknown",
+              "resolution": 0
+            },
+            "title": "Unknown",
+            "weight": 1,
+            "minSize": 1,
+            "maxSize": 199.9,
+            "preferredSize": 95,
+            "id": 1
+          },
+          {
+            "quality": {
+              "id": 1,
+              "name": "SDTV",
+              "source": "television",
+              "resolution": 480
+            },
+            "title": "SDTV",
+            "weight": 2,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 2
+          },
+          {
+            "quality": {
+              "id": 12,
+              "name": "WEBRip-480p",
+              "source": "webRip",
+              "resolution": 480
+            },
+            "title": "WEBRip-480p",
+            "weight": 3,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 3
+          },
+          {
+            "quality": {
+              "id": 8,
+              "name": "WEBDL-480p",
+              "source": "web",
+              "resolution": 480
+            },
+            "title": "WEBDL-480p",
+            "weight": 3,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 4
+          },
+          {
+            "quality": {
+              "id": 2,
+              "name": "DVD",
+              "source": "dvd",
+              "resolution": 480
+            },
+            "title": "DVD",
+            "weight": 4,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 5
+          },
+          {
+            "quality": {
+              "id": 13,
+              "name": "Bluray-480p",
+              "source": "bluray",
+              "resolution": 480
+            },
+            "title": "Bluray-480p",
+            "weight": 5,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 6
+          },
+          {
+            "quality": {
+              "id": 22,
+              "name": "Bluray-576p",
+              "source": "bluray",
+              "resolution": 576
+            },
+            "title": "Bluray-576p",
+            "weight": 6,
+            "minSize": 2,
+            "maxSize": 100,
+            "preferredSize": 95,
+            "id": 7
+          },
+          {
+            "quality": {
+              "id": 4,
+              "name": "HDTV-720p",
+              "source": "television",
+              "resolution": 720
+            },
+            "title": "HDTV-720p",
+            "weight": 7,
+            "minSize": 3,
+            "maxSize": 125,
+            "preferredSize": 95,
+            "id": 8
+          },
+          {
+            "quality": {
+              "id": 9,
+              "name": "HDTV-1080p",
+              "source": "television",
+              "resolution": 1080
+            },
+            "title": "HDTV-1080p",
+            "weight": 8,
+            "minSize": 4,
+            "maxSize": 125,
+            "preferredSize": 95,
+            "id": 9
+          },
+          {
+            "quality": {
+              "id": 10,
+              "name": "Raw-HD",
+              "source": "televisionRaw",
+              "resolution": 1080
+            },
+            "title": "Raw-HD",
+            "weight": 9,
+            "minSize": 4,
+            "preferredSize": 95,
+            "id": 10
+          },
+          {
+            "quality": {
+              "id": 14,
+              "name": "WEBRip-720p",
+              "source": "webRip",
+              "resolution": 720
+            },
+            "title": "WEBRip-720p",
+            "weight": 10,
+            "minSize": 3,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 11
+          },
+          {
+            "quality": {
+              "id": 5,
+              "name": "WEBDL-720p",
+              "source": "web",
+              "resolution": 720
+            },
+            "title": "WEBDL-720p",
+            "weight": 10,
+            "minSize": 3,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 12
+          },
+          {
+            "quality": {
+              "id": 6,
+              "name": "Bluray-720p",
+              "source": "bluray",
+              "resolution": 720
+            },
+            "title": "Bluray-720p",
+            "weight": 11,
+            "minSize": 4,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 13
+          },
+          {
+            "quality": {
+              "id": 15,
+              "name": "WEBRip-1080p",
+              "source": "webRip",
+              "resolution": 1080
+            },
+            "title": "WEBRip-1080p",
+            "weight": 12,
+            "minSize": 4,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 14
+          },
+          {
+            "quality": {
+              "id": 3,
+              "name": "WEBDL-1080p",
+              "source": "web",
+              "resolution": 1080
+            },
+            "title": "WEBDL-1080p",
+            "weight": 12,
+            "minSize": 4,
+            "maxSize": 130,
+            "preferredSize": 95,
+            "id": 15
+          },
+          {
+            "quality": {
+              "id": 7,
+              "name": "Bluray-1080p",
+              "source": "bluray",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p",
+            "weight": 13,
+            "minSize": 4,
+            "maxSize": 155,
+            "preferredSize": 95,
+            "id": 16
+          },
+          {
+            "quality": {
+              "id": 20,
+              "name": "Bluray-1080p Remux",
+              "source": "blurayRaw",
+              "resolution": 1080
+            },
+            "title": "Bluray-1080p Remux",
+            "weight": 14,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 17
+          },
+          {
+            "quality": {
+              "id": 16,
+              "name": "HDTV-2160p",
+              "source": "television",
+              "resolution": 2160
+            },
+            "title": "HDTV-2160p",
+            "weight": 15,
+            "minSize": 35,
+            "maxSize": 199.9,
+            "preferredSize": 95,
+            "id": 18
+          },
+          {
+            "quality": {
+              "id": 17,
+              "name": "WEBRip-2160p",
+              "source": "webRip",
+              "resolution": 2160
+            },
+            "title": "WEBRip-2160p",
+            "weight": 16,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 19
+          },
+          {
+            "quality": {
+              "id": 18,
+              "name": "WEBDL-2160p",
+              "source": "web",
+              "resolution": 2160
+            },
+            "title": "WEBDL-2160p",
+            "weight": 16,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 20
+          },
+          {
+            "quality": {
+              "id": 19,
+              "name": "Bluray-2160p",
+              "source": "bluray",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p",
+            "weight": 17,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 21
+          },
+          {
+            "quality": {
+              "id": 21,
+              "name": "Bluray-2160p Remux",
+              "source": "blurayRaw",
+              "resolution": 2160
+            },
+            "title": "Bluray-2160p Remux",
+            "weight": 18,
+            "minSize": 35,
+            "preferredSize": 95,
+            "id": 22
+          }
+        ]
+      }
+    }
+  ],
+  "note": "synced quality definitions and 3 custom format(s); recyclarr exit output kept in the run log"
+}

@@ -1,0 +1,814 @@
+"""The minimal search → decision → grab → import → rename pipeline (ADR-0021).
+
+Transport-independent and media-kind-blind: media identity, search phrasing,
+and destination naming come from the owning media module; indexer and
+download-client instances are selected by contract kind and capabilities only
+(ADR-0020 Decision 1). Which release wins is the target's quality profile's
+decision, applied through the ordered gates of ADR-0022 Decision 3.
+Acquisition state is durable and host-owned (ADR-0022 Decision 4): the queue
+answers what is happening, the append-only history answers what happened, and a
+second host over the same database resumes a grabbed transfer.
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
+from threading import Lock
+from time import monotonic
+from typing import Protocol
+
+from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
+from solarr.acquisition_judging import (
+    Assessment,
+    Graded,
+    ReleaseJudge,
+)
+from solarr.download_clients import DownloadClientService
+from solarr.events import AcquisitionGrabbed, EventBus
+from solarr.host import WriteCoordinator
+from solarr.indexers import IndexerService
+from solarr.log_text import counted, strip_urls
+from solarr.media import FileFacts, LibraryTarget, MediaItem
+from solarr.plugin_channel import PluginCallInterrupted
+from solarr.plugins import ActivationError
+from solarr.queue import (
+    REUSED_TRANSFER,
+    AcquisitionRecord,
+    AcquisitionState,
+    AcquisitionSummary,
+    AcquisitionTransition,
+    AutomaticResult,
+    DispatchStatusUnknown,
+    RejectedRelease,
+    RejectionCategory,
+    RemovedEntry,
+    SearchFailure,
+)
+from solarr.storage import AcquisitionStore
+from solarr_parser import Language, parse_languages
+from solarr_plugin_api import (
+    DownloadHandle,
+    DownloadRequest,
+    DownloadState,
+    DownloadTelemetry,
+    Release,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class AutomaticSubmit(Protocol):
+    """The runtime owner that every automatic search is routed through."""
+
+    def __call__(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        category: str = "",
+        *,
+        quiet: bool = False,
+        candidates: Sequence[tuple[Release, str]] | None = None,
+    ) -> AcquisitionRecord: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseCandidate:
+    """One indexer release, judged for one requested set of items.
+
+    A manual search is the automatic one with its verdict shown rather than
+    acted on, so a release the profile refused is carried with the reason it
+    lost instead of being dropped: "nothing was found" and "four releases were
+    found and every one is worse than the file you already have" are different
+    answers, and only the second tells a person what to do next.
+
+    ``grabbable`` separates the two kinds of refusal. Whether a release is good
+    enough is a judgement a person may overrule; whether it is this target's
+    release at all is not, because importing a file no claim covered files the
+    wrong thing under the wrong name.
+    """
+
+    release: Release
+    indexer: str
+    accepted: bool
+    reason: str
+    grabbable: bool
+    quality: str | None = None
+    #: What the profile's formats make of it, refused releases included.
+    format_score: int = 0
+    matched_formats: tuple[str, ...] = ()
+    #: The audio languages its name states; empty when it states none.
+    languages: tuple[str, ...] = ()
+    #: Which gate refused it; None when accepted.
+    category: RejectionCategory | None = None
+    #: The blocklist entry that refused this release, when one did (ADR-0046).
+    blocklist_id: str | None = None
+    #: The live acquisition already downloading this very release, when one is.
+    acquisition_id: str | None = None
+    #: Opaque server-held ID returned to POST /api/v1/releases/grab.
+    id: str = ""
+
+
+CANDIDATE_TTL_SECONDS = 1800.0
+MAX_HELD_CANDIDATES = 4096
+
+
+@dataclass(frozen=True, slots=True)
+class _HeldCandidate:
+    target: LibraryTarget
+    items: tuple[str, ...]
+    release: Release
+    indexer: str
+    expires_at: float
+
+
+@dataclass(frozen=True, slots=True)
+class LiveDownloadStatus:
+    """One live adapter observation, or an explicit unavailable result."""
+
+    available: bool
+    state: DownloadState | None
+    message: str
+    telemetry: DownloadTelemetry | None
+    stalled: bool = False
+    #: Whether the client is finished with the transfer (ADR-0071); None when unknown.
+    seed_goal_met: bool | None = None
+
+
+def _unavailable_text(assessment: Assessment) -> str:
+    until = dict(assessment.backed_off)
+    return ", ".join(
+        f"{key} (backed off until {until[key].isoformat(timespec='seconds')})"
+        if key in until
+        else key
+        for key in assessment.unavailable
+    )
+
+
+def _search_failure(assessment: Assessment) -> SearchFailure:
+    """Why the search would choose nothing: the one classification, read by
+    callers as the code and shown to people as ``_failure_message``."""
+
+    if not assessment.eligible:
+        return SearchFailure.NO_ELIGIBLE_INDEXERS
+    if assessment.unavailable and len(assessment.unavailable) == assessment.provider_count:
+        return SearchFailure.INDEXERS_UNAVAILABLE
+    if assessment.searched:
+        return SearchFailure.NOTHING_ACCEPTED
+    return SearchFailure.NO_CANDIDATES
+
+
+_FAILURE_TEXT = {
+    SearchFailure.NO_ELIGIBLE_INDEXERS: "no eligible indexers for target tags",
+    SearchFailure.NOTHING_ACCEPTED: "no candidate release was accepted",
+    SearchFailure.NO_CANDIDATES: "no indexer returned candidates",
+}
+
+
+def _failure_message(assessment: Assessment, failure: SearchFailure) -> str:
+    if failure is SearchFailure.INDEXERS_UNAVAILABLE:
+        return f"all eligible indexers unavailable: {_unavailable_text(assessment)}"
+    message = _FAILURE_TEXT[failure]
+    if assessment.unavailable:
+        message += f"; unavailable: {_unavailable_text(assessment)}"
+    return message
+
+
+def _keys(items: Sequence[MediaItem]) -> tuple[str, ...]:
+    """An item set's stable identity, as ``normalize_items`` states it."""
+
+    return tuple(sorted({item.key for item in items}))
+
+
+class AcquisitionService:
+    def __init__(
+        self,
+        *,
+        judging: ReleaseJudge,
+        file_facts: Callable[[LibraryTarget, str | None, Release | None], FileFacts | None],
+        indexers: IndexerService,
+        download_clients: DownloadClientService,
+        store: AcquisitionStore,
+        writes: WriteCoordinator,
+        transfer_lifecycle: TransferLifecycle,
+        events: EventBus | None = None,
+        clock: Callable[[], float] = monotonic,
+        candidate_ttl_seconds: float = CANDIDATE_TTL_SECONDS,
+        max_candidates: int = MAX_HELD_CANDIDATES,
+    ) -> None:
+        """
+        ``judging`` searches indexers and judges what they return.
+        ``file_facts`` states what a file name may say about a release, which an
+        import's destination layout reads (ADR-0050 Decision 9).
+        ``transfer_lifecycle`` holds the per-transfer locks this service shares
+        with import and removal: they act on the same external transfer and its
+        destination, and must not interleave without holding the host-wide
+        write lock across network or filesystem IO.
+        """
+
+        if candidate_ttl_seconds <= 0:
+            raise ValueError("candidate TTL must be positive")
+        if max_candidates < 1:
+            raise ValueError("max held candidates must be positive")
+        self._judging = judging
+        self._file_facts = file_facts
+        self._indexers = indexers
+        self._download_clients = download_clients
+        self._store = store
+        self._writes = writes
+        self._transfer_lifecycle = transfer_lifecycle
+        self._events = events
+        self._clock = clock
+        self._candidate_ttl_seconds = candidate_ttl_seconds
+        self._max_candidates = max_candidates
+        self._candidates_guard = Lock()
+        self._candidates: OrderedDict[str, _HeldCandidate] = OrderedDict()
+        self._automatic_submit: AutomaticSubmit | None = None
+        # One automatic dispatch per target at a time, from its last judgement
+        # to its commit. Searches reserve the items they asked for,
+        # but a grab takes the items its release covers.
+        self._dispatching: dict[LibraryTarget, Lock] = {}
+        self._dispatching_guard = Lock()
+
+    def _prune_candidates(self, now: float) -> None:
+        expired = [key for key, entry in self._candidates.items() if entry.expires_at <= now]
+        for key in expired:
+            del self._candidates[key]
+
+    def candidates(
+        self, target: LibraryTarget, item_keys: tuple[str, ...]
+    ) -> tuple[ReleaseCandidate, ...]:
+        """Every release the automatic search would have considered, judged.
+
+        The order is the automatic search's own: accepted first and best first,
+        then the refused ones. A person choosing from this list is overruling
+        the profile rather than the search, so they see the same evidence in
+        the same order the host used. Among the refused, this target's
+        releases come first, best ranked first, and releases that are not this
+        target's last: those are the ones nobody can grab (``_ordered``).
+        """
+
+        assessment = self._judging.assess(target, item_keys)
+        if not assessment.eligible:
+            raise LookupError("no eligible indexers for target tags")
+        downloading = {
+            record.release.download_url: record.id
+            for record in self._store.list(target, rejections=False)
+            if record.state is AcquisitionState.GRABBED and record.release is not None
+        }
+
+        def candidate(entry: Graded, candidate_id: str) -> ReleaseCandidate:
+            release = entry.release
+            # A refusal carries no grade, and a person comparing it still needs
+            # the score it would have had.
+            score, matched = (
+                assessment.policy.title_score(release.title, release.size)
+                if entry.grade is None
+                else (entry.grade.format_score, entry.grade.matched_formats)
+            )
+            return ReleaseCandidate(
+                release,
+                entry.indexer,
+                entry.grade is not None,
+                entry.reason,
+                entry.claims_target,
+                quality=entry.quality,
+                format_score=score,
+                matched_formats=matched,
+                languages=tuple(
+                    language.value
+                    for language in parse_languages(release.title)
+                    if language is not Language.UNKNOWN
+                ),
+                category=entry.category,
+                blocklist_id=entry.blocklist_id,
+                acquisition_id=downloading.get(release.download_url),
+                id=candidate_id,
+            )
+
+        now = self._clock()
+        expires_at = now + self._candidate_ttl_seconds
+        held: list[ReleaseCandidate] = []
+        with self._candidates_guard:
+            self._prune_candidates(now)
+            for entry in assessment.graded:
+                # Hex, not urlsafe base64: an ID starting with `-` reads as a
+                # command-line option to `solarr release grab`.
+                candidate_id = secrets.token_hex(16)
+                self._candidates[candidate_id] = _HeldCandidate(
+                    target, item_keys, entry.release, entry.indexer, expires_at
+                )
+                held.append(candidate(entry, candidate_id))
+            while len(self._candidates) > self._max_candidates:
+                self._candidates.popitem(last=False)
+        return tuple(held)
+
+    def grab_candidate(self, candidate_id: str, category: str = "") -> AcquisitionRecord:
+        """Grab a release previously returned by ``candidates()`` using its opaque ID."""
+
+        with self._candidates_guard:
+            self._prune_candidates(self._clock())
+            held = self._candidates.get(candidate_id)
+        if held is None:
+            raise LookupError("release candidate is unknown or expired; search again")
+        return self.grab(held.target, held.items, held.release, held.indexer, category)
+
+    def start(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        category: str = "",
+        *,
+        quiet: bool = False,
+        candidates: Sequence[tuple[Release, str]] | None = None,
+    ) -> AcquisitionRecord:
+        """Search for and grab one release for the items.
+
+        ``quiet`` logs the search's summary line at DEBUG: a scheduled sweep
+        reports its own pass in one line, and a line per searched item would
+        bury everything else in the diagnostic log (ADR-0055). A grab still
+        has its own activity line.
+
+        ``candidates`` are releases already read, each with the indexer that
+        offered it: they are judged in place of a search (RSS sync, ADR-0057).
+        When none is chosen nothing is recorded, and the returned record has
+        no id.
+        """
+
+        if self._automatic_submit is not None:
+            return self._automatic_submit(
+                target, item_keys, category, quiet=quiet, candidates=candidates
+            )
+        return self.run_automatic(
+            target, item_keys, category, quiet=quiet, candidates=candidates
+        ).record
+
+    def coordinate_automatic(self, submit: AutomaticSubmit) -> None:
+        """Route every automatic caller through the runtime operation owner."""
+
+        if self._automatic_submit is not None:
+            raise RuntimeError("automatic acquisition coordinator is already configured")
+        self._automatic_submit = submit
+
+    def run_automatic(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        category: str = "",
+        *,
+        authorize_dispatch: Callable[[], None] | None = None,
+        operation_guard: Callable[[], float] | None = None,
+        late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None] | None = None,
+        quiet: bool = False,
+        candidates: Sequence[tuple[Release, str]] | None = None,
+    ) -> AutomaticResult:
+        assessment = self._judging.assess(
+            target, item_keys, operation_guard=operation_guard, supplied=candidates
+        )
+        with ExitStack() as held:
+            if any(entry.grade is not None for entry in assessment.graded):
+                held.callback(self._hold_dispatch(target, operation_guard).release)
+                assessment = self._rejudged(
+                    target, item_keys, assessment, feed=candidates is not None
+                )
+            return self._dispatch_automatic(
+                target,
+                item_keys,
+                category,
+                assessment,
+                authorize_dispatch=authorize_dispatch,
+                operation_guard=operation_guard,
+                late_dispatch=late_dispatch,
+                quiet=quiet,
+                candidates=candidates,
+            )
+
+    def _hold_dispatch(
+        self, target: LibraryTarget, operation_guard: Callable[[], float] | None
+    ) -> Lock:
+        with self._dispatching_guard:
+            lock = self._dispatching.setdefault(target, Lock())
+        if operation_guard is None:
+            lock.acquire()
+            return lock
+        # The guard raises once the operation's deadline passes or it ends.
+        while not lock.acquire(timeout=min(1.0, operation_guard())):
+            pass
+        return lock
+
+    def _rejudged(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        assessment: Assessment,
+        *,
+        feed: bool,
+    ) -> Assessment:
+        """The accepted releases judged again under the target's dispatch.
+
+        Another search may have grabbed some of their items since the first
+        judgement, so the queue and disk are read again. Refusals
+        stand as they were.
+        """
+
+        accepted = [entry for entry in assessment.graded if entry.grade is not None]
+        again = self._judging.judge(
+            target,
+            assessment.module,
+            assessment.items,
+            assessment.policy,
+            item_keys,
+            [(entry.release, entry.indexer) for entry in accepted],
+            feed=feed,
+        )
+        verdicts = dict(zip((id(entry) for entry in accepted), again, strict=True))
+        return replace(
+            assessment,
+            graded=tuple(verdicts.get(id(entry), entry) for entry in assessment.graded),
+        )
+
+    def _dispatch_automatic(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        category: str,
+        assessment: Assessment,
+        *,
+        authorize_dispatch: Callable[[], None] | None,
+        operation_guard: Callable[[], float] | None,
+        late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None] | None,
+        quiet: bool,
+        candidates: Sequence[tuple[Release, str]] | None,
+    ) -> AutomaticResult:
+        chosen = next((entry for entry in assessment.graded if entry.grade is not None), None)
+        dispatch_authorized = False
+
+        def authorize() -> None:
+            nonlocal dispatch_authorized
+            if authorize_dispatch is not None:
+                authorize_dispatch()
+            dispatch_authorized = True
+
+        failure = _search_failure(assessment)
+        record = AcquisitionRecord(
+            # The id is the store's to assign, so an acquisition is numbered
+            # once and by the thing that outlives the process.
+            "",
+            target,
+            item_keys,
+            AcquisitionState.FAILED,
+            assessment.query,
+            _failure_message(assessment, failure),
+            profile=assessment.policy.profile.key,
+            rejections=tuple(
+                RejectedRelease(
+                    entry.release.title,
+                    entry.indexer,
+                    entry.reason,
+                    entry.category or RejectionCategory.OTHER,
+                )
+                for entry in assessment.graded
+                if entry.grade is None
+            ),
+            # A chosen release is no search failure, whatever the client does with it.
+            search_failure=failure if chosen is None else None,
+        )
+        layout: PurePosixPath | None = None
+        if chosen is not None:
+            # A grab acquires what its release covers, which may be more than
+            # was asked for: a season pack for some of its episodes.
+            record = replace(record, item_keys=_keys(chosen.items))
+            record, layout = self._transfer(
+                record,
+                chosen,
+                assessment.module,
+                chosen.items,
+                category,
+                "transfer started",
+                authorize_dispatch=authorize if authorize_dispatch is not None else None,
+                operation_guard=operation_guard,
+                late_dispatch=late_dispatch,
+            )
+        if operation_guard is not None and not dispatch_authorized:
+            operation_guard()
+        stored, reused = (
+            # Releases nobody searched for, all refused, are no acquisition:
+            # RSS sync would otherwise record a failure per pass (ADR-0057).
+            # The unsaved record, without an id, carries the verdict.
+            (record, False)
+            if candidates is not None and chosen is None
+            else self._commit_reusing(
+                record,
+                layout,
+                lock_timeout=30.0 if operation_guard is not None else None,
+            )
+        )
+        if logger.isEnabledFor(logging.DEBUG):
+            # At the debug level, why each release lost, as upstream's debug
+            # log says it (ADR-0049).
+            for entry in assessment.graded:
+                if entry.grade is None:
+                    logger.debug(
+                        "release %r from %r rejected for the following reasons: %s",
+                        entry.release.title,
+                        self._indexers.display_name(entry.indexer),
+                        strip_urls(entry.reason),
+                    )
+        logger.log(
+            logging.DEBUG if quiet else logging.INFO,
+            "automatic search for %s: %s from %d of %s, %d accepted; %s",
+            assessment.query,
+            counted(len(assessment.graded), "release"),
+            assessment.provider_count - len(assessment.unavailable),
+            counted(assessment.provider_count, "indexer"),
+            sum(entry.grade is not None for entry in assessment.graded),
+            (
+                f"nothing grabbed: {strip_urls(stored.message)}"
+                if stored.state is not AcquisitionState.GRABBED or stored.release is None
+                else f"reused the active transfer of {stored.release.title}"
+                if reused
+                # The grab's own activity line names the release.
+                else "grabbed"
+            ),
+        )
+        return AutomaticResult(stored, reused)
+
+    def normalize_items(self, target: LibraryTarget, item_keys: tuple[str, ...]) -> tuple[str, ...]:
+        """Validate an operation scope and return its stable set identity."""
+
+        normalized = tuple(sorted(set(item_keys)))
+        self._judging.resolve(target, normalized)
+        return normalized
+
+    def grab(
+        self,
+        target: LibraryTarget,
+        item_keys: tuple[str, ...],
+        release: Release,
+        indexer: str,
+        category: str = "",
+    ) -> AcquisitionRecord:
+        """Grab one release a person chose, for one requested set of items.
+
+        The profile's verdict is recorded rather than enforced — that is what
+        makes this manual — but the claim still is, so a release that never
+        covered these items is refused instead of imported under their name.
+        """
+
+        module, items, policy = self._judging.prepare(target, item_keys)
+        entry = self._judging.judge(
+            target, module, items, policy, item_keys, ((release, indexer),)
+        )[0]
+        if not entry.claims_target:
+            raise ValueError(entry.reason)
+        record = AcquisitionRecord(
+            "",
+            target,
+            _keys(entry.items),
+            AcquisitionState.FAILED,
+            module.search_query(items),
+            "the manual grab did not start",
+            profile=policy.profile.key,
+            manual=True,
+        )
+        record, layout = self._transfer(
+            record,
+            entry,
+            module,
+            entry.items,
+            category,
+            "transfer started"
+            if entry.grade is not None
+            else f"grabbed over the blocklist: {entry.reason}"
+            if entry.blocklist_id is not None
+            else f"grabbed over the profile: {entry.reason}",
+        )
+        return self._commit(record, layout)
+
+    # -- transfer ----------------------------------------------------------
+
+    def _transfer(
+        self,
+        record: AcquisitionRecord,
+        entry: Graded,
+        module: AcquirableModule,
+        items: tuple[MediaItem, ...],
+        category: str,
+        grabbed_message: str,
+        *,
+        authorize_dispatch: Callable[[], None] | None = None,
+        operation_guard: Callable[[], float] | None = None,
+        late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None] | None = None,
+    ) -> tuple[AcquisitionRecord, PurePosixPath | None]:
+        """Hand one chosen release to a download client, or record why not."""
+
+        release = entry.release
+        record = replace(
+            record,
+            quality=entry.quality,
+            format_score=0 if entry.grade is None else entry.grade.format_score,
+            matched_formats=() if entry.grade is None else entry.grade.matched_formats,
+        )
+        client_keys = self._download_clients.capable_keys(frozenset({"download", release.protocol}))
+        if not client_keys:
+            return (
+                replace(
+                    record,
+                    release=release,
+                    indexer=entry.indexer,
+                    message=f"no download client accepts protocol {release.protocol!r}",
+                ),
+                None,
+            )
+        client_key = client_keys[0]
+        if authorize_dispatch is not None:
+            authorize_dispatch()
+        facts = self._file_facts(record.target, record.quality, release)
+        try:
+            layout = module.import_layout(items, facts)
+        except ValueError:
+            # Items no one file can hold (a pack of several seasons)
+            # have no single layout: each video is named on its own at import,
+            # and the first item's layout is the one the record keeps.
+            layout = module.import_layout(items[:1], facts)
+
+        def preserve_late(handle: DownloadHandle) -> None:
+            if late_dispatch is None:
+                return
+            late_dispatch(
+                replace(
+                    record,
+                    state=AcquisitionState.GRABBED,
+                    message="download handle arrived after the search deadline",
+                    release=release,
+                    indexer=entry.indexer,
+                    download_client=client_key,
+                    handle=handle.id,
+                ),
+                layout,
+            )
+
+        try:
+            remaining = 30.0 if operation_guard is None else operation_guard()
+            budget = min(30.0, remaining)
+            handle = self._download_clients.start_download_with_timeout(
+                client_key,
+                DownloadRequest(release, category),
+                budget,
+                on_late=preserve_late if operation_guard is not None else None,
+            )
+        except (TimeoutError, PluginCallInterrupted):
+            # The client may have taken the download: neither a refusal nor a
+            # start can be recorded.
+            raise DispatchStatusUnknown from None
+        except ActivationError as error:
+            return (
+                replace(
+                    record,
+                    release=release,
+                    indexer=entry.indexer,
+                    download_client=client_key,
+                    message=str(error),
+                ),
+                None,
+            )
+        return (
+            replace(
+                record,
+                state=AcquisitionState.GRABBED,
+                message=grabbed_message,
+                release=release,
+                indexer=entry.indexer,
+                download_client=client_key,
+                handle=handle.id,
+            ),
+            layout,
+        )
+
+    def _commit(
+        self,
+        record: AcquisitionRecord,
+        layout: PurePosixPath | None,
+        *,
+        lock_timeout: float | None = None,
+    ) -> AcquisitionRecord:
+        return self._commit_reusing(record, layout, lock_timeout=lock_timeout)[0]
+
+    def _commit_reusing(
+        self,
+        record: AcquisitionRecord,
+        layout: PurePosixPath | None,
+        *,
+        lock_timeout: float | None = None,
+    ) -> tuple[AcquisitionRecord, bool]:
+        """Persist ``record``, or adopt the live acquisition that already owns
+        its transfer; the record, and whether it was adopted."""
+
+        if record.download_client is not None and record.handle is not None:
+            with self._transfer_lifecycle.lock(
+                record.download_client, record.handle, timeout=lock_timeout
+            ):
+                stored, created = self._writes.run(
+                    lambda: self._store.resolve_or_add(record, layout)
+                )
+        else:
+            stored, created = self._writes.run(lambda: self._store.resolve_or_add(record, layout))
+        if not created:
+            stored = replace(stored, message=REUSED_TRANSFER)
+        if created and stored.state is AcquisitionState.GRABBED and self._events is not None:
+            self._events.publish(AcquisitionGrabbed(stored))
+        return stored, not created
+
+    def commit_late(
+        self, record: AcquisitionRecord, layout: PurePosixPath | None
+    ) -> AcquisitionRecord:
+        """Persist a handle returned after its operation became terminal."""
+
+        return self._commit(record, layout, lock_timeout=0.25)
+
+    def get(self, acquisition_id: str) -> AcquisitionRecord:
+        return self._store.get(acquisition_id)[0]
+
+    def download_status(self, acquisition_id: str, *, details: bool = False) -> LiveDownloadStatus:
+        """Read one canonical transfer through the bounded adapter boundary.
+
+        An imported or failed entry still bound to its transfer is read too, so
+        a person about to remove it with its data can see whether it is still
+        seeding (ADR-0071 Decision 3).
+        """
+
+        initial, _ = self._store.get(acquisition_id)
+        with self._transfer_lifecycle.for_record(initial):
+            self._store.require_canonical(acquisition_id)
+            record, _ = self._store.get(acquisition_id)
+            if record.download_client is None or record.handle is None:
+                return LiveDownloadStatus(False, None, "download status is unavailable", None)
+            try:
+                current = self._download_clients.download_status_with_timeout(
+                    record.download_client,
+                    DownloadHandle(record.handle),
+                    details=details,
+                    timeout=30.0,
+                )
+            except (ActivationError, LookupError, TimeoutError):
+                return LiveDownloadStatus(False, None, "download status is unavailable", None)
+            return LiveDownloadStatus(
+                True,
+                current.state,
+                current.message,
+                current.telemetry,
+                current.stalled,
+                current.seed_goal_met,
+            )
+
+    def list(
+        self, target: LibraryTarget | None = None, *, rejections: bool = True
+    ) -> tuple[AcquisitionRecord, ...]:
+        return self._store.list(target, rejections=rejections)
+
+    def live(self) -> tuple[AcquisitionRecord, ...]:
+        """Acquisitions whose transfer may still complete and import."""
+
+        return self._store.list(state=AcquisitionState.GRABBED)
+
+    def summaries(
+        self, target: LibraryTarget | None = None, *, superseded: bool = False
+    ) -> tuple[AcquisitionSummary, ...]:
+        """What a list decides over, leaving the full records to the page it shows."""
+
+        return self._store.summaries(target, superseded=superseded)
+
+    def records(self, acquisition_ids: Iterable[str]) -> dict[str, AcquisitionRecord]:
+        return self._store.records(acquisition_ids)
+
+    def removed(self, of: LibraryTarget | Iterable[str]) -> dict[str, RemovedEntry]:
+        return self._store.removed(of)
+
+    def history(self, acquisition_id: str | None = None) -> tuple[AcquisitionTransition, ...]:
+        return self._store.history(acquisition_id)
+
+    def retry(self, acquisition_id: str, category: str = "") -> AcquisitionRecord:
+        """Search and grab again for the same target and items.
+
+        A retry is a new acquisition rather than a rewind of the old one: the
+        first attempt's rejections are the evidence for why it failed, and an
+        indexer's answer today is not the answer it gave then. The original
+        entry stays where it is so the two can be compared.
+        """
+
+        self._store.require_canonical(acquisition_id)
+        record, _ = self._store.get(acquisition_id)
+        return self.start(record.target, record.item_keys, category)
+
+    def reconcile_duplicates(self, *, apply: bool = False) -> dict[str, object]:
+        """Dry-run or apply safe legacy active-transfer reconciliation."""
+
+        with ExitStack() as held:
+            for client, handle in self._store.active_transfer_keys():
+                held.enter_context(self._transfer_lifecycle.lock(client, handle))
+            return self._writes.run(lambda: self._store.reconcile_duplicates(apply=apply))

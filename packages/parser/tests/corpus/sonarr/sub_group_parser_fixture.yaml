@@ -1,0 +1,12 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/SubGroupParserFixture.cs
+groups:
+  should_parse_sub_group_from_title_as_release_group:
+    params:
+    - title
+    - expected
+    cases:
+    - title: '[GHOST][1080p] Series - 25 [BD HEVC 10bit Dual Audio AC3][AE0ADDBA]'
+      expected: GHOST

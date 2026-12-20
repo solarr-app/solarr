@@ -1,0 +1,32 @@
+[project]
+name = "solarr-sdk-python"
+dynamic = ["version"]
+description = "Python client for the Solarr native API, generated from its OpenAPI document"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+dependencies = [
+    "attrs>=22.2.0",
+    "httpx2>=2.13.1,<3",
+]
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+# Versions come from git tags (docs/releasing.md): SDK tags are `sdk-python-vX.Y.Z`.
+# Without git metadata (a source export, the image build) the version falls
+# back to 0.0.0 unless SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SOLARR_SDK_PYTHON is set.
+[tool.hatch.version]
+source = "vcs"
+tag-pattern = '^sdk-python-v(?P<version>\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)$'
+fallback-version = "0.0.0"
+
+[tool.hatch.version.raw-options]
+root = "../.."
+# Names the package for SETUPTOOLS_SCM_PRETEND_VERSION_FOR_<NAME>.
+dist_name = "solarr-sdk-python"
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "sdk-python-v[0-9]*"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/solarr_sdk"]

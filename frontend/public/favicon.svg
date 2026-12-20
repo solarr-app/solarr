@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The compact Solarr mark (frontend/src/ui/logo.tsx). A tab has no theme
+       tokens, so the colours are the light and dark token values, switched on
+       the browser's own colour scheme. -->
+  <style>
+    .sun { fill: #2563a8 }
+    .horizon { fill: #14171b }
+    @media (prefers-color-scheme: dark) {
+      .sun { fill: #8ea6ee }
+      .horizon { fill: #e8eaee }
+    }
+  </style>
+  <path class="sun" d="M3 11A5 5 0 0 1 13 11Z"/>
+  <path class="sun" d="M7 2h2v2H7Z"/>
+  <path class="sun" d="M2 4h2v2H2Z"/>
+  <path class="sun" d="M12 4h2v2h-2Z"/>
+  <rect class="horizon" x="1" y="12" width="14" height="2"/>
+</svg>

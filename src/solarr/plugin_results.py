@@ -1,0 +1,53 @@
+"""Declared plugin result codecs. Workers send JSON, never executable object graphs."""
+
+from __future__ import annotations
+
+from functools import cache
+from typing import Any
+
+from pydantic import TypeAdapter
+
+from solarr_plugin_api import (
+    ActivitySnapshot,
+    DownloadHandle,
+    DownloadStatus,
+    MetadataCandidate,
+    MetadataResult,
+    ProbeResult,
+    Release,
+)
+
+
+@cache
+def _codec(kind: str, method: str) -> TypeAdapter[Any]:
+    match method:
+        case "probe":
+            return TypeAdapter(ProbeResult)
+        case "lookup":
+            return TypeAdapter(MetadataResult | None)
+        case "search" if kind == "metadata provider":
+            return TypeAdapter(tuple[MetadataCandidate, ...])
+        case "search" | "recent":
+            return TypeAdapter(tuple[Release, ...])
+        case "add":
+            return TypeAdapter(DownloadHandle)
+        case "status" | "inspect":
+            return TypeAdapter(DownloadStatus)
+        case "transfers":
+            return TypeAdapter(tuple[DownloadStatus, ...] | None)
+        case "snapshot":
+            return TypeAdapter(ActivitySnapshot)
+        case "minimum_seeders":
+            return TypeAdapter(int)
+        case "notify" | "remove":
+            return TypeAdapter(type(None))
+        case _:
+            raise ValueError(f"unsupported plugin call: {method}")
+
+
+def encode_result(kind: str, method: str, value: object) -> str:
+    return _codec(kind, method).dump_json(value, warnings="error").decode()
+
+
+def decode_result(kind: str, method: str, value: str) -> object:
+    return _codec(kind, method).validate_json(value, strict=True)

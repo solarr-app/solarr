@@ -1,0 +1,40 @@
+# One-container Solarr: the FastAPI host serves the API and the browser client
+# it was built with from the same origin, so the UI needs no CORS, no proxy and
+# no separate frontend service — whatever URL you open it on is the API's too.
+#
+#   docker compose up --build       ->  http://localhost:3018
+#
+# Create the first admin account straight away: `docker compose logs solarr`
+# shows a one-time setup code; open the UI and enter it with the new account.
+# Seeding the admin (below) skips this. The host generates its API key on first start
+# into /data/config.toml (Settings -> General shows it). Optional environment:
+#   SOLARR_API_KEY                  use this key instead of the generated one
+#   SOLARR_ADMIN_USERNAME + SOLARR_ADMIN_PASSWORD_FILE (a mounted secret)
+#                                   create the first admin at startup, only on a
+#                                   host that has no account yet
+name: solarr
+
+services:
+  solarr:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    image: solarr:local
+    environment:
+      # Empty means "use the generated key in /data/config.toml".
+      SOLARR_API_KEY: ${SOLARR_API_KEY:-}
+      SOLARR_ADMIN_USERNAME: ${SOLARR_ADMIN_USERNAME:-}
+      SOLARR_ADMIN_PASSWORD_FILE: ${SOLARR_ADMIN_PASSWORD_FILE:-}
+    ports:
+      # Loopback-only by default; set SOLARR_BIND=0.0.0.0 to expose directly.
+      - "${SOLARR_BIND:-127.0.0.1}:${SOLARR_PORT:-3018}:8989"
+    volumes:
+      # The library database, its config.toml (the API key), managed plugins
+      # (/data/plugins) and the media root, all host-owned so state survives
+      # `docker compose down`.
+      - solarr-data:/data
+      - ${SOLARR_LIBRARY:-./library}:/library
+    restart: unless-stopped
+
+volumes:
+  solarr-data:

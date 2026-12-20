@@ -1,0 +1,23 @@
+# `Show.Season.2.Episode.5` read as absolute episode 5 with no season.
+#
+# Upstream's "Supports Season 01 Episode 03" pattern allows any separator
+# around the words, so a dotted name is season 2, episode 5 like the spaced
+# one, and a run of numbers after the word is that many episodes. A season
+# word followed by a dot is a stated season, so the number after it is no
+# absolute episode.
+source:
+  project: solarr
+assertion: primary
+cases:
+  - postTitle: Show.Season.2.Episode.5.1080p.WEB-DL-GRP
+    title: Show
+    seasonNumber: 2
+    episodeNumbers: [5]
+  - postTitle: Show.Season.02.Episode.05.06.720p.HDTV-GRP
+    title: Show
+    seasonNumber: 2
+    episodeNumbers: [5, 6]
+  - postTitle: Series Title Season 01 Episode 05-06 720p
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [5, 6]

@@ -1,0 +1,841 @@
+"""Probed media facts (ADR-0070).
+
+Upstream (Sonarr/Radarr ``develop``, MediaFiles/MediaInfo): ``VideoFileInfoReader``
+reads ffprobe's streams, ``GetHdrFormat`` names the HDR format, and
+``MediaInfoFormatter`` with ``MediaInfoResourceMapper`` shape the compat
+``mediaInfo`` object.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Event
+from time import monotonic, sleep
+from typing import cast
+
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import Engine, event
+
+from solarr.compat.media_info import audio_codec, media_info_resource, video_codec
+from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
+from solarr.media_info import (
+    FFPROBE_ENVIRONMENT,
+    AudioTrack,
+    FfprobeReader,
+    MediaFacts,
+    SubtitleTrack,
+    VideoTrack,
+    find_ffprobe,
+    hdr_format,
+    read_probe,
+)
+from solarr.routes.kernel import Runtime
+from solarr.scheduler import StopSignal
+from solarr.storage import MediaInfoReading, MediaInfoStore, create_library_engine, migrate
+
+from .test_file_organization_safety import HEADERS
+from .test_manual_import import SERIES, Host
+
+
+def _stream(index: int, kind: str, **fields: object) -> dict[str, object]:
+    return {"index": index, "codec_type": kind, **fields}
+
+
+_DOCUMENT: dict[str, object] = {
+    "format": {"format_name": "matroska,webm", "duration": "2700.5"},
+    "streams": [
+        # Cover art first, as muxers put it; upstream skips it.
+        _stream(0, "video", codec_name="mjpeg", width=600, height=900),
+        _stream(
+            1,
+            "video",
+            codec_name="hevc",
+            codec_tag_string="[0][0][0][0]",
+            profile="Main 10",
+            width=3840,
+            height=2160,
+            pix_fmt="yuv420p10le",
+            r_frame_rate="24000/1001",
+            field_order="progressive",
+            color_primaries="bt2020",
+            color_transfer="smpte2084",
+            tags={"BPS": "15000000", "DURATION": "00:45:00.250000000"},
+            side_data_list=[{"side_data_type": "Mastering display metadata"}],
+        ),
+        _stream(
+            2,
+            "audio",
+            codec_name="eac3",
+            profile="Dolby Digital Plus + Dolby Atmos",
+            channels=6,
+            channel_layout="5.1(side)",
+            tags={"language": "eng", "BPS": "768000"},
+        ),
+        _stream(3, "audio", codec_name="aac", channels=2, channel_layout="stereo"),
+        _stream(
+            4,
+            "subtitle",
+            codec_name="subrip",
+            tags={"language": "spa", "title": "Forced"},
+            disposition={"forced": 1, "hearing_impaired": 0},
+        ),
+        # No language: upstream keeps no subtitle stream that states none.
+        _stream(5, "subtitle", codec_name="hdmv_pgs_subtitle"),
+    ],
+}
+
+
+def test_the_reader_keeps_what_upstreams_reader_keeps() -> None:
+    facts = read_probe(_DOCUMENT)
+
+    assert facts.container == "matroska,webm"
+    assert facts.duration_seconds == pytest.approx(2700.25)
+    assert facts.video == VideoTrack(
+        "hevc",
+        "[0][0][0][0]",
+        "Main 10",
+        3840,
+        2160,
+        10,
+        24000 / 1001,
+        15000000,
+        "Progressive",
+        "hdr10",
+    )
+    assert [(track.codec, track.language, track.bitrate) for track in facts.audio] == [
+        ("eac3", "eng", 768000),
+        ("aac", "", 0),
+    ]
+    assert [(track.language, track.title, track.forced) for track in facts.subtitles] == [
+        ("spa", "Forced", True)
+    ]
+    assert MediaFacts.from_json(facts.to_json()) == facts
+
+
+@pytest.mark.parametrize(
+    "depth,primaries,transfer,side_data,expected",
+    [
+        (8, "bt2020", "smpte2084", [], "none"),
+        (10, "bt709", "bt709", [], "none"),
+        (10, "bt2020", "arib-std-b67", [], "hlg10"),
+        (10, "bt2020", "smpte2084", [], "pq10"),
+        (10, "bt2020", "smpte2084", ["Content light level metadata"], "hdr10"),
+        (
+            10,
+            "bt2020",
+            "smpte2084",
+            ["HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"],
+            "hdr10-plus",
+        ),
+        (10, "bt709", "bt709", ["DOVI configuration record"], "dolby-vision"),
+    ],
+)
+def test_hdr_formats_follow_upstreams_rules(
+    depth: int, primaries: str, transfer: str, side_data: list[str], expected: str
+) -> None:
+    entries = [{"side_data_type": name} for name in side_data]
+    assert hdr_format(depth, primaries, transfer, entries) == expected
+
+
+@pytest.mark.parametrize(
+    "compatibility,plus,expected",
+    [
+        (1, False, "dolby-vision-hdr10"),
+        (6, True, "dolby-vision-hdr10-plus"),
+        (2, False, "dolby-vision-sdr"),
+        (4, False, "dolby-vision-hlg"),
+        (0, False, "dolby-vision"),
+    ],
+)
+def test_dolby_vision_is_named_by_its_compatibility_id(
+    compatibility: int, plus: bool, expected: str
+) -> None:
+    entries: list[dict[str, object]] = [
+        {
+            "side_data_type": "DOVI configuration record",
+            "dv_bl_signal_compatibility_id": compatibility,
+        }
+    ]
+    if plus:
+        entries.append({"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"})
+    assert hdr_format(10, "bt2020", "smpte2084", entries) == expected
+
+
+def test_the_reader_probes_deeper_and_reads_a_frame_as_upstream() -> None:
+    calls: list[Sequence[str]] = []
+    shallow: dict[str, object] = {
+        "format": {},
+        "streams": [_stream(0, "audio", codec_name="aac")],
+    }
+
+    def run(arguments: Sequence[str], _timeout: float) -> str:
+        calls.append(arguments)
+        if "-show_frames" in arguments:
+            return '{"frames": [{"side_data_list": []}]}'
+        return json.dumps(shallow if "50000000" in arguments else _DOCUMENT)
+
+    FfprobeReader("ffprobe", run=run).read(Path("/m/file.mkv"))
+
+    probes = [call[call.index("-probesize") + 1] for call in calls if "-probesize" in call]
+    assert probes == ["50000000", "150000000"]
+    assert "-show_frames" in calls[2]
+    # The frame read addresses the primary video among the video streams.
+    assert "v:1" in calls[2]
+
+
+def test_a_failed_probe_raises_a_value_error() -> None:
+    def run(_arguments: Sequence[str], _timeout: float) -> str:
+        return "not json"
+
+    with pytest.raises(ValueError, match="no JSON"):
+        FfprobeReader("ffprobe", run=run).read(Path("/m/file.mkv"))
+
+
+# -- the compat formatter --------------------------------------------------------
+
+
+def _facts(codec: str = "h264", codec_tag: str = "") -> MediaFacts:
+    return MediaFacts(
+        "matroska,webm",
+        3725.9,
+        VideoTrack(codec, codec_tag, width=1920, height=1080, fps=25.0),
+        (
+            AudioTrack(
+                "dts", profile="DTS-HD MA", channels=8, channel_layout="7.1", language="eng"
+            ),
+            AudioTrack("ac3", channels=2, channel_layout="stereo"),
+        ),
+    )
+
+
+def test_media_info_answers_upstreams_resource_on_each_surface() -> None:
+    sonarr = media_info_resource(_facts(), "Show.S01E01.1080p.BluRay.x264-GRP", surface="sonarr")
+    radarr = media_info_resource(_facts(), "", surface="radarr")
+
+    assert sonarr == {
+        "audioBitrate": 0,
+        "audioChannels": 7.1,
+        "audioCodec": "DTS-HD MA",
+        "audioLanguages": "eng/und",
+        "audioStreamCount": 2,
+        "videoBitDepth": 8,
+        "videoBitrate": 0,
+        "videoCodec": "x264",
+        "videoFps": 25,
+        "videoDynamicRange": "",
+        "videoDynamicRangeType": "",
+        "resolution": "1920x1080",
+        "runTime": "1:02:05",
+        "scanType": "Progressive",
+        "subtitles": "",
+    }
+    # Radarr leaves out a stream that states no language; with no scene name
+    # an H.264 file is the last token.
+    assert (radarr["audioLanguages"], radarr["videoCodec"]) == ("eng", "h264")
+
+
+def test_run_times_differ_past_a_day_as_the_surfaces_do() -> None:
+    long = MediaFacts("mp4", 25 * 3600 + 61, None)
+
+    assert media_info_resource(long, "", surface="sonarr")["runTime"] == "1:01:01"
+    assert media_info_resource(long, "", surface="radarr")["runTime"] == "25:01:01"
+    assert media_info_resource(MediaFacts("mp4", 61, None), "", surface="sonarr")["runTime"] == (
+        "1:01"
+    )
+
+
+@pytest.mark.parametrize(
+    "track,expected",
+    [
+        (AudioTrack("truehd", profile="Dolby TrueHD + Dolby Atmos"), "TrueHD Atmos"),
+        (AudioTrack("eac3", codec_tag="ec+3"), "EAC3 Atmos"),
+        (AudioTrack("aac", profile="HE-AAC"), "HE-AAC"),
+        (AudioTrack("pcm_s16le"), "PCM"),
+        (AudioTrack("dts", profile="DTS:X"), "DTS-X"),
+        (AudioTrack("alac"), "alac"),
+    ],
+)
+def test_audio_codecs_are_named_as_upstream(track: AudioTrack, expected: str) -> None:
+    assert audio_codec(track) == expected
+
+
+def test_video_codecs_are_named_as_upstream() -> None:
+    assert video_codec(_facts(codec="hevc"), "Movie.2160p.HEVC-GRP", names_vvc=True) == "HEVC"
+    assert video_codec(_facts(codec="hevc", codec_tag="x265"), "", names_vvc=True) == "x265"
+    assert video_codec(_facts(codec="mpeg4", codec_tag="XVID"), "", names_vvc=True) == "XviD"
+    assert video_codec(_facts(codec="vvc"), "", names_vvc=True) == "h266"
+    assert video_codec(_facts(codec="vvc"), "", names_vvc=False) == "vvc"
+    assert video_codec(_facts(codec="rawvideo"), "", names_vvc=True) == ""
+
+
+# -- analysis and storage --------------------------------------------------------
+
+
+class _Settings:
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    def get(self, key: str) -> str | None:
+        return self.values.get(key)
+
+    def set(self, key: str, value: str) -> None:
+        self.values[key] = value
+
+
+class _Reader:
+    def __init__(self) -> None:
+        self.read_paths: list[Path] = []
+        self.fail = False
+
+    def read(self, path: Path) -> MediaFacts:
+        self.read_paths.append(path)
+        if self.fail:
+            raise ValueError("moov atom not found")
+        return MediaFacts("mp4", 60.0, None)
+
+
+_RUNNING = StopSignal(Event())
+
+
+def _analysis(
+    tmp_path: Path, managed: list[str], reader: _Reader, now: list[datetime]
+) -> tuple[MediaAnalysisService, MediaInfoStore]:
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    service = MediaAnalysisService(
+        store,
+        lambda: managed,
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: "ffprobe",
+        reader=lambda _ffprobe: reader,
+        clock=lambda: now[0],
+    )
+    return service, store
+
+
+def test_a_file_is_read_once_until_it_changes(tmp_path: Path) -> None:
+    video = tmp_path / "Film.mkv"
+    video.write_bytes(b"one")
+    reader = _Reader()
+    now = [datetime(2026, 10, 25, tzinfo=UTC)]
+    service, store = _analysis(tmp_path, [str(video)], reader, now)
+
+    first = service.analyse(str(video))
+    second = service.analyse(str(video))
+    video.write_bytes(b"changed")
+    os.utime(video, ns=(1, 1))
+    third = service.analyse(str(video))
+
+    assert (first, second, third) == (
+        True,
+        None,
+        True,
+    )
+    reading = service.facts([str(video)])[str(video)]
+    assert reading.size == len(b"changed") and reading.error is None
+    assert MediaFacts.from_json(reading.facts_json or "").container == "mp4"
+    assert len(store.all()) == 1
+
+
+def test_a_failed_read_waits_a_day_and_unmanaged_readings_are_forgotten(tmp_path: Path) -> None:
+    video = tmp_path / "Broken.mkv"
+    video.write_bytes(b"broken")
+    reader = _Reader()
+    reader.fail = True
+    now = [datetime(2026, 10, 25, tzinfo=UTC)]
+    managed = [str(video)]
+    service, store = _analysis(tmp_path, managed, reader, now)
+
+    assert service.analyse(str(video)) is False
+    now[0] += timedelta(hours=23)
+    assert service.analyse(str(video)) is None
+    now[0] += timedelta(hours=1)
+    reader.fail = False
+    assert service.analyse(str(video)) is True
+
+    managed.clear()
+    assert service.run_scheduled(_RUNNING) == "queued 0 files for a check, forgot 1 unmanaged"
+    assert store.all() == {}
+
+
+def test_without_ffprobe_nothing_is_read(tmp_path: Path) -> None:
+    video = tmp_path / "Film.mkv"
+    video.write_bytes(b"one")
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    service = MediaAnalysisService(
+        store,
+        lambda: [str(video)],
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: None,
+    )
+
+    assert service.run_scheduled(_RUNNING) == "ffprobe was not found; no file was analysed"
+    assert service.analyse(str(video)) is None
+    assert store.all() == {}
+
+
+def test_the_setting_is_on_until_saved_off() -> None:
+    settings = MediaAnalysisSettings(_Settings())
+
+    assert settings.enabled() is True
+    assert settings.set_enabled(False) is False
+    assert settings.enabled() is False
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg and ffprobe")
+def test_a_real_file_is_read_through_ffprobe(tmp_path: Path) -> None:
+    subtitle = tmp_path / "s.srt"
+    subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
+    video = tmp_path / "t.mkv"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=1",
+            "-f", "lavfi", "-i", "sine=duration=1",
+            "-i", str(subtitle),
+            "-map", "0", "-map", "1", "-map", "2",
+            "-c:v", "mpeg4", "-c:a", "ac3", "-ac", "6", "-c:s", "srt",
+            "-metadata:s:a:0", "language=jpn", "-metadata:s:s:0", "language=eng",
+            str(video),
+        ],
+        check=True,
+    )  # fmt: skip
+
+    facts = FfprobeReader(shutil.which("ffprobe") or "ffprobe").read(video)
+
+    assert facts.video is not None
+    assert (facts.video.codec, facts.video.width, facts.video.fps) == ("mpeg4", 320, 25.0)
+    assert [(track.codec, track.channels, track.language) for track in facts.audio] == [
+        ("ac3", 6, "jpn")
+    ]
+    assert [track.language for track in facts.subtitles] == ["eng"]
+    assert facts.duration_seconds == pytest.approx(1.0, abs=0.1)
+
+
+def test_a_reading_round_trips_through_the_store(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    reading = MediaInfoReading(
+        "/m/a.mkv", 10, 20, 1, datetime(2026, 10, 25, tzinfo=UTC), '{"x": 1}', None
+    )
+
+    store.save(reading)
+
+    assert store.get_many(["/m/a.mkv", "/m/b.mkv"]) == {"/m/a.mkv": reading}
+    assert store.forget(["/m/a.mkv"]) == 1
+
+
+# -- the host: native read, compat mediaInfo, setting and health -----------------
+
+
+def test_a_titles_files_answer_their_facts_natively_and_on_the_compat_surface(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No ffprobe: the health check warns and nothing is read by the host.
+    monkeypatch.setenv(FFPROBE_ENVIRONMENT, str(tmp_path / "missing-ffprobe"))
+    reviewed = Host(tmp_path)
+    source = reviewed.write("Heat.1995/Heat.1995.1080p.BluRay.x264-GRP.mkv", b"heat")
+    facts = MediaFacts(
+        "matroska,webm",
+        10260.0,
+        VideoTrack("h264", width=1920, height=800, bit_depth=8, fps=23.976),
+        (AudioTrack("dts", profile="DTS-HD MA", channels=6, channel_layout="5.1", language="eng"),),
+        (SubtitleTrack("subrip", "spa", forced=True),),
+    )
+    with reviewed.start() as client:
+        body = {
+            "key": "heat",
+            "title": "Heat",
+            "year": 1995,
+            "editions": [{"key": "default", "is_default": True}],
+        }
+        assert client.post("/api/v1/movies", headers=HEADERS, json=body).status_code == 200
+        imported = client.post(
+            "/api/v1/manual-import",
+            headers=HEADERS,
+            json={
+                "folder": str(reviewed.source),
+                "files": [
+                    {
+                        "path": source.relative_to(reviewed.source).as_posix(),
+                        "target": "movie/heat",
+                        "item_keys": ["default"],
+                    }
+                ],
+            },
+        )
+        assert imported.status_code == 200, imported.text
+        [result] = imported.json()["results"]
+        before = client.get("/api/v1/library/movie/heat/media", headers=HEADERS).json()
+
+        class _Fixed:
+            def read(self, path: Path) -> MediaFacts:
+                assert path.name == "Heat (1995).mkv"
+                return facts
+
+        runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
+        assert runtime.media_analysis.analyse(result["destination"], _Fixed()) is True
+        native = client.get("/api/v1/library/movie/heat/media", headers=HEADERS)
+        movies = client.get("/radarr/api/v3/movie", headers=HEADERS)
+        setting = client.get("/api/v1/settings/media-analysis", headers=HEADERS)
+        turned_off = client.put(
+            "/api/v1/settings/media-analysis", headers=HEADERS, json={"enabled": False}
+        )
+        missing = client.get("/api/v1/library/movie/nothing/media", headers=HEADERS)
+
+    assert before == [
+        {
+            "item": "default",
+            "path": result["destination"],
+            # No ffprobe on this host: no reading is coming, so nothing to wait for.
+            "state": "off",
+            "analysed": None,
+            "media": None,
+            "error": None,
+        }
+    ]
+    assert native.status_code == 200, native.text
+    [row] = native.json()
+    # No ffprobe on this host: what was read is answered unchecked, as ``off``.
+    assert row["state"] == "off"
+    assert row["analysed"] is not None and row["error"] is None
+    assert row["media"]["video"]["width"] == 1920
+    assert row["media"]["subtitles"] == [
+        {
+            "codec": "subrip",
+            "language": "spa",
+            "title": "",
+            "forced": True,
+            "hearing_impaired": False,
+        }
+    ]
+    assert movies.status_code == 200, movies.text
+    [movie] = movies.json()
+    assert movie["movieFile"]["mediaInfo"] == {
+        "audioBitrate": 0,
+        "audioChannels": 5.1,
+        "audioCodec": "DTS-HD MA",
+        "audioLanguages": "eng",
+        "audioStreamCount": 1,
+        "videoBitDepth": 8,
+        "videoBitrate": 0,
+        "videoCodec": "x264",
+        "videoFps": 23.976,
+        "videoDynamicRange": "",
+        "videoDynamicRangeType": "",
+        "resolution": "1920x800",
+        "runTime": "2:51:00",
+        "scanType": "Progressive",
+        "subtitles": "spa",
+    }
+    assert setting.json() == {"enabled": True, "ffprobe": None}
+    assert turned_off.json() == {"enabled": False, "ffprobe": None}
+    assert missing.status_code == 404
+
+
+def test_a_missing_ffprobe_is_a_health_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(FFPROBE_ENVIRONMENT, str(tmp_path / "missing-ffprobe"))
+    with Host(tmp_path).start() as client:
+        started = client.post("/api/v1/diagnostics/health", headers=HEADERS)
+        assert started.status_code in (200, 202), started.text
+        report = client.get("/api/v1/diagnostics/health", headers=HEADERS).json()
+        client.put("/api/v1/settings/media-analysis", headers=HEADERS, json={"enabled": False})
+        off = client.get("/api/v1/diagnostics/health", headers=HEADERS).json()
+
+    checks = {check["id"]: check for check in report["checks"]}
+    assert (checks["host:file-analysis"]["status"], checks["host:file-analysis"]["guidance"]) == (
+        "warning",
+        "host-ffprobe",
+    )
+    assert {check["id"]: check for check in off["checks"]}["host:file-analysis"][
+        "status"
+    ] == "disabled"
+
+
+def test_scheduled_pass_only_queues_and_worker_reads(tmp_path: Path) -> None:
+    video = tmp_path / "movie.mkv"
+    video.write_bytes(b"movie")
+    reader = _Reader()
+    service, store = _analysis(tmp_path, [str(video)], reader, [datetime.now(UTC)])
+    assert service.run_scheduled(_RUNNING) == "queued 1 file for a check"
+    # Still waiting: a second pass does not queue it twice.
+    assert service.run_scheduled(_RUNNING) == "queued 0 files for a check"
+    assert reader.read_paths == []
+    service.start()
+    try:
+        deadline = monotonic() + 30
+        while not store.all() and monotonic() < deadline:
+            sleep(0.01)
+        assert str(video) in store.all()
+        assert reader.read_paths == [video]
+        # Checked again each pass by the worker, which finds it current.
+        assert service.run_scheduled(_RUNNING) == "queued 1 file for a check"
+        while service.run_scheduled(_RUNNING) == "queued 0 files for a check":
+            sleep(0.01)
+        assert reader.read_paths == [video]
+    finally:
+        service.shutdown()
+
+
+@pytest.mark.parametrize("extension", ["img", "ISO", "vob", "m3u", "strm"])
+def test_disc_and_stream_files_are_not_probed(tmp_path: Path, extension: str) -> None:
+    video = tmp_path / f"movie.{extension}"
+    video.write_bytes(b"data")
+    reader = _Reader()
+    service, store = _analysis(tmp_path, [str(video)], reader, [datetime.now(UTC)])
+    assert service.analyse(str(video)) is None
+    assert service.run_scheduled(_RUNNING) == "queued 0 files for a check"
+    assert service.states([str(video)]) == {str(video): ("skipped", None)}
+    assert reader.read_paths == [] and store.all() == {}
+
+
+def test_bare_configured_ffprobe_is_resolved_on_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = tmp_path / "my-ffprobe"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert find_ffprobe({FFPROBE_ENVIRONMENT: "my-ffprobe"}) == str(executable)
+
+
+def test_bit_depth_uses_raw_sample_fallback() -> None:
+    facts = read_probe({"streams": [_stream(0, "video", bits_per_raw_sample="12")]})
+    assert facts.video is not None and facts.video.bit_depth == 12
+
+
+def test_shutdown_cancels_active_probe_without_storing_a_failure(tmp_path: Path) -> None:
+    video = tmp_path / "movie.mkv"
+    video.write_bytes(b"movie")
+    started = Path(str(video) + ".started")
+    executable = tmp_path / "ffprobe"
+    executable.write_text(
+        f"#!{sys.executable}\nimport pathlib,sys,time\n"
+        "pathlib.Path(sys.argv[-1] + '.started').touch()\ntime.sleep(60)\n"
+    )
+    executable.chmod(0o755)
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    service = MediaAnalysisService(
+        store,
+        lambda: [str(video)],
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: str(executable),
+    )
+    service.start()
+    try:
+        service.submit([str(video)])
+        deadline = monotonic() + 30
+        while not started.exists() and monotonic() < deadline:
+            sleep(0.01)
+        assert started.exists()
+        before = monotonic()
+        service.shutdown()
+        assert monotonic() - before < 2
+        assert store.all() == {}
+    finally:
+        service.shutdown()
+
+
+def test_sonarr_file_media_info_and_corrupt_reading_are_isolated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(FFPROBE_ENVIRONMENT, str(tmp_path / "missing"))
+    host = Host(tmp_path)
+    source = host.write("Show.Name.S01E01.mkv", b"episode")
+    with host.start() as client:
+        assert client.post("/api/v1/series", headers=HEADERS, json=SERIES).status_code == 200
+        response = client.post(
+            "/api/v1/manual-import",
+            headers=HEADERS,
+            json={
+                "folder": str(host.source),
+                "files": [{"path": source.name, "target": "tv/show", "item_keys": ["s01e01"]}],
+            },
+        )
+        assert response.status_code == 200, response.text
+        destination = response.json()["results"][0]["destination"]
+        runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
+
+        class Fixed:
+            def read(self, path: Path) -> MediaFacts:
+                return _facts()
+
+        runtime.media_analysis.analyse(destination, Fixed())
+        statements: list[str] = []
+
+        def capture(*args: object) -> None:
+            if isinstance(args[2], str):
+                statements.append(args[2])
+
+        event.listen(Engine, "before_cursor_execute", capture)
+        try:
+            series = client.get("/sonarr/api/v3/series", headers=HEADERS).json()
+            client.get("/sonarr/api/v3/series/" + str(series[0]["id"]), headers=HEADERS)
+            client.get(
+                "/sonarr/api/v3/episode", headers=HEADERS, params={"seriesId": series[0]["id"]}
+            )
+        finally:
+            event.remove(Engine, "before_cursor_execute", capture)
+        assert not any("media_info" in statement for statement in statements)
+        episodes = client.get(
+            "/sonarr/api/v3/episode",
+            headers=HEADERS,
+            params={"seriesId": series[0]["id"], "includeEpisodeFile": "true"},
+        )
+        assert episodes.status_code == 200, episodes.text
+        [file] = [row["episodeFile"] for row in episodes.json() if row.get("hasFile")]
+        assert file["mediaInfo"]["audioLanguages"] == "eng/und"
+        store = MediaInfoStore(create_library_engine(host.database))
+        row = store.get_many([destination])[destination]
+        from dataclasses import replace
+
+        store.save(replace(row, facts_json="{broken"))
+        assert (
+            client.get("/api/v1/library/tv/show/media", headers=HEADERS).json()[0]["media"] is None
+        )
+        response = client.get(
+            "/sonarr/api/v3/episode",
+            headers=HEADERS,
+            params={"seriesId": series[0]["id"], "includeEpisodeFile": "true"},
+        )
+        assert response.status_code == 200
+        [file] = [row["episodeFile"] for row in response.json() if row.get("hasFile")]
+        assert file["mediaInfo"] == {}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{broken",
+        '{"container":"mkv","duration_seconds":60,"video":{"codec":7}}',
+        '{"container":"mkv","duration_seconds":60,"audio":[{"codec":"aac","channels":"six"}]}',
+        '{"container":"mkv","duration_seconds":NaN}',
+    ],
+)
+def test_corrupt_stored_facts_are_ignored(text: str) -> None:
+    assert MediaFacts.from_stored(text) is None
+
+
+def test_native_reading_is_pending_after_same_path_replacement(tmp_path: Path) -> None:
+    video = tmp_path / "movie.mkv"
+    video.write_bytes(b"movie")
+    service, _store = _analysis(tmp_path, [str(video)], _Reader(), [datetime.now(UTC)])
+    assert service.analyse(str(video)) is True
+    assert service.states([str(video)])[str(video)][0] == "analysed"
+    video.write_bytes(b"other")
+    os.utime(video, ns=(1, 1))
+    assert service.states([str(video)]) == {str(video): ("pending", None)}
+    assert service.analyse(str(video)) is True
+    assert service.states([str(video)])[str(video)][0] == "analysed"
+
+
+def test_each_file_states_whether_a_reading_can_still_come(tmp_path: Path) -> None:
+    # Only ``pending`` invites a reader to look again; a file that is gone,
+    # unreadable or never probed would otherwise be waited on forever.
+    good, bad = tmp_path / "good.mkv", tmp_path / "bad.mkv"
+    good.write_bytes(b"good")
+    bad.write_bytes(b"bad")
+    gone = tmp_path / "gone.mkv"
+    reader = _Reader()
+    service, _store = _analysis(tmp_path, [], reader, [datetime.now(UTC)])
+    assert service.analyse(str(good)) is True
+    reader.fail = True
+    assert service.analyse(str(bad)) is False
+    waiting = tmp_path / "waiting.mkv"
+    waiting.write_bytes(b"waiting")
+
+    states = service.states([str(good), str(bad), str(gone), str(waiting)])
+
+    assert {path: state for path, (state, _reading) in states.items()} == {
+        str(good): "analysed",
+        str(bad): "failed",
+        str(gone): "missing",
+        str(waiting): "pending",
+    }
+    service.settings.set_enabled(False)
+    assert service.states([str(waiting)]) == {str(waiting): ("off", None)}
+    # Nothing is stat-ed while no reading can come: what is stored is answered.
+    off = service.states([str(good), str(gone)])
+    assert off[str(good)][0] == "off" and off[str(good)][1] is not None
+    assert off[str(gone)] == ("off", None)
+
+
+def test_damaged_stored_facts_are_read_again(tmp_path: Path) -> None:
+    video = tmp_path / "movie.mkv"
+    video.write_bytes(b"movie")
+    reader = _Reader()
+    service, store = _analysis(tmp_path, [str(video)], reader, [datetime.now(UTC)])
+    assert service.analyse(str(video)) is True
+    store.save(replace(store.all()[str(video)], facts_json="{not json"))
+
+    assert service.states([str(video)]) == {str(video): ("pending", None)}
+    assert service.analyse(str(video)) is True
+    assert service.states([str(video)])[str(video)][0] == "analysed"
+    assert len(reader.read_paths) == 2
+
+
+def test_an_import_queues_its_file_once(tmp_path: Path) -> None:
+    video = tmp_path / "movie.mkv"
+    video.write_bytes(b"movie")
+    service, _store = _analysis(tmp_path, [str(video)], _Reader(), [datetime.now(UTC)])
+
+    # An import announces both the acquisition and each item's file.
+    service.submit([str(video)])
+    service.submit([str(video)])
+
+    assert service.run_scheduled(_RUNNING) == "queued 0 files for a check"
+
+
+def test_the_pass_index_carries_no_facts(tmp_path: Path) -> None:
+    video = tmp_path / "movie.mkv"
+    video.write_bytes(b"movie")
+    service, store = _analysis(tmp_path, [str(video)], _Reader(), [datetime.now(UTC)])
+    assert service.analyse(str(video)) is True
+
+    [indexed] = store.index().values()
+
+    assert indexed.facts_json is None
+    assert indexed == replace(store.all()[str(video)], facts_json=None)
+
+
+def test_pruning_does_not_see_readings_newer_than_managed_snapshot(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    reading = MediaInfoReading("/new/movie.mkv", 1, 1, 1, datetime.now(UTC), None, "failed")
+
+    def managed() -> list[str]:
+        # An import commits after the managed list was taken, before all()
+        # would have run in the original order.
+        store.save(reading)
+        return []
+
+    service = MediaAnalysisService(
+        store,
+        managed,
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: "ffprobe",
+    )
+    assert service.run_scheduled(_RUNNING) == "queued 0 files for a check"
+    assert store.all() == {reading.path: reading}

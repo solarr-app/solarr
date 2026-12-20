@@ -1,0 +1,150 @@
+[project]
+name = "solarr"
+dynamic = ["version"]
+description = "Parser-first foundation for unified TV and movie management"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+dependencies = [
+    "alembic>=1.16,<2",
+    "fastapi>=0.167,<1",
+    "httptools>=0.8,<1; sys_platform == 'linux' and platform_python_implementation == 'CPython'",
+    "packaging>=24,<27",
+    "sqlalchemy>=2.1,<3",
+    "solarr-cli",
+    "solarr-parser",
+    "solarr-plugin-api",
+    "uvicorn>=0.35,<1",
+    "uvloop>=0.22.1,<1; sys_platform == 'linux' and platform_python_implementation == 'CPython'",
+    "websockets>=13,<18",
+]
+
+# ``solarr`` itself belongs to solarr-cli, which finds the host's commands here.
+[project.entry-points."solarr_cli.host"]
+host = "solarr.cli:HOST"
+
+[project.scripts]
+solarr-phase1b-tracer = "solarr.tracer:main"
+
+[project.entry-points."solarr.indexers"]
+newznab = "solarr.builtins.newznab:definition"
+torznab = "solarr.builtins.torznab:definition"
+
+[project.entry-points."solarr.download_clients"]
+qbittorrent = "solarr.builtins.qbittorrent:definition"
+sabnzbd = "solarr.builtins.sabnzbd:definition"
+
+[project.entry-points."solarr.metadata_providers"]
+tmdb = "solarr.builtins.tmdb:definition"
+tvdb = "solarr.builtins.tvdb:definition"
+tvmaze = "solarr.builtins.tvmaze:definition"
+
+[project.entry-points."solarr.notifiers"]
+webhook = "solarr.compat.webhook:definition"
+
+[project.entry-points."solarr.media_servers"]
+jellyfin = "solarr.builtins.jellyfin:definition"
+
+[dependency-groups]
+dev = [
+    "httpx2>=0.1",
+    "openapi-python-client==0.30.0",
+    "ty>=1.5.0",
+    "pytest>=8",
+    "pytest-xdist>=3.6",
+    "pyyaml>=6.0.3",
+    "ruff>=0.9",
+    "types-pyyaml>=6.0",
+]
+release = [
+    "git-cliff>=2",
+]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+solarr-cli = { workspace = true }
+solarr-parser = { workspace = true }
+solarr-plugin-api = { workspace = true }
+solarr-sdk-python = { workspace = true }
+
+[tool.uv]
+# A new tag changes the version; rebuild the editable install when tags move.
+# Commits alone do not: the build hook compiles the frontend.
+cache-keys = [{ file = "pyproject.toml" }, { git = { tags = true } }]
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+# Versions come from git tags (docs/releasing.md): Application tags are `vX.Y.Z`.
+# Without git metadata (a source export, the image build) the version falls
+# back to 0.0.0 unless SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SOLARR is set.
+[tool.hatch.version]
+source = "vcs"
+tag-pattern = '^v(?P<version>\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)$'
+fallback-version = "0.0.0"
+
+[tool.hatch.version.raw-options]
+root = "."
+# Names the package for SETUPTOOLS_SCM_PRETEND_VERSION_FOR_<NAME>.
+dist_name = "solarr"
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*"]
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/solarr/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/solarr"]
+exclude = ["src/solarr/web/server"]
+artifacts = ["src/solarr/web/client/**"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "tools/hatch_build.py"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "packages/parser/src", "packages/plugin-api/src", "packages/cli/src"]
+# Generated from the OpenAPI document; tools/generate_python_sdk.py owns its layout.
+extend-exclude = ["packages/sdk-python/src/solarr_sdk"]
+
+[tool.ruff.lint]
+# Defaults plus the families the code already annotates with noqa.
+extend-select = ["ASYNC", "B", "BLE", "DTZ", "I", "SIM", "UP"]
+# Constant-first comparisons are deliberate: subset checks and expected values.
+ignore = ["SIM300"]
+
+# The type checker (ADR-0064). Harness modules are type-checked too; extra-paths
+# mirror how pytest resolves imports (tests import ``tools.*``, conftest
+# helpers and the parser corpus loaders by bare name).
+[tool.ty.environment]
+python = ".venv"
+extra-paths = [".", "tests", "src", "packages/parser/src", "packages/plugin-api/src", "packages/parser/tests", "packages/cli/src", "packages/sdk-python/src"]
+
+[tool.ty.src]
+include = ["src/solarr", "tests", "tools/prod_snapshot.py", "tools/bench_reads.py", "benchmarks", "tools/deploy_readiness.py", "tools/check_web_verify_labels.py", "packages/parser/src/solarr_parser", "packages/parser/tests", "packages/plugin-api/src/solarr_plugin_api", "packages/plugin-api/tests", "packages/cli/src/solarr_cli", "tools/generate_python_sdk.py"]
+# include already names exactly what is checked. Ignore files would also
+# apply a clone's local excludes to absolute paths, so a linked worktree under an
+# excluded directory (such as .claude/worktrees/) would check no files at all.
+respect-ignore-files = false
+
+[tool.ty.rules]
+# Promote warn/ignore checks that our former pyrefly/basedpyright strict gate enforced.
+deprecated = "error"
+missing-override-decorator = "error"
+non-exhaustive-match = "error"
+redundant-cast = "error"
+redundant-condition = "error"
+unused-coroutine = "error"
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+unknown-rule-in-ignore-comment = "error"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "packages/parser/tests", "packages/plugin-api/tests"]
+# Spread across cores by default; pass ``-n0`` for a serial run (``-s``, ``--pdb``).
+addopts = ["-n", "auto", "--dist", "worksteal"]

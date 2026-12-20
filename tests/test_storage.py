@@ -1,0 +1,605 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from itertools import product
+from pathlib import Path
+
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine
+
+import solarr.storage.database
+from solarr.media import (
+    ClaimCoordinator,
+    EpisodeRecord,
+    LibraryTarget,
+    MediaClaim,
+    MediaItem,
+    MovieEdition,
+    MovieRecord,
+    TitleAlias,
+    TvRecord,
+)
+from solarr.queue import AcquisitionRecord, AcquisitionState, RejectedRelease
+from solarr.storage import (
+    AcquisitionStore,
+    ItemFileStore,
+    LibraryStore,
+    create_library_engine,
+    migrate,
+)
+from solarr.storage.acquisitions import AcquisitionTransitionError
+from solarr.storage.schema import Base
+from solarr.tracer import run
+from solarr_parser import InterpretationShape, TitleContext
+from solarr_plugin_api import Release
+
+
+def _items(claims: frozenset[MediaClaim]) -> set[tuple[str, ...]]:
+    return {tuple(item.key for item in claim.items) for claim in claims}
+
+
+def test_empty_database_migrates_to_the_current_schema(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    database = tmp_path / "library.db"
+
+    migrate(database)
+    migrate(database)
+
+    with sqlite3.connect(database) as connection:
+        revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
+
+    # Exactly one head, and the database reached it; get_current_head refuses two.
+    migrations = Path(solarr.storage.database.__file__).with_name("migrations")
+    assert revision == (ScriptDirectory(str(migrations)).get_current_head(),)
+
+    # The migration and the runtime ORM are independent statements of the same
+    # DDL; without this comparison a column added to one of them only surfaces
+    # as a query-time OperationalError.
+    engine = create_engine(f"sqlite+pysqlite:///{database}")
+    with engine.connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+
+
+def _migrate_to(database: Path, revision: str) -> None:
+    """Bring a database up to one named revision rather than to head.
+
+    What a released host actually left behind, which is the only way to see how
+    a later migration treats rows it did not write.
+    """
+
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config()
+    config.set_main_option(
+        "script_location", str(Path(solarr.storage.database.__file__).with_name("migrations"))
+    )
+    config.set_main_option("sqlalchemy.url", f"sqlite+pysqlite:///{database.resolve()}")
+    command.upgrade(config, revision)
+
+
+def test_a_transition_written_before_the_column_reads_back_as_an_unknown_time(
+    tmp_path: Path,
+) -> None:
+    """History predating ``recorded`` stays undated, rather than being invented.
+
+    The row here is written by the schema that shipped before the column
+    existed, so nothing about it says when it happened. The migration adds the
+    column without a backfill and the store answers ``None``: an unknown time
+    is a fact history can carry, and any stamp the migration could reach for —
+    its own clock, or the row's position — would read as a measurement of a
+    moment nobody observed.
+    """
+
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0016_target_metadata")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO acquisition_history (acquisition_id, state, message)"
+            " VALUES (1, 'grabbed', 'transfer started')"
+        )
+
+    migrate(database)
+
+    engine = create_library_engine(database)
+    try:
+        history = AcquisitionStore(engine).history()
+    finally:
+        engine.dispose()
+
+    assert [(item.acquisition_id, item.state.value) for item in history] == [("1", "grabbed")]
+    assert history[0].recorded is None
+
+
+def test_an_item_file_is_dated_by_the_import_that_recorded_it(tmp_path: Path) -> None:
+    """0032 dates a file by its acquisition's imported transition.
+
+    A file with no acquisition, or whose acquisition has no recorded imported
+    instant, stays undated rather than taking a guessed time.
+    """
+
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0031_series_origin_country")
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            "INSERT INTO acquisition_history (acquisition_id, state, message, recorded)"
+            " VALUES (?, ?, '', ?)",
+            (
+                (7, "grabbed", "2026-10-01 10:00:00.000000"),
+                (7, "imported", "2026-10-02 11:30:00.000000"),
+                (8, "imported", None),
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO item_files (owner, target_key, item_key, path, quality_definition_id,"
+            " revision_version, revision_real, revision_is_repack, size, format_score,"
+            " release_title, acquisition_id) VALUES ('tv', 'show', ?, ?, 'webdl-1080p',"
+            " 1, 0, 0, NULL, 0, '', ?)",
+            (("s01e01", "/a.mkv", "7"), ("s01e02", "/b.mkv", "8"), ("s01e03", "/c.mkv", None)),
+        )
+
+    migrate(database)
+
+    engine = create_library_engine(database)
+    try:
+        files = {item.item_key: item.added for item in ItemFileStore(engine).list()}
+    finally:
+        engine.dispose()
+
+    assert files == {
+        "s01e01": datetime(2026, 10, 2, 11, 30, tzinfo=UTC),
+        "s01e02": None,
+        "s01e03": None,
+    }
+
+
+def test_sqlite_records_rehydrate_behind_the_phase1a_seam(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = LibraryStore(database)
+
+    movie = LibraryTarget("movie", "blade-runner")
+    store.add_movie(
+        MovieRecord(
+            movie,
+            "Blade Runner",
+            ("Do Androids Dream of Electric Sheep",),
+            1982,
+            (
+                MovieEdition(MediaItem(movie, "theatrical"), is_default=True),
+                MovieEdition(MediaItem(movie, "directors-cut"), ("Director's Cut",)),
+                MovieEdition(MediaItem(movie, "final-cut"), ("Final Cut",)),
+            ),
+            tmdb_id=78,
+            imdb_id="tt0083658",
+        )
+    )
+    series = LibraryTarget("tv", "show-name")
+    store.add_tv(
+        TvRecord(
+            series,
+            "Show Name",
+            (TitleAlias("Show Name Season One", season=1),),
+            (
+                EpisodeRecord(
+                    MediaItem(series, "s01e01"),
+                    1,
+                    1,
+                    absolute_numbers=(1,),
+                    special_absolute_numbers=(1.5,),
+                    air_date=date(2024, 1, 1),
+                ),
+                EpisodeRecord(MediaItem(series, "s01e02"), 1, 2, absolute_numbers=(2,)),
+            ),
+            InterpretationShape.SEASON_EPISODE,
+        )
+    )
+
+    movie_module = store.movie_module("movie")
+    tv_module = store.tv_module("tv")
+    coordinator = ClaimCoordinator((movie_module, tv_module))
+
+    assert movie_module.parser_context(movie) == TitleContext(
+        "Blade Runner",
+        aliases=("Do Androids Dream of Electric Sheep",),
+        preferred_shape=InterpretationShape.UNNUMBERED,
+    )
+    assert tuple(item.key for item in movie_module.expand(movie)) == (
+        "theatrical",
+        "directors-cut",
+        "final-cut",
+    )
+    assert tv_module.parser_context(series) == TitleContext(
+        "Show Name",
+        aliases=("Show Name Season One",),
+        preferred_shape=InterpretationShape.SEASON_EPISODE,
+    )
+    assert tuple(item.key for item in tv_module.expand(series)) == ("s01e01", "s01e02")
+    assert _items(coordinator.resolve("Blade.Runner.1982.Directors.Cut.1080p.BluRay-GROUP")) == {
+        ("directors-cut",)
+    }
+    assert _items(coordinator.resolve("Show.Name.S01E02.1080p.WEB-DL-GROUP")) == {("s01e02",)}
+
+    with sqlite3.connect(database) as connection:
+        locator_values = connection.execute(
+            "SELECT number, is_special FROM tv_absolute_locators ORDER BY id"
+        ).fetchall()
+
+    assert locator_values == [("1", 0), ("1.5", 1), ("2", 0)]
+
+
+def test_runnable_tracer_migrates_persists_reloads_and_prints_claims(tmp_path: Path) -> None:
+    database = tmp_path / "tracer.db"
+
+    lines = run(database)
+    payloads = tuple(json.loads(line) for line in lines)
+
+    assert database.is_file()
+    assert payloads == (
+        {
+            "release": "Blade.Runner.1982.Directors.Cut.1080p.BluRay-GROUP",
+            "claims": [{"target": "movie/blade-runner", "items": ["directors-cut"]}],
+        },
+        {
+            "release": "Show.Name.S01E02.1080p.WEB-DL-GROUP",
+            "claims": [{"target": "tv/show-name", "items": ["s01e02"]}],
+        },
+    )
+
+
+def test_existing_database_upgrades_onto_the_compatibility_resource_table(tmp_path: Path) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    database = tmp_path / "library.db"
+    config = Config()
+    config.set_main_option(
+        "script_location", str(Path(solarr.storage.database.__file__).with_name("migrations"))
+    )
+    config.set_main_option("sqlalchemy.url", f"sqlite+pysqlite:///{database}")
+
+    command.upgrade(config, "0003_plugin_instance_kind")
+    with sqlite3.connect(database) as connection:
+        before = connection.execute(
+            "SELECT name FROM sqlite_master WHERE name = 'compat_indexer_resources'"
+        ).fetchall()
+    migrate(database)
+
+    with sqlite3.connect(database) as connection:
+        assert before == []
+        assert connection.execute("SELECT COUNT(*) FROM compat_indexer_resources").fetchone() == (
+            0,
+        )
+
+
+def test_listed_acquisitions_keep_each_records_lists_in_order(tmp_path: Path) -> None:
+    """Lists are read for all records at once, so each must keep only its own rows.
+
+    The store reads items, rejections, formats and files for every listed record
+    in one statement each rather than four per record; interleaving records'
+    rows must not leak one record's entries into another or reorder them.
+    """
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        store = AcquisitionStore(engine)
+        movie = LibraryTarget("movie", "blade-runner")
+        series = LibraryTarget("tv", "show-name")
+        records = [
+            store.add(
+                AcquisitionRecord(
+                    "",
+                    target,
+                    items,
+                    state,
+                    f"query {index}",
+                    f"message {index}",
+                    matched_formats=tuple(f"format-{index}-{n}" for n in (2, 1)),
+                    release=Release(
+                        f"Release.{index}", f"https://indexer.invalid/{index}", protocol="torrent"
+                    ),
+                    rejections=tuple(
+                        RejectedRelease(f"Rejected.{index}.{n}", "indexer", f"reason {n}")
+                        for n in (3, 1, 2)
+                    ),
+                    files=tuple(f"/library/{index}/{n}.mkv" for n in (2, 1)),
+                ),
+                None,
+            )
+            for index, (target, items, state) in enumerate(
+                (
+                    (series, ("s01e02", "s01e01"), AcquisitionState.IMPORTED),
+                    (movie, ("default",), AcquisitionState.FAILED),
+                    (series, ("s01e03",), AcquisitionState.GRABBED),
+                    (movie, (), AcquisitionState.FAILED),
+                )
+            )
+        ]
+
+        listed = store.list()
+        for_series = store.list(series)
+    finally:
+        engine.dispose()
+
+    assert listed == tuple(records)
+    assert for_series == (records[0], records[2])
+
+
+def test_every_insert_stores_and_returns_whether_a_person_grabbed(tmp_path: Path) -> None:
+    """``add`` did not write ``manual`` and the returned record dropped it."""
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    movie = LibraryTarget("movie", "blade-runner")
+    try:
+        store = AcquisitionStore(engine)
+        returned: list[AcquisitionRecord] = []
+        for manual in (True, False):
+            refused = AcquisitionRecord(
+                "", movie, ("default",), AcquisitionState.FAILED, "q", "refused", manual=manual
+            )
+            grabbed = replace(
+                refused,
+                state=AcquisitionState.GRABBED,
+                download_client="client",
+                handle=f"handle-{manual}",
+            )
+            returned.append(store.add(refused, None))
+            # A grab with a client handle inserts through resolve_or_add.
+            bound, created = store.resolve_or_add(grabbed, None)
+            assert created
+            returned.append(bound)
+        stored = [store.get(record.id)[0] for record in returned]
+    finally:
+        engine.dispose()
+
+    assert [record.manual for record in returned] == [True, True, False, False]
+    assert stored == returned
+
+
+def test_the_store_refuses_to_move_a_settled_acquisition(tmp_path: Path) -> None:
+    """One table of acquisition moves, enforced by ``update``."""
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    movie = LibraryTarget("movie", "blade-runner")
+    allowed: set[tuple[AcquisitionState, AcquisitionState]] = set()
+    try:
+        store = AcquisitionStore(engine)
+        for index, (stored, requested) in enumerate(product(AcquisitionState, repeat=2)):
+            record = store.add(
+                AcquisitionRecord(
+                    "",
+                    movie,
+                    ("default",),
+                    stored,
+                    "q",
+                    "stored",
+                    download_client="client",
+                    handle=f"handle-{index}",
+                ),
+                None,
+            )
+            try:
+                store.update(replace(record, state=requested, message="moved"))
+            except AcquisitionTransitionError as error:
+                assert str(error) == f"this download is {stored}; it cannot become {requested}"
+                assert store.get(record.id)[0] == record
+            else:
+                allowed.add((stored, requested))
+    finally:
+        engine.dispose()
+
+    grabbed, imported, failed = (
+        AcquisitionState.GRABBED,
+        AcquisitionState.IMPORTED,
+        AcquisitionState.FAILED,
+    )
+    assert allowed == {
+        (grabbed, grabbed),
+        (grabbed, imported),
+        (grabbed, failed),
+        (imported, imported),
+        (failed, failed),
+    }
+
+
+def test_synced_torznab_indexers_take_prowlarrs_minimum_seeders(tmp_path: Path) -> None:
+    """0037 carries ``minimumSeeders`` from the stored document into the config.
+
+    Prowlarr never resends a value Solarr already echoes back, so a configuration
+    built before the field was read would hold the adapter's default forever.
+    """
+
+    from .conftest import downgrade_to
+
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0036_job_state_index")
+
+    def document(minimum: object) -> str:
+        return json.dumps(
+            {
+                "implementation": "Torznab",
+                "fields": [{"name": "baseUrl", "value": "http://p"}]
+                + ([] if minimum is None else [{"name": "minimumSeeders", "value": minimum}]),
+            }
+        )
+
+    # key: (configuration, stored minimumSeeders)
+    rows: dict[str, tuple[dict[str, str], object]] = {
+        "synced": ({"url": "http://p"}, 5),
+        "explicit": ({"url": "http://p", "minimum_seeders": "2"}, 5),
+        "absent": ({"url": "http://p"}, None),
+        "malformed": ({"url": "http://p"}, True),
+    }
+    with sqlite3.connect(database) as connection:
+        for remote_id, (key, (configuration, minimum)) in enumerate(rows.items(), start=1):
+            connection.execute(
+                "INSERT INTO plugin_instances (instance_key, kind, name, plugin_id,"
+                " config_schema_version, configuration_json, enabled)"
+                " VALUES (?, 'indexer', ?, 'org.solarr.torznab', 1, ?, 1)",
+                (key, key, json.dumps(configuration)),
+            )
+            connection.execute(
+                "INSERT INTO compat_indexer_resources (surface, remote_id, instance_key,"
+                " document_json) VALUES ('sonarr', ?, ?, ?)",
+                (remote_id, key, document(minimum)),
+            )
+
+    def configurations() -> dict[str, dict[str, str]]:
+        with sqlite3.connect(database) as connection:
+            return {
+                key: json.loads(value)
+                for key, value in connection.execute(
+                    "SELECT instance_key, configuration_json FROM plugin_instances"
+                )
+            }
+
+    migrate(database)
+    upgraded = configurations()
+    downgrade_to(database, "0036_job_state_index")
+    downgraded = configurations()
+
+    assert {key: value.get("minimum_seeders") for key, value in upgraded.items()} == {
+        "synced": "5",
+        "explicit": "2",
+        "absent": None,
+        "malformed": None,
+    }
+    assert all("minimum_seeders" not in value for value in downgraded.values())
+
+
+def test_root_folders_move_to_their_paths_and_keep_their_old_keys_as_names(
+    tmp_path: Path,
+) -> None:
+    """0042 rekeys every root folder by its path and moves each reference with it.
+
+    The seeded folders are the awkward cases: ``anime``'s new key is the old
+    key of the folder after it, which only a staged rewrite survives; ``/x/``
+    cannot drop its trailing ``/`` because ``/x`` is already another folder's
+    path. Rows that merely share a key's spelling under another kind or
+    resource must not move.
+    """
+
+    from .conftest import downgrade_to
+
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0041_host_fact_generations")
+    folders = (
+        (1, "anime", "/media/anime"),
+        (2, "/media/anime", " /media/tv/ "),
+        (3, "c", "/x/"),
+        (4, "d", "/x"),
+    )
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            "INSERT INTO root_folders (id, folder_key, path) VALUES (?, ?, ?)", folders
+        )
+        connection.executemany(
+            "INSERT INTO target_details (owner, target_key, path, monitored, root_folder_key)"
+            " VALUES ('tv', ?, NULL, 1, ?)",
+            (("show-a", "anime"), ("show-b", "/media/anime"), ("show-c", "c"), ("loose", None)),
+        )
+        connection.execute(
+            "INSERT INTO file_organization_operations (id, owner, target_key, target_path,"
+            " root_key, root_path, state, created, selected_entry_ids_json)"
+            " VALUES ('op', 'tv', 'show-b', '/media/tv/b', '/media/anime', ' /media/tv/ ',"
+            " 'previewed', '2026-10-17 00:00:00', '[]')"
+        )
+        connection.executemany(
+            "INSERT INTO compat_resource_ids (surface, resource, remote_id, native_key, retired)"
+            " VALUES (?, ?, ?, ?, 0)",
+            (
+                ("sonarr", "rootfolder", 1, "/media/anime"),
+                ("sonarr", "rootfolder", 2, "anime"),
+                ("radarr", "rootfolder", 1, "c"),
+                ("sonarr", "series", 1, "anime"),
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO import_mappings (source, source_kind, source_id, native_key)"
+            " VALUES ('sonarr', ?, ?, ?)",
+            (("root-folder", 1, "anime"), ("root-folder", 2, "/media/anime"), ("tag", 1, "c")),
+        )
+
+    def rows(statement: str) -> list[tuple[object, ...]]:
+        with sqlite3.connect(database) as connection:
+            return connection.execute(statement).fetchall()
+
+    migrate(database)
+
+    assert rows("SELECT id, folder_key, path, name FROM root_folders ORDER BY id") == [
+        (1, "/media/anime", "/media/anime", "anime"),
+        (2, "/media/tv", "/media/tv", "/media/anime"),
+        (3, "/x/", "/x/", "c"),
+        (4, "/x", "/x", "d"),
+    ]
+    assert rows("SELECT target_key, root_folder_key FROM target_details ORDER BY target_key") == [
+        ("loose", None),
+        ("show-a", "/media/anime"),
+        ("show-b", "/media/tv"),
+        ("show-c", "/x/"),
+    ]
+    assert rows("SELECT root_key, root_path FROM file_organization_operations") == [
+        ("/media/tv", "/media/tv")
+    ]
+    # The integers a Sonarr or Radarr client holds name the same folders.
+    assert rows(
+        "SELECT surface, resource, remote_id, native_key FROM compat_resource_ids"
+        " ORDER BY surface, resource, remote_id"
+    ) == [
+        ("radarr", "rootfolder", 1, "/x/"),
+        ("sonarr", "rootfolder", 1, "/media/tv"),
+        ("sonarr", "rootfolder", 2, "/media/anime"),
+        ("sonarr", "series", 1, "anime"),
+    ]
+    assert rows("SELECT source_kind, source_id, native_key FROM import_mappings ORDER BY id") == [
+        ("root-folder", 1, "/media/anime"),
+        ("root-folder", 2, "/media/tv"),
+        ("tag", 1, "c"),
+    ]
+    assert rows("PRAGMA foreign_key_check") == []
+
+    downgrade_to(database, "0041_host_fact_generations")
+
+    assert rows("SELECT id, folder_key, path FROM root_folders ORDER BY id") == [
+        (1, "/media/anime", "/media/anime"),
+        (2, "/media/tv", "/media/tv"),
+        (3, "/x/", "/x/"),
+        (4, "/x", "/x"),
+    ]
+
+
+def test_migration_0056_indexes_item_files_path(tmp_path: Path, real_migrations: None) -> None:
+    """Deletion reference lookups must hit ix_item_files_path."""
+
+    del real_migrations
+    from .conftest import downgrade_to
+
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0055_tv_scene_number_source")
+    _migrate_to(database, "0056_item_files_path_index")
+
+    with sqlite3.connect(database) as connection:
+        plan = connection.execute(
+            "EXPLAIN QUERY PLAN SELECT id FROM item_files WHERE path = '/x'"
+        ).fetchall()
+    assert any("ix_item_files_path" in str(row) for row in plan), plan
+
+    downgrade_to(database, "0055_tv_scene_number_source")
+    with sqlite3.connect(database) as connection:
+        indexes = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'item_files'"
+        ).fetchall()
+    assert ("ix_item_files_path",) not in indexes

@@ -1,0 +1,124 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/PathParserFixture.cs
+groups:
+  should_parse_from_path:
+    params:
+    - path
+    - season
+    - episode
+    cases:
+    - path: z:\tv shows\series title (2003)\Season 3\S03E05 - Title.mkv
+      season: 3
+      episode: 5
+    - path: z:\tv showsseries title\Season 16\S16E03 - The Title.mkv
+      season: 16
+      episode: 3
+    - path: z:\tv shows\series title\Specials\S00E16 - Dear Title - SD TV.avi
+      season: 0
+      episode: 16
+    - path: D:\shares\TV Shows\series title\Season 2\S02E21 - 94 Title - 720p TV.mkv
+      season: 2
+      episode: 21
+    - path: D:\shares\TV Shows\Series (2003)\Season 2\S02E21.avi
+      season: 2
+      episode: 21
+    - path: C:/Test/TV/Series.4x05.HDTV.XviD-LOL
+      season: 4
+      episode: 5
+    - path: P:\TV Shows\Series\Season 6\S06E13 - 5 to 9 - 720p BluRay.mkv
+      season: 6
+      episode: 13
+    - path: S:\TV Drop\Series - 10x11 - Title [SDTV]\1011 - Title.avi
+      season: 10
+      episode: 11
+    - path: /TV Drop/Series - 10x11 - Title [SDTV]/1011 - Title.avi
+      season: 10
+      episode: 11
+    - path: S:\TV Drop\Series Title - 10x12 - 24 Hours of Development [SDTV]\1012 - Hours of Development.avi
+      season: 10
+      episode: 12
+    - path: /TV Drop/Series Title - 10x12 - 24 Hours of Development [SDTV]/1012 - Hours of Development.avi
+      season: 10
+      episode: 12
+    - path: S:\TV Drop\Series Title - 10x12 - 24 Hours of Development [SDTV]\Hours of Development.avi
+      season: 10
+      episode: 12
+    - path: /TV Drop/Series Title - 10x12 - 24 Hours of Development [SDTV]/Hours of Development.avi
+      season: 10
+      episode: 12
+    - path: E:\Downloads\tv\Series.Title.S01E01.720p.HDTV\ajifajjjeaeaeqwer_eppj.avi
+      season: 1
+      episode: 1
+    - path: C:\Test\Unsorted\Series.Title.S01E01.720p.HDTV\tbbt101.avi
+      season: 1
+      episode: 1
+    - path: C:\Test\Unsorted\Series.Title.S02E19.720p.BluRay.x264-SiNNERS-RP\ba27283b17c00d01193eacc02a8ba98eeb523a76.mkv
+      season: 2
+      episode: 19
+    - path: C:\Test\Unsorted\Series.Title.S02E18.720p.BluRay.x264-SiNNERS-RP\45a55debe3856da318cc35882ad07e43cd32fd15.mkv
+      season: 2
+      episode: 18
+    - path: C:\Test\Series\Season 01\01 Pilot (1080p HD).mkv
+      season: 1
+      episode: 1
+    - path: C:\Test\Series\Season 01\1 Pilot (1080p HD).mkv
+      season: 1
+      episode: 1
+    - path: C:\Test\Series\Season 1\02 Honor Thy Father (1080p HD).m4v
+      season: 1
+      episode: 2
+    - path: C:\Test\Series\Season 1\2 Honor Thy Developer (1080p HD).m4v
+      season: 1
+      episode: 2
+    - path: C:\Test\Series\Season 2 - Total Series Action\01. Total Series Action - Episode 1 - Monster Cash.mkv
+      season: 2
+      episode: 1
+    - path: C:\Test\Series\Season 2\01. Total Series Action - Episode 1 - Monster Cash.mkv
+      season: 2
+      episode: 1
+    - path: C:\Test\Series\Season 1\02.04.24 - S01E01 - The Rabbit Hole
+      season: 1
+      episode: 1
+    - path: C:\Test\Series\Season 1\8 Series Rules - S01E01 - Pilot
+      season: 1
+      episode: 1
+    - path: C:\Test\Series Title\Series Title S02 01.mkv
+      season: 2
+      episode: 1
+    - path: C:\Test\Series Title\Series Title S2 1.mkv
+      season: 2
+      episode: 1
+    - path: C:\Test\Series Title\Series Title S2 10.mkv
+      season: 2
+      episode: 10
+    - path: C:\Test\Series Title\S02 01.mkv
+      season: 2
+      episode: 1
+    - path: C:\Test\Series Title\Series Title S02 10.mkv
+      season: 2
+      episode: 10
+    - path: C:\Test\Series Title S01 02\Series Title S02 01 1080p WEB-DL.mkv
+      season: 2
+      episode: 1
+  should_parse_multi_episode_from_path:
+    params:
+    - path
+    - title
+    - season
+    - episodes
+    cases:
+    - path: 01-03\The Series Title (2010) - 1x01-02-03 - Episode Title HDTV-720p Proper
+      title: The Series Title (2010)
+      season: 1
+      episodes:
+      - 1
+      - 2
+      - 3
+    - path: Season 2\E05-06 - Episode Title HDTV-720p Proper
+      title: ''
+      season: 2
+      episodes:
+      - 5
+      - 6

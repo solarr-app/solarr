@@ -1,0 +1,83 @@
+# Solarr parser regression fixture: anime "Nth Season" titles.
+#
+# Language-neutral on purpose, so other parsers can consume it as-is. It lives
+# outside tests/corpus/ because that tree is a byte-faithful extraction of
+# upstream's Sonarr/Radarr fixtures and never gains Solarr cases
+# (docs/divergences.md section 6).
+#
+# The defect: `[Erai-raws] Black Clover 2nd Season - 02` read as absolute 2 with
+# no season, so Solarr resolved it to S01E02. Upstream Sonarr's parser has no
+# ordinal-season rule either: it keeps `Series 2nd Season` as the series title
+# (sonarr/unicode_release_parser_fixture) and reaches season 2 through a scene
+# mapping for that title, then `GetAnimeEpisodes` reads the number as that
+# season's episode (ParsingService.cs, Sonarr develop, 2026-10-11).
+#
+# Solarr reads the ordinal only when the caller's TitleContext proves the title
+# in front of it (ADR-0011), so neutral parsing keeps upstream's answer.
+#
+# Each case: `postTitle`, the `contextTitle` passed as TitleContext (absent =
+# neutral parse), and the reading expected among the candidates (`title`,
+# `seasonNumbers`, `absoluteEpisodeNumbers`). `absent` lists titles no candidate
+# may carry (a reading the ordinal must not produce).
+source:
+  project: solarr
+  upstream_reference: https://github.com/Sonarr/Sonarr/blob/develop/src/NzbDrone.Core/Parser/ParsingService.cs
+assertion: reading
+cases:
+  # The name from the bug report.
+  - postTitle: '[Erai-raws] Black Clover 2nd Season - 02 [1080p CR WEB-DL AVC AAC][MultiSub][ABCD1234].mkv'
+    contextTitle: Black Clover
+    title: Black Clover
+    seasonNumbers: [2]
+    absoluteEpisodeNumbers: [2]
+  - postTitle: '[SubsPlease] Series Title 3rd Season - 05 (1080p) [ABCD1234].mkv'
+    contextTitle: Series Title
+    title: Series Title
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [5]
+  - postTitle: '[Group] Series.Title.4th.Season.-.12.[720p].mkv'
+    contextTitle: Series Title
+    title: Series Title
+    seasonNumbers: [4]
+    absoluteEpisodeNumbers: [12]
+  - postTitle: '[Group] Series Title 1st Season - 07 [720p].mkv'
+    contextTitle: Series Title
+    title: Series Title
+    seasonNumbers: [1]
+    absoluteEpisodeNumbers: [7]
+  # Neutral parsing keeps upstream's title and states no season.
+  - postTitle: '[Erai-raws] Black Clover 2nd Season - 02 [1080p CR WEB-DL AVC AAC][MultiSub][ABCD1234].mkv'
+    title: Black Clover 2nd Season
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [2]
+  # A context whose title is the whole ordinal title is that title, unchanged.
+  - postTitle: '[Erai-raws] Black Clover 2nd Season - 02 [1080p CR WEB-DL AVC AAC][MultiSub][ABCD1234].mkv'
+    contextTitle: Black Clover 2nd Season
+    title: Black Clover 2nd Season
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [2]
+  # The ordinal must follow the proven title directly.
+  - postTitle: '[Group] Series Title Movie 2nd Season - 03 [720p].mkv'
+    contextTitle: Series Title
+    title: Series Title Movie 2nd Season
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [3]
+    absent: [Series Title]
+  # A batch range keeps the ordinal season for every number.
+  - postTitle: '[Erai-raws] Black Clover 2nd Season - 01-02 [1080p][ABCD1234].mkv'
+    contextTitle: Black Clover
+    title: Black Clover
+    seasonNumbers: [2]
+    absoluteEpisodeNumbers: [1, 2]
+  - postTitle: '[Group] Series Title 12th Season - 04 [720p].mkv'
+    contextTitle: Series Title
+    title: Series Title
+    seasonNumbers: [12]
+    absoluteEpisodeNumbers: [4]
+  # `2th` is not an ordinal, so it states no season.
+  - postTitle: '[Group] Series Title 2th Season - 03 [720p].mkv'
+    contextTitle: Series Title
+    title: Series Title 2th Season
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [3]
+    absent: [Series Title]

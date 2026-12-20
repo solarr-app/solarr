@@ -1,0 +1,40 @@
+[project]
+name = "solarr-cli"
+dynamic = ["version"]
+description = "Command-line client for a Solarr host"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+dependencies = [
+    "solarr-sdk-python",
+]
+
+[project.scripts]
+solarr = "solarr_cli:main"
+
+[tool.uv.sources]
+solarr-sdk-python = { workspace = true }
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+# Versions come from git tags (docs/releasing.md): CLI tags are `cli-vX.Y.Z`.
+# Without git metadata (a source export, the image build) the version falls
+# back to 0.0.0 unless SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SOLARR_CLI is set.
+[tool.hatch.version]
+source = "vcs"
+tag-pattern = '^cli-v(?P<version>\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)$'
+fallback-version = "0.0.0"
+
+[tool.hatch.version.raw-options]
+root = "../.."
+# Names the package for SETUPTOOLS_SCM_PRETEND_VERSION_FOR_<NAME>.
+dist_name = "solarr-cli"
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "cli-v[0-9]*"]
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/solarr_cli/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/solarr_cli"]

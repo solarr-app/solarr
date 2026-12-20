@@ -1,0 +1,174 @@
+{
+  "captured_against": {
+    "bazarr": "1.6.0",
+    "notifiarr": "golift/notifiarr (digest pinned in compose.yaml)",
+    "overseerr": "1.35.0",
+    "radarr": "6.3.0.10514",
+    "recyclarr": "v7.5.2 (Branch.master.Sha.bcf6b1da2314922f0d2e244f86ddbfacce7ecb2e)",
+    "sonarr": "4.0.19.2979"
+  },
+  "scenarios": [
+    {
+      "scenario": "authentication",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 10,
+      "operations": [
+        "GET /api/v3/system/status"
+      ],
+      "note": "driver-issued probe: sonarr no credential: 401; sonarr wrong header: 401; sonarr wrong query: 401; sonarr valid header: 200; sonarr valid query: 200; radarr no credential: 401; radarr wrong header: 401; radarr wrong query: 401; radarr valid header: 200; radarr valid query: 200"
+    },
+    {
+      "scenario": "overseerr_connect",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 9,
+      "operations": [
+        "GET /api/v3/languageprofile",
+        "GET /api/v3/qualityProfile",
+        "GET /api/v3/rootfolder",
+        "GET /api/v3/system/status",
+        "GET /api/v3/tag"
+      ]
+    },
+    {
+      "scenario": "overseerr_library",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 2,
+      "operations": [
+        "GET /api/v3/movie",
+        "GET /api/v3/series"
+      ]
+    },
+    {
+      "scenario": "overseerr_request",
+      "surfaces": [
+        "radarr"
+      ],
+      "exchanges": 2,
+      "operations": [
+        "GET /api/v3/movie/lookup",
+        "POST /api/v3/movie"
+      ],
+      "note": "requested 'Blade Runner' through Overseerr's own API"
+    },
+    {
+      "scenario": "bazarr_connect",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 10,
+      "operations": [
+        "GET /api/v3/episode",
+        "GET /api/v3/movie",
+        "GET /api/v3/qualityprofile",
+        "GET /api/v3/rootfolder",
+        "GET /api/v3/series/",
+        "GET /api/v3/tag",
+        "WS /signalr/messages client->upstream"
+      ],
+      "note": "bazarr reported sonarr 4.0.19.2979 and radarr 6.3.0.10514"
+    },
+    {
+      "scenario": "bazarr_library_sync",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 16,
+      "operations": [
+        "GET /api/v3/episode",
+        "GET /api/v3/movie",
+        "GET /api/v3/qualityprofile",
+        "GET /api/v3/rootfolder",
+        "GET /api/v3/series/",
+        "GET /api/v3/tag",
+        "WS /signalr/messages client->upstream",
+        "WS /signalr/messages upstream->client"
+      ]
+    },
+    {
+      "scenario": "bazarr_signalr",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 24,
+      "operations": [
+        "GET /api/system/status",
+        "GET /api/v3/episode",
+        "GET /api/v3/movie",
+        "GET /api/v3/qualityprofile",
+        "GET /api/v3/rootfolder",
+        "GET /api/v3/series/",
+        "GET /api/v3/system/status",
+        "GET /api/v3/tag",
+        "GET /signalr/messages",
+        "POST /signalr/messages/negotiate",
+        "WS /signalr/messages client->upstream",
+        "WS /signalr/messages upstream->client"
+      ]
+    },
+    {
+      "scenario": "recyclarr_sync",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 14,
+      "operations": [
+        "GET /api/v3/customformat",
+        "GET /api/v3/qualitydefinition",
+        "GET /api/v3/qualityprofile",
+        "GET /api/v3/qualityprofile/schema",
+        "GET /api/v3/system/status",
+        "POST /api/v3/customformat",
+        "PUT /api/v3/qualitydefinition/update",
+        "PUT /api/v3/qualityprofile/1"
+      ],
+      "note": "synced quality definitions and 3 custom format(s); recyclarr exit output kept in the run log"
+    },
+    {
+      "scenario": "notifiarr_startup",
+      "surfaces": [],
+      "exchanges": 0,
+      "operations": [],
+      "note": "no traffic: see blockers in manifest.json"
+    },
+    {
+      "scenario": "signalr_blocked",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 14,
+      "operations": [
+        "GET /api/system/status",
+        "GET /api/v3/episode",
+        "GET /api/v3/movie",
+        "GET /api/v3/qualityprofile",
+        "GET /api/v3/rootfolder",
+        "GET /api/v3/series/",
+        "GET /api/v3/system/status",
+        "GET /api/v3/tag",
+        "POST /signalr/messages/negotiate"
+      ],
+      "note": "recorder answered every /signalr path 404; bazarr still reported sonarr 4.0.19.2979 and radarr 6.3.0.10514 and still synced its library"
+    }
+  ],
+  "blockers": [
+    {
+      "tool": "notifiarr",
+      "scenario": "notifiarr_startup",
+      "detail": "the client reaches Sonarr and Radarr only when notifiarr.com instructs it to, which needs a real Notifiarr account API key; with a placeholder key it logs its *arr configuration and issues no request"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# ``Lt`` in a title is a rank, not Lithuanian, and a title's ``de`` is
+# not the German a ``DL`` tag adds the original audio to. A tag after the title
+# still counts, in capitals as any two-letter code.
+source:
+  project: solarr
+assertion: subtitles
+cases:
+  - postTitle: Lt.Dan.2020.1080p.WEB-DL.x264-GRP
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: LT.DAN.2020.1080p.WEB-DL.x264-GRP
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: Lt.Dan.2020.LT.1080p.WEB-DL.x264-GRP
+    subtitleLanguages: []
+    languages: [lithuanian]
+  - postTitle: Movie.Title.2020.LT.EN.1080p.WEB-DL.x264-GRP
+    subtitleLanguages: []
+    languages: [english, lithuanian]
+  - postTitle: Casa.de.Papel.S01E01.DL.1080p.BluRay.x264-GRP
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: Casa.de.Papel.S01E01.German.DL.1080p.BluRay.x264-GRP
+    subtitleLanguages: []
+    languages: [german, original]

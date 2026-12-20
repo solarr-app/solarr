@@ -1,0 +1,346 @@
+/*
+ * Solarr semantic design tokens.
+ *
+ * Feature code never writes a raw palette value. The default Tailwind palette,
+ * type scale, radius and shadow namespaces are reset to `initial` below, so the
+ * only utilities that exist are the semantic ones declared here. Theme values
+ * live on the root element, which lets `[data-theme]` and the operating-system
+ * media queries swap them without re-rendering React.
+ */
+
+@import 'tailwindcss';
+
+@source '../';
+
+@theme inline {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+
+  --font-sans: var(--solarr-font-sans);
+  --font-mono: var(--solarr-font-mono);
+
+  /* Field and column labels: small, sentence case, medium weight. */
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-label--letter-spacing: 0.01em;
+  --text-label--font-weight: 500;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-title: 1rem;
+  --text-title--line-height: 1.5rem;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 600;
+  --text-heading: 1.375rem;
+  --text-heading--line-height: 1.85rem;
+  --text-heading--letter-spacing: -0.02em;
+  --text-heading--font-weight: 600;
+  --text-display: 1.625rem;
+  --text-display--line-height: 2.1rem;
+  --text-display--letter-spacing: -0.025em;
+  --text-display--font-weight: 600;
+
+  --color-surface: var(--solarr-surface);
+  --color-surface-raised: var(--solarr-surface-raised);
+  --color-surface-sunken: var(--solarr-surface-sunken);
+  --color-surface-overlay: var(--solarr-surface-overlay);
+  /* Dims the page behind a modal or drawer. Never derived from fg: in the dark
+     theme fg is near-white, and a light wash would brighten the page. */
+  --color-scrim: var(--solarr-scrim);
+  --color-surface-selected: var(--solarr-surface-selected);
+  --color-fg: var(--solarr-fg);
+  --color-fg-secondary: var(--solarr-fg-secondary);
+  --color-fg-muted: var(--solarr-fg-muted);
+  --color-fg-on-accent: var(--solarr-fg-on-accent);
+  --color-accent: var(--solarr-accent);
+  --color-accent-hover: var(--solarr-accent-hover);
+  --color-accent-pressed: var(--solarr-accent-pressed);
+  --color-accent-surface: var(--solarr-accent-surface);
+  --color-border: var(--solarr-border);
+  --color-border-strong: var(--solarr-border-strong);
+  /* The drawn edge of a checkbox or radio: 3:1 against its surface (WCAG 1.4.11). */
+  --color-border-control: var(--solarr-border-control);
+  --color-focus: var(--solarr-focus);
+  --color-status-idle: var(--solarr-status-idle);
+  --color-status-idle-surface: var(--solarr-status-idle-surface);
+  --color-status-active: var(--solarr-status-active);
+  --color-status-active-surface: var(--solarr-status-active-surface);
+  --color-status-ok: var(--solarr-status-ok);
+  --color-status-ok-surface: var(--solarr-status-ok-surface);
+  --color-status-attention: var(--solarr-status-attention);
+  --color-status-attention-surface: var(--solarr-status-attention-surface);
+  --color-status-critical: var(--solarr-status-critical);
+  --color-status-critical-surface: var(--solarr-status-critical-surface);
+
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.4375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 9999px;
+
+  --shadow-raised: var(--solarr-shadow-raised);
+  --shadow-overlay: var(--solarr-shadow-overlay);
+
+  --ease-standard: var(--solarr-ease-standard);
+
+  /* Density axis: one control height and two paddings drive every surface. */
+  --height-control: var(--solarr-control-height);
+  --spacing-row: var(--solarr-row-padding);
+  --spacing-panel: var(--solarr-panel-padding);
+  --spacing-nav: 16rem;
+  /* The folded sidebar: one icon target plus the rail's own padding. */
+  --spacing-nav-rail: 4.5rem;
+  /* Cover art: one width per use, and the 2:3 box derives its height. */
+  --spacing-poster-sm: var(--solarr-poster-sm);
+  --spacing-poster-md: var(--solarr-poster-md);
+  /* The Library's poster cards: the narrowest a card may be at each size. */
+  --spacing-poster-card-sm: var(--solarr-poster-card-sm);
+  --spacing-poster-card-md: var(--solarr-poster-card-md);
+  --spacing-poster-card-lg: var(--solarr-poster-card-lg);
+
+  /* Indeterminate progress: a third-width segment sweeping its track. */
+  --animate-indeterminate: solarr-indeterminate 1.2s var(--solarr-ease-standard) infinite;
+
+  @keyframes solarr-indeterminate {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 300% 0;
+    }
+  }
+}
+
+/*
+ * A text line of no width before the content, so a control whose first thing is
+ * an icon shares a baseline with the words beside it in a table row or a
+ * heading. Without it the icon's foot is the baseline. It has no alt text.
+ */
+@utility baseline-strut {
+  &::before {
+    /* A space that holds a line open; a zero-width one does not. */
+    content: '\a0' / '';
+    width: 0;
+    /* Takes back the gap that follows it. A `before:` class would reset the content. */
+    margin-inline-end: calc(var(--strut-gap, 0px) * -1);
+  }
+}
+
+:root {
+  --solarr-font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --solarr-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  --solarr-ease-standard: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --solarr-duration-fast: 120ms;
+  --solarr-duration-slow: 200ms;
+
+  --solarr-control-height: 2.25rem;
+  --solarr-row-padding: 0.625rem;
+  --solarr-panel-padding: 1.25rem;
+
+  /* A list thumbnail, and the one a target's header carries. */
+  --solarr-poster-sm: 2.75rem;
+  --solarr-poster-md: 9.5rem;
+  --solarr-poster-card-sm: 8rem;
+  --solarr-poster-card-md: 11rem;
+  --solarr-poster-card-lg: 15rem;
+}
+
+/* Light — the default, and the fallback for an unknown `data-theme`. */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --solarr-surface: #fafafa;
+  --solarr-surface-raised: #ffffff;
+  --solarr-surface-sunken: #f4f4f5;
+  --solarr-surface-overlay: #ffffff;
+  --solarr-scrim: rgb(16 20 26 / 0.45);
+  --solarr-surface-selected: #fef3c7;
+  --solarr-fg: #09090b;
+  --solarr-fg-secondary: #3f3f46;
+  --solarr-fg-muted: #63636e;
+  --solarr-fg-on-accent: #ffffff;
+  --solarr-accent: #b45309;
+  --solarr-accent-hover: #92400e;
+  --solarr-accent-pressed: #78350f;
+  --solarr-accent-surface: #fef3c7;
+  --solarr-border: #e4e4e7;
+  --solarr-border-strong: #d4d4d8;
+  --solarr-border-control: #71717a;
+  --solarr-focus: #b45309;
+  --solarr-status-idle: #52525b;
+  --solarr-status-idle-surface: #f4f4f5;
+  --solarr-status-active: #1d4ed8;
+  --solarr-status-active-surface: #eff6ff;
+  --solarr-status-ok: #047857;
+  --solarr-status-ok-surface: #ecfdf5;
+  --solarr-status-attention: #a16207;
+  --solarr-status-attention-surface: #fefce8;
+  --solarr-status-critical: #b91c1c;
+  --solarr-status-critical-surface: #fef2f2;
+  --solarr-shadow-raised: 0 1px 2px rgb(9 9 11 / 0.04), 0 1px 1px rgb(9 9 11 / 0.03);
+  --solarr-shadow-overlay: 0 10px 28px -4px rgb(9 9 11 / 0.14), 0 2px 6px rgb(9 9 11 / 0.06);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --solarr-surface: #09090b;
+  --solarr-surface-raised: #111114;
+  --solarr-surface-sunken: #18181b;
+  --solarr-surface-overlay: #18181b;
+  --solarr-scrim: rgb(0 0 0 / 0.65);
+  --solarr-surface-selected: #271f14;
+  --solarr-fg: #fafafa;
+  --solarr-fg-secondary: #a1a1aa;
+  --solarr-fg-muted: #8b8b95;
+  --solarr-fg-on-accent: #09090b;
+  --solarr-accent: #f59e0b;
+  --solarr-accent-hover: #fbbf24;
+  --solarr-accent-pressed: #d97706;
+  --solarr-accent-surface: #261d0e;
+  --solarr-border: #222226;
+  --solarr-border-strong: #323238;
+  --solarr-border-control: #71717a;
+  --solarr-focus: #fbbf24;
+  --solarr-status-idle: #a1a1aa;
+  --solarr-status-idle-surface: #1c1c21;
+  --solarr-status-active: #60a5fa;
+  --solarr-status-active-surface: #111d2e;
+  --solarr-status-ok: #34d399;
+  --solarr-status-ok-surface: #0d241c;
+  --solarr-status-attention: #fbbf24;
+  --solarr-status-attention-surface: #291e0c;
+  --solarr-status-critical: #f87171;
+  --solarr-status-critical-surface: #2b1414;
+  --solarr-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --solarr-shadow-overlay: 0 12px 32px -4px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+/*
+ * High contrast is one theme rather than a light and a dark variant. Every pair
+ * here clears WCAG AAA for body text, elevation is expressed as a border, and
+ * status colour is never the only signal.
+ */
+:root[data-theme='high-contrast'] {
+  color-scheme: light;
+
+  --solarr-surface: #ffffff;
+  --solarr-surface-raised: #ffffff;
+  --solarr-surface-sunken: #ffffff;
+  --solarr-surface-overlay: #ffffff;
+  --solarr-scrim: rgb(0 0 0 / 0.6);
+  --solarr-surface-selected: #e3e3ff;
+  --solarr-fg: #000000;
+  --solarr-fg-secondary: #000000;
+  --solarr-fg-muted: #1a1a1a;
+  --solarr-fg-on-accent: #ffffff;
+  --solarr-accent: #0000c4;
+  --solarr-accent-hover: #0000a0;
+  --solarr-accent-pressed: #000080;
+  --solarr-accent-surface: #e3e3ff;
+  --solarr-border: #000000;
+  --solarr-border-strong: #000000;
+  --solarr-border-control: #000000;
+  --solarr-focus: #000000;
+  --solarr-status-idle: #000000;
+  --solarr-status-idle-surface: #ffffff;
+  --solarr-status-active: #00407f;
+  --solarr-status-active-surface: #ffffff;
+  --solarr-status-ok: #00543a;
+  --solarr-status-ok-surface: #ffffff;
+  --solarr-status-attention: #5c3600;
+  --solarr-status-attention-surface: #ffffff;
+  --solarr-status-critical: #a3000d;
+  --solarr-status-critical-surface: #ffffff;
+  --solarr-shadow-raised: none;
+  --solarr-shadow-overlay: none;
+}
+
+:root[data-density='compact'] {
+  --solarr-control-height: 1.875rem;
+  --solarr-row-padding: 0.375rem;
+  --solarr-panel-padding: 0.875rem;
+  /* Density is a row-height axis, and a thumbnail is most of a row's height. */
+  --solarr-poster-sm: 2.25rem;
+  --solarr-poster-md: 6.5rem;
+}
+
+/*
+ * A phone loses too much reading width when the shell and every panel both use
+ * their desktop gutters. Keep the same spacing token, but tighten its narrow
+ * value once here so feature pages do not each invent a mobile padding.
+ */
+@media (max-width: 30rem) {
+  :root {
+    --solarr-panel-padding: 1rem;
+  }
+
+  :root[data-density='compact'] {
+    --solarr-panel-padding: 0.75rem;
+  }
+}
+
+/* Motion is a token, so honouring the preference is a value change. */
+:root[data-motion='reduced'] {
+  --solarr-duration-fast: 0ms;
+  --solarr-duration-slow: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --solarr-duration-fast: 0ms;
+    --solarr-duration-slow: 0ms;
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--color-surface);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  body {
+    margin: 0;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  /*
+   * Long strings and pseudo-localised text must wrap instead of pushing the
+   * shell sideways, in every writing direction.
+   */
+  h1,
+  h2,
+  h3,
+  p,
+  li,
+  label,
+  button,
+  a {
+    overflow-wrap: anywhere;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  [data-focus-visible] {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

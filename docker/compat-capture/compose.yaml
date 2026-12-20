@@ -1,0 +1,107 @@
+# Phase 2 slice 2.0 ecosystem traffic capture.
+#
+# Stock Overseerr, Bazarr, Recyclarr, and Notifiarr talk to a real Sonarr and a
+# real Radarr, but every request crosses the recording proxy from
+# docker/capture/recorder.py first, so the Phase 2 endpoint matrix is observed
+# traffic against pinned upstream versions rather than upstream source reading.
+# Nothing here talks to Solarr: this stack characterizes the contract the
+# compatibility transports must later answer.
+name: solarr-compat-capture
+
+services:
+  recorder:
+    image: python@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/capture/recorder.py"]
+    # Host-owned journal files: the driver reads and truncates them directly.
+    user: "1000:1000"
+    volumes:
+      - ../capture:/capture:ro
+      - ./runtime/out:/out
+    environment:
+      RECORDER_ROUTES: 8989=sonarr:8989,7878=radarr:7878
+      RECORDER_OUT: /out
+      # Set by the driver for the degradation experiments: a comma-separated
+      # list of path prefixes answered 404 instead of forwarded.
+      RECORDER_BLOCKED: ${RECORDER_BLOCKED:-}
+    # Published so the driver can probe authentication itself: no tool ever
+    # sends a wrong key, so the only way to observe those answers is to ask.
+    ports:
+      - "127.0.0.1:29989:8989"
+      - "127.0.0.1:29878:7878"
+    depends_on:
+      - sonarr
+      - radarr
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr@sha256:c19aa4ecdf03d73e1d5c901da33744cb7eb4d921f89bafed1ca264601d7fa224
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/sonarr:/config
+      - ./runtime/media/tv:/tv
+    ports:
+      - "127.0.0.1:28989:8989"
+
+  radarr:
+    image: lscr.io/linuxserver/radarr@sha256:a45b5ab0f850f39edb4cc9c95bbd967b52ddc3d4574a4dfb45561177db6c88f4
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/radarr:/config
+      - ./runtime/media/movies:/movies
+    ports:
+      - "127.0.0.1:27878:7878"
+
+  overseerr:
+    image: sctx/overseerr@sha256:6197516c9d7b58ccf113455e32aafb94df5d91995fe50e8c2cae6ba6c7c7b7de
+    user: "1000:1000"
+    environment:
+      LOG_LEVEL: debug
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/overseerr:/app/config
+    ports:
+      - "127.0.0.1:25055:5055"
+    depends_on:
+      - recorder
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr@sha256:ac284d3fda9ee7da8b15197dc51f0d7a2a1da98549bee99a3d924d3e94a5e7ed
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/bazarr:/config
+      - ./runtime/media/tv:/tv
+      - ./runtime/media/movies:/movies
+    ports:
+      - "127.0.0.1:26767:6767"
+    depends_on:
+      - recorder
+
+  notifiarr:
+    image: golift/notifiarr@sha256:a9a1f37f924d740107874675df6b6a5edd87e5f66ca72ad27481a4bdfd42d162
+    user: "1000:1000"
+    volumes:
+      - ./runtime/notifiarr:/config
+    ports:
+      - "127.0.0.1:25454:5454"
+    depends_on:
+      - recorder
+
+  # One-shot: the driver runs `docker compose run --rm recyclarr sync`.
+  recyclarr:
+    image: ghcr.io/recyclarr/recyclarr@sha256:2550848d43a453f2c6adf3582f2198ac719f76670691d76de0819053103ef2fb
+    user: "1000:1000"
+    environment:
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/recyclarr:/config
+    depends_on:
+      - recorder
+    profiles: ["oneshot"]

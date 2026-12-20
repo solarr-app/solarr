@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Quality gates before push. Install with tools/git-hooks/install.sh.
+# Bypass explicitly with SOLARR_SKIP_HOOKS=1 or git push --no-verify.
+# Run gates sequentially: Python host tests read the frontend build, and
+# overlapping test pools add avoidable load on this host.
+set -euo pipefail
+
+# Git supplies two arguments (remote and URL). Only a standalone invocation
+# selects the full suite, even if a remote happens to be named --full.
+full=false
+if [[ $# == 1 && $1 == --full ]]; then
+    full=true
+elif [[ $# == 1 || $# -gt 2 ]]; then
+    echo "usage: pre-push [--full]" >&2
+    exit 2
+elif [ "${SOLARR_SKIP_HOOKS:-0}" = "1" ]; then
+    echo "pre-push: skipped (SOLARR_SKIP_HOOKS=1)"
+    exit 0
+fi
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+# Serial pytest takes minutes; native crashes on this host occurred
+# serially as well, so serial does not buy correctness. A crashed worker is
+# handled below; 0 still selects a serial run.
+# More workers than cores makes real-clock tests miss their deadlines.
+cores=$(nproc 2>/dev/null) || cores=8
+workers=${SOLARR_HOOK_PYTEST_WORKERS:-$((cores < 8 ? cores : 8))}
+if $full && [[ ! "$workers" =~ ^[0-9]+$ ]]; then
+    echo "pre-push: SOLARR_HOOK_PYTEST_WORKERS must be a non-negative integer (0 for serial)" >&2
+    exit 1
+fi
+
+# Concurrent pushes in this checkout share dependencies, task caches and build
+# output. Keep the lock file: removing it could let callers lock different inodes.
+exec 9>"$(git rev-parse --git-path solarr-pre-push.lock)"
+if ! flock -n 9; then
+    echo "pre-push: checks are already running in this checkout; retry when they finish" >&2
+    exit 1
+fi
+
+# Include native-crash stacks from pytest and the CLI subprocesses it starts.
+export PYTHONFAULTHANDLER=1
+
+# Stream output so a slow check is visible. Stop at the first failure rather
+# than running dependent gates against missing or stale output. Preserve the
+# actual exit status, including signals; there are no automatic retries.
+run_gate() {
+    local name=$1 status started=$SECONDS
+    shift
+    printf '\n== %s ==\n' "$name"
+    if "$@"; then
+        printf 'pre-push: %s passed (%ss)\n' "$name" "$((SECONDS - started))"
+    else
+        status=$?
+        printf '\npre-push FAILED: %s (exit %s)\n' "$name" "$status"
+        return "$status"
+    fi
+}
+
+vp_run() {
+    ./node_modules/.bin/vp -C frontend run "$@"
+}
+
+# Git names the pushed refs on stdin; read them before any gate can. Run by
+# hand from a terminal, there are none, and the secret scan has nothing to do.
+destination=${1:-}
+pushed=""
+[ -t 0 ] || pushed=$(cat)
+
+# Added lines of the commits this push sends that the remote lacks.
+secret_scan() {
+    local local_ref local_sha remote_ref remote_sha range status
+    local zero=0000000000000000000000000000000000000000
+    while read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "$local_sha" ] && [ "$local_sha" != "$zero" ] || continue
+        if [ "$remote_sha" = "$zero" ]; then
+            range=("$local_sha")
+            # A different remote may already have these commits.
+            if [[ -n "$destination" ]]; then
+                range+=(--not "--remotes=$destination")
+            fi
+        else
+            range=("$remote_sha..$local_sha")
+        fi
+        # awk accepts an empty diff. With pipefail, a failed Git read or
+        # unavailable scanner must still block the push.
+        git log -p --no-ext-diff --format= "${range[@]}" | awk '/^\+/' | tools/gitleaks.sh stdin || {
+            status=$?
+            echo "pre-push: could not clear secret scan for $local_ref" >&2
+            return "$status"
+        }
+    done <<<"$pushed"
+}
+
+run_gate "secret scan" secret_scan
+# Resolve the locked Python environment once; later checks must not resync it.
+run_gate "Python install" uv sync --locked
+run_gate "ruff format" uv run --no-sync ruff format --check .
+run_gate "ruff check" uv run --no-sync ruff check .
+run_gate "ty" uv run --no-sync ty check
+run_gate "frontend install" pnpm install --frozen-lockfile
+run_gate "native OpenAPI" uv run --no-sync python tools/export_native_openapi.py --check
+run_gate "generated client" uv run --no-sync python tools/check_frontend_generated.py
+run_gate "generated Python SDK" uv run --no-sync python tools/generate_python_sdk.py --check
+run_gate "browser spec copy" uv run --no-sync python tools/check_web_verify_labels.py
+run_gate "frontend check" vp_run check
+if ! $full; then
+    printf '\npre-push: fast checks passed. Run tools/git-hooks/pre-push --full for tests and builds.\n'
+    exit 0
+fi
+
+run_gate "frontend test" vp_run test
+run_gate "frontend build" vp_run build
+run_gate "frontend output" uv run --no-sync python tools/check_frontend_artifact.py
+# A native crash takes an xdist worker down mid-test and xdist reports that
+# test as failed. Only when every failure is such a crash, and xdist did not
+# stop early at its worker-restart limit, are exactly those tests rerun
+# serially. Any assertion failure, or any failure in the rerun, fails the push.
+pytest_gate() {
+    local log status crashed failed
+    log=$(mktemp) || return 1
+    # A RETURN trap outlives the function unless it removes itself.
+    trap 'rm -f "${log:-}"; trap - RETURN' RETURN
+    # A wide terminal keeps the summary from truncating the failed test ids.
+    COLUMNS=1000 uv run --no-sync pytest -q -n "$workers" 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
+    [ "$status" -ne 0 ] && [ "$workers" -ne 0 ] || return "$status"
+    grep -q "maximum crashed workers reached" "$log" && return "$status"
+    crashed=$(sed -nE "s/^worker 'gw[0-9]+' crashed while running '(.+)'$/\1/p" "$log" | sort -u)
+    failed=$(sed -nE 's/^(FAILED|ERROR) (.+) - .*$/\2/p' "$log" | sort -u)
+    [ -n "$crashed" ] && [ "$crashed" = "$failed" ] || return "$status"
+    printf '\npre-push: a pytest worker crashed (see tools/git-hooks/README.md);\n'
+    printf 'pre-push: rerunning the crashed tests serially\n'
+    local -a ids
+    readarray -t ids <<<"$crashed"
+    uv run --no-sync pytest -q -n 0 "${ids[@]}"
+}
+
+run_gate "pytest" pytest_gate
+run_gate "application wheel" uv build --wheel
+
+printf '\npre-push: all gates passed\n'

@@ -1,0 +1,706 @@
+{
+  "scenario": "authentication",
+  "surfaces": [
+    "radarr",
+    "sonarr"
+  ],
+  "exchanges": [
+    {
+      "seq": 58,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29989"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 401,
+        "reason": "Unauthorized",
+        "headers": [
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ]
+        ],
+        "body": null
+      }
+    },
+    {
+      "seq": 59,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29989"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 401,
+        "reason": "Unauthorized",
+        "headers": [
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ]
+        ],
+        "body": null
+      }
+    },
+    {
+      "seq": 60,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29989"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 401,
+        "reason": "Unauthorized",
+        "headers": [
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ]
+        ],
+        "body": null
+      }
+    },
+    {
+      "seq": 61,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29989"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "appName": "Sonarr",
+          "instanceName": "Sonarr",
+          "version": "4.0.19.2979",
+          "buildTime": "2026-06-26T17:21:08Z",
+          "isDebug": false,
+          "isProduction": true,
+          "isAdmin": false,
+          "isUserInteractive": true,
+          "startupPath": "/app/sonarr/bin",
+          "appData": "/config",
+          "osName": "alpine",
+          "osVersion": "3.24.1",
+          "isNetCore": true,
+          "isLinux": true,
+          "isOsx": false,
+          "isWindows": false,
+          "isDocker": true,
+          "mode": "console",
+          "branch": "main",
+          "authentication": "external",
+          "migrationVersion": 217,
+          "urlBase": "",
+          "runtimeVersion": "6.0.13",
+          "runtimeName": ".NET",
+          "startTime": "2026-08-22T13:12:50Z",
+          "packageVersion": "4.0.19.2979-ls322",
+          "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+          "packageUpdateMechanism": "docker",
+          "databaseVersion": "3.53.4",
+          "databaseType": "sqLite"
+        }
+      }
+    },
+    {
+      "seq": 62,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29989"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": {
+          "appName": "Sonarr",
+          "instanceName": "Sonarr",
+          "version": "4.0.19.2979",
+          "buildTime": "2026-06-26T17:21:08Z",
+          "isDebug": false,
+          "isProduction": true,
+          "isAdmin": false,
+          "isUserInteractive": true,
+          "startupPath": "/app/sonarr/bin",
+          "appData": "/config",
+          "osName": "alpine",
+          "osVersion": "3.24.1",
+          "isNetCore": true,
+          "isLinux": true,
+          "isOsx": false,
+          "isWindows": false,
+          "isDocker": true,
+          "mode": "console",
+          "branch": "main",
+          "authentication": "external",
+          "migrationVersion": 217,
+          "urlBase": "",
+          "runtimeVersion": "6.0.13",
+          "runtimeName": ".NET",
+          "startTime": "2026-08-22T13:12:50Z",
+          "packageVersion": "4.0.19.2979-ls322",
+          "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+          "packageUpdateMechanism": "docker",
+          "databaseVersion": "3.53.4",
+          "databaseType": "sqLite"
+        }
+      }
+    },
+    {
+      "seq": 63,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29878"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 401,
+        "reason": "Unauthorized",
+        "headers": [
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ]
+        ],
+        "body": null
+      }
+    },
+    {
+      "seq": 64,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29878"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 401,
+        "reason": "Unauthorized",
+        "headers": [
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ]
+        ],
+        "body": null
+      }
+    },
+    {
+      "seq": 65,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29878"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 401,
+        "reason": "Unauthorized",
+        "headers": [
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ]
+        ],
+        "body": null
+      }
+    },
+    {
+      "seq": 66,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29878"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": {
+          "appName": "Radarr",
+          "instanceName": "Radarr",
+          "version": "6.3.0.10514",
+          "buildTime": "2026-07-12T15:09:31Z",
+          "isDebug": false,
+          "isProduction": true,
+          "isAdmin": false,
+          "isUserInteractive": true,
+          "startupPath": "/app/radarr/bin",
+          "appData": "/config",
+          "osName": "alpine",
+          "osVersion": "3.24.1",
+          "isNetCore": true,
+          "isLinux": true,
+          "isOsx": false,
+          "isWindows": false,
+          "isDocker": true,
+          "mode": "console",
+          "branch": "master",
+          "databaseType": "sqLite",
+          "databaseVersion": "3.50.4",
+          "authentication": "external",
+          "migrationVersion": 242,
+          "urlBase": "",
+          "runtimeVersion": "8.0.27",
+          "runtimeName": "netcore",
+          "startTime": "2026-08-22T13:12:50Z",
+          "packageVersion": "6.3.0.10514-ls313",
+          "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+          "packageUpdateMechanism": "docker"
+        }
+      }
+    },
+    {
+      "seq": 67,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/system/status",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept-Encoding",
+            "identity"
+          ],
+          [
+            "Host",
+            "127.0.0.1:29878"
+          ],
+          [
+            "User-Agent",
+            "Python-urllib/3.12"
+          ],
+          [
+            "Connection",
+            "close"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:14 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": {
+          "appName": "Radarr",
+          "instanceName": "Radarr",
+          "version": "6.3.0.10514",
+          "buildTime": "2026-07-12T15:09:31Z",
+          "isDebug": false,
+          "isProduction": true,
+          "isAdmin": false,
+          "isUserInteractive": true,
+          "startupPath": "/app/radarr/bin",
+          "appData": "/config",
+          "osName": "alpine",
+          "osVersion": "3.24.1",
+          "isNetCore": true,
+          "isLinux": true,
+          "isOsx": false,
+          "isWindows": false,
+          "isDocker": true,
+          "mode": "console",
+          "branch": "master",
+          "databaseType": "sqLite",
+          "databaseVersion": "3.50.4",
+          "authentication": "external",
+          "migrationVersion": 242,
+          "urlBase": "",
+          "runtimeVersion": "8.0.27",
+          "runtimeName": "netcore",
+          "startTime": "2026-08-22T13:12:50Z",
+          "packageVersion": "6.3.0.10514-ls313",
+          "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+          "packageUpdateMechanism": "docker"
+        }
+      }
+    }
+  ],
+  "note": "driver-issued probe: sonarr no credential: 401; sonarr wrong header: 401; sonarr wrong query: 401; sonarr valid header: 200; sonarr valid query: 200; radarr no credential: 401; radarr wrong header: 401; radarr wrong query: 401; radarr valid header: 200; radarr valid query: 200"
+}

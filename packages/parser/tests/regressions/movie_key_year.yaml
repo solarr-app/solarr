@@ -1,0 +1,62 @@
+# The year in a movie's matching key depended on where the name began.
+#
+# `normalizedTitle` includes a year stated directly behind the title, which
+# tells a film from its remake. The year was found by matching the title
+# against the start of the raw name, so anything in front of the title (a
+# website prefix, a fansub group) dropped it: `Movie.Title.2023.720p…` gave
+# `movietitle2023` while `www.site.com - Movie.Title.2023.720p…` gave
+# `movietitle`. The movie recognizer now states whether its year stands behind
+# the title.
+#
+# A year elsewhere stays out of the key: behind an edition, or in front of the
+# title.
+source:
+  project: solarr
+assertion: movie
+cases:
+  - postTitle: Movie.Title.2023.720p.HDTV.X264-DIMENSION
+    title: Movie Title
+    year: 2023
+    normalizedTitle: movietitle2023
+  - postTitle: www.test.com - Movie.Title.2023.720p.HDTV.X264-DIMENSION
+    title: Movie Title
+    year: 2023
+    normalizedTitle: movietitle2023
+  - postTitle: '[www.test.com] - Movie Title (2023)'
+    title: Movie Title
+    year: 2023
+    normalizedTitle: movietitle2023
+  - postTitle: '[sam] Toward the Terra (1980) [BD 1080p TrueHD].mkv'
+    title: Toward the Terra
+    year: 1980
+    normalizedTitle: towardterra1980
+  - postTitle: '[MTBB] Kimi no Na wa. (2016) v2 [97681524].mkv'
+    title: Kimi no Na wa
+    year: 2016
+    normalizedTitle: kiminonawa2016
+  - postTitle: Movie.Title.[2011].1080p.BluRay.x264-GRP
+    title: Movie Title
+    year: 2011
+    normalizedTitle: movietitle2011
+  - postTitle: Movie Title (2011) 1080p BluRay x264-GRP
+    title: Movie Title
+    year: 2011
+    normalizedTitle: movietitle2011
+  - postTitle: Movie Title, 2011 1080p BluRay x264-GRP
+    title: Movie Title
+    year: 2011
+    normalizedTitle: movietitle2011
+  - postTitle: Movie Title, (2011) 1080p BluRay x264-GRP
+    title: Movie Title
+    year: 2011
+    normalizedTitle: movietitle2011
+  # The year is not behind the title.
+  - postTitle: Movie.Title.Extended.2019.1080p.BluRay.x264-GRP
+    title: Movie Title
+    year: 2019
+    edition: Extended
+    normalizedTitle: movietitle
+  - postTitle: (1995) Movie Name
+    title: Movie Name
+    year: 1995
+    normalizedTitle: moviename

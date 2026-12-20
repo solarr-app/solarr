@@ -1,0 +1,69 @@
+"""Importable process-channel fixtures; intentionally no host objects or shared memory."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from pathlib import Path
+from time import sleep
+
+from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult, ProbeResult
+
+
+class ControlledPlugin:
+    def __init__(self, configuration: Mapping[str, str]) -> None:
+        self.configuration = configuration
+        self.count = 0
+        if path := configuration.get("entered"):
+            Path(path).write_text("entered")
+        if path := configuration.get("wait_for"):
+            while not Path(path).exists():
+                sleep(0.01)
+        if configuration.get("activation") == "stall":
+            sleep(60)
+        if configuration.get("activation") == "refuse":
+            raise ValueError("invalid setting")
+        # A live adapter need not be picklable.
+        self.unpicklable = lambda: None
+
+    def probe(self) -> ProbeResult:
+        if self.configuration.get("calls") == "stall":
+            sleep(60)
+        self.count += 1
+        return ProbeResult(True, str(self.count))
+
+    def lookup(self, request: object) -> object:
+        if self.configuration.get("calls") == "stall":
+            sleep(60)
+        if request == "crash":
+            os._exit(17)
+        if request == "stall":
+            sleep(60)
+        if request == "late":
+            sleep(0.15)
+        if request == "invalid":
+            return "wrong type"
+        if request == "oversized":
+            return MetadataResult(
+                MetadataKind.MOVIE, "x" * (17 * 1024 * 1024), (MetadataIdentifier("tmdb", "1"),)
+            )
+        return None
+
+    def search(self, request: object) -> tuple[object, ...]:
+        if request == "stall" or self.configuration.get("calls") == "stall":
+            sleep(60)
+        return ()
+
+    def notify(self, event: object) -> None:
+        if self.configuration.get("notify") == "stall":
+            sleep(60)
+        if path := self.configuration.get("record"):
+            Path(path).write_text("delivered")
+
+    def snapshot(self) -> object:
+        sleep(60)
+        return None
+
+
+def factory(configuration: Mapping[str, str]) -> ControlledPlugin:
+    return ControlledPlugin(configuration)

@@ -1,0 +1,116 @@
+# Phase 3 slice 3.5 qualification: the web UI against the distributed image.
+#
+# The same controlled stack the Phase 1C.3 and Phase 2 runs use — the stdlib
+# fixture serving a Torznab feed, a TMDB-shaped metadata surface and the
+# payload bytes, plus a stock qBittorrent — with one addition: a browser
+# container that drives Solarr's own web client the way a person does.
+#
+# There is nothing here that a maintainer's deployment would not have. The
+# browsers talk to the same port a person would, the Solarr container is the
+# image built from the wheel, and no journey touches the native API except to
+# seed and to read back what the browser caused.
+name: solarr-web-verify
+
+services:
+  fixture:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/fixture/serve.py"]
+    volumes:
+      - ../fixture:/fixture:ro
+      - ./runtime/fixture:/fixture-content:ro
+      - ./runtime/tls:/tls:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_TMDB_TOKEN: ${FIXTURE_TMDB_TOKEN:-fixture-tmdb-token}
+      FIXTURE_MEDIA_FILE: /fixture-content/blade-runner.mkv
+      # Keeps automatic search active long enough to prove navigation, reload
+      # and cross-tab cancellation against the real Torznab adapter.
+      FIXTURE_SEARCH_DELAY: "8"
+      # A plausible 1 GiB per release: within upstream's default Bluray-1080p
+      # limits for a 45-minute episode and a 118-minute movie (ADR-0048), so
+      # automatic search accepts the match instead of refusing it on size.
+      FIXTURE_RELEASE_SIZE: "1073741824"
+      # Artwork only. The host refuses to fetch a provider's image over plain
+      # HTTP, so a fixture that vended one would exercise the refusal and
+      # nothing else.
+      FIXTURE_TLS_CERT: /tls/fixture.crt
+      FIXTURE_TLS_KEY: /tls/fixture.key
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent@sha256:304b19cf94bf4fda534e0b086cab9c5f1a9e139a8180c05c0ad7d2ba1526fa99
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+      WEBUI_PORT: "8080"
+    volumes:
+      - ./runtime/qbt-config:/config
+      - ./runtime/downloads:/downloads
+
+  solarr:
+    build:
+      context: ../..
+      dockerfile: docker/app.Dockerfile
+      # The wheels the driver script just built into docker/dist.
+      args:
+        WHEELS: prebuilt
+      additional_contexts:
+        dist: ../dist
+    # Host-owned state: the bind mounts belong to the invoking user, so the
+    # container writes as that user and `rm -rf runtime` keeps working.
+    user: "1000:1000"
+    environment:
+      SOLARR_API_KEY: ${SOLARR_API_KEY:-verify-key}
+      # The one certificate this run generated, trusted by this container only.
+      SSL_CERT_FILE: /tls/fixture.crt
+    volumes:
+      - ./runtime/tls:/tls:ro
+      - ./runtime/solarr:/data
+      - ./runtime/media:/library
+      - ./runtime/downloads:/downloads
+    ports:
+      - "127.0.0.1:${WEB_VERIFY_PORT:-39989}:8989"
+    depends_on:
+      - fixture
+      - qbittorrent
+
+  # One-shot: `docker compose run --rm browsers`. The image is Playwright's own,
+  # pinned to the version the repository depends on, because WebKit needs system
+  # libraries a developer machine is not required to have.
+  browsers:
+    image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    # The repository is mounted whole and read-only: the Playwright package the
+    # specs import lives in the workspace's pnpm store, which frontend's
+    # node_modules only symlinks into. `runtime/out` is mounted over it so the
+    # one directory the run writes to is writable.
+    working_dir: /repo/frontend
+    user: "1000:1000"
+    command: ["node", "/repo/docker/web-verify/specs/run.mjs"]
+    environment:
+      SOLARR_URL: http://solarr:8989
+      SOLARR_API_KEY: ${SOLARR_API_KEY:-verify-key}
+      SOLARR_USERNAME: ${SOLARR_USERNAME:-verify-admin}
+      SOLARR_PASSWORD: ${SOLARR_PASSWORD:?run-verify.sh creates the admin and sets SOLARR_PASSWORD}
+      FIXTURE_URL: http://fixture:9080
+      FIXTURE_TLS_URL: https://fixture:9443
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_TMDB_TOKEN: ${FIXTURE_TMDB_TOKEN:-fixture-tmdb-token}
+      QBITTORRENT_URL: http://qbittorrent:8080
+      WEB_VERIFY_AXE: /repo/frontend/node_modules/axe-core/axe.min.js
+      WEB_VERIFY_BROWSER: ${WEB_VERIFY_BROWSER:-chromium}
+      WEB_VERIFY_MODE: ${WEB_VERIFY_MODE:-journeys}
+      WEB_VERIFY_OUT: ${WEB_VERIFY_OUT:-/work/out/journeys-chromium.json}
+      WEB_VERIFY_VIEWPORT: ${WEB_VERIFY_VIEWPORT:-desktop}
+      WEB_VERIFY_REQUIRE_LARGE_TARGET: ${WEB_VERIFY_REQUIRE_LARGE_TARGET:-0}
+      WEB_VERIFY_TRACE: ${WEB_VERIFY_TRACE:-}
+    volumes:
+      - ../..:/repo:ro
+      - ./runtime/out:/work/out
+      # The library as the host sees it. The recovery journey needs a file to
+      # really go missing — that is the failure it recovers from — and no
+      # button in this UI deletes content off a disk.
+      - ./runtime/media:/library
+    depends_on:
+      solarr:
+        condition: service_healthy
+    profiles: ["oneshot"]

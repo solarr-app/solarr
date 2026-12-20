@@ -1,0 +1,43 @@
+Solarr
+Copyright (C) the Solarr contributors
+
+Solarr is free software, licensed under the GNU General Public License,
+version 3 or (at your option) any later version. See LICENSE.
+
+Solarr is not affiliated with or endorsed by the Sonarr or Radarr projects.
+
+Material derived from other projects
+====================================
+
+Sonarr (https://github.com/Sonarr/Sonarr) and Radarr
+(https://github.com/Radarr/Radarr), both licensed under GPL-3.0, copyright
+their respective contributors:
+
+- Parts of solarr-parser are ported from their release-name parsers,
+  including release-group extraction
+  (packages/parser/src/solarr_parser/_release_group.py, which names the
+  source files and commits).
+- The parser test corpus (packages/parser/tests/corpus/sonarr and
+  packages/parser/tests/corpus/radarr) is extracted from their parser test
+  suites, Sonarr commit fe09a688954a0d0159a5043d8c303a08fabe274a and Radarr
+  commit ca451608dc60c6cec754aba8d96bfa30e9468ed5. Each fixture file records
+  its source project, commit and file.
+- The compatibility API test fixtures include their published OpenAPI
+  documents (tests/fixtures/compat_scope/openapi; provenance.json records
+  the versions, URLs and checksums).
+- The compatibility APIs served at /sonarr and /radarr reproduce their API
+  behaviour for interoperability with ecosystem tools.
+
+Metadata services
+=================
+
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or
+otherwise approved by TMDB. frontend/public/tmdb-logo.svg is TMDB's logo, used
+for that attribution and not covered by the GPL. Metadata provided by TheTVDB
+(https://thetvdb.com). TV information provided by TVmaze
+(https://www.tvmaze.com), licensed under CC BY-SA. Scene episode numbering
+provided by TheXEM (https://thexem.info).
+
+Third-party packages that Solarr depends on, including the JavaScript
+libraries bundled into the web client, are distributed under their own
+licenses.

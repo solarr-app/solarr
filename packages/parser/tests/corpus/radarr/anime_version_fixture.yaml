@@ -1,0 +1,22 @@
+source:
+  project: radarr
+  commit: 62c6addd04969f02cdaa2490c7608e792ecfa9de
+  file: src/NzbDrone.Core.Test/ParserTests/AnimeVersionFixture.cs
+groups:
+  should_be_able_to_parse_repack:
+    params:
+    - title
+    - version
+    cases:
+    - title: Anime Title - 2018 - (BD 1080p HEVC FLAC) [Dual Audio] [Group]
+      version: 1
+    - title: Anime Title - 2018v2 - (BD 1080p HEVC FLAC) [Dual Audio] [Group]
+      version: 2
+    - title: Anime Title - 2018 v2 - (BD 1080p HEVC FLAC) [Dual Audio] [Group]
+      version: 2
+    - title: '[SubsPlease] Anime Title - 01 (1080p) [B1F227CF]'
+      version: 1
+    - title: '[SubsPlease] Anime Title - 01v2 (1080p) [B1F227CF]'
+      version: 2
+    - title: '[SubsPlease] Anime Title - 01 v2 (1080p) [B1F227CF]'
+      version: 2

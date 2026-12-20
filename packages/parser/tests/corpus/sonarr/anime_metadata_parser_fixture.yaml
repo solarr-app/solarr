@@ -1,0 +1,118 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/AnimeMetadataParserFixture.cs
+groups:
+  should_parse_releasegroup_and_hash:
+    params:
+    - postTitle
+    - subGroup
+    - hash
+    cases:
+    - postTitle: '[SubDESU]_Show_Title_DxD_07_(1280x720_x264-AAC)_[6B7FD717]'
+      subGroup: SubDESU
+      hash: 6B7FD717
+    - postTitle: '[Chihiro]_Show_Title!!_-_06_[848x480_H.264_AAC][859EEAFA]'
+      subGroup: Chihiro
+      hash: 859EEAFA
+    - postTitle: '[Underwater]_Show_Title_-_12_(720p)_[5C7BC4F9]'
+      subGroup: Underwater
+      hash: 5C7BC4F9
+    - postTitle: '[HorribleSubs]_Show_Title_-_33_[720p]'
+      subGroup: HorribleSubs
+      hash: ''
+    - postTitle: '[HorribleSubs] Show-Title - 13 [1080p].mkv'
+      subGroup: HorribleSubs
+      hash: ''
+    - postTitle: '[Doremi].Show.Title.5.Go.Go!.31.[1280x720].[C65D4B1F].mkv'
+      subGroup: Doremi
+      hash: C65D4B1F
+    - postTitle: '[Doremi].Show.Title.5.Go.Go!.31[1280x720].[C65D4B1F]'
+      subGroup: Doremi
+      hash: C65D4B1F
+    - postTitle: '[Doremi].Show.Title.5.Go.Go!.31.[1280x720].mkv'
+      subGroup: Doremi
+      hash: ''
+    - postTitle: '[K-F] Series Title 214'
+      subGroup: K-F
+      hash: ''
+    - postTitle: '[K-F] Series Title S10E14 214'
+      subGroup: K-F
+      hash: ''
+    - postTitle: '[K-F] Series Title 10x14 214'
+      subGroup: K-F
+      hash: ''
+    - postTitle: '[K-F] Series Title 214 10x14'
+      subGroup: K-F
+      hash: ''
+    - postTitle: Series Title - 031 - The Resolution to Kill [Lunar].avi
+      subGroup: Lunar
+      hash: ''
+    - postTitle: '[ACX]Series Title 01 Episode Name [Kosaka] [9C57891E].mkv'
+      subGroup: ACX
+      hash: 9C57891E
+    - postTitle: '[S-T-D] Series Title! - 06 (1280x720 10bit AAC) [59B3F2EA].mkv'
+      subGroup: S-T-D
+      hash: 59B3F2EA
+    - postTitle: '[SubDESU]_Show_Title_DxD_07_(1280x720_x264-AAC)_(6B7FD717)'
+      subGroup: SubDESU
+      hash: 6B7FD717
+    - postTitle: '[Chihiro]_Show_Title!!_-_06_[848x480_H.264_AAC](859EEAFA)'
+      subGroup: Chihiro
+      hash: 859EEAFA
+    - postTitle: '[Underwater]_Show_Title_-_12_(720p)_(5C7BC4F9)'
+      subGroup: Underwater
+      hash: 5C7BC4F9
+    - postTitle: '[HorribleSubs]_Show_Title_-_33_[720p]'
+      subGroup: HorribleSubs
+      hash: ''
+    - postTitle: '[HorribleSubs] Show-Title - 13 [1080p].mkv'
+      subGroup: HorribleSubs
+      hash: ''
+    - postTitle: '[Doremi].Show.Title.5.Go.Go!.31.[1280x720].(C65D4B1F).mkv'
+      subGroup: Doremi
+      hash: C65D4B1F
+    - postTitle: '[Doremi].Show.Title.5.Go.Go!.31[1280x720].(C65D4B1F)'
+      subGroup: Doremi
+      hash: C65D4B1F
+    - postTitle: '[Doremi].Show.Title.5.Go.Go!.31.[1280x720].mkv'
+      subGroup: Doremi
+      hash: ''
+    - postTitle: '[K-F] Series Title 214'
+      subGroup: K-F
+      hash: ''
+    - postTitle: '[K-F] Series Title S10E14 214'
+      subGroup: K-F
+      hash: ''
+    - postTitle: '[K-F] Series Title 10x14 214'
+      subGroup: K-F
+      hash: ''
+    - postTitle: '[K-F] Series Title 214 10x14'
+      subGroup: K-F
+      hash: ''
+    - postTitle: Series Title - 031 - The Resolution to Kill [Lunar].avi
+      subGroup: Lunar
+      hash: ''
+    - postTitle: '[ACX]Series Title 01 Episode Name [Kosaka] (9C57891E).mkv'
+      subGroup: ACX
+      hash: 9C57891E
+    - postTitle: '[S-T-D] Series Title! - 06 (1280x720 10bit AAC) (59B3F2EA).mkv'
+      subGroup: S-T-D
+      hash: 59B3F2EA
+  should_parse_release_hashes_with_10b_or_8b:
+    params:
+    - postTitle
+    - hash
+    cases:
+    - postTitle: '[DHD] Series Title! - 08 (1280x720 10bit AAC) [8B00F2EA].mkv'
+      hash: 8B00F2EA
+    - postTitle: '[DHD] Series Title! - 10 (1280x720 10bit AAC) [10BBF2EA].mkv'
+      hash: 10BBF2EA
+    - postTitle: '[DHD] Series Title! - 08 (1280x720 10bit AAC) [008BF28B].mkv'
+      hash: 008BF28B
+    - postTitle: '[DHD] Series Title! - 10 (1280x720 10bit AAC) [000BF10B].mkv'
+      hash: 000BF10B
+    - postTitle: '[DHD] Series Title! - 08 (1280x720 8bit AAC) [8B8BF2EA].mkv'
+      hash: 8B8BF2EA
+    - postTitle: '[DHD] Series Title! - 10 (1280x720 8bit AAC) [10B10BEA].mkv'
+      hash: 10B10BEA

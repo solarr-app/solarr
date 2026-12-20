@@ -1,0 +1,64 @@
+# The subtitle languages a release name states.
+#
+# The anime profile grabbed a `[Sub. Español]` fansub because nothing read
+# which subtitles a release carries. A language beside a subtitle word, glued
+# to one, or in the VOSTFR/VOSE shorthand names the subtitles; `unknown` stands
+# for subtitles named without a language (`MultiSub`). A name that says nothing
+# about subtitles states none, and `Sub`/`No` inside other words do not count.
+#
+# An anime episode number (`- 01`) ends the title as a year or season
+# marker does, so a title word is neither a subtitle nor an audio language.
+source:
+  project: solarr
+assertion: subtitles
+cases:
+  - postTitle: '[Group] Jigokuraku - 05 [BDRip 1080p][Sub. Español]'
+    subtitleLanguages: [spanish]
+  - postTitle: '[Grp] Show - 05 [1080p][MultiSub]'
+    subtitleLanguages: [unknown]
+  - postTitle: '[Grp] Show - 05 [1080p][Multi-Subs]'
+    subtitleLanguages: [unknown]
+  - postTitle: Show.S01E05.VOSTFR.1080p.WEB-DL-GRP
+    subtitleLanguages: [french]
+  - postTitle: Show.S01E05.1080p.WEB-DL.SUBFRENCH-GRP
+    subtitleLanguages: [french]
+  - postTitle: Show.S01E05.1080p.WEB-DL.VOSE-GRP
+    subtitleLanguages: [spanish]
+  - postTitle: Movie.2020.1080p.BluRay.x264.Eng.Subs-GRP
+    subtitleLanguages: [english]
+  - postTitle: Movie 2019 1080p SubESP
+    subtitleLanguages: [spanish]
+  - postTitle: Show.S01E01.1080p.WEB-DL.iTALiAN.Sub.ITA.ENG-GRP
+    subtitleLanguages: [italian, english]
+  - postTitle: Movie.2010.KORSUB.720p.HDRip-GRP
+    subtitleLanguages: [korean]
+  # A list is read whole: a language left out would look absent.
+  - postTitle: '[Grp] Show - 01 [1080p][ENG/SPA Subs]'
+    subtitleLanguages: [english, spanish]
+  - postTitle: '[Erai-raws] Show - 01 [1080p][Multiple Subtitle][ENG][POR-BR][SPA-LA][SPA]'
+    subtitleLanguages: [english, portuguese, spanish]
+  - postTitle: Movie Title (2020)[BDRemux AVC 1080p][E-AC3 DD Plus 5.1 Castellano-Inglés Subs]
+    subtitleLanguages: [spanish, english]
+  - postTitle: Show.S01E01.720p.HDTV.x264-DIMENSION
+    subtitleLanguages: []
+  - postTitle: Show.S01E01.1080p.WEB.NoSubs-GRP
+    subtitleLanguages: []
+  - postTitle: Submarine.2010.1080p.BluRay.x264-GRP
+    subtitleLanguages: []
+  - postTitle: The.Sub.Spanish.2010.1080p.BluRay.x264-GRP
+    subtitleLanguages: []
+  - postTitle: '[Group] Sub Zero - 01 [1080p]'
+    subtitleLanguages: []
+  - postTitle: '[Grp] Eng Sub Club - 01 [1080p]'
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: '[Grp] Eng Sub Club - 01v2 [1080p][Sub. Español]'
+    subtitleLanguages: [spanish]
+  # Casefolding splits `İ` into two word tokens; the title still ends at the
+  # anime number, as for `I`.
+  - postTitle: '[Grp] İstanbul Kedileri - 01 German Sub'
+    subtitleLanguages: [german]
+    languages: [german]
+  - postTitle: '[Grp] İstanbul German - 01V2 [1080p]'
+    subtitleLanguages: []
+    languages: [unknown]

@@ -1,0 +1,139 @@
+"""Read-only media-server activity values, independent of host cleanup policy."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Protocol, cast
+
+from .common import MEDIA_SERVER_KIND, ConfigurationUpgrade, PluginManifest, ProbeResult, non_blank
+from .metadata_provider import MetadataIdentifier
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityItem:
+    """One remote member. Empty locator means an undivided work.
+
+    ``watched=None`` means any account's activity is unknown. An adapter may
+    repeat an external id at distinct locators for a multi-item file.
+    """
+
+    id: str
+    locator: tuple[int, ...]
+    watched: bool | None
+    added: datetime | None
+    keep: bool = False
+
+    def __post_init__(self) -> None:
+        non_blank(self.id, "activity item ID")
+        locator = _tuple_value(self.locator, "activity item locator")
+        if any(isinstance(part, bool) or not isinstance(part, int) or part < 0 for part in locator):
+            raise ValueError("activity item locator parts cannot be negative")
+        _nullable_bool(self.watched, "activity item watched state")
+        if self.added is not None and self.added.tzinfo is None:
+            raise ValueError("activity item added instant must be timezone-aware")
+        _bool_value(self.keep, "activity item keep state")
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityTarget:
+    """An external work and all members, with no host eligibility decision."""
+
+    id: str
+    kind: str
+    identifiers: tuple[MetadataIdentifier, ...]
+    items: tuple[ActivityItem, ...]
+    watched: bool | None
+    added: datetime | None
+    keep: bool = False
+
+    def __post_init__(self) -> None:
+        non_blank(self.id, "activity target ID")
+        non_blank(self.kind, "activity target kind")
+        if self.kind not in {"movie", "series"}:
+            raise ValueError("activity target kind must be movie or series")
+        _tuple_value(self.identifiers, "activity target identifiers")
+        _tuple_value(self.items, "activity target items")
+        _nullable_bool(self.watched, "activity target watched state")
+        if self.added is not None and self.added.tzinfo is None:
+            raise ValueError("activity target added instant must be timezone-aware")
+        _bool_value(self.keep, "activity target keep state")
+        expected_locator_size = 0 if self.kind == "movie" else 2
+        if any(len(item.locator) != expected_locator_size for item in self.items):
+            raise ValueError("activity item locator does not match its target kind")
+        locators = tuple(item.locator for item in self.items)
+        if len(locators) != len(set(locators)):
+            raise ValueError("activity item locators must be unique within a target")
+        identifier_namespaces = tuple(item.namespace.casefold() for item in self.identifiers)
+        if len(identifier_namespaces) != len(set(identifier_namespaces)):
+            raise ValueError("activity target identifier namespaces must be unique")
+
+
+@dataclass(frozen=True, slots=True)
+class ActivitySnapshot:
+    """Complete inventory with explicit all-account scope, including disabled users."""
+
+    observed_at: datetime
+    user_ids: tuple[str, ...]
+    targets: tuple[ActivityTarget, ...]
+
+    def __post_init__(self) -> None:
+        if self.observed_at.tzinfo is None:
+            raise ValueError("activity snapshot observation must be timezone-aware")
+        _tuple_value(self.user_ids, "activity snapshot user IDs")
+        _tuple_value(self.targets, "activity snapshot targets")
+        if not self.user_ids:
+            raise ValueError("activity snapshot requires at least one user")
+        if any(not user_id.strip() for user_id in self.user_ids):
+            raise ValueError("activity snapshot user IDs must be non-blank")
+        if len(self.user_ids) != len(set(self.user_ids)):
+            raise ValueError("activity snapshot user IDs must be unique")
+        target_ids = tuple(target.id for target in self.targets)
+        if len(target_ids) != len(set(target_ids)):
+            raise ValueError("activity snapshot target IDs must be unique")
+
+
+class MediaServer(Protocol):
+    def probe(self) -> ProbeResult: ...
+
+    def snapshot(self) -> ActivitySnapshot: ...
+
+
+class MediaServerFactory(Protocol):
+    """Build an adapter from its normalized configuration.
+
+    Raise ``ValueError`` to refuse a setting: its message is shown to the
+    person configuring the plugin, with secret values redacted, so state what
+    is wrong without repeating the value. Any other exception is reported only
+    as a generic activation failure.
+    """
+
+    def __call__(self, configuration: Mapping[str, str], /) -> MediaServer: ...
+
+
+@dataclass(frozen=True, slots=True)
+class MediaServerDefinition:
+    manifest: PluginManifest
+    factory: MediaServerFactory
+    upgrade_configuration: ConfigurationUpgrade | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.manifest.kind != MEDIA_SERVER_KIND:
+            raise ValueError("MediaServer definitions require a media-server manifest")
+
+
+def _tuple_value(value: object, name: str) -> tuple[object, ...]:
+    if not isinstance(value, tuple):
+        raise TypeError(f"{name} must be a tuple")
+    return cast(tuple[object, ...], value)
+
+
+def _nullable_bool(value: object, name: str) -> None:
+    if value is not None and value is not True and value is not False:
+        raise TypeError(f"{name} must be boolean or null")
+
+
+def _bool_value(value: object, name: str) -> None:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be boolean")

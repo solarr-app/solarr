@@ -1,0 +1,17 @@
+# Fallback topology for a Docker host that cannot create bridge/veth pairs —
+# e.g. a machine running a kernel whose modules directory was replaced by an
+# upgrade it has not rebooted into. The container joins the host network and
+# binds 3018 itself, so the UI stays at the same address:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml up --build
+services:
+  solarr:
+    build:
+      network: host
+    network_mode: host
+    ports: !reset []
+    environment:
+      SOLARR_HTTP_PORT: "3018"
+      # No port mapping applies here, so the server itself binds what
+      # SOLARR_BIND allows: loopback unless it is set.
+      SOLARR_HTTP_HOST: "${SOLARR_BIND:-127.0.0.1}"

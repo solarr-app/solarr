@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review to Issues"
+  short_description: "Turn Solarr review findings into tracked issues"
+  default_prompt: "Use $review-to-issues to triage these findings into GitHub issues with acceptance criteria and priorities."

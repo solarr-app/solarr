@@ -1,0 +1,669 @@
+"""User accounts, built-in roles and browser sessions (ADR-0054).
+
+Authorization reads named permissions, never role names: a call site asks
+whether a principal may ``library.manage``, and which roles grant that is
+stated once, in :data:`ROLE_PERMISSIONS`. A custom role later is one more
+entry there rather than an edit at every route.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import secrets
+import unicodedata
+from collections import OrderedDict, deque
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from functools import cache
+from threading import BoundedSemaphore, Lock
+from time import monotonic
+from typing import Literal, Protocol, get_args
+
+from solarr.host import WriteCoordinator
+
+__all__ = [
+    "ALL_PERMISSIONS",
+    "ROLES",
+    "ROLE_PERMISSIONS",
+    "Account",
+    "AccountPersistence",
+    "AccountService",
+    "InitialAdmin",
+    "LastAdminError",
+    "LoginAttempt",
+    "LoginThrottle",
+    "Permission",
+    "Principal",
+    "Role",
+    "StoredSession",
+    "generate_setup_code",
+    "hash_password",
+    "normalize_username",
+    "setup_code_matches",
+    "username_key",
+    "validate_password",
+    "verify_password",
+]
+
+Permission = Literal["library.read", "library.manage", "settings.manage", "users.manage"]
+Role = Literal["admin", "editor", "viewer"]
+
+ROLES: tuple[Role, ...] = get_args(Role)
+ALL_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission))
+
+#: The one place a role becomes permissions.
+ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
+    "viewer": frozenset({"library.read"}),
+    "editor": frozenset({"library.read", "library.manage"}),
+    "admin": ALL_PERMISSIONS,
+}
+
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 1024
+USERNAME_MAX_LENGTH = 64
+
+#: A session nobody has used for this long is gone (ADR-0054 Sessions).
+SESSION_IDLE_LIFETIME = timedelta(days=30)
+#: Last-use is recorded at most this often, so a browser polling every few
+#: seconds is not a database write every few seconds.
+SESSION_TOUCH_INTERVAL = timedelta(minutes=1)
+
+# scrypt cost: 128 * N * r bytes of memory (32 MiB at these values).
+_SCRYPT_N = 2**15
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SALT_BYTES = 16
+_KEY_BYTES = 32
+# Stored hashes are self-describing, so a verify reads N/r/p from the hash; the
+# bound keeps a tampered row from asking for an unbounded allocation.
+_SCRYPT_MAX_N = 2**20
+# At most this many scrypt computations at once, so a burst of sign-ins costs
+# a bounded amount of memory (32 MiB each) rather than one allocation apiece.
+_SCRYPT_SLOTS = BoundedSemaphore(4)
+
+
+class LastAdminError(ValueError):
+    """The change would leave the host with no administrator."""
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    with _SCRYPT_SLOTS:
+        return hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=n,
+            r=r,
+            p=p,
+            # Twice the working set, so OpenSSL's own bookkeeping never trips it.
+            maxmem=2 * 128 * n * r * p + 1024 * 1024,
+            dklen=_KEY_BYTES,
+        )
+
+
+def hash_password(password: str) -> str:
+    """``scrypt$N$r$p$salt$hash``, salt and hash base64."""
+
+    salt = secrets.token_bytes(_SALT_BYTES)
+    digest = _scrypt(password, salt, _SCRYPT_N, _SCRYPT_R, _SCRYPT_P)
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${_b64(salt)}${_b64(digest)}"
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    """Whether ``password`` produced ``encoded``; a malformed hash never matches."""
+
+    try:
+        scheme, n_text, r_text, p_text, salt_text, digest_text = encoded.split("$")
+        n, r, p = int(n_text), int(r_text), int(p_text)
+        salt = base64.b64decode(salt_text, validate=True)
+        expected = base64.b64decode(digest_text, validate=True)
+    except ValueError:
+        return False
+    if scheme != "scrypt" or not (1 < n <= _SCRYPT_MAX_N) or not (0 < r <= 32) or not (0 < p <= 16):
+        return False
+    try:
+        actual = _scrypt(password, salt, n, r, p)
+    except ValueError:
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+@cache
+def _dummy_hash() -> str:
+    """A real hash nobody's password matches, verified for unknown names.
+
+    Verifying against it costs what verifying a real account costs, so the
+    time a refusal takes does not say whether the name exists.
+    """
+
+    return hash_password(secrets.token_urlsafe(32))
+
+
+def validate_password(password: str) -> None:
+    if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
+        raise ValueError(
+            f"password must be {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters"
+        )
+
+
+def normalize_username(username: str) -> tuple[str, str]:
+    """The stored spelling and the case-folded key uniqueness is checked on."""
+
+    name = unicodedata.normalize("NFKC", username).strip()
+    if not 1 <= len(name) <= USERNAME_MAX_LENGTH:
+        raise ValueError(f"username must be 1 to {USERNAME_MAX_LENGTH} characters")
+    if any(unicodedata.category(character).startswith("C") for character in name):
+        raise ValueError("username must not contain control characters")
+    return name, name.casefold()
+
+
+def username_key(username: str) -> str | None:
+    """The key an account is looked up by, or None for a name no account can have.
+
+    Sign-in, its throttle and the CLI all address accounts through this one
+    function, so a spelling that opens an account always lands in that
+    account's throttle bucket too. Input far past the limit is refused before
+    normalizing it, so an oversized name costs nothing to reject.
+    """
+
+    if len(username) > 4 * USERNAME_MAX_LENGTH:
+        return None
+    try:
+        return normalize_username(username)[1]
+    except ValueError:
+        return None
+
+
+def _role(value: str) -> Role:
+    if value not in ROLES:
+        raise ValueError(f"role must be one of {', '.join(ROLES)}")
+    return value
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class Account:
+    id: int
+    username: str
+    role: Role
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class InitialAdmin:
+    """The first administrator an automated deployment asks ``serve`` to create.
+
+    The password stays out of ``repr`` so no log or traceback can print it.
+    """
+
+    username: str
+    password: str = field(repr=False)
+
+
+#: Crockford base32: no I, L, O or U, so a code read off a log is typed right.
+_SETUP_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_SETUP_CODE_READS_AS = str.maketrans({"I": "1", "L": "1", "O": "0"})
+
+
+def generate_setup_code() -> str:
+    """A one-time first-run code: three groups of four, 60 random bits (ADR-0066)."""
+
+    characters = "".join(secrets.choice(_SETUP_CODE_ALPHABET) for _ in range(12))
+    return "-".join(characters[start : start + 4] for start in (0, 4, 8))
+
+
+def _setup_code_form(code: str) -> bytes:
+    kept = "".join(character for character in code if character not in " -\t")
+    return kept.upper().translate(_SETUP_CODE_READS_AS).encode("utf-8", "surrogatepass")
+
+
+def setup_code_matches(issued: str, given: str) -> bool:
+    """Whether ``given`` is ``issued`` up to case, spaces and hyphens."""
+
+    return hmac.compare_digest(_setup_code_form(issued), _setup_code_form(given))
+
+
+@dataclass(frozen=True, slots=True)
+class StoredSession:
+    account: Account
+    created_at: datetime
+    last_used_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Principal:
+    """Who a request is, and what it may do.
+
+    ``user`` is a signed-in account and ``api_key`` a caller presenting the
+    host's key (every permission). A host with no account yet has no
+    principal for its first visitor at all: creating the first administrator
+    takes the one-time setup code from the host's log instead (ADR-0066).
+    """
+
+    kind: Literal["user", "api_key"]
+    permissions: frozenset[Permission]
+    account: Account | None = None
+    #: The session cookie this principal was read from, if any.
+    token: str | None = None
+    #: Last use was just recorded, so the cookie's lifetime should be renewed.
+    renewed: bool = False
+
+    def allows(self, permission: Permission) -> bool:
+        return permission in self.permissions
+
+
+class AccountPersistence(Protocol):
+    def count(self) -> int: ...
+
+    def count_role(self, role: Role) -> int: ...
+
+    def list(self) -> tuple[Account, ...]: ...
+
+    def get(self, user_id: int) -> Account: ...
+
+    def credentials(self, username_key: str) -> tuple[Account, str] | None: ...
+
+    def add(
+        self, username: str, username_key: str, password_hash: str, role: Role, now: datetime
+    ) -> Account: ...
+
+    def update(
+        self, user_id: int, *, role: Role | None, password_hash: str | None, now: datetime
+    ) -> Account: ...
+
+    def password_hash(self, user_id: int) -> str: ...
+
+    def remove(self, user_id: int) -> None: ...
+
+    def add_session(self, digest: str, user_id: int, now: datetime) -> None: ...
+
+    def session(self, digest: str) -> StoredSession | None: ...
+
+    def touch_session(self, digest: str, now: datetime) -> None: ...
+
+    def remove_session(self, digest: str) -> None: ...
+
+    def remove_sessions(self, user_id: int, *, keeping: str | None = None) -> None: ...
+
+    def remove_idle_sessions(self, before: datetime) -> None: ...
+
+
+class AccountService:
+    """Accounts and sessions; every write goes through the host's coordinator."""
+
+    def __init__(
+        self,
+        store: AccountPersistence,
+        writes: WriteCoordinator,
+        clock: Callable[[], datetime] = _now,
+    ) -> None:
+        self._store = store
+        self._writes = writes
+        self._clock = clock
+
+    # --- accounts -----------------------------------------------------------
+
+    def setup_required(self) -> bool:
+        return self._store.count() == 0
+
+    def list(self) -> tuple[Account, ...]:
+        return self._store.list()
+
+    def get(self, user_id: int) -> Account:
+        return self._store.get(user_id)
+
+    def find(self, username: str) -> Account | None:
+        key = username_key(username)
+        if key is None:
+            return None
+        found = self._store.credentials(key)
+        return None if found is None else found[0]
+
+    def create(
+        self, username: str, password: str, role: str, *, first_only: bool = False
+    ) -> Account:
+        """Add one account; the host's first account must be an administrator.
+
+        ``first_only`` refuses unless no account exists yet, checked inside the
+        same critical section that writes, so two first visitors (or a visitor
+        and the startup seeding) racing each other cannot both create one.
+        """
+
+        name, key = normalize_username(username)
+        chosen = _role(role)
+        validate_password(password)
+        encoded = hash_password(password)
+
+        def add() -> Account:
+            empty = self._store.count() == 0
+            if first_only and not empty:
+                raise PermissionError("this host already has an account")
+            if empty and chosen != "admin":
+                raise ValueError("the first account must be an admin")
+            if self._store.credentials(key) is not None:
+                raise FileExistsError("an account with this username already exists")
+            return self._store.add(name, key, encoded, chosen, self._clock())
+
+        return self._writes.run(add)
+
+    def seed_first_admin(self, username: str, password: str) -> Account | None:
+        """Create the first administrator unless any account exists (ADR-0066).
+
+        For automated deployments: None when the host already has an account,
+        including one created a moment ago by a first visitor racing the seed.
+        """
+
+        if not self.setup_required():
+            return None
+        try:
+            return self.create(username, password, "admin", first_only=True)
+        except PermissionError:
+            return None
+
+    def update(
+        self,
+        user_id: int,
+        *,
+        role: str | None = None,
+        password: str | None = None,
+        keeping: str | None = None,
+    ) -> Account:
+        """Change a role and/or password and sign that account out elsewhere.
+
+        ``keeping`` is the caller's own session token when it is this account
+        changing itself, so the person making the change stays signed in.
+        """
+
+        chosen = None if role is None else _role(role)
+        encoded = None
+        if password is not None:
+            validate_password(password)
+            encoded = hash_password(password)
+
+        def change() -> Account:
+            current = self._store.get(user_id)
+            if (
+                chosen is not None
+                and current.role == "admin"
+                and chosen != "admin"
+                and self._store.count_role("admin") <= 1
+            ):
+                raise LastAdminError("the last admin cannot be demoted")
+            if chosen is None and encoded is None:
+                return current
+            # Both writes are one transaction: a failure leaves the
+            # password and its sessions as they were, never the old sessions
+            # open beside a new password.
+            self._store.remove_sessions(user_id, keeping=self._own(keeping, user_id))
+            return self._store.update(
+                user_id, role=chosen, password_hash=encoded, now=self._clock()
+            )
+
+        return self._writes.run(change)
+
+    def remove(self, user_id: int) -> None:
+        def drop() -> None:
+            current = self._store.get(user_id)
+            if current.role == "admin" and self._store.count_role("admin") <= 1:
+                raise LastAdminError("the last admin cannot be removed")
+            self._store.remove_sessions(user_id)
+            self._store.remove(user_id)
+
+        self._writes.run(drop)
+
+    def change_own_password(
+        self, user_id: int, current_password: str, new_password: str, *, keeping: str | None
+    ) -> None:
+        expected_hash = self._store.password_hash(user_id)
+        if not verify_password(current_password, expected_hash):
+            raise PermissionError("current password is incorrect")
+        validate_password(new_password)
+        encoded = hash_password(new_password)
+
+        def change() -> None:
+            try:
+                stored_hash = self._store.password_hash(user_id)
+            except LookupError:
+                raise PermissionError("current password is incorrect") from None
+            if stored_hash != expected_hash:
+                raise PermissionError("current password is incorrect")
+            kept: str | None = None
+            if keeping is not None:
+                kept = self._own(keeping, user_id)
+                if kept is None:
+                    raise PermissionError("session is no longer active")
+            self._store.remove_sessions(user_id, keeping=kept)
+            self._store.update(user_id, role=None, password_hash=encoded, now=self._clock())
+
+        self._writes.run(change)
+
+    def authenticate(self, username: str, password: str) -> Account | None:
+        """The account these credentials open, or None — never which part was wrong."""
+
+        verified = self._verify(username, password)
+        return None if verified is None else verified[0]
+
+    def sign_in(self, username: str, password: str) -> tuple[Account, str] | None:
+        """Open a session for these credentials: the account and its token, or None.
+
+        The password is checked outside the write lock, since scrypt is slow, so
+        a password change or account removal can commit after the check. The
+        session is added under the lock only if the stored hash is still the one
+        that was verified; otherwise these credentials no longer open the account
+        and a session added now would outlive the change that revoked it.
+        """
+
+        verified = self._verify(username, password)
+        if verified is None:
+            return None
+        account, encoded = verified
+        token = secrets.token_urlsafe(32)
+        now = self._clock()
+
+        def add() -> bool:
+            try:
+                current = self._store.password_hash(account.id)
+            except LookupError:
+                return False
+            if current != encoded:
+                return False
+            self._store.remove_idle_sessions(now - SESSION_IDLE_LIFETIME)
+            self._store.add_session(_digest(token), account.id, now)
+            return True
+
+        return (account, token) if self._writes.run(add) else None
+
+    def _verify(self, username: str, password: str) -> tuple[Account, str] | None:
+        key = username_key(username)
+        found = None if key is None else self._store.credentials(key)
+        if found is None or len(password) > PASSWORD_MAX_LENGTH:
+            verify_password(password[:PASSWORD_MAX_LENGTH], _dummy_hash())
+            return None
+        return found if verify_password(password, found[1]) else None
+
+    def _own(self, token: str | None, user_id: int) -> str | None:
+        if token is None:
+            return None
+        stored = self._store.session(_digest(token))
+        return _digest(token) if stored is not None and stored.account.id == user_id else None
+
+    # --- sessions -----------------------------------------------------------
+
+    def open_session(self, user_id: int) -> str:
+        token = secrets.token_urlsafe(32)
+        now = self._clock()
+
+        def add() -> None:
+            self._store.remove_idle_sessions(now - SESSION_IDLE_LIFETIME)
+            self._store.add_session(_digest(token), user_id, now)
+
+        self._writes.run(add)
+        return token
+
+    def close_session(self, token: str) -> None:
+        digest = _digest(token)
+        self._writes.run(lambda: self._store.remove_session(digest))
+
+    def principal(self, token: str) -> Principal | None:
+        """The principal a session cookie names, or None when it names nothing live."""
+
+        digest = _digest(token)
+        now = self._clock()
+        stored = self._store.session(digest)
+        if stored is None:
+            return None
+        if now - stored.last_used_at > SESSION_IDLE_LIFETIME:
+            self._writes.run(lambda: self._store.remove_session(digest))
+            return None
+        renewed = now - stored.last_used_at >= SESSION_TOUCH_INTERVAL
+        if renewed:
+            self._writes.run(lambda: self._store.touch_session(digest, now))
+        return Principal(
+            "user",
+            ROLE_PERMISSIONS[stored.account.role],
+            stored.account,
+            token,
+            renewed,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class LoginAttempt:
+    """One sign-in held against its keys while its password is checked."""
+
+    keys: tuple[str, ...]
+    at: float
+
+
+class LoginThrottle:
+    """Failed sign-ins per key in a sliding window, in memory (ADR-0054).
+
+    Keys are opaque strings: the caller counts a client address and a
+    username separately. :meth:`reserve` is the hard pre-check — it counts an
+    attempt as a failure before its password is checked, so parallel requests
+    cannot all slip under the limit, and :meth:`release` takes it back when
+    the attempt succeeds. :meth:`fail` records a failure after the fact for
+    keys that must never stop a correct password.
+
+    Keys are stored as digests, expired ones are swept once a window, and the
+    number kept is capped, so the table stays small whatever callers send.
+    """
+
+    def __init__(
+        self,
+        limit: int = 10,
+        window: float = 600.0,
+        clock: Callable[[], float] = monotonic,
+        max_keys: int = 10_000,
+    ) -> None:
+        self._limit = limit
+        self._window = window
+        self._clock = clock
+        self._max_keys = max_keys
+        self._failures: OrderedDict[bytes, deque[float]] = OrderedDict()
+        self._swept_at = clock()
+        self._lock = Lock()
+
+    @staticmethod
+    def _slot(key: str) -> bytes:
+        return hashlib.sha256(key.encode("utf-8", "surrogatepass")).digest()
+
+    def _recent(self, slot: bytes, now: float) -> deque[float]:
+        failures = self._failures.get(slot)
+        if failures is None:
+            return deque()
+        while failures and now - failures[0] >= self._window:
+            failures.popleft()
+        if not failures:
+            del self._failures[slot]
+        return failures
+
+    def _wait(self, failures: deque[float], now: float) -> float | None:
+        if len(failures) < self._limit:
+            return None
+        return failures[len(failures) - self._limit] + self._window - now
+
+    @staticmethod
+    def _seconds(waits: Sequence[float]) -> int | None:
+        return None if not waits else max(1, int(max(waits) + 0.999))
+
+    def _record(self, slot: bytes, now: float) -> None:
+        self._failures.setdefault(slot, deque()).append(now)
+        self._failures.move_to_end(slot)
+        if now - self._swept_at >= self._window:
+            self._swept_at = now
+            for stale in list(self._failures):
+                self._recent(stale, now)
+        while len(self._failures) > self._max_keys:
+            self._failures.popitem(last=False)
+
+    def retry_after(self, keys: Sequence[str]) -> int | None:
+        """Seconds until every key is under its limit again, or None if none is over."""
+
+        now = self._clock()
+        with self._lock:
+            waits = [
+                wait
+                for key in keys
+                if (wait := self._wait(self._recent(self._slot(key), now), now)) is not None
+            ]
+        return self._seconds(waits)
+
+    def reserve(self, keys: Sequence[str]) -> LoginAttempt | int:
+        """Hold one attempt against every key, or the seconds to wait if any is full."""
+
+        now = self._clock()
+        with self._lock:
+            slots = [self._slot(key) for key in keys]
+            waits = [
+                wait
+                for slot in slots
+                if (wait := self._wait(self._recent(slot, now), now)) is not None
+            ]
+            seconds = self._seconds(waits)
+            if seconds is not None:
+                return seconds
+            for slot in slots:
+                self._record(slot, now)
+        return LoginAttempt(tuple(keys), now)
+
+    def release(self, attempt: LoginAttempt) -> None:
+        """Take back a reservation whose attempt succeeded."""
+
+        with self._lock:
+            for key in attempt.keys:
+                failures = self._failures.get(self._slot(key))
+                if failures is not None and attempt.at in failures:
+                    failures.remove(attempt.at)
+
+    def fail(self, keys: Sequence[str]) -> int | None:
+        """Record a failure; the seconds to wait if a key was already full before it."""
+
+        now = self._clock()
+        with self._lock:
+            waits: list[float] = []
+            for key in keys:
+                slot = self._slot(key)
+                wait = self._wait(self._recent(slot, now), now)
+                if wait is not None:
+                    waits.append(wait)
+                self._record(slot, now)
+        return self._seconds(waits)
+
+    def clear(self, key: str) -> None:
+        with self._lock:
+            self._failures.pop(self._slot(key), None)

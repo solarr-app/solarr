@@ -1,0 +1,53 @@
+# A series title lost its first letters to the website-prefix rule.
+#
+# The episode path removes a leading `site.com`, `site.net` or `site.org`. The
+# rule did not require the domain to end there, so a dotted name with a word
+# that starts with one of the three lost everything up to it:
+# `The.Commuter.S01E01…` read `The.Com` as a site and gave the title `muter`;
+# `The.Network.S01E01…` gave `work`. There was the same defect on the movie
+# path.
+#
+# As there, an unbracketed site now counts only when it starts with `www.` and
+# ends there, or when a spaced dash sets it apart from the title.
+source:
+  project: solarr
+assertion: primary
+cases:
+  - postTitle: The.Commuter.S01E01.720p.HDTV-GRP
+    title: The Commuter
+    seasonNumber: 1
+    episodeNumbers: [1]
+  - postTitle: The.Network.S01E01.720p-GRP
+    title: The Network
+    seasonNumber: 1
+    episodeNumbers: [1]
+  - postTitle: Inside.Comedy.S01E01.720p.HDTV-GRP
+    title: Inside Comedy
+    seasonNumber: 1
+    episodeNumbers: [1]
+  - postTitle: The.Organist.S01E02.1080p-GRP
+    title: The Organist
+    seasonNumber: 1
+    episodeNumbers: [2]
+  # Real prefixes are still removed.
+  - postTitle: www.site.com - Series.Title.S01E01.720p-GRP
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]
+  - postTitle: www.site.com Series Title S01E01 720p-GRP
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]
+  - postTitle: (www.site.net) Series Title S01E01 720p-GRP
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]
+  # The site is all there is in front of the numbering: it is still no title.
+  - postTitle: Torrenting.com - 1x03 - 274 [1080p BluRay].mkv
+    title: ''
+    seasonNumber: 1
+    episodeNumbers: [3]
+  - postTitle: site.org - Series Title S01E01 720p-GRP
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]

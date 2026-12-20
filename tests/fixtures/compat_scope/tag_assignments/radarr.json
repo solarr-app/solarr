@@ -1,0 +1,1597 @@
+{
+  "surface": "radarr",
+  "version": "6.3.0.10514",
+  "tag": {
+    "label": "assignment-capture",
+    "id": 1
+  },
+  "exchanges": [
+    {
+      "case": "known",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/movie/1",
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [
+            1
+          ],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [
+            1
+          ],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "readback": {
+        "status": 200,
+        "tags": [
+          1
+        ]
+      }
+    },
+    {
+      "case": "omitted",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/movie/1",
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "readback": {
+        "status": 200,
+        "tags": []
+      }
+    },
+    {
+      "case": "empty",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/movie/1",
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "readback": {
+        "status": 200,
+        "tags": []
+      }
+    },
+    {
+      "case": "unknown",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v3/movie/1",
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [
+            999999
+          ],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "title": "Blade Runner 2049",
+          "originalTitle": "Blade Runner 2049",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2",
+              "id": 1
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blejd Raner 2049",
+              "id": 2
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+              "id": 3
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049 3D",
+              "id": 4
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+              "id": 5
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+              "id": 6
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+              "id": 7
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u94f6\u7ffc\u6740\u624b2049",
+              "id": 8
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+              "id": 9
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+              "id": 10
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 2 - 2049",
+              "id": 11
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 6 - 2049",
+              "id": 12
+            },
+            {
+              "sourceType": "tmdb",
+              "movieMetadataId": 1,
+              "title": "Blade Runner 5 - 2049",
+              "id": 13
+            }
+          ],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner 2049",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+          "inCinemas": "2017-10-04T00:00:00Z",
+          "physicalRelease": "2018-01-16T00:00:00Z",
+          "digitalRelease": "2017-12-26T00:00:00Z",
+          "releaseDate": "2017-12-26T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/1/poster.jpg?lastWrite=639259323593184399",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/1/fanart.jpg?lastWrite=639259323594017748",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+            }
+          ],
+          "website": "http://bladerunnermovie.com/",
+          "year": 2017,
+          "youTubeTrailerId": "geFtxCSz8xI",
+          "studio": "Alcon Entertainment",
+          "path": "/movies/Blade Runner 2049 (2017)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner 2049 (2017)",
+          "runtime": 164,
+          "cleanTitle": "bladerunner2049",
+          "imdbId": "tt1856101",
+          "tmdbId": 335984,
+          "titleSlug": "335984",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ],
+          "keywords": [
+            "2040s",
+            "android",
+            "artificial intelligence (a.i.)",
+            "blade runner",
+            "bounty hunter",
+            "cyber thriller",
+            "cyberpunk",
+            "dystopia",
+            "future",
+            "humanoid robot",
+            "las vegas",
+            "los angeles, california",
+            "sequel",
+            "slow burn",
+            "tech noir",
+            "transhumanism"
+          ],
+          "tags": [
+            999999
+          ],
+          "added": "2026-09-25T11:25:58Z",
+          "ratings": {
+            "imdb": {
+              "votes": 769341,
+              "value": 8,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15707,
+              "value": 7.6,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 81,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 88,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 33371,
+              "value": 7.89062,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 55.7571,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 1
+        }
+      },
+      "readback": {
+        "status": 200,
+        "tags": [
+          999999
+        ]
+      }
+    }
+  ]
+}

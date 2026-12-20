@@ -1,0 +1,145 @@
+# Solarr parser regression fixture: a context title anchoring a longer title.
+#
+# Language-neutral on purpose, so other parsers can consume it as-is. It lives
+# outside tests/corpus/ because that tree is a byte-faithful extraction of
+# upstream's Sonarr/Radarr fixtures and never gains Solarr cases
+# (docs/divergences.md section 6).
+#
+# The defect: a target-scoped parse (ADR-0011) protected the context title
+# wherever a release *started* with it, and wrote the context title into the
+# reading even when the release's own title ran on. Under the context
+# "Primal", "Primal Survivor S01E03 ..." gained a reading titled "Primal", so a
+# different series was grabbed and imported as Primal S01E03. Upstream binds a
+# release to a series by exact equality of the cleaned parsed title
+# (SeriesRepository.FindByTitle `s.CleanTitle == cleanTitle`; ParsingService
+# FindSeries compares `parsedEpisodeInfo.SeriesTitle.CleanSeriesTitle()` with
+# the searched series' CleanTitle), never by prefix.
+#
+# Each case parses `postTitle` with the context `contextTitle`. `titles` is the
+# exact set of titles every candidate reading carries; `contextTitle` must be
+# among them only when the release names that title and nothing longer.
+source:
+  project: solarr
+  upstream_reference: https://github.com/Sonarr/Sonarr/blob/develop/src/NzbDrone.Core/Tv/SeriesRepository.cs
+assertion: candidate-titles
+cases:
+  # The two releases from the incident: a different series, not the context.
+  - postTitle: Primal Survivor S01E03 Killer Cold 1080p DSNP WEB-DL DD 5 1 H 264-Cinefeel
+    contextTitle: Primal
+    titles: [Primal Survivor]
+  - postTitle: Primal Survivor S01E05 Killer Climb 1080p DSNP WEB-DL DD 5 1 H 264-Cinefeel
+    contextTitle: Primal
+    titles: [Primal Survivor]
+  # A title-only release of the longer title is not the context either.
+  - postTitle: Primal Survivor 1080p WEB-DL-GRP
+    contextTitle: Primal
+    titles: []
+  - postTitle: 9-1-1 Lone Star S02E03 1080p WEB-GRP
+    contextTitle: 9-1-1
+    titles: [9-1-1 Lone Star]
+  # Movies: a sequel or spin-off sharing the first word is another film.
+  - postTitle: Alien Romulus 2024 1080p WEB-DL-GRP
+    contextTitle: Alien
+    titles: [Alien Romulus]
+  - postTitle: Aliens 1986 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Aliens]
+  - postTitle: Blade.Runner.2049.2017.1080p.BluRay.x264-GRP
+    contextTitle: Blade Runner
+    titles: [Blade Runner 2049]
+  - postTitle: Alien Covenant HDR 2160p WEB-DL-GRP
+    contextTitle: Alien
+    titles: []
+  - postTitle: Primal Survivor AMZN WEB-DL-GRP
+    contextTitle: Primal
+    titles: []
+  # A country suffix is a different title too. Upstream binds `The Office US`
+  # only because the TVDB clean title or a scene alias carries the country;
+  # without such an alias the target "The Office" must not claim it (it would
+  # equally claim the UK show). Country aliases belong to the library target.
+  - postTitle: The Office US S05E01 720p HDTV x264-GRP
+    contextTitle: The Office
+    titles: [The Office US]
+  # Controls: the context title itself still anchors.
+  - postTitle: Primal S01E03 Killer Cold 1080p DSNP WEB-DL DD 5 1 H 264-Cinefeel
+    contextTitle: Primal
+    titles: [Primal]
+  - postTitle: Primal.S01E02.River.of.Snakes.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb
+    contextTitle: Primal
+    titles: [Primal]
+  - postTitle: Primal (2019) S01E03 1080p WEB-DL-GRP
+    contextTitle: Primal
+    titles: [Primal, Primal (2019)]
+  - postTitle: Alien 1979 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: '[Group] 3x3 Eyes - 01 [720p].mkv'
+    contextTitle: 3x3 Eyes
+    titles: ['', 3x3 Eyes]
+  - postTitle: Show Name 1080p WEB-DL-GRP
+    contextTitle: Show Name
+    titles: [Show Name]
+  # Title-only releases whose anchor is followed by release tags only:
+  # editions, HDR, audio, services, scene tags, codecs and dash separators.
+  - postTitle: Alien Directors Cut 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien Extended 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien Unrated 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien REMASTERED 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien IMAX 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien.HDR.2160p.WEB-DL-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien DV 2160p WEB-DL-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien SDR 2160p WEB-DL-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien DDP5.1 1080p WEB-DL-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien Atmos 2160p WEB-DL-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien AMZN WEB-DL 1080p-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien NF WEB-DL 1080p-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien iNTERNAL 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien LIMITED 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien MULTi 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien XviD-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien - 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien.-.1080p.BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  # A group alone is not release evidence (`X-Men` is not `X`
+  # by group `Men`); see context_anchor_release_evidence.yaml.
+  - postTitle: Alien-GRP
+    contextTitle: Alien
+    titles: []
+  - postTitle: Alien German DL 1080p BluRay-GRP
+    contextTitle: Alien
+    titles: [Alien]

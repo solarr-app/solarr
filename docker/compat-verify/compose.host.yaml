@@ -1,0 +1,38 @@
+# Optional verification topology for Docker hosts that cannot create bridge/veth
+# networks (for example, a containerized development environment). Services use
+# their native, non-overlapping ports on the host network; the normal verification
+# topology remains docker/compat-verify/compose.yaml.
+services:
+  fixture:
+    network_mode: host
+    environment:
+      FIXTURE_HOST: 127.0.0.1
+  qbittorrent:
+    network_mode: host
+  solarr:
+    build:
+      network: host
+    network_mode: host
+    ports: !reset []
+    extra_hosts:
+      - "fixture:127.0.0.1"
+      - "qbittorrent:127.0.0.1"
+  overseerr:
+    network_mode: host
+    ports: !reset []
+    extra_hosts:
+      - "solarr:127.0.0.1"
+  bazarr:
+    network_mode: host
+    ports: !reset []
+    extra_hosts:
+      - "solarr:127.0.0.1"
+  notifiarr:
+    network_mode: host
+    ports: !reset []
+    extra_hosts:
+      - "solarr:127.0.0.1"
+  recyclarr:
+    network_mode: host
+    extra_hosts:
+      - "solarr:127.0.0.1"

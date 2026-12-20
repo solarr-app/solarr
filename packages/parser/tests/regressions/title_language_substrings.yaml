@@ -1,0 +1,27 @@
+# ``ukr`` and ``pt-br`` must only match post-title word boundaries.
+#
+# Matching ``"ukr" in normalized`` or ``"pt-br" in normalized`` across the whole
+# string misclassified titles such as ``Ukraine.on.Fire`` as Ukrainian (and even
+# stripped French while implying English when ``Sub`` appeared).
+source:
+  project: solarr
+assertion: subtitles
+cases:
+  - postTitle: Ukraine.on.Fire.2016.1080p.WEB-DL.x264-GROUP
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: Ukraine.on.Fire.2016.1080p.FRENCH.Sub.WEB-DL.x264-GRP
+    subtitleLanguages: [french]
+    languages: [french]
+  - postTitle: Concept-Bridge.2020.1080p.WEB-DL.x264-GRP
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: Pt-Br.Story.2020.1080p.WEB-DL.x264-GRP
+    subtitleLanguages: []
+    languages: [unknown]
+  - postTitle: Movie.Title.2020.1080p.WEB-DL.2xUkr.Eng-GRP
+    subtitleLanguages: []
+    languages: [ukrainian, english]
+  - postTitle: Movie.Title.2020.1080p.WEB-DL.pt-BR.ENG-GRP
+    subtitleLanguages: []
+    languages: [portuguese-brazil, english]

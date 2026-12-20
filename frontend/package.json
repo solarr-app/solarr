@@ -1,0 +1,45 @@
+{
+  "name": "@solarr/frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "generate:api": "openapi-ts -f hey-api.config.ts",
+    "i18n:compile": "lingui compile --strict --typescript",
+    "i18n:extract": "lingui extract --clean --overwrite"
+  },
+  "dependencies": {
+    "@lingui/core": "6.13.0",
+    "@lingui/react": "6.13.0",
+    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-start": "1.170.1",
+    "react": "19.3.1",
+    "react-aria-components": "1.23.0",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@lingui/cli": "6.13.0",
+    "@lingui/conf": "6.13.0",
+    "@lingui/format-po": "6.13.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "axe-core": "4.14.1",
+    "jsdom": "31.3.0",
+    "playwright": "1.66.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

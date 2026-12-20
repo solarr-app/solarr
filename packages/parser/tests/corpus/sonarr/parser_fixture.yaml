@@ -1,0 +1,151 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/ParserFixture.cs
+groups:
+  should_parse_series_name:
+    params:
+    - postTitle
+    - title
+    cases:
+    - postTitle: Series Title - 4x05 - Title
+      title: seriestitle
+    - postTitle: Series & Title - 4x05 - Title
+      title: seriestitle
+    - postTitle: Bad Format
+      title: badformat
+    - postTitle: Mad Series - Season 1 [Bluray720p]
+      title: madseries
+    - postTitle: Mad Series - Season 1 [Bluray1080p]
+      title: madseries
+    - postTitle: The Daily Series -
+      title: thedailyseries
+    - postTitle: The Series Bros. (2006)
+      title: theseriesbros2006
+    - postTitle: Series (2011)
+      title: series2011
+    - postTitle: Series Time S02 720p HDTV x264 CRON
+      title: seriestime
+    - postTitle: Series Title 0
+      title: seriestitle0
+    - postTitle: Series of the Day
+      title: seriesday
+    - postTitle: Series of the Day 2
+      title: seriesday2
+    - postTitle: '[ www.Torrenting.com ] - Series.S03E14.720p.HDTV.X264-DIMENSION'
+      title: series
+    - postTitle: www.Torrenting.com - Series.S03E14.720p.HDTV.X264-DIMENSION
+      title: series
+    - postTitle: Series S02E09 HDTV x264-2HD [eztv]-[rarbg.com]
+      title: series
+    - postTitle: Series.911.S01.DVDRip.DD2.0.x264-DEEP
+      title: series 911
+    - postTitle: www.Torrenting.org - Series.S03E14.720p.HDTV.X264-DIMENSION
+      title: series
+  should_parse_series_title_info:
+    params:
+    - postTitle
+    - titleWithoutYear
+    - year
+    cases:
+    - postTitle: Series S03E14 720p HDTV X264-DIMENSION
+      titleWithoutYear: Series
+    - postTitle: Series.S03E14.720p.HDTV.X264-DIMENSION
+      titleWithoutYear: Series
+    - postTitle: Series-S03E14-720p-HDTV-X264-DIMENSION
+      titleWithoutYear: Series
+    - postTitle: Series_S03E14_720p_HDTV_X264-DIMENSION
+      titleWithoutYear: Series
+    - postTitle: Series 2022 S03E14 720p HDTV X264-DIMENSION
+      titleWithoutYear: Series
+      year: 2022
+    - postTitle: Series (2022) S03E14 720p HDTV X264-DIMENSION
+      titleWithoutYear: Series
+      year: 2022
+    - postTitle: Series.2022.S03E14.720p.HDTV.X264-DIMENSION
+      titleWithoutYear: Series
+      year: 2022
+    - postTitle: Series-2022-S03E14-720p-HDTV-X264-DIMENSION
+      titleWithoutYear: Series
+      year: 2022
+    - postTitle: Series_2022_S03E14_720p_HDTV_X264-DIMENSION
+      titleWithoutYear: Series
+      year: 2022
+    - postTitle: 1234 S03E14 720p HDTV X264-DIMENSION
+      titleWithoutYear: '1234'
+    - postTitle: 1234.S03E14.720p.HDTV.X264-DIMENSION
+      titleWithoutYear: '1234'
+    - postTitle: 1234-S03E14-720p-HDTV-X264-DIMENSION
+      titleWithoutYear: '1234'
+    - postTitle: 1234_S03E14_720p_HDTV_X264-DIMENSION
+      titleWithoutYear: '1234'
+    - postTitle: 1234 2022 S03E14 720p HDTV X264-DIMENSION
+      titleWithoutYear: '1234'
+      year: 2022
+    - postTitle: 1234 (2022) S03E14 720p HDTV X264-DIMENSION
+      titleWithoutYear: '1234'
+      year: 2022
+    - postTitle: 1234.2022.S03E14.720p.HDTV.X264-DIMENSION
+      titleWithoutYear: '1234'
+      year: 2022
+    - postTitle: 1234-2022-S03E14-720p-HDTV-X264-DIMENSION
+      titleWithoutYear: '1234'
+      year: 2022
+    - postTitle: 1234_2022_S03E14_720p_HDTV_X264-DIMENSION
+      titleWithoutYear: '1234'
+      year: 2022
+  should_clean_up_invalid_path_characters:
+    params:
+    - postTitle
+    cases:
+    - postTitle: 'Sonar TV - Series Title : 02 Road From Code [S04].mp4'
+  should_remove_request_info_from_title:
+    params:
+    - postTitle
+    - title
+    cases:
+    - postTitle: '[scnzbefnet][509103] 2.Developers.Series.S03E18.720p.HDTV.X264-DIMENSION'
+      title: 2 Developers Series
+  should_parse_quality_from_extension:
+    params:
+    - title
+    cases:
+    - title: Series.S01E02.Chained.Title.mkv
+    - title: Show - S01E01 - Title.avi
+  should_parse_releasetitle:
+    params:
+    - path
+    - releaseTitle
+    cases:
+    - path: Series.S01E02.Chained.Title.mkv
+      releaseTitle: Series.S01E02.Chained.Title
+  should_parse_multiple_series_titles:
+    params:
+    - postTitle
+    - titles
+    cases:
+    - postTitle: 'Босх: Спадок (S2E1) / Series: Legacy (S2E1) (2023) WEB-DL 1080p Ukr/Eng | sub Eng'
+      titles: 'Босх: Спадок'
+      arg2: 'Series: Legacy'
+    - postTitle: 'Босх: Спадок / Series: Legacy / S2E1-4 of 10 (2023) WEB-DL 1080p Ukr/Eng | sub Eng'
+      titles: 'Босх: Спадок'
+      arg2: 'Series: Legacy'
+    - postTitle: 'Босх: Спадок AKA Series: Legacy S02 1080p NF WEB-DL Dual- Audio DD+ 5.1 Atmos H.264-APEX'
+      titles: 'Босх: Спадок'
+      arg2: 'Series: Legacy'
+    - postTitle: Босх.Спадок.AKA.Series.Legacy.S02.1080p.NF.WEB-DL.DUAL.DDP5.1.Atmos.H.264-APEX
+      titles: Босх Спадок
+      arg2: Series Legacy
+    - postTitle: '[Judas] Series E (Series J) (Season 04) [1080p][HEVC x265 10bit][Dual-Audio][Multi-Subs] (Batch)'
+      titles: Series E
+      arg2: Series J
+    - postTitle: Serie / Series [S01E02] [MULTI] [1080p] [HMAX] [WEB-DL] [H.264] [DDP5.1.Atmos-K83] [Lektor i Napisy PL]
+      titles: Serie
+      arg2: Series
+  should_parse_language_after_parsing_title:
+    params:
+    - postTitle
+    - expectedLanguage
+    cases:
+    - postTitle: '[Reza] Series in Russian - S01E08 [WEBRip 1080p HEVC AAC] (Dual Audio) (Tokidoki Bosotto Russiago de Dereru Tonari no Alya-san)'
+      expectedLanguage: Unknown

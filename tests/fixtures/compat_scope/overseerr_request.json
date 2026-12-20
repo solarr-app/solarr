@@ -1,0 +1,564 @@
+{
+  "scenario": "overseerr_request",
+  "surfaces": [
+    "radarr"
+  ],
+  "exchanges": [
+    {
+      "seq": 79,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/movie/lookup",
+        "query": "apikey=<redacted>&term=tmdb:78",
+        "headers": [
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "User-Agent",
+            "axios/1.3.4"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, compress, deflate, br"
+          ],
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:40 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": [
+          {
+            "title": "Blade Runner",
+            "originalTitle": "Blade Runner",
+            "originalLanguage": {
+              "id": 1,
+              "name": "English"
+            },
+            "alternateTitles": [
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Dangerous Days"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\u0422\u043e\u0439, \u0445\u0442\u043e \u0431\u0456\u0436\u0438\u0442\u044c \u043f\u043e \u043b\u0435\u0437"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner - Metropolis 2020"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner (International Cut)"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner (Final Cut)"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner (The Final Cut)"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner: O Ca\u00e7ador de Andr\u00f3ides"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\u9280\u7ffc\u6bba\u624b"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner Director's Cut"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\ube14\ub808\uc774\ub4dc\ub7ec\ub108"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\uc11c\uae30 2019\ub144"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\uc11c\uae30 2019 \ube14\ub808\uc774\ub4dc \ub7ec\ub108"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc\uff1a1982"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "2020"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner - The Final Cut"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner: The Final Cut"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "B\u0131\u00e7ak S\u0131rt\u0131"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\u0141owca Android\u00f3w"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\u9280\u7ffc\u6bba\u624b \u7d42\u6975\u7248"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108: \ud30c\uc774\ub110 \ucef7"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108: \ud30c\uc774\ub110\ucef7"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner 1"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner 1 - 2019"
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 0,
+                "title": "Blade Runner 2019"
+              }
+            ],
+            "secondaryYearSourceId": 0,
+            "sortTitle": "blade runner",
+            "status": "released",
+            "overview": "In the smog-choked dystopian Los Angeles of 2019, blade runner Rick Deckard is called out of retirement to terminate a quartet of replicants who have escaped to Earth seeking their creator for a way to extend their short life spans.",
+            "inCinemas": "1982-06-25T00:00:00Z",
+            "physicalRelease": "1984-09-07T00:00:00Z",
+            "digitalRelease": "2016-12-24T00:00:00Z",
+            "releaseDate": "1982-06-25T00:00:00Z",
+            "images": [
+              {
+                "coverType": "poster",
+                "url": "/MediaCoverProxy/260418fed1f1d6039c6b6eb40205972bd668f2902fce2105ebb301bdf405f725/63N9uy8nd9j7Eog2axPQ8lbr3Wj.jpg",
+                "remoteUrl": "https://image.tmdb.org/t/p/original/63N9uy8nd9j7Eog2axPQ8lbr3Wj.jpg"
+              },
+              {
+                "coverType": "fanart",
+                "url": "/MediaCoverProxy/07e8e59464b8c4becbb0735c6706a12a0735f3be8663d81022bb55acc98a0145/hJ5R9d6QuH3tzr8L8neZZTuzNXm.jpg",
+                "remoteUrl": "https://image.tmdb.org/t/p/original/hJ5R9d6QuH3tzr8L8neZZTuzNXm.jpg"
+              }
+            ],
+            "website": "http://www.warnerbros.com/blade-runner",
+            "remotePoster": "https://image.tmdb.org/t/p/original/63N9uy8nd9j7Eog2axPQ8lbr3Wj.jpg",
+            "year": 1982,
+            "youTubeTrailerId": "qoEyZoOTtss",
+            "studio": "Shaw Brothers",
+            "qualityProfileId": 0,
+            "movieFileId": 0,
+            "monitored": false,
+            "minimumAvailability": "tba",
+            "isAvailable": true,
+            "folderName": "",
+            "runtime": 118,
+            "cleanTitle": "bladerunner",
+            "imdbId": "tt0083658",
+            "tmdbId": 78,
+            "titleSlug": "78",
+            "folder": "Blade Runner (1982)",
+            "certification": "R",
+            "genres": [
+              "Science Fiction",
+              "Drama",
+              "Thriller"
+            ],
+            "keywords": [
+              "2010s",
+              "admiring",
+              "alcoholic",
+              "android",
+              "artificial intelligence (a.i.)",
+              "based on novel or book",
+              "blade runner",
+              "bounty hunter",
+              "cyberpunk",
+              "dystopia",
+              "excited",
+              "flying car",
+              "fugitive",
+              "futuristic",
+              "genetics",
+              "grim",
+              "human clone",
+              "humanity",
+              "humanoid robot",
+              "los angeles, california",
+              "neo-noir",
+              "origami",
+              "suspenseful",
+              "tech noir",
+              "unicorn"
+            ],
+            "tags": [],
+            "added": "0001-01-01T00:00:00Z",
+            "ratings": {
+              "imdb": {
+                "votes": 888157,
+                "value": 8.1,
+                "type": "user"
+              },
+              "tmdb": {
+                "votes": 15280,
+                "value": 7.935,
+                "type": "user"
+              },
+              "metacritic": {
+                "votes": 0,
+                "value": 84,
+                "type": "user"
+              },
+              "rottenTomatoes": {
+                "votes": 0,
+                "value": 89,
+                "type": "user"
+              },
+              "trakt": {
+                "votes": 25757,
+                "value": 7.97593,
+                "type": "user"
+              }
+            },
+            "collection": {
+              "title": "Blade Runner Collection",
+              "tmdbId": 422837
+            },
+            "popularity": 18.6594
+          }
+        ]
+      }
+    },
+    {
+      "seq": 80,
+      "surface": "radarr",
+      "request": {
+        "method": "POST",
+        "path": "/api/v3/movie",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "User-Agent",
+            "axios/1.3.4"
+          ],
+          [
+            "Content-Length",
+            "224"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, compress, deflate, br"
+          ],
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ]
+        ],
+        "body": {
+          "title": "Blade Runner",
+          "qualityProfileId": 1,
+          "profileId": 1,
+          "titleSlug": "78",
+          "minimumAvailability": "released",
+          "tmdbId": 78,
+          "year": 1982,
+          "rootFolderPath": "/movies",
+          "monitored": true,
+          "tags": [],
+          "addOptions": {
+            "searchForMovie": true
+          }
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 201,
+        "reason": "Created",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:40 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:7878/api/v3/movie/2"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": {
+          "title": "Blade Runner",
+          "originalTitle": "Blade Runner",
+          "originalLanguage": {
+            "id": 1,
+            "name": "English"
+          },
+          "alternateTitles": [],
+          "secondaryYearSourceId": 0,
+          "sortTitle": "blade runner",
+          "sizeOnDisk": 0,
+          "status": "released",
+          "overview": "In the smog-choked dystopian Los Angeles of 2019, blade runner Rick Deckard is called out of retirement to terminate a quartet of replicants who have escaped to Earth seeking their creator for a way to extend their short life spans.",
+          "inCinemas": "1982-06-25T00:00:00Z",
+          "physicalRelease": "1984-09-07T00:00:00Z",
+          "digitalRelease": "2016-12-24T00:00:00Z",
+          "releaseDate": "1984-09-07T00:00:00Z",
+          "images": [
+            {
+              "coverType": "poster",
+              "url": "/MediaCover/2/poster.jpg",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/63N9uy8nd9j7Eog2axPQ8lbr3Wj.jpg"
+            },
+            {
+              "coverType": "fanart",
+              "url": "/MediaCover/2/fanart.jpg",
+              "remoteUrl": "https://image.tmdb.org/t/p/original/hJ5R9d6QuH3tzr8L8neZZTuzNXm.jpg"
+            }
+          ],
+          "website": "http://www.warnerbros.com/blade-runner",
+          "year": 1982,
+          "youTubeTrailerId": "qoEyZoOTtss",
+          "studio": "Shaw Brothers",
+          "path": "/movies/Blade Runner (1982)",
+          "qualityProfileId": 1,
+          "hasFile": false,
+          "movieFileId": 0,
+          "monitored": true,
+          "minimumAvailability": "released",
+          "isAvailable": true,
+          "folderName": "/movies/Blade Runner (1982)",
+          "runtime": 118,
+          "cleanTitle": "bladerunner",
+          "imdbId": "tt0083658",
+          "tmdbId": 78,
+          "titleSlug": "78",
+          "rootFolderPath": "/movies",
+          "certification": "R",
+          "genres": [
+            "Science Fiction",
+            "Drama",
+            "Thriller"
+          ],
+          "keywords": [
+            "2010s",
+            "admiring",
+            "alcoholic",
+            "android",
+            "artificial intelligence (a.i.)",
+            "based on novel or book",
+            "blade runner",
+            "bounty hunter",
+            "cyberpunk",
+            "dystopia",
+            "excited",
+            "flying car",
+            "fugitive",
+            "futuristic",
+            "genetics",
+            "grim",
+            "human clone",
+            "humanity",
+            "humanoid robot",
+            "los angeles, california",
+            "neo-noir",
+            "origami",
+            "suspenseful",
+            "tech noir",
+            "unicorn"
+          ],
+          "tags": [],
+          "added": "2026-08-22T13:13:40Z",
+          "addOptions": {
+            "searchForMovie": true,
+            "addMethod": "manual",
+            "ignoreEpisodesWithFiles": false,
+            "ignoreEpisodesWithoutFiles": false,
+            "monitor": "movieOnly"
+          },
+          "ratings": {
+            "imdb": {
+              "votes": 888157,
+              "value": 8.1,
+              "type": "user"
+            },
+            "tmdb": {
+              "votes": 15280,
+              "value": 7.935,
+              "type": "user"
+            },
+            "metacritic": {
+              "votes": 0,
+              "value": 84,
+              "type": "user"
+            },
+            "rottenTomatoes": {
+              "votes": 0,
+              "value": 89,
+              "type": "user"
+            },
+            "trakt": {
+              "votes": 25757,
+              "value": 7.97593,
+              "type": "user"
+            }
+          },
+          "collection": {
+            "title": "Blade Runner Collection",
+            "tmdbId": 422837
+          },
+          "popularity": 18.6594,
+          "statistics": {
+            "movieFileCount": 0,
+            "sizeOnDisk": 0,
+            "releaseGroups": []
+          },
+          "id": 2
+        }
+      }
+    }
+  ],
+  "note": "requested 'Blade Runner' through Overseerr's own API"
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Solarr Feature Slice"
+  short_description: "Deliver one Solarr feature, bug fix or UX improvement"
+  default_prompt: "Use $solarr-feature-slice to implement the requested Solarr issue through verification and issue closure."

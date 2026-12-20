@@ -1,0 +1,27 @@
+# Verification topology for Docker hosts that cannot create bridge/veth networks
+# — a containerized development environment, or a machine whose running kernel
+# has no modules directory to load `veth` from. Services use their native,
+# non-overlapping ports on the host network; the normal topology remains
+# docker/web-verify/compose.yaml.
+services:
+  fixture:
+    network_mode: host
+    environment:
+      FIXTURE_HOST: 127.0.0.1
+  qbittorrent:
+    network_mode: host
+  solarr:
+    build:
+      network: host
+    network_mode: host
+    ports: !reset []
+    extra_hosts:
+      - "fixture:127.0.0.1"
+      - "qbittorrent:127.0.0.1"
+  browsers:
+    network_mode: host
+    environment:
+      SOLARR_URL: http://127.0.0.1:8989
+      FIXTURE_URL: http://127.0.0.1:9080
+      FIXTURE_TLS_URL: https://127.0.0.1:9443
+      QBITTORRENT_URL: http://127.0.0.1:8080

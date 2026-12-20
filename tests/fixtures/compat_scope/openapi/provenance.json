@@ -1,0 +1,16 @@
+{
+  "sonarr": {
+    "version": "4.0.19.2979",
+    "source": "https://raw.githubusercontent.com/Sonarr/Sonarr/v4.0.19.2979/src/Sonarr.Api.V3/openapi.json",
+    "sha256": "3fd4c4f4385b1043c3568bd3b37fa6c3c0161135072962dffb611f4ff270e2b7",
+    "file_sha256": "4bc54f8342acb5309bd9f02254f0f7631d67b54c04337a647ff5f7ccdc6f53fd",
+    "paths": "162"
+  },
+  "radarr": {
+    "version": "6.3.0.10514",
+    "source": "https://raw.githubusercontent.com/Radarr/Radarr/v6.3.0.10514/src/Radarr.Api.V3/openapi.json",
+    "sha256": "95ea9062485118d6a8abed8250b9bfbf94e4de0f55e9c5611da6805864f9a26e",
+    "file_sha256": "b170e074f06a739e43bade63293cbfb4dd9f75130e181533f0125ad4097e081f",
+    "paths": "164"
+  }
+}

@@ -1,0 +1,511 @@
+{
+  "scenario": "overseerr_library",
+  "surfaces": [
+    "radarr",
+    "sonarr"
+  ],
+  "exchanges": [
+    {
+      "seq": 77,
+      "surface": "sonarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/series",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "User-Agent",
+            "axios/1.3.4"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, compress, deflate, br"
+          ],
+          [
+            "Host",
+            "recorder:8989"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:29 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "4.0.19.2979"
+          ]
+        ],
+        "body": [
+          {
+            "title": "Breaking Bad",
+            "alternateTitles": [],
+            "sortTitle": "breaking bad",
+            "status": "ended",
+            "ended": true,
+            "overview": "When Walter White, a chemistry teacher, is diagnosed with Stage III cancer and given a prognosis of two years left to live, he chooses to enter a dangerous world of drugs and crime with the intent to secure his family's financial security.",
+            "network": "AMC",
+            "airTime": "21:00",
+            "images": [
+              {
+                "coverType": "banner",
+                "url": "/MediaCover/1/banner.jpg?lastWrite=639230011907011941",
+                "remoteUrl": "https://artworks.thetvdb.com/banners/graphical/81189-g21.jpg"
+              },
+              {
+                "coverType": "poster",
+                "url": "/MediaCover/1/poster.jpg?lastWrite=639230011907751955",
+                "remoteUrl": "https://artworks.thetvdb.com/banners/posters/81189-10.jpg"
+              },
+              {
+                "coverType": "fanart",
+                "url": "/MediaCover/1/fanart.jpg?lastWrite=639230011908761974",
+                "remoteUrl": "https://artworks.thetvdb.com/banners/fanart/original/81189-21.jpg"
+              },
+              {
+                "coverType": "clearlogo",
+                "url": "/MediaCover/1/clearlogo.png?lastWrite=639230011909521988",
+                "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/81189/clearlogo/611b4df33bac5.png"
+              }
+            ],
+            "originalLanguage": {
+              "id": 1,
+              "name": "English"
+            },
+            "seasons": [
+              {
+                "seasonNumber": 0,
+                "monitored": false,
+                "statistics": {
+                  "episodeFileCount": 0,
+                  "episodeCount": 0,
+                  "totalEpisodeCount": 18,
+                  "sizeOnDisk": 0,
+                  "releaseGroups": [],
+                  "percentOfEpisodes": 0
+                }
+              },
+              {
+                "seasonNumber": 1,
+                "monitored": false,
+                "statistics": {
+                  "episodeFileCount": 0,
+                  "episodeCount": 0,
+                  "totalEpisodeCount": 7,
+                  "sizeOnDisk": 0,
+                  "releaseGroups": [],
+                  "percentOfEpisodes": 0
+                }
+              },
+              {
+                "seasonNumber": 2,
+                "monitored": false,
+                "statistics": {
+                  "episodeFileCount": 0,
+                  "episodeCount": 0,
+                  "totalEpisodeCount": 13,
+                  "sizeOnDisk": 0,
+                  "releaseGroups": [],
+                  "percentOfEpisodes": 0
+                }
+              },
+              {
+                "seasonNumber": 3,
+                "monitored": false,
+                "statistics": {
+                  "episodeFileCount": 0,
+                  "episodeCount": 0,
+                  "totalEpisodeCount": 13,
+                  "sizeOnDisk": 0,
+                  "releaseGroups": [],
+                  "percentOfEpisodes": 0
+                }
+              },
+              {
+                "seasonNumber": 4,
+                "monitored": false,
+                "statistics": {
+                  "episodeFileCount": 0,
+                  "episodeCount": 0,
+                  "totalEpisodeCount": 13,
+                  "sizeOnDisk": 0,
+                  "releaseGroups": [],
+                  "percentOfEpisodes": 0
+                }
+              },
+              {
+                "seasonNumber": 5,
+                "monitored": false,
+                "statistics": {
+                  "episodeFileCount": 0,
+                  "episodeCount": 0,
+                  "totalEpisodeCount": 16,
+                  "sizeOnDisk": 0,
+                  "releaseGroups": [],
+                  "percentOfEpisodes": 0
+                }
+              }
+            ],
+            "year": 2008,
+            "path": "/tv/Breaking Bad",
+            "qualityProfileId": 1,
+            "seasonFolder": true,
+            "monitored": false,
+            "monitorNewItems": "all",
+            "useSceneNumbering": false,
+            "runtime": 48,
+            "tvdbId": 81189,
+            "tvRageId": 18164,
+            "tvMazeId": 169,
+            "tmdbId": 1396,
+            "firstAired": "2008-01-20T00:00:00Z",
+            "lastAired": "2013-09-29T00:00:00Z",
+            "seriesType": "standard",
+            "cleanTitle": "breakingbad",
+            "imdbId": "tt0903747",
+            "titleSlug": "breaking-bad",
+            "rootFolderPath": "/tv",
+            "certification": "TV-MA",
+            "genres": [
+              "Crime",
+              "Drama",
+              "Thriller",
+              "Western"
+            ],
+            "tags": [],
+            "added": "2026-08-22T13:13:10Z",
+            "ratings": {
+              "votes": 2662553,
+              "value": 9.5
+            },
+            "statistics": {
+              "seasonCount": 5,
+              "episodeFileCount": 0,
+              "episodeCount": 0,
+              "totalEpisodeCount": 80,
+              "sizeOnDisk": 0,
+              "releaseGroups": [],
+              "percentOfEpisodes": 0
+            },
+            "languageProfileId": 1,
+            "id": 1
+          }
+        ]
+      }
+    },
+    {
+      "seq": 78,
+      "surface": "radarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v3/movie",
+        "query": "apikey=<redacted>",
+        "headers": [
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "User-Agent",
+            "axios/1.3.4"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, compress, deflate, br"
+          ],
+          [
+            "Host",
+            "recorder:7878"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Sat, 22 Aug 2026 13:13:29 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "6.3.0.10514"
+          ]
+        ],
+        "body": [
+          {
+            "title": "Blade Runner 2049",
+            "originalTitle": "Blade Runner 2049",
+            "originalLanguage": {
+              "id": 1,
+              "name": "English"
+            },
+            "alternateTitles": [
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blade Runner 2",
+                "id": 1
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blejd Raner 2049",
+                "id": 2
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043f\u043e \u043b\u0435\u0437\u0432\u0438\u044e 2",
+                "id": 3
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blade Runner 2049 3D",
+                "id": 4
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "\u30d6\u30ec\u30fc\u30c9\u30e9\u30f3\u30ca\u30fc 2049",
+                "id": 5
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "\ube14\ub808\uc774\ub4dc \ub7ec\ub108 2049",
+                "id": 6
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blade Runner 2049: B\u0131\u00e7ak S\u0131rt\u0131",
+                "id": 7
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "\u94f6\u7ffc\u6740\u624b2049",
+                "id": 8
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "\u0547\u0565\u0572\u0562\u056b \u057e\u0580\u0561\u0575\u0578\u057e \u057e\u0561\u0566\u0578\u0572\u0568 2049",
+                "id": 9
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "B\u0131\u00e7ak S\u0131rt\u0131 2049",
+                "id": 10
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blade Runner 2 - 2049",
+                "id": 11
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blade Runner 6 - 2049",
+                "id": 12
+              },
+              {
+                "sourceType": "tmdb",
+                "movieMetadataId": 1,
+                "title": "Blade Runner 5 - 2049",
+                "id": 13
+              }
+            ],
+            "secondaryYearSourceId": 0,
+            "sortTitle": "blade runner 2049",
+            "sizeOnDisk": 0,
+            "status": "released",
+            "overview": "Thirty years after the events of the first film, a new blade runner, LAPD Officer K, unearths a long-buried secret that has the potential to plunge what's left of society into chaos. K's discovery leads him on a quest to find Rick Deckard, a former LAPD blade runner who has been missing for 30 years.",
+            "inCinemas": "2017-10-04T00:00:00Z",
+            "physicalRelease": "2018-01-16T00:00:00Z",
+            "digitalRelease": "2017-12-26T00:00:00Z",
+            "releaseDate": "2017-12-26T00:00:00Z",
+            "images": [
+              {
+                "coverType": "poster",
+                "url": "/MediaCover/1/poster.jpg?lastWrite=639230011919942181",
+                "remoteUrl": "https://image.tmdb.org/t/p/original/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
+              },
+              {
+                "coverType": "fanart",
+                "url": "/MediaCover/1/fanart.jpg?lastWrite=639230011921042201",
+                "remoteUrl": "https://image.tmdb.org/t/p/original/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg"
+              }
+            ],
+            "website": "http://bladerunnermovie.com/",
+            "year": 2017,
+            "youTubeTrailerId": "geFtxCSz8xI",
+            "studio": "Alcon Entertainment",
+            "path": "/movies/Blade Runner 2049 (2017)",
+            "qualityProfileId": 1,
+            "hasFile": false,
+            "movieFileId": 0,
+            "monitored": true,
+            "minimumAvailability": "released",
+            "isAvailable": true,
+            "folderName": "/movies/Blade Runner 2049 (2017)",
+            "runtime": 164,
+            "cleanTitle": "bladerunner2049",
+            "imdbId": "tt1856101",
+            "tmdbId": 335984,
+            "titleSlug": "335984",
+            "rootFolderPath": "/movies",
+            "certification": "R",
+            "genres": [
+              "Science Fiction",
+              "Drama"
+            ],
+            "keywords": [
+              "2040s",
+              "android",
+              "artificial intelligence (a.i.)",
+              "blade runner",
+              "bounty hunter",
+              "cyber thriller",
+              "cyberpunk",
+              "dystopia",
+              "epic sci-fi",
+              "future",
+              "humanoid robot",
+              "las vegas",
+              "los angeles, california",
+              "sequel",
+              "slow burn",
+              "tech noir",
+              "transhumanism"
+            ],
+            "tags": [],
+            "added": "2026-08-22T13:13:11Z",
+            "ratings": {
+              "imdb": {
+                "votes": 761230,
+                "value": 8,
+                "type": "user"
+              },
+              "tmdb": {
+                "votes": 15398,
+                "value": 7.599,
+                "type": "user"
+              },
+              "metacritic": {
+                "votes": 0,
+                "value": 81,
+                "type": "user"
+              },
+              "rottenTomatoes": {
+                "votes": 0,
+                "value": 88,
+                "type": "user"
+              },
+              "trakt": {
+                "votes": 33371,
+                "value": 7.89062,
+                "type": "user"
+              }
+            },
+            "collection": {
+              "title": "Blade Runner Collection",
+              "tmdbId": 422837
+            },
+            "popularity": 32.2109,
+            "statistics": {
+              "movieFileCount": 0,
+              "sizeOnDisk": 0,
+              "releaseGroups": []
+            },
+            "id": 1
+          }
+        ]
+      }
+    }
+  ]
+}

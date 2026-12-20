@@ -1,0 +1,87 @@
+{
+  "captured_against": {
+    "prowlarr": "2.5.2.5491",
+    "sonarr": "4.0.19.2979",
+    "radarr": "6.3.0.10514"
+  },
+  "scenarios": [
+    {
+      "scenario": "applications_test",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 4,
+      "operations": [
+        "GET /api/v3/indexer/schema",
+        "POST /api/v3/indexer/test"
+      ]
+    },
+    {
+      "scenario": "sync_create",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 8,
+      "operations": [
+        "GET /api/v3/indexer",
+        "POST /api/v3/indexer",
+        "POST /api/v3/indexer/test"
+      ]
+    },
+    {
+      "scenario": "sync_resync_noop",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 6,
+      "operations": [
+        "GET /api/v3/indexer",
+        "GET /api/v3/indexer/1",
+        "GET /api/v3/indexer/2"
+      ]
+    },
+    {
+      "scenario": "sync_update",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 13,
+      "operations": [
+        "GET /api/v3/indexer",
+        "GET /api/v3/indexer/1",
+        "GET /api/v3/indexer/2",
+        "PUT /api/v3/indexer/2"
+      ]
+    },
+    {
+      "scenario": "sync_delete",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 8,
+      "operations": [
+        "DELETE /api/v3/indexer/1",
+        "GET /api/v3/indexer",
+        "GET /api/v3/indexer/2"
+      ]
+    },
+    {
+      "scenario": "force_save_retry",
+      "surfaces": [
+        "radarr",
+        "sonarr"
+      ],
+      "exchanges": 10,
+      "operations": [
+        "GET /api/v3/indexer",
+        "GET /api/v3/indexer/2",
+        "PUT /api/v3/indexer/2"
+      ]
+    }
+  ]
+}

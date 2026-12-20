@@ -1,0 +1,4 @@
+interface:
+  display_name: "Solarr UI Verify"
+  short_description: "Run focused browser checks on isolated Solarr data"
+  default_prompt: "Use $solarr-ui-verify to select and run focused browser checks for this UI change, then report the evidence and coverage limits."

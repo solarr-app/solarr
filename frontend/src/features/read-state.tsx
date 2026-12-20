@@ -1,0 +1,65 @@
+import type { ReactNode } from 'react'
+
+import { useTranslate } from '../i18n/i18n-context'
+import { useFailureMessage } from '../shell/permissions'
+import { ErrorState, PendingSkeleton, PendingState, type SkeletonShape } from '../ui'
+
+export type ReadStateProps<TData> = {
+  /** What is loading, in the operator's words: "the queue". */
+  subject: string
+  isPending: boolean
+  error: unknown
+  data: TData | undefined
+  onRetry: () => void
+  /**
+   * Shape the pending state takes: the content it stands in for (rows of a
+   * list or table, a poster grid, a title's header), or the one-line pending
+   * pattern for anything without a shape of its own.
+   */
+  pending?: SkeletonShape | 'state'
+  children: (data: TData) => ReactNode
+}
+
+/**
+ * The one place a read's three outcomes are rendered.
+ *
+ * Pending and error are announced (`role="status"`, `role="alert"`) by the 3.1
+ * patterns, so a page that uses this gate cannot forget to announce a change.
+ * The content is a function of loaded data, which is what keeps a page from
+ * rendering half a read.
+ *
+ * A refresh that fails keeps what was already read, with the failure above it:
+ * taking the content away would also discard whatever it holds, such as an
+ * unsaved edit or a search it is watching. The failure keeps its own
+ * slot, so its coming and going never remounts the content.
+ */
+export function ReadState<TData>({
+  children,
+  data,
+  error,
+  isPending,
+  onRetry,
+  pending = 'state',
+  subject,
+}: ReadStateProps<TData>) {
+  const t = useTranslate()
+  const failure = useFailureMessage()
+  const refusal =
+    error === null || error === undefined ? null : (
+      <ErrorState description={failure(error, t('state.error.title'))} onRetry={onRetry} />
+    )
+  if (refusal !== null && data === undefined) return refusal
+  if (isPending || data === undefined) {
+    return pending === 'state' ? (
+      <PendingState subject={subject} />
+    ) : (
+      <PendingSkeleton shape={pending} subject={subject} />
+    )
+  }
+  return (
+    <>
+      {refusal}
+      {children(data)}
+    </>
+  )
+}

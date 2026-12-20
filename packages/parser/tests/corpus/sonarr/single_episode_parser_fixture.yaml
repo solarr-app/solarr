@@ -1,0 +1,773 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/SingleEpisodeParserFixture.cs
+groups:
+  should_parse_single_episode:
+    params:
+    - postTitle
+    - title
+    - seasonNumber
+    - episodeNumber
+    cases:
+    - postTitle: Series.With.Title.S02E15
+      title: Series With Title
+      seasonNumber: 2
+      episodeNumber: 15
+    - postTitle: Series.and.a.Title.103.720p.HDTV.X264-DIMENSION
+      title: Series and a Title
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: Series.and.a.Title.113.720p.HDTV.X264-DIMENSION
+      title: Series and a Title
+      seasonNumber: 1
+      episodeNumber: 13
+    - postTitle: Series.and.a.Title.1013.720p.HDTV.X264-DIMENSION
+      title: Series and a Title
+      seasonNumber: 10
+      episodeNumber: 13
+    - postTitle: Series.Title.4x05.HDTV.XviD-LOL
+      title: Series Title
+      seasonNumber: 4
+      episodeNumber: 5
+    - postTitle: Series.Title.S03E06.DVDRip.XviD-WiDE
+      title: Series Title
+      seasonNumber: 3
+      episodeNumber: 6
+    - postTitle: Series.Title.S10E27.WS.DSR.XviD-2HD
+      title: Series Title
+      seasonNumber: 10
+      episodeNumber: 27
+    - postTitle: Series.Title.2010.S02E14.HDTV.XviD-LOL
+      title: Series Title 2010
+      seasonNumber: 2
+      episodeNumber: 14
+    - postTitle: Series Title 0 S01E19 720p WEB DL DD5 1 H 264 NT
+      title: Series Title 0
+      seasonNumber: 1
+      episodeNumber: 19
+    - postTitle: The Series Title S01E14 A Message Back 720p WEB DL DD5 1 H264 SURFER
+      title: The Series Title
+      seasonNumber: 1
+      episodeNumber: 14
+    - postTitle: Series Title S01E07 WS PDTV XviD FUtV
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 7
+    - postTitle: Series.Title.S03E19.DVDRip.XviD-OSiTV
+      title: Series Title
+      seasonNumber: 3
+      episodeNumber: 19
+    - postTitle: S03E09 WS PDTV XviD FUtV
+      title: ''
+      seasonNumber: 3
+      episodeNumber: 9
+    - postTitle: 5x10 WS PDTV XviD FUtV
+      title: ''
+      seasonNumber: 5
+      episodeNumber: 10
+    - postTitle: Series.Title.2009.S01E14.HDTV.XviD-LOL
+      title: Series Title 2009
+      seasonNumber: 1
+      episodeNumber: 14
+    - postTitle: Series.Title.1995.S03E20.HDTV.XviD-LOL
+      title: Series Title 1995
+      seasonNumber: 3
+      episodeNumber: 20
+    - postTitle: Series.Title.S03E115.DVDRip.XviD-OSiTV
+      title: Series Title
+      seasonNumber: 3
+      episodeNumber: 115
+    - postTitle: Series Title - S02E21 - 94 Meetings - 720p TV.mkv
+      title: Series Title
+      seasonNumber: 2
+      episodeNumber: 21
+    - postTitle: 24-7 Series - Title - Road to the Sonarr - S01E03 - Episode 3.mkv
+      title: 24-7 Series - Title - Road to the Sonarr
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: Series.Title.Inc.S03E19.DVDRip."XviD"-OSiTV
+      title: Series Title Inc
+      seasonNumber: 3
+      episodeNumber: 19
+    - postTitle: Series Title-0 (2010) - 1x05 - Missing Title
+      title: Series Title-0 (2010)
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: Series Title-0 (2010) - 1x05 - Title
+      title: Series Title-0 (2010)
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: Series Title - S06E13 - 5 to 9 [DVD]
+      title: Series Title
+      seasonNumber: 6
+      episodeNumber: 13
+    - postTitle: Series Title - S02E21 - 18-5-4
+      title: Series Title
+      seasonNumber: 2
+      episodeNumber: 21
+    - postTitle: Series.Title.S01E07.21.0.Jump.Street.720p.WEB-DL.DD5.1.h.264-KiNGS
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 7
+    - postTitle: Series.Title.525
+      title: Series Title
+      seasonNumber: 5
+      episodeNumber: 25
+    - postTitle: Series Title - 10x12 - 24 Hour Propane People [SDTV]
+      title: Series Title
+      seasonNumber: 10
+      episodeNumber: 12
+    - postTitle: Series Title S01E06 3 Beers For Batali DVDRip XviD SPRiNTER
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 6
+    - postTitle: 24 7 Series-Title - Road to the Sonarr Part01 720p HDTV x264 ORENJI
+      title: 24 7 Series-Title - Road to the Sonarr
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 24 7 Series-Title - Road to the Sonarr Part 02 720p HDTV x264 ORENJI
+      title: 24 7 Series-Title - Road to the Sonarr
+      seasonNumber: 1
+      episodeNumber: 2
+    - postTitle: 24-7 Series-Title - Road to the Sonarr - S01E01 - Part 1
+      title: 24-7 Series-Title - Road to the Sonarr
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: S6E02-Unwrapped-(Playing With Food) - [DarkData]
+      title: ''
+      seasonNumber: 6
+      episodeNumber: 2
+    - postTitle: S06E03-Unwrapped-(Number Ones Unwrapped) - [DarkData]
+      title: ''
+      seasonNumber: 6
+      episodeNumber: 3
+    - postTitle: Series Title S02E21 18 5 4 720p WEB DL DD5 1 h 264 EbP
+      title: Series Title
+      seasonNumber: 2
+      episodeNumber: 21
+    - postTitle: 01x04 - Halloween, Part 1 - 720p WEB-DL
+      title: ''
+      seasonNumber: 1
+      episodeNumber: 4
+    - postTitle: series.s03.e05.ws.dvdrip.xvid-m00tv
+      title: series
+      seasonNumber: 3
+      episodeNumber: 5
+    - postTitle: series.2009.416.hdtv-lol
+      title: series 2009
+      seasonNumber: 4
+      episodeNumber: 16
+    - postTitle: series.six-0.2010.217.hdtv-lol
+      title: series six-0 2010
+      seasonNumber: 2
+      episodeNumber: 17
+    - postTitle: Series Title - S1936E18 - I Love to Singa
+      title: Series Title
+      seasonNumber: 1936
+      episodeNumber: 18
+    - postTitle: Series_Title!_-_7x6_-_The_Scarlett_Getter_[SDTV]
+      title: Series Title!
+      seasonNumber: 7
+      episodeNumber: 6
+    - postTitle: Series_Title_-_1x1_-_Live_and_Learn_[HDTV-720p]
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Top Series - 07x03 - 2005.11.70
+      title: Top Series
+      seasonNumber: 7
+      episodeNumber: 3
+    - postTitle: Series.S04E09.Swan.Song.1080p.WEB-DL.DD5.1.H.264-ECI
+      title: Series
+      seasonNumber: 4
+      episodeNumber: 9
+    - postTitle: S08E20 50-50 Carla [DVD]
+      title: ''
+      seasonNumber: 8
+      episodeNumber: 20
+    - postTitle: Series S08E20 50-50 Carla [DVD]
+      title: Series
+      seasonNumber: 8
+      episodeNumber: 20
+    - postTitle: S02E10 6-50 to SLC [SDTV]
+      title: ''
+      seasonNumber: 2
+      episodeNumber: 10
+    - postTitle: Developers & Coders S02E10 6-50 to SLC [SDTV]
+      title: Developers & Coders
+      seasonNumber: 2
+      episodeNumber: 10
+    - postTitle: The_Big_Series_Title_-_6x12_-_The_Code_Review_Equivalency_[HDTV-720p]
+      title: The Big Series Title
+      seasonNumber: 6
+      episodeNumber: 12
+    - postTitle: Series_Title.19x06.720p_HDTV_x264-FoV
+      title: Series Title
+      seasonNumber: 19
+      episodeNumber: 6
+    - postTitle: Series.S03E10.Alexandra.720p.WEB-DL.AAC2.0.H.264-CROM.mkv
+      title: Series
+      seasonNumber: 3
+      episodeNumber: 10
+    - postTitle: (Series of Title s03 e - "Series of Title Season 3 Episode 10"
+      title: Series of Title
+      seasonNumber: 3
+      episodeNumber: 10
+    - postTitle: Series.Hunters.Galatic.S05E607.720p.hdtv.x264
+      title: Series Hunters Galatic
+      seasonNumber: 5
+      episodeNumber: 607
+    - postTitle: Series.Time.With.Dev1.And.Dev2.S01E20.720p.BluRay.x264-DEiMOS
+      title: Series Time With Dev1 And Dev2
+      seasonNumber: 1
+      episodeNumber: 20
+    - postTitle: Series.S01E04.2-45.PM.[HDTV-720p].mkv
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 4
+    - postTitle: S01E04
+      title: ''
+      seasonNumber: 1
+      episodeNumber: 4
+    - postTitle: 1x04
+      title: ''
+      seasonNumber: 1
+      episodeNumber: 4
+    - postTitle: 10.Lines.You.Know.About.Code.S02E04.Prohibition.HDTV.XviD-AFG
+      title: 10 Lines You Know About Code
+      seasonNumber: 2
+      episodeNumber: 4
+    - postTitle: 30 Series - S01E01 - Pilot.avi
+      title: 30 Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 666 Series Title - S01E01
+      title: 666 Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series 13 - S01E01
+      title: Series 13
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Don't Ever Trust The B---- in Code 23.S01E01
+      title: Don't Ever Trust The B---- in Code 23
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Warehouse.13.S01E01
+      title: Warehouse 13
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Never.Trust.The.B----.in.Code.23.S01E01
+      title: Never Trust The B---- in Code 23
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 42 S01E01
+      title: '42'
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 69.S01E01
+      title: '69'
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series - 2x12 - The Choice [HDTV-1080p].mkv
+      title: Series
+      seasonNumber: 2
+      episodeNumber: 12
+    - postTitle: Series - 2x4 - New Car Smell [HDTV-1080p].mkv
+      title: Series
+      seasonNumber: 2
+      episodeNumber: 4
+    - postTitle: Top Series - 06x11 - 2005.08.07
+      title: Top Series
+      seasonNumber: 6
+      episodeNumber: 11
+    - postTitle: The_Series_US_s06e19_04.28.2014_hdtv.x264.Poke.mp4
+      title: The Series US
+      seasonNumber: 6
+      episodeNumber: 19
+    - postTitle: the.Series.110.hdtv-lol
+      title: the Series
+      seasonNumber: 1
+      episodeNumber: 10
+    - postTitle: 2009x09 [SDTV].avi
+      title: ''
+      seasonNumber: 2009
+      episodeNumber: 9
+    - postTitle: S2009E09 [SDTV].avi
+      title: ''
+      seasonNumber: 2009
+      episodeNumber: 9
+    - postTitle: Series Week S2009E09 [SDTV].avi
+      title: Series Week
+      seasonNumber: 2009
+      episodeNumber: 9
+    - postTitle: St_Series_209_Aids_And_Comfort
+      title: St Series
+      seasonNumber: 2
+      episodeNumber: 9
+    - postTitle: '[Impatience] Series - 0x01 [720p][34073169].mkv'
+      title: Series
+      seasonNumber: 0
+      episodeNumber: 1
+    - postTitle: Series.Title.S15.E06.City.Sushi
+      title: Series Title
+      seasonNumber: 15
+      episodeNumber: 6
+    - postTitle: Series Title - S15 E06 - City Code
+      title: Series Title
+      seasonNumber: 15
+      episodeNumber: 6
+    - postTitle: Series S1-E1-WEB-DL-1080p-NZBgeek
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series S1E1-WEB-DL-1080p-NZBgeek
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series.S010E16.720p.HDTV.X264-DIMENSION
+      title: Series
+      seasonNumber: 10
+      episodeNumber: 16
+    - postTitle: '[ www.Torrenting.com ] - Series.2012.S02E17.720p.HDTV.X264-DIMENSION'
+      title: Series 2012
+      seasonNumber: 2
+      episodeNumber: 17
+    - postTitle: Series.2012.S02E18.720p.HDTV.X264-DIMENSION.mkv
+      title: Series 2012
+      seasonNumber: 2
+      episodeNumber: 18
+    - postTitle: Series - Season 1 - Episode 01 (Resolution).avi
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 5x09 - 100 [720p WEB-DL].mkv
+      title: ''
+      seasonNumber: 5
+      episodeNumber: 9
+    - postTitle: 1x03 - 274 [1080p BluRay].mkv
+      title: ''
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: 1x03 - The 112th Congress [1080p BluRay].mkv
+      title: ''
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: Series.2012.S02E14.720p.HDTV.X264-DIMENSION [PublicHD].mkv
+      title: Series 2012
+      seasonNumber: 2
+      episodeNumber: 14
+    - postTitle: Series.2009.S06E03.720p.HDTV.X264-DIMENSION [PublicHD].mkv
+      title: Series 2009
+      seasonNumber: 6
+      episodeNumber: 3
+    - postTitle: 20-1.2014.S02E01.720p.HDTV.x264-CROOKS
+      title: 20-1 2014
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: Series - S01E09 - Debate 109
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 9
+    - postTitle: Series - S02E02 - My Maserati Does 185
+      title: Series
+      seasonNumber: 2
+      episodeNumber: 2
+    - postTitle: 6x13 - The Series Show 100th Episode Special
+      title: ''
+      seasonNumber: 6
+      episodeNumber: 13
+    - postTitle: The Series And the Show - S41 E10478 - 2014-08-15
+      title: The Series And the Show
+      seasonNumber: 41
+      episodeNumber: 10478
+    - postTitle: The Series And the Show - S42 E10591 - 2015-01-27
+      title: The Series And the Show
+      seasonNumber: 42
+      episodeNumber: 10591
+    - postTitle: Series Title [1x05] Episode Title
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: Series Title [S01E05] Episode Title
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: Series Title Season 01 Episode 05 720p
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: The Series And the Show - S42 E10713 - 2015-07-20.mp4
+      title: The Series And the Show
+      seasonNumber: 42
+      episodeNumber: 10713
+    - postTitle: Series.103.hdtv-lol[ettv].mp4
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: Series - 01x02 - The Rooster Prince - [itz_theo]
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 2
+    - postTitle: Series (2009) - [06x16] - Room 147.mp4
+      title: Series (2009)
+      seasonNumber: 6
+      episodeNumber: 16
+    - postTitle: grp-zoos01e11-1080p
+      title: grp-zoo
+      seasonNumber: 1
+      episodeNumber: 11
+    - postTitle: grp-zoo-s01e11-1080p
+      title: grp-zoo
+      seasonNumber: 1
+      episodeNumber: 11
+    - postTitle: Series!.S2016E14.2016-01-20.avi
+      title: Series!
+      seasonNumber: 2016
+      episodeNumber: 14
+    - postTitle: John.Smith.The.Series.Title.5of9.The.Universe.Of.Development.1990.DVDRip.x264-HANDJOB
+      title: John Smith The Series Title
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: Judge Developer 2016 02 25 S20E142
+      title: Judge Developer
+      seasonNumber: 20
+      episodeNumber: 142
+    - postTitle: Judge Developer 2016 02 25 S20E143
+      title: Judge Developer
+      seasonNumber: 20
+      episodeNumber: 143
+    - postTitle: Red Show - S02 - E06 - Parallel Series
+      title: Red Show
+      seasonNumber: 2
+      episodeNumber: 6
+    - postTitle: App.Sonarr.Made.in.Canada.Part.Two.720p.HDTV.x264-2HD
+      title: App Sonarr Made in Canada
+      seasonNumber: 1
+      episodeNumber: 2
+    - postTitle: The.100000.Series.Title.2016.S01E05.720p.HDTV.x264-W4F
+      title: The 100000 Series Title 2016
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: Series S01E02 (22 October 2016) HDTV 720p [Webrip]
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 2
+    - postTitle: this.is.a.show.2015.0308-yestv
+      title: this is a show 2015
+      seasonNumber: 3
+      episodeNumber: 8
+    - postTitle: Series - S2016E231
+      title: Series
+      seasonNumber: 2016
+      episodeNumber: 231
+    - postTitle: Series - 2016x231
+      title: Series
+      seasonNumber: 2016
+      episodeNumber: 231
+    - postTitle: Short.Series.S26E022.HDTV.x264-FiHTV
+      title: Short Series
+      seasonNumber: 26
+      episodeNumber: 22
+    - postTitle: Super.Series.S01.Ep06.1080p.BluRay.DTS.x264-MiR
+      title: Super Series
+      seasonNumber: 1
+      episodeNumber: 6
+    - postTitle: Series 104 - S01E07 The Developers [SDTV]
+      title: Series 104
+      seasonNumber: 1
+      episodeNumber: 7
+    - postTitle: 11-02 The Series Reaction (HD).m4v
+      title: ''
+      seasonNumber: 11
+      episodeNumber: 2
+    - postTitle: Plus Series la title - S14E3533 FRENCH WEBRIP H.264 AAC (09.05.2018)
+      title: Plus Series la title
+      seasonNumber: 14
+      episodeNumber: 3533
+    - postTitle: The Series - S01E02 - Earth Skills HDTV-1080p AVC DTS [EN+FR+ES+PT+DA+FI+NB+SV]
+      title: The Series
+      seasonNumber: 1
+      episodeNumber: 2
+    - postTitle: Series Title - S01E01 - Day 100 [SDTV]
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series.Title.S01.Ep.01.English.AC3.DL.1080p.BluRay-Sonarr
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series.Title.S01.E.01.English.AC3.DL.1080p.BluRay-Sonarr
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series.Title.S01.Ep01.English.AC3.DL.1080p.BluRay-Sonarr
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series.Title.S01.E01.English.AC3.DL.1080p.BluRay-Sonarr
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series.Title.S01EP01.English.AC3.DL.1080p.BluRay-Sonarr
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: tvs-amgo-dd51-dl-7p-azhd-x264-103
+      title: tvs-amgo-dd51-dl-7p-azhd
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: Series Title - S01E01 [AC3 5.1 Castellano][www.descargas2020.org]
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series Title - [02x01] - Episode 1
+      title: Series Title
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: Series.Title.Of.S01E01.xyz
+      title: Series Title Of
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: '[RlsGrp] Series Title - S01E27 - 24-Hour'
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 27
+    - postTitle: Series Title - S02E01 1920x910
+      title: Series Title
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: Anime Title - S2020E1527 [1527] [2020-10-11] - Episode Title
+      title: Anime Title
+      seasonNumber: 2020
+      episodeNumber: 1527
+    - postTitle: Anime Title - S2010E994 [0994] [2010-02-28] - Episode Title [x264 720p][AAC 2ch][HS][Shion+GakiDave]
+      title: Anime Title
+      seasonNumber: 2010
+      episodeNumber: 994
+    - postTitle: Series Title - Temporada 2 [HDTV 720p][Cap.201][AC3 5.1 Castellano][www.pctnew.com]
+      title: Series Title
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: Series Title - Temporada 2 [HDTV 720p][Cap.1901][AC3 5.1 Castellano][www.pctnew.com]
+      title: Series Title
+      seasonNumber: 19
+      episodeNumber: 1
+    - postTitle: Series Title 1x1
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 1x1
+      title: ''
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 'Series Title [2022] [S25E13] [PL] [720p] [WEB-DL-CZRG] [x264] '
+      title: Series Title [2022]
+      seasonNumber: 25
+      episodeNumber: 13
+    - postTitle: Series T Se.3 afl.3
+      title: Series T
+      seasonNumber: 3
+      episodeNumber: 3
+    - postTitle: '[Anime Chap] Anime Title! S01E09 [WEB 1080p] {OP & ED Lyrics} - Episode 9 (The Eminence in Shadow)'
+      title: Anime Title!
+      seasonNumber: 1
+      episodeNumber: 9
+    - postTitle: '[Anime Chap] Anime Title! S01E12 [WEB 1080p] {OP & ED Lyrics} - Episode 12 (The Eminence in Shadow)'
+      title: Anime Title!
+      seasonNumber: 1
+      episodeNumber: 12
+    - postTitle: SeriesTitle-S16E08-10426008-0.mkv
+      title: SeriesTitle
+      seasonNumber: 16
+      episodeNumber: 8
+    - postTitle: Series-S07E12-31st_Century_Fox-[Bluray-1080p].mkv
+      title: Series
+      seasonNumber: 7
+      episodeNumber: 12
+    - postTitle: TheTitle-S12E13-3_Acts_of_God.mkv
+      title: TheTitle
+      seasonNumber: 12
+      episodeNumber: 13
+    - postTitle: Series Title - Temporada 2 [HDTV 720p][Cap.408]
+      title: Series Title
+      seasonNumber: 4
+      episodeNumber: 8
+    - postTitle: Series Title [HDTV][Cap.104](website.com).avi
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 4
+    - postTitle: Series Title [HDTV][Cap.402](website.com).avi
+      title: Series Title
+      seasonNumber: 4
+      episodeNumber: 2
+    - postTitle: Series Title [HDTV 720p][Cap.101](website.com).mkv
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: 'Босх: Спадок (S2E1) / Series: Legacy (S2E1) (2023) WEB-DL 1080p Ukr/Eng | sub Eng'
+      title: 'Series: Legacy'
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: 'Босх: Спадок / Series: Legacy / S2E1 of 10 (2023) WEB-DL 1080p Ukr/Eng | sub Eng'
+      title: 'Series: Legacy'
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: Titles.s06e01.1999.BDRip.1080p.Ukr.Eng.AC3.Hurtom.TNU.Tenax555
+      title: Titles
+      seasonNumber: 6
+      episodeNumber: 1
+    - postTitle: Titles.s06.01.1999.BDRip.1080p.Ukr.Eng.AC3.Hurtom.TNU.Tenax555
+      title: Titles
+      seasonNumber: 6
+      episodeNumber: 1
+    - postTitle: '[Judas] Series Title (2024) - S01E14'
+      title: Series Title (2024)
+      seasonNumber: 1
+      episodeNumber: 14
+    - postTitle: '[ReleaseGroup] SeriesTitle S01E1 Webdl 1080p'
+      title: SeriesTitle
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: '[SubsPlus+] Series no Chill - S02E01 (NF WEB 1080p AVC AAC)'
+      title: Series no Chill
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: '[SubsPlus+] Series no Chill - S02E01v2 (NF WEB 1080p AVC AAC)'
+      title: Series no Chill
+      seasonNumber: 2
+      episodeNumber: 1
+    - postTitle: Series - Temporada 1 - [HDTV 1080p][Cap.101](wolfmax4k.com)
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series [HDTV 1080p][Cap.101](wolfmax4k.com)
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Series [HDTV 1080p][Cap. 101](wolfmax4k.com).mkv
+      title: Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Amazing Title (2024/S01E07/DSNP/WEB-DL/1080p/ESP/EAC3 5.1/ING/EAC3 5.1 Atmos/SUBS) SPWEB
+      title: Amazing Title (2024)
+      seasonNumber: 1
+      episodeNumber: 7
+    - postTitle: Mini Title (Miniserie) (2024/S01E07/DSNP/WEB-DL/1080p/ESP/EAC3 5.1/ING/EAC3 5.1 Atmos/SUBS) SPWEB
+      title: Mini Title (2024)
+      seasonNumber: 1
+      episodeNumber: 7
+    - postTitle: Series.S006E18.Some.Title.Name-Part.1.1080p.WEB-DL.AAC2.0.H.264-Release
+      title: Series
+      seasonNumber: 6
+      episodeNumber: 18
+    - postTitle: Series.2006.S006E18.Some.Title.Name-Part.1.1080p.WEB-DL.AAC2.0.H.264-Release
+      title: Series 2006
+      seasonNumber: 6
+      episodeNumber: 18
+    - postTitle: 我的人间烟火.Fireworks.Series.S01E01.2023.V2.1080p.WEB-DL.H264.AAC-SeeWEB
+      title: Fireworks Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: Fireworks.Series.S01E01.2023.V2.1080p.WEB-DL.H264.AAC-SeeWEB
+      title: Fireworks Series
+      seasonNumber: 1
+      episodeNumber: 1
+    - postTitle: S3E3 - Seventeen Seconds [1080p]
+      title: ''
+      seasonNumber: 3
+      episodeNumber: 3
+    - postTitle: S3E3 - Part 3 Seventeen Seconds [1080p]
+      title: ''
+      seasonNumber: 3
+      episodeNumber: 3
+    - postTitle: S03E03 - Part 3 Seventeen Seconds [1080p]
+      title: ''
+      seasonNumber: 3
+      episodeNumber: 3
+    - postTitle: '[VARYG] Series at Age 29 S01E03 Rirui and Anyango 1080p CR WEB-DL AAC2.0 H.264 (29-sai Dokushin Chuuken Boukensha no Nichijou, Multi-Subs)'
+      title: Series at Age 29
+      seasonNumber: 1
+      episodeNumber: 3
+    - postTitle: Series S093E081 1080p ALL4 WEB-DL AAC2 0 H 264-JJUNAHJAMESON
+      title: Series
+      seasonNumber: 93
+      episodeNumber: 81
+    - postTitle: Series S87E136 1080p WEB-DL x264-NGP
+      title: Series
+      seasonNumber: 87
+      episodeNumber: 136
+    - postTitle: Series S092E001 1080p ALL4 WEB-DL AAC2 0 H 264-JJunahJameson
+      title: Series
+      seasonNumber: 92
+      episodeNumber: 1
+    - postTitle: Series s90 e43 1080p HDTV AAC H264
+      title: Series
+      seasonNumber: 90
+      episodeNumber: 43
+    - postTitle: 'Series - S3E10 - Episode #3.10 - rus 720p WEBDL (LostFilm)'
+      title: Series
+      seasonNumber: 3
+      episodeNumber: 10
+    - postTitle: 'Series - S03E10 - Episode #3.10 - rus 720p WEBDL (LostFilm)'
+      title: Series
+      seasonNumber: 3
+      episodeNumber: 10
+  should_parse_japanese_variety_show_format:
+    params:
+    - postTitle
+    - title
+    - seasonNumber
+    - episodeNumber
+    cases:
+    - postTitle: 221208 ABC123 Series Title Season 39 ep11.mp4
+      title: ABC123 Series Title
+      seasonNumber: 39
+      episodeNumber: 11
+    - postTitle: 221208 ABC123 Series Title ep34[1080p60 H264].mp4
+      title: ABC123 Series Title
+      seasonNumber: 1
+      episodeNumber: 34
+    - postTitle: '221205 ABC123 17研究所！ #17.ts'
+      title: ABC123 17研究所！
+      seasonNumber: 1
+      episodeNumber: 17
+    - postTitle: 221201 Series Title! ABC123 ep219[720p.h264].mp4
+      title: Series Title! ABC123
+      seasonNumber: 1
+      episodeNumber: 219
+    - postTitle: 221206 Series Title! ep08(Tanaka Miku).ts
+      title: Series Title!
+      seasonNumber: 1
+      episodeNumber: 8
+    - postTitle: 210810 ABC123 Series Title ep05.mp4
+      title: ABC123 Series Title
+      seasonNumber: 1
+      episodeNumber: 5
+    - postTitle: 221204 乃木坂工事中 ep389.mp4
+      title: 乃木坂工事中
+      seasonNumber: 1
+      episodeNumber: 389
+  should_parse_decimal_number_as_special:
+    params:
+    - postTitle
+    - title
+    - seasonNumber
+    - episodeNumber
+    cases:
+    - postTitle: Series Title S01E11.5 [SP]-The Poppies Bloom Red on the Battlefield
+      title: Series Title
+      seasonNumber: 1
+      episodeNumber: 11
+  should_parse_split_episode:
+    params:
+    - postTitle
+    - title
+    - seasonNumber
+    - episodeNumber
+    cases:
+    - postTitle: Series.Title.S06E01b.Fade.Out.Fade.in.Part.2.1080p.DSNP.WEB-DL.AAC2.0.H.264-FLUX
+      title: Series Title
+      seasonNumber: 6
+      episodeNumber: 1

@@ -1,0 +1,22 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/NormalizeEpisodeTitleFixture.cs
+groups:
+  should_normalize_episode_title:
+    params:
+    - input
+    - expected
+    cases:
+    - input: Episode Title
+      expected: episode title
+    - input: A.B,C;
+      expected: a b c
+    - input: Episode  Title
+      expected: episode title
+    - input: French Title (1)
+      expected: french title
+    - input: Series.Title.S01.Special.Episode.Title.720p.HDTV.x264-Sonarr
+      expected: episode title
+    - input: Series.Title.S01E00.Episode.Title.720p.HDTV.x264-Sonarr
+      expected: episode title

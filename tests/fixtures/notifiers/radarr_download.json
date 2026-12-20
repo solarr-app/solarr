@@ -1,0 +1,53 @@
+{
+  "eventType": "Download",
+  "instanceName": "Solarr",
+  "applicationUrl": "http://solarr:8989",
+  "isUpgrade": true,
+  "downloadClient": "SABnzbd",
+  "downloadClientType": "Usenet",
+  "downloadId": "nzo-controlled-id",
+  "customFormatInfo": {
+    "customFormats": [{"id": 1, "name": "Release Group"}],
+    "customFormatScore": 10
+  },
+  "movie": {
+    "id": 1,
+    "title": "The Matrix",
+    "year": 1999,
+    "filePath": null,
+    "releaseDate": "1999-03-31",
+    "folderPath": "/movies/The Matrix (1999)",
+    "tmdbId": 603,
+    "imdbId": "tt0133093",
+    "overview": "A hacker learns the truth.",
+    "genres": ["Action"],
+    "tags": ["favorite"],
+    "originalLanguage": {"id": 1, "name": "English"}
+  },
+  "remoteMovie": {
+    "tmdbId": 603,
+    "imdbId": "tt0133093",
+    "title": "The Matrix",
+    "year": 1999
+  },
+  "movieFile": {
+    "id": 201,
+    "relativePath": "The Matrix (1999).mkv",
+    "path": "/movies/The Matrix (1999)/The Matrix (1999).mkv",
+    "quality": "Bluray-1080p",
+    "qualityVersion": 1,
+    "releaseGroup": "GROUP",
+    "sceneName": "The.Matrix.1999.1080p.BluRay.x264-GROUP",
+    "size": 8000000000,
+    "dateAdded": "2026-08-23T12:29:00Z",
+    "languages": [{"id": 1, "name": "English"}],
+    "sourcePath": "/downloads/The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv",
+    "indexerFlags": ""
+  },
+  "release": {
+    "releaseTitle": "The.Matrix.1999.1080p.BluRay.x264-GROUP",
+    "indexer": "NZBgeek",
+    "size": 8100000000,
+    "indexerFlags": []
+  }
+}

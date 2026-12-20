@@ -1,0 +1,259 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/DailyEpisodeParserFixture.cs
+groups:
+  should_parse_daily_episode:
+    params:
+    - postTitle
+    - title
+    - year
+    - month
+    - day
+    cases:
+    - postTitle: Series Title 2011 04 18 Emma Roberts HDTV XviD BFF
+      title: Series Title
+      year: 2011
+      month: 4
+      day: 18
+    - postTitle: A Late Talk Show 2011 04 15 1080i HDTV DD5 1 MPEG2 TrollHD
+      title: A Late Talk Show
+      year: 2011
+      month: 4
+      day: 15
+    - postTitle: A.Late.Talk.Show.2010.10.11.Johnny.Knoxville.iTouch-MW
+      title: A Late Talk Show
+      year: 2010
+      month: 10
+      day: 11
+    - postTitle: A Late Talk Show - 2011-04-12 - Gov. Deval Patrick
+      title: A Late Talk Show
+      year: 2011
+      month: 4
+      day: 12
+    - postTitle: 2011.01.10 - A Late Talk Show- HD TV.mkv
+      title: ''
+      year: 2011
+      month: 1
+      day: 10
+    - postTitle: 2011.03.13 - A Late Talk Show - HD TV.mkv
+      title: ''
+      year: 2011
+      month: 3
+      day: 13
+    - postTitle: A Late Talk Show - 2011-06-16 - Larry David, "Bachelorette" Ashley Hebert, Pitbull with Ne-Yo
+      title: A Late Talk Show
+      year: 2011
+      month: 6
+      day: 16
+    - postTitle: 2020.A.Late.Talk.Show.2012.16.02.PDTV.XviD-C4TV
+      title: 2020 A Late Talk Show
+      year: 2012
+      month: 2
+      day: 16
+    - postTitle: 2020.A.Late.Talk.Show.2012.13.02.PDTV.XviD-C4TV
+      title: 2020 A Late Talk Show
+      year: 2012
+      month: 2
+      day: 13
+    - postTitle: 2020.A.Late.Talk.Show.2011.12.02.PDTV.XviD-C4TV
+      title: 2020 A Late Talk Show
+      year: 2011
+      month: 12
+      day: 2
+    - postTitle: Series Title - 2013-10-30 - Episode Title (1) [HDTV-720p]
+      title: Series Title
+      year: 2013
+      month: 10
+      day: 30
+    - postTitle: The_Series_US_04.28.2014_hdtv.x264.Poke.mp4
+      title: The Series US
+      year: 2014
+      month: 4
+      day: 28
+    - postTitle: A.Late.Talk.Show.140722.720p.HDTV.x264-YesTV
+      title: A Late Talk Show
+      year: 2014
+      month: 7
+      day: 22
+    - postTitle: A_Late_Talk_Show_140722_720p_HDTV_x264-YesTV
+      title: A Late Talk Show
+      year: 2014
+      month: 7
+      day: 22
+    - postTitle: The Show Series 2015 02 09 WEBRIP s01e13
+      title: The Show Series
+      year: 2015
+      month: 2
+      day: 9
+    - postTitle: Tree_Series_2018_06_22_Seth_Meyers_720p_HEVC_x265-MeGusta
+      title: Tree Series
+      year: 2018
+      month: 6
+      day: 22
+    - postTitle: 20161024- Exotic Payback.21x41_720.mkv
+      title: ''
+      year: 2016
+      month: 10
+      day: 24
+    - postTitle: 2018-11-14.1080.all.mp4
+      title: ''
+      year: 2018
+      month: 11
+      day: 14
+    - postTitle: 2019_08_20_1080_all.mp4
+      title: ''
+      year: 2019
+      month: 8
+      day: 20
+    - postTitle: Series and Title 20201013 Ep7432 [720p WebRip (x264)] [SUBS]
+      title: Series and Title
+      year: 2020
+      month: 10
+      day: 13
+    - postTitle: Series Title (1955) - 1954-01-23 05 00 00 - Cottage for Sale.ts
+      title: Series Title (1955)
+      year: 1954
+      month: 1
+      day: 23
+    - postTitle: Series Title - 30-04-2024 HDTV 1080p H264 AAC
+      title: Series Title
+      year: 2024
+      month: 4
+      day: 30
+    - postTitle: Series On TitleClub E76 2024 08 08 1080p WEB H264-RnB96 [TJET]
+      title: Series On TitleClub
+      year: 2024
+      month: 8
+      day: 8
+    - postTitle: Series.Title.13.02.2025.1080i.HDTV.MPA2.0.H.264
+      title: Series Title
+      year: 2025
+      month: 2
+      day: 13
+    - postTitle: Series.2025.09.01.The.170.Million.Pound.Diamond.Scam.1080p.HDTV.H264-DEADPOOL'
+      title: Series
+      year: 2025
+      month: 9
+      day: 1
+    - postTitle: Series.2025.09.01.The.Million.Pound.Diamond.Scam.1080p.HDTV.H264-DEADPOOL'
+      title: Series
+      year: 2025
+      month: 9
+      day: 1
+    - postTitle: Series Title - 2026-07-03 - Episode Title 2026 [WEBDL-1080p]-RlsGrp
+      title: Series Title
+      year: 2026
+      month: 7
+      day: 3
+    - postTitle: Series Title - 2026-07-03 - Friday July 3 2026 [AMZN][WEBDL-1080p][EAC3 2.0][h264]-RlsGrp
+      title: Series Title
+      year: 2026
+      month: 7
+      day: 3
+    - postTitle: Series Title - 2026-07-03 - Recap 2025 Part 2 [WEBDL-1080p]-RlsGrp
+      title: Series Title
+      year: 2026
+      month: 7
+      day: 3
+    - postTitle: Series Title - 2026-07-03 - Look Back At 2025 Part.1
+      title: Series Title
+      year: 2026
+      month: 7
+      day: 3
+  should_parse_daily_episode_with_multiple_parts:
+    params:
+    - postTitle
+    - title
+    - year
+    - month
+    - day
+    - part
+    cases:
+    - postTitle: Series.Title.2015.09.07.Part1.720p.HULU.WEBRip.AAC2.0.H.264-Sonarr
+      title: Series Title
+      year: 2015
+      month: 9
+      day: 7
+      part: 1
+    - postTitle: Series.Title.2015.09.07.Part2.720p.HULU.WEBRip.AAC2.0.H.264-Sonarr
+      title: Series Title
+      year: 2015
+      month: 9
+      day: 7
+      part: 2
+    - postTitle: Series.Title.2015.09.07.Part.1.720p.HULU.WEBRip.AAC2.0.H.264-Sonarr
+      title: Series Title
+      year: 2015
+      month: 9
+      day: 7
+      part: 1
+    - postTitle: Series.Title.2015.09.07.Part.2.720p.HULU.WEBRip.AAC2.0.H.264-Sonarr
+      title: Series Title
+      year: 2015
+      month: 9
+      day: 7
+      part: 2
+  should_not_accept_ancient_daily_series:
+    params:
+    - title
+    cases:
+    - title: A Late Talk Show {year} {month} {day} Emma Roberts HDTV XviD BFF
+    - title: A Late Talk Show {year} {month} {day} 1080i HDTV DD5 1 MPEG2 TrollHD
+    - title: A.Late.Talk.Show.{year}.{month}.{day}.Johnny.Knoxville.iTouch-MW
+    - title: A Late Talk Show - {year}-{month}-{day} - Gov. Deval Patrick
+    - title: '{year}.{month}.{day} - A Late Talk Show  - HD TV.mkv'
+    - title: A Late Talk Show - {year}-{month}-{day} - Larry David, "Bachelorette" Ashley Hebert, Pitbull with Ne-Yo
+    - title: 2020.NZ.{year}.{month}.{day}.PDTV.XviD-C4TV
+  should_accept_dates_within_future_limit:
+    params:
+    - title
+    cases:
+    - title: A Late Talk Show {year} {month} {day} Emma Roberts HDTV XviD BFF
+    - title: A Late Talk Show {year} {month} {day} 1080i HDTV DD5 1 MPEG2 TrollHD
+    - title: A.Late.Talk.Show.{year}.{month}.{day}.Johnny.Knoxville.iTouch-MW
+    - title: A Late Talk Show  - {year}-{month}-{day} - Gov. Deval Patrick
+    - title: '{year}.{month}.{day} - A Late Talk Show  - HD TV.mkv'
+    - title: A Late Talk Show - {year}-{month}-{day} - Larry David, "Bachelorette" Ashley Hebert, Pitbull with Ne-Yo
+    - title: 2020.NZ.{year}.{month}.{day}.PDTV.XviD-C4TV
+  should_parse_episodes_released_before_their_air_date:
+    params:
+    - days
+    cases:
+    - days: 7
+    - days: 14
+  should_not_parse_dates_beyond_future_limit:
+    params:
+    - days
+    cases:
+    - days: 15
+    - days: 366
+  should_not_parse_ambiguous_daily_episode:
+    params:
+    - postTitle
+    cases:
+    - postTitle: Tmc - Quotidien - 05-06-2024 HDTV 1080p H264 AAC
+    - postTitle: Series.Title.12.02.2025.1080i.HDTV.MPA2.0.H.264
+  should_parse_daily_episode_using_short_month_format:
+    params:
+    - postTitle
+    - title
+    - year
+    - month
+    - day
+    cases:
+    - postTitle: Series 5th Mar 2025 1080 (Deep61)
+      title: Series
+      year: 2025
+      month: 3
+      day: 5
+    - postTitle: Series 31st Jan 2025 1080 (Deep61)
+      title: Series
+      year: 2025
+      month: 1
+      day: 31
+    - postTitle: Series 23rd Feb 2024 (Deep61)
+      title: Series
+      year: 2024
+      month: 2
+      day: 23

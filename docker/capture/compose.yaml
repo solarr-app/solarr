@@ -1,0 +1,78 @@
+# Phase 1C.2c Prowlarr application-sync traffic capture (ADR-0018 gate,
+# ADR-0020 Decision 2: capture is passive and carries no implementation
+# commitment).
+#
+# Prowlarr syncs its indexers to real Sonarr and Radarr, but every request
+# crosses the recording reverse proxy first, so the captured fixtures are
+# observed traffic against pinned upstream versions. Nothing here talks to
+# Solarr: this stack characterizes the contract Solarr must later answer.
+name: solarr-prowlarr-capture
+
+services:
+  fixture:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/fixture/serve.py"]
+    volumes:
+      - ../fixture:/fixture:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+
+  newznab:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/capture/newznab_fixture.py"]
+    volumes:
+      - .:/capture:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+
+  recorder:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/capture/recorder.py"]
+    # Host-owned journal files: the driver reads and truncates them directly.
+    user: "1000:1000"
+    volumes:
+      - .:/capture:ro
+      - ./runtime/out:/out
+    environment:
+      RECORDER_ROUTES: 8989=sonarr:8989,7878=radarr:7878
+      RECORDER_OUT: /out
+    depends_on:
+      - sonarr
+      - radarr
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr@sha256:c19aa4ecdf03d73e1d5c901da33744cb7eb4d921f89bafed1ca264601d7fa224
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/sonarr:/config
+    ports:
+      - "127.0.0.1:18989:8989"
+
+  radarr:
+    image: lscr.io/linuxserver/radarr@sha256:a45b5ab0f850f39edb4cc9c95bbd967b52ddc3d4574a4dfb45561177db6c88f4
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/radarr:/config
+    ports:
+      - "127.0.0.1:17878:7878"
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr@sha256:1295cff29d10b486c0d8324d1559a552140a5932bf8b3d87e398654414f63f92
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/prowlarr:/config
+    ports:
+      - "127.0.0.1:19696:9696"
+    depends_on:
+      - recorder
+      - fixture
+      - newznab

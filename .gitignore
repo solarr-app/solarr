@@ -1,0 +1,75 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+.omc/
+.uv-cache/
+uv.toml
+
+# Local agent coordination state and browser-session artifacts
+/.omx-state-locks/
+/.omx-state-locks.identity.json
+/.playwright-cli/
+
+# Tracer-run artifacts (docker/run-tracer.sh regenerates both)
+docker/runtime/
+
+# Capture-run artifacts (each run-capture.sh regenerates them)
+docker/capture/runtime/
+docker/compat-capture/runtime/
+docker/compat-verify/runtime/
+docker/exit/runtime/
+docker/web-verify/runtime/
+docker/dev/runtime/
+
+# Frontend dependencies and generated output. Distribution builds compile the
+# browser client and embed it in the wheel; generated files are never source.
+node_modules/
+frontend/node_modules/
+.vite/
+frontend/.output/
+src/solarr/web/
+
+# Local library databases (`solarr --database`, docker compose bind mounts)
+solarr.db
+solarr.db-journal
+solarr.db-wal
+solarr.db-shm
+solarr.db.lock
+
+# Media root for the compose deployment
+/library/
+
+# Session scratch files (ralph prompt contract: scratch_* at the repo root)
+scratch_*
+
+# Phantom entries from the Claude Code sandbox: deny-listed config paths are
+# masked with /dev/null character devices inside each sandboxed session's
+# mount namespace, and git run *inside* a session reports them as untracked.
+# They do not exist on the real filesystem. Ignored so `git add -A` and the
+# handoff stash inside sessions cannot pick them up.
+.claude/
+.mcp.json
+.bashrc
+.bash_profile
+.zshrc
+.zprofile
+.profile
+.gitconfig
+.gitmodules
+.idea
+.vscode
+.ripgreprc
+.omx
+.vitest/
+
+# Written by the hatch-vcs build hook from git tags (docs/releasing.md).
+src/solarr/_version.py
+packages/*/src/*/_version.py

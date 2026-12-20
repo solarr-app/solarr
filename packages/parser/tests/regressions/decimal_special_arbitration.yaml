@@ -1,0 +1,93 @@
+# Solarr parser regression fixture: decimal-special arbitration.
+#
+# Language-neutral on purpose, so other parsers can consume it as-is. It lives
+# outside tests/corpus/ because that tree is a byte-faithful extraction of
+# upstream's Sonarr/Radarr fixtures and never gains Solarr cases
+# (docs/divergences.md section 6).
+#
+# Sonarr has a dedicated SxxEyy special form for `.5 [SP]`; its ordinary
+# SxxEyy capture remains the integer episode and the special capture sets the
+# flag. Decimal absolute numbers are instead parsed into a separate special-
+# absolute field. Solarr's standard marker also accepts boundary-terminated
+# one/two-digit fractions, but its absolute recognizer used to take the suffix
+# as a second, stronger number. The direct suffix must stay with the standard
+# marker unless it is a justified anime absolute such as a zero-padded value in
+# a subgroup-prefixed release.
+source:
+  project: solarr
+  upstream_reference: https://github.com/Sonarr/Sonarr/blob/develop/src/NzbDrone.Core/Parser/Parser.cs
+assertion: primary
+cases:
+  - postTitle: Series Title S01E11.5 [SP]-The Poppies Bloom Red on the Battlefield
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [11]
+    absoluteEpisodeNumbers: []
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: true
+  - postTitle: Show.S01E11.5.720p
+    title: Show
+    seasonNumber: 1
+    episodeNumbers: [11]
+    absoluteEpisodeNumbers: []
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: true
+  - postTitle: Show.S01E01.33.720p.HDDVD.x264-GROUP
+    title: Show
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: []
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: true
+  - postTitle: Show.S01E01.264
+    title: Show
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: []
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false
+  - postTitle: Show.S01E01.265
+    title: Show
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: []
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false
+  # Sonarr's `.5 [SP]` form requires the bracketed marker. With `E02` glued to
+  # the suffix, `.5` is neither a decimal special nor an episode separator.
+  - postTitle: Show.S01E01.5E02
+    title: Show
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: []
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false
+  # Preserve Sonarr's subgroup/hash-backed double-numbered anime forms.
+  - postTitle: '[RlsGrp] Series Title S01E01.12 720p [A1B2C3D4]'
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: [12]
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false
+  - postTitle: '[RlsGrp] Series Title S01E01.264 720p [A1B2C3D4]'
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: [264]
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false
+  - postTitle: 'Series Title S01E01.264 [RlsGrp]'
+    title: Series Title
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: [264]
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false
+  - postTitle: '[RlsGrp]Series.Title.2010.S01E01.001.HDTV-720p.x264-DTS'
+    title: Series Title 2010
+    seasonNumber: 1
+    episodeNumbers: [1]
+    absoluteEpisodeNumbers: [1]
+    specialAbsoluteEpisodeNumbers: []
+    isSpecial: false

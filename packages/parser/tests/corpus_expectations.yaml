@@ -1,0 +1,425 @@
+# What Solarr's corpus harness expects for every group of the upstream corpus.
+#
+# `corpus/` is a byte-faithful extraction of upstream's fixtures, and a fixture
+# states only part of an expectation: the rest is the name or the body of the
+# upstream test method (`should_parse_dvd_quality` has no "DVD" in its cases).
+# This file states that rest as data, so the corpus is checkable from any
+# language. See README.md beside this file for the format.
+groups:
+  radarr:
+    anime_version_fixture:
+      should_be_able_to_parse_repack: {category: "quality", check: "revision_version"}
+    crap_parser_fixture:
+      should_not_parse_crap: {category: "crap", check: "crap"}
+      should_not_parse_random:
+        out_of_scope: "input is a random string generated upstream from a length; not data-reproducible"
+      should_not_parse_file_name_without_proper_spacing: {category: "crap", check: "crap", expect: ["fileName"]}
+      should_not_parse_invalid_release_name: {category: "crap", check: "crap", expect: ["fileName"]}
+    edition_parser_fixture:
+      should_parse_edition: {category: "movie", check: "edition"}
+      should_not_parse_edition: {category: "movie", check: "no_edition"}
+    extended_quality_parser_regex:
+      should_parse_reality_from_title: {category: "quality", check: "revision_real"}
+      should_parse_version_from_title: {category: "quality", check: "revision_version"}
+      should_parse_ultrahd_from_title: {category: "quality", check: "ultrahd_quality_id"}
+    iso_languages_fixture:
+      should_return_iso_language_for_English: {category: "language", check: "iso", expect: ["Language.ENGLISH"]}
+      unknown_or_invalid_code_should_return_null: {category: "language", check: "iso", expect: [null]}
+      should_return_portuguese: {category: "language", check: "iso", expect: ["Language.PORTUGUESE"]}
+      should_not_return_portuguese: {category: "language", check: "iso_not_portuguese"}
+      should_return_urdu: {category: "language", check: "iso", expect: ["Language.URDU"]}
+      should_return_romansh: {category: "language", check: "iso", expect: ["Language.ROMANSH"]}
+      should_return_georgian: {category: "language", check: "iso", expect: ["Language.GEORGIAN"]}
+      should_return_telugu: {category: "language", check: "iso", expect: ["Language.TELUGU"]}
+      should_return_afrikaans: {category: "language", check: "iso", expect: ["Language.AFRIKAANS"]}
+      should_return_marathi: {category: "language", check: "iso", expect: ["Language.MARATHI"]}
+      should_return_tagalog: {category: "language", check: "iso", expect: ["Language.TAGALOG"]}
+      should_return_mongolian: {category: "language", check: "iso", expect: ["Language.MONGOLIAN"]}
+      should_return_bengali: {category: "language", check: "iso", expect: ["Language.BENGALI"]}
+    language_parser_fixture:
+      should_parse_language_unknown: {category: "language", check: "languages", expect: ["Language.UNKNOWN"], options: {contain: false, absent: []}}
+      should_parse_language_english: {category: "language", check: "languages", expect: ["Language.ENGLISH"], options: {contain: true, absent: []}}
+      should_parse_language_french: {category: "language", check: "languages", expect: ["Language.FRENCH"], options: {contain: true, absent: []}}
+      should_parse_language_french_english: {category: "language", check: "languages", expect: ["Language.FRENCH", "Language.ENGLISH"], options: {contain: false, absent: []}}
+      should_parse_language_spanish: {category: "language", check: "languages", expect: ["Language.SPANISH"], options: {contain: true, absent: []}}
+      should_parse_language_german: {category: "language", check: "languages", expect: ["Language.GERMAN"], options: {contain: true, absent: []}}
+      should_parse_language_italian: {category: "language", check: "languages", expect: ["Language.ITALIAN"], options: {contain: true, absent: []}}
+      should_parse_language_danish: {category: "language", check: "languages", expect: ["Language.DANISH"], options: {contain: true, absent: []}}
+      should_parse_language_dutch: {category: "language", check: "languages", expect: ["Language.DUTCH"], options: {contain: true, absent: []}}
+      should_parse_language_japanese: {category: "language", check: "languages", expect: ["Language.JAPANESE"], options: {contain: true, absent: []}}
+      should_parse_language_icelandic: {category: "language", check: "languages", expect: ["Language.ICELANDIC"], options: {contain: true, absent: []}}
+      should_parse_language_chinese: {category: "language", check: "languages", expect: ["Language.CHINESE"], options: {contain: true, absent: []}}
+      should_parse_language_russian: {category: "language", check: "languages", expect: ["Language.RUSSIAN"], options: {contain: true, absent: []}}
+      should_parse_language_romanian: {category: "language", check: "languages", expect: ["Language.ROMANIAN"], options: {contain: true, absent: []}}
+      should_parse_language_hindi: {category: "language", check: "languages", expect: ["Language.HINDI"], options: {contain: true, absent: []}}
+      should_parse_language_thai: {category: "language", check: "languages", expect: ["Language.THAI"], options: {contain: true, absent: []}}
+      should_parse_language_bulgarian: {category: "language", check: "languages", expect: ["Language.BULGARIAN"], options: {contain: true, absent: []}}
+      should_parse_language_polish: {category: "language", check: "languages", expect: ["Language.POLISH"], options: {contain: true, absent: []}}
+      should_parse_language_vietnamese: {category: "language", check: "languages", expect: ["Language.VIETNAMESE"], options: {contain: true, absent: []}}
+      should_parse_language_swedish: {category: "language", check: "languages", expect: ["Language.SWEDISH"], options: {contain: true, absent: []}}
+      should_parse_language_norwegian: {category: "language", check: "languages", expect: ["Language.NORWEGIAN"], options: {contain: true, absent: []}}
+      should_parse_language_finnish: {category: "language", check: "languages", expect: ["Language.FINNISH"], options: {contain: true, absent: []}}
+      should_parse_language_turkish: {category: "language", check: "languages", expect: ["Language.TURKISH"], options: {contain: true, absent: []}}
+      should_parse_language_portuguese: {category: "language", check: "languages", expect: ["Language.PORTUGUESE"], options: {contain: true, absent: []}}
+      should_parse_language_flemish: {category: "language", check: "languages", expect: ["Language.FLEMISH"], options: {contain: true, absent: []}}
+      should_parse_language_greek: {category: "language", check: "languages", expect: ["Language.GREEK"], options: {contain: true, absent: []}}
+      should_parse_language_korean: {category: "language", check: "languages", expect: ["Language.KOREAN"], options: {contain: true, absent: []}}
+      should_parse_language_hungarian: {category: "language", check: "languages", expect: ["Language.HUNGARIAN"], options: {contain: true, absent: []}}
+      should_parse_language_hebrew: {category: "language", check: "languages", expect: ["Language.HEBREW"], options: {contain: true, absent: []}}
+      should_parse_language_lithuanian: {category: "language", check: "languages", expect: ["Language.LITHUANIAN"], options: {contain: true, absent: []}}
+      should_parse_language_czech: {category: "language", check: "languages", expect: ["Language.CZECH"], options: {contain: true, absent: []}}
+      should_parse_language_arabic: {category: "language", check: "languages", expect: ["Language.ARABIC"], options: {contain: true, absent: []}}
+      should_parse_language_ukrainian: {category: "language", check: "languages", expect: ["Language.UKRAINIAN"], options: {contain: true, absent: []}}
+      should_parse_language_slovak: {category: "language", check: "languages", expect: ["Language.SLOVAK"], options: {contain: true, absent: []}}
+      should_parse_language_latvian: {category: "language", check: "languages", expect: ["Language.LATVIAN"], options: {contain: true, absent: []}}
+      should_parse_language_spanish_latino: {category: "language", check: "languages", expect: ["Language.SPANISH_LATINO"], options: {contain: true, absent: []}}
+      should_parse_language_catalan: {category: "language", check: "languages", expect: ["Language.CATALAN"], options: {contain: true, absent: []}}
+      should_parse_language_malayalam: {category: "language", check: "languages", expect: ["Language.MALAYALAM"], options: {contain: true, absent: []}}
+      should_parse_language_urdu: {category: "language", check: "languages", expect: ["Language.URDU"], options: {contain: true, absent: []}}
+      should_parse_language_romansh: {category: "language", check: "languages", expect: ["Language.ROMANSH"], options: {contain: true, absent: []}}
+      should_parse_language_georgian: {category: "language", check: "languages", expect: ["Language.GEORGIAN"], options: {contain: true, absent: []}}
+      should_add_original_language_to_german_release_with_dl_tag: {category: "language", check: "languages", expect: ["Language.ORIGINAL", "Language.GERMAN"], options: {contain: true, absent: []}}
+      should_not_add_original_language_to_german_release_when_title_contains_web_dl: {category: "language", check: "languages", expect: ["Language.GERMAN"], options: {contain: true, absent: ["Language.ORIGINAL"]}}
+      should_add_original_language_and_english_to_german_release_with_ml_tag: {category: "language", check: "languages", expect: ["Language.ORIGINAL", "Language.GERMAN", "Language.ENGLISH"], options: {contain: true, absent: []}}
+      should_parse_original_title_from_release_name: {category: "language", check: "languages", expect: ["Language.ORIGINAL"], options: {contain: false, absent: []}}
+      should_parse_language_brazilian_portuguese: {category: "language", check: "languages", expect: ["Language.PORTUGUESE_BRAZIL"], options: {contain: true, absent: []}}
+      should_parse_language_polish_subbed: {category: "language", check: "languages", expect: ["Language.POLISH"], options: {contain: true, absent: []}}
+      should_parse_language_persian: {category: "language", check: "languages", expect: ["Language.PERSIAN"], options: {contain: true, absent: []}}
+      should_parse_language_bengali: {category: "language", check: "languages", expect: ["Language.BENGALI"], options: {contain: true, absent: []}}
+      should_parse_language_telugu: {category: "language", check: "languages", expect: ["Language.TELUGU"], options: {contain: true, absent: []}}
+      should_parse_language_kannada: {category: "language", check: "languages", expect: ["Language.KANNADA"], options: {contain: true, absent: []}}
+      should_parse_language_albanian: {category: "language", check: "languages", expect: ["Language.ALBANIAN"], options: {contain: true, absent: []}}
+      should_parse_language_afrikaans: {category: "language", check: "languages", expect: ["Language.AFRIKAANS"], options: {contain: true, absent: []}}
+      should_parse_language_marathi: {category: "language", check: "languages", expect: ["Language.MARATHI"], options: {contain: true, absent: []}}
+      should_parse_language_tagalog: {category: "language", check: "languages", expect: ["Language.TAGALOG"], options: {contain: true, absent: []}}
+      should_parse_language_mongolian: {category: "language", check: "languages", expect: ["Language.MONGOLIAN"], options: {contain: true, absent: []}}
+      should_parse_language_ukrainian_multi: {category: "language", check: "languages", expect: ["Language.UKRAINIAN", "Language.ENGLISH"], options: {contain: false, absent: []}}
+      should_parse_subtitle_language_english: {category: "language", check: "subtitle_language", expect: ["Language.ENGLISH"]}
+      should_parse_subtitle_language_unknown: {category: "language", check: "subtitle_language", expect: [null]}
+      should_parse_title_and_tags: {category: "language", check: "subtitle_title_and_tags"}
+      should_not_parse_false_title: {category: "language", check: "subtitle_false_title"}
+      should_parse_subtitle_language: {category: "language", check: "subtitle_language", expect: ["Language.ENGLISH"]}
+    normalize_title_fixture:
+      should_normalize_series_title: {category: "normalization", check: "normalize", expect: ["parsedSeriesName", "seriesName"]}
+      should_remove_special_characters_and_casing: {category: "normalization", check: "normalize", expect: ["dirty", "clean"]}
+      should_remove_common_words_from_middle_of_title: {category: "normalization", check: "normalize_common_word_middle"}
+      should_not_remove_common_words_from_end_of_title: {category: "normalization", check: "normalize_common_word_end"}
+      should_not_remove_common_words_in_the_middle_of_word: {category: "normalization", check: "normalize_common_word_mid_word"}
+      should_not_remove_from_the_beginning_of_the_title: {category: "normalization", check: "normalize", expect: ["parsedSeriesName", "seriesName"]}
+      should_not_clean_word_from_beginning_of_string: {category: "normalization", check: "normalize_common_word_start"}
+    parser_fixture:
+      should_remove_accents_from_title: {category: "episodes", check: "accented_episode"}
+      should_parse_movie_title: {category: "movie", check: "movie_title"}
+      should_parse_anime_movie_title: {category: "movie", check: "anime_movie"}
+      should_parse_anime_movie_title_without_year: {category: "movie", check: "anime_movie"}
+      should_parse_german_movie: {category: "movie", check: "german_movie"}
+      should_parse_movie_alternative_titles: {category: "movie", check: "alternative_titles"}
+      should_parse_movie_folder_name: {category: "movie", check: "movie_title"}
+      should_parse_movie_year: {category: "movie", check: "movie_year"}
+      should_parse_tmdb_id: {category: "movie", check: "tmdb_id"}
+      should_not_parse_wrong_language_in_title: {category: "language", check: "languages", expect: ["Language.UNKNOWN"]}
+      should_parse_hardcoded_subs: {category: "movie", check: "hardcoded_subs"}
+      should_parse_imdb_in_title: {category: "movie", check: "imdb_id"}
+      should_normalize_imdbid: {category: "movie", check: "normalize_imdb"}
+    quality_parser_fixture:
+      should_parse_sdtv_quality: {category: "quality", check: "sd_quality"}
+      should_parse_dvd_quality: {category: "quality", check: "quality", options: {source: "Source.DVD"}}
+      should_parse_webdl480p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R480"}}
+      should_parse_webrip480p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R480"}}
+      should_parse_bluray480p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R480"}}
+      should_parse_bluray576p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R576"}}
+      should_parse_hdtv720p_quality: {category: "quality", check: "quality", options: {source: "Source.TV", resolution: "Resolution.R720"}}
+      should_parse_hdtv1080p_quality: {category: "quality", check: "quality", options: {source: "Source.TV", resolution: "Resolution.R1080"}}
+      should_parse_hdtv2160p_quality: {category: "quality", check: "quality", options: {source: "Source.TV", resolution: "Resolution.R2160"}}
+      should_parse_webdl720p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R720"}}
+      should_parse_webrip720p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R720"}}
+      should_parse_webdl1080p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R1080"}}
+      should_parse_webrip1080p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R1080"}}
+      should_parse_webdl2160p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R2160"}}
+      should_parse_webrip2160p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R2160"}}
+      should_parse_bluray720p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R720"}}
+      should_parse_bluray1080p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R1080"}}
+      should_parse_bluray2160p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R2160"}}
+      should_parse_raw_quality: {category: "quality", check: "quality", options: {source: "Source.TV", modifier: "Modifier.RAWHD"}}
+      quality_parse: {category: "quality", check: "quality", options: {source: "Source.UNKNOWN", resolution: "Resolution.UNKNOWN"}, note: "Titles here carry no quality markers at all: everything stays unknown."}
+      should_parse_full_quality_from_name: {category: "quality", check: "quality_detection", expect: ["Detection.NAME", "Detection.NAME"]}
+      should_parse_resolution_from_name: {category: "quality", check: "quality_detection", expect: ["Detection.UNKNOWN", "Detection.NAME"]}
+      should_parse_source_from_name: {category: "quality", check: "quality_detection", expect: ["Detection.NAME", "Detection.UNKNOWN"]}
+      should_parse_quality_from_extension: {category: "quality", check: "quality_from_extension"}
+      should_parse_resolution_from_name_and_source_from_extension: {category: "quality", check: "quality_detection", expect: ["Detection.EXTENSION", "Detection.NAME"]}
+      should_be_able_to_parse_repack: {category: "quality", check: "repack"}
+      should_parse_ts: {category: "quality", check: "quality", options: {source: "Source.TELESYNC"}}
+      should_parse_cam: {category: "quality", check: "quality", options: {source: "Source.CAM"}}
+      should_parse_dvdr_quality: {category: "quality", check: "quality", options: {source: "Source.DVD"}}
+      should_parse_remux720p_as_bluray720p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R720"}, note: "Upstream folds 720p remuxes into plain Bluray720p (no such quality tier); only source and resolution are pinned."}
+      should_parse_remux1080p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R1080", modifier: "Modifier.REMUX"}}
+      should_parse_remux2160p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R2160", modifier: "Modifier.REMUX"}}
+      should_parse_brdisk_1080p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", modifier: "Modifier.BRDISK"}}
+    release_group_parser_fixture:
+      should_parse_release_group: {category: "release_group", check: "release_group"}
+      should_parse_exception_release_group: {category: "release_group", check: "release_group"}
+      should_not_include_extension_in_release_group: {category: "release_group", check: "release_group"}
+      should_not_include_language_in_release_group: {category: "release_group", check: "release_group"}
+      should_not_include_bad_suffix_in_release_group: {category: "release_group", check: "release_group"}
+      should_parse_anime_release_groups: {category: "release_group", check: "release_group"}
+      should_not_parse_anime_hash_as_release_group: {category: "release_group", check: "release_group"}
+    scene_checker_fixture:
+      should_return_true_for_scene_names: {category: "scene", check: "is_scene_name", expect: [true]}
+      should_return_false_for_non_scene_names: {category: "scene", check: "is_scene_name", expect: [false]}
+      should_correctly_parse_scene_names: {category: "scene", check: "scene_name"}
+    slug_parser_fixture:
+      should_replace_accents:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_replace_special_characters:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_lowercase_capitals:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_trim_trailing_dashes_and_underscores:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_replace_spaces_with_dash:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_replace_double_occurence:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_replace_special_characters_with_dash_when_enabled:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should__not_replace_special_characters_with_dash_when_disabled:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_trim_trailing_dashes_and_underscores_based_on_list:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+      should_replace_duplicate_characters_based_on_list:
+        out_of_scope: "file-organizer slug generation, not release parsing"
+    url_fixture:
+      should_not_parse_url_in_name: {category: "title", check: "cleaned_title"}
+      should_not_parse_url_in_group: {category: "release_group", check: "release_group"}
+  sonarr:
+    absolute_episode_number_parser_fixture:
+      should_parse_absolute_numbers: {category: "absolute", check: "absolute"}
+      should_parse_absolute_specials: {category: "absolute", check: "absolute_special"}
+      should_parse_absolute_specials_without_absolute_number: {category: "absolute", check: "absolute_special"}
+      should_parse_multi_episode_absolute_numbers: {category: "absolute", check: "absolute_multi"}
+      should_parse_anime_season_packs: {category: "absolute", check: "anime_season_pack"}
+      should_handle_anime_recap_numbering: {category: "absolute", check: "recap_numbering"}
+      should_handle_ambiguously_named_anime_files_in_batch_release: {category: "absolute", check: "batch_release_file"}
+      should_parse_absolute_followed_by_standard_as_standard: {category: "absolute", check: "absolute_then_standard"}
+    anime_metadata_parser_fixture:
+      should_parse_releasegroup_and_hash: {category: "release_group", check: "anime_group_and_hash"}
+      should_parse_release_hashes_with_10b_or_8b: {category: "release_group", check: "anime_group_and_hash"}
+    anime_version_fixture:
+      should_be_able_to_parse_repack: {category: "quality", check: "revision_version"}
+    crap_parser_fixture:
+      should_not_parse_crap: {category: "crap", check: "crap"}
+      should_not_parse_random:
+        out_of_scope: "input is a random string generated upstream from a length; not data-reproducible"
+      should_not_parse_file_name_without_proper_spacing: {category: "crap", check: "crap", expect: ["fileName"]}
+      should_not_parse_invalid_release_name: {category: "crap", check: "crap", expect: ["fileName"]}
+      should_parse_unknown_formats_without_error: {category: "crap", check: "no_exception"}
+      should_not_parse_special_with_part_number: {category: "crap", check: "crap", expect: ["fileName"]}
+    daily_episode_parser_fixture:
+      should_parse_daily_episode: {category: "episodes", check: "daily"}
+      should_parse_daily_episode_with_multiple_parts: {category: "episodes", check: "daily"}
+      should_not_accept_ancient_daily_series: {category: "episodes", check: "daily_rejected"}
+      should_accept_dates_within_future_limit: {category: "episodes", check: "daily_two_days_ahead"}
+      should_parse_episodes_released_before_their_air_date: {category: "episodes", check: "daily_days_ahead"}
+      should_not_parse_dates_beyond_future_limit:
+        out_of_scope: "rejecting a release by its air date relative to today is an application decision, not parsing (ADR-0001 Decision 6 amendment)"
+      should_not_parse_ambiguous_daily_episode: {category: "episodes", check: "daily_ambiguous"}
+      should_parse_daily_episode_using_short_month_format: {category: "episodes", check: "daily"}
+    extended_quality_parser_regex:
+      should_parse_reality_from_title: {category: "quality", check: "revision_real"}
+      should_parse_version_from_title: {category: "quality", check: "revision_version"}
+    is_possible_special_episode_fixture:
+      IsPossibleSpecialEpisode_should_be_true: {category: "scene", check: "possible_special_episode", expect: [true]}
+      IsPossibleSpecialEpisode_should_be_true_if_e00_special: {category: "scene", check: "possible_special_episode", expect: [true]}
+      IsPossibleSpecialEpisode_should_be_false_for_Special_in_title: {category: "scene", check: "possible_special_episode", expect: [false]}
+    iso_languages_fixture:
+      should_return_iso_language_for_English: {category: "language", check: "iso", expect: ["Language.ENGLISH"]}
+      unknown_or_invalid_code_should_return_null: {category: "language", check: "iso", expect: [null]}
+      should_return_portuguese: {category: "language", check: "iso", expect: ["Language.PORTUGUESE"]}
+      should_not_return_portuguese: {category: "language", check: "iso_not_portuguese"}
+      should_return_urdu: {category: "language", check: "iso", expect: ["Language.URDU"]}
+      should_return_romansh: {category: "language", check: "iso", expect: ["Language.ROMANSH"]}
+      should_return_georgian: {category: "language", check: "iso", expect: ["Language.GEORGIAN"]}
+      should_lookup_cze_via_alternate_iso_code_mapping: {category: "language", check: "iso", expect: ["Language.CZECH"]}
+      should_return_irish: {category: "language", check: "iso", expect: ["Language.IRISH"]}
+    language_parser_fixture:
+      should_parse_language_unknown: {category: "language", check: "languages", expect: ["Language.UNKNOWN"], options: {contain: false, absent: []}}
+      should_parse_language_english: {category: "language", check: "languages", expect: ["Language.ENGLISH"], options: {contain: true, absent: []}}
+      should_parse_language_french: {category: "language", check: "languages", expect: ["Language.FRENCH"], options: {contain: true, absent: []}}
+      should_parse_language_french_english: {category: "language", check: "languages", expect: ["Language.FRENCH", "Language.ENGLISH"], options: {contain: false, absent: []}}
+      should_parse_language_spanish: {category: "language", check: "languages", expect: ["Language.SPANISH"], options: {contain: true, absent: []}}
+      should_parse_language_german: {category: "language", check: "languages", expect: ["Language.GERMAN"], options: {contain: true, absent: []}}
+      should_parse_language_italian: {category: "language", check: "languages", expect: ["Language.ITALIAN"], options: {contain: true, absent: []}}
+      should_parse_language_danish: {category: "language", check: "languages", expect: ["Language.DANISH"], options: {contain: true, absent: []}}
+      should_parse_language_dutch: {category: "language", check: "languages", expect: ["Language.DUTCH"], options: {contain: true, absent: []}}
+      should_parse_language_japanese: {category: "language", check: "languages", expect: ["Language.JAPANESE"], options: {contain: true, absent: []}}
+      should_parse_language_icelandic: {category: "language", check: "languages", expect: ["Language.ICELANDIC"], options: {contain: true, absent: []}}
+      should_parse_language_chinese: {category: "language", check: "languages", expect: ["Language.CHINESE"], options: {contain: true, absent: []}}
+      should_parse_language_russian: {category: "language", check: "languages", expect: ["Language.RUSSIAN"], options: {contain: true, absent: []}}
+      should_parse_language_romanian: {category: "language", check: "languages", expect: ["Language.ROMANIAN"], options: {contain: true, absent: []}}
+      should_parse_language_hindi: {category: "language", check: "languages", expect: ["Language.HINDI"], options: {contain: true, absent: []}}
+      should_parse_language_thai: {category: "language", check: "languages", expect: ["Language.THAI"], options: {contain: true, absent: []}}
+      should_parse_language_bulgarian: {category: "language", check: "languages", expect: ["Language.BULGARIAN"], options: {contain: true, absent: []}}
+      should_parse_language_polish: {category: "language", check: "languages", expect: ["Language.POLISH"], options: {contain: true, absent: []}}
+      should_parse_language_vietnamese: {category: "language", check: "languages", expect: ["Language.VIETNAMESE"], options: {contain: true, absent: []}}
+      should_parse_language_swedish: {category: "language", check: "languages", expect: ["Language.SWEDISH"], options: {contain: true, absent: []}}
+      should_parse_language_norwegian: {category: "language", check: "languages", expect: ["Language.NORWEGIAN"], options: {contain: true, absent: []}}
+      should_parse_language_finnish: {category: "language", check: "languages", expect: ["Language.FINNISH"], options: {contain: true, absent: []}}
+      should_parse_language_turkish: {category: "language", check: "languages", expect: ["Language.TURKISH"], options: {contain: true, absent: []}}
+      should_parse_language_portuguese: {category: "language", check: "languages", expect: ["Language.PORTUGUESE"], options: {contain: true, absent: []}}
+      should_parse_language_flemish: {category: "language", check: "languages", expect: ["Language.FLEMISH"], options: {contain: true, absent: []}}
+      should_parse_language_greek: {category: "language", check: "languages", expect: ["Language.GREEK"], options: {contain: true, absent: []}}
+      should_parse_language_korean: {category: "language", check: "languages", expect: ["Language.KOREAN"], options: {contain: true, absent: []}}
+      should_parse_language_hungarian: {category: "language", check: "languages", expect: ["Language.HUNGARIAN"], options: {contain: true, absent: []}}
+      should_parse_language_hebrew: {category: "language", check: "languages", expect: ["Language.HEBREW"], options: {contain: true, absent: []}}
+      should_parse_language_lithuanian: {category: "language", check: "languages", expect: ["Language.LITHUANIAN"], options: {contain: true, absent: []}}
+      should_parse_language_czech: {category: "language", check: "languages", expect: ["Language.CZECH"], options: {contain: true, absent: []}}
+      should_parse_language_arabic: {category: "language", check: "languages", expect: ["Language.ARABIC"], options: {contain: true, absent: []}}
+      should_parse_language_ukrainian: {category: "language", check: "languages", expect: ["Language.UKRAINIAN"], options: {contain: true, absent: []}}
+      should_parse_language_slovak: {category: "language", check: "languages", expect: ["Language.SLOVAK"], options: {contain: true, absent: []}}
+      should_parse_language_latvian: {category: "language", check: "languages", expect: ["Language.LATVIAN"], options: {contain: true, absent: []}}
+      should_parse_language_spanish_latino: {category: "language", check: "languages", expect: ["Language.SPANISH_LATINO"], options: {contain: true, absent: []}}
+      should_parse_language_catalan: {category: "language", check: "languages", expect: ["Language.CATALAN"], options: {contain: true, absent: []}}
+      should_parse_language_malayalam: {category: "language", check: "languages", expect: ["Language.MALAYALAM"], options: {contain: true, absent: []}}
+      should_parse_language_urdu: {category: "language", check: "languages", expect: ["Language.URDU"], options: {contain: true, absent: []}}
+      should_parse_language_romansh: {category: "language", check: "languages", expect: ["Language.ROMANSH"], options: {contain: true, absent: []}}
+      should_parse_language_georgian: {category: "language", check: "languages", expect: ["Language.GEORGIAN"], options: {contain: true, absent: []}}
+      should_add_original_language_to_german_release_with_dl_tag: {category: "language", check: "languages", expect: ["Language.ORIGINAL", "Language.GERMAN"], options: {contain: true, absent: []}}
+      should_not_add_original_language_to_german_release_when_title_contains_web_dl: {category: "language", check: "languages", expect: ["Language.GERMAN"], options: {contain: true, absent: ["Language.ORIGINAL"]}}
+      should_add_original_language_and_english_to_german_release_with_ml_tag: {category: "language", check: "languages", expect: ["Language.ORIGINAL", "Language.GERMAN", "Language.ENGLISH"], options: {contain: true, absent: []}}
+      should_parse_original_title_from_release_name: {category: "language", check: "languages", expect: ["Language.ORIGINAL"], options: {contain: false, absent: []}}
+      should_parse_language_portuguese_brazil: {category: "language", check: "languages", expect: ["Language.PORTUGUESE_BRAZIL"], options: {contain: true, absent: []}}
+      should_parse_hindi_and_english: {category: "language", check: "languages", expect: ["Language.HINDI", "Language.ENGLISH"], options: {contain: false, absent: []}}
+      should_parse_spanish_and_catalan: {category: "language", check: "languages", expect: ["Language.SPANISH", "Language.CATALAN"], options: {contain: false, absent: []}}
+      should_parse_english_spanish_and_catalan: {category: "language", check: "languages", expect: ["Language.ENGLISH", "Language.SPANISH", "Language.CATALAN"], options: {contain: false, absent: []}}
+      should_parse_english_and_ukranian: {category: "language", check: "languages", expect: ["Language.UKRAINIAN", "Language.ENGLISH"], options: {contain: false, absent: []}}
+      should_parse_turkish_and_ukranian: {category: "language", check: "languages", expect: ["Language.UKRAINIAN", "Language.TURKISH"], options: {contain: false, absent: []}}
+      should_parse_azerbaijani: {category: "language", check: "languages", expect: ["Language.AZERBAIJANI"], options: {contain: true, absent: []}}
+      should_parse_uzbek: {category: "language", check: "languages", expect: ["Language.UZBEK"], options: {contain: true, absent: []}}
+      should_parse_language_russian_and_georgian: {category: "language", check: "languages", expect: ["Language.GEORGIAN", "Language.RUSSIAN"], options: {contain: false, absent: []}}
+      should_parse_language_irish: {category: "language", check: "languages", expect: ["Language.IRISH"], options: {contain: false, absent: []}}
+      should_parse_language_english_french_german_italian_portuguese_spanish: {category: "language", check: "languages", expect: ["Language.PORTUGUESE", "Language.FRENCH", "Language.ENGLISH", "Language.ITALIAN", "Language.SPANISH", "Language.GERMAN"], options: {contain: false, absent: []}}
+      should_parse_subtitle_language_english: {category: "language", check: "subtitle_language", expect: ["Language.ENGLISH"]}
+      should_parse_subtitle_language_unknown: {category: "language", check: "subtitle_language", expect: [null]}
+      should_parse_title_and_tags: {category: "language", check: "subtitle_title_and_tags"}
+      should_not_parse_false_title: {category: "language", check: "subtitle_false_title"}
+    mini_series_episode_parser_fixture:
+      should_parse_mini_series_episode: {category: "episodes", check: "mini_series"}
+      should_parse_korean_series_episode: {category: "episodes", check: "korean_daily_episode"}
+    multi_episode_parser_fixture:
+      should_parse_multiple_episodes: {category: "episodes", check: "multi_episode"}
+    normalize_episode_title_fixture:
+      should_normalize_episode_title: {category: "normalization", check: "normalize_episode"}
+    normalize_series_title_fixture:
+      should_normalize_series_title: {category: "normalization", check: "normalize", expect: ["parsedSeriesName", "seriesName"]}
+      should_remove_special_characters_and_casing: {category: "normalization", check: "normalize", expect: ["dirty", "clean"]}
+      should_remove_common_words_from_middle_of_title: {category: "normalization", check: "normalize_common_word_middle"}
+      should_not_remove_common_words_from_end_of_title: {category: "normalization", check: "normalize_common_word_end"}
+      should_not_remove_common_words_in_the_middle_of_word: {category: "normalization", check: "normalize_common_word_mid_word"}
+      should_not_remove_from_the_beginning_of_the_title: {category: "normalization", check: "normalize", expect: ["parsedSeriesName", "seriesName"]}
+      should_not_clean_word_from_beginning_of_string: {category: "normalization", check: "normalize_common_word_start"}
+      should_replace_percent_sign_with_percent_following_numbers: {category: "normalization", check: "normalize", expect: ["input", "expected"]}
+    parser_fixture:
+      should_parse_series_name: {category: "title", check: "normalized_series_name"}
+      should_parse_series_title_info: {category: "title", check: "series_title_info"}
+      should_clean_up_invalid_path_characters: {category: "title", check: "no_exception", expect: ["postTitle"]}
+      should_remove_request_info_from_title: {category: "title", check: "cleaned_title"}
+      should_parse_quality_from_extension: {category: "title", check: "quality_from_extension"}
+      should_parse_releasetitle: {category: "path", check: "path_release_title"}
+      should_parse_multiple_series_titles: {category: "title", check: "multiple_series_titles"}
+      should_parse_language_after_parsing_title: {category: "language", check: "expected_language"}
+    path_parser_fixture:
+      should_parse_from_path: {category: "path", check: "path_episode"}
+      should_parse_multi_episode_from_path: {category: "path", check: "path_multi_episode"}
+    quality_parser_fixture:
+      should_parse_sdtv_quality: {category: "quality", check: "sd_quality"}
+      should_parse_dvd_quality: {category: "quality", check: "quality", options: {source: "Source.DVD"}}
+      should_parse_webdl480p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R480"}}
+      should_parse_webrip480p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R480"}}
+      should_parse_bluray480p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R480"}}
+      should_parse_bluray576p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R576"}}
+      should_parse_hdtv720p_quality: {category: "quality", check: "quality", options: {source: "Source.TV", resolution: "Resolution.R720"}}
+      should_parse_hdtv1080p_quality: {category: "quality", check: "quality", options: {source: "Source.TV", resolution: "Resolution.R1080"}}
+      should_parse_hdtv2160p_quality: {category: "quality", check: "quality", options: {source: "Source.TV", resolution: "Resolution.R2160"}}
+      should_parse_webdl720p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R720"}}
+      should_parse_webrip720p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R720"}}
+      should_parse_webdl1080p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R1080"}}
+      should_parse_webrip1080p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R1080"}}
+      should_parse_webdl2160p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBDL", resolution: "Resolution.R2160"}}
+      should_parse_webrip2160p_quality: {category: "quality", check: "quality", options: {source: "Source.WEBRIP", resolution: "Resolution.R2160"}}
+      should_parse_bluray720p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R720"}}
+      should_parse_bluray1080p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R1080"}}
+      should_parse_bluray2160p_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R2160"}}
+      should_parse_raw_quality: {category: "quality", check: "quality", options: {source: "Source.TV", modifier: "Modifier.RAWHD"}}
+      quality_parse: {category: "quality", check: "quality", options: {source: "Source.UNKNOWN", resolution: "Resolution.UNKNOWN"}, note: "Titles here carry no quality markers at all: everything stays unknown."}
+      should_parse_full_quality_from_name: {category: "quality", check: "quality_detection", expect: ["Detection.NAME", "Detection.NAME"]}
+      should_parse_resolution_from_name: {category: "quality", check: "quality_detection", expect: ["Detection.UNKNOWN", "Detection.NAME"]}
+      should_parse_source_from_name: {category: "quality", check: "quality_detection", expect: ["Detection.NAME", "Detection.UNKNOWN"]}
+      should_parse_quality_from_extension: {category: "quality", check: "quality_from_extension"}
+      should_parse_resolution_from_name_and_source_from_extension: {category: "quality", check: "quality_detection", expect: ["Detection.EXTENSION", "Detection.NAME"]}
+      should_be_able_to_parse_repack: {category: "quality", check: "repack"}
+      should_parse_bluray1080p_remux_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R1080", modifier: "Modifier.REMUX"}}
+      should_parse_bluray2160p_remux_quality: {category: "quality", check: "quality", options: {source: "Source.BLURAY", resolution: "Resolution.R2160", modifier: "Modifier.REMUX"}}
+      should_be_able_to_parse_anime_version: {category: "quality", check: "revision_version"}
+    release_group_parser_fixture:
+      should_parse_release_group: {category: "release_group", check: "release_group"}
+      should_parse_exception_release_group: {category: "release_group", check: "release_group"}
+      should_not_include_language_in_release_group: {category: "release_group", check: "release_group"}
+      should_not_include_repost_in_release_group: {category: "release_group", check: "release_group"}
+      should_parse_anime_release_groups: {category: "release_group", check: "release_group"}
+      should_not_parse_anime_hash_as_release_group: {category: "release_group", check: "release_group"}
+      should_not_parse_episode_title_as_release_group: {category: "release_group", check: "release_group"}
+    scene_checker_fixture:
+      should_return_true_for_scene_names: {category: "scene", check: "is_scene_name", expect: [true]}
+      should_return_false_for_non_scene_names: {category: "scene", check: "is_scene_name", expect: [false]}
+    season_parser_fixture:
+      should_parse_full_season_release: {category: "episodes", check: "season_pack"}
+      should_parse_season_extras: {category: "episodes", check: "season_pack", options: {full: false, extra: true}}
+      should_parse_season_subpack: {category: "episodes", check: "season_pack", options: {full: false}}
+      should_parse_partial_season_release: {category: "episodes", check: "partial_season"}
+      should_parse_multi_season_release: {category: "episodes", check: "multi_season"}
+      should_not_be_multi_season_for_a_single_season_release: {category: "episodes", check: "single_season"}
+    season_title_parser_fixture:
+      should_return_the_title_when_there_is_no_season_or_episode:
+        category: "episodes"
+        check: "season_title"
+        note: "parse_season_title reads a name with no numbering as a whole-season pack named by the season's own title. Which series and season that title is comes from the caller's season-scoped titles, as upstream's scene mappings decide it."
+      should_populate_the_fields_the_decision_engine_reads: {category: "episodes", check: "season_title_fields"}
+      should_not_return_a_title_when_stripping_leaves_metadata: {category: "episodes", check: "no_season_title"}
+      should_not_return_a_title_for_an_extra: {category: "episodes", check: "no_season_title"}
+      should_not_flag_a_release_the_regexes_can_parse: {category: "episodes", check: "not_season_title"}
+      should_leave_parse_title_rejecting_what_it_rejects_today: {category: "crap", check: "crap", expect: ["releaseTitle"]}
+    single_episode_parser_fixture:
+      should_parse_single_episode: {category: "episodes", check: "single_episode"}
+      should_parse_japanese_variety_show_format: {category: "episodes", check: "single_episode"}
+      should_parse_decimal_number_as_special: {category: "episodes", check: "decimal_special_episode"}
+      should_parse_split_episode: {category: "episodes", check: "split_episode"}
+    sub_group_parser_fixture:
+      should_parse_sub_group_from_title_as_release_group: {category: "release_group", check: "release_group"}
+    unicode_release_parser_fixture:
+      should_parse_chinese_anime_releases: {category: "absolute", check: "chinese_anime"}
+      should_parse_chinese_anime_season_episode_releases: {category: "absolute", check: "chinese_anime"}
+      should_parse_unbracketed_chinese_anime_releases: {category: "absolute", check: "chinese_anime"}
+      should_parse_chinese_multiepisode_releases: {category: "absolute", check: "chinese_anime_multi"}
+      should_parse_gm_team_releases_and_files: {category: "absolute", check: "absolute_simple"}
+      should_parse_unicode_digits: {category: "absolute", check: "absolute_simple"}
+      should_parse_false_positive_chinese_anime_releases: {category: "absolute", check: "chinese_anime"}
+      should_parse_full_season_releases: {category: "absolute", check: "unicode_full_season"}
+      should_parse_multi_episode_release: {category: "absolute", check: "unicode_multi_episode"}
+    url_fixture:
+      should_not_parse_url_in_name: {category: "title", check: "cleaned_title"}
+      should_not_parse_url_in_group: {category: "release_group", check: "release_group"}
+
+# Single cases whose upstream expectation contradicts other corpus groups, so
+# no implementation can satisfy both (ADR-0005). `case` is the zero-based index
+# in the group. Adding one requires an ADR documenting the contradiction.
+divergent_cases:
+  - project: radarr
+    fixture: extended_quality_parser_regex
+    group: should_parse_ultrahd_from_title
+    case: 6
+    reason: "upstream self-contradiction: expects WebDL2160p (Quality id 18) for a '<service> WEBRip' title, while both quality_parser_fixture should_parse_webrip2160p_quality groups pin the same textual pattern as WebRip2160p — no source rule satisfies both (ADR-0005)"
+  - project: sonarr
+    fixture: mini_series_episode_parser_fixture
+    group: should_parse_korean_series_episode
+    case: 4
+    reason: "upstream self-contradiction: the '251019' YYMMDD token is expected as 2025-01-19 while the group's six sibling cases all read the same shape as YY-MM-DD (251015 -> 2025-10-15); reads as an upstream typo, reported upstream before any rule change (ADR-0008)"

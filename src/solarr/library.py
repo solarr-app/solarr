@@ -1,0 +1,706 @@
+"""Root folders and host-owned target facts (ADR-0026 Decision 1).
+
+Identification and location are native concepts, not compatibility sidecars: a
+native client asking where a series lives on disk deserves an answer for the
+same reason an ecosystem tool does. Nothing here reads a media kind — a target
+is an opaque owner and key throughout, so no core path branches on what kind of
+thing it is describing.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import stat
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from sqlalchemy import Engine, select
+
+from solarr.events import EventBus, TargetMonitoringChanged, TargetRemoved
+from solarr.host import WriteCoordinator
+from solarr.log_text import counted
+from solarr.managed_paths import open_directory_no_follow
+from solarr.media import LibraryTarget, PresentableModule, TargetPresentation
+from solarr.profiles import QualityProfileService
+from solarr.storage import (
+    ItemMonitoring,
+    ItemMonitoringStore,
+    RootFolder,
+    RootFolderStore,
+    TargetDetails,
+    TargetDetailStore,
+    normalize_root_path,
+)
+from solarr.storage.schema import ItemFileRow
+from solarr.subtitle_files import subtitles_of
+from solarr.transaction import commit_pending, store_session
+from solarr.upgrades import ItemFileService
+
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "BulkEditOutcome",
+    "BulkTargetEditService",
+    "FileRemovalOutcome",
+    "LibraryDetailService",
+    "MonitoringPresetOutcome",
+    "RootFolderService",
+    "TargetMonitoringService",
+    "TargetRemovalOutcome",
+    "TargetRemovalService",
+]
+
+MonitoringPreset = Literal["all", "missing", "none"]
+
+
+@dataclass(frozen=True, slots=True)
+class MonitoringPresetOutcome:
+    """The catalog and state committed by one target-wide monitoring action."""
+
+    preset: MonitoringPreset
+    target_monitored: bool
+    item_count: int
+    monitored_item_count: int
+    missing_item_count: int
+
+
+class TargetMonitoringService:
+    """Apply one monitoring preset to a target's complete current catalog."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        modules: Callable[[], Sequence[PresentableModule]],
+        writes: WriteCoordinator,
+        events: EventBus | None = None,
+    ) -> None:
+        self._engine = engine
+        self._modules = modules
+        self._writes = writes
+        self._events = events
+        self._details = TargetDetailStore(engine)
+        self._monitoring = ItemMonitoringStore(engine)
+
+    def apply(self, target: LibraryTarget, preset: MonitoringPreset) -> MonitoringPresetOutcome:
+        """Resolve and commit the preset while no other in-process write can intervene."""
+
+        def run() -> MonitoringPresetOutcome:
+            presentation = self._presentation(target)
+            item_keys = tuple(item.item.key for item in presentation.items)
+            with store_session(self._engine) as session, session.begin():
+                present = set(
+                    session.scalars(
+                        select(ItemFileRow.item_key).where(
+                            ItemFileRow.owner == target.owner,
+                            ItemFileRow.target_key == target.key,
+                        )
+                    )
+                )
+                target_monitored = preset != "none"
+                states = {
+                    key: preset == "all" or (preset == "missing" and key not in present)
+                    for key in item_keys
+                }
+                existing = self._details.get(target)
+                self._details._record(
+                    session,
+                    TargetDetails(target, monitored=target_monitored)
+                    if existing is None
+                    else replace(existing, monitored=target_monitored),
+                )
+                for key, monitored in states.items():
+                    self._monitoring._record(session, ItemMonitoring(target, key, monitored))
+            return MonitoringPresetOutcome(
+                preset,
+                target_monitored,
+                len(item_keys),
+                sum(states.values()),
+                sum(key not in present for key in item_keys),
+            )
+
+        outcome = self._writes.run(run)
+        if self._events is not None:
+            self._events.publish(TargetMonitoringChanged(target))
+        return outcome
+
+    def _presentation(self, target: LibraryTarget) -> TargetPresentation:
+        for module in self._modules():
+            if module.owner == target.owner:
+                return module.presentation(target)
+        raise LookupError(f"no media module owns {target.owner} titles")
+
+
+def _unusable_root(path: str) -> str | None:
+    """Why titles cannot be filed in ``path``, or ``None`` when they can."""
+
+    if "\x00" in path or not os.path.isabs(path):
+        return f"{path} is not a full path; start it with /"
+    try:
+        # Written to rather than asked about: a network share's permissions are
+        # the server's, and only a write finds them out. The file has no name.
+        with tempfile.TemporaryFile(dir=path):
+            return None
+    except FileNotFoundError:
+        return f"{path} does not exist on this host"
+    except NotADirectoryError:
+        return f"{path} is not a folder"
+    except OSError as error:
+        return f"Solarr cannot write in {path}: {error.strerror or error}"
+
+
+class RootFolderService:
+    """Transport-independent root folder lifecycle, written under the coordinator."""
+
+    def __init__(self, store: RootFolderStore, writes: WriteCoordinator) -> None:
+        self._store = store
+        self._writes = writes
+
+    def add(self, folder: RootFolder) -> RootFolder:
+        """Record a folder this host can file titles in, or refuse with the reason.
+
+        Checked here, where the person can still correct it, as upstream's
+        ``RootFolderService.Add`` does: a path with a typo was accepted
+        and failed days later, at the first import. A folder already
+        recorded is not asked again; health reports one that goes away.
+        """
+
+        path = normalize_root_path(folder.path)
+        # One already recorded is refused as that, whatever its disk says now.
+        if (
+            path
+            and path not in {held.path for held in self._store.list()}
+            and (refusal := _unusable_root(path)) is not None
+        ):
+            raise ValueError(refusal)
+        return self.adopt(folder)
+
+    def adopt(self, folder: RootFolder) -> RootFolder:
+        """Record a folder another application already files in, as it is.
+
+        A migration runs before its disks are necessarily mounted here.
+        """
+
+        return self._writes.run(lambda: self._store.add(folder))
+
+    def rename(self, key: str, name: str | None) -> RootFolder:
+        return self._writes.run(lambda: self._store.rename(key, name))
+
+    def remove(self, key: str) -> str:
+        return self._writes.run(lambda: self._store.remove(key))
+
+    def get(self, key: str) -> RootFolder:
+        return self._store.get(key)
+
+    def list(self) -> tuple[RootFolder, ...]:
+        return self._store.list()
+
+    def covering(self, path: str) -> str | None:
+        """The key (path) of the stored root folder a path sits under, if any."""
+
+        return self._store.covering(path)
+
+
+class LibraryDetailService:
+    """Where targets live, and what the host monitors."""
+
+    def __init__(
+        self,
+        details: TargetDetailStore,
+        monitoring: ItemMonitoringStore,
+        writes: WriteCoordinator,
+        events: EventBus | None = None,
+    ) -> None:
+        self._details = details
+        self._monitoring = monitoring
+        self._writes = writes
+        self._events = events
+
+    def record(self, details: TargetDetails, *, created: bool | None = None) -> TargetDetails:
+        """Store one target's details, defaulting ``added`` on the host's rule.
+
+        ``created`` is what the caller's write was, not what the transport is:
+        when it is stated and the caller said nothing about ``added``, a create
+        stamps now — when a target was added is a fact the host knows whether or
+        not the client said so — and an update keeps what the target already
+        had rather than restamping it. A target being updated that somehow has
+        no stored row is stamped too, because the alternative is a record whose
+        ``added`` stays unknown forever.
+
+        Omitting ``created`` records ``added`` exactly as given. That is what
+        the importers want: an upstream timestamp, or nothing when upstream
+        carried none, and never a stamp of when the import happened.
+        """
+
+        if created is not None and details.added is None:
+            existing = self._details.get(details.target)
+            details = replace(
+                details,
+                added=datetime.now(UTC) if created or existing is None else existing.added,
+            )
+        return self._writes.run(lambda: self._details.record(details))
+
+    def forget_target(self, target: LibraryTarget) -> None:
+        """Drop everything the host knows about one target, items included."""
+
+        def run() -> None:
+            self._details.forget(target)
+            self._monitoring.forget_target(target)
+
+        self._writes.run(run)
+
+    def get(self, target: LibraryTarget) -> TargetDetails | None:
+        return self._details.get(target)
+
+    def set_monitor_new_items(self, target: LibraryTarget, value: bool) -> None:
+        """Whether a new group of items a refresh finds starts monitored (ADR-0056)."""
+
+        self._writes.run(lambda: self._details.set_monitor_new_items(target, value))
+
+    def monitor_item(self, target: LibraryTarget, item_key: str, *, monitored: bool) -> None:
+        self._writes.run(
+            lambda: self._monitoring.record(ItemMonitoring(target, item_key, monitored))
+        )
+        self._announce(target)
+
+    def set_monitoring(
+        self,
+        target: LibraryTarget,
+        *,
+        monitored: bool | None = None,
+        items: Mapping[str, bool] | None = None,
+    ) -> None:
+        """Set what the host monitors for one target, in one critical section.
+
+        The target flag and its item flags are one editorial act — "stop
+        watching this series except the finale" is a single decision — so they
+        are written together rather than as a burst of requests a reader could
+        see half of. ``None`` and an empty mapping both mean "say nothing about
+        this", which is what makes repeating the same request a no-op.
+
+        A target flag is recorded even when nothing else about the target is,
+        because monitoring is a host-owned fact keyed on the opaque target
+        rather than a column of whatever aggregate the media module stores.
+        """
+
+        states = dict(items or {})
+        if monitored is None and not states:
+            return
+
+        def run() -> None:
+            if monitored is not None:
+                existing = self._details.get(target)
+                self._details.record(
+                    TargetDetails(target, monitored=monitored)
+                    if existing is None
+                    else replace(existing, monitored=monitored)
+                )
+            for item_key, value in states.items():
+                self._monitoring.record(ItemMonitoring(target, item_key, value))
+
+        self._writes.run(run)
+        self._announce(target)
+
+    def _announce(self, target: LibraryTarget) -> None:
+        """Announced after the write, so a reader never refetches the old state."""
+
+        if self._events is not None:
+            self._events.publish(TargetMonitoringChanged(target))
+
+    def item_monitored(self, target: LibraryTarget, item_key: str) -> bool | None:
+        return self._monitoring.get(target, item_key)
+
+    def monitored_items(self, target: LibraryTarget) -> dict[str, bool]:
+        """One target's recorded item flags, keyed by item; unrecorded items are absent."""
+
+        return {state.item_key: state.monitored for state in self._monitoring.list(target)}
+
+    def all_details(self, owner: str | None = None) -> Mapping[LibraryTarget, TargetDetails]:
+        """Every stored target's details, or one owner's, keyed by target, in one read."""
+
+        return self._details.by_target(owner)
+
+    def all_monitored_items(
+        self, owner: str | None = None
+    ) -> Mapping[LibraryTarget, Mapping[str, bool]]:
+        """Every recorded item flag, grouped by target, in one read.
+
+        The per-target readers above are what a detail page wants; a list over
+        the whole library wants this, because the alternative is a query per
+        row and the library is as large as the person's collection.
+        """
+
+        return self._monitoring.flags(owner)
+
+
+FileRemovalStatus = Literal["preserved", "deleted", "already_missing", "failed"]
+
+
+@dataclass(frozen=True, slots=True)
+class FileRemovalOutcome:
+    """The durable and physical result for one managed item file."""
+
+    item: str
+    path: str
+    record_removed: bool
+    status: FileRemovalStatus
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TargetRemovalOutcome:
+    """One target's result, including physical work a caller may need to retry."""
+
+    target: LibraryTarget
+    removed: bool
+    files: tuple[FileRemovalOutcome, ...] = ()
+    error: str | None = None
+
+
+class TargetRemovalService:
+    """The one place that knows what removing a library target means.
+
+    Host-owned facts — the profile assignment, the file projections, the
+    location and per-item state — are keyed on a target's opaque owner and key
+    rather than on its row, so nothing in the schema takes them with it. Every
+    transport goes through :meth:`remove` rather than remembering the step list
+    itself, for the reason ``LibraryStore._drop_files`` exists: a transport that
+    forgot one call left an orphan a later target reusing the key would inherit,
+    and a forgotten assignment is worse than stale — it is invisible, and it
+    blocks deleting its profile forever with an error naming a target that is
+    gone. Adding a fifth host-owned table is an edit here and nowhere else.
+    """
+
+    def __init__(
+        self,
+        profiles: QualityProfileService,
+        item_files: ItemFileService,
+        details: LibraryDetailService,
+        root_folders: RootFolderService,
+        writes: WriteCoordinator,
+        owners: Mapping[str, Callable[[LibraryTarget], None]] | None = None,
+        events: EventBus | None = None,
+        title_of: Callable[[LibraryTarget], str | None] | None = None,
+    ) -> None:
+        self._profiles = profiles
+        self._item_files = item_files
+        self._details = details
+        self._root_folders = root_folders
+        self._writes = writes
+        self._owners = dict(owners or {})
+        self._events = events
+        self._title_of = title_of
+
+    def remove_owned(
+        self, target: LibraryTarget, *, delete_files: bool = False
+    ) -> TargetRemovalOutcome:
+        """Remove a target addressed by nothing but its owner and key.
+
+        A caller holding an opaque target — a web client following a link, a
+        script reading the combined library — should not have to know which
+        media type filed it in order to delete it. The owners are a registry
+        supplied at the composition root next to the other per-kind bindings,
+        so nothing here reads a media kind and a third media type is one more
+        entry rather than a branch.
+        """
+
+        drop = self._owners.get(target.owner)
+        if drop is None:
+            raise LookupError(f"no media module owns targets of kind {target.owner!r}")
+        return self.remove(target, drop, delete_files=delete_files)
+
+    def remove(
+        self,
+        target: LibraryTarget,
+        remove: Callable[[LibraryTarget], None],
+        *,
+        delete_files: bool = False,
+    ) -> TargetRemovalOutcome:
+        """Remove a library record and every host-owned fact keyed on its target."""
+
+        # Named before the write: once removed, nothing can say what it was.
+        title = (self._title_of(target) if self._title_of is not None else None) or ""
+
+        def run() -> TargetRemovalOutcome:
+            outcomes = self._delete_target_files(target) if delete_files else ()
+            failures = tuple(outcome for outcome in outcomes if outcome.status == "failed")
+            if failures:
+                return TargetRemovalOutcome(
+                    target,
+                    False,
+                    outcomes,
+                    f"{counted(len(failures), 'managed file')} could not be deleted",
+                )
+            remove(target)
+            self._profiles.unassign(target)
+            self._item_files.forget_target(target)
+            self._details.forget_target(target)
+            return TargetRemovalOutcome(target, True, outcomes)
+
+        outcome = self._writes.run(run)
+        if outcome.removed and self._events is not None:
+            self._events.publish(TargetRemoved(target, title))
+        return outcome
+
+    def remove_many(
+        self, targets: Sequence[LibraryTarget], *, delete_files: bool = False
+    ) -> tuple[TargetRemovalOutcome, ...]:
+        """Remove unique targets independently and preserve every target's result."""
+
+        if not targets:
+            raise ValueError("bulk removal needs at least one target")
+        if len(set(targets)) != len(targets):
+            raise ValueError("bulk removal names a target twice")
+        outcomes: list[TargetRemovalOutcome] = []
+        for target in targets:
+            try:
+                outcomes.append(self.remove_owned(target, delete_files=delete_files))
+            except (LookupError, OSError, ValueError) as error:
+                outcomes.append(TargetRemovalOutcome(target, False, error=str(error)))
+        return tuple(outcomes)
+
+    def remove_item_file(
+        self, target: LibraryTarget, item: str, *, delete_file: bool = False
+    ) -> FileRemovalOutcome:
+        """Forget one record, deleting its managed file first only when requested."""
+
+        def run() -> FileRemovalOutcome:
+            item_file = self._item_files.get(target, item)
+            if item_file is None:
+                raise LookupError("no file is recorded for this item")
+            if not delete_file:
+                self._item_files.forget(target, item)
+                return FileRemovalOutcome(item, item_file.path, True, "preserved")
+            outcome = self._delete_file(
+                target, item_file.item_key, item_file.path, allow_target_siblings=False
+            )
+            if outcome.status != "failed":
+                self._item_files.forget(target, item)
+                return replace(outcome, record_removed=True)
+            return outcome
+
+        return self._writes.run(run)
+
+    def remove_superseded(self, target: LibraryTarget, recorded: str) -> bool:
+        """Unlink a file an import superseded once no record names it any more.
+
+        Upgrade replacement, not a removal request (ADR-0050 Decision 6): the
+        caller holds the host write and has already recorded the new file, so
+        ``recorded`` was this target's managed file and is now nobody's. The
+        same containment and no-follow rules as an explicit deletion apply.
+        Returns whether a file was unlinked; raises when it may not be.
+        """
+
+        if self._item_files.at_path(recorded):
+            raise ValueError(f"managed file path is still recorded: {recorded!r}")
+        return self._unlink_authorized(target, recorded)
+
+    def remove_subtitles(self, target: LibraryTarget, recorded: str) -> list[str]:
+        """Unlink the subtitle files of the video at ``recorded`` (ADR-0069).
+
+        The caller holds the host write and has decided the video is gone or
+        replaced. Each file is unlinked under the same containment and
+        no-follow rules as the video; one that cannot be is logged and named
+        in the returned notes, and never fails the caller.
+        """
+
+        problems: list[str] = []
+        for subtitle in subtitles_of(Path(recorded)):
+            try:
+                self._unlink_authorized(target, str(subtitle))
+            except (LookupError, OSError, ValueError) as error:
+                logger.warning("subtitle file %s was not removed: %s", subtitle, error)
+                problems.append(f"subtitle file {subtitle} was not removed: {error}")
+        return problems
+
+    def _delete_target_files(self, target: LibraryTarget) -> tuple[FileRemovalOutcome, ...]:
+        outcomes: list[FileRemovalOutcome] = []
+        for item_file in self._item_files.list(target):
+            outcome = self._delete_file(
+                target, item_file.item_key, item_file.path, allow_target_siblings=True
+            )
+            if outcome.status != "failed":
+                self._item_files.forget(target, item_file.item_key)
+                outcome = replace(outcome, record_removed=True)
+            outcomes.append(outcome)
+        return tuple(outcomes)
+
+    def _delete_file(
+        self,
+        target: LibraryTarget,
+        item: str,
+        recorded: str,
+        *,
+        allow_target_siblings: bool,
+    ) -> FileRemovalOutcome:
+        try:
+            references = tuple(
+                existing
+                for existing in self._item_files.at_path(recorded)
+                if existing.target != target or existing.item_key != item
+            )
+            if any(reference.target != target for reference in references) or (
+                references and not allow_target_siblings
+            ):
+                raise ValueError(f"managed file path is shared by another record: {recorded!r}")
+            removed = self._unlink_authorized(target, recorded)
+            if not references:
+                # While a sibling item still names the file, its own turn
+                # takes the subtitles. One left behind is logged; the video
+                # is gone, so the outcome is still the video's.
+                self.remove_subtitles(target, recorded)
+            if not removed:
+                return FileRemovalOutcome(item, recorded, False, "already_missing")
+            return FileRemovalOutcome(item, recorded, False, "deleted")
+        except (LookupError, OSError, ValueError) as error:
+            return FileRemovalOutcome(item, recorded, False, "failed", str(error))
+
+    def _unlink_authorized(self, target: LibraryTarget, recorded: str) -> bool:
+        """Unlink below an opened root without following mutable descendant links."""
+        # Stored state that precedes this effect is durable before it.
+        commit_pending()
+
+        details = self._details.get(target)
+        if details is None or details.root_folder is None or details.path is None:
+            raise ValueError("target has no complete managed library path")
+        root = Path(self._root_folders.get(details.root_folder).path)
+        target_path = Path(details.path)
+        candidate = Path(recorded)
+        if not root.is_absolute() or not target_path.is_absolute() or not candidate.is_absolute():
+            raise ValueError("managed library paths must be absolute")
+        resolved_root = root.resolve(strict=False)
+        try:
+            target_parts = target_path.relative_to(root).parts
+            file_parts = candidate.relative_to(target_path).parts
+        except ValueError:
+            raise ValueError(
+                f"recorded file is outside the managed target path: {recorded!r}"
+            ) from None
+        if not file_parts or ".." in target_parts or ".." in file_parts:
+            raise ValueError(f"recorded file is outside the managed target path: {recorded!r}")
+        directory_parts = (*target_parts, *file_parts[:-1])
+        descriptor = open_directory_no_follow(resolved_root)
+        try:
+            for part in directory_parts:
+                next_descriptor = os.open(
+                    part,
+                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                    dir_fd=descriptor,
+                )
+                os.close(descriptor)
+                descriptor = next_descriptor
+            name = file_parts[-1]
+            try:
+                file_stat = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+            except FileNotFoundError:
+                return False
+            if stat.S_ISLNK(file_stat.st_mode):
+                raise ValueError(f"refusing symlinked managed file path: {recorded!r}")
+            if not stat.S_ISREG(file_stat.st_mode):
+                raise ValueError(f"managed file path is not a regular file: {recorded!r}")
+            os.unlink(name, dir_fd=descriptor)
+            return True
+        except FileNotFoundError:
+            return False
+        finally:
+            os.close(descriptor)
+
+
+@dataclass(frozen=True, slots=True)
+class BulkEditOutcome:
+    """What one target in a bulk edit ended up doing."""
+
+    target: LibraryTarget
+    applied: bool
+    error: str | None = None
+
+
+class BulkTargetEditService:
+    """One editorial decision applied to many targets at once.
+
+    The reason this is a host operation rather than a loop in a client: a user
+    selecting forty series and switching them to a profile means one decision,
+    and a client applying it as forty requests can be interrupted halfway with
+    no record of which half. Here the whole selection runs inside a single
+    critical section of the write coordinator, so no other writer interleaves
+    with it and no reader sees a partially applied batch commit alongside
+    somebody else's edit.
+
+    It is not one transaction: a target the host does not own cannot be edited,
+    and refusing the other thirty-nine because one link was stale would be a
+    worse answer than applying them and saying which one failed. Every target
+    is reported, applied or not, and the caller decides what to do about it.
+    """
+
+    def __init__(
+        self,
+        details: LibraryDetailService,
+        profiles: QualityProfileService,
+        owned: Callable[[LibraryTarget], bool],
+        writes: WriteCoordinator,
+    ) -> None:
+        self._details = details
+        self._profiles = profiles
+        self._owned = owned
+        self._writes = writes
+
+    def apply(
+        self,
+        targets: Sequence[LibraryTarget],
+        *,
+        monitored: bool | None = None,
+        profile: str | None = None,
+        unassign_profile: bool = False,
+    ) -> tuple[BulkEditOutcome, ...]:
+        """Apply one monitoring value, one profile assignment, or both.
+
+        ``None`` says nothing, exactly as it does for a single target: omitting
+        ``monitored`` edits only the profile, and omitting both is refused
+        rather than answered with a list of targets nothing happened to.
+        Clearing an assignment is ``unassign_profile``, because "use the
+        default again" is a different act from "leave the assignment alone".
+        """
+
+        if not targets:
+            raise ValueError("bulk edit needs at least one target")
+        if monitored is None and profile is None and not unassign_profile:
+            raise ValueError("bulk edit states no change")
+        if profile is not None and unassign_profile:
+            raise ValueError("bulk edit cannot both assign and unassign a profile")
+        if len(set(targets)) != len(targets):
+            raise ValueError("bulk edit names a target twice")
+
+        def run() -> tuple[BulkEditOutcome, ...]:
+            outcomes: list[BulkEditOutcome] = []
+            for target in targets:
+                outcomes.append(self._one(target, monitored, profile, unassign_profile))
+                # Each target commits on its own: one reported as applied
+                # stays applied whatever a later target does (ADR-0076).
+                commit_pending()
+            return tuple(outcomes)
+
+        return self._writes.run(run)
+
+    def _one(
+        self,
+        target: LibraryTarget,
+        monitored: bool | None,
+        profile: str | None,
+        unassign_profile: bool,
+    ) -> BulkEditOutcome:
+        if not self._owned(target):
+            return BulkEditOutcome(target, False, f"no media module owns {target.owner} titles")
+        try:
+            if profile is not None:
+                self._profiles.assign(target, profile)
+            elif unassign_profile:
+                self._profiles.unassign(target)
+            if monitored is not None:
+                self._details.set_monitoring(target, monitored=monitored)
+        except (LookupError, ValueError) as error:
+            return BulkEditOutcome(target, False, str(error))
+        return BulkEditOutcome(target, True)

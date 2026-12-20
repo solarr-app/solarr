@@ -1,0 +1,67 @@
+source:
+  project: sonarr
+  commit: 2b39049ee6e16e1b326792009ea4b985e29adf48
+  file: src/NzbDrone.Core.Test/ParserTests/IsoLanguagesFixture.cs
+groups:
+  should_return_iso_language_for_English:
+    params:
+    - isoCode
+    cases:
+    - isoCode: en
+    - isoCode: eng
+    - isoCode: en-US
+    - isoCode: en-GB
+  unknown_or_invalid_code_should_return_null:
+    params:
+    - isoCode
+    cases:
+    - isoCode: enus
+    - isoCode: enusa
+    - isoCode: wo
+    - isoCode: fr-CA
+  should_return_portuguese:
+    params:
+    - isoCode
+    cases:
+    - isoCode: pt
+    - isoCode: por
+    - isoCode: pt-PT
+  should_not_return_portuguese:
+    params:
+    - isoCode
+    cases:
+    - isoCode: de-AU
+  should_lookup_cze_via_alternate_iso_code_mapping:
+    params:
+    - isoCode
+    cases:
+    - isoCode: cze
+  should_return_urdu:
+    params:
+    - isoCode
+    cases:
+    - isoCode: ur
+    - isoCode: urd
+    - isoCode: ur-PK
+  should_return_romansh:
+    params:
+    - isoCode
+    cases:
+    - isoCode: rm
+    - isoCode: roh
+    - isoCode: rm-CH
+  should_return_georgian:
+    params:
+    - isoCode
+    cases:
+    - isoCode: ka
+    - isoCode: geo
+    - isoCode: kat
+    - isoCode: ka-GE
+  should_return_irish:
+    params:
+    - isoCode
+    cases:
+    - isoCode: ga
+    - isoCode: gle
+    - isoCode: ga-IE

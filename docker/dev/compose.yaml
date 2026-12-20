@@ -1,0 +1,126 @@
+services:
+  fixture:
+    image: python@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/fixture/serve.py"]
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_TMDB_TOKEN: ${FIXTURE_TMDB_TOKEN:-fixture-tmdb-token}
+      FIXTURE_TVDB_API_KEY: ${FIXTURE_TVDB_API_KEY:-fixture-tvdb-key}
+      FIXTURE_CATALOGUE_DIR: /catalogue
+      FIXTURE_DELAY_FILE: /control/delay-seconds
+      FIXTURE_MEDIA_FILE: /fixture-content/blade-runner.mkv
+      FIXTURE_TLS_CERT: /tls/fixture.crt
+      FIXTURE_TLS_KEY: /tls/fixture.key
+    ports:
+      - "127.0.0.1:${FIXTURE_PORT:-19080}:9080"
+      - "127.0.0.1:${FIXTURE_TLS_PORT:-19443}:9443"
+    volumes:
+      - ../fixture:/fixture:ro
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/catalogue/torrent:/catalogue
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/control:/control:ro
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/fixture-content:/fixture-content:ro
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/tls:/tls:ro
+    restart: unless-stopped
+
+  usenet:
+    image: python@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/exit/usenet.py"]
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    cap_add:
+      - NET_BIND_SERVICE
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_CATALOGUE_DIR: /catalogue
+      FIXTURE_DELAY_FILE: /control/delay-seconds
+      FIXTURE_MEDIA_FILE: /fixture-content/blade-runner.mkv
+    volumes:
+      - ../exit:/exit:ro
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/catalogue/usenet:/catalogue
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/control:/control:ro
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/fixture-content:/fixture-content:ro
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent@sha256:304b19cf94bf4fda534e0b086cab9c5f1a9e139a8180c05c0ad7d2ba1526fa99
+    environment:
+      PUID: ${LAB_UID:-1000}
+      PGID: ${LAB_GID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+      WEBUI_PORT: "8080"
+    ports:
+      - "127.0.0.1:${QBITTORRENT_PORT:-18080}:8080"
+    volumes:
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/qbt-config:/config
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/data:/data
+    restart: unless-stopped
+
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd@sha256:78253a5ed379d08c16deba4154a2468875aa25a729c54c59c1199f851f87c29e
+    environment:
+      PUID: ${LAB_UID:-1000}
+      PGID: ${LAB_GID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+    ports:
+      - "127.0.0.1:${SABNZBD_PORT:-18081}:8080"
+    volumes:
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/sab-config:/config
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/data:/data
+    depends_on:
+      - usenet
+    restart: unless-stopped
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr@sha256:1295cff29d10b486c0d8324d1559a552140a5932bf8b3d87e398654414f63f92
+    environment:
+      PUID: ${LAB_UID:-1000}
+      PGID: ${LAB_GID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+    ports:
+      - "127.0.0.1:${PROWLARR_PORT:-19696}:9696"
+    volumes:
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/prowlarr:/config
+    depends_on:
+      - fixture
+      - usenet
+    restart: unless-stopped
+
+  solarr:
+    build:
+      context: ../..
+      dockerfile: docker/app.Dockerfile
+    command:
+      - solarr
+      - --database
+      - /config/solarr.db
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8989"
+      - --library-root
+      - /data/library
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    environment:
+      SOLARR_API_KEY: ${SOLARR_API_KEY:-lab-key}
+      SOLARR_URL: http://127.0.0.1:8989
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_TMDB_TOKEN: ${FIXTURE_TMDB_TOKEN:-fixture-tmdb-token}
+      FIXTURE_TVDB_API_KEY: ${FIXTURE_TVDB_API_KEY:-fixture-tvdb-key}
+      PROWLARR_URL: http://prowlarr:9696
+      PROWLARR_API_KEY: ${PROWLARR_API_KEY:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+      SSL_CERT_FILE: /tls/fixture.crt
+    ports:
+      - "127.0.0.1:${SOLARR_PORT:-18989}:8989"
+    volumes:
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/solarr:/config
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/data:/data
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/tls:/tls:ro
+      - .:/lab:ro
+    depends_on:
+      - fixture
+      - usenet
+      - qbittorrent
+      - sabnzbd
+      - prowlarr
+    restart: unless-stopped

@@ -1,0 +1,678 @@
+"""What is inside a managed file, as ffprobe reads it (ADR-0070).
+
+The reading follows upstream's ``VideoFileInfoReader`` (both upstreams'
+``develop``, MediaFiles/MediaInfo), which reads ffprobe through FFMpegCore:
+the same streams are chosen, the same fallbacks taken and the same HDR rules
+applied, so the compat ``mediaInfo`` formatter reads what upstream's would.
+Nothing here knows a media kind.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import re
+import shutil
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from threading import Event
+from time import monotonic
+from typing import Any, cast
+
+__all__ = [
+    "FFPROBE_ENVIRONMENT",
+    "MEDIA_INFO_REVISION",
+    "VIDEO_SUFFIXES",
+    "AudioTrack",
+    "FfprobeReader",
+    "MediaFacts",
+    "SubtitleTrack",
+    "VideoTrack",
+    "audio_channels",
+    "audio_codec",
+    "dynamic_range",
+    "dynamic_range_type",
+    "find_ffprobe",
+    "read_probe",
+    "video_codec",
+]
+
+logger = logging.getLogger(__name__)
+
+#: What the completed-download and the reviewed import both treat as video:
+#: upstream's MediaFileExtensions (develop branch,
+#: MediaFiles/MediaFileExtensions.cs) without its playlists and streams (.m3u,
+#: .strm, .wpl, .asx), DVD metadata (.ifo) and generic binaries (.bin, .dat),
+#: none of which is the video an import should place.
+VIDEO_SUFFIXES = frozenset(
+    {
+        ".3gp", ".asf", ".avc", ".avi", ".bivx", ".divx", ".dv", ".dvr-ms",
+        ".fli", ".flv", ".img", ".iso", ".m2ts", ".m2v", ".m4v", ".mkv", ".mov",
+        ".mp4", ".mpeg", ".mpg", ".nrg", ".nsv", ".nuv", ".ogm", ".ogv", ".pva",
+        ".qt", ".rm", ".rmvb", ".svq3", ".ts", ".ty", ".viv", ".vob", ".vp3",
+        ".webm", ".wmv", ".wtv", ".xvid",
+    }
+)  # fmt: skip
+
+#: Names the ffprobe to run; unset, ``ffprobe`` on ``PATH``.
+FFPROBE_ENVIRONMENT = "SOLARR_FFPROBE"
+#: Raised when what is stored changes shape, so older rows are read again
+#: (upstream's ``CURRENT_MEDIA_INFO_SCHEMA_REVISION``).
+MEDIA_INFO_REVISION = 2
+#: Seconds all of one file's ffprobe runs may take together. Upstream sets
+#: none; this one only bounds a probe that never ends, since a shutdown
+#: cancels a running probe on its own. The deeper probe reads up to 150 MB,
+#: which a remote mount can take minutes over.
+PROBE_TIMEOUT = 300.0
+#: How long a killed ffprobe is waited for before it is left to the system:
+#: one stuck in uninterruptible I/O never exits, and must not hold the reader.
+_REAP_TIMEOUT = 5.0
+
+_PQ = ("smpte2084",)
+_HLG = ("arib-std-b67",)
+_DOVI = "DOVI configuration record"
+_HDR10_PLUS = "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"
+_MASTERING = "Mastering display metadata"
+_LIGHT_LEVEL = "Content light level metadata"
+_COVER_ART = frozenset({"mjpeg", "png"})
+_INTERLACED = frozenset({"tt", "bb", "tb", "bt"})
+_PIXEL_DEPTH_RE = re.compile(r"p(\d+)(?:le|be)?$")
+_DURATION_RE = re.compile(r"^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$")
+
+type Json = Mapping[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class VideoTrack:
+    codec: str
+    codec_tag: str = ""
+    profile: str = ""
+    width: int = 0
+    height: int = 0
+    bit_depth: int = 8
+    fps: float = 0.0
+    bitrate: int = 0
+    scan_type: str = "Progressive"
+    #: One of ``none``, ``pq10``, ``hdr10``, ``hdr10-plus``, ``hlg10``,
+    #: ``dolby-vision``, ``dolby-vision-hdr10``, ``dolby-vision-hdr10-plus``,
+    #: ``dolby-vision-hlg`` or ``dolby-vision-sdr`` (upstream's ``HdrFormat``).
+    hdr: str = "none"
+    #: The stream states a ``stereo_mode`` (upstream's ``VideoMultiViewCount`` of 2).
+    stereo: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class AudioTrack:
+    codec: str
+    codec_tag: str = ""
+    profile: str = ""
+    channels: int = 0
+    channel_layout: str = ""
+    bitrate: int = 0
+    #: ISO 639-2 as the container states it; empty when it states none
+    #: (one upstream then says ``und``, the other leaves the stream out).
+    language: str = ""
+    title: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class SubtitleTrack:
+    codec: str
+    language: str
+    title: str = ""
+    forced: bool = False
+    hearing_impaired: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class MediaFacts:
+    container: str
+    #: Upstream's run time: the video stream's, else the first audio's, else
+    #: the container's.
+    duration_seconds: float
+    video: VideoTrack | None
+    audio: tuple[AudioTrack, ...] = ()
+    #: Only streams that state a language, as upstream keeps them.
+    subtitles: tuple[SubtitleTrack, ...] = ()
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text: str) -> MediaFacts:
+        data = cast(dict[str, Any], json.loads(text))
+        video = data.get("video")
+        return cls(
+            str(data["container"]),
+            float(data["duration_seconds"]),
+            VideoTrack(**video) if isinstance(video, dict) else None,
+            tuple(AudioTrack(**track) for track in data.get("audio", [])),
+            tuple(SubtitleTrack(**track) for track in data.get("subtitles", [])),
+        )
+
+    @classmethod
+    def from_stored(cls, text: str | None) -> MediaFacts | None:
+        """Ignore one damaged stored reading without breaking its whole list."""
+        if text is None:
+            return None
+        try:
+            facts = cls.from_json(text)
+            if not isinstance(facts.container, str) or not math.isfinite(facts.duration_seconds):
+                return None
+            for track, template in (
+                *(([(facts.video, VideoTrack(""))]) if facts.video is not None else []),
+                *((track, AudioTrack("")) for track in facts.audio),
+                *((track, SubtitleTrack("", "")) for track in facts.subtitles),
+            ):
+                values = asdict(track)
+                for key, default in asdict(template).items():
+                    value = values[key]
+                    if isinstance(default, float):
+                        if not isinstance(value, (int, float)) or not math.isfinite(value):
+                            return None
+                    elif type(value) is not type(default):
+                        return None
+            return facts
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            logger.warning("ignoring corrupt stored media facts")
+            return None
+
+
+def find_ffprobe(environment: Mapping[str, str] | None = None) -> str | None:
+    """The ffprobe to run: ``SOLARR_FFPROBE``, else ``ffprobe`` on ``PATH``."""
+
+    values = os.environ if environment is None else environment
+    configured = values.get(FFPROBE_ENVIRONMENT, "").strip()
+    if configured:
+        return shutil.which(configured)
+    return shutil.which("ffprobe")
+
+
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _int(value: object) -> int:
+    try:
+        return int(cast(str, value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _tags(stream: Json) -> Mapping[str, object]:
+    tags = stream.get("tags")
+    return cast(Mapping[str, object], tags) if isinstance(tags, Mapping) else {}
+
+
+def _tag(stream: Json, name: str) -> str:
+    """A stream tag, matched without case: mkvmerge writes ``BPS``, others ``bps``."""
+
+    for key, value in _tags(stream).items():
+        if key.casefold() == name.casefold():
+            return _text(value)
+    return ""
+
+
+def _ratio(value: object) -> float:
+    numerator, _, denominator = _text(value).partition("/")
+    try:
+        top = float(numerator)
+        bottom = float(denominator) if denominator else 1.0
+    except ValueError:
+        return 0.0
+    return top / bottom if bottom else 0.0
+
+
+def _seconds(value: object) -> float:
+    text = _text(value)
+    match = _DURATION_RE.match(text)
+    if match is not None:
+        hours, minutes, seconds = match.groups()
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
+
+
+def _duration(stream: Json | None) -> float:
+    """A stream's duration: its own, else the ``DURATION`` tag Matroska sets."""
+
+    if stream is None:
+        return 0.0
+    return _seconds(stream.get("duration")) or _seconds(_tag(stream, "DURATION"))
+
+
+def _bitrate(stream: Json | None) -> int:
+    if stream is None:
+        return 0
+    stated = _int(stream.get("bit_rate"))
+    return stated if stated > 0 else _int(_tag(stream, "BPS"))
+
+
+def _bit_depth(stream: Json) -> int:
+    """The pixel format's component depth (``yuv420p10le`` is 10), as
+    FFMpegCore's pixel format table gives it; 8 when the name states none."""
+
+    match = _PIXEL_DEPTH_RE.search(_text(stream.get("pix_fmt")))
+    depth = int(match.group(1)) if match is not None else _int(stream.get("bits_per_raw_sample"))
+    return depth if depth in (9, 10, 12, 14, 16) else 8
+
+
+def _side_data(entries: object) -> list[Json]:
+    if not isinstance(entries, list):
+        return []
+    return [cast(Json, entry) for entry in cast(list[object], entries) if isinstance(entry, dict)]
+
+
+def _find(side_data: Sequence[Json], name: str) -> Json | None:
+    folded = name.casefold()
+    return next(
+        (entry for entry in side_data if _text(entry.get("side_data_type")).casefold() == folded),
+        None,
+    )
+
+
+def hdr_format(bit_depth: int, primaries: str, transfer: str, side_data: Sequence[Json]) -> str:
+    """Upstream's ``VideoFileInfoReader.GetHdrFormat``."""
+
+    if bit_depth < 10:
+        return "none"
+    dovi = _find(side_data, _DOVI)
+    if dovi is not None:
+        plus = _find(side_data, _HDR10_PLUS) is not None
+        compatibility = _int(dovi.get("dv_bl_signal_compatibility_id"))
+        if compatibility in (1, 6):
+            return "dolby-vision-hdr10-plus" if plus else "dolby-vision-hdr10"
+        return {2: "dolby-vision-sdr", 4: "dolby-vision-hlg"}.get(compatibility, "dolby-vision")
+    if primaries != "bt2020" or transfer not in (*_PQ, *_HLG):
+        return "none"
+    if transfer in _HLG:
+        return "hlg10"
+    if _find(side_data, _HDR10_PLUS) is not None:
+        return "hdr10-plus"
+    if _find(side_data, _MASTERING) is not None or _find(side_data, _LIGHT_LEVEL) is not None:
+        return "hdr10"
+    return "pq10"
+
+
+def _streams(document: Json, kind: str) -> list[Json]:
+    streams = document.get("streams")
+    if not isinstance(streams, list):
+        return []
+    chosen = [
+        cast(Json, stream)
+        for stream in cast(list[object], streams)
+        if isinstance(stream, dict) and stream.get("codec_type") == kind
+    ]
+    return sorted(chosen, key=lambda stream: _int(stream.get("index")))
+
+
+def primary_video(document: Json) -> Json | None:
+    """The first video stream that is not cover art (upstream's choice)."""
+
+    videos = _streams(document, "video")
+    if len(videos) <= 1:
+        return videos[0] if videos else None
+    return next(
+        (stream for stream in videos if _text(stream.get("codec_name")) not in _COVER_ART),
+        videos[0],
+    )
+
+
+def needs_deeper_probe(document: Json) -> bool:
+    """Upstream probes again, further into the file, when the first audio
+    stream has no channel layout."""
+
+    audio = _streams(document, "audio")
+    return not audio or not _text(audio[0].get("channel_layout"))
+
+
+def needs_frame(document: Json) -> int | None:
+    """The position among video streams of the one whose first frame upstream
+    reads for its side data (a PQ transfer), or None."""
+
+    video = primary_video(document)
+    if video is None or _text(video.get("color_transfer")) not in _PQ:
+        return None
+    videos = _streams(document, "video")
+    return next((position for position, stream in enumerate(videos) if stream is video), 0)
+
+
+def _title(stream: Json) -> str:
+    return _tag(stream, "title") or _tag(stream, "name")
+
+
+def _flag(stream: Json, name: str) -> bool:
+    disposition = stream.get("disposition")
+    if not isinstance(disposition, Mapping):
+        return False
+    return _int(cast(Mapping[str, object], disposition).get(name)) == 1
+
+
+def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
+    """The facts in one ``ffprobe -show_format -show_streams`` document.
+
+    ``frame`` is the ``-show_frames`` document of the primary video's first
+    frame, when :func:`needs_frame` asked for it.
+    """
+
+    format_section = document.get("format")
+    container = (
+        _text(cast(Json, format_section).get("format_name"))
+        if isinstance(format_section, Mapping)
+        else ""
+    )
+    video_stream = primary_video(document)
+    audio_streams = _streams(document, "audio")
+    video: VideoTrack | None = None
+    if video_stream is not None:
+        primaries = _text(video_stream.get("color_primaries"))
+        transfer = _text(video_stream.get("color_transfer"))
+        depth = _bit_depth(video_stream)
+        frames = _side_data(frame.get("frames") if frame is not None else None)
+        side_data = _side_data(video_stream.get("side_data_list")) + (
+            _side_data(frames[0].get("side_data_list")) if frames else []
+        )
+        video = VideoTrack(
+            _text(video_stream.get("codec_name")),
+            _text(video_stream.get("codec_tag_string")),
+            _text(video_stream.get("profile")),
+            _int(video_stream.get("width")),
+            _int(video_stream.get("height")),
+            depth,
+            _ratio(video_stream.get("r_frame_rate")),
+            _bitrate(video_stream),
+            "Interlaced"
+            if _text(video_stream.get("field_order")) in _INTERLACED
+            else "Progressive",
+            hdr_format(depth, primaries, transfer, side_data),
+            any(key.casefold() == "stereo_mode" for key in _tags(video_stream)),
+        )
+    general = (
+        _seconds(cast(Json, format_section).get("duration"))
+        if isinstance(format_section, Mapping)
+        else 0.0
+    )
+    duration = (
+        _duration(video_stream) or _duration(audio_streams[0] if audio_streams else None) or general
+    )
+    audio = tuple(
+        AudioTrack(
+            _text(stream.get("codec_name")),
+            _text(stream.get("codec_tag_string")),
+            _text(stream.get("profile")),
+            _int(stream.get("channels")),
+            _text(stream.get("channel_layout")),
+            _bitrate(stream),
+            _tag(stream, "language"),
+            _title(stream),
+        )
+        for stream in audio_streams
+    )
+    subtitles = tuple(
+        SubtitleTrack(
+            _text(stream.get("codec_name")),
+            _tag(stream, "language"),
+            _title(stream),
+            _flag(stream, "forced"),
+            _flag(stream, "hearing_impaired"),
+        )
+        for stream in _streams(document, "subtitle")
+        if _tag(stream, "language")
+    )
+    return MediaFacts(container, duration, video, audio, subtitles)
+
+
+type Runner = Callable[[Sequence[str], float], str]
+
+
+def _run(arguments: Sequence[str], timeout: float, stop: Event) -> str:
+    # Not ``with Popen``: leaving that block waits for the process without a
+    # bound, which a probe stuck on a hung mount would never end.
+    process = subprocess.Popen(
+        list(arguments), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    deadline = monotonic() + timeout
+    try:
+        while True:
+            if stop.is_set():
+                raise InterruptedError("file analysis stopped")
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(arguments, timeout)
+            try:
+                stdout, stderr = process.communicate(timeout=min(0.1, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    except BaseException:
+        process.kill()
+        with suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=_REAP_TIMEOUT)
+        raise
+    if process.returncode != 0:
+        message = stderr.strip().splitlines()
+        raise ValueError(message[-1] if message else f"ffprobe exited {process.returncode}")
+    return stdout
+
+
+class FfprobeReader:
+    """Runs ffprobe on one file the way upstream's reader does."""
+
+    def __init__(
+        self,
+        ffprobe: str,
+        *,
+        run: Runner | None = None,
+        timeout: float = PROBE_TIMEOUT,
+        stop: Event | None = None,
+    ) -> None:
+        self._ffprobe = ffprobe
+        self._stop = stop if stop is not None else Event()
+        self._run = run
+        self._timeout = timeout
+
+    def _document(self, path: Path, *options: str) -> Json:
+        if self._stop.is_set():
+            raise InterruptedError("file analysis stopped")
+        run = self._run or (lambda arguments, timeout: _run(arguments, timeout, self._stop))
+        output = run(
+            (
+                self._ffprobe,
+                "-v",
+                "error",
+                "-print_format",
+                "json",
+                *options,
+                "--",
+                str(path),
+            ),
+            max(0.001, self._deadline - monotonic()),
+        )
+        try:
+            document = json.loads(output)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"ffprobe answered no JSON: {error}") from None
+        if not isinstance(document, dict):
+            raise ValueError("ffprobe answered no JSON object")  # noqa: TRY004 -- a bad answer, not a bad argument
+        return cast(Json, document)
+
+    def read(self, path: Path) -> MediaFacts:
+        """Raises ``ValueError`` (and ``OSError``, ``TimeoutExpired``) for a
+        file ffprobe could not read."""
+
+        self._deadline = monotonic() + self._timeout
+        streams = ("-show_format", "-show_streams")
+        document = self._document(path, "-probesize", "50000000", *streams)
+        if needs_deeper_probe(document):
+            document = self._document(
+                path, "-probesize", "150000000", "-analyzeduration", "150000000", *streams
+            )
+        position = needs_frame(document)
+        frame = (
+            None
+            if position is None
+            else self._document(
+                path,
+                "-read_intervals",
+                "%+#1",
+                "-select_streams",
+                f"v:{position}",
+                "-show_frames",
+                "-show_entries",
+                "frame=side_data_list",
+            )
+        )
+        return read_probe(document, frame)
+
+
+# -- upstream's MediaInfoFormatter: what a file's facts are called. Shared by
+# the compat ``mediaInfo`` object and the ``{MediaInfo ...}`` naming tokens.
+
+_POSITION_RE = re.compile(r"^\d\.\d")
+
+_DTS_PROFILES = {
+    "DTS:X": "DTS-X",
+    "DTS-HD MA + DTS:X": "DTS-X",
+    "DTS-HD MA + DTS:X IMAX": "DTS-X",
+    "DTS-HD MA": "DTS-HD MA",
+    "DTS-ES": "DTS-ES",
+    "DTS-HD HRA": "DTS-HD HRA",
+    "DTS Express": "DTS Express",
+    "DTS 96/24": "DTS 96/24",
+}
+_SIMPLE_AUDIO = {
+    "flac": "FLAC",
+    "ac3": "AC3",
+    "mp3": "MP3",
+    "mp2": "MP2",
+    "opus": "Opus",
+    "vorbis": "Vorbis",
+    "wmav1": "WMA",
+    "wmav2": "WMA",
+    "wmapro": "WMA",
+}
+_SIMPLE_VIDEO = {
+    "mpeg2video": "MPEG2",
+    "mpeg1video": "MPEG",
+    "vc1": "VC1",
+    "av1": "AV1",
+    "vp7": "VP7",
+    "vp8": "VP8",
+    "vp9": "VP9",
+    "wmv1": "WMV",
+    "wmv2": "WMV",
+    "wmv3": "WMV",
+}
+_UNNAMED_VIDEO = frozenset(
+    {"qtrle", "rpza", "rv10", "rv20", "rv30", "rv40", "cinepak", "rawvideo", "msvideo1"}
+)
+_DYNAMIC_RANGE_TYPES = {
+    "dolby-vision": "DV",
+    "dolby-vision-hdr10": "DV HDR10",
+    "dolby-vision-hdr10-plus": "DV HDR10Plus",
+    "dolby-vision-hlg": "DV HLG",
+    "dolby-vision-sdr": "DV SDR",
+    "hdr10": "HDR10",
+    "hdr10-plus": "HDR10Plus",
+    "hlg10": "HLG",
+    "pq10": "PQ",
+}
+
+
+def audio_channels(track: AudioTrack | None) -> float | int:
+    """``FormatAudioChannels``: the layout's ``5.1``, else the channel count."""
+
+    if track is None:
+        return 0
+    match = _POSITION_RE.match(track.channel_layout)
+    if match is not None and float(match.group()) != 0:
+        return float(match.group())
+    return track.channels
+
+
+def audio_codec(track: AudioTrack | None) -> str:
+    """``FormatAudioCodec``."""
+
+    if track is None or not track.codec.strip():
+        return ""
+    name, tag, profile = track.codec.strip(), track.codec_tag, track.profile
+    if tag == "thd+":
+        return "TrueHD Atmos"
+    if name == "truehd":
+        return "TrueHD Atmos" if profile == "Dolby TrueHD + Dolby Atmos" else "TrueHD"
+    if name == "dts":
+        return _DTS_PROFILES.get(profile, "DTS")
+    if tag == "ec+3":
+        return "EAC3 Atmos"
+    if name == "eac3":
+        return "EAC3 Atmos" if profile == "Dolby Digital Plus + Dolby Atmos" else "EAC3"
+    if name == "aac":
+        if tag == "A_AAC/MPEG4/LC/SBR":
+            return "HE-AAC"
+        return profile if profile in ("HE-AAC", "xHE-AAC") else "AAC"
+    if name.startswith(("pcm_", "adpcm_")):
+        return "PCM"
+    return _SIMPLE_AUDIO.get(name, name)
+
+
+def _scene_match(scene_name: str, *tokens: str) -> str:
+    """``GetSceneNameMatch``: the first token the release name carries, else
+    the last."""
+
+    stem = scene_name.strip()
+    if Path(stem).suffix.lower() in VIDEO_SUFFIXES:
+        stem = stem[: -len(Path(stem).suffix)]
+    folded = stem.casefold()
+    return next((token for token in tokens if token.casefold() in folded), tokens[-1])
+
+
+def video_codec(facts: MediaFacts, scene_name: str, *, names_vvc: bool) -> str:
+    """``FormatVideoCodec``."""
+
+    video = facts.video
+    if video is None or not video.codec.strip():
+        return ""
+    name, tag = video.codec.strip(), video.codec_tag
+    if tag == "x264":
+        return "x264"
+    if name == "h264":
+        return _scene_match(scene_name, "AVC", "x264", "h264")
+    if tag == "x265":
+        return "x265"
+    if name == "hevc":
+        return _scene_match(scene_name, "HEVC", "x265", "h265")
+    if names_vvc:
+        if tag == "x266":
+            return "x266"
+        if name == "vvc":
+            return _scene_match(scene_name, "VVC", "x266", "h266")
+    if name == "mpeg4" or "msmpeg4" in name:
+        if tag.upper() == "XVID":
+            return "XviD"
+        if tag in ("DIV3", "DX50") or tag.upper() == "DIVX":
+            return "DivX"
+        return ""
+    if "vp6" in name:
+        return "VP6"
+    if name in _UNNAMED_VIDEO:
+        return ""
+    return _SIMPLE_VIDEO.get(name, name)
+
+
+def dynamic_range(hdr: str) -> str:
+    """``FormatVideoDynamicRange``."""
+
+    return "HDR" if hdr != "none" else ""
+
+
+def dynamic_range_type(hdr: str) -> str:
+    """``FormatVideoDynamicRangeType``."""
+
+    return _DYNAMIC_RANGE_TYPES.get(hdr, "")

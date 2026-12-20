@@ -1,0 +1,58 @@
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+import { createRouter } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+
+import { NotFoundPage } from './features/not-found-page'
+import type { MessageKey } from './i18n/catalog'
+import { routeTree } from './routeTree.gen'
+import { deploymentBasePath } from './api/deployment'
+import { createQueryClient } from './api/query-client'
+import { sessionKey, type Session } from './api/queries'
+import { scrollRestorationKey } from './routing/library-return'
+import { pageScrollSelector } from './shell/app-shell'
+
+export type RouterContext = {
+  queryClient: QueryClient
+}
+
+export function getRouter() {
+  const queryClient = createQueryClient()
+  const router = createRouter({
+    basepath: deploymentBasePath(),
+    context: { queryClient },
+    defaultNotFoundComponent: NotFoundPage,
+    defaultPreload: 'intent',
+    defaultPreloadStaleTime: 0,
+    // The remembered view comes from the session the root gate already read.
+    getScrollRestorationKey: (location) =>
+      scrollRestorationKey(
+        location,
+        queryClient.getQueryData<Session>(sessionKey)?.preferences ?? null,
+      ),
+    routeTree,
+    scrollRestoration: true,
+    scrollToTopSelectors: [pageScrollSelector],
+    Wrap: ({ children }: Readonly<{ children: ReactNode }>) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  })
+  return router
+}
+
+declare module '@tanstack/react-router' {
+  /** Set by the library's links to a title, so its way back can be Back. */
+  interface HistoryState {
+    fromLibrary?: boolean
+  }
+
+  interface Register {
+    router: ReturnType<typeof getRouter>
+  }
+
+  /** A route declares its own page heading; the shell renders it once. */
+  interface StaticDataRouteOption {
+    titleKey?: MessageKey
+    /** Where the top bar leads back to from this page. */
+    back?: 'library'
+  }
+}

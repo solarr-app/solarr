@@ -1,0 +1,1587 @@
+"""Importing a finished transfer into the library (ADR-0021, ADR-0047).
+
+Each video is read as the items it names, placed at the target's layout
+by hardlink or copy, recorded, and announced; refusals fail and block the
+release, while disk and permission failures leave it to retry.
+"""
+
+from __future__ import annotations
+
+import builtins
+import errno
+import logging
+import os
+import re
+import shutil
+import stat
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+from time import monotonic
+from uuid import uuid4
+
+from solarr.acquisition_content import (
+    NoVideoRelease,
+    TransferNotVisible,
+    content_files,
+    transfer_root,
+)
+from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
+from solarr.blocklist import BlocklistEntry, entry_for
+from solarr.decision import DecisionPolicy, revision_key
+from solarr.download_clients import DownloadClientService
+from solarr.events import AcquisitionUpdated, EventBus, ImportCompleted
+from solarr.files import VIDEO_SUFFIXES, ItemFile
+from solarr.host import WriteCoordinator
+from solarr.library_folders import make_folders
+from solarr.media import (
+    ClaimCoordinator,
+    FileFacts,
+    ImportScopedModule,
+    LibraryTarget,
+    MediaClaim,
+    MediaItem,
+    MediaTypeModule,
+    PresentableModule,
+    describe_items,
+    presented_items,
+    states_media,
+)
+from solarr.media_info import MediaFacts
+from solarr.plugins import ActivationError
+from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
+from solarr.storage import AcquisitionStore, ItemFileStore
+from solarr.subtitle_files import (
+    ExtraFileConfiguration,
+    is_regular_file,
+    matching_subtitles,
+    place_subtitles,
+)
+from solarr.transaction import commit_pending
+from solarr_parser import ParsedRelease, Revision, parse, parse_path_candidates
+from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, MetadataResult, Release
+
+# The pre-split name, which the diagnostic log shows as the component.
+logger = logging.getLogger("solarr.acquisition")
+
+#: Seconds one import may spend reading what its files hold for their names.
+#: A pack's videos share it, so a hung mount delays an import once, not per file.
+SOURCE_READ_BUDGET = 300.0
+
+
+def _grabbed_reading(
+    coordinator: ClaimCoordinator, module: MediaTypeModule, record: AcquisitionRecord
+) -> ParsedRelease | None:
+    """How the grabbed release's name reads as its target, if it names it."""
+
+    if record.release is None:
+        return None
+    claims = coordinator.resolve(record.release.title, scope=(record.target,))
+    selected = module.select(record.target, claims)
+    return selected[0].interpretation if selected else None
+
+
+def _file_items(
+    coordinator: ClaimCoordinator,
+    module: MediaTypeModule,
+    target: LibraryTarget,
+    root: Path | None,
+    source: Path,
+    grabbed: ParsedRelease | None,
+) -> tuple[MediaClaim | None, bool]:
+    """The claim one video of a transfer reads as, by its module's reading of
+    its path, and whether that reading came from its folders rather than its name.
+
+    The file's own name first, then its path below the transfer's folder: a
+    pack's folder names the whole season, so it is evidence only when the name
+    alone says nothing — a name that reads as a release outside the target
+    (another season, say) is not rescued by its folder — and the narrowest
+    reading wins (ADR-0047 Decision 3). A name that states no title is read
+    under the one ``grabbed`` states, so ``S01E01.mkv`` counts seasons as its
+    release does.
+    """
+
+    views = [(source.name, False)]
+    if not parse_path_candidates(source.name) and root is not None and source.is_relative_to(root):
+        views.append((f"{root.name}/{source.relative_to(root).as_posix()}", True))
+    for view, from_folder in views:
+        claims = coordinator.resolve_path(view, scope=(target,), grabbed=grabbed)
+        if not claims:
+            continue
+        narrowest = min(len(claim.items) for claim in claims)
+        selected = module.select(
+            target, frozenset(claim for claim in claims if len(claim.items) == narrowest)
+        )
+        if selected:
+            return selected[0], from_folder
+    return None, False
+
+
+def _import_refusal(
+    module: MediaTypeModule,
+    requested: Sequence[MediaItem],
+    claim: MediaClaim | None,
+    from_folder: bool,
+    source: Path,
+) -> str | None:
+    """The module's refusal of one video, judged by its own name's reading."""
+
+    if not isinstance(module, ImportScopedModule):
+        return None
+    own = None if from_folder else claim
+    return module.import_refusal(frozenset(requested), own, source.parent.name)
+
+
+@dataclass(frozen=True, slots=True)
+class _Placed:
+    """One file an import placed, and the items it became the file of."""
+
+    destination: Path
+    source: Path
+    item_keys: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _ImportOutcome:
+    """What one placed file announces once the import is persisted."""
+
+    item_keys: tuple[str, ...]
+    source_path: str
+    is_upgrade: bool
+
+
+def _not_an_upgrade(policy: DecisionPolicy, incoming: ItemFile, present: ItemFile) -> str | None:
+    """Why ``incoming`` must not replace ``present`` at import, if it must not.
+
+    Upstream's import-time ``UpgradeSpecification`` (ADR-0040 Decision 8,
+    read 2026-09-26): refused when its quality ranks below the
+    present file's, or — at the same quality — when its revision is lower or
+    its custom-format score is lower. A file equal on every term is accepted,
+    as upstream accepts it. Unlike the search-time gate there is no cutoff or
+    upgrade-allowed check here: the release was already chosen, and this only
+    stops a worse file from replacing a better one that arrived meanwhile. A
+    present file the profile no longer grades is no bar (ADR-0022 Decision 5);
+    an incoming file the profile does not grade is refused over one it does.
+    """
+
+    current = policy.grade_present(present)
+    if current is None:
+        return None
+    new = policy.grade_present(incoming)
+    if new is None:
+        return (
+            f"not an upgrade for the existing file: quality {incoming.quality} is not "
+            f"allowed by profile {policy.profile.name!r}; existing quality "
+            f"{current.definition.name}"
+        )
+    if new.group_rank < current.group_rank:
+        return (
+            f"not an upgrade for the existing file: existing quality "
+            f"{current.definition.name}, new quality {new.definition.name}"
+        )
+    if new.group_rank > current.group_rank:
+        return None
+    if revision_key(new.revision) < revision_key(current.revision):
+        return "not a quality revision upgrade for the existing file"
+    if new.format_score < current.format_score:
+        return (
+            f"not a custom format upgrade for the existing file: new score "
+            f"{new.format_score} does not improve on existing {current.format_score}"
+        )
+    return None
+
+
+class _ImportRefused(ValueError):
+    """Every item's present file is at least as good as the finished download.
+
+    Upstream leaves such a download in its queue, import blocked, and its queue
+    check keeps the next RSS sync from grabbing it again. Solarr fails the
+    acquisition, which frees its items, so an automatic one's release is
+    blocklisted as a release that can never import, or the next pass grabs it
+    again. A manual grab only fails: no automatic pass repeats it.
+    """
+
+
+class _SettledElsewhere(Exception):
+    """The acquisition stopped being this grabbed transfer before the host write."""
+
+    def __init__(self, record: AcquisitionRecord) -> None:
+        super().__init__(record.id)
+        self.record = record
+
+
+#: Errors no later attempt at the same import can get past: the destination or
+#: the file itself is wrong, not the disk, a mount or a permission.
+_NEVER_PLACED = frozenset(
+    (errno.ENAMETOOLONG, errno.ENOTDIR, errno.EISDIR, errno.ELOOP, errno.EINVAL)
+)
+
+#: The unique part of a staged file's name (``_place``).
+_STAGED = re.compile(r"\.[0-9a-f]{32}\.solarr-import")
+
+
+def _os_reason(error: OSError | ValueError) -> str:
+    """An error's text, the same for every attempt: a staged name differs in each."""
+
+    return _STAGED.sub("", str(error))
+
+
+def _failure_text(failures: Sequence[ImportFailure]) -> str:
+    return "; ".join(f"{failure.file}: {failure.reason}" for failure in failures)
+
+
+def same_entry(old: Path, placed: Path) -> bool:
+    """Whether two recorded names are one directory entry's file.
+
+    A case-insensitive or aliasing mount can spell the placed file under the
+    old name (a template edit that only changed case); unlinking the old name
+    would then delete the file just imported. Links are not followed: a
+    symlink at the old name is its own entry, refused later by the unlink.
+    """
+
+    try:
+        first = os.lstat(old)
+        second = os.lstat(placed)
+    except OSError:
+        return False
+    return (first.st_dev, first.st_ino) == (second.st_dev, second.st_ino)
+
+
+def _refusal_message(refused: Mapping[str, str]) -> str:
+    # Item keys are opaque identities, not words a person reads; the reasons
+    # already name the qualities that decided.
+    return "; ".join(dict.fromkeys(refused.values()))
+
+
+def _is_pack(item_keys: Sequence[str], sources: Sequence[Path]) -> bool:
+    """A transfer of several videos for several items: each video is its own
+    items' file (ADR-0061 Decision 9)."""
+
+    return len(item_keys) > 1 and len(sources) > 1
+
+
+class _NeedsCopy(Exception):
+    """Cross-filesystem placement must stage its copy outside ``WriteCoordinator``."""
+
+    def __init__(self, pairs: tuple[tuple[Path, Path], ...]) -> None:
+        super().__init__(f"copy required for {len(pairs)} file(s)")
+        self.pairs = pairs
+
+
+def _copy_regular(source: Path, staged: Path) -> None:
+    """Copy a regular ``source`` file to ``staged`` without following symlinks."""
+
+    if not stat.S_ISREG(os.lstat(source).st_mode):
+        raise ValueError("not a regular file")
+    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(descriptor, "rb") as reader:
+        if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
+            raise ValueError("not a regular file")
+        with open(staged, "xb") as writer:
+            shutil.copyfileobj(reader, writer, 1024 * 1024)
+    shutil.copystat(source, staged, follow_symlinks=False)
+    if not stat.S_ISREG(os.lstat(staged).st_mode):
+        raise ValueError("not a regular file")
+
+
+def _stage_copy_regular(source: Path, destination: Path) -> Path:
+    """Stage a copy of ``source`` beside ``destination`` outside the write lock."""
+
+    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    try:
+        _copy_regular(source, staged)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+    return staged
+
+
+def _stage_link_regular(source: Path, destination: Path) -> Path | None:
+    """Stage a hardlink of regular ``source`` beside ``destination`` without following symlinks.
+
+    Returns ``None`` when ``os.link`` fails with ``OSError`` so the caller can
+    fall back to copying outside ``WriteCoordinator._lock``.
+    """
+
+    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    try:
+        os.link(source, staged, follow_symlinks=False)
+    except OSError:
+        staged.unlink(missing_ok=True)
+        return None
+    try:
+        if not stat.S_ISREG(os.lstat(staged).st_mode):
+            raise ValueError("not a regular file")
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+    return staged
+
+
+def _place_regular(source: Path, destination: Path, *, defer_copy: bool = False) -> None:
+    """Put ``source`` at ``destination``, replacing whatever was there.
+
+    Staged beside the destination and moved onto it, so a reader of the library
+    sees either the file that was there or the file that replaced it, never a
+    half-written one. A hard link costs nothing when the transfer shares the
+    destination's filesystem; a copy is the fallback when it does not. Neither
+    its link nor its copy follows a symlink the transfer may have put at
+    ``source``.
+
+    When ``defer_copy`` is true and ``os.link`` fails, raises :class:`_NeedsCopy`
+    so the caller can copy outside ``WriteCoordinator._lock``.
+    """
+    # Stored state that precedes this effect is durable before it.
+    commit_pending()
+
+    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    try:
+        try:
+            os.link(source, staged, follow_symlinks=False)
+        except OSError:
+            if defer_copy:
+                raise _NeedsCopy(((source, destination),)) from None
+            _copy_regular(source, staged)
+        if not stat.S_ISREG(os.lstat(staged).st_mode):
+            raise ValueError("not a regular file")
+        os.replace(staged, destination)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def _place(source: Path, destination: Path) -> None:
+    """Place a regular video file at ``destination`` without following symlinks."""
+
+    _place_regular(source, destination)
+
+
+_default_place = _place
+
+
+def _no_path(target: LibraryTarget) -> str | None:
+    """No host-recorded path for any target: the ``--library-root`` fallback."""
+
+    del target
+    return None
+
+
+def _always_exists(target: LibraryTarget) -> bool:
+    del target
+    return True
+
+
+#: How long a transfer its client does not list stays grabbed. Upstream
+#: stops tracking it and fails nothing; failing it after a while frees its items
+#: for a new search, as upstream's untracked items are.
+MISSING_TRANSFER_GRACE = 15 * 60.0
+#: How long an import may keep failing to place a file before health names it: a disk-full spell
+#: clears, a permission or a foreign file does not.
+STUCK_IMPORT_AFTER = 60 * 60.0
+
+
+class ImportPlacement:
+    """Import a finished transfer: place its videos and subtitles, record them, settle the acquisition."""
+
+    def __init__(
+        self,
+        *,
+        module_for: Callable[[str], AcquirableModule | None],
+        policy_for: Callable[[LibraryTarget], DecisionPolicy],
+        download_clients: DownloadClientService,
+        store: AcquisitionStore,
+        writes: WriteCoordinator,
+        files: ItemFileStore,
+        events: EventBus | None,
+        transfer_lifecycle: TransferLifecycle,
+        library_root: Path | None,
+        path_for: Callable[[LibraryTarget], str | None] = _no_path,
+        target_exists: Callable[[LibraryTarget], bool] = _always_exists,
+        metadata_for: Callable[[LibraryTarget], MetadataResult | None] | None = None,
+        block_release: Callable[[BlocklistEntry], object] | None = None,
+        remove_file: Callable[[LibraryTarget, str], object] | None = None,
+        observe_status: Callable[[str, Exception | None], None] | None = None,
+        observe_transfer: Callable[[AcquisitionRecord, DownloadStatus | Exception], None]
+        | None = None,
+        extra_files: Callable[[], ExtraFileConfiguration] | None = None,
+        remove_subtitles: Callable[[LibraryTarget, str], Sequence[str]] | None = None,
+        read_source: Callable[[Path], MediaFacts | None] = lambda _path: None,
+        stored_media: Callable[[str], MediaFacts | None] = lambda _path: None,
+    ) -> None:
+        """
+        ``block_release`` durably records a blocklist entry (ADR-0046); absent,
+        nothing is blocked. ``remove_file`` is the host's authorized unlink of a
+        recorded file (ADR-0045), used for a file an upgrade superseded at
+        another path; absent, nothing is removed. ``observe_status`` is told
+        each import status poll's outcome per client, so an outage the queue
+        only shows as a stale message also reaches the log, and
+        ``observe_transfer`` each poll's observation with the record polled,
+        the stall clock's input (ADR-0064). ``extra_files`` gives the saved
+        extra-file settings (ADR-0069); absent, no subtitle file is imported.
+        ``remove_subtitles`` is the host's authorized unlink of a recorded
+        video's subtitle files, returning a note per file left behind (ADR-0069
+        Decision 5); absent, nothing is removed. ``read_source`` says what
+        ffprobe reads of a file being named (ADR-0050 Decision 10).
+        """
+
+        self._block_release = block_release
+        self._download_clients = download_clients
+        self._events = events
+        self._extra_files = extra_files
+        self._files = files
+        self._library_root = library_root
+        self._metadata_for = metadata_for
+        self._module_for = module_for
+        self._observe_status = observe_status
+        self._observe_transfer = observe_transfer
+        self._path_for = path_for
+        self._policy_for = policy_for
+        self._read_source = read_source
+        self._remove_file = remove_file
+        self._remove_subtitles = remove_subtitles
+        self._store = store
+        self._stored_media = stored_media
+        self._target_exists = target_exists
+        self._transfer_lifecycle = transfer_lifecycle
+        self._writes = writes
+        # When each acquisition's transfer was first seen unlisted, in this
+        # process: a restart, which is when a client may not list it, waits anew.
+        self._missing_since: dict[str, float] = {}
+        # Each grabbed acquisition whose import placed only some files: the
+        # latest reason, and when it first failed in this process.
+        self._incomplete: dict[str, tuple[str, float]] = {}
+
+    def stuck_imports(self) -> tuple[tuple[str, str], ...]:
+        """Each grabbed acquisition whose import has failed to place a file for
+        longer than ``STUCK_IMPORT_AFTER``, with the latest reason."""
+
+        now = monotonic()
+        stuck: list[tuple[str, str]] = []
+        for acquisition_id, (reason, since) in tuple(self._incomplete.items()):
+            if now - since < STUCK_IMPORT_AFTER:
+                continue
+            try:
+                record, _layout = self._store.get(acquisition_id)
+            except LookupError:
+                record = None
+            if record is None or record.state is not AcquisitionState.GRABBED:
+                # Removed, failed or imported another way since.
+                self._incomplete.pop(acquisition_id, None)
+                continue
+            stuck.append((acquisition_id, reason))
+        return tuple(sorted(stuck, key=lambda entry: int(entry[0])))
+
+    def _note_incomplete(self, acquisition_id: str, failures: Sequence[ImportFailure]) -> None:
+        if not failures:
+            self._incomplete.pop(acquisition_id, None)
+            return
+        reason = _failure_text(failures)
+        held = self._incomplete.get(acquisition_id)
+        if held is None or held[0] != reason:
+            # Once when a reason first appears, not on every poll's retry.
+            logger.warning(
+                "import of acquisition %s did not place every file and will retry: %s",
+                acquisition_id,
+                reason,
+            )
+        self._incomplete[acquisition_id] = (reason, monotonic() if held is None else held[1])
+
+    def import_completed(self, acquisition_id: str) -> AcquisitionRecord:
+        initial, _ = self._store.get(acquisition_id)
+        self._store.require_canonical(acquisition_id)
+        status = self._import_status(initial)
+        # Before the lock as well as the write: ffprobe may take minutes over a
+        # slow mount, and a person removing this transfer must not wait for it.
+        media: Mapping[Path, MediaFacts] = {}
+        if (
+            initial.state is AcquisitionState.GRABBED
+            and isinstance(status, DownloadStatus)
+            and status.state is DownloadState.COMPLETED
+        ):
+            media = self._source_media(initial, status.files)
+        lock = self._transfer_lifecycle.for_record(initial)
+        with lock:
+            self._store.require_canonical(acquisition_id)
+            current, _ = self._store.get(acquisition_id)
+            if (current.download_client, current.handle) != (
+                initial.download_client,
+                initial.handle,
+            ):
+                raise LookupError("this download's transfer changed")
+            return self._import_completed(acquisition_id, status, media)
+
+    def _import_status(self, record: AcquisitionRecord) -> DownloadStatus | Exception | None:
+        if (
+            record.state is not AcquisitionState.GRABBED
+            or record.download_client is None
+            or record.handle is None
+        ):
+            return None
+        try:
+            status = self._download_clients.download_status_with_timeout(
+                record.download_client, DownloadHandle(record.handle), timeout=30.0
+            )
+        except LookupError as error:
+            # A disabled or removed client is configuration, not an outage.
+            self._observe(record, None, error)
+            return error
+        except (ActivationError, TimeoutError) as error:
+            self._observe(record, record.download_client, error)
+            return error
+        self._observe(record, record.download_client, status)
+        return status
+
+    def _observe(
+        self,
+        record: AcquisitionRecord,
+        client: str | None,
+        observed: DownloadStatus | Exception,
+    ) -> None:
+        error = observed if isinstance(observed, Exception) else None
+        if self._observe_status is not None and client is not None:
+            try:
+                self._observe_status(client, error)
+            except Exception:
+                logger.exception("could not record a status poll for client %s", client)
+        if self._observe_transfer is not None:
+            try:
+                self._observe_transfer(record, observed)
+            except Exception:
+                logger.exception("could not record a status poll for %s", record.id)
+
+    def _import_completed(
+        self,
+        acquisition_id: str,
+        status_result: DownloadStatus | Exception | None,
+        media: Mapping[Path, MediaFacts],
+    ) -> AcquisitionRecord:
+        record, layout = self._store.get(acquisition_id)
+        if record.state is AcquisitionState.IMPORTED:
+            return record
+        if (
+            record.state is not AcquisitionState.GRABBED
+            or record.download_client is None
+            or record.handle is None
+            or layout is None
+        ):
+            raise ValueError("this download has no active transfer")
+
+        if isinstance(status_result, Exception):
+            # A failed status poll is not evidence the transfer failed; keep
+            # the acquisition grabbed and pollable with the fresh diagnostic.
+            return self._update(replace(record, message=str(status_result), import_failures=()))
+        if status_result is None:
+            raise ValueError("this download has no active transfer")
+        status = status_result
+        if status.missing and status.state is DownloadState.FAILED:
+            since = self._missing_since.setdefault(record.id, monotonic())
+            if monotonic() - since < MISSING_TRANSFER_GRACE:
+                return self._update(
+                    replace(
+                        record,
+                        message=f"{status.message}; failing it if still unlisted in "
+                        f"{MISSING_TRANSFER_GRACE / 60:.0f} minutes",
+                    )
+                )
+        self._missing_since.pop(record.id, None)
+        if status.state is DownloadState.FAILED:
+            return self._update(
+                replace(record, state=AcquisitionState.FAILED, message=status.message)
+            )
+        if status.state is not DownloadState.COMPLETED:
+            # A transfer fetching again (a recheck, missing data) waits on the
+            # client, not on an import that failed before.
+            self._note_incomplete(record.id, ())
+            return self._update(
+                replace(record, message=f"transfer is {status.state.value}", import_failures=())
+            )
+        pre_staged: dict[tuple[Path, Path], Path] = {}
+        pre_stage_errors: dict[tuple[Path, Path], Exception] = {}
+        try:
+            while True:
+                try:
+                    imported, outcomes = self._writes.run(
+                        lambda: self._place_and_persist_import(
+                            record,
+                            layout,
+                            status.files,
+                            media,
+                            pre_staged=pre_staged,
+                            pre_stage_errors=pre_stage_errors,
+                            defer_copy=True,
+                        )
+                    )
+                    break
+                except _NeedsCopy as needed:
+                    pending = [
+                        pair
+                        for pair in needed.pairs
+                        if pair not in pre_staged and pair not in pre_stage_errors
+                    ]
+                    if not pending:
+                        raise RuntimeError("import staging made no progress") from None
+                    for src, dst in pending:
+                        try:
+                            pre_staged[(src, dst)] = _stage_copy_regular(src, dst)
+                        except (OSError, ValueError) as error:
+                            pre_stage_errors[(src, dst)] = error
+        except _SettledElsewhere as settled:
+            return settled.record
+        except _ImportRefused as error:
+            if record.manual:
+                # A person chose this release: fail it with the reason and
+                # leave the choice of blocking it to them.
+                return self._update(
+                    replace(record, state=AcquisitionState.FAILED, message=str(error))
+                )
+            return self._fail_and_block(record, str(error))
+        except NoVideoRelease as error:
+            return self._fail_and_block(record, str(error))
+        except TransferNotVisible as error:
+            return self._hold(record, ImportFailure(error.file, str(error), unseen=True))
+        except OSError as error:
+            if error.errno in _NEVER_PLACED or isinstance(error, shutil.SpecialFileError):
+                return self._update(
+                    replace(record, state=AcquisitionState.FAILED, message=_os_reason(error))
+                )
+            return self._hold(record, ImportFailure(record.query, _os_reason(error)))
+        except (ActivationError, LookupError, ValueError) as error:
+            return self._update(replace(record, state=AcquisitionState.FAILED, message=str(error)))
+        finally:
+            for staged in pre_staged.values():
+                staged.unlink(missing_ok=True)
+        if self._events is not None:
+            # Each placed file announces only the items it actually became the
+            # file of: a release some of whose items refused it, or one video
+            # of a pack (upstream raises EpisodeImportedEvent per file).
+            for outcome in outcomes:
+                self._events.publish(
+                    ImportCompleted(
+                        replace(imported, item_keys=outcome.item_keys),
+                        outcome.is_upgrade,
+                        outcome.source_path,
+                    )
+                )
+        return imported
+
+    def _source_media(
+        self, record: AcquisitionRecord, files: tuple[str, ...]
+    ) -> Mapping[Path, MediaFacts]:
+        """What is in the files an import will name, when their names say.
+
+        Upstream reads every imported file. A name that states nothing about
+        the file costs nothing here, and whatever cannot be read in time
+        renders its tokens empty: a name is never a reason to fail an import.
+        """
+
+        module = self._module_for(record.target.owner)
+        if module is None:
+            return {}
+        try:
+            sources = content_files(files)
+            expanded = {item.key: item for item in module.expand(record.target)}
+            items = tuple(expanded[key] for key in record.item_keys if key in expanded)
+            # A pack's videos are named one by one, and one episode can choose
+            # another template than the whole release would.
+            names = (items, *((item,) for item in items)) if len(items) > 1 else (items,)
+            if not _is_pack(record.item_keys, sources):
+                sources = [max(sources, key=lambda path: path.stat().st_size)]
+        except (LookupError, OSError, ValueError):
+            return {}
+        facts = self.file_facts(record.target, record.quality, record.release)
+        if facts is None or not any(
+            states_media(lambda file, named=named: module.import_layout(named, file), facts)
+            for named in names
+            if named
+        ):
+            return {}
+        deadline = monotonic() + SOURCE_READ_BUDGET
+        media: dict[Path, MediaFacts] = {}
+        for source in sources:
+            if monotonic() >= deadline:
+                logger.warning(
+                    "file analysis budget spent; %s is named without media facts", source
+                )
+                continue
+            read = self._read_source(source)
+            if read is not None:
+                media[source] = read
+        return media
+
+    def _place_and_persist_import(
+        self,
+        record: AcquisitionRecord,
+        layout: PurePosixPath,
+        files: tuple[str, ...],
+        media: Mapping[Path, MediaFacts] | None = None,
+        *,
+        pre_staged: dict[tuple[Path, Path], Path] | None = None,
+        pre_stage_errors: dict[tuple[Path, Path], Exception] | None = None,
+        defer_copy: bool = False,
+    ) -> tuple[AcquisitionRecord, tuple[_ImportOutcome, ...]]:
+        """Place bytes and record their ownership as one host write.
+
+        Decided under the host write, so a file imported for these items since
+        the grab — a reviewed import, another acquisition — is the file this
+        import is compared against (upstream's import-time upgrade check).
+        """
+
+        # The record was read before the host write; a concurrent import or
+        # removal may have settled it since, and nothing irreversible may
+        # happen for a record that is no longer this grabbed transfer.
+        self._store.require_canonical(record.id)
+        current, _layout = self._store.get(record.id)
+        if current.state is not AcquisitionState.GRABBED or (
+            current.download_client,
+            current.handle,
+        ) != (record.download_client, record.handle):
+            raise _SettledElsewhere(current)
+        if not self._target_exists(record.target):
+            raise LookupError("the title this download was for is no longer in the library")
+        media = {} if media is None else media
+        # A pack's videos are each named on their own, in ``_import_each``.
+        single = next(iter(media.values())) if len(media) == 1 else None
+        layout = self._current_layout(record, layout, single)
+        refused = self._import_refusals(record)
+        accepted = tuple(key for key in record.item_keys if key not in refused)
+        if not accepted:
+            # Nothing is placed: the present files stay, and the transfer's
+            # data is retained for a person to inspect (ADR-0040 Decision 4).
+            raise _ImportRefused(_refusal_message(refused))
+        sources = content_files(files)
+        module = self._module_for(record.target.owner)
+        pack = _is_pack(record.item_keys, sources)
+        source = max(sources, key=lambda path: path.stat().st_size)
+        names_its_own = False
+        if module is not None and not pack:
+            coordinator = ClaimCoordinator((module,))
+            claim, from_folder = _file_items(
+                coordinator,
+                module,
+                record.target,
+                None,
+                source,
+                _grabbed_reading(coordinator, module, record),
+            )
+            requested_items = tuple(
+                item for item in module.expand(record.target) if item.key in record.item_keys
+            )
+            refusal = _import_refusal(module, requested_items, claim, from_folder, source)
+            if refusal is not None:
+                raise _ImportRefused(f"{source.name}: {refusal}")
+            # A video whose own name names other items than the release is the
+            # file of those it names, as one video of a pack is (upstream's
+            # ``MatchesGrabSpecification``): never of every item the release
+            # covered, which for a pack of several seasons would be the
+            # wrong season's episodes.
+            names_its_own = claim is not None and {item.key for item in claim.items} != set(
+                record.item_keys
+            )
+        if module is not None and (pack or names_its_own):
+            placed, notes, failures = self._import_each(
+                record,
+                module,
+                sources if pack else (source,),
+                refused,
+                media,
+                pre_staged=pre_staged,
+                pre_stage_errors=pre_stage_errors,
+                defer_copy=defer_copy,
+            )
+        else:
+            failures: list[ImportFailure] = []
+            # Refused items are not ours to replace: passing only the accepted
+            # keys makes a destination one of them still records a sibling
+            # collision.
+            destination = self._import_file(
+                record.target,
+                layout,
+                source,
+                item_keys=accepted,
+                pre_staged=pre_staged,
+                pre_stage_errors=pre_stage_errors,
+                defer_copy=defer_copy,
+            )
+            placed = [_Placed(destination, source, accepted)]
+            notes: list[str] = []
+            if refused:
+                # The stored record keeps every requested item; this note is
+                # what says which of them the file did not become (ADR-0040
+                # Decision 8).
+                notes.append(
+                    f"refused for {len(refused)} of {len(record.item_keys)} items: "
+                    f"{_refusal_message(refused)}"
+                )
+        destinations = [entry.destination for entry in placed]
+        previous: set[str] = set()
+        # Videos this import replaced under their own name: their subtitles
+        # belonged to the replaced release (ADR-0069 Decision 5).
+        replaced_in_place: list[Path] = []
+        outcomes: list[_ImportOutcome] = []
+        for entry in placed:
+            existing = [self._files.get(record.target, key) for key in entry.item_keys]
+            if any(
+                item_file is not None
+                and item_file.acquisition_id != record.id
+                and (
+                    item_file.path == str(entry.destination)
+                    # The same entry under a name that differs only in case,
+                    # on a mount that does not tell them apart.
+                    or same_entry(Path(item_file.path), entry.destination)
+                )
+                for item_file in existing
+            ):
+                replaced_in_place.append(entry.destination)
+            if any(
+                item_file is None
+                or item_file.acquisition_id != record.id
+                or item_file.path != str(entry.destination)
+                for item_file in existing
+            ):
+                # A retried import announces only what it newly placed.
+                outcomes.append(
+                    _ImportOutcome(
+                        entry.item_keys,
+                        str(entry.source),
+                        any(item_file is not None for item_file in existing),
+                    )
+                )
+            # Only an item this import replaced gives up its old file.
+            previous.update(
+                item_file.path
+                for item_file in existing
+                if item_file is not None and Path(item_file.path) not in destinations
+            )
+        for entry in placed:
+            self._record_files(record, entry.destination, entry.item_keys)
+        # Persisted before any superseded file is unlinked, so a failure of
+        # this write never follows an irreversible filesystem effect. A file
+        # that could not be placed keeps the acquisition grabbed, its items
+        # live, and the next poll imports again; what was placed stays placed.
+        self._note_incomplete(record.id, failures)
+        imported = self._store.update(
+            replace(
+                record,
+                state=AcquisitionState.GRABBED if failures else AcquisitionState.IMPORTED,
+                import_failures=tuple(failures),
+                message="; ".join(
+                    ("import incomplete, retrying: " + _failure_text(failures), *notes)
+                    if failures
+                    else ("import complete", *notes)
+                ),
+                files=tuple(str(destination) for destination in destinations),
+            )
+        )
+        problems = self._remove_superseded(record.target, previous, destinations)
+        problems.extend(self._replace_subtitles(record, placed, replaced_in_place, files, sources))
+        if problems:
+            imported = self._store.update(
+                replace(imported, message="; ".join((imported.message, *problems)))
+            )
+        return imported, tuple(outcomes)
+
+    def _replace_subtitles(
+        self,
+        record: AcquisitionRecord,
+        placed: Sequence[_Placed],
+        replaced_in_place: Sequence[Path],
+        files: Sequence[str],
+        sources: Sequence[Path],
+    ) -> builtins.list[str]:
+        """Remove the replaced releases' subtitles, then import this one's.
+
+        ADR-0069: a video replaced under its own name loses its old subtitle
+        files (one replaced at another name lost them with it); then, when
+        extra files are imported, each placed video takes the subtitles of the
+        transfer that upstream's rules match to it. Returns a note for each
+        file that was not removed or placed: none of them fails the import.
+        """
+
+        problems: list[str] = []
+        if self._remove_subtitles is not None:
+            for destination in replaced_in_place:
+                problems.extend(self._remove_subtitles(record.target, str(destination)))
+        try:
+            problems.extend(self._import_subtitles(record, placed, files, sources))
+        except (LookupError, OSError, ValueError) as error:
+            # The videos are placed and recorded; their subtitles are a note.
+            logger.warning("subtitle files of %s were not imported: %s", record.release, error)
+            problems.append(f"subtitle files were not imported: {error}")
+        return problems
+
+    def _import_subtitles(
+        self,
+        record: AcquisitionRecord,
+        placed: Sequence[_Placed],
+        files: Sequence[str],
+        sources: Sequence[Path],
+    ) -> builtins.list[str]:
+        problems: list[str] = []
+        configuration = self._extra_files() if self._extra_files is not None else None
+        if configuration is None or not configuration.import_files:
+            return problems
+        wanted = configuration.suffixes
+        paths = [Path(name) for name in files]
+        subtitles = [path for path in paths if path.suffix.lower() in wanted]
+        if not subtitles:
+            return problems
+        videos = [path for path in paths if path.suffix.lower() in VIDEO_SUFFIXES]
+        module = self._module_for(record.target.owner)
+        coordinator = ClaimCoordinator((module,)) if module is not None else None
+        grabbed = (
+            None
+            if coordinator is None or module is None
+            else _grabbed_reading(coordinator, module, record)
+        )
+        root = transfer_root(paths)
+        for entry in placed:
+            folder = entry.source.parent
+            # A link in a transfer is never followed: it could name any file
+            # this host can read.
+            candidates = [
+                path for path in subtitles if path.is_relative_to(folder) and is_regular_file(path)
+            ]
+            if not candidates:
+                continue
+            # Upstream takes every subtitle for the one video of its folder,
+            # samples aside, and none when the folder holds more than two.
+            only_video = (
+                sum(video.is_relative_to(folder) for video in videos) <= 2
+                and sum(source.is_relative_to(folder) for source in sources) == 1
+            )
+
+            def names_same_items(candidate: Path, entry: _Placed = entry) -> bool:
+                if coordinator is None or module is None:
+                    return False
+                claim, _from_folder = _file_items(
+                    coordinator, module, record.target, root, candidate, grabbed
+                )
+                return claim is not None and {item.key for item in claim.items} == set(
+                    entry.item_keys
+                )
+
+            matched = matching_subtitles(
+                entry.source, candidates, names_same_items=names_same_items, only_video=only_video
+            )
+            _placed, notes = place_subtitles(entry.destination, matched, _place_regular)
+            problems.extend(notes)
+        return problems
+
+    def _import_each(
+        self,
+        record: AcquisitionRecord,
+        module: AcquirableModule,
+        sources: Sequence[Path],
+        refused: Mapping[str, str],
+        media: Mapping[Path, MediaFacts],
+        *,
+        pre_staged: dict[tuple[Path, Path], Path] | None = None,
+        pre_stage_errors: dict[tuple[Path, Path], Exception] | None = None,
+        defer_copy: bool = False,
+    ) -> tuple[builtins.list[_Placed], builtins.list[str], builtins.list[ImportFailure]]:
+        """Place each video of a pack as the file of the items it names.
+
+        Returns what was placed, the notes for what was not, and the files
+        whose placement failed (a disk, permission or destination problem):
+        those are not a verdict on the release, so the import is retried.
+
+        Upstream's ImportDecisionMaker parses every file of a download and
+        matches it to its episodes; ``MatchesGrabSpecification`` rejects a file
+        naming an episode the grab did not cover, ``ImportApprovedEpisodes``
+        takes files in episode order (largest first) and rejects one whose
+        episodes were already imported, and ``UpgradeSpecification`` rejects
+        a file not upgrading any of its episodes' present files. Which items a
+        file names is the module's reading of its path, so the host keeps no
+        notion of an episode. What was not imported is reported, as upstream's
+        "one or more episodes expected in this release were not imported or
+        missing from the release", and stays wanted.
+        """
+
+        target = record.target
+        expanded = module.expand(target)
+        position = {item.key: index for index, item in enumerate(expanded)}
+        requested = set(record.item_keys)
+        coordinator = ClaimCoordinator((module,))
+        grabbed = _grabbed_reading(coordinator, module, record)
+        root = transfer_root(sources)
+        rejections: list[str] = []
+        matched: list[tuple[Path, tuple[MediaItem, ...]]] = []
+        requested_items = tuple(item for item in expanded if item.key in requested)
+        for source in sources:
+            claim, from_folder = _file_items(coordinator, module, target, root, source, grabbed)
+            items = () if claim is None else claim.items
+            if from_folder and requested.issubset(item.key for item in items):
+                # A file whose own name says nothing, read through its folder
+                # as the whole release, is the pack's folder speaking, not the
+                # file: a featurette in a season folder is not the season. A
+                # file named for every item (S01E01E02) is that file.
+                items = ()
+            if not items:
+                rejections.append(f"{source.name}: unable to match the file to this release")
+                continue
+            refusal = _import_refusal(module, requested_items, claim, from_folder, source)
+            if refusal is not None:
+                rejections.append(f"{source.name}: {refusal}")
+                continue
+            foreign = [item for item in items if item.key not in requested]
+            if foreign:
+                rejections.append(
+                    f"{source.name}: {self._item_labels(target, foreign)} "
+                    "was not found in the grabbed release"
+                )
+                continue
+            matched.append((source, items))
+
+        def order(match: tuple[Path, tuple[MediaItem, ...]]) -> tuple[int, int]:
+            return (
+                min(position.get(item.key, len(position)) for item in match[1]),
+                -match[0].stat().st_size,
+            )
+
+        matched.sort(key=order)
+        if defer_copy and _place is _default_place and pre_staged is not None:
+            # Stage all pack files before replacing any destination so a later
+            # cross-filesystem file never causes an earlier replaced file to be
+            # re-copied on retry.
+            planned_keys: set[str] = set()
+            planned_destinations: set[Path] = set()
+            needs_copy: list[tuple[Path, Path]] = []
+            for source, items in matched:
+                keys = tuple(item.key for item in items)
+                if planned_keys.intersection(keys):
+                    continue
+                if any(key in refused for key in keys):
+                    continue
+                try:
+                    destination = self._destination(
+                        target,
+                        module.import_layout(
+                            items,
+                            self.file_facts(
+                                target,
+                                record.quality,
+                                record.release,
+                                source.stat().st_size,
+                                media.get(source),
+                            ),
+                        ),
+                        source.suffix.lower(),
+                    )
+                    if destination in planned_destinations:
+                        continue
+                    self._refuse_foreign_destination(target, destination, keys)
+                    make_folders(destination.parent)
+                except (OSError, ValueError):
+                    continue
+                planned_destinations.add(destination)
+                planned_keys.update(keys)
+                key = (source, destination)
+                if (
+                    same_entry(destination, source)
+                    or key in pre_staged
+                    or (pre_stage_errors is not None and key in pre_stage_errors)
+                ):
+                    continue
+                try:
+                    staged = _stage_link_regular(source, destination)
+                except ValueError as error:
+                    if pre_stage_errors is not None:
+                        pre_stage_errors[key] = error
+                    continue
+                if staged is None:
+                    needs_copy.append(key)
+                else:
+                    pre_staged[key] = staged
+            if needs_copy:
+                raise _NeedsCopy(tuple(needs_copy))
+        placed: list[_Placed] = []
+        taken: set[str] = set()
+        failures: list[ImportFailure] = []
+        refusals = 0
+        for source, items in matched:
+            keys = tuple(item.key for item in items)
+            if taken.intersection(keys):
+                rejections.append(f"{source.name}: already imported from another file")
+                continue
+            reasons = [refused[key] for key in keys if key in refused]
+            if reasons:
+                # Any covered item it would not upgrade refuses the whole file,
+                # as upstream's UpgradeSpecification does.
+                refusals += 1
+                rejections.append(f"{source.name}: {'; '.join(dict.fromkeys(reasons))}")
+                continue
+            try:
+                destination = self._destination(
+                    target,
+                    module.import_layout(
+                        items,
+                        self.file_facts(
+                            target,
+                            record.quality,
+                            record.release,
+                            source.stat().st_size,
+                            media.get(source),
+                        ),
+                    ),
+                    source.suffix.lower(),
+                )
+                if destination in (entry.destination for entry in placed):
+                    # Naming that gives two items one name (ADR-0050) must not
+                    # let a later file overwrite one this import just placed.
+                    raise ValueError(f"destination {destination} is already this import's file")
+                self._place_at(
+                    target,
+                    destination,
+                    source,
+                    keys,
+                    pre_staged=pre_staged,
+                    pre_stage_errors=pre_stage_errors,
+                    defer_copy=defer_copy,
+                )
+            except (OSError, ValueError) as error:
+                failures.append(ImportFailure(source.name, _os_reason(error)))
+                continue
+            taken.update(keys)
+            placed.append(_Placed(destination, source, keys))
+        if not placed and not failures:
+            if refusals and refusals == len(rejections):
+                # Every file that names this release's items is no upgrade:
+                # refused for good, as a single file refused for every item.
+                raise _ImportRefused("; ".join(rejections))
+            raise ValueError(
+                "completed transfer has no file this release's items could import from: "
+                + "; ".join(rejections)
+            )
+        missing = [item for item in expanded if item.key in requested - taken]
+        notes: list[str] = []
+        if missing:
+            notes.append(
+                "one or more items expected in this release were not imported or missing "
+                f"from the release: {self._item_labels(target, missing)}"
+            )
+        notes.extend(rejections)
+        return placed, notes, failures
+
+    def _item_labels(self, target: LibraryTarget, items: Sequence[MediaItem]) -> str:
+        """Items as a note names them: their module's labels, never their keys."""
+
+        return describe_items(
+            presented_items(self._module_for(target.owner), target),
+            {item.key for item in items},
+            names=False,
+        )
+
+    def _import_refusals(self, record: AcquisitionRecord) -> dict[str, str]:
+        """Each requested item the incoming file does not upgrade, with the reason."""
+
+        release = record.release
+        if record.quality is None or release is None:
+            return {}
+        policy = self._policy_for(record.target)
+        interpretation = parse(release.title)
+        revision = interpretation.quality.revision if interpretation is not None else Revision()
+        refused: dict[str, str] = {}
+        for key in record.item_keys:
+            present = self._files.get(record.target, key)
+            if present is None:
+                continue
+            # The item's record as this import would leave it, graded by the
+            # same machinery that grades what is present.
+            incoming = replace(
+                present,
+                id=None,
+                quality=record.quality,
+                revision=revision,
+                size=release.size,
+                format_score=record.format_score,
+                release_title=release.title,
+                acquisition_id=record.id,
+            )
+            reason = _not_an_upgrade(policy, incoming, present)
+            if reason is not None:
+                refused[key] = reason
+        return refused
+
+    def _remove_superseded(
+        self, target: LibraryTarget, paths: set[str], placed: Sequence[Path]
+    ) -> builtins.list[str]:
+        """Remove files an import superseded at another path; report what was not removed.
+
+        Before configurable naming an upgrade replaced its file in place; a
+        saved template can now name the upgrade differently, and the old file
+        would stay on disk untracked (ADR-0050 Decision 6). Only a path this
+        host had recorded for the target is considered, and only once no
+        record of any target still names it — the other episodes of a
+        multi-episode file keep it. The authorized unlink applies ADR-0045's
+        containment and no-follow rules. A failure never fails the import: the
+        new file is already recorded, and the note says what is left behind.
+        """
+
+        problems: list[str] = []
+        for path in sorted(paths):
+            if (
+                self._remove_file is None
+                or self._files.targets_at(path)
+                or any(same_entry(Path(path), entry) for entry in placed)
+            ):
+                continue
+            try:
+                self._remove_file(target, path)
+            except (LookupError, OSError, ValueError) as error:
+                logger.warning("superseded file %s was not removed: %s", path, error)
+                problems.append(f"superseded file {path} was not removed: {error}")
+                continue
+            # Its subtitles went with it (ADR-0069 Decision 5).
+            if self._remove_subtitles is not None:
+                problems.extend(self._remove_subtitles(target, path))
+        return problems
+
+    def _current_layout(
+        self,
+        record: AcquisitionRecord,
+        stored: PurePosixPath,
+        media: MediaFacts | None = None,
+    ) -> PurePosixPath:
+        """The destination by the naming in force now, not when the release was chosen.
+
+        Naming saved between a grab and its import names that import
+        (ADR-0050), as upstream renames at import time rather than at grab. A
+        target whose items can no longer be named — one removed since the grab,
+        say — keeps the layout it was grabbed with, and the import proceeds or
+        fails on its own terms instead of on a naming question.
+        """
+
+        module = self._module_for(record.target.owner)
+        if module is None:
+            return stored
+        try:
+            expanded = {item.key: item for item in module.expand(record.target)}
+            return module.import_layout(
+                tuple(expanded[key] for key in record.item_keys),
+                self.file_facts(record.target, record.quality, record.release, media=media),
+            )
+        except (LookupError, ValueError):
+            return stored
+
+    def stored_file_facts(self, item_file: ItemFile) -> FileFacts | None:
+        """The facts a recorded file's name may state (organize, ADR-0050 Decision 9)."""
+
+        facts = self._policy_for(item_file.target).naming_facts(
+            item_file.quality, item_file.revision, item_file.release_title, item_file.size
+        )
+        if facts is None:
+            return None
+        # Upstream's ``GetSceneOrFileName``: the file's own name stands in for
+        # a release title it never had, when the codec names are chosen.
+        return replace(
+            facts,
+            release_title=facts.release_title or Path(item_file.path).name,
+            media=self._stored_media(item_file.path),
+        )
+
+    def file_facts(
+        self,
+        target: LibraryTarget,
+        quality: str | None,
+        release: Release | None,
+        size: int | None = None,
+        media: MediaFacts | None = None,
+    ) -> FileFacts | None:
+        """The facts a file name may state about this release (ADR-0050 Decision 9).
+
+        ``size`` is the placed file's own when it is known: one video of a
+        pack is graded on its size, as the record it gets is, so a
+        size format names it as organize later would.
+        """
+
+        if quality is None or release is None:
+            return None
+        interpretation = parse(release.title)
+        revision = interpretation.quality.revision if interpretation is not None else Revision()
+        facts = self._policy_for(target).naming_facts(
+            quality, revision, release.title, release.size if size is None else size
+        )
+        return None if facts is None else replace(facts, media=media)
+
+    def _record_files(
+        self, record: AcquisitionRecord, path: Path, item_keys: tuple[str, ...]
+    ) -> None:
+        """Make one imported file the present file of the items it holds.
+
+        Items one file holds share it — a multi-episode file, or a release
+        imported as a single video: what is on disk for each of them is the
+        same path. A pack's videos are each recorded for their own items only.
+        """
+
+        release = record.release
+        if record.quality is None or release is None:
+            return
+        interpretation = parse(release.title)
+        revision = interpretation.quality.revision if interpretation is not None else Revision()
+        size = path.stat().st_size if path.is_file() else release.size
+        for item_key in item_keys:
+            self._files.record(
+                ItemFile(
+                    None,
+                    record.target,
+                    item_key,
+                    str(path),
+                    record.quality,
+                    revision,
+                    size,
+                    record.format_score,
+                    release.title,
+                    record.id,
+                    datetime.now(UTC),
+                )
+            )
+
+    def import_destination(
+        self,
+        target: LibraryTarget,
+        layout: PurePosixPath,
+        suffix: str,
+        *,
+        item_keys: tuple[str, ...] | None = None,
+    ) -> Path:
+        """Where an import with this module layout would be filed, under this host's rules.
+
+        The same folder, foreign-record and sibling-item refusals the
+        completed-download import applies, exposed so a reviewed import of
+        existing files names the destination an acquisition would have
+        (ADR-0047 Decision 4, ADR-0050).
+        """
+
+        destination = self._destination(target, layout, suffix)
+        self._refuse_foreign_destination(target, destination, item_keys)
+        return destination
+
+    def _destination(self, target: LibraryTarget, layout: PurePosixPath, suffix: str) -> Path:
+        """Where one import's file belongs, under the target's own folder.
+
+        A layout names the target's folder first and everything below it after,
+        because a media-type module knows the shape of its content and nothing
+        about where the library sits. The host owns the folder: a target added
+        under a root folder records its path, so joining the layout's remainder
+        onto that path files the content where the target says it lives rather
+        than where a process-level default would have put it.
+
+        The ``--library-root`` fallback is for a target the host has no recorded
+        path for — a library built before paths were recorded, or a module-owned
+        target added without one.
+        """
+
+        recorded = self._path_for(target)
+        below = layout.parts[1:-1]
+        name = layout.parts[-1] + suffix
+        if recorded is not None:
+            return Path(recorded).joinpath(*below, name)
+        if self._library_root is None:
+            raise ValueError("library root is not configured")
+        return self._library_root.joinpath(layout.parts[0], *below, name)
+
+    def _import_file(
+        self,
+        target: LibraryTarget,
+        layout: PurePosixPath,
+        source: Path,
+        *,
+        item_keys: tuple[str, ...] | None = None,
+        pre_staged: dict[tuple[Path, Path], Path] | None = None,
+        pre_stage_errors: Mapping[tuple[Path, Path], Exception] | None = None,
+        defer_copy: bool = False,
+    ) -> Path:
+        destination = self._destination(target, layout, source.suffix.lower())
+        self._place_at(
+            target,
+            destination,
+            source,
+            item_keys,
+            pre_staged=pre_staged,
+            pre_stage_errors=pre_stage_errors,
+            defer_copy=defer_copy,
+        )
+        return destination
+
+    def _place_at(
+        self,
+        target: LibraryTarget,
+        destination: Path,
+        source: Path,
+        item_keys: tuple[str, ...] | None,
+        *,
+        pre_staged: dict[tuple[Path, Path], Path] | None = None,
+        pre_stage_errors: Mapping[tuple[Path, Path], Exception] | None = None,
+        defer_copy: bool = False,
+    ) -> None:
+        self._refuse_foreign_destination(target, destination, item_keys)
+        make_folders(destination.parent)
+        # Importing what is already there is the same fact stated twice, not a
+        # collision: an import re-run over its own result must succeed.
+        if same_entry(destination, source):
+            return
+        key = (source, destination)
+        if pre_stage_errors is not None and key in pre_stage_errors:
+            raise pre_stage_errors[key]
+        if pre_staged is not None and key in pre_staged:
+            staged = pre_staged.pop(key)
+            commit_pending()
+            try:
+                os.replace(staged, destination)
+            except BaseException:
+                staged.unlink(missing_ok=True)
+                raise
+            return
+        if defer_copy and _place is _default_place:
+            _place_regular(source, destination, defer_copy=True)
+        else:
+            _place(source, destination)
+
+    def _refuse_foreign_destination(
+        self,
+        target: LibraryTarget,
+        destination: Path,
+        item_keys: tuple[str, ...] | None = None,
+    ) -> None:
+        """Refuse an import that would replace another target's recorded file.
+
+        Placing a file at the destination is only safe on the belief that
+        whatever is there is the file this import supersedes, and that belief
+        holds only while the destination is unrecorded or recorded for this
+        target. Two targets can name one path — the table is unique on
+        owner/target/item, and a target's own path is only checked against its
+        root folder — and replacing on that state destroys one target's file
+        while its record still claims the other's content. Failing the import
+        leaves both files intact and names the target to fix, which is
+        recoverable; a silent replacement is not.
+
+        The question is who has the path recorded, not whether a file is there:
+        a recorded path whose file is missing is the same hazard one step later,
+        because the import would hand this file to the other target's record.
+        """
+
+        recorded = self._files.targets_at(str(destination))
+        foreign = tuple(other for other in recorded if other != target)
+        if not foreign:
+            self._refuse_sibling_destination(target, destination, item_keys)
+            return
+        named = ", ".join(self._title_of(other, "another title") for other in foreign)
+        raise ValueError(
+            f"destination {destination} is already the recorded file of {named}; "
+            "refusing to replace it"
+        )
+
+    def _title_of(self, target: LibraryTarget, unknown: str) -> str:
+        """The target as a refusal names it: its title, never its key.
+
+        The owning module's presentation is the title the library shows; stored
+        metadata is the fallback for a module that presents nothing.
+        """
+
+        module = self._module_for(target.owner)
+        if isinstance(module, PresentableModule):
+            try:
+                return module.presentation(target).title
+            except LookupError:
+                return unknown
+        metadata = None if self._metadata_for is None else self._metadata_for(target)
+        return unknown if metadata is None else metadata.title
+
+    def _refuse_sibling_destination(
+        self, target: LibraryTarget, destination: Path, item_keys: tuple[str, ...] | None
+    ) -> None:
+        """Refuse an import that would replace another item's file of this target.
+
+        Configurable naming makes this reachable (ADR-0050): a movie file
+        template without an edition token names every edition the same file,
+        and a daily template names two same-day episodes alike. Replacing
+        would leave the other item's record claiming this import's content, so
+        the import fails naming the item instead, and both files stay intact.
+        """
+
+        if item_keys is None:
+            return
+        wanted = set(item_keys)
+        clashing = sorted(
+            item_file.item_key
+            for item_file in self._files.list(target)
+            if item_file.path == str(destination) and item_file.item_key not in wanted
+        )
+        if clashing:
+            items = "another item" if len(clashing) == 1 else f"{len(clashing)} other items"
+            raise ValueError(
+                f"destination {destination} is already the recorded file of "
+                f"{items} of {self._title_of(target, 'this title')}; refusing to replace it"
+            )
+
+    def _hold(self, record: AcquisitionRecord, failure: ImportFailure) -> AcquisitionRecord:
+        """Keep a finished transfer the host could not read or place, and retry it.
+
+        A mount, a permission or a full disk says nothing about the release, so
+        failing it would only offer to download the same thing again.
+        As in ``_import_each`` it stays grabbed, its items stay live, and every
+        poll tries again, as upstream's import-pending queue does.
+        """
+
+        self._note_incomplete(record.id, (failure,))
+        return self._update(
+            replace(
+                record,
+                message=f"not imported yet, retrying: {failure.reason}",
+                import_failures=(failure,),
+            )
+        )
+
+    def _fail_and_block(self, record: AcquisitionRecord, message: str) -> AcquisitionRecord:
+        """Fail a release that can never import and blocklist it for its target.
+
+        Upstream fails such a download and blocklists it through its failed
+        download handling, so the next search picks a different release. A
+        failed acquisition alone frees its items for the next RSS sync or
+        sweep, which would grab the same release again, hourly. The
+        transfer and its data stay in the client, as for every failed import
+        (ADR-0040 Decision 4).
+        """
+
+        block = self._block_release
+        entry = None
+        if block is not None and record.release is not None:
+            entry = entry_for(record, f"Import failed: {message}")
+            message = f"{message}; release blocklisted"
+        failed = replace(record, state=AcquisitionState.FAILED, message=message, import_failures=())
+
+        def settle() -> AcquisitionRecord:
+            # One host write, re-checked under it: a removal or import that
+            # settled this record since leaves it untouched and unblocked.
+            self._store.require_canonical(record.id)
+            current, _layout = self._store.get(record.id)
+            if current.state is not AcquisitionState.GRABBED or (
+                current.download_client,
+                current.handle,
+            ) != (record.download_client, record.handle):
+                raise _SettledElsewhere(current)
+            if block is not None and entry is not None:
+                block(entry)
+            return self._store.update(failed)
+
+        try:
+            updated = self._writes.run(settle)
+        except _SettledElsewhere as settled:
+            return settled.record
+        if self._events is not None:
+            self._events.publish(AcquisitionUpdated(updated))
+        return updated
+
+    def _update(self, record: AcquisitionRecord) -> AcquisitionRecord:
+        if record.state is not AcquisitionState.GRABBED and record.import_failures:
+            # What an import could not place is a reason to retry it, and this
+            # one is settled.
+            record = replace(record, import_failures=())
+        current, _layout = self._store.get(record.id)
+        if current == record:
+            return current
+        updated = self._writes.run(lambda: self._store.update(record))
+        if self._events is not None:
+            self._events.publish(AcquisitionUpdated(updated))
+        return updated

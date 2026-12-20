@@ -1,0 +1,303 @@
+"""Unified metadata discovery and metadata-backed library adds (PLAN §5, 3.3).
+
+One search box and one add, for every media type the host knows. A caller
+states a term and gets candidates from every kind that has a configured
+provider; it states a chosen identifier and gets a committed target. Neither
+operation reads a media kind: the kinds are a registry supplied at the
+composition root, and each one carries the owner its targets live under and the
+write that commits them. Adding a third media type is a new registry entry, not
+a branch here.
+
+The add is retry-safe on purpose. A target's key is derived from the external
+identifiers it was resolved by (``library_writes``), so re-adding the same
+identifier addresses the same target — the second attempt reports the existing
+target instead of failing, which is what lets a browser retry a request whose
+response it never saw.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import PurePosixPath
+from typing import Protocol
+
+from solarr.library import RootFolderService
+from solarr.media import LibraryTarget, MovieRecord, TvRecord
+from solarr.metadata import MetadataProviderService
+from solarr.plugins import ActivationError
+from solarr_plugin_api import (
+    MetadataCandidate,
+    MetadataIdentifier,
+    MetadataKind,
+    MetadataLookup,
+    MetadataQuery,
+    MetadataResult,
+)
+
+from .library_writes import target_key_from_external_ids
+
+__all__ = [
+    "AddedTarget",
+    "DiscoveryService",
+    "HeldTargets",
+    "KindBinding",
+    "MetadataAdd",
+    "SearchAnswer",
+]
+
+#: The largest number of candidates one search answers with. Discovery exists to
+#: be chosen from, so "everything the provider matched" is exactly the answer
+#: this surface refuses.
+MAX_SEARCH_RESULTS = 50
+
+DEFAULT_SEARCH_RESULTS = 20
+
+
+class MetadataAdd(Protocol):
+    """The write that commits one resolved metadata document as a target."""
+
+    def __call__(
+        self,
+        result: MetadataResult,
+        *,
+        owner: str,
+        provider_instance_key: str,
+        refreshed: datetime,
+        root_folder_key: str,
+        profile_key: str,
+        path: str,
+        monitored: bool = ...,
+        item_monitoring: bool | Mapping[str, bool] = ...,
+    ) -> MovieRecord | TvRecord: ...
+
+
+class HeldTargets(Protocol):
+    """The title one owner already has under each external id."""
+
+    def __call__(
+        self, owner: str, identifiers: Collection[MetadataIdentifier]
+    ) -> Mapping[MetadataIdentifier, LibraryTarget]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class KindBinding:
+    """What core needs to know about one media kind to search and add it."""
+
+    owner: str
+    add: MetadataAdd
+    #: The folder a new target of this kind is filed under, from its metadata.
+    #: The owning media module's naming decides it (ADR-0050); absent, the
+    #: pre-configuration ``Title (Year)`` default applies.
+    folder: Callable[[MetadataResult], str] | None = None
+    #: The writes committing a new target with each availability stage its
+    #: module offers (ADR-0060), keyed by stage; absent for a kind that holds
+    #: nothing back.
+    availability_adds: Mapping[str, MetadataAdd] | None = None
+    #: The choices of which items to monitor its module offers for a new target, keyed by word: each
+    #: new item's flag, by item key. Absent for a
+    #: kind whose target is watched as a whole.
+    monitoring_choices: (
+        Mapping[str, Callable[[MetadataResult, date], Mapping[str, bool]]] | None
+    ) = None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchAnswer:
+    """Candidates, plus the kinds this host could not search and why.
+
+    An unsearchable kind is stated rather than silently dropped: "no series
+    provider is configured" is a configuration answer a reader can act on, and
+    an empty result list looks like "nothing matched" instead.
+    """
+
+    term: str
+    candidates: tuple[MetadataCandidate, ...]
+    unavailable: Mapping[str, str]
+    #: The candidates already in the library, and the title each one is.
+    held: Mapping[MetadataCandidate, LibraryTarget]
+
+
+@dataclass(frozen=True, slots=True)
+class AddedTarget:
+    """The target an add addressed, and whether this call is what created it."""
+
+    target: LibraryTarget
+    kind: str
+    created: bool
+
+
+class DiscoveryService:
+    def __init__(
+        self,
+        providers: MetadataProviderService,
+        root_folders: RootFolderService,
+        kinds: Mapping[MetadataKind, KindBinding],
+        held: HeldTargets,
+        *,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        if not kinds:
+            raise ValueError("discovery requires at least one media kind binding")
+        self._providers = providers
+        self._root_folders = root_folders
+        self._kinds = dict(kinds)
+        self._held = held
+        self._now = now
+
+    @property
+    def kinds(self) -> tuple[str, ...]:
+        """Every kind this host can search and add, in registration order."""
+
+        return tuple(kind.value for kind in self._kinds)
+
+    def search(
+        self,
+        term: str,
+        *,
+        kinds: Sequence[str] = (),
+        limit: int = DEFAULT_SEARCH_RESULTS,
+    ) -> SearchAnswer:
+        """Search every requested kind and interleave the answers fairly.
+
+        Interleaved rather than concatenated: a term matching both a film and a
+        series should not bury one behind twenty of the other, and the reader's
+        first screen is what decides whether the search worked.
+        """
+
+        cleaned = term.strip()
+        if not cleaned:
+            raise ValueError("search term must be non-blank")
+        bounded = max(1, min(limit, MAX_SEARCH_RESULTS))
+        requested = self._requested(kinds)
+        per_kind: list[tuple[MetadataCandidate, ...]] = []
+        unavailable: dict[str, str] = {}
+        for kind in requested:
+            try:
+                per_kind.append(
+                    self._providers.discover(MetadataQuery(kind, cleaned, limit=bounded))
+                )
+            except (ActivationError, LookupError, ValueError) as error:
+                unavailable[kind.value] = str(error)
+        candidates = _interleaved(per_kind, bounded)
+        return SearchAnswer(cleaned, candidates, unavailable, self._held_candidates(candidates))
+
+    def _held_candidates(
+        self, candidates: Sequence[MetadataCandidate]
+    ) -> Mapping[MetadataCandidate, LibraryTarget]:
+        held: dict[MetadataCandidate, LibraryTarget] = {}
+        for kind, binding in self._kinds.items():
+            mine = [candidate for candidate in candidates if candidate.kind is kind]
+            found = self._held(binding.owner, {candidate.identifier for candidate in mine})
+            held.update(
+                (candidate, found[candidate.identifier])
+                for candidate in mine
+                if candidate.identifier in found
+            )
+        return held
+
+    def add(
+        self,
+        kind: str,
+        identifier: MetadataIdentifier,
+        *,
+        root_folder_key: str,
+        profile_key: str,
+        monitored: bool = True,
+        path: str | None = None,
+        availability: str | None = None,
+        monitor: str | None = None,
+    ) -> AddedTarget:
+        binding = self._binding(kind)
+        choices = binding.monitoring_choices or {}
+        if monitor is not None and monitor not in choices:
+            raise ValueError(
+                f"monitor must be one of: {', '.join(choices)}"
+                if choices
+                else f"a {kind} has no choice of items to monitor"
+            )
+        # What a search marks as held is what an add answers with: a title from
+        # an upstream host has a key its ids would not build again.
+        held = self._held(binding.owner, (identifier,)).get(identifier)
+        if held is not None:
+            return AddedTarget(held, kind, created=False)
+        add = binding.add
+        if availability is not None:
+            # Chosen before the lookup, so a refused stage costs no provider call,
+            # and committed by the add itself, so no target lands without it.
+            stages = binding.availability_adds or {}
+            if not stages:
+                raise ValueError(f"a {kind} has no minimum availability")
+            chosen = stages.get(availability)
+            if chosen is None:
+                raise ValueError(f"minimum availability must be one of: {', '.join(stages)}")
+            add = chosen
+        provider_key, metadata = self._providers.resolve_with_provider(
+            MetadataLookup(MetadataKind(kind), identifier)
+        )
+        if metadata is None:
+            raise LookupError(f"no {kind} was found for {identifier.namespace}:{identifier.value}")
+        folder = self._root_folders.get(root_folder_key)
+        name = (binding.folder or _folder_name)(metadata)
+        destination = path or str(PurePosixPath(folder.path) / name)
+        # Resolved before the write, so an add that finds the target already
+        # present can name it without depending on the failed write's result.
+        existing = LibraryTarget(binding.owner, target_key_from_external_ids(metadata))
+        refreshed = self._now()
+        item_monitoring = True if monitor is None else choices[monitor](metadata, refreshed.date())
+        try:
+            record = add(
+                metadata,
+                owner=binding.owner,
+                provider_instance_key=provider_key,
+                refreshed=refreshed,
+                root_folder_key=folder.key,
+                profile_key=profile_key,
+                path=destination,
+                monitored=monitored,
+                item_monitoring=item_monitoring,
+            )
+        except FileExistsError:
+            return AddedTarget(existing, kind, created=False)
+        return AddedTarget(record.target, kind, created=True)
+
+    def _requested(self, kinds: Sequence[str]) -> tuple[MetadataKind, ...]:
+        if not kinds:
+            return tuple(self._kinds)
+        resolved: list[MetadataKind] = []
+        for name in dict.fromkeys(kinds):
+            resolved.append(self._kind(name))
+        return tuple(resolved)
+
+    def _kind(self, name: str) -> MetadataKind:
+        try:
+            kind = MetadataKind(name)
+        except ValueError:
+            raise LookupError(f"unknown media kind: {name!r}") from None
+        if kind not in self._kinds:
+            raise LookupError(f"unknown media kind: {name!r}")
+        return kind
+
+    def _binding(self, name: str) -> KindBinding:
+        return self._kinds[self._kind(name)]
+
+
+def _interleaved(
+    answers: Sequence[tuple[MetadataCandidate, ...]], limit: int
+) -> tuple[MetadataCandidate, ...]:
+    merged: list[MetadataCandidate] = []
+    for index in range(max((len(answer) for answer in answers), default=0)):
+        for answer in answers:
+            if index < len(answer):
+                merged.append(answer[index])
+                if len(merged) == limit:
+                    return tuple(merged)
+    return tuple(merged)
+
+
+def _folder_name(metadata: MetadataResult) -> str:
+    """The default folder for a new target: its title, and its year when known."""
+
+    suffix = f" ({metadata.year})" if metadata.year is not None else ""
+    return f"{metadata.title}{suffix}"

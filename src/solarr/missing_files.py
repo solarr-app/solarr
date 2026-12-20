@@ -1,0 +1,209 @@
+"""Forgetting library files deleted outside Solarr (ADR-0078).
+
+After a title's catalog refresh, as upstream rescans after ``RefreshSeries``
+and ``RefreshMovie``, each recorded file of the title is looked for on disk;
+the record of one that is gone is forgotten, so the item reads as missing, and
+with *unmonitor deleted items* on its item stops being monitored, so it is not
+acquired again. A root folder that is missing or empty is taken for an
+unmounted drive and the title is not looked at, as upstream skips the scan.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from solarr.diagnostics import SettingValues
+from solarr.files import ItemFile
+from solarr.host import WriteCoordinator
+from solarr.media import LibraryTarget, LostFileModule, MonitoringChange
+from solarr.storage import RootFolder, TargetDetails
+
+__all__ = [
+    "UNMONITOR_DELETED_SETTING",
+    "MissingFileScan",
+    "ScanOutcome",
+    "UnmonitorDeletedSettings",
+]
+
+logger = logging.getLogger(__name__)
+
+UNMONITOR_DELETED_SETTING = "media.unmonitor_deleted"
+
+
+class UnmonitorDeletedSettings:
+    """The saved setting; unsaved or unreadable is off, as upstream's default."""
+
+    def __init__(self, settings: SettingValues) -> None:
+        self._settings = settings
+
+    def enabled(self) -> bool:
+        return self._settings.get(UNMONITOR_DELETED_SETTING) == "true"
+
+    def set_enabled(self, enabled: bool) -> bool:
+        self._settings.set(UNMONITOR_DELETED_SETTING, "true" if enabled else "false")
+        logger.info("unmonitoring items whose file is deleted %s", "on" if enabled else "off")
+        return enabled
+
+
+class ItemFiles(Protocol):
+    def list(self, target: LibraryTarget | None = None) -> Sequence[ItemFile]: ...
+
+    def get(self, target: LibraryTarget, item_key: str) -> ItemFile | None: ...
+
+    def forget(self, target: LibraryTarget, item_key: str) -> None: ...
+
+
+class Details(Protocol):
+    def get(self, target: LibraryTarget) -> TargetDetails | None: ...
+
+    def set_monitoring(
+        self,
+        target: LibraryTarget,
+        *,
+        monitored: bool | None = None,
+        items: Mapping[str, bool] | None = None,
+    ) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ScanOutcome:
+    """Which items' records were forgotten, or why the title was not looked at."""
+
+    forgotten: tuple[str, ...] = ()
+    skipped: str | None = None
+
+
+class MissingFileScan:
+    def __init__(
+        self,
+        files: ItemFiles,
+        details: Details,
+        root_folder: Callable[[str], RootFolder],
+        organizing: Callable[[], Iterable[LibraryTarget]],
+        module_for: Callable[[LibraryTarget], object | None],
+        settings: UnmonitorDeletedSettings,
+        writes: WriteCoordinator,
+    ) -> None:
+        self._files = files
+        self._details = details
+        self._root_folder = root_folder
+        self._organizing = organizing
+        self._module_for = module_for
+        self._settings = settings
+        self._writes = writes
+
+    def scan(self, target: LibraryTarget) -> ScanOutcome:
+        recorded = tuple(self._files.list(target))
+        # Nothing else is read for a title whose files are all there, which is
+        # nearly every title on nearly every pass.
+        if not any(_absent(item_file.path) for item_file in recorded):
+            return ScanOutcome()
+        details = self._details.get(target)
+        if details is None or details.root_folder is None:
+            return ScanOutcome(skipped="it has no root folder")
+        try:
+            root = Path(self._root_folder(details.root_folder).path)
+        except LookupError:
+            return ScanOutcome(skipped="its root folder is not configured")
+        unavailable = _unavailable(root)
+        if unavailable is not None:
+            return ScanOutcome(skipped=unavailable)
+        if target in set(self._organizing()):
+            # A rename in flight moves files before it repaths their records.
+            return ScanOutcome(skipped="its files are being organized")
+        # Resolved before the host write: a module may load the target's record.
+        module = self._module_for(target) if self._settings.enabled() else None
+        return self._writes.run(lambda: self._forget(target, recorded, root, module))
+
+    def _forget(
+        self,
+        target: LibraryTarget,
+        recorded: tuple[ItemFile, ...],
+        root: Path,
+        module: object | None,
+    ) -> ScanOutcome:
+        """Under the host write, so an import or rename meanwhile is not undone."""
+
+        # The wait for the write can be long (an import copies under it): a
+        # drive unmounted meanwhile must not read as every file deleted.
+        unavailable = _unavailable(root)
+        if unavailable is not None:
+            return ScanOutcome(skipped=unavailable)
+        if target in set(self._organizing()):
+            # File organization may have started while waiting for the write lock.
+            return ScanOutcome(skipped="its files are being organized")
+        forgotten: list[str] = []
+        for item_file in recorded:
+            current = self._files.get(target, item_file.item_key)
+            # Looked for again: an import or upgrade meanwhile recorded a
+            # file that is there.
+            if current is None or not _gone(current.path, root):
+                continue
+            self._files.forget(target, item_file.item_key)
+            forgotten.append(item_file.item_key)
+            logger.info(
+                "file %s of %s/%s is no longer on disk; its record was removed",
+                current.path,
+                target.owner,
+                target.key,
+            )
+        if forgotten and self._settings.enabled():
+            change = _monitoring(module, target, frozenset(forgotten))
+            self._details.set_monitoring(target, monitored=change.target, items=change.items)
+        return ScanOutcome(tuple(forgotten))
+
+
+def _monitoring(
+    module: object | None, target: LibraryTarget, keys: frozenset[str]
+) -> MonitoringChange:
+    if isinstance(module, LostFileModule):
+        return module.lost_file_monitoring(target, keys)
+    return MonitoringChange(None, {key: False for key in sorted(keys)})
+
+
+def _unavailable(root: Path) -> str | None:
+    """Why a root folder looks unmounted, as upstream's scan checks it."""
+
+    try:
+        with os.scandir(root) as entries:
+            if next(entries, None) is None:
+                return f"its root folder {root} is empty"
+    except (FileNotFoundError, NotADirectoryError):
+        return f"its root folder {root} does not exist"
+    except OSError as error:
+        return f"its root folder {root} cannot be read: {error.strerror or error}"
+    return None
+
+
+def _absent(path: str) -> bool:
+    """Only a path the disk says is not there; any other error keeps the record."""
+
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def _gone(path: str, root: Path) -> bool:
+    """Absent, and on a drive known to be there.
+
+    The root folder's check covers what lies below it. A file whose real
+    location is elsewhere (a symlinked title folder, a path set outside the
+    root) counts as deleted only while its own folder exists: an unmounted
+    share takes that folder with it.
+    """
+
+    if not _absent(path):
+        return False
+    real = Path(os.path.realpath(path))
+    if real.is_relative_to(Path(os.path.realpath(root))):
+        return True
+    return real.parent.is_dir()

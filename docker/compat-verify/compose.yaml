@@ -1,0 +1,108 @@
+# Phase 2 slice 2.2 acceptance: the ecosystem tools point at Solarr.
+#
+# Same stock, digest-pinned tools as the slice 2.0 capture stack, with one
+# difference that is the whole point: there is no Sonarr and no Radarr here. Each
+# tool is configured against Solarr's compatibility prefixes (`/sonarr` and
+# `/radarr` on one Solarr), and the acceptance is each tool's own connection
+# test passing unmodified.
+name: solarr-compat-verify
+
+services:
+  fixture:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/fixture/serve.py"]
+    volumes:
+      - ../fixture:/fixture:ro
+      - ./runtime/fixture:/fixture-content:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_TMDB_TOKEN: ${FIXTURE_TMDB_TOKEN:-fixture-tmdb-token}
+      FIXTURE_MEDIA_FILE: /fixture-content/blade-runner.mkv
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent@sha256:304b19cf94bf4fda534e0b086cab9c5f1a9e139a8180c05c0ad7d2ba1526fa99
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+      WEBUI_PORT: "8080"
+    volumes:
+      - ./runtime/qbt-config:/config
+      - ./runtime/downloads:/downloads
+
+  solarr:
+    build:
+      context: ../..
+      dockerfile: docker/app.Dockerfile
+      # The wheels the driver script just built into docker/dist.
+      args:
+        WHEELS: prebuilt
+      additional_contexts:
+        dist: ../dist
+    # Host-owned state: the bind mounts belong to the invoking user, so the
+    # container writes as that user and `rm -rf runtime` keeps working.
+    user: "1000:1000"
+    environment:
+      SOLARR_API_KEY: ${SOLARR_API_KEY:-verify-key}
+    volumes:
+      - ./runtime/solarr:/data
+      - ./runtime/media:/library
+      - ./runtime/downloads:/downloads
+    ports:
+      - "127.0.0.1:38989:8989"
+    depends_on:
+      - fixture
+      - qbittorrent
+
+  overseerr:
+    image: sctx/overseerr@sha256:6197516c9d7b58ccf113455e32aafb94df5d91995fe50e8c2cae6ba6c7c7b7de
+    user: "1000:1000"
+    environment:
+      LOG_LEVEL: debug
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/overseerr:/app/config
+    ports:
+      - "127.0.0.1:35055:5055"
+    depends_on:
+      solarr:
+        condition: service_healthy
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr@sha256:ac284d3fda9ee7da8b15197dc51f0d7a2a1da98549bee99a3d924d3e94a5e7ed
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/bazarr:/config
+      - ./runtime/media:/library
+    ports:
+      - "127.0.0.1:36767:6767"
+    depends_on:
+      solarr:
+        condition: service_healthy
+
+  notifiarr:
+    image: golift/notifiarr@sha256:a9a1f37f924d740107874675df6b6a5edd87e5f66ca72ad27481a4bdfd42d162
+    user: "1000:1000"
+    volumes:
+      - ./runtime/notifiarr:/config
+    ports:
+      - "127.0.0.1:35454:5454"
+    depends_on:
+      solarr:
+        condition: service_healthy
+
+  # One-shot: the verifier runs `docker compose run --rm recyclarr sync`.
+  recyclarr:
+    image: ghcr.io/recyclarr/recyclarr@sha256:2550848d43a453f2c6adf3582f2198ac719f76670691d76de0819053103ef2fb
+    user: "1000:1000"
+    environment:
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/recyclarr:/config
+    depends_on:
+      solarr:
+        condition: service_healthy
+    profiles: ["oneshot"]

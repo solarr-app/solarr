@@ -1,0 +1,366 @@
+from __future__ import annotations
+
+import json
+import logging
+import sys
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import ClassVar, cast
+
+import pytest
+
+from solarr.host import WriteCoordinator
+from solarr.notifications import NotifierService
+from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins import ActivationError, ConfigurationError, discover_notifiers
+from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr_plugin_api import (
+    NOTIFIER_KIND,
+    ConfigField,
+    ImportNotificationPayload,
+    NotificationCustomFormat,
+    NotificationDownload,
+    NotificationEvent,
+    NotificationFile,
+    NotificationItem,
+    NotificationLanguage,
+    NotificationRelease,
+    NotificationSubject,
+    NotificationSubjectKind,
+    Notifier,
+    NotifierDefinition,
+    PluginManifest,
+    ProbeResult,
+)
+
+from .conftest import QuietHandler, entry_point, serve
+
+
+def _registry():
+    return discover_notifiers(
+        (entry_point("webhook", "solarr.compat.webhook:definition", "solarr.notifiers"),)
+    )
+
+
+class _WebhookHandler(QuietHandler):
+    bodies: ClassVar[list[dict[str, object]]] = []
+    secrets: ClassVar[list[str]] = []
+
+    def do_HEAD(self) -> None:
+        self.send_response(204)
+        self.end_headers()
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or "0")
+        decoded: object = json.loads(self.rfile.read(length))
+        if isinstance(decoded, dict):
+            type(self).bodies.append(cast(dict[str, object], decoded))
+        type(self).secrets.append(self.headers.get("X-Controlled-Secret") or "")
+        self.send_response(204)
+        self.end_headers()
+
+
+class _RedirectedWebhookHandler(QuietHandler):
+    requests: ClassVar[list[tuple[str, str]]] = []
+
+    def do_HEAD(self) -> None:
+        type(self).requests.append(("HEAD", self.headers.get("X-Controlled-Secret") or ""))
+        self.send_response(204)
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        type(self).requests.append(("GET", self.headers.get("X-Controlled-Secret") or ""))
+        self.send_response(204)
+        self.end_headers()
+
+
+class _RedirectingWebhookHandler(QuietHandler):
+    target_url: ClassVar[str] = ""
+
+    def _redirect(self) -> None:
+        self.send_response(302)
+        self.send_header("Location", f"{type(self).target_url}/delivered")
+        self.end_headers()
+
+    def do_HEAD(self) -> None:
+        self._redirect()
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or "0")
+        self.rfile.read(length)
+        self._redirect()
+
+
+@pytest.fixture
+def webhook_server() -> Iterator[str]:
+    _WebhookHandler.bodies = []
+    _WebhookHandler.secrets = []
+    with serve(_WebhookHandler) as url:
+        yield url
+
+
+def _event(surface: str) -> NotificationEvent:
+    movie = surface == "radarr"
+    subject = NotificationSubject(
+        NotificationSubjectKind.MOVIE if movie else NotificationSubjectKind.SERIES,
+        1,
+        "The Matrix" if movie else "Breaking Bad",
+        1999 if movie else 2008,
+        "/movies/The Matrix (1999)" if movie else "/tv/Breaking Bad",
+        (
+            {"tmdb": "603", "imdb": "tt0133093"}
+            if movie
+            else {"tvdb": "81189", "tvmaze": "169", "tmdb": "1396", "imdb": "tt0903747"}
+        ),
+        title_slug="the-matrix" if movie else "breaking-bad",
+        overview="A hacker learns the truth." if movie else "A chemistry teacher changes careers.",
+        release_date="1999-03-31" if movie else "",
+        genres=("Action",) if movie else ("Drama",),
+        tags=("favorite",),
+        original_language=NotificationLanguage(1, "English"),
+        original_country="US",
+    )
+    items = (
+        ()
+        if movie
+        else (
+            NotificationItem(
+                101,
+                "Pilot",
+                1,
+                1,
+                1,
+                {"tvdb": "349232"},
+                overview="Walter White starts cooking.",
+                air_date="2008-01-20",
+                air_date_utc=datetime(2008, 1, 21, 2, tzinfo=UTC),
+            ),
+        )
+    )
+    name = "The.Matrix.1999.1080p.BluRay.x264-GROUP" if movie else "Breaking.Bad.S01E01.720p-GROUP"
+    destination = (
+        "/movies/The Matrix (1999)/The Matrix (1999).mkv"
+        if movie
+        else "/tv/Breaking Bad/Season 01/Breaking Bad - S01E01.mkv"
+    )
+    return NotificationEvent(
+        "download.imported",
+        datetime(2026, 8, 23, 12, 30, tzinfo=UTC),
+        ImportNotificationPayload(
+            "Solarr",
+            "http://solarr:8989",
+            subject,
+            items,
+            NotificationFile(
+                201,
+                destination.rsplit("/", 1)[1],
+                destination,
+                f"/downloads/{name}.mkv",
+                "Bluray-1080p" if movie else "HDTV-720p",
+                1,
+                "GROUP",
+                name,
+                8_000_000_000 if movie else 1_500_000_000,
+                datetime(2026, 8, 23, 12, 29, tzinfo=UTC),
+                (NotificationLanguage(1, "English"),),
+            ),
+            NotificationRelease(name, "NZBgeek", 8_100_000_000 if movie else 1_600_000_000),
+            NotificationDownload("SABnzbd", "Usenet", "nzo-controlled-id"),
+            True,
+            (NotificationCustomFormat(1, "Release Group"),),
+            10,
+        ),
+    )
+
+
+@pytest.mark.parametrize("surface", ("sonarr", "radarr"))
+def test_webhook_maps_neutral_import_to_exact_arr_payload(
+    webhook_server: str, surface: str
+) -> None:
+    registry = _registry()
+    adapter, normalized = registry.activate(
+        "org.solarr.webhook",
+        1,
+        {
+            "url": webhook_server,
+            "surface": surface,
+            "secret": "controlled-secret",
+            "header": "X-Controlled-Secret",
+        },
+    )
+
+    assert adapter.probe().ok
+    adapter.notify(_event(surface))
+
+    assert normalized["secret"] == "controlled-secret"
+    assert [manifest.plugin_id for manifest in registry.manifests] == ["org.solarr.webhook"]
+    assert registry.redact(
+        "org.solarr.webhook",
+        {"url": webhook_server, "surface": surface, "secret": "controlled-secret"},
+    ) == {"url": webhook_server, "surface": surface, "secret": "********"}
+    assert _WebhookHandler.secrets == ["controlled-secret"]
+    fixture = Path(__file__).parent / "fixtures" / "notifiers" / f"{surface}_download.json"
+    assert _WebhookHandler.bodies == [json.loads(fixture.read_text())]
+
+
+def test_webhook_secret_notification_refuses_cross_origin_redirect_but_probe_follows() -> None:
+    _RedirectedWebhookHandler.requests = []
+    with serve(_RedirectedWebhookHandler) as target_url:
+        _RedirectingWebhookHandler.target_url = target_url
+        with serve(_RedirectingWebhookHandler) as source_url:
+            adapter, _ = _registry().activate(
+                "org.solarr.webhook",
+                1,
+                {
+                    "url": source_url,
+                    "surface": "radarr",
+                    "secret": "controlled-secret",
+                    "header": "X-Controlled-Secret",
+                },
+            )
+
+            assert adapter.probe().ok
+            with pytest.raises(ValueError, match="cross-origin"):
+                adapter.notify(_event("radarr"))
+
+    # The probe followed the redirect without the secret. Which method urllib
+    # follows a HEAD with is the stdlib's: GET before Python 3.14, HEAD since.
+    assert _RedirectedWebhookHandler.requests == [
+        ("HEAD" if sys.version_info >= (3, 14) else "GET", "")
+    ]
+
+
+def test_webhook_without_secret_preserves_cross_origin_notification_redirect() -> None:
+    _RedirectedWebhookHandler.requests = []
+    with serve(_RedirectedWebhookHandler) as target_url:
+        _RedirectingWebhookHandler.target_url = target_url
+        with serve(_RedirectingWebhookHandler) as source_url:
+            adapter, _ = _registry().activate(
+                "org.solarr.webhook",
+                1,
+                {"url": source_url, "surface": "radarr"},
+            )
+
+            adapter.notify(_event("radarr"))
+
+    assert _RedirectedWebhookHandler.requests == [("GET", "")]
+
+
+def test_webhook_rejects_non_http_urls_and_header_without_secret() -> None:
+    registry = _registry()
+    with pytest.raises(ConfigurationError, match="webhook URL must be an absolute HTTP URL"):
+        registry.activate(
+            "org.solarr.webhook", 1, {"url": "file:///etc/passwd", "surface": "sonarr"}
+        )
+    with pytest.raises(ConfigurationError, match="webhook header requires a secret"):
+        registry.activate(
+            "org.solarr.webhook",
+            1,
+            {
+                "url": "https://example.invalid/hook",
+                "surface": "sonarr",
+                "header": "X-Secret",
+            },
+        )
+    with pytest.raises(ConfigurationError, match="webhook surface must be sonarr or radarr"):
+        registry.activate(
+            "org.solarr.webhook",
+            1,
+            {"url": "https://example.invalid/hook", "surface": "lidarr"},
+        )
+    with pytest.raises(ConfigurationError, match="surface"):
+        registry.activate("org.solarr.webhook", 1, {"url": "https://example.invalid/hook"})
+
+
+class _FailingNotifier:
+    def __init__(self, configuration: Mapping[str, str]) -> None:
+        self._secret = configuration["secret"]
+
+    def probe(self) -> ProbeResult:
+        raise RuntimeError(self._secret)
+
+    def notify(self, event: NotificationEvent) -> None:
+        del event
+        raise RuntimeError(self._secret)
+
+
+def _failing_factory(configuration: Mapping[str, str]) -> Notifier:
+    return _FailingNotifier(configuration)
+
+
+failing_definition = NotifierDefinition(
+    PluginManifest(
+        "example.failing.notifier",
+        1,
+        "1.0.0",
+        1,
+        frozenset({"probe", "notify"}),
+        (ConfigField("secret", secret=True),),
+        kind=NOTIFIER_KIND,
+    ),
+    _failing_factory,
+)
+
+
+def test_lifecycle_broadcast_and_failure_containment(
+    tmp_path: Path, webhook_server: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    registry = discover_notifiers(
+        (
+            entry_point("webhook", "solarr.compat.webhook:definition", "solarr.notifiers"),
+            entry_point(
+                "failing",
+                "tests.test_notifier_conformance:failing_definition",
+                "solarr.notifiers",
+            ),
+        )
+    )
+    service = NotifierService(
+        registry,
+        PluginInstanceStore(engine, kind=NOTIFIER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    service.add(
+        PluginInstance(
+            None,
+            "webhook",
+            "Webhook",
+            "org.solarr.webhook",
+            1,
+            {"url": webhook_server, "surface": "radarr"},
+        )
+    )
+
+    configuration = {"secret": "controlled-secret"}
+    probe = service.test("example.failing.notifier", 1, configuration)
+    assert not probe.ok
+    # The probe says why, with the secret it echoed removed.
+    assert probe.message == "notifier probe failed: RuntimeError: ********"
+    service.add(
+        PluginInstance(
+            None,
+            "failing",
+            "Failing",
+            "example.failing.notifier",
+            1,
+            configuration,
+        )
+    )
+
+    with caplog.at_level(logging.WARNING, logger="solarr.notifications"):
+        assert service.broadcast(_event("radarr")) == ("webhook",)
+    # The failed notifier is named in the line itself.
+    assert [record.getMessage() for record in caplog.records] == [
+        "notifier 'Failing' notification delivery failed: RuntimeError: ********"
+    ]
+    assert len(_WebhookHandler.bodies) == 1
+    with pytest.raises(ActivationError, match="notification delivery failed") as caught:
+        service.send("failing", _event("radarr"))
+    assert "controlled-secret" not in str(caught.value)
+    service.shutdown()
+    engine.dispose()

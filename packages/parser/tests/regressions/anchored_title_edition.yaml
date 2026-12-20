@@ -1,0 +1,31 @@
+# A title-only reading added by a title context stated no edition.
+#
+# A yearless name is not movie-shaped on its own, so the reading exists only
+# when the caller proves the title (ADR-0011). It was built without the movie
+# recognizer, so `Alien.Directors.Cut.1080p.BluRay-GRP` under context `Alien`
+# had an empty edition while `Alien.1979.Directors.Cut.1080p.BluRay-GRP` read
+# `Directors Cut`. Both now use the same edition rules.
+source:
+  project: solarr
+assertion: movie
+cases:
+  - postTitle: Alien.Directors.Cut.1080p.BluRay-GRP
+    contextTitle: Alien
+    title: Alien
+    year: null
+    edition: Directors Cut
+  - postTitle: Alien (Extended) 1080p.BluRay-GRP
+    contextTitle: Alien
+    title: Alien
+    year: null
+    edition: Extended
+  - postTitle: Alien.1080p.BluRay-GRP
+    contextTitle: Alien
+    title: Alien
+    year: null
+    edition: null
+  # The year-bearing form the anchored reading has to agree with.
+  - postTitle: Alien.1979.Directors.Cut.1080p.BluRay-GRP
+    title: Alien
+    year: 1979
+    edition: Directors Cut

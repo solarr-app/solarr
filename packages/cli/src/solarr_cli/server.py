@@ -1,0 +1,656 @@
+"""Every command that is a request to a running host, over the SDK's request bodies.
+
+Answers stay plain JSON: commands print the host's answer unchanged, and a model would
+drop what it does not know or refuse a value a newer host has added.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import unicodedata
+from http.client import HTTPException
+from typing import cast
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from solarr_sdk.models import (
+    AcquisitionBody,
+    InstanceBody,
+    InstanceBodyConfiguration,
+    InstanceTestBody,
+    InstanceTestBodyConfiguration,
+    InstanceUpdateBody,
+    InstanceUpdateBodyConfiguration,
+    ProfileAssignmentBody,
+    ResolveBody,
+    RootFolderBody,
+    RootFolderNameBody,
+    UserBody,
+    UserUpdateBody,
+)
+from solarr_sdk.models.user_body_role import check_user_body_role
+from solarr_sdk.models.user_update_body_role_type_0 import check_user_update_body_role_type_0
+from solarr_sdk.types import UNSET, Unset
+
+from solarr_cli.arguments import (
+    argument,
+    optional_string,
+    read_password,
+    required_string,
+    split_target,
+    strings,
+)
+from solarr_cli.bodies import format_body, movie_body, profile_body, series_body
+from solarr_cli.commands import (
+    INSTANCE_COLLECTIONS,
+    PLUGIN_WAIT_SECONDS,
+    command_for,
+    failed_entries,
+    failed_entry,
+    read_json,
+    request_for,
+)
+from solarr_cli.errors import CliUsageError, NoAnswer
+
+# What an acquisition watch stops at; a grabbed entry is still on its way.
+_SETTLED_STATES = ("imported", "failed")
+# What a reverse proxy answers while the host behind it is away.
+_GATEWAY_STATUSES = (502, 503, 504)
+_USERNAME_MAX_LENGTH = 64
+
+
+class PlainText(bytes):
+    """A route's answer that is printed as it came, because it is not JSON."""
+
+    __slots__ = ()
+
+
+def _username_key(username: str) -> str | None:
+    """The key the host looks an account up by, or None for a name no account can have.
+
+    The host's ``username_key``, stated here so that any spelling that signs in also
+    matches; tests/test_cli_sync.py holds the two to the same answers.
+    """
+
+    if len(username) > 4 * _USERNAME_MAX_LENGTH:
+        return None
+    name = unicodedata.normalize("NFKC", username).strip()
+    if not 1 <= len(name) <= _USERNAME_MAX_LENGTH:
+        return None
+    if any(unicodedata.category(character).startswith("C") for character in name):
+        return None
+    return name.casefold()
+
+
+def http_json(
+    server: str,
+    api_key: str,
+    method: str,
+    path: str,
+    body: object | None = None,
+    *,
+    timeout: float = 10,
+) -> object:
+    return cast(
+        object, json.loads(http_bytes(server, api_key, method, path, body, timeout=timeout))
+    )
+
+
+def http_bytes(
+    server: str,
+    api_key: str,
+    method: str,
+    path: str,
+    body: object | None = None,
+    *,
+    timeout: float = 10,
+) -> bytes:
+    data = json.dumps(body).encode() if body is not None else None
+    request = Request(
+        f"{server.rstrip('/')}{path}",
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json", "X-Api-Key": api_key},
+    )
+    # Only a request that changes something leaves its outcome in doubt.
+    doubt = "" if method == "GET" else "; the request may still take effect"
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return cast(bytes, response.read())
+    except TimeoutError:
+        # Raised directly once the request is sent, so the host may have acted on it.
+        raise NoAnswer(f"server did not answer within {timeout:g} seconds{doubt}") from None
+    except HTTPError as error:
+        try:
+            payload: object = json.loads(error.read())
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError, HTTPException):
+            raise _unexplained_status(error.code) from None
+        if isinstance(payload, dict):
+            detail = cast(dict[object, object], payload).get("detail")
+            if isinstance(detail, str):
+                raise CliUsageError(detail) from None
+            # A coded refusal still carries the host's sentence.
+            if isinstance(detail, dict):
+                message = cast(dict[object, object], detail).get("message")
+                if isinstance(message, str):
+                    raise CliUsageError(message) from None
+                # No sentence, only facts: a busy search names what holds the slot.
+                raise CliUsageError(json.dumps(detail, sort_keys=True)) from None
+            if isinstance(detail, list):
+                raise CliUsageError(
+                    _validation_sentence(cast(list[object], detail))
+                    or f"server returned HTTP {error.code}"
+                ) from None
+        raise _unexplained_status(error.code) from None
+    except URLError:
+        raise NoAnswer("server is unavailable") from None
+    except (OSError, HTTPException):
+        # urllib wraps only the send, so this connection was lost after it.
+        raise NoAnswer(f"server closed the connection before answering{doubt}") from None
+
+
+def _unexplained_status(code: int) -> CliUsageError:
+    """A failure with no sentence from the host; from a gateway, the host is out of its reach."""
+
+    kind = NoAnswer if code in _GATEWAY_STATUSES else CliUsageError
+    return kind(f"server returned HTTP {code}")
+
+
+def _validation_sentence(errors: list[object]) -> str | None:
+    """Which field the host refused and why, leaving out the value it echoes."""
+
+    said: list[str] = []
+    for entry in errors:
+        if not isinstance(entry, dict):
+            continue
+        fields = cast(dict[str, object], entry)
+        location = fields.get("loc")
+        field = (
+            cast(list[object], location)[-1]
+            if isinstance(location, list) and location
+            else "request"
+        )
+        said.append(f"{field}: {fields.get('msg')}")
+    return "; ".join(said) or None
+
+
+def command_failure(arguments: argparse.Namespace, result: object) -> str | None:
+    """Why a successful answer still means the command failed, so a script's ``&&`` stops."""
+
+    kind = argument(arguments, "kind")
+    action = argument(arguments, "action")
+    if (kind, action) in (("acquisition", "start"), ("acquisition", "watch")):
+        return failed_entry(result)
+    if kind == "upgrade":
+        return failed_entries(result)
+    if kind in INSTANCE_COLLECTIONS and action == "test" and isinstance(result, dict):
+        answer = cast(dict[str, object], result)
+        return None if answer.get("ok") else str(answer.get("message"))
+    command = command_for(kind, action) if isinstance(kind, str) else None
+    return None if command is None or command.failure is None else command.failure(result)
+
+
+def _category(arguments: argparse.Namespace) -> str:
+    """The download category, which is legitimately empty by default."""
+
+    value = argument(arguments, "category")
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise TypeError("category must be text")
+    return value
+
+
+def _scope(arguments: argparse.Namespace) -> str:
+    """The ``?target=`` query for the commands that take an optional scope."""
+
+    target = optional_string(arguments, "target")
+    return f"?target={quote(target)}" if target else ""
+
+
+def _acquisition_over_http(
+    arguments: argparse.Namespace, server: str, api_key: str, action: str, key: str | None
+) -> object:
+    if action == "start":
+        body = AcquisitionBody(
+            target=required_string(arguments, "target"),
+            items=list(strings(arguments, "item")),
+            category=_category(arguments),
+        )
+        return http_json(
+            server,
+            api_key,
+            "POST",
+            "/api/v1/acquisitions",
+            body.to_dict(),
+            timeout=PLUGIN_WAIT_SECONDS,
+        )
+    if action == "list":
+        return http_json(server, api_key, "GET", "/api/v1/acquisitions")
+    if action == "watch":
+        if key is None:
+            raise ValueError("key is required")
+        return _watch_acquisition(arguments, server, api_key, key)
+    if action == "history":
+        # No id asks for every acquisition's history, which is a different
+        # endpoint rather than a filter over one acquisition's.
+        path = (
+            f"/api/v1/acquisitions/{quote(key, safe='')}/history"
+            if key
+            else "/api/v1/acquisition-history"
+        )
+        return http_json(server, api_key, "GET", path)
+    if key is None:
+        raise ValueError("key is required")
+    if action == "import":
+        return http_json(
+            server,
+            api_key,
+            "POST",
+            f"/api/v1/acquisitions/{quote(key, safe='')}/import",
+            timeout=PLUGIN_WAIT_SECONDS,
+        )
+    return http_json(server, api_key, "GET", f"/api/v1/acquisitions/{quote(key, safe='')}")
+
+
+def _watch_acquisition(
+    arguments: argparse.Namespace, server: str, api_key: str, key: str
+) -> object:
+    """Read an entry until it settles, returning it for the caller to print and judge.
+
+    Polled rather than read from the event stream: that says only which of a browser's
+    caches went stale, and a reverse proxy may hold it back where it would not a read.
+
+    A host that goes quiet after answering is restarting, and the entry carries on, so
+    only the first read may end the watch that way: a wrong URL should not wait forever.
+    A reverse proxy says so with a gateway status or a page of its own.
+    """
+
+    interval = cast(float, argument(arguments, "interval"))
+    limit = cast("float | None", argument(arguments, "timeout"))
+    deadline = None if limit is None else time.monotonic() + limit
+    path = f"/api/v1/acquisitions/{quote(key, safe='')}"
+    state: object = None
+    reached = False
+    quiet = False
+    while True:
+        try:
+            entry = http_json(server, api_key, "GET", path)
+        except (NoAnswer, json.JSONDecodeError, UnicodeDecodeError):
+            if not reached:
+                raise
+            if not quiet:
+                print("no answer from the host; still watching", file=sys.stderr, flush=True)
+            quiet = True
+        else:
+            reached, quiet = True, False
+            current = (
+                cast(dict[str, object], entry).get("state") if isinstance(entry, dict) else None
+            )
+            # An answer with no state would never settle, and this would wait on it for good.
+            if not isinstance(current, str):
+                raise CliUsageError(f"the host's answer for {key} is not an acquisition")
+            if current in _SETTLED_STATES:
+                return entry
+            if current != state:
+                print(json.dumps(entry, sort_keys=True), flush=True)
+                state = current
+        if deadline is None:
+            time.sleep(interval)
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise CliUsageError(f"still {state} after {limit:g} seconds; it carries on on the host")
+        time.sleep(min(interval, remaining))
+
+
+def _item_file_over_http(
+    server: str, api_key: str, action: str, key: str | None, arguments: argparse.Namespace
+) -> object:
+    if action == "list":
+        return http_json(server, api_key, "GET", f"/api/v1/item-files{_scope(arguments)}")
+    if key is None:
+        raise ValueError("key is required")
+    owner, target_key, item = _item_reference(key)
+    path = (
+        f"/api/v1/item-files/{quote(owner, safe='')}"
+        f"/{quote(target_key, safe='')}/{quote(item, safe='')}"
+    )
+    return http_json(server, api_key, "GET" if action == "show" else "DELETE", path)
+
+
+def _item_reference(value: str) -> tuple[str, str, str]:
+    parts = value.split("/")
+    if len(parts) != 3 or not all(part.strip() for part in parts):
+        raise ValueError(f"invalid item reference {value!r}; expected OWNER/KEY/ITEM")
+    owner, target_key, item = parts
+    return owner, target_key, item
+
+
+def _instance_over_http(
+    arguments: argparse.Namespace,
+    server: str,
+    api_key: str,
+    kind: str,
+    action: str,
+    key: str | None,
+) -> object:
+    collection = INSTANCE_COLLECTIONS[kind]
+    if action == "list":
+        return http_json(server, api_key, "GET", f"/api/v1/{collection}")
+    if key is None:
+        raise ValueError("key is required")
+    instance = f"/api/v1/{collection}/{quote(key, safe='')}"
+    if action in ("add", "update", "test"):
+        plugin_id = required_string(arguments, "plugin")
+        configuration = _settings(arguments)
+        keep = argument(arguments, "keep_secret")
+        if action == "test":
+            # A test names no key on the wire unless it reads a stored secret:
+            # otherwise nothing is stored, so there is nothing for a key to identify.
+            test = InstanceTestBody(
+                plugin_id=plugin_id,
+                config_schema_version=_config_version(arguments),
+                configuration=InstanceTestBodyConfiguration.from_dict(configuration),
+                instance_key=key if keep else UNSET,
+                retain_secret_fields=cast(list[str], keep) if keep else UNSET,
+            )
+            return http_json(
+                server,
+                api_key,
+                "POST",
+                f"/api/v1/{collection}/test",
+                test.to_dict(),
+                timeout=PLUGIN_WAIT_SECONDS,
+            )
+        # The route replaces the whole instance, and what was not stated here stays as it is.
+        stored: object = {}
+        if action == "update":
+            stored = http_json(server, api_key, "GET", instance, timeout=PLUGIN_WAIT_SECONDS)
+        kept = cast(dict[str, object], stored) if isinstance(stored, dict) else {}
+        enabled = kept.get("enabled", True)
+        if argument(arguments, "disabled") is True:
+            enabled = False
+        elif argument(arguments, "enabled") is True:
+            enabled = True
+        name = cast(str, optional_string(arguments, "name") or kept.get("name") or key)
+        # Nothing here states this one and the route would blank it: it names who synced this.
+        provenance = cast("str | None | Unset", kept.get("provenance", UNSET))
+        # Absent is the host's own default on add, and keeps what is stored on update.
+        tags = cast("list[int] | None", argument(arguments, "tag_id"))
+        events = cast("list[str] | None", argument(arguments, "event"))
+        # Saving activates the plugin, which may contact its service.
+        if action == "add":
+            added = InstanceBody(
+                key=key,
+                name=name,
+                plugin_id=plugin_id,
+                config_schema_version=_config_version(arguments),
+                configuration=InstanceBodyConfiguration.from_dict(configuration),
+                enabled=cast(bool, enabled),
+                provenance=provenance,
+                tag_ids=UNSET if tags is None else tags,
+                notification_events=UNSET if events is None else events,
+            )
+            return http_json(
+                server,
+                api_key,
+                "POST",
+                f"/api/v1/{collection}",
+                added.to_dict(),
+                timeout=PLUGIN_WAIT_SECONDS,
+            )
+        updated = InstanceUpdateBody(
+            key=key,
+            name=name,
+            plugin_id=plugin_id,
+            config_schema_version=_config_version(arguments),
+            configuration=InstanceUpdateBodyConfiguration.from_dict(configuration),
+            enabled=cast(bool, enabled),
+            provenance=provenance,
+            tag_ids=UNSET if tags is None else tags,
+            notification_events=UNSET if events is None else events,
+            retain_secret_fields=cast(list[str], keep) if keep else UNSET,
+        )
+        return http_json(
+            server,
+            api_key,
+            "PUT",
+            instance,
+            updated.to_dict(),
+            timeout=PLUGIN_WAIT_SECONDS,
+        )
+    method = "GET" if action == "show" else "DELETE"
+    return http_json(server, api_key, method, instance)
+
+
+def _config_version(arguments: argparse.Namespace) -> int:
+    version = argument(arguments, "config_version")
+    if not isinstance(version, int) or version < 1:
+        raise ValueError("config-version must be a positive integer")
+    return version
+
+
+def _settings(arguments: argparse.Namespace) -> dict[str, object]:
+    configuration: dict[str, object] = {}
+    path = optional_string(arguments, "config_file")
+    if path is not None:
+        stated = read_json(path)
+        if not isinstance(stated, dict):
+            raise ValueError(f"{path} must hold a JSON object of configuration fields")
+        configuration.update(cast(dict[str, object], stated))
+    for entry in strings(arguments, "settings"):
+        name, separator, value = entry.partition("=")
+        if not separator or not name.strip():
+            raise ValueError(f"invalid setting {entry!r}; expected FIELD=VALUE")
+        configuration[name] = value
+    return configuration
+
+
+def execute_server(arguments: argparse.Namespace, server: str, api_key: str) -> object:
+    kind = required_string(arguments, "kind")
+    command = command_for(kind, argument(arguments, "action"))
+    if command is not None:
+        path, body = request_for(command, arguments)
+        if command.text:
+            raw = http_bytes(server, api_key, command.method, path, body, timeout=command.wait)
+            return PlainText(raw)
+        return http_json(server, api_key, command.method, path, body, timeout=command.wait)
+    if kind in ("resolve", "resolve-path"):
+        return http_json(
+            server,
+            api_key,
+            "POST",
+            f"/api/v1/{kind}",
+            ResolveBody(
+                input_=required_string(arguments, "release"),
+                targets=list(strings(arguments, "target")),
+            ).to_dict(),
+        )
+
+    if kind == "cutoff-unmet":
+        return http_json(server, api_key, "GET", f"/api/v1/cutoff-unmet{_scope(arguments)}")
+    if kind == "upgrade":
+        query = _scope(arguments)
+        category = _category(arguments)
+        if category:
+            query = f"{query}{'&' if query else '?'}category={quote(category)}"
+        return http_json(
+            server,
+            api_key,
+            "POST",
+            f"/api/v1/upgrades{query}",
+            timeout=cast(float, argument(arguments, "wait")),
+        )
+    if kind == "plugin":
+        selected = optional_string(arguments, "kind_filter")
+        query = f"?kind={quote(selected, safe='')}" if selected else ""
+        return http_json(server, api_key, "GET", f"/api/v1/plugins{query}")
+
+    action = required_string(arguments, "action")
+    key = optional_string(arguments, "key")
+    if kind == "user":
+        return _user_over_http(arguments, server, api_key, action)
+    if kind == "acquisition":
+        return _acquisition_over_http(arguments, server, api_key, action, key)
+    if kind == "item-file":
+        return _item_file_over_http(server, api_key, action, key, arguments)
+    if kind in INSTANCE_COLLECTIONS:
+        return _instance_over_http(arguments, server, api_key, kind, action, key)
+    if kind == "quality-profile":
+        return _profile_over_http(arguments, server, api_key, action, key)
+    if kind == "custom-format":
+        if action in ("add", "update"):
+            body = format_body(arguments).to_dict()
+            if action == "add":
+                return http_json(server, api_key, "POST", "/api/v1/custom-formats", body)
+            return http_json(
+                server,
+                api_key,
+                "PUT",
+                f"/api/v1/custom-formats/{quote(str(body['key']), safe='')}",
+                body,
+            )
+        if action == "list":
+            return http_json(server, api_key, "GET", "/api/v1/custom-formats")
+        if key is None:
+            raise ValueError("key is required")
+        method = "GET" if action == "show" else "DELETE"
+        return http_json(server, api_key, method, f"/api/v1/custom-formats/{quote(key, safe='')}")
+    if kind == "root-folder":
+        if action == "list":
+            return http_json(server, api_key, "GET", "/api/v1/root-folders")
+        if key is None:
+            raise ValueError("key is required")
+        if action == "add":
+            return http_json(
+                server,
+                api_key,
+                "POST",
+                "/api/v1/root-folders",
+                RootFolderBody(path=key, name=optional_string(arguments, "name")).to_dict(),
+            )
+        # The path's own separators stay raw: a front proxy may refuse an
+        # encoded ``%2F`` outright (Apache's default), and the host restores
+        # a leading ``/`` a proxy merged away.
+        address = f"/api/v1/root-folders/{quote(key)}"
+        if action == "rename":
+            body = RootFolderNameBody(name=optional_string(arguments, "name")).to_dict()
+            return http_json(server, api_key, "PUT", address, body)
+        method = "GET" if action == "show" else "DELETE"
+        return http_json(server, api_key, method, address)
+    collection = "movies" if kind == "movie" else "series"
+    if action in ("add", "update"):
+        body = (movie_body(arguments) if kind == "movie" else series_body(arguments)).to_dict()
+        if action == "add":
+            return http_json(server, api_key, "POST", f"/api/v1/{collection}", body)
+        return http_json(
+            server,
+            api_key,
+            "PUT",
+            f"/api/v1/{collection}/{quote(str(body['key']), safe='')}",
+            body,
+        )
+    if action == "list":
+        return http_json(server, api_key, "GET", f"/api/v1/{collection}")
+    if key is None:
+        raise ValueError("key is required")
+    method = "GET" if action == "show" else "DELETE"
+    return http_json(server, api_key, method, f"/api/v1/{collection}/{quote(key, safe='')}")
+
+
+def _profile_over_http(
+    arguments: argparse.Namespace,
+    server: str,
+    api_key: str,
+    action: str,
+    key: str | None,
+) -> object:
+    if action == "definitions":
+        return http_json(server, api_key, "GET", "/api/v1/quality-definitions")
+    if action in ("add", "update"):
+        body = profile_body(arguments).to_dict()
+        if action == "add":
+            return http_json(server, api_key, "POST", "/api/v1/quality-profiles", body)
+        return http_json(
+            server,
+            api_key,
+            "PUT",
+            f"/api/v1/quality-profiles/{quote(required_string(arguments, 'key'), safe='')}",
+            body,
+        )
+    if action == "list":
+        return http_json(server, api_key, "GET", "/api/v1/quality-profiles")
+    if action == "assignment":
+        owner, title_key = split_target(required_string(arguments, "target"))
+        return http_json(
+            server,
+            api_key,
+            "GET",
+            f"/api/v1/quality-profile-assignments/{quote(owner, safe='')}"
+            f"/{quote(title_key, safe='')}",
+        )
+    if key is None:
+        raise ValueError("key is required")
+    if action == "assign":
+        return http_json(
+            server,
+            api_key,
+            "PUT",
+            "/api/v1/quality-profile-assignments",
+            ProfileAssignmentBody(
+                target=required_string(arguments, "target"), profile=key
+            ).to_dict(),
+        )
+    method = "GET" if action == "show" else "DELETE"
+    return http_json(server, api_key, method, f"/api/v1/quality-profiles/{quote(key, safe='')}")
+
+
+def _user_over_http(
+    arguments: argparse.Namespace, server: str, api_key: str, action: str
+) -> object:
+    if action == "list":
+        return http_json(server, api_key, "GET", "/api/v1/users")
+    username = required_string(arguments, "username")
+    if action in ("add", "create"):
+        created = UserBody(
+            username=username,
+            password=read_password(arguments),
+            role=check_user_body_role(required_string(arguments, "role")),
+        )
+        return http_json(server, api_key, "POST", "/api/v1/users", created.to_dict())
+    # Accounts are addressed by id on the wire and by name here; the lookup
+    # uses the host's own key, so any spelling that signs in also matches.
+    wanted = _username_key(username)
+    listed = http_json(server, api_key, "GET", "/api/v1/users")
+    users: list[dict[str, object]] = (
+        cast(list[dict[str, object]], listed) if isinstance(listed, list) else []
+    )
+    matches = [
+        entry
+        for entry in users
+        if wanted is not None
+        and isinstance(name := entry.get("username"), str)
+        and _username_key(name) == wanted
+    ]
+    if not matches:
+        raise LookupError(f"unknown user: {username!r}")
+    path = f"/api/v1/users/{quote(str(matches[0]['id']), safe='')}"
+    if action == "remove":
+        return http_json(server, api_key, "DELETE", path)
+    if action == "set-role":
+        return http_json(
+            server,
+            api_key,
+            "PUT",
+            path,
+            UserUpdateBody(
+                role=check_user_update_body_role_type_0(required_string(arguments, "role"))
+            ).to_dict(),
+        )
+    change = UserUpdateBody(password=read_password(arguments))
+    return http_json(server, api_key, "PUT", path, change.to_dict())

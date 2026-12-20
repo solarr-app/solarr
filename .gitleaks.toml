@@ -1,0 +1,21 @@
+# Secret scanning (tools/gitleaks.sh). The default rules, minus the fake
+# values tests and the local lab use. Values, not paths, are allowed, so a
+# real key added beside them is still reported.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake keys used by tests and the local Docker lab"
+regexTarget = "secret"
+regexes = [
+    '''^0123456789abcdef0123456789abcdef$''',
+    '''^d05a1e2f3c4b5a69788796a5b4c3d2e1$''',
+    '''^sk-9f8e7d6c5b4a$''',
+    '''^abcdefgh12345$''',
+    # The sample nonce from RFC 6455.
+    '''^dGhlIHNhbXBsZSBub25jZQ==$''',
+    # Release names that sit where a key is expected.
+    '''^[A-Za-z0-9]+(\.[A-Za-z0-9]+)+-[A-Za-z0-9]+$''',
+    # A `[SEASON=]TITLE` command-line option that follows a variable named `key`.
+    '''^--alias=-?[0-9]+=[A-Za-z]*$''',
+]

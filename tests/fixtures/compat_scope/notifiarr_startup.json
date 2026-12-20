@@ -1,0 +1,6 @@
+{
+  "scenario": "notifiarr_startup",
+  "surfaces": [],
+  "exchanges": [],
+  "note": "no traffic: see blockers in manifest.json"
+}

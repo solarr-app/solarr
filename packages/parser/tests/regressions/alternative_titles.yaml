@@ -1,0 +1,63 @@
+# Alternative titles carried text that is not a title.
+#
+# A name can state several titles (`A / B`, `A AKA B`, `A (B)`), and a library
+# target may be claimed by any of them. Splitting the text before the
+# numbering on every slash also produced:
+#
+# - the bare year of `Series (2011)`, by which a library title `2011` would
+#   claim every such release;
+# - folder names and a drive letter, for a path (`C:`, `Test`, `TV`);
+# - half a bracket pair where a group of titles sits inside one bracket
+#   (`Anime Series Title][`, `[盾之勇者成名录`), or a group and a season tag in
+#   front of it (`【喵萌奶茶屋】★10月新番★[后宫之乌`);
+# - an annotation cut open at its first slash (`Amazing Title (2024`).
+#
+# A year, a path component and a part counter are now no alternative titles,
+# and a piece is read without the bracket the split cut off.
+source:
+  project: solarr
+assertion: primary
+cases:
+  - postTitle: Series (2022) S03E14 720p HDTV X264-DIMENSION
+    title: Series (2022)
+    allTitles: [Series]
+  - postTitle: C:/Test/TV/Series.4x05.HDTV.XviD-LOL
+    title: Series
+    allTitles: []
+  - postTitle: /TV Drop/Series Title - 10x12 - 24 Hours of Development [SDTV]/1012 - Hours of Development.avi
+    title: Series Title
+    allTitles: []
+  - postTitle: '[桜都字幕组][盾之勇者成名录/Anime Series Title][01][BIG5][720P]'
+    title: Anime Series Title
+    allTitles: [盾之勇者成名录, Anime Series Title]
+  - postTitle: 【喵萌奶茶屋】★10月新番★[后宫之乌/后宫の乌/Series Title][07][1080p][简日双语][招募翻译校对]
+    title: Series Title
+    allTitles: [后宫之乌, 后宫の乌, Series Title]
+  - postTitle: 【咕咕茶字幕組】★1月新番[天使降臨到了我身邊! / Anime Series Title!][04][1080P][繁體][MP4]
+    title: Anime Series Title!
+    allTitles: [天使降臨到了我身邊!, Anime Series Title!]
+  - postTitle: '[星空字幕组] 剃须。然后捡到女高中生。 / Anime Series Title [05][1080p][简日内嵌]'
+    title: Anime Series Title
+    allTitles: [剃须。然后捡到女高中生。, Anime Series Title]
+  - postTitle: Serie / Series [S01E02] [MULTI] [1080p] [HMAX] [WEB-DL] [H.264]
+    title: Series
+    allTitles: [Serie, Series]
+  - postTitle: Amazing Title (2024/S01E07/DSNP/WEB-DL/1080p/ESP/EAC3 5.1/ING/EAC3 5.1 Atmos/SUBS) SPWEB
+    title: Amazing Title (2024)
+    allTitles: [Amazing Title, Amazing Title (2024)]
+  - postTitle: '[Grp] Title A / Title B (2019) - 01 [1080p]'
+    title: Title B (2019)
+    allTitles: [Title A, Title B, Title B (2019)]
+  # Titles a name does state are still read, a numeric one too.
+  - postTitle: 1923 / Ein Titel S01E01 720p WEB-DL x264-GRP
+    title: Ein Titel
+    allTitles: ['1923', Ein Titel]
+  - postTitle: '[Judas] Series Japanese Name (Series English Name) - S02E10 [1080P][HEVC x256 10bit][Eng-Subs]'
+    title: Series Japanese Name (Series English Name)
+    allTitles: [Series Japanese Name, Series English Name]
+  - postTitle: 'Босх: Спадок (S2E1) / Series: Legacy (S2E1) (2023) WEB-DL 1080p Ukr/Eng | sub Eng'
+    title: 'Series: Legacy'
+    allTitles: ['Босх: Спадок', 'Series: Legacy']
+  - postTitle: '[NC-Raws] 影宅 / Anime-Series Title - 07 [B-Global][WEB-DL][1080p][AVC AAC][CHS_CHT_ENG_TH_SRT][MKV]'
+    title: Anime-Series Title
+    allTitles: [影宅, Anime-Series Title]

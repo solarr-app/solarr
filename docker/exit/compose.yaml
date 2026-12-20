@@ -1,0 +1,73 @@
+# Phase 1D exit dossier (ADR-0022 Decision 7).
+#
+# The whole loop against real clients over real network boundaries: Solarr
+# talks Torznab and Newznab to controlled fixtures, qBittorrent Web API v2 to
+# a stock qBittorrent, and the SABnzbd JSON API to a stock SABnzbd, which in
+# turn fetches its article from the fixture's own NNTP server. The downloads
+# volume is mounted at the same path in every container so client-reported
+# paths are directly importable by the host.
+name: solarr-exit
+
+services:
+  fixture:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/fixture/serve.py"]
+    volumes:
+      - ../fixture:/fixture:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+
+  usenet:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/exit/usenet.py"]
+    volumes:
+      - .:/exit:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent@sha256:304b19cf94bf4fda534e0b086cab9c5f1a9e139a8180c05c0ad7d2ba1526fa99
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+      WEBUI_PORT: "8080"
+    volumes:
+      - ./runtime/qbt-config:/config
+      - downloads:/downloads
+
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd@sha256:78253a5ed379d08c16deba4154a2468875aa25a729c54c59c1199f851f87c29e
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/sab-config:/config
+      - downloads:/downloads
+    depends_on:
+      - usenet
+
+  solarr:
+    build:
+      context: ../..
+      dockerfile: docker/app.Dockerfile
+      # The wheels the driver script just built into docker/dist.
+      args:
+        WHEELS: prebuilt
+      additional_contexts:
+        dist: ../dist
+    environment:
+      SOLARR_API_KEY: ${SOLARR_API_KEY:-exit-key}
+    ports:
+      - "127.0.0.1:8990:8989"
+    volumes:
+      - downloads:/downloads
+    depends_on:
+      - fixture
+      - usenet
+      - qbittorrent
+      - sabnzbd
+
+volumes:
+  downloads:

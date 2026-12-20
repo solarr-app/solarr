@@ -1,0 +1,212 @@
+# Solarr parser regression fixture: title-anchor gaps left after `context_anchor_whole_title.yaml`.
+#
+# Language-neutral on purpose, so other parsers can consume it as-is. It lives
+# outside tests/corpus/ because that tree is a byte-faithful extraction of
+# upstream's Sonarr/Radarr fixtures and never gains Solarr cases
+# (docs/divergences.md section 6).
+#
+# The defect: a title-only reading under a context title (ADR-0011
+# amendment) ended the title at the first release-looking word. Three kinds of
+# word did so wrongly:
+#   - a bare `web`, `dual`, `dvd`, `remux`, `cam` or `pal`, which are ordinary
+#     title words too ("Dark Web", "Dual Survival"), so a title word after
+#     one still refutes the anchor. Upstream titles end at a year or
+#     numbering. Before only a group or the end of the name, a bare DVD,
+#     DVD-R, CAM, Remux or PAL is release evidence (upstream reads DVD, CAM
+#     and Remux as a source unconditionally, QualityParser.SourceRegex and
+#     RemuxRegex), but a bare WEB or DUAL is not: upstream reads WEB as
+#     WEB-DL only next to a codec, resolution or service, and has no DUAL
+#     source;
+#   - any ISO-639 code ("Ice" is Icelandic's `ice`). Upstream's
+#     LanguageParser.LanguageRegex takes full names and a fixed set of scene
+#     abbreviations (eng, ita, ger, rus, ...), not every ISO code;
+#   - the release group alone, so `X-Men.mkv` read as "X" by group "Men".
+# Upstream binds a release by exact clean-title equality
+# (SeriesRepository.FindByTitle), so `Lost Ita Eng S01E01` is the title
+# "Lost Ita Eng", not "Lost": recorded here as intended.
+#
+# Each case parses `postTitle` with the context `contextTitle`. `titles` is the
+# exact set of titles every candidate reading carries.
+source:
+  project: solarr
+  upstream_reference: https://github.com/Radarr/Radarr/blob/develop/src/NzbDrone.Core/Parser/QualityParser.cs
+assertion: candidate-titles
+cases:
+  # 1. Bare source/audio words are title words unless other evidence follows.
+  - postTitle: Dark.Web.Cicada.3301.2021.1080p.WEB-DL.DDP5.1.H.264-GRP
+    contextTitle: Dark
+    titles: [Dark Web Cicada, Dark Web Cicada 3301]
+  - postTitle: Dark.Web.Cicada.3301.1080p.WEB-DL-GRP
+    contextTitle: Dark
+    titles: [Dark Web Cicada]
+  - postTitle: Dark Web-GRP
+    contextTitle: Dark
+    titles: []
+  - postTitle: Dark Web.mkv
+    contextTitle: Dark
+    titles: []
+  - postTitle: Dark.Dual.Survival.1080p.WEB-DL-GRP
+    contextTitle: Dark
+    titles: []
+  - postTitle: Dark.Remux.Man.1080p.BluRay-GRP
+    contextTitle: Dark
+    titles: []
+  - postTitle: Dark.DVD.Man.1080p.WEB-DL-GRP
+    contextTitle: Dark
+    titles: []
+  - postTitle: Black.Cam.Girls.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  # Known non-anchors: a bare WEB or DUAL with only a group after it.
+  - postTitle: Title.WEB-GRP
+    contextTitle: Title
+    titles: []
+  - postTitle: Title.WEB [GRP]
+    contextTitle: Title
+    titles: []
+  - postTitle: Title.WEB.Dual-GRP
+    contextTitle: Title
+    titles: []
+  # A bare DVD/DVD-R/CAM/Remux/PAL before a group or the end is evidence.
+  - postTitle: Title.DVD-GRP
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.DVD-R-GRP
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.PAL.DVD-GRP
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.CAM-GRP
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.Cam.mkv
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.REMUX-GRP
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.Remux.mkv
+    contextTitle: Title
+    titles: [Title]
+  - postTitle: Title.WEB.Remux-GRP
+    contextTitle: Title
+    titles: [Title]
+  # Residual, matching upstream: WEB beside a resolution reads as WEB-DL there
+  # too, so a "Dark Web" release stating only a resolution still claims Dark.
+  - postTitle: Dark.Web.2160p-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  # Controls: the same words still read as release tags beside other evidence.
+  - postTitle: Dark.2017.S01E01.WEB-DL.1080p-GRP
+    contextTitle: Dark
+    titles: [Dark, Dark 2017]
+  - postTitle: Dark.WEB-DL.1080p-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.WEB.DL.1080p-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.WEBRip.x264-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.WEB.1080p-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.WEB.H264-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.Remux.1080p-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.BluRay.Remux-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.DVDRip.XviD-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.German.DUAL.1080p.WEB-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  - postTitle: Dark.Dual-Audio.1080p-GRP
+    contextTitle: Dark
+    titles: [Dark]
+  # 2. A bare ISO code is a title word; full names and scene markers are tags.
+  - postTitle: Black.Ice.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  # ISO codes the earlier rule took as languages (Danish `dan`, Marathi `mar`).
+  - postTitle: Black.Dan.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  - postTitle: Black.Mar.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  # Dutch `NL` in capitals: the earlier rule took it, but neither upstream
+  # language parser has an NL marker (only full `Dutch`).
+  - postTitle: Black.NL.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  # Controls, not regressions: a lowercase two-letter code was never a tag
+  # (upstream CaseSensitiveLanguageRegex), before or after this fix.
+  - postTitle: Black.It.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  - postTitle: Black.en.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: []
+  - postTitle: Black.Clover.S01E01.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: [Black Clover]
+  - postTitle: Black.ITA.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: [Black]
+  - postTitle: Black.Eng.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: [Black]
+  - postTitle: Black.EN.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: [Black]
+  - postTitle: Black.Hindi.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: [Black]
+  - postTitle: Black.Icelandic.1080p.WEB-DL-GRP
+    contextTitle: Black
+    titles: [Black]
+  - postTitle: Black.TRUEFRENCH.1080p.WEB-GRP
+    contextTitle: Black
+    titles: [Black]
+  - postTitle: Show.German.DL.1080p.WEB-GRP
+    contextTitle: Show
+    titles: [Show]
+  # 3. A release group alone is not release evidence.
+  - postTitle: X-Men.mkv
+    contextTitle: X
+    titles: []
+  - postTitle: X-Men
+    contextTitle: X
+    titles: []
+  # The bare title with only its extension still names the title.
+  - postTitle: Heat.mkv
+    contextTitle: Heat
+    titles: [Heat]
+  - postTitle: X.1080p-GRP
+    contextTitle: X
+    titles: [X]
+  - postTitle: Alien [1080p]
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien XviD-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  - postTitle: Alien Extended-GRP
+    contextTitle: Alien
+    titles: [Alien]
+  # 4. Language words before the numbering are part of the title (exact
+  #    clean-title parity); after it they are tags.
+  - postTitle: Lost Ita Eng S01E01
+    contextTitle: Lost
+    titles: [Lost Ita Eng]
+  - postTitle: Lost.S01E01.ITA.ENG.1080p.WEB-DL-GRP
+    contextTitle: Lost
+    titles: [Lost]

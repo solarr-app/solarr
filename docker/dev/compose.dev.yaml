@@ -1,0 +1,34 @@
+services:
+  solarr:
+    environment:
+      PYTHONPATH: /workspace/src:/workspace/packages/parser/src:/workspace/packages/plugin-api/src:/workspace/packages/cli/src:/workspace/packages/sdk-python/src
+      SOLARR_PUBLIC_ORIGIN: http://127.0.0.1:${VITE_PORT:-13000}
+    ports:
+      - "127.0.0.1:${VITE_PORT:-13000}:3000"
+    volumes:
+      - ../..:/workspace:ro
+
+  frontend:
+    image: node@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df
+    command:
+      - sh
+      - -lc
+      - >-
+        corepack pnpm install --frozen-lockfile &&
+        corepack pnpm --dir frontend dev --host 0.0.0.0
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    working_dir: /workspace
+    network_mode: service:solarr
+    environment:
+      COREPACK_HOME: /runtime/corepack
+      HOME: /runtime/home
+    volumes:
+      - ../..:/workspace
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/frontend/corepack:/runtime/corepack
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/frontend/home:/runtime/home
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/frontend/node-modules:/workspace/node_modules
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/frontend/node-modules-app:/workspace/frontend/node_modules
+      - ${SOLARR_LAB_RUNTIME:?set by tools/dev_env.py}/frontend/pnpm-store:/workspace/.pnpm-store
+    depends_on:
+      - solarr
+    restart: unless-stopped

@@ -1,0 +1,7 @@
+# openapi-python-client settings for tools/generate_python_sdk.py.
+package_name_override: solarr_sdk
+project_name_override: solarr-sdk-python
+literal_enums: true
+post_hooks:
+  - ruff check --quiet --fix --select I .
+  - ruff format --quiet .

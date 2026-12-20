@@ -1,0 +1,130 @@
+# Solarr parser regression fixture: anime `Title S3 - 07` names.
+#
+# Language-neutral on purpose, so other parsers can consume it as-is. It lives
+# outside tests/corpus/ because that tree is a byte-faithful extraction of
+# upstream's Sonarr/Radarr fixtures and never gains Solarr cases
+# (docs/divergences.md section 6).
+#
+# The defect: `[Almighty] Jujutsu Kaisen S3 - 07 [BD …]` also read as a
+# multi-season pack (seasons 3-7; `S3 - 01` as [3, 1]; `S3 - 03` as season 3),
+# so a pack import made episode 3 the file of the whole season and weekly
+# `S3 - 07` releases claimed nothing. Upstream Sonarr reads these names only
+# through its anime rules, which come first in ReportTitleRegex and stop at the
+# first match: title `Some Anime Show S3`, absolute 12
+# (sonarr/absolute_episode_number_parser_fixture). Its generic multi-season
+# rule would accept `S3 - 01` but is never reached. The season then comes from
+# a scene mapping for that title, and `GetAnimeEpisodes` reads the number as
+# that season's episode (Parser.cs, ParsingService.cs at Sonarr 2b39049e).
+#
+# Solarr reads the season only when the caller's TitleContext proves the title
+# in front of `S<n>` (ADR-0011), as it does for `2nd Season`, so
+# neutral parsing keeps upstream's answer.
+#
+# Each case: `postTitle`, the `contextTitle` passed as TitleContext (absent =
+# neutral parse) and the reading expected among the candidates (`title`,
+# `seasonNumbers`, `absoluteEpisodeNumbers`). `noSeasonPack: true` means no
+# candidate may be a full-season, multi-season or standard-episode reading
+# (a compact `SxxEyy` read out of `Series 100` or a size tag). `absent` lists
+# titles no candidate may carry.
+source:
+  project: solarr
+  upstream_reference: https://github.com/Sonarr/Sonarr/blob/2b39049ee6e16e1b326792009ea4b985e29adf48/src/NzbDrone.Core/Parser/Parser.cs#L104-L106
+assertion: reading
+cases:
+  # The names from the bug report.
+  - postTitle: '[Almighty] Jujutsu Kaisen S3 - 07 [BD 1920x1080 x264 FLAC].mkv'
+    title: Jujutsu Kaisen S3
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  - postTitle: '[Almighty] Jujutsu Kaisen S3 - 07 [BD 1920x1080 x264 FLAC].mkv'
+    contextTitle: Jujutsu Kaisen
+    title: Jujutsu Kaisen
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  - postTitle: '[Almighty] Jujutsu Kaisen S3 - 01 [BD 1920x1080 x264 FLAC].mkv'
+    contextTitle: Jujutsu Kaisen
+    title: Jujutsu Kaisen
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [1]
+    noSeasonPack: true
+  - postTitle: '[Almighty] Jujutsu Kaisen S3 - 03 [BD 1920x1080 x264 FLAC].mkv'
+    contextTitle: Jujutsu Kaisen
+    title: Jujutsu Kaisen
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [3]
+    noSeasonPack: true
+  - postTitle: '[Erai-raws] Jujutsu Kaisen S3 - 07 [1080p CR WEB-DL AVC AAC][MultiSub][ABCD1234]'
+    contextTitle: Jujutsu Kaisen
+    title: Jujutsu Kaisen
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  # Upstream fixture names, under the context of their series.
+  # The anchored title is the source span, which ends at the title's last
+  # word; its key (`seriestitle`) is the context's.
+  - postTitle: '[HorribleSubs] Series Title! S2 - 07 [720p]'
+    contextTitle: Series Title!
+    title: Series Title
+    seasonNumbers: [2]
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  - postTitle: '[SubsPlease] Anime Title 100 S3 - 01 (1080p) [5A493522]'
+    contextTitle: Anime Title 100
+    title: Anime Title 100
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [1]
+    noSeasonPack: true
+  - postTitle: '[SFW-sage] Some Anime Show S3 - 12 [720p][D07C91FC]'
+    title: Some Anime Show S3
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [12]
+    noSeasonPack: true
+  # A number in the title or a size tag is no compact episode once the
+  # season-pack reading is gone (`Series 100 S2` is not S01E00).
+  - postTitle: '[HorribleSubs] Series 100 S2 - 07 [1080p].mkv'
+    title: Series 100 S2
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  - postTitle: '[SubsPlease] Mob Psycho 100 S3 - 01 (1080p) [ABCD1234].mkv'
+    contextTitle: Mob Psycho 100
+    title: Mob Psycho 100
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [1]
+    noSeasonPack: true
+  - postTitle: '[Erai-raws] Jujutsu Kaisen S3 - 07 [1080p] [557.3MB].mkv'
+    contextTitle: Jujutsu Kaisen
+    title: Jujutsu Kaisen
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  # A context whose title is the whole `… S3` title is that title, unchanged.
+  - postTitle: '[Almighty] Jujutsu Kaisen S3 - 07 [BD 1920x1080 x264 FLAC].mkv'
+    contextTitle: Jujutsu Kaisen S3
+    title: Jujutsu Kaisen S3
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [7]
+    noSeasonPack: true
+  # The season token must follow the proven title directly.
+  - postTitle: '[Group] Series Title Movie S2 - 03 [720p].mkv'
+    contextTitle: Series Title
+    title: Series Title Movie S2
+    seasonNumbers: []
+    absoluteEpisodeNumbers: [3]
+    absent: [Series Title]
+  # A season pack name keeps its pack reading.
+  - postTitle: '[Almighty] Jujutsu Kaisen S3 [BD 1920x1080 x264 FLAC][Multiple subs]'
+    contextTitle: Jujutsu Kaisen
+    title: Jujutsu Kaisen
+    seasonNumbers: [3]
+    absoluteEpisodeNumbers: []
+  - postTitle: '[Group] Series Title S01 - S04 (BD 1080p)'
+    title: Series Title
+    seasonNumbers: [1, 2, 3, 4]
+    absoluteEpisodeNumbers: []
+  - postTitle: '[Group] Series Title Season 01 - Season 04 (BD 1080p)'
+    title: Series Title
+    seasonNumbers: [1, 2, 3, 4]
+    absoluteEpisodeNumbers: []

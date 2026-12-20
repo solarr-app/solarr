@@ -1,0 +1,273 @@
+"""Durable item file state (ADR-0022 Decision 5)."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC
+from types import MappingProxyType
+from typing import Any, cast
+
+from sqlalchemy import ColumnElement, CursorResult, Engine, delete, select
+from sqlalchemy.orm import Session
+
+from solarr.files import ItemFile
+from solarr.media import LibraryTarget
+from solarr.transaction import store_session
+from solarr_parser import Revision
+
+from .generation import ITEM_FILES, HeldByTarget, target_conditions
+from .projection import (
+    native_target_key,
+    project_item_file,
+    retire_item_file,
+    retire_item_files,
+)
+from .schema import ItemFileRow
+
+
+@dataclass(frozen=True, slots=True)
+class _HeldFiles:
+    files: tuple[ItemFile, ...]
+    by_target: Mapping[LibraryTarget, Mapping[str, ItemFile]]
+
+
+def _read_present(
+    session: Session, targets: Collection[LibraryTarget] | None
+) -> dict[LibraryTarget, tuple[int, Mapping[str, ItemFile]]]:
+    """Each target's files by item, and its first file's id."""
+
+    by_target: dict[LibraryTarget, tuple[int, dict[str, ItemFile]]] = {}
+    for where in target_conditions(targets, ItemFileRow.owner, ItemFileRow.target_key):
+        for item_file in _read_files(session, *where):
+            by_target.setdefault(item_file.target, (_stored_id(item_file), {}))[1][
+                item_file.item_key
+            ] = item_file
+    # Shared by every caller, so read-only at run time as well as in type.
+    return {
+        target: (first, MappingProxyType(items)) for target, (first, items) in by_target.items()
+    }
+
+
+def _stored_id(item_file: ItemFile) -> int:
+    """The row id of a file read back from the store, which always has one."""
+
+    if item_file.id is None:
+        raise RuntimeError("a stored item file has no id")
+    return item_file.id
+
+
+def _assembled(entries: Sequence[tuple[LibraryTarget, Mapping[str, ItemFile]]]) -> _HeldFiles:
+    by_target = dict(entries)
+    files = sorted(
+        (item_file for items in by_target.values() for item_file in items.values()),
+        key=_stored_id,
+    )
+    return _HeldFiles(tuple(files), MappingProxyType(by_target))
+
+
+def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile, ...]:
+    """Files as columns rather than mapped rows.
+
+    Every whole-library list reads every file; hydrating a row object for
+    each was most of that read on a large library.
+    """
+
+    statement = (
+        select(
+            ItemFileRow.id,
+            ItemFileRow.owner,
+            ItemFileRow.target_key,
+            ItemFileRow.item_key,
+            ItemFileRow.path,
+            ItemFileRow.quality_definition_id,
+            ItemFileRow.revision_version,
+            ItemFileRow.revision_real,
+            ItemFileRow.revision_is_repack,
+            ItemFileRow.size,
+            ItemFileRow.format_score,
+            ItemFileRow.release_title,
+            ItemFileRow.acquisition_id,
+            ItemFileRow.added,
+        )
+        .where(*where)
+        .order_by(ItemFileRow.id)
+    )
+    targets: dict[tuple[str, str], LibraryTarget] = {}
+    return tuple(
+        ItemFile(
+            row.id,
+            targets.get((row.owner, row.target_key))
+            or targets.setdefault(
+                (row.owner, row.target_key), LibraryTarget(row.owner, row.target_key)
+            ),
+            row.item_key,
+            row.path,
+            row.quality_definition_id,
+            Revision(row.revision_version, row.revision_real, row.revision_is_repack),
+            row.size,
+            row.format_score,
+            row.release_title,
+            row.acquisition_id,
+            None if row.added is None else row.added.replace(tzinfo=UTC),
+        )
+        for row in session.execute(statement).all()
+    )
+
+
+class ItemFileStore:
+    """One present file per item, keyed on opaque owner/target/item strings."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+        # Every file, reused until a write to ``item_files`` moves its counter.
+        self._held = HeldByTarget(engine, ITEM_FILES, _read_present, _assembled)
+
+    def record(self, item_file: ItemFile) -> ItemFile:
+        """Write the present file, replacing whatever the item had before.
+
+        An import is the item's new truth rather than an addition to it, so
+        this is one operation instead of an add-or-replace pair the callers
+        would each have to choose between.
+
+        The file's compatibility id is projected in the same transaction
+        (ADR-0025 Decision 4). Replacing a file keeps that id: upstream numbers
+        the file of an episode, and a tool that cached the id is still looking
+        at the same episode's file.
+        """
+
+        with store_session(self._engine) as session, session.begin():
+            row = session.scalar(
+                select(ItemFileRow).where(*self._match(item_file.target, item_file.item_key))
+            )
+            if row is None:
+                row = ItemFileRow(
+                    owner=item_file.target.owner,
+                    target_key=item_file.target.key,
+                    item_key=item_file.item_key,
+                )
+                session.add(row)
+            row.path = item_file.path
+            row.quality_definition_id = item_file.quality
+            row.revision_version = item_file.revision.version
+            row.revision_real = item_file.revision.real
+            row.revision_is_repack = item_file.revision.is_repack
+            row.size = item_file.size
+            row.format_score = item_file.format_score
+            row.release_title = item_file.release_title
+            row.acquisition_id = item_file.acquisition_id
+            if item_file.added is not None:
+                row.added = item_file.added.astimezone(UTC).replace(tzinfo=None)
+            session.flush()
+            project_item_file(
+                session,
+                native_target_key(item_file.target.owner, item_file.target.key),
+                item_file.item_key,
+            )
+            return self._value(row)
+
+    def forget(self, target: LibraryTarget, item_key: str) -> None:
+        with store_session(self._engine) as session, session.begin():
+            deleted = cast(
+                "CursorResult[Any]",
+                session.execute(delete(ItemFileRow).where(*self._match(target, item_key))),
+            )
+            if deleted.rowcount == 0:
+                raise LookupError("no file is recorded for this item")
+            retire_item_file(session, native_target_key(target.owner, target.key), item_key)
+
+    def forget_target(self, target: LibraryTarget) -> None:
+        """Drop every file of one target; a target with none is not an error."""
+
+        with store_session(self._engine) as session, session.begin():
+            session.execute(
+                delete(ItemFileRow).where(
+                    ItemFileRow.owner == target.owner,
+                    ItemFileRow.target_key == target.key,
+                )
+            )
+            retire_item_files(session, native_target_key(target.owner, target.key))
+
+    def get(self, target: LibraryTarget, item_key: str) -> ItemFile | None:
+        """The present file, or None: an item without one is normal, not missing."""
+
+        with store_session(self._engine) as session:
+            row = session.scalar(select(ItemFileRow).where(*self._match(target, item_key)))
+            return self._value(row) if row is not None else None
+
+    def targets_at(self, path: str) -> tuple[LibraryTarget, ...]:
+        """Every target whose present file is recorded at ``path``.
+
+        Nothing stops two targets from recording one path — the table is unique
+        on owner/target/item, not on path — so an import that is about to
+        replace a file has to ask who owns what is there before it does. String
+        equality is the right comparison because every recorded path was
+        written by the same destination naming this asks on behalf of.
+        """
+
+        with store_session(self._engine) as session:
+            rows = session.execute(
+                select(ItemFileRow.owner, ItemFileRow.target_key)
+                .where(ItemFileRow.path == path)
+                .distinct()
+                .order_by(ItemFileRow.owner, ItemFileRow.target_key)
+            ).all()
+            return tuple(LibraryTarget(owner, target_key) for owner, target_key in rows)
+
+    def at_path(self, path: str) -> tuple[ItemFile, ...]:
+        """Every item file record pointing at ``path``, ordered by record id."""
+
+        with store_session(self._engine) as session:
+            return _read_files(session, ItemFileRow.path == path)
+
+    def list(
+        self, target: LibraryTarget | None = None, *, owner: str | None = None
+    ) -> tuple[ItemFile, ...]:
+        """One target's files, one owner's, or every file, in record order."""
+
+        if target is not None:
+            with store_session(self._engine) as session:
+                return _read_files(
+                    session,
+                    ItemFileRow.owner == target.owner,
+                    ItemFileRow.target_key == target.key,
+                )
+        files = self._held().files
+        if owner is None:
+            return files
+        return tuple(item_file for item_file in files if item_file.target.owner == owner)
+
+    def present(self, owner: str | None = None) -> Mapping[LibraryTarget, Mapping[str, ItemFile]]:
+        """Every present file, or one owner's, grouped by target and item.
+
+        Shared with every other caller, so it must not be changed.
+        """
+
+        by_target = self._held().by_target
+        if owner is None:
+            return by_target
+        return {target: files for target, files in by_target.items() if target.owner == owner}
+
+    @staticmethod
+    def _match(target: LibraryTarget, item_key: str) -> tuple[ColumnElement[bool], ...]:
+        return (
+            ItemFileRow.owner == target.owner,
+            ItemFileRow.target_key == target.key,
+            ItemFileRow.item_key == item_key,
+        )
+
+    @staticmethod
+    def _value(row: ItemFileRow) -> ItemFile:
+        return ItemFile(
+            row.id,
+            LibraryTarget(row.owner, row.target_key),
+            row.item_key,
+            row.path,
+            row.quality_definition_id,
+            Revision(row.revision_version, row.revision_real, row.revision_is_repack),
+            row.size,
+            row.format_score,
+            row.release_title,
+            row.acquisition_id,
+            None if row.added is None else row.added.replace(tzinfo=UTC),
+        )
