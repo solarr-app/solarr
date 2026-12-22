@@ -189,7 +189,12 @@ def _find(cli: _Cli, title: DemoTitle) -> dict[str, Any]:
             and candidate["year"] == title.year
         ):
             return candidate
-    unavailable = ", ".join(map(str, answer.get("unavailable") or [])) or "none"
+    unavailable = (
+        ", ".join(
+            f"{entry['kind']}: {entry['reason']}" for entry in answer.get("unavailable") or []
+        )
+        or "none"
+    )
     raise ScreenshotError(
         f"no {title.kind} {title.title} ({title.year}) in the search results"
         f" (providers unavailable: {unavailable})"
@@ -246,6 +251,8 @@ def _fetch_posters(url: str, api_key: str, targets: Sequence[Mapping[str, Any]])
                 response.read()
         except HTTPError as error:
             raise ScreenshotError(f"no poster for {target['target']} (HTTP {error.code})") from None
+        except OSError as error:
+            raise ScreenshotError(f"no poster for {target['target']}: {error}") from None
 
 
 def _busiest_month(cli: _Cli, today: date) -> date:
@@ -329,34 +336,37 @@ def seed(url: str, api_key: str, demo: Path, tmdb_key: str) -> SeededLibrary:
     title_route = ""
     targets: list[dict[str, Any]] = []
     for title in DEMO_TITLES:
-        found = _find(cli, title)
-        added = cli(
-            "library",
-            "add",
-            "--media-kind",
-            title.kind,
-            "--namespace",
-            found["namespace"],
-            "--id",
-            str(found["id"]),
-            "--root-folder",
-            str(roots[title.kind]),
-            "--profile",
-            PROFILE,
-        )
-        episodes = (
-            _episodes(cli("library", "show", added["target"])) if title.kind == "series" else []
-        )
-        if (
-            not title_route
-            and episodes
-            and title.seasons_with_files >= max(season for season, _ in episodes)
-        ):
-            title_route = f"/library/{added['owner']}/{quote(added['key'], safe='')}"
-        for name, size in placeholder_files(title, episodes):
-            with (downloads / name).open("wb") as placeholder:
-                placeholder.truncate(size)
-        targets.append(added)
+        try:
+            found = _find(cli, title)
+            added = cli(
+                "library",
+                "add",
+                "--media-kind",
+                title.kind,
+                "--namespace",
+                found["namespace"],
+                "--id",
+                str(found["id"]),
+                "--root-folder",
+                str(roots[title.kind]),
+                "--profile",
+                PROFILE,
+            )
+            episodes = (
+                _episodes(cli("library", "show", added["target"])) if title.kind == "series" else []
+            )
+            if (
+                not title_route
+                and episodes
+                and title.seasons_with_files >= max(season for season, _ in episodes)
+            ):
+                title_route = f"/library/{added['owner']}/{quote(added['key'], safe='')}"
+            for name, size in placeholder_files(title, episodes):
+                with (downloads / name).open("wb") as placeholder:
+                    placeholder.truncate(size)
+            targets.append(added)
+        except ScreenshotError as error:
+            raise ScreenshotError(f"{title.kind} {title.title} ({title.year}): {error}") from None
     if not title_route:
         raise ScreenshotError("no demo series has every season filed for the title page")
     _import_placeholders(cli, downloads)

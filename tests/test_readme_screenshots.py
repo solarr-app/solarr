@@ -99,3 +99,30 @@ def test_the_readme_shows_every_picture_in_both_themes_within_budget() -> None:
     files = [readme_screenshots.DEFAULT_OUTPUT / f"{name}-{scheme}.webp" for name, scheme in shown]
     assert all(path.is_file() for path in files)
     assert sum(path.stat().st_size for path in files) <= 1_200_000
+
+
+def test_a_failure_after_the_search_names_its_title(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class FailingCli:
+        def __init__(self, *arguments: object) -> None:
+            pass
+
+        def __call__(self, *arguments: str, stdin: str | None = None) -> object:
+            if arguments[:2] == ("metadata", "search"):
+                title = next(t for t in readme_screenshots.DEMO_TITLES if t.title == arguments[2])
+                candidate = {"kind": title.kind, "title": title.title, "year": title.year}
+                return {"candidates": [{**candidate, "namespace": "tmdb", "id": "1"}]}
+            if arguments[:2] == ("library", "add"):
+                raise readme_screenshots.ScreenshotError(
+                    "solarr library add failed: server did not answer within 10 seconds"
+                )
+            return {}
+
+    monkeypatch.setattr(readme_screenshots, "_Cli", FailingCli)
+    first = readme_screenshots.DEMO_TITLES[0]
+    with pytest.raises(readme_screenshots.ScreenshotError) as raised:
+        readme_screenshots.seed("http://127.0.0.1:9", "key", tmp_path, "tmdb-key")
+    assert f"{first.kind} {first.title} ({first.year})" in str(raised.value)
+    assert "server did not answer" in str(raised.value)
+    assert "tmdb-key" not in str(raised.value)

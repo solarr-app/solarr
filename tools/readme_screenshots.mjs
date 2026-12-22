@@ -11,25 +11,27 @@ const base = env.SOLARR_URL
 const desktop = { width: 1440, height: 900 }
 const phone = { width: 390, height: 844 }
 const shots = [
-  { name: 'library', route: '/library?view=grid', viewport: desktop, scrollTo: /^\d+ titles$/ },
-  { name: 'title', route: env.TITLE_ROUTE, viewport: desktop },
+  { name: 'library', poster: true, route: '/library?view=grid', viewport: desktop, scrollTo: /^\d+ titles$/ },
+  { name: 'title', poster: true, route: env.TITLE_ROUTE, viewport: desktop },
   { name: 'calendar', route: `/calendar?view=month&anchor=${env.CALENDAR_ANCHOR}`, viewport: desktop },
-  { name: 'phone', route: '/library?view=grid', viewport: phone, scale: 2, scrollTo: /^\d+ titles$/ },
+  { name: 'phone', poster: true, route: '/library?view=grid', viewport: phone, scale: 2, scrollTo: /^\d+ titles$/ },
 ]
 
 /** Every picture in view has arrived, or the route is named in the failure. */
-async function picturesLoaded(page, route) {
+async function picturesLoaded(page, route, poster) {
   await page
     .waitForFunction(
-      () =>
-        [...document.querySelectorAll('main img')]
+      (poster) => {
+        const visible = [...document.querySelectorAll('main img')]
           .filter((img) => {
             // Lazy pictures below the fold never load; only the visible ones count.
             const box = img.getBoundingClientRect()
             return box.bottom > 0 && box.top < window.innerHeight
           })
-          .every((img) => img.complete && img.naturalWidth > 0),
-      undefined,
+        // A page that shows a poster has not drawn until one is there.
+        return (!poster || visible.length > 0) && visible.every((img) => img.complete && img.naturalWidth > 0)
+      },
+      poster,
       { timeout: 30_000 },
     )
     .catch(() => {
@@ -68,7 +70,7 @@ try {
         })
         await page.waitForTimeout(500)
       }
-      await picturesLoaded(page, shot.route)
+      await picturesLoaded(page, shot.route, shot.poster ?? false)
       // Notices from the seeding would otherwise sit over the picture.
       await page.addStyleTag({ content: '[data-sonner-toaster], [role=region][aria-label*="otification"] { display: none !important }' })
       await page.mouse.move(0, shot.viewport.height - 1)
