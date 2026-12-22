@@ -1,0 +1,52 @@
+"""Contracts for the README screenshot command."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from tools import readme_screenshots
+
+import solarr_parser
+
+
+def test_refuses_without_the_tmdb_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.delenv(readme_screenshots.TMDB_KEY_VARIABLE, raising=False)
+    assert readme_screenshots.main(["--out", str(tmp_path / "out")]) == 2
+    assert "SOLARR_SCREENSHOTS_TMDB_API_KEY" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("title", readme_screenshots.DEMO_TITLES, ids=lambda title: title.title)
+def test_placeholder_names_parse_to_their_title(title: readme_screenshots.DemoTitle) -> None:
+    files = readme_screenshots.placeholder_files(title, [(1, 1), (1, 2), (2, 1)])
+    if title.release is not None:
+        assert files
+    for name, size in files:
+        parsed = solarr_parser.parse(name)
+        assert parsed is not None, name
+        assert solarr_parser.normalize_title(parsed.title) == solarr_parser.normalize_title(
+            title.title
+        )
+        assert parsed.quality is not None
+        assert size > 1024**3
+        if title.kind == "movie":
+            assert parsed.year == title.year
+        else:
+            assert parsed.episodes is not None
+            assert max(parsed.episodes.seasons) <= title.seasons_with_files
+
+
+def test_a_title_without_release_has_no_files() -> None:
+    title = readme_screenshots.DemoTitle("movie", "Arrival", 2016, None)
+    assert readme_screenshots.placeholder_files(title, []) == []
+
+
+def test_the_demo_mixes_complete_partial_and_missing() -> None:
+    titles = readme_screenshots.DEMO_TITLES
+    assert sum(title.kind == "movie" for title in titles) >= 12
+    assert sum(title.kind == "series" for title in titles) >= 8
+    assert any(title.release is None for title in titles)
+    assert any(title.kind == "series" and title.seasons_with_files == 1 for title in titles)
