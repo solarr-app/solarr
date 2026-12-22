@@ -42,6 +42,8 @@ with an issue number or concrete request, for example
    changes receive one bounded independent review; a second review runs only
    when the first finds a high-severity issue, and covers that fix. Pushes run fast checks.
    CI runs `tools/git-hooks/pre-push --full` on pull requests and main in `solarr-app/solarr`.
+   When only documentation changed, it runs just the Python tests that read it
+   ([how](../tools/git-hooks/README.md)).
    Full distribution qualification runs for releases or changes
    that invalidate that evidence. Documentation-only changes use link,
    reference and preservation checks.
@@ -167,6 +169,8 @@ new and changed tests, Python and frontend, to these:
   count at the lowest shared entry (`re._compiler.compile`, `hashlib.scrypt`).
 - **Use the real collaborator where it can run.** A stub stays free of production
   logic; one that copies logic tests the copy and drifts from the original.
+- **Mark a test that reads documentation** with `pytest.mark.reads_docs`. CI skips
+  the other Python tests when only documentation changed.
 
 ### Prove a test catches its bug
 

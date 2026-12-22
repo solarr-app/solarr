@@ -120,11 +120,17 @@ run_gate "frontend output" uv run --no-sync python tools/check_frontend_artifact
 # serially. Any assertion failure, or any failure in the rerun, fails the push.
 pytest_gate() {
     local log status crashed failed
+    local -a scope=()
+    if [ "${SOLARR_HOOK_PYTEST_DOCS_ONLY:-0}" = "1" ]; then
+        # CI sets this when the same code already passed (tools/pytest_fingerprint.py).
+        echo "pre-push: running only the tests that read documentation"
+        scope=(-m reads_docs)
+    fi
     log=$(mktemp) || return 1
     # A RETURN trap outlives the function unless it removes itself.
     trap 'rm -f "${log:-}"; trap - RETURN' RETURN
     # A wide terminal keeps the summary from truncating the failed test ids.
-    COLUMNS=1000 uv run --no-sync pytest -q -n "$workers" 2>&1 | tee "$log"
+    COLUMNS=1000 uv run --no-sync pytest -q -n "$workers" "${scope[@]}" 2>&1 | tee "$log"
     status=${PIPESTATUS[0]}
     [ "$status" -ne 0 ] && [ "$workers" -ne 0 ] || return "$status"
     grep -q "maximum crashed workers reached" "$log" && return "$status"

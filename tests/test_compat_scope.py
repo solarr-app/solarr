@@ -154,6 +154,7 @@ def test_a_scenario_without_traffic_declares_a_blocker() -> None:
         assert entry["detail"].strip(), f"{entry['scenario']} has an empty blocker detail"
 
 
+@pytest.mark.reads_docs
 def test_the_document_carries_the_generated_matrix() -> None:
     text = DOCUMENT.read_text()
     start, end = MATRIX_MARKERS
