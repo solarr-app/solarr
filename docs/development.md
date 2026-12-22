@@ -42,6 +42,8 @@ with an issue number or concrete request, for example
    changes receive one bounded independent review; a second review runs only
    when the first finds a high-severity issue, and covers that fix. Pushes run fast checks.
    CI runs `tools/git-hooks/pre-push --full` on pull requests and main in `solarr-app/solarr`.
+   When only documentation changed, it runs just the Python tests that read it
+   ([how](../tools/git-hooks/README.md)).
    Full distribution qualification runs for releases or changes
    that invalidate that evidence. Documentation-only changes use link,
    reference and preservation checks.

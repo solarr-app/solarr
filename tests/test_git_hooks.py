@@ -140,6 +140,16 @@ def test_hook_can_opt_into_parallel_tests(checkout: Path) -> None:
     assert "pytest -q -n 2" in (checkout / "calls").read_text()
 
 
+def test_hook_runs_only_the_docs_tests_when_the_rest_already_passed(checkout: Path) -> None:
+    result = run_hook(checkout, SOLARR_HOOK_PYTEST_DOCS_ONLY="1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (checkout / "calls").read_text().splitlines()
+    assert [call for call in calls if "pytest" in call] == [
+        "uv run --no-sync pytest -q -n 8 -m reads_docs"
+    ]
+    assert "only the tests that read documentation" in result.stdout
+
+
 CRASH = (
     "worker 'gw0' crashed while running 'tests/test_x.py::test_x'\n"
     "FAILED tests/test_x.py::test_x - worker 'gw0' crashed while running 'tests/test_x.py::test_x'\n"

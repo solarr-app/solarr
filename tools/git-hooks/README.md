@@ -38,6 +38,14 @@ SOLARR_HOOK_PYTEST_WORKERS=4 tools/git-hooks/pre-push --full
 SOLARR_HOOK_PYTEST_WORKERS=0 tools/git-hooks/pre-push --full
 ```
 
+CI skips Python tests whose result is already known. `tools/pytest_fingerprint.py`
+hashes every tracked file except documentation: `docs/`, `.agents/`, the issue
+templates and the Markdown files at the root. When that hash already passed on the same runner image, CI sets
+`SOLARR_HOOK_PYTEST_DOCS_ONLY=1` and only the tests marked `reads_docs` run. Any
+other change runs the whole suite. A test that opens documentation without the
+marker fails, unless it does so in a subprocess: mark those by hand. Local runs
+use no such cache.
+
 A CLI subprocess also segfaulted during a serial run. Tolerating a crashed
 worker does not mean the underlying native crash is fixed. The hook enables
 `PYTHONFAULTHANDLER=1` for Python processes and their children so subsequent

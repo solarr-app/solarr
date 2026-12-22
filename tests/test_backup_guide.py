@@ -11,6 +11,8 @@ import pytest
 
 from solarr.storage import migrate
 
+pytestmark = pytest.mark.reads_docs
+
 
 def _copy(source: Path, destination: Path) -> subprocess.CompletedProcess[str]:
     guide = (Path(__file__).parents[1] / "docs/backup-restore.md").read_text()

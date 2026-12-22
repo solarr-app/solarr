@@ -35,4 +35,23 @@ jobs:
           key: vite-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vite.config.ts', 'frontend/**') }}
           restore-keys: |
             vite-task-${{ runner.os }}-
+      # The runner image is in the key, so each new image runs the suite again.
+      - id: pytest-key
+        run: echo "key=pytest-$ImageOS-$ImageVersion-$(python3 tools/pytest_fingerprint.py)" >> "$GITHUB_OUTPUT"
+      - id: pytest-passed
+        uses: actions/cache/restore@v4
+        with:
+          path: .pytest-passed
+          key: ${{ steps.pytest-key.outputs.key }}
+          lookup-only: true
       - run: bash tools/git-hooks/pre-push --full
+        env:
+          SOLARR_HOOK_PYTEST_DOCS_ONLY: ${{ steps.pytest-passed.outputs.cache-hit == 'true' && '1' || '0' }}
+      # Reached only when every gate passed.
+      - if: steps.pytest-passed.outputs.cache-hit != 'true'
+        run: touch .pytest-passed
+      - if: steps.pytest-passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .pytest-passed
+          key: ${{ steps.pytest-key.outputs.key }}

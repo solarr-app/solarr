@@ -90,6 +90,7 @@ def test_missing_imagemagick_is_reported_before_anything_starts(
     assert not (tmp_path / "solarr-demo").exists()
 
 
+@pytest.mark.reads_docs
 def test_the_readme_shows_every_picture_in_both_themes_within_budget() -> None:
     readme = (readme_screenshots.REPOSITORY / "README.md").read_text()
     shown = set(re.findall(r"docs/images/readme/([a-z]+)-(light|dark)\.webp", readme))

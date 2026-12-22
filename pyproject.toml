@@ -148,3 +148,6 @@ unknown-rule-in-ignore-comment = "error"
 testpaths = ["tests", "packages/parser/tests", "packages/plugin-api/tests"]
 # Spread across cores by default; pass ``-n0`` for a serial run (``-s``, ``--pdb``).
 addopts = ["-n", "auto", "--dist", "worksteal"]
+markers = [
+    "reads_docs: opens documentation, so CI runs it even when the rest of the suite is cached",
+]
