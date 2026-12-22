@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -74,3 +75,15 @@ def test_a_foreign_demo_folder_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_p
     with pytest.raises(readme_screenshots.ScreenshotError, match="solarr-demo"):
         readme_screenshots.demo_directory()
     assert (tmp_path / "solarr-demo" / "mine").exists()
+
+
+def test_missing_imagemagick_is_reported_before_anything_starts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.setenv(readme_screenshots.TMDB_KEY_VARIABLE, "key")
+    monkeypatch.setattr(shutil, "which", lambda name: None if name == "magick" else f"/bin/{name}")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    assert readme_screenshots.main(["--out", str(tmp_path / "out")]) == 1
+    assert "ImageMagick" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+    assert not (tmp_path / "solarr-demo").exists()

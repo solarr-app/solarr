@@ -26,7 +26,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
+from urllib.error import HTTPError
 from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 from tools import ui_verify
 
@@ -40,6 +42,8 @@ PROFILE = "hd"
 #: The calendar needs a month this busy to be worth a picture.
 MINIMUM_CALENDAR_EPISODES = 8
 DEMO_USERNAME = "demo"
+#: The discard port: an address where nothing answers.
+NOWHERE = "http://127.0.0.1:9"
 
 
 class ScreenshotError(Exception):
@@ -73,6 +77,8 @@ def _series(title: str, year: int, release: str | None, seasons: int = 0) -> Dem
     return DemoTitle("series", title, year, release, seasons)
 
 
+#: Every season has files.
+ALL = 99
 UHD = "2160p.UHD.BluRay.x265-DEMO"
 BLURAY = "1080p.BluRay.x264-DEMO"
 WEB = "1080p.WEB-DL.DDP5.1.H.264-DEMO"
@@ -96,18 +102,18 @@ DEMO_TITLES: tuple[DemoTitle, ...] = (
     _movie("The Grand Budapest Hotel", 2014, None),
     _movie("Godzilla Minus One", 2023, BLURAY),
     _movie("Anatomy of a Fall", 2023, None),
-    _series("Severance", 2022, WEB, 2),
-    _series("The Bear", 2022, WEB, 2),
+    _series("Severance", 2022, WEB, ALL),
+    _series("The Bear", 2022, WEB, ALL),
     _series("The Last of Us", 2023, WEB, 1),
-    _series("Andor", 2022, WEB, 2),
+    _series("Andor", 2022, WEB, ALL),
     _series("The White Lotus", 2021, WEB, 1),
-    _series("Slow Horses", 2022, WEB, 3),
-    _series("Arcane: League of Legends", 2021, WEB, 2),
-    _series("Fallout", 2024, WEB, 1),
+    _series("Slow Horses", 2022, WEB, ALL),
+    _series("Arcane: League of Legends", 2021, WEB, ALL),
+    _series("Fallout", 2024, WEB, ALL),
     _series("Only Murders in the Building", 2021, None),
-    _series("Abbott Elementary", 2021, WEB, 1),
+    _series("Abbott Elementary", 2021, WEB, ALL),
     _series("Silo", 2023, None),
-    _series("Shrinking", 2023, WEB, 1),
+    _series("Shrinking", 2023, WEB, ALL),
 )
 
 
@@ -227,6 +233,21 @@ def _import_placeholders(cli: _Cli, downloads: Path) -> None:
         raise ScreenshotError(f"placeholder files were not imported: {', '.join(failed)}")
 
 
+def _fetch_posters(url: str, api_key: str, targets: Sequence[Mapping[str, Any]]) -> None:
+    """Have the host fetch and keep every poster, so the pictures find them at once."""
+
+    for target in targets:
+        request = Request(
+            f"{url}/api/v1/library/{target['owner']}/{quote(target['key'], safe='')}/poster",
+            headers={"X-Api-Key": api_key},
+        )
+        try:
+            with urlopen(request, timeout=60) as response:
+                response.read()
+        except HTTPError as error:
+            raise ScreenshotError(f"no poster for {target['target']} (HTTP {error.code})") from None
+
+
 def _busiest_month(cli: _Cli, today: date) -> date:
     start = date(today.year - 2, today.month, 1)
     entries = cli("calendar", "--start", start.isoformat(), "--end", today.isoformat())
@@ -282,9 +303,31 @@ def seed(url: str, api_key: str, demo: Path, tmdb_key: str) -> SeededLibrary:
         "--cutoff",
         "bluray-1080p",
     )
+    # Nothing answers at these addresses; they stand in so the library shows no setup checklist.
+    cli(
+        "indexer",
+        "add",
+        "demo-indexer",
+        "--plugin",
+        "org.solarr.torznab",
+        "--config-file",
+        "-",
+        stdin=json.dumps({"url": NOWHERE, "api_key": "demo"}),
+    )
+    cli(
+        "download-client",
+        "add",
+        "demo-client",
+        "--plugin",
+        "org.solarr.qbittorrent",
+        "--config-file",
+        "-",
+        stdin=json.dumps({"url": NOWHERE, "username": "demo", "password": "demo"}),
+    )
     downloads = demo / "downloads"
     downloads.mkdir()
     title_route = ""
+    targets: list[dict[str, Any]] = []
     for title in DEMO_TITLES:
         found = _find(cli, title)
         added = cli(
@@ -313,9 +356,11 @@ def seed(url: str, api_key: str, demo: Path, tmdb_key: str) -> SeededLibrary:
         for name, size in placeholder_files(title, episodes):
             with (downloads / name).open("wb") as placeholder:
                 placeholder.truncate(size)
+        targets.append(added)
     if not title_route:
         raise ScreenshotError("no demo series has every season filed for the title page")
     _import_placeholders(cli, downloads)
+    _fetch_posters(url, api_key, targets)
     return SeededLibrary(title_route, _busiest_month(cli, datetime.now(UTC).date()))
 
 
@@ -342,6 +387,62 @@ def _build_frontend(environment: Mapping[str, str]) -> Path:
         timeout=600,
     )
     return REPOSITORY / "src" / "solarr" / "web" / "client"
+
+
+SHOT_NAMES = ("library", "title", "calendar", "phone")
+SCHEMES = ("light", "dark")
+
+
+def capture(url: str, username: str, password: str, seeded: SeededLibrary, out: Path) -> list[Path]:
+    """Photograph the seeded host and replace ``out``'s pictures only once all are taken."""
+
+    with tempfile.TemporaryDirectory(prefix="solarr-shots-") as temporary:
+        shots = Path(temporary)
+        environment = {
+            **ui_verify._safe_environment(os.environ),
+            "SOLARR_URL": url,
+            "SOLARR_USERNAME": username,
+            "SOLARR_PASSWORD": password,
+            "SHOTS_DIR": str(shots),
+            "TITLE_ROUTE": seeded.title_route,
+            "CALENDAR_ANCHOR": seeded.calendar_month.isoformat(),
+        }
+        result = subprocess.run(
+            ("node", str(REPOSITORY / "tools" / "readme_screenshots.mjs")),
+            cwd=REPOSITORY,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        if result.returncode != 0:
+            lines = (result.stderr or result.stdout).strip().splitlines()
+            detail = next((line for line in lines if "Error" in line), lines[-1] if lines else "")
+            raise ScreenshotError(f"taking the pictures failed: {detail.strip()}")
+        names = [f"{name}-{scheme}" for name in SHOT_NAMES for scheme in SCHEMES]
+        for name in names:
+            subprocess.run(
+                (
+                    "magick",
+                    str(shots / f"{name}.png"),
+                    "-quality",
+                    "80",
+                    "-define",
+                    "webp:method=6",
+                    str(shots / f"{name}.webp"),
+                ),
+                check=True,
+                capture_output=True,
+                timeout=120,
+            )
+        out.mkdir(parents=True, exist_ok=True)
+        written = []
+        for name in names:
+            target = out / f"{name}.webp"
+            shutil.move(shots / f"{name}.webp", target)
+            written.append(target)
+        return written
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -390,6 +491,11 @@ def _run(arguments: argparse.Namespace, tmdb_key: str) -> None:
             print(f"{url} {username} {password} {seeded}")
             input("Enter stops the host. ")
             return
+        for path in capture(url, username, password, seeded, arguments.out):
+            print(
+                f"{path.relative_to(REPOSITORY) if path.is_relative_to(REPOSITORY) else path}"
+                f"  {path.stat().st_size:,} bytes"
+            )
     finally:
         if process is not None:
             ui_verify._terminate(process)
@@ -405,6 +511,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if shutil.which("magick") is None:
+        print("readme screenshots: ImageMagick's `magick` is needed to write WebP", file=sys.stderr)
+        return 1
     try:
         _run(arguments, tmdb_key)
     except (OSError, subprocess.SubprocessError, ScreenshotError) as error:
