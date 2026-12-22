@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -50,3 +51,26 @@ def test_the_demo_mixes_complete_partial_and_missing() -> None:
     assert sum(title.kind == "series" for title in titles) >= 8
     assert any(title.release is None for title in titles)
     assert any(title.kind == "series" and title.seasons_with_files == 1 for title in titles)
+
+
+def test_a_leftover_demo_folder_with_the_marker_is_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    old = tmp_path / "solarr-demo"
+    old.mkdir()
+    (old / ".solarr-readme-screenshots").touch()
+    (old / "stale").touch()
+    fresh = readme_screenshots.demo_directory()
+    assert fresh == old
+    assert not (fresh / "stale").exists()
+    assert (fresh / ".solarr-readme-screenshots").exists()
+
+
+def test_a_foreign_demo_folder_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    (tmp_path / "solarr-demo").mkdir()
+    (tmp_path / "solarr-demo" / "mine").touch()
+    with pytest.raises(readme_screenshots.ScreenshotError, match="solarr-demo"):
+        readme_screenshots.demo_directory()
+    assert (tmp_path / "solarr-demo" / "mine").exists()
