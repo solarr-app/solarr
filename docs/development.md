@@ -13,6 +13,10 @@ For real-browser verification, use the local
 [$solarr-ui-verify skill](../.agents/skills/solarr-ui-verify/SKILL.md) and
 [focused check command](ui-verification.md).
 
+To retake the README's screenshots after a visible UI change, run
+`SOLARR_SCREENSHOTS_TMDB_API_KEY=… uv run python -m tools.readme_screenshots`. It
+fills a throwaway host with a demo library, so it needs a TMDB API key and ImageMagick.
+
 For persistent interactive testing with download clients, Prowlarr and local
 metadata/indexers, use the [local development lab](../docker/dev/README.md).
 
