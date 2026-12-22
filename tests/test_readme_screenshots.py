@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -87,3 +88,14 @@ def test_missing_imagemagick_is_reported_before_anything_starts(
     assert "ImageMagick" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
     assert not (tmp_path / "solarr-demo").exists()
+
+
+def test_the_readme_shows_every_picture_in_both_themes_within_budget() -> None:
+    readme = (readme_screenshots.REPOSITORY / "README.md").read_text()
+    shown = set(re.findall(r"docs/images/readme/([a-z]+)-(light|dark)\.webp", readme))
+    names = {name for name, _ in shown}
+    assert names == set(readme_screenshots.SHOT_NAMES)
+    assert shown == {(name, scheme) for name in names for scheme in readme_screenshots.SCHEMES}
+    files = [readme_screenshots.DEFAULT_OUTPUT / f"{name}-{scheme}.webp" for name, scheme in shown]
+    assert all(path.is_file() for path in files)
+    assert sum(path.stat().st_size for path in files) <= 1_200_000
