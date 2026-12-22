@@ -20,29 +20,26 @@ breaking ones. Read the [known limitations](#known-limitations) before you switc
 
 ## Screenshots
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/library-dark.webp">
-  <img src="docs/images/readme/library-light.webp" alt="The library: movie and series posters side by side">
-</picture>
-
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-dark.webp">
-  <img src="docs/images/readme/title-light.webp" width="32%" alt="A series page: its seasons, episodes and the quality of each file">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/calendar-dark.webp">
-  <img src="docs/images/readme/calendar-light.webp" width="32%" alt="The calendar: a month of episodes, coloured by whether the file is on disk">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/library-dark.webp">
+  <img src="docs/images/readme/library-light.webp" width="76%" alt="The library: movie and series posters side by side">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/phone-dark.webp">
-  <img src="docs/images/readme/phone-light.webp" width="15%" alt="The library on a phone">
+  <img src="docs/images/readme/phone-light.webp" width="22%" alt="The library on a phone">
 </picture>
 </p>
-
-The titles are a demo library; posters come from TMDB and TVmaze (see
-[metadata credits](#metadata-credits)). `tools/readme_screenshots.py` takes these
-pictures again.
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-dark.webp">
+  <img src="docs/images/readme/title-light.webp" width="49%" alt="A series page: its seasons, episodes and the quality of each file">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/calendar-dark.webp">
+  <img src="docs/images/readme/calendar-light.webp" width="49%" alt="The calendar: a month of episodes, coloured by whether the file is on disk">
+</picture>
+</p>
 
 ## Quick start
 
