@@ -169,6 +169,8 @@ new and changed tests, Python and frontend, to these:
   count at the lowest shared entry (`re._compiler.compile`, `hashlib.scrypt`).
 - **Use the real collaborator where it can run.** A stub stays free of production
   logic; one that copies logic tests the copy and drifts from the original.
+- **Mark a test that reads documentation** with `pytest.mark.reads_docs`. CI skips
+  the other Python tests when only documentation changed.
 
 ### Prove a test catches its bug
 
