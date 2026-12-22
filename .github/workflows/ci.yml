@@ -35,9 +35,12 @@ jobs:
           key: vite-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vite.config.ts', 'frontend/**') }}
           restore-keys: |
             vite-task-${{ runner.os }}-
-      # The runner image is in the key, so each new image runs the suite again.
+      # Neither the runner image nor uv is pinned in a tracked file: a new one runs the suite again.
       - id: pytest-key
-        run: echo "key=pytest-$ImageOS-$ImageVersion-$(python3 tools/pytest_fingerprint.py)" >> "$GITHUB_OUTPUT"
+        run: |
+          uv_version=$(uv --version | cut -d' ' -f2)
+          fingerprint=$(python3 tools/pytest_fingerprint.py)
+          echo "key=pytest-$ImageOS-$ImageVersion-uv$uv_version-$fingerprint" >> "$GITHUB_OUTPUT"
       - id: pytest-passed
         uses: actions/cache/restore@v4
         with:
