@@ -32,6 +32,7 @@ import pytest
 from fastapi import APIRouter
 from fastapi.routing import APIRoute
 
+import solarr.builtins._tmdb_shared
 import solarr.routes
 import solarr.scene_numbering
 import solarr.storage.database
@@ -187,6 +188,22 @@ def _no_managed_plugin_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     """A contributor's own ``SOLARR_PLUGINS_DIR`` is never locked, pruned or loaded by a test."""
 
     monkeypatch.delenv("SOLARR_PLUGINS_DIR", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_shared_tmdb_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches TMDB with the shipped token, or gains default metadata sources by it."""
+
+    monkeypatch.setattr(solarr.builtins._tmdb_shared, "SHARED_READ_TOKEN", "")
+
+
+@pytest.fixture
+def shared_tmdb_token(_no_shared_tmdb_token: None, monkeypatch: pytest.MonkeyPatch) -> str:
+    """A build that ships a shared TMDB token (ADR-0083)."""
+
+    token = "controlled-shared"
+    monkeypatch.setattr(solarr.builtins._tmdb_shared, "SHARED_READ_TOKEN", token)
+    return token
 
 
 @pytest.fixture(autouse=True)

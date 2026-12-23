@@ -13,7 +13,7 @@ definition = MetadataProviderDefinition(
     PluginManifest(
         "org.solarr.tmdb",
         1,
-        "1.1.0",
+        "1.2.0",
         1,
         frozenset({"probe", "lookup", "search", "movie", "tmdb"}),
         (
@@ -23,7 +23,10 @@ definition = MetadataProviderDefinition(
                 secret=True,
                 destination_fields=("base_url",),
                 label="API read access token",
-                help="From your TMDB account's API settings. Give this or an API key, not both.",
+                help=(
+                    "Optional. From your TMDB account's API settings; give this or an API key, "
+                    "not both. With neither, Solarr's shared access is used."
+                ),
             ),
             ConfigField(
                 "api_key",
@@ -31,7 +34,10 @@ definition = MetadataProviderDefinition(
                 secret=True,
                 destination_fields=("base_url",),
                 label="API key",
-                help="The older v3 key. Give this or an access token, not both.",
+                help=(
+                    "Optional. The older v3 key; give this or an access token, not both. "
+                    "With neither, Solarr's shared access is used."
+                ),
             ),
             ConfigField(
                 "base_url",
