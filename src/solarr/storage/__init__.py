@@ -11,6 +11,7 @@ from .blocklist import BlocklistStore
 from .cleanup import CleanupStore
 from .compat import CompatibilityIndexer, CompatibilityIndexerStore
 from .database import LibraryStore, create_library_engine, migrate
+from .default_instances import offer_default_instances
 from .details import (
     ItemMonitoring,
     ItemMonitoringStore,
@@ -118,4 +119,5 @@ __all__ = [
     "native_item_key",
     "native_target_key",
     "normalize_root_path",
+    "offer_default_instances",
 ]

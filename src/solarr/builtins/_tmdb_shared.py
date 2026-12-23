@@ -6,4 +6,4 @@ hosting Solarr commercially, empties or replaces it; while it is empty a TMDB
 source needs its own credential and a new host starts with no metadata source.
 """
 
-SHARED_READ_TOKEN = ""
+SHARED_READ_TOKEN: str = ""

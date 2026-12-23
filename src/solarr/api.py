@@ -59,6 +59,7 @@ from solarr.compat.tags import routes as compat_tag_routes
 from solarr.compat.writes import routes as compat_write_routes
 from solarr.compat.writes import status_caches
 from solarr.completed_downloads import CompletedDownloads, CompletedDownloadSettings
+from solarr.default_sources import offer_default_metadata_sources
 from solarr.diagnostics import (
     DiagnosticLog,
     DiagnosticsService,
@@ -473,6 +474,7 @@ def create_app(
             )
             stop_plugin_startups.append(download_clients.stop_startup)
             join_plugin_startups.append(download_clients.join_startup)
+            offer_default_metadata_sources(engine, writes)
             metadata_providers = MetadataProviderService(
                 installed.metadata_providers,
                 PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
