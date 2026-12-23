@@ -8,12 +8,16 @@ from solarr_plugin_api import (
 )
 
 from ._tmdb import TmdbMetadataProvider
+from ._tmdb_shared import SHARED_READ_TOKEN
+
+#: Said only by a build that has a shared token to fall back to (ADR-0083).
+_NEITHER = " Optional: with neither, Solarr's shared access is used." if SHARED_READ_TOKEN else ""
 
 definition = MetadataProviderDefinition(
     PluginManifest(
         "org.solarr.tmdb",
         1,
-        "1.1.0",
+        "1.2.0",
         1,
         frozenset({"probe", "lookup", "search", "movie", "tmdb"}),
         (
@@ -23,7 +27,10 @@ definition = MetadataProviderDefinition(
                 secret=True,
                 destination_fields=("base_url",),
                 label="API read access token",
-                help="From your TMDB account's API settings. Give this or an API key, not both.",
+                help=(
+                    "From your TMDB account's API settings. Give this or an API key, not both."
+                    + _NEITHER
+                ),
             ),
             ConfigField(
                 "api_key",
@@ -31,7 +38,7 @@ definition = MetadataProviderDefinition(
                 secret=True,
                 destination_fields=("base_url",),
                 label="API key",
-                help="The older v3 key. Give this or an access token, not both.",
+                help=("The older v3 key. Give this or an access token, not both." + _NEITHER),
             ),
             ConfigField(
                 "base_url",

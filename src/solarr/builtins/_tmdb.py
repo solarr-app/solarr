@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import date
+from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request
 
@@ -21,6 +22,7 @@ from solarr_plugin_api import (
     ProbeResult,
 )
 
+from . import _tmdb_shared
 from ._http import require_http_url
 from ._metadata_http import (
     MetadataNotFound,
@@ -34,10 +36,34 @@ from ._metadata_http import (
 )
 
 
+class TmdbRefused(Exception):
+    """TMDB answered, but turned the credential away; the message says what to do."""
+
+
+_PERSONAL_REFUSALS = {
+    401: "TMDB refused the credential saved for this source.",
+    429: "TMDB is limiting requests made with this source's credential. Try again later.",
+}
+_SHARED_REFUSALS = {
+    401: (
+        "TMDB refused Solarr's shared access. "
+        "Add your own TMDB credential under Settings → Metadata sources."
+    ),
+    429: (
+        "Solarr's shared TMDB access is busy. Try again later, "
+        "or add your own TMDB credential under Settings → Metadata sources."
+    ),
+}
+
+
 class TmdbMetadataProvider:
     def __init__(self, configuration: Mapping[str, str]) -> None:
         self._token = configuration.get("api_token", "").strip()
         self._api_key = configuration.get("api_key", "").strip()
+        self._refusals = _PERSONAL_REFUSALS
+        if not self._token and not self._api_key:
+            self._token = _tmdb_shared.SHARED_READ_TOKEN
+            self._refusals = _SHARED_REFUSALS
         if bool(self._token) == bool(self._api_key):
             raise ValueError("exactly one TMDB API token or API key is required")
         self._base_url = require_http_url(
@@ -57,15 +83,22 @@ class TmdbMetadataProvider:
         else:
             separator = "&" if "?" in url else "?"
             url = f"{url}{separator}{urlencode({'api_key': self._api_key})}"
-        return json_request(
-            Request(url, headers=headers),
-            timeout=self._timeout,
-            credentialed=True,
-        )
+        try:
+            return json_request(
+                Request(url, headers=headers),
+                timeout=self._timeout,
+                credentialed=True,
+            )
+        except HTTPError as error:
+            if (refusal := self._refusals.get(error.code)) is not None:
+                raise TmdbRefused(refusal) from None
+            raise
 
     def probe(self) -> ProbeResult:
         try:
             self._request("authentication")
+        except TmdbRefused as refused:
+            return ProbeResult(False, str(refused))
         except Exception:  # noqa: BLE001 -- adapter probe contains its transport errors
             return ProbeResult(False, "TMDB probe failed")
         return ProbeResult(True, "TMDB responded")

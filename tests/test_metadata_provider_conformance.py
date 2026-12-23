@@ -8,6 +8,7 @@ from typing import ClassVar
 
 import pytest
 
+from solarr.builtins._tmdb import TmdbRefused
 from solarr.host import WriteCoordinator
 from solarr.media.movie import MinimumAvailability, movie_available
 from solarr.metadata import MetadataProviderService
@@ -79,10 +80,16 @@ failing_definition = MetadataProviderDefinition(
 class _TmdbHandler(QuietHandler):
     authorization = ""
     requested_path = ""
+    status = 200
 
     def do_GET(self) -> None:
         type(self).authorization = self.headers.get("Authorization") or ""
         type(self).requested_path = self.path
+        if self.status != 200:
+            self.send_response(self.status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path.startswith("/3/authentication"):
             self._json({"success": True})
         elif self.path.startswith("/3/search/movie"):
@@ -357,6 +364,7 @@ class _TvmazeHandler(QuietHandler):
 
 @pytest.fixture
 def tmdb_server() -> Iterator[str]:
+    _TmdbHandler.status = 200
     with serve(_TmdbHandler) as url:
         yield f"{url}/3"
 
@@ -446,6 +454,112 @@ def test_tmdb_requires_exactly_one_authentication_method(
 ) -> None:
     with pytest.raises(ConfigurationError, match="exactly one TMDB API token or API key"):
         _registry().activate("org.solarr.tmdb", 1, configuration)
+
+
+def test_tmdb_without_a_credential_uses_the_shared_token(
+    tmdb_server: str, shared_tmdb_token: str
+) -> None:
+    adapter, normalized = _registry().activate("org.solarr.tmdb", 1, {"base_url": tmdb_server})
+
+    assert adapter.probe().ok
+    assert _TmdbHandler.authorization == f"Bearer {shared_tmdb_token}"
+    # What the host stores never holds it, so a release can replace it.
+    assert shared_tmdb_token not in normalized.values()
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_personal_tmdb_token_replaces_the_shared_one(tmdb_server: str) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.tmdb", 1, {"api_token": "controlled-secret", "base_url": tmdb_server}
+    )
+
+    assert adapter.probe().ok
+    assert _TmdbHandler.authorization == "Bearer controlled-secret"
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_personal_tmdb_key_replaces_the_shared_one(tmdb_server: str) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.tmdb", 1, {"api_key": "controlled-key", "base_url": tmdb_server}
+    )
+
+    assert adapter.probe().ok
+    assert _TmdbHandler.authorization == ""
+    assert _TmdbHandler.requested_path == "/3/authentication?api_key=controlled-key"
+
+
+_SHARED_REFUSED = (
+    "TMDB refused Solarr's shared access. "
+    "Add your own TMDB credential under Settings → Metadata sources."
+)
+
+
+@pytest.mark.parametrize(
+    ("status", "configuration", "message"),
+    (
+        (401, {}, _SHARED_REFUSED),
+        (
+            429,
+            {},
+            (
+                "Solarr's shared TMDB access is busy. Try again later, "
+                "or add your own TMDB credential under Settings → Metadata sources."
+            ),
+        ),
+        (
+            401,
+            {"api_token": "controlled-secret"},
+            "TMDB refused the credential saved for this source.",
+        ),
+        (
+            429,
+            {"api_token": "controlled-secret"},
+            "TMDB is limiting requests made with this source's credential. Try again later.",
+        ),
+    ),
+)
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_tmdb_refusals_say_what_to_do(
+    tmdb_server: str, status: int, configuration: dict[str, str], message: str
+) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.tmdb", 1, {**configuration, "base_url": tmdb_server}
+    )
+    _TmdbHandler.status = status
+
+    assert adapter.probe() == ProbeResult(False, message)
+    with pytest.raises(TmdbRefused) as looked_up:
+        adapter.lookup(MetadataLookup(MetadataKind.MOVIE, MetadataIdentifier("tmdb", "603")))
+    with pytest.raises(TmdbRefused) as searched:
+        adapter.search(MetadataQuery(MetadataKind.MOVIE, "matrix"))
+
+    assert str(looked_up.value) == str(searched.value) == message
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_refused_shared_token_is_explained_through_the_host(
+    tmdb_server: str, tmp_path: Path
+) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    service = MetadataProviderService(
+        _registry(),
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    service.add(
+        PluginInstance(None, "tmdb", "TMDB", "org.solarr.tmdb", 1, {"base_url": tmdb_server})
+    )
+    _TmdbHandler.status = 401
+
+    with pytest.raises(ActivationError) as caught:
+        service.search("tmdb", MetadataQuery(MetadataKind.MOVIE, "matrix"))
+
+    # Credential redaction leaves the advice readable.
+    assert _SHARED_REFUSED in str(caught.value)
+    engine.dispose()
 
 
 def test_tvdb_login_bearer_request_series_and_episode_mapping(tvdb_server: str) -> None:
@@ -562,6 +676,39 @@ def test_lifecycle_contains_probe_and_lookup_failures_without_leaking_secrets(
     ) as caught:
         service.search("failing", MetadataQuery(MetadataKind.MOVIE, "anything"))
     assert "controlled-secret" not in str(caught.value)
+    engine.dispose()
+
+
+def test_a_search_answers_from_the_sources_that_work(tmdb_server: str, tmp_path: Path) -> None:
+    """One refused source does not hide another's titles, and is named only when none answers."""
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    service = MetadataProviderService(
+        _registry(),
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    movies = MetadataQuery(MetadataKind.MOVIE, "matrix")
+    for key, base_url in (("broken", "http://127.0.0.1:9/3"), ("working", tmdb_server)):
+        service.add(
+            PluginInstance(
+                None,
+                key,
+                key.title(),
+                "org.solarr.tmdb",
+                1,
+                {"api_token": "controlled-secret", "base_url": base_url},
+            )
+        )
+
+    assert [found.title for found in service.discover(movies)] == ["The Matrix"]
+
+    service.remove("working")
+    with pytest.raises(ActivationError, match="Broken"):
+        service.discover(movies)
     engine.dispose()
 
 

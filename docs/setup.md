@@ -10,12 +10,14 @@ steps as a checklist until they are done.
    series, such as `/srv/data/media/movies` and `/srv/data/media/tv`. They must
    exist, be writable by Solarr, and be given as Solarr sees them, which in Docker
    means the path inside the container.
-2. **Metadata sources:** Settings → Metadata sources. Solarr needs one for each kind
-   of title you want:
+2. **Metadata sources:** Settings → Metadata sources. A new Solarr starts with TMDB
+   and TVmaze, so movies and series can be found without a key. For anime, add
+   TheTVDB, then add each series from its TheTVDB search result. A source you add
+   answers before the two Solarr starts with:
 
    | Source | Covers | Needs |
    | --- | --- | --- |
-   | TMDB | Movies | A free API key or access token from your TMDB account |
+   | TMDB | Movies | Nothing; your own free API key or access token is optional and replaces Solarr's shared access |
    | TVmaze | Series | Nothing |
    | TheTVDB | Series, and the absolute numbers anime needs | An API key, and possibly a subscriber PIN |
 

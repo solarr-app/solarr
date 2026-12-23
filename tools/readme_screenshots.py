@@ -273,6 +273,9 @@ def seed(url: str, api_key: str, demo: Path, tmdb_key: str) -> SeededLibrary:
     """Fill the demo host with providers, a profile, the demo titles and their files."""
 
     cli = _Cli(url, api_key, ui_verify._safe_environment(os.environ))
+    # A new host starts with TMDB and TVmaze (ADR-0083); this one uses the given key.
+    for source in cli("metadata-provider", "list"):
+        cli("metadata-provider", "remove", source["key"])
     cli(
         "metadata-provider",
         "add",

@@ -59,6 +59,7 @@ from solarr.compat.tags import routes as compat_tag_routes
 from solarr.compat.writes import routes as compat_write_routes
 from solarr.compat.writes import status_caches
 from solarr.completed_downloads import CompletedDownloads, CompletedDownloadSettings
+from solarr.default_sources import offer_default_metadata_sources
 from solarr.diagnostics import (
     DiagnosticLog,
     DiagnosticsService,
@@ -1009,6 +1010,7 @@ def create_app(
                 acquisition_removal=acquisition_removal,
             )
             app.state.runtime = host_runtime
+            offer_default_metadata_sources(engine, writes, metadata_providers)
             _log_startup(database, providers)
             if initial_admin is not None:
                 _seed_first_admin(host_runtime.accounts, initial_admin)
