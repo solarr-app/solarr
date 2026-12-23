@@ -116,3 +116,36 @@ def test_a_plugin_that_fails_to_start_is_offered_again_on_the_next_start(
         assert _sources(database) == []
 
     assert _sources(database) == DEFAULTS
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_source_a_person_adds_answers_before_the_defaults(tmp_path: Path) -> None:
+    """TVmaze resolves TheTVDB ids too, with its own numbering and no absolute numbers."""
+
+    app = create_app(tmp_path / "library.db", API_KEY)
+    with TestClient(app, headers={"X-Api-Key": API_KEY}) as client:
+        for key, plugin, configuration in (
+            ("mine", "org.solarr.tmdb", {"api_token": "controlled-secret"}),
+            ("anime", "org.solarr.tvdb", {"api_key": "controlled-secret"}),
+        ):
+            client.post(
+                "/api/v1/metadata-providers",
+                json={"key": key, "name": key, "plugin_id": plugin, "configuration": configuration},
+            ).raise_for_status()
+        # Editing a default does not promote it.
+        client.put(
+            "/api/v1/metadata-providers/tvmaze",
+            json={
+                "name": "TVmaze",
+                "plugin_id": "org.solarr.tvmaze",
+                "key": "tvmaze",
+                "configuration": {"timeout": "20"},
+            },
+        ).raise_for_status()
+        providers = app.state.runtime.metadata_providers
+
+        assert providers.capable_keys(frozenset({"lookup", "series", "tvdb"})) == (
+            "anime",
+            "tvmaze",
+        )
+        assert providers.capable_keys(frozenset({"search", "movie"})) == ("mine", "tmdb")

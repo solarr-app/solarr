@@ -47,6 +47,12 @@ The maintainer chose the first on 2026-12-23.
    the sources, so a crash can leave fewer of them but never a second offer.
    Only a plugin that fails to start leaves the offer open. Removing a default is therefore permanent,
    and an existing host never gains one.
+   **A default answers last.** Its `provenance` is `solarr-default`, which an
+   edit keeps, and lookup and search ask the sources a person added first.
+   TVmaze resolves TheTVDB ids without absolute numbers, so in plain creation
+   order it would answer for a TheTVDB source added later and break anime. For
+   the same reason a search passes over a source that fails while another
+   answers: a person's own TMDB source works beside a refused default.
 5. **Failures say what to do.** When TMDB refuses (401) or limits (429) the
    shared token, lookup, search and the source's test say that Solarr's shared
    TMDB key was refused or is busy, and that a personal key can be added under

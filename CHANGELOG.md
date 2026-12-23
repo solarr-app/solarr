@@ -12,6 +12,7 @@ one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
   without making an account or entering a key. An existing one keeps its
   sources; removing its saved TMDB credential switches it to the shared access.
 - When TMDB refuses or limits a request, the message says what to do.
+- A search still shows results when one metadata source fails and another answers.
 
 ### Changed
 

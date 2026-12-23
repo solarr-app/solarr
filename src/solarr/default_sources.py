@@ -7,7 +7,7 @@ import logging
 from sqlalchemy import Engine
 
 from solarr.host import WriteCoordinator
-from solarr.metadata import MetadataProviderService
+from solarr.metadata import DEFAULT_PROVENANCE, MetadataProviderService
 from solarr.plugins import ActivationError, ConfigurationError
 from solarr.storage import HostSettingsStore, PluginInstance, is_new_host
 
@@ -45,7 +45,15 @@ def offer_default_metadata_sources(
         return False
     try:
         movies, series = (
-            PluginInstance(None, key, name, plugin, providers.configuration_version(plugin), {})
+            PluginInstance(
+                None,
+                key,
+                name,
+                plugin,
+                providers.configuration_version(plugin),
+                {},
+                provenance=DEFAULT_PROVENANCE,
+            )
             for key, name, plugin in (_MOVIES, _SERIES)
         )
         with (

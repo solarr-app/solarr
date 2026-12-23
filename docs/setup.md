@@ -11,8 +11,9 @@ steps as a checklist until they are done.
    exist, be writable by Solarr, and be given as Solarr sees them, which in Docker
    means the path inside the container.
 2. **Metadata sources:** Settings → Metadata sources. A new Solarr starts with TMDB
-   and TVmaze, so movies and series can be found without a key. Add TheTVDB for
-   anime:
+   and TVmaze, so movies and series can be found without a key. For anime, add
+   TheTVDB, then add each series from its TheTVDB search result. A source you add
+   answers before the two Solarr starts with:
 
    | Source | Covers | Needs |
    | --- | --- | --- |

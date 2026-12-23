@@ -62,6 +62,16 @@ create_admin() {
         "http://127.0.0.1:${PORT}/api/v1/users"
 }
 
+# A new host starts with TMDB and TVmaze (ADR-0083). They would answer beside the
+# fixtures and reach the internet, so the journeys start without them.
+remove_default_sources() {
+    local key
+    for key in tmdb tvmaze; do
+        curl -sS -m 10 -o /dev/null -X DELETE -H "X-Api-Key: $SOLARR_API_KEY" \
+            "http://127.0.0.1:${PORT}/api/v1/metadata-providers/${key}"
+    done
+}
+
 # A host with nothing on it, and content directories that really exist: a root
 # folder the host cannot write to is refused, which is the right refusal and the
 # wrong thing to discover halfway through a journey.
@@ -73,6 +83,7 @@ reset_host() {
     "${COMPOSE[@]}" start solarr >/dev/null
     wait_for_host
     create_admin
+    remove_default_sources
 }
 
 run_spec() {
@@ -106,6 +117,7 @@ python3 docker/compat-verify/make_media.py "$RUNTIME"
 "${COMPOSE[@]}" up -d --build --force-recreate
 wait_for_host
 create_admin
+remove_default_sources
 
 first=1
 for browser in $BROWSERS; do

@@ -679,6 +679,39 @@ def test_lifecycle_contains_probe_and_lookup_failures_without_leaking_secrets(
     engine.dispose()
 
 
+def test_a_search_answers_from_the_sources_that_work(tmdb_server: str, tmp_path: Path) -> None:
+    """One refused source does not hide another's titles, and is named only when none answers."""
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    service = MetadataProviderService(
+        _registry(),
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    movies = MetadataQuery(MetadataKind.MOVIE, "matrix")
+    for key, base_url in (("broken", "http://127.0.0.1:9/3"), ("working", tmdb_server)):
+        service.add(
+            PluginInstance(
+                None,
+                key,
+                key.title(),
+                "org.solarr.tmdb",
+                1,
+                {"api_token": "controlled-secret", "base_url": base_url},
+            )
+        )
+
+    assert [found.title for found in service.discover(movies)] == ["The Matrix"]
+
+    service.remove("working")
+    with pytest.raises(ActivationError, match="Broken"):
+        service.discover(movies)
+    engine.dispose()
+
+
 def test_service_resolve_requires_a_capable_configured_provider(tmp_path: Path) -> None:
     database = tmp_path / "library.db"
     migrate(database)
