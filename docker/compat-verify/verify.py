@@ -211,6 +211,10 @@ def provision_live_dependencies() -> dict[str, Any]:
             timeout=180,
         ),
     }
+    # A new host starts with TMDB and TVmaze (ADR-0083), which would answer
+    # before the fixture and reach the internet.
+    for source in _native("GET", "/metadata-providers"):
+        _native("DELETE", f"/metadata-providers/{source['key']}")
     for path, key, name, plugin, configuration in (
         ("metadata-providers", "fixture-tmdb", "Fixture TMDB", "org.solarr.tmdb", metadata),
         ("indexers", "controlled", "Controlled fixture", "org.solarr.torznab", indexer),

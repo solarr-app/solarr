@@ -11,7 +11,6 @@ from .blocklist import BlocklistStore
 from .cleanup import CleanupStore
 from .compat import CompatibilityIndexer, CompatibilityIndexerStore
 from .database import LibraryStore, create_library_engine, migrate
-from .default_instances import offer_default_instances
 from .details import (
     ItemMonitoring,
     ItemMonitoringStore,
@@ -28,6 +27,7 @@ from .jobs import JobStore
 from .library_summaries import LibrarySummaryPage, LibrarySummaryRecord, LibrarySummaryStore
 from .media_info import MediaInfoReading, MediaInfoStore
 from .metadata import StoredTargetMetadata, TargetMetadataStore
+from .new_host import is_new_host
 from .plugins import PluginInstance, PluginInstanceStore
 from .projection import (
     EPISODE,
@@ -115,9 +115,9 @@ __all__ = [
     "TaskRun",
     "TransferOwnershipError",
     "create_library_engine",
+    "is_new_host",
     "migrate",
     "native_item_key",
     "native_target_key",
     "normalize_root_path",
-    "offer_default_instances",
 ]

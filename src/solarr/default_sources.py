@@ -6,48 +6,67 @@ import logging
 
 from sqlalchemy import Engine
 
-from solarr.builtins import _tmdb_shared, tmdb, tvmaze
 from solarr.host import WriteCoordinator
-from solarr.storage import PluginInstance, offer_default_instances
-from solarr_plugin_api import METADATA_PROVIDER_KIND, PluginManifest
+from solarr.metadata import MetadataProviderService
+from solarr.plugins import ActivationError, ConfigurationError
+from solarr.storage import HostSettingsStore, PluginInstance, is_new_host
 
 __all__ = ["DEFAULT_SOURCES_MARKER", "offer_default_metadata_sources"]
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_SOURCES_MARKER = "metadata.default_sources_offered"
+_MOVIES = ("tmdb", "TMDB", "org.solarr.tmdb")
+_SERIES = ("tvmaze", "TVmaze", "org.solarr.tvmaze")
 
 
-def _source(key: str, manifest: PluginManifest) -> PluginInstance:
-    return PluginInstance(
-        None,
-        key,
-        manifest.display_name or key,
-        manifest.plugin_id,
-        manifest.config_schema_version,
-        {},
-    )
-
-
-def offer_default_metadata_sources(engine: Engine, writes: WriteCoordinator) -> bool:
+def offer_default_metadata_sources(
+    engine: Engine, writes: WriteCoordinator, providers: MetadataProviderService
+) -> bool:
     """Give a new host TMDB and TVmaze, so movies and series can be found at once.
 
-    A build without a shared TMDB token adds neither: TVmaze alone would tick
-    the setup checklist's metadata step on a host that cannot look up a movie.
-    Call it before the metadata service reads its instances and before a
-    configured first administrator is created.
+    Offered once: the marker keeps a removed source removed, even on a host that
+    looks new again. Both or neither: when TMDB cannot run without a credential
+    (a build with no shared token), TVmaze alone would tick the setup
+    checklist's metadata step on a host that cannot look up a movie. Call it
+    before a configured first administrator is created. Returns whether it added
+    them.
     """
 
-    sources = (
-        (_source("tmdb", tmdb.definition.manifest), _source("tvmaze", tvmaze.definition.manifest))
-        if _tmdb_shared.SHARED_READ_TOKEN
-        else ()
-    )
-    added = writes.run(
-        lambda: offer_default_instances(
-            engine, kind=METADATA_PROVIDER_KIND, marker=DEFAULT_SOURCES_MARKER, instances=sources
+    settings = HostSettingsStore(engine)
+    if settings.get(DEFAULT_SOURCES_MARKER) is not None:
+        return False
+
+    def mark() -> None:
+        settings.set(DEFAULT_SOURCES_MARKER, "true")
+
+    if not is_new_host(engine):
+        writes.run(mark)
+        return False
+    try:
+        movies, series = (
+            PluginInstance(None, key, name, plugin, providers.configuration_version(plugin), {})
+            for key, name, plugin in (_MOVIES, _SERIES)
         )
-    )
-    if added:
-        logger.info("Added TMDB and TVmaze as this new host's metadata sources")
-    return added
+        with (
+            providers.prepare_plugin(movies.plugin_id, movies.config_schema_version, {}) as first,
+            providers.prepare_plugin(series.plugin_id, series.config_schema_version, {}) as second,
+        ):
+
+            def add() -> None:
+                # First, so a crash between the two leaves fewer sources, never
+                # a second offer.
+                mark()
+                providers.add(movies, prepared=first)
+                providers.add(series, prepared=second)
+
+            writes.run(add)
+    except (ConfigurationError, LookupError):
+        writes.run(mark)
+        return False
+    except ActivationError as error:
+        # A plugin that failed to start may start next time, so nothing is marked.
+        logger.warning("Could not add the default metadata sources: %s", error)
+        return False
+    logger.info("Added TMDB and TVmaze as this new host's metadata sources")
+    return True

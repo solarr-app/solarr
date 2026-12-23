@@ -1,6 +1,6 @@
 # ADR-0083: Default metadata sources and a shared TMDB key
 
-Status: proposed (2026-12-23).
+Status: accepted (2026-12-23).
 Scope: metadata sources on a new host, the TMDB credential, how old movie metadata may get.
 Builds on: ADR-0041 (retained secrets), ADR-0066 (first-run setup code).
 Amends: ADR-0056 (catalog refresh), the age at which a movie is due.
@@ -43,8 +43,9 @@ The maintainer chose the first on 2026-12-23.
    new when it has no account and no plugin instance of any kind, checked at
    startup before a configured first administrator is created.
 4. **The defaults are offered once.** A `host_settings` marker is written on the
-   first start with this version, whether or not sources were added, in the
-   same transaction as the sources. Removing a default is therefore permanent,
+   first start with this version, whether or not sources were added, and before
+   the sources, so a crash can leave fewer of them but never a second offer.
+   Only a plugin that fails to start leaves the offer open. Removing a default is therefore permanent,
    and an existing host never gains one.
 5. **Failures say what to do.** When TMDB refuses (401) or limits (429) the
    shared token, lookup, search and the source's test say that Solarr's shared

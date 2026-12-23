@@ -4,6 +4,23 @@ User-facing changes to the Solarr application. Versions follow Semantic
 Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+
+- A new Solarr starts with TMDB and TVmaze, so movies and series can be found
+  without making an account or entering a key. An existing one keeps its
+  sources; removing its saved TMDB credential switches it to the shared access.
+- When TMDB refuses or limits a request, the message says what to do.
+
+### Changed
+
+- Movie metadata is refreshed after 150 days instead of 180, within the six
+  months TMDB allows it to be kept.
+- A script that adds a metadata source keyed `tmdb` or `tvmaze` to a new Solarr
+  now gets a conflict, because both are already there. Update or remove them
+  instead.
+
 ## [0.1.0] - 2026-12-20
 
 First public release. Solarr manages movies and TV in one application.

@@ -100,3 +100,19 @@ def test_a_host_with_only_an_indexer_gains_nothing(tmp_path: Path) -> None:
 
 def test_a_build_without_a_shared_token_adds_nothing(tmp_path: Path) -> None:
     assert _sources(tmp_path / "library.db") == []
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_plugin_that_fails_to_start_is_offered_again_on_the_next_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "library.db"
+
+    def broken(_self: object, _configuration: object) -> None:
+        raise OSError("no worker")
+
+    with monkeypatch.context() as patched:
+        patched.setattr("solarr.builtins._tvmaze.TvmazeMetadataProvider.__init__", broken)
+        assert _sources(database) == []
+
+    assert _sources(database) == DEFAULTS

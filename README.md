@@ -130,9 +130,11 @@ subscribing. TV information provided by [TVmaze](https://www.tvmaze.com),
 licensed under CC BY-SA. Scene episode numbering provided by
 [TheXEM](https://thexem.info).
 
-Each service's terms bind whoever configures it. TMDB's license excludes
-commercial use, so selling or hosting Solarr commercially needs your own
-agreement with TMDB. TheTVDB is optional: Solarr ships no key for it and runs
+Solarr ships shared TMDB access, so movies work without a key; your own TMDB
+credential replaces it. TMDB's license excludes commercial use, so selling or
+hosting Solarr commercially needs your own agreement with TMDB, and the shared
+token in `src/solarr/builtins/_tmdb_shared.py` emptied or replaced with yours.
+TheTVDB is optional: Solarr ships no key for it and runs
 no proxy, so its terms are between you and TheTVDB, and a key may need a
 subscriber PIN. TVmaze covers TV without a key.
 

@@ -208,6 +208,13 @@ def provision_native() -> dict[str, Any]:
             {"url": "http://sabnzbd:8080", "api_key": SAB_API_KEY},
         ),
     )
+    if _by_key("metadata-providers", "lab-tmdb") is None:
+        # A new host starts with TMDB and TVmaze (ADR-0083), which would answer
+        # before the lab's fixtures and reach the internet. Once the lab is set
+        # up, a source of that name is the developer's own.
+        for key in ("tmdb", "tvmaze"):
+            if _by_key("metadata-providers", key) is not None:
+                SOLARR.request("DELETE", f"/api/v1/metadata-providers/{key}")
     for path, key, name, plugin_id, configuration in instances:
         if _by_key(path, key) is not None:
             continue

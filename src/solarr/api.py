@@ -474,7 +474,6 @@ def create_app(
             )
             stop_plugin_startups.append(download_clients.stop_startup)
             join_plugin_startups.append(download_clients.join_startup)
-            offer_default_metadata_sources(engine, writes)
             metadata_providers = MetadataProviderService(
                 installed.metadata_providers,
                 PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
@@ -1011,6 +1010,7 @@ def create_app(
                 acquisition_removal=acquisition_removal,
             )
             app.state.runtime = host_runtime
+            offer_default_metadata_sources(engine, writes, metadata_providers)
             _log_startup(database, providers)
             if initial_admin is not None:
                 _seed_first_admin(host_runtime.accounts, initial_admin)
