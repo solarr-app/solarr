@@ -1,6 +1,8 @@
 # ADR-0056: Catalog refresh and monitoring of newly listed items
 
-Status: accepted (2026-10-11), amended 2026-10-11 (Decision 9).
+Status: accepted (2026-10-11), amended 2026-10-11 (Decision 9)
+and 2026-12-23 (Decision 6: a movie is due after 150 days, not Radarr's 180, by
+[ADR-0083](0083-default-metadata-sources.md)).
 Problem: the episode catalog is frozen at add time.
 Builds on: ADR-0055 (scheduled host tasks), ADR-0026 (host-owned target facts),
 ADR-0025 (compat ids).
@@ -101,7 +103,7 @@ Sonarr `develop` @ `cab419a`, Radarr `develop` @ `2c205ed`:
      undated beside dated items of its group (Sonarr's aired "TBA" episode);
    - a target that dates no item (a movie) follows Radarr's
      `ShouldRefreshMovie` over its stored release dates: due when never
-     refreshed or over 180 days old, or while no release date is known or one
+     refreshed or over 150 days old, or while no release date is known or one
      is upcoming or in the last 30 days.
    Both rules read item dates and stored metadata only, so core stays
    media-blind. One target's failure is logged at WARNING and does not stop

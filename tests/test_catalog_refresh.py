@@ -901,12 +901,13 @@ def test_a_movie_is_due_while_a_release_is_unknown_upcoming_or_recent(tmp_path: 
         f"movie/{target.key}" for target in (unknown, upcoming, recent)
     )
     assert result["skipped"] == 1
-    # A released movie is refreshed only once its metadata is 180 days old.
-    host.clock[0] = NOW + timedelta(days=100)
+    # A released movie is refreshed once its metadata is 150 days old, a month
+    # before TMDB's six-month limit on keeping it (ADR-0083).
+    host.clock[0] = NOW + timedelta(days=148)
     assert f"movie/{released.key}" not in cast(
         "list[str]", host.service.refresh_many(scheduled=True)["failed"]
     )
-    host.clock[0] = NOW + timedelta(days=181)
+    host.clock[0] = NOW + timedelta(days=150)
     assert f"movie/{released.key}" in cast(
         "list[str]", host.service.refresh_many(scheduled=True)["failed"]
     )

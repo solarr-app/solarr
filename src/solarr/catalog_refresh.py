@@ -54,9 +54,11 @@ PASS_BUDGET = timedelta(minutes=10)
 
 #: A title refreshed this recently is not due.
 _FRESH = timedelta(hours=11)
-#: Upstream refreshes any series after 30 days and any movie after 180.
+#: Upstream refreshes any series after 30 days and any movie after 180. TMDB's
+#: terms forbid keeping its data beyond 6 months, so a movie is due after 150,
+#: which leaves a month for refreshes that fail (ADR-0083).
 _STALE_DATED = timedelta(days=30)
-_STALE_UNDATED = timedelta(days=180)
+_STALE_UNDATED = timedelta(days=150)
 _RECENT = timedelta(days=30)
 #: How many refused titles the pass's one warning names.
 _REFUSED_NAMED = 10
@@ -289,8 +291,8 @@ class CatalogRefreshService:
         window, otherwise while an item is dated in the last 30 days or later,
         or an item is undated beside dated ones in its group (upstream's "TBA").
         A target that dates no item (a movie) follows upstream's
-        ``ShouldRefreshMovie`` over its stored release dates: due after 180
-        days, otherwise while no release date is known or one is upcoming or
+        ``ShouldRefreshMovie`` over its stored release dates: due after 150
+        days (upstream's 180 shortened by ADR-0083), otherwise while no release date is known or one is upcoming or
         in the last 30 days.
         """
 
