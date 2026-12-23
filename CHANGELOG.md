@@ -4,7 +4,7 @@ User-facing changes to the Solarr application. Versions follow Semantic
 Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-24
 
 ### Added
 
