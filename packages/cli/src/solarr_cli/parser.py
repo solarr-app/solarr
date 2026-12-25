@@ -249,9 +249,23 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     item_file_actions.add_parser("show", help="one item's file").add_argument(
         "key", metavar="OWNER/KEY/ITEM", help="the item, such as tv/show-name/s01e02"
     )
-    item_file_actions.add_parser(
-        "forget", help="stop tracking one item's file, leaving it on disk"
-    ).add_argument("key", metavar="OWNER/KEY/ITEM", help="the item, such as tv/show-name/s01e02")
+    forget = item_file_actions.add_parser(
+        "forget",
+        help=(
+            "stop tracking one item's file, which stays on disk unless --delete-file. "
+            "Exits 1 if it could not be deleted"
+        ),
+    )
+    forget.add_argument(
+        "key", metavar="OWNER/KEY/ITEM", help="the item, such as tv/show-name/s01e02"
+    )
+    forget.add_argument(
+        "--delete-file",
+        action="store_true",
+        help=(
+            "also delete the file and its subtitles from disk; if that fails, the file stays tracked"
+        ),
+    )
 
     unmet = kinds.add_parser("cutoff-unmet", help="items whose present file is not good enough")
     unmet.add_argument("--target", metavar="OWNER/KEY", help="only this title's")

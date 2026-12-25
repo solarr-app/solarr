@@ -187,6 +187,9 @@ def command_failure(arguments: argparse.Namespace, result: object) -> str | None
         return failed_entry(result)
     if kind == "upgrade":
         return failed_entries(result)
+    if (kind, action) == ("item-file", "forget") and isinstance(result, dict):
+        error = cast(dict[str, object], result).get("error")
+        return str(error) if error else None
     if kind in INSTANCE_COLLECTIONS and action == "test" and isinstance(result, dict):
         answer = cast(dict[str, object], result)
         return None if answer.get("ok") else str(answer.get("message"))
@@ -320,7 +323,13 @@ def _item_file_over_http(
         f"/api/v1/item-files/{quote(owner, safe='')}"
         f"/{quote(target_key, safe='')}/{quote(item, safe='')}"
     )
-    return http_json(server, api_key, "GET" if action == "show" else "DELETE", path)
+    if action == "show":
+        return http_json(server, api_key, "GET", path)
+    if argument(arguments, "delete_file") is True:
+        return http_json(
+            server, api_key, "DELETE", f"{path}?delete_file=true", timeout=PLUGIN_WAIT_SECONDS
+        )
+    return http_json(server, api_key, "DELETE", path)
 
 
 def _item_reference(value: str) -> tuple[str, str, str]:
