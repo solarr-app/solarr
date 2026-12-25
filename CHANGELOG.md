@@ -5,6 +5,38 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- `solarr --output json|text` (short `-o`) chooses how any command prints its
+  result. Text shows lists as tables and single items as `name: value` lines.
+- `solarr item-file forget` takes `--delete-file`, which also deletes the file.
+
+### Changed
+
+- **Breaking:** `solarr` now prints text when its output is a terminal. Pipes, files
+  and `$(…)` still get JSON. A script that reads JSON from a terminal needs
+  `--output json`.
+- `solarr --help` says what the command is for and groups the commands by area. A
+  mistyped command gets a short error that suggests the closest match.
+
+### Fixed
+
+- One release whose download link fails no longer stops the automatic search for
+  every item behind it. Only its own item waits before the next try.
+- When a torrent file cannot be fetched, the message blames the release's download
+  link instead of the download client. The log names a release that could not be
+  grabbed, as a warning.
+- A release that turns out to hold nothing to import, such as another episode or
+  no known video file, is blocklisted. It was grabbed again on the next
+  RSS sync or search, and failed again. You can still grab it by hand.
+- With file analysis on, a download that is not a readable video is no longer
+  imported. Its release is blocklisted, and the queue says why. You can still
+  import the file by hand.
+- An episode grabbed as `Show S02E11` imports when its file is named
+  `Show 2nd Season - 11`. It could be read as season 1 and refused.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
