@@ -15,10 +15,10 @@ import re
 import shutil
 import stat
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from time import monotonic
+from time import monotonic, time
 from uuid import uuid4
 
 from solarr.acquisition_content import (
@@ -47,9 +47,8 @@ from solarr.media import (
     PresentableModule,
     describe_items,
     presented_items,
-    states_media,
 )
-from solarr.media_info import MediaFacts
+from solarr.media_info import MediaFacts, UnreadableVideo
 from solarr.plugins import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
 from solarr.storage import AcquisitionStore, ItemFileStore
@@ -66,9 +65,13 @@ from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, Met
 # The pre-split name, which the diagnostic log shows as the component.
 logger = logging.getLogger("solarr.acquisition")
 
-#: Seconds one import may spend reading what its files hold for their names.
+#: Seconds after which one import starts reading no further file with ffprobe.
 #: A pack's videos share it, so a hung mount delays an import once, not per file.
 SOURCE_READ_BUDGET = 300.0
+#: Seconds since its last change before a file ffprobe finds no video in is
+#: judged by that: one still being moved to its folder reads the same.
+UNREADABLE_SETTLE = 5 * 60.0
+_UNREADABLE = "ffprobe finds no video in it, so the file is damaged or fake"
 
 
 def _grabbed_reading(
@@ -201,6 +204,26 @@ def _not_an_upgrade(policy: DecisionPolicy, incoming: ItemFile, present: ItemFil
             f"{new.format_score} does not improve on existing {current.format_score}"
         )
     return None
+
+
+@dataclass(frozen=True, slots=True)
+class _SourceReadings:
+    """What ffprobe read of a transfer's videos, before the host write."""
+
+    media: Mapping[Path, MediaFacts] = field(default_factory=dict[Path, MediaFacts])
+    #: Those it found no video in.
+    unreadable: frozenset[Path] = frozenset()
+    #: One it found no video in that may still be being written.
+    settling: Path | None = None
+
+
+#: A file's size and times, which differ once it is written to again.
+type _Stamp = tuple[int, int, int]
+
+
+def _stamp(path: Path) -> _Stamp:
+    status = path.stat()
+    return status.st_size, status.st_mtime_ns, status.st_ctime_ns
 
 
 class _ImportRefused(ValueError):
@@ -419,6 +442,7 @@ class ImportPlacement:
         remove_subtitles: Callable[[LibraryTarget, str], Sequence[str]] | None = None,
         read_source: Callable[[Path], MediaFacts | None] = lambda _path: None,
         stored_media: Callable[[str], MediaFacts | None] = lambda _path: None,
+        clock: Callable[[], float] = time,
     ) -> None:
         """
         ``block_release`` durably records a blocklist entry (ADR-0046); absent,
@@ -433,10 +457,12 @@ class ImportPlacement:
         ``remove_subtitles`` is the host's authorized unlink of a recorded
         video's subtitle files, returning a note per file left behind (ADR-0069
         Decision 5); absent, nothing is removed. ``read_source`` says what
-        ffprobe reads of a file being named (ADR-0050 Decision 10).
+        ffprobe reads of a file about to be imported, raising
+        ``UnreadableVideo`` for one that is no video (ADR-0070).
         """
 
         self._block_release = block_release
+        self._clock = clock
         self._download_clients = download_clients
         self._events = events
         self._extra_files = extra_files
@@ -462,6 +488,8 @@ class ImportPlacement:
         # Each grabbed acquisition whose import placed only some files: the
         # latest reason, and when it first failed in this process.
         self._incomplete: dict[str, tuple[str, float]] = {}
+        # What was read of each unsettled acquisition's files.
+        self._held_media: dict[str, dict[Path, tuple[_Stamp, MediaFacts]]] = {}
 
     def stuck_imports(self) -> tuple[tuple[str, str], ...]:
         """Each grabbed acquisition whose import has failed to place a file for
@@ -479,6 +507,7 @@ class ImportPlacement:
             if record is None or record.state is not AcquisitionState.GRABBED:
                 # Removed, failed or imported another way since.
                 self._incomplete.pop(acquisition_id, None)
+                self._held_media.pop(acquisition_id, None)
                 continue
             stuck.append((acquisition_id, reason))
         return tuple(sorted(stuck, key=lambda entry: int(entry[0])))
@@ -504,13 +533,13 @@ class ImportPlacement:
         status = self._import_status(initial)
         # Before the lock as well as the write: ffprobe may take minutes over a
         # slow mount, and a person removing this transfer must not wait for it.
-        media: Mapping[Path, MediaFacts] = {}
+        readings = _SourceReadings()
         if (
             initial.state is AcquisitionState.GRABBED
             and isinstance(status, DownloadStatus)
             and status.state is DownloadState.COMPLETED
         ):
-            media = self._source_media(initial, status.files)
+            readings = self._read_sources(initial, status.files)
         lock = self._transfer_lifecycle.for_record(initial)
         with lock:
             self._store.require_canonical(acquisition_id)
@@ -520,7 +549,10 @@ class ImportPlacement:
                 initial.handle,
             ):
                 raise LookupError("this download's transfer changed")
-            return self._import_completed(acquisition_id, status, media)
+            settled = self._import_completed(acquisition_id, status, readings)
+        if settled.state is not AcquisitionState.GRABBED:
+            self._held_media.pop(acquisition_id, None)
+        return settled
 
     def _import_status(self, record: AcquisitionRecord) -> DownloadStatus | Exception | None:
         if (
@@ -565,7 +597,7 @@ class ImportPlacement:
         self,
         acquisition_id: str,
         status_result: DownloadStatus | Exception | None,
-        media: Mapping[Path, MediaFacts],
+        readings: _SourceReadings,
     ) -> AcquisitionRecord:
         record, layout = self._store.get(acquisition_id)
         if record.state is AcquisitionState.IMPORTED:
@@ -607,6 +639,11 @@ class ImportPlacement:
             return self._update(
                 replace(record, message=f"transfer is {status.state.value}", import_failures=())
             )
+        if readings.settling is not None:
+            name = readings.settling.name
+            return self._hold(
+                record, ImportFailure(name, f"{name}: ffprobe finds no video in it yet")
+            )
         pre_staged: dict[tuple[Path, Path], Path] = {}
         pre_stage_errors: dict[tuple[Path, Path], Exception] = {}
         try:
@@ -617,7 +654,7 @@ class ImportPlacement:
                             record,
                             layout,
                             status.files,
-                            media,
+                            readings,
                             pre_staged=pre_staged,
                             pre_stage_errors=pre_stage_errors,
                             defer_copy=True,
@@ -682,56 +719,66 @@ class ImportPlacement:
                 )
         return imported
 
-    def _source_media(
-        self, record: AcquisitionRecord, files: tuple[str, ...]
-    ) -> Mapping[Path, MediaFacts]:
-        """What is in the files an import will name, when their names say.
+    def _read_sources(self, record: AcquisitionRecord, files: tuple[str, ...]) -> _SourceReadings:
+        """What ffprobe reads of the files an import will place.
 
-        Upstream reads every imported file. A name that states nothing about
-        the file costs nothing here, and whatever cannot be read in time
-        renders its tokens empty: a name is never a reason to fail an import.
+        As upstream reads every imported file: for its name (ADR-0050), and so
+        that one which is no video replaces nothing (ADR-0070). Whatever
+        cannot be read in time is imported with its name's media tokens empty.
         """
 
-        module = self._module_for(record.target.owner)
-        if module is None:
-            return {}
         try:
             sources = content_files(files)
-            expanded = {item.key: item for item in module.expand(record.target)}
-            items = tuple(expanded[key] for key in record.item_keys if key in expanded)
-            # A pack's videos are named one by one, and one episode can choose
-            # another template than the whole release would.
-            names = (items, *((item,) for item in items)) if len(items) > 1 else (items,)
             if not _is_pack(record.item_keys, sources):
                 sources = [max(sources, key=lambda path: path.stat().st_size)]
-        except (LookupError, OSError, ValueError):
-            return {}
-        facts = self.file_facts(record.target, record.quality, record.release)
-        if facts is None or not any(
-            states_media(lambda file, named=named: module.import_layout(named, file), facts)
-            for named in names
-            if named
-        ):
-            return {}
+            stamps = {source: _stamp(source) for source in sources}
+        except (OSError, ValueError):
+            return _SourceReadings()
         deadline = monotonic() + SOURCE_READ_BUDGET
+        # A held import comes back every poll; its files are read once.
+        held = self._held_media.get(record.id, {})
         media: dict[Path, MediaFacts] = {}
-        for source in sources:
-            if monotonic() >= deadline:
-                logger.warning(
-                    "file analysis budget spent; %s is named without media facts", source
-                )
+        unreadable: set[Path] = set()
+        for source, stamp in stamps.items():
+            if source in held and held[source][0] == stamp:
+                media[source] = held[source][1]
                 continue
-            read = self._read_source(source)
+            if monotonic() >= deadline:
+                logger.warning("file analysis budget spent; %s is imported unread", source)
+                continue
+            try:
+                read = self._read_source(source)
+            except UnreadableVideo as error:
+                if self._still_written(source, stamp):
+                    return _SourceReadings(settling=source)
+                logger.warning("%s is not a video: %s", source, error)
+                unreadable.add(source)
+                continue
             if read is not None:
                 media[source] = read
-        return media
+        self._held_media[record.id] = {source: (stamps[source], media[source]) for source in media}
+        return _SourceReadings(media, frozenset(unreadable))
+
+    def _still_written(self, path: Path, stamp: _Stamp) -> bool:
+        """Whether a file changed since ``stamp`` was taken, or shortly before.
+
+        A copy may restore the original's modification time when it is done,
+        never its change time, and a file server's clock may run ahead.
+        """
+
+        try:
+            if _stamp(path) != stamp:
+                return True
+        except OSError:
+            return True
+        return abs(self._clock() - max(stamp[1:]) / 1e9) < UNREADABLE_SETTLE
 
     def _place_and_persist_import(
         self,
         record: AcquisitionRecord,
         layout: PurePosixPath,
         files: tuple[str, ...],
-        media: Mapping[Path, MediaFacts] | None = None,
+        readings: _SourceReadings,
         *,
         pre_staged: dict[tuple[Path, Path], Path] | None = None,
         pre_stage_errors: dict[tuple[Path, Path], Exception] | None = None,
@@ -756,7 +803,7 @@ class ImportPlacement:
             raise _SettledElsewhere(current)
         if not self._target_exists(record.target):
             raise LookupError("the title this download was for is no longer in the library")
-        media = {} if media is None else media
+        media = readings.media
         # A pack's videos are each named on their own, in ``_import_each``.
         single = next(iter(media.values())) if len(media) == 1 else None
         layout = self._current_layout(record, layout, single)
@@ -770,6 +817,8 @@ class ImportPlacement:
         module = self._module_for(record.target.owner)
         pack = _is_pack(record.item_keys, sources)
         source = max(sources, key=lambda path: path.stat().st_size)
+        if not pack and source in readings.unreadable:
+            raise NothingToImport(f"{source.name}: {_UNREADABLE}")
         names_its_own = False
         if module is not None and not pack:
             coordinator = ClaimCoordinator((module,))
@@ -800,7 +849,7 @@ class ImportPlacement:
                 module,
                 sources if pack else (source,),
                 refused,
-                media,
+                readings,
                 pre_staged=pre_staged,
                 pre_stage_errors=pre_stage_errors,
                 defer_copy=defer_copy,
@@ -990,7 +1039,7 @@ class ImportPlacement:
         module: AcquirableModule,
         sources: Sequence[Path],
         refused: Mapping[str, str],
-        media: Mapping[Path, MediaFacts],
+        readings: _SourceReadings,
         *,
         pre_staged: dict[tuple[Path, Path], Path] | None = None,
         pre_stage_errors: dict[tuple[Path, Path], Exception] | None = None,
@@ -1015,6 +1064,7 @@ class ImportPlacement:
         """
 
         target = record.target
+        media = readings.media
         expanded = module.expand(target)
         position = {item.key: index for index, item in enumerate(expanded)}
         requested = set(record.item_keys)
@@ -1046,6 +1096,9 @@ class ImportPlacement:
                     f"{source.name}: {self._item_labels(target, foreign)} "
                     "was not found in the grabbed release"
                 )
+                continue
+            if source in readings.unreadable:
+                rejections.append(f"{source.name}: {_UNREADABLE}")
                 continue
             matched.append((source, items))
 

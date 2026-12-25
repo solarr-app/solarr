@@ -131,7 +131,8 @@ def _revision() -> str:
 def _in_child(tree: Path | None, arguments: list[str], output: Path) -> Results:
     """One side measured in its own process; ``tree`` supplies the application."""
 
-    environment = dict(os.environ)
+    # The flows import payloads that are no videos, which a found ffprobe refuses.
+    environment = dict(os.environ) | {"SOLARR_FFPROBE": "none"}
     if tree is not None:
         environment["PYTHONPATH"] = os.pathsep.join(str(tree / part) for part in _SOURCES)
     subprocess.run(

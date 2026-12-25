@@ -101,7 +101,7 @@ docker compose run --rm --user 0 solarr chown -R 1000:1000 /data /library
 You need Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), and Node.js and
 pnpm in the versions `package.json` and `.node-version` pin, to build the web UI.
 `ffprobe` (part of FFmpeg) is optional: without it Solarr cannot read what is
-inside media files, and health says so.
+inside media files or refuse a download that is no real video, and health says so.
 
 ```bash
 uv sync

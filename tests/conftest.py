@@ -38,6 +38,7 @@ import solarr.routes
 import solarr.scene_numbering
 import solarr.storage.database
 from solarr.media import ItemPresentation, LibraryTarget, MediaItem, TargetPresentation
+from solarr.media_info import FFPROBE_ENVIRONMENT
 from solarr.plugin_channel import ScriptedPluginChannel
 from solarr.plugins import (
     HostPlugins,
@@ -189,6 +190,13 @@ def _no_managed_plugin_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     """A contributor's own ``SOLARR_PLUGINS_DIR`` is never locked, pruned or loaded by a test."""
 
     monkeypatch.delenv("SOLARR_PLUGINS_DIR", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_ffprobe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A host finds no ffprobe unless its test names one: the fixtures' videos are not videos."""
+
+    monkeypatch.setenv(FFPROBE_ENVIRONMENT, "no-ffprobe-in-tests")
 
 
 @pytest.fixture(autouse=True)

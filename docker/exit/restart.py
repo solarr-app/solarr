@@ -33,6 +33,7 @@ from dossier import (
     require,
     wait_for,
 )
+from usenet import payload_bytes
 
 MOVIE_ITEM = "default"
 EPISODE_ITEM = "s01e02"
@@ -88,12 +89,7 @@ def container_identity(service: str) -> dict[str, str]:
 
 
 def expected_digest(release_title: str) -> str:
-    payload = bytearray()
-    counter = 0
-    while len(payload) < PAYLOAD_SIZE:
-        payload += hashlib.sha256(f"{release_title}:{counter}".encode()).digest()
-        counter += 1
-    return hashlib.sha256(bytes(payload[:PAYLOAD_SIZE])).hexdigest()
+    return hashlib.sha256(payload_bytes(release_title)).hexdigest()
 
 
 def file_facts(path: str) -> dict[str, object]:

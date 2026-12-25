@@ -32,6 +32,7 @@ __all__ = [
     "FfprobeReader",
     "MediaFacts",
     "SubtitleTrack",
+    "UnreadableVideo",
     "VideoTrack",
     "audio_channels",
     "audio_codec",
@@ -429,6 +430,31 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
     return MediaFacts(container, duration, video, audio, subtitles)
 
 
+class UnreadableVideo(ValueError):
+    """ffprobe read the file and found no media in it."""
+
+
+#: What ffprobe says of a file it could read but found no media in
+#: (``AVERROR_INVALIDDATA``). It names a disk, permission or path error otherwise.
+_INVALID_DATA = "Invalid data found when processing input"
+
+
+#: How much of each end of a file is read to tell a disk error from bad data.
+_ENDS_BYTES = 1024 * 1024
+
+
+def _read_ends(path: Path) -> None:
+    """Read a file's start and end, raising the ``OSError`` a bad disk gives.
+
+    ffprobe reports a header it failed to read as invalid data too.
+    """
+
+    with open(path, "rb") as file:
+        file.read(_ENDS_BYTES)
+        file.seek(max(0, os.fstat(file.fileno()).st_size - _ENDS_BYTES))
+        file.read(_ENDS_BYTES)
+
+
 type Runner = Callable[[Sequence[str], float], str]
 
 
@@ -505,11 +531,17 @@ class FfprobeReader:
 
     def read(self, path: Path) -> MediaFacts:
         """Raises ``ValueError`` (and ``OSError``, ``TimeoutExpired``) for a
-        file ffprobe could not read."""
+        file ffprobe could not read: ``UnreadableVideo`` when it is no video."""
 
         self._deadline = monotonic() + self._timeout
         streams = ("-show_format", "-show_streams")
-        document = self._document(path, "-probesize", "50000000", *streams)
+        try:
+            document = self._document(path, "-probesize", "50000000", *streams)
+        except ValueError as error:
+            if str(error).endswith(_INVALID_DATA):
+                _read_ends(path)
+                raise UnreadableVideo(str(error)) from None
+            raise
         if needs_deeper_probe(document):
             document = self._document(
                 path, "-probesize", "150000000", "-analyzeduration", "150000000", *streams

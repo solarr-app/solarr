@@ -323,10 +323,10 @@ tokens a source, so they render with upstream's meanings (Sonarr and Radarr
     the facts only to restore them. That includes a file just renamed, until
     the worker reads it at its new path. With analysis off or no ffprobe, tokens
     render empty, as upstream.
-- **Cost.** A file is read only for a name that depends on what is in it, found
-  by rendering the name with and without a stand-in reading. Solarr's default
-  templates never run ffprobe at import, and the worker still reads the placed
-  file. The source reading is not stored, because its path is about to change.
+- **Cost.** A reviewed import reads a file only for a name that depends on what
+  is in it, found by rendering the name with and without a stand-in reading. A
+  completed-download import reads every file (ADR-0070 Decision 8). The worker
+  still reads the placed file. The source reading is not stored, because its path is about to change.
 - **Adoption.** A re-import keeps these tokens with no lost-token note. Sonarr's
   `{MediaInfo 3D}` is still dropped, since Sonarr renders nothing for it.
 - **Declared difference.** A language neither the parser's ISO table nor
