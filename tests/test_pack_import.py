@@ -28,6 +28,7 @@ from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TitleAlias, Tv
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
 from solarr.storage import LibraryStore, create_library_engine, migrate
 from solarr.subtitle_files import ExtraFileConfiguration
+from solarr_parser import InterpretationShape
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 
 from .test_acquisition import Pipeline, Seams, _build_pipeline
@@ -692,3 +693,98 @@ def test_an_untitled_file_counts_seasons_as_its_release_does(
     show = pipeline.library_root / "Pack Show"
     assert len(list((show / "Season 02").glob("*.mkv"))) == len(keys)
     assert not (show / "Season 01").exists()
+
+
+_ALIASED = LibraryTarget("tv", "anime-show")
+
+
+def _anime_grab(tmp_path: Path, release: str) -> tuple[Pipeline, AcquisitionRecord]:
+    """An absolute-numbered series, two seasons of twelve, whose second season's
+    title is an alias of the whole series, grabbed as S02E11."""
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    seeding = LibraryStore(engine=create_library_engine(database))
+    seeding.add_tv(
+        TvRecord(
+            _ALIASED,
+            "Anime Show",
+            (
+                TitleAlias("Anime Show 1st Season"),
+                TitleAlias("Anime Show 2nd Season"),
+                TitleAlias("Anime Show S2"),
+                TitleAlias("First Arc", season=1),
+            ),
+            tuple(
+                EpisodeRecord(
+                    MediaItem(_ALIASED, f"s{season:02d}e{number:02d}"),
+                    season,
+                    number,
+                    absolute_numbers=((season - 1) * 12 + number,),
+                )
+                for season in (1, 2)
+                for number in range(1, 13)
+            ),
+            preferred_shape=InterpretationShape.ABSOLUTE_EPISODE,
+        )
+    )
+    seeding.close()
+    pipeline = _build_pipeline(tmp_path, catalog=f"titles:{release}", seed=False)
+    record = pipeline.service.start(_ALIASED, ("s02e11",))
+    assert record.state is AcquisitionState.GRABBED, record.rejections
+    return pipeline, record
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "[Group] Anime Show 2nd Season - 11 [1080p].mkv",
+        "[Group] Anime Show S2 - 11 [1080p].mkv",
+        # The same episode's true absolute number.
+        "[Group] Anime Show - 23 [1080p].mkv",
+    ],
+)
+def test_the_only_file_of_a_grab_may_number_its_episode_absolutely(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    release = "[Group] Anime Show S02E11 [1080p][WEB-DL]"
+    pipeline, record = _anime_grab(tmp_path, release)
+    _complete(pipeline, monkeypatch, {name: _SIZE}, release)
+
+    imported = pipeline.imports.import_completed(record.id)
+
+    assert (imported.state, imported.message) == (AcquisitionState.IMPORTED, "import complete")
+    assert [
+        number
+        for number in ("s01e11", "s02e11")
+        if pipeline.files.get(_ALIASED, number) is not None
+    ] == ["s02e11"]
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        # Another episode's number: the file is not the one grabbed.
+        {"[Group] Anime Show - 05 [1080p].mkv": _SIZE},
+        # Absolute 11 is the first season's, in an absolute-numbered series.
+        {"[Group] Anime Show - 11 [1080p].mkv": _SIZE},
+        # A season the title names or stands for says which episode it is.
+        {"[Group] Anime Show 1st Season - 11 [1080p].mkv": _SIZE},
+        {"[Group] First Arc - 11 [1080p].mkv": _SIZE},
+        {"[Group] Anime Show S01E11 [1080p].mkv": _SIZE},
+        # Several videos: nothing says which of them the release's name means.
+        {"[Group] Anime Show S2 - 11 [1080p].mkv": _SIZE, "[Group] Anime Show S2 - 10.mkv": 10},
+    ],
+)
+def test_a_file_that_is_not_plainly_the_grabbed_episode_is_not_imported_as_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: dict[str, int]
+) -> None:
+    release = "[Group] Anime Show S02E11 [1080p][WEB-DL]"
+    pipeline, record = _anime_grab(tmp_path, release)
+    _complete(pipeline, monkeypatch, names, release)
+
+    failed = pipeline.imports.import_completed(record.id)
+
+    assert failed.state is AcquisitionState.FAILED
+    assert "was not found in the grabbed release" in failed.message
+    assert pipeline.files.list(_ALIASED) == ()
