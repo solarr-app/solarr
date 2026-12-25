@@ -16,6 +16,7 @@ from solarr_cli.commands import (
 )
 from solarr_cli.hosting import Host
 from solarr_cli.output import FORMATS
+from solarr_cli.usage import CommandParser, ProgramParser
 
 _ROLES = get_args(UserBodyRole)
 _WATCH_INTERVAL_SECONDS = 5.0
@@ -41,10 +42,13 @@ INTERPRETATION_SHAPES = ("unnumbered", "season-episode", "absolute-episode", "da
 
 
 def build_parser(host: Host | None) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description=__doc__,
+    parser = ProgramParser(
+        description=(
+            "Manage a library of series and movies: find releases, download and import them, "
+            "and keep the files in order."
+        ),
         epilog=(
-            "A server command needs --server or SOLARR_URL, and SOLARR_API_KEY. Results go to "
+            "Each command has its own --help. A server command needs --server or SOLARR_URL, and SOLARR_API_KEY. Results go to "
             "standard output, as --output says. A failure prints 'error: ...' on standard error and "
             "exits 1; a usage mistake exits 2."
         ),
@@ -52,7 +56,9 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--server", metavar="URL", help="the host to address; overrides SOLARR_URL")
     _add_output(parser, None)
-    kinds = parser.add_subparsers(dest="kind", required=True)
+    kinds = parser.add_subparsers(
+        dest="kind", metavar="COMMAND", required=True, parser_class=CommandParser
+    )
 
     if host is not None:
         host.add_to_parser(target, kinds)
