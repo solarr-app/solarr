@@ -196,7 +196,7 @@ def test_a_table_command_states_its_route_arguments_and_help(command: HttpComman
         for name in _SEGMENTS.get(argument.where, (argument.wire or argument.dest,))
     }
     # These name the parsed invocation itself, so an argument cannot reuse them.
-    reserved = {"kind", "action", "server", "database"}
+    reserved = {"kind", "action", "server", "database", "output"}
     assert not reserved & {argument.dest for argument in command.arguments}
 
 
@@ -297,6 +297,38 @@ def test_a_table_body_is_written_against_the_model_its_route_declares(command: H
         assert isinstance(body, dict)
         written = set(cast("dict[str, object]", body))
     assert written and written <= _fields(command.model)
+
+
+def _schema(reference: dict[str, Any]) -> dict[str, Any]:
+    """The object a schema names, through a reference, a list or an optional."""
+
+    if "$ref" in reference:
+        return _schema(_DOCUMENT["components"]["schemas"][reference["$ref"].rsplit("/", 1)[1]])
+    if "items" in reference and reference.get("type") == "array":
+        return _schema(reference["items"])
+    for option in reference.get("anyOf", ()):
+        if option.get("type") != "null":
+            return _schema(option)
+    return reference
+
+
+@pytest.mark.parametrize(
+    "command",
+    [command for command in COMMANDS if command.columns is not None],
+    ids=lambda command: " ".join(command.words),
+)
+def test_a_chosen_column_is_a_field_the_route_answers_with(command: HttpCommand) -> None:
+    assert command.columns is not None
+    answered = _DOCUMENT["paths"][command.route][command.method.lower()]["responses"]["200"]
+    schema = answered["content"]["application/json"]["schema"]
+    row = _schema(schema)
+    if "array" not in str(schema.get("type")):
+        row = _schema(row["properties"][command.columns.rows])
+    for column in command.columns.columns:
+        found = row
+        for name in column.field.split("."):
+            found = _schema(found["properties"][name])
+        assert found.get("type") not in ("object", "array"), column.field
 
 
 def test_the_vocabulary_a_client_states_is_the_applications() -> None:

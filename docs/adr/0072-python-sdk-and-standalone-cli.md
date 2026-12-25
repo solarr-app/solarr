@@ -1,6 +1,6 @@
 # ADR-0072: A generated Python SDK and a standalone CLI package
 
-Status: accepted (2026-11-08).
+Status: accepted (2026-11-08); Decision 3 amended 2026-12-25 with text output.
 Builds on: ADR-0030 (OpenAPI is the frontend contract), ADR-0064 (strict typing),
 ADR-0066 (offline account recovery).
 
@@ -57,10 +57,29 @@ but send their fields as read.
 The SDK is deliberately not used for reading answers, nor to validate values
 before sending. Its parser raises on an enum value it does not know, so a CLI older
 than its host would crash on a field it only had to print, and would refuse a value
-the host accepts. Commands print the host's JSON unchanged, and the host's refusal
-is the one that reaches the user. Sending also stays on the CLI's own `urllib`
+the host accepts. The host's refusal is the one that reaches the user. Sending also stays on the CLI's own `urllib`
 transport, which carries its timeout wording and proxy-safe root-folder paths: both
 generated clients encode a path's `/` as `%2F`.
+
+A result is printed in one of two formats, chosen by the global `--output json|text`:
+
+- **JSON** is the host's answer unchanged, and the only stable format.
+- **Text** is for a person, and its layout may change in any release. A generic
+  layout covers every command: a list is a table of the fields that fit a cell, a
+  single item is `name: value` lines. Commands whose lists people read most choose
+  their columns in the command table. It reads the answer without the SDK's models
+  too, so a field a host does not send, or adds, cannot break it.
+
+Without the option, standard output decides: text on a terminal, JSON otherwise, so
+`solarr … | jq`, `$(solarr …)` and a redirect keep working. A script that runs in a
+terminal and lets the output through to it now shows text. The format changes nothing
+else: errors go to standard error in the same words, exit codes are the same, and an
+answer that is plain text, such as a log file, is printed as it came. `acquisition
+watch` prints a JSON line for each state, or in text a `state: message` line for each and
+then the settled entry.
+
+Text escapes control characters, because release names come from outside and could
+otherwise act on the terminal. JSON already escapes them.
 
 The offline `--database` commands read the same SDK bodies and convert them with
 the routes' own functions (`solarr.api._movie` and siblings), so a flag means one

@@ -16,6 +16,8 @@ class Local:
     #: Printed as the result, unless ``status`` says the command has already finished.
     result: object = None
     status: int | None = None
+    #: Why the command failed although it has a result; printed after it, and exits 1.
+    failure: str | None = None
 
 
 class Host(Protocol):
