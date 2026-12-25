@@ -6,6 +6,10 @@ one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- `solarr item-file forget` takes `--delete-file`, which also deletes the file.
+
 ### Fixed
 
 - A release that turns out to hold nothing to import, such as another episode or
@@ -13,12 +17,6 @@ one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
   RSS sync or search, and failed again. You can still grab it by hand.
 - An episode grabbed as `Show S02E11` imports when its file is named
   `Show 2nd Season - 11`. It could be read as season 1 and refused.
-
-## [Unreleased]
-
-### Added
-
-- `solarr item-file forget` takes `--delete-file`, which also deletes the file.
 
 ## [0.2.0] - 2026-12-24
 
