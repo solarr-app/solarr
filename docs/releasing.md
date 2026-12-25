@@ -70,8 +70,8 @@ variable; a native API change a client would notice; a plugin contract
 version bump; a database migration that cannot be rolled back by restoring
 the previous image with the pre-upgrade backup. Compatibility API surfaces
 follow upstream and are not Solarr's to break. Mark breaking commits with
-`!` (`feat(api)!: …`) or a `BREAKING CHANGE:` footer so the changelog lists
-them.
+`!` (`feat(api)!: …`) or a `BREAKING CHANGE:` footer, and say so in their
+changelog entry.
 
 Upgrades run database migrations forward only. Going back to an older version
 means restoring the backup taken before the upgrade
@@ -80,11 +80,14 @@ means restoring the backup taken before the upgrade
 ## Making an application release
 
 1. Choose the version from the unreleased changes and the rules above.
-2. Draft the changelog section from conventional commits:
-   `uv run --group release git-cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md`.
-   Rewrite the draft for readers: merge related entries, drop internal ones,
-   state breaking changes and what the user must do. For a hand-maintained
-   `[Unreleased]` section, rename it to `[X.Y.Z] - YYYY-MM-DD` instead.
+2. Move the [unreleased entries](changelog/README.md) into the changelog:
+   `uv run python tools/release_changelog.py X.Y.Z`. Compare the section with
+   `uv run --group release git-cliff --unreleased`, which lists the commits, and add
+   what is missing. Then edit it for readers: merge related entries, drop internal
+   ones, state breaking changes and what the user must do.
+   The tool stops if there are no entries: add them first. A final release after
+   pre-releases also covers their changes, so merge their sections into its own;
+   with no new entries, rename the last one to `[X.Y.Z] - YYYY-MM-DD` instead.
 3. Commit `chore(release): vX.Y.Z` with the changelog, after the full
    repository gates pass. When the release changes how plugins are installed or
    loaded, or what the image holds, also run the managed plugin checks:
