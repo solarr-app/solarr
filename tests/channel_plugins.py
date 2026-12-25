@@ -7,7 +7,17 @@ from collections.abc import Mapping
 from pathlib import Path
 from time import sleep
 
-from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult, ProbeResult
+from solarr_plugin_api import (
+    MetadataIdentifier,
+    MetadataKind,
+    MetadataResult,
+    ProbeResult,
+    ReleaseFetchError,
+)
+
+
+class ExpiredLinkError(ReleaseFetchError):
+    """A plugin's own refinement, which the host has never imported."""
 
 
 class ControlledPlugin:
@@ -48,6 +58,11 @@ class ControlledPlugin:
                 MetadataKind.MOVIE, "x" * (17 * 1024 * 1024), (MetadataIdentifier("tmdb", "1"),)
             )
         return None
+
+    def add(self, request: object) -> object:
+        if request == "dead link":
+            raise ExpiredLinkError("HTTP 500")
+        raise ConnectionError("client refused")
 
     def search(self, request: object) -> tuple[object, ...]:
         if request == "stall" or self.configuration.get("calls") == "stall":

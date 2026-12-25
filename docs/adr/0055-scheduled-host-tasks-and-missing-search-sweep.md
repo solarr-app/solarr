@@ -89,6 +89,14 @@ and catalog refresh need the same "run every N, survive restart" shape.
    does not count. When a release is accepted but no download client takes
    it, the pass stops without counting the attempt: the item can be fetched
    once the client answers, and later items would only repeat the refusal.
+   *Amended 2026-12-25 (issues #10, #11):* that holds only when the client is
+   at fault. A release whose own download link fails, or returns no usable
+   file, is recorded as `SearchFailure.RELEASE_NOT_FETCHED`. It counts as an
+   attempt, so its item backs off, and the pass goes on. An adapter that
+   fetches releases itself says so by raising the contract's
+   `ReleaseFetchError`; every other failed add still stops the pass. An add
+   the client never answered (`uncertain`) counts for its own item and also
+   stops the pass, so a hung client does not spend every item's backoff.
 9. **Logging**: each pass logs one INFO line under `solarr.search_sweep`
    naming items searched, grabbed, nothing found, skipped and still due. The
    per-item "automatic search for …" line the sweep's searches would add is

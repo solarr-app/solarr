@@ -8,6 +8,7 @@ import inspect
 import io
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -414,6 +415,14 @@ class QuietHandler(BaseHTTPRequestHandler):
     @override
     def log_message(self, format: str, *_arguments: object) -> None:
         del format
+
+
+@pytest.fixture
+def silent_port() -> Generator[int]:
+    """A provider that accepts connections and never answers."""
+
+    with socket.create_server(("127.0.0.1", 0), backlog=16) as listener:
+        yield listener.getsockname()[1]
 
 
 @contextmanager

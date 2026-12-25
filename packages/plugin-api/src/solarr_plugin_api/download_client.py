@@ -92,8 +92,23 @@ class DownloadStatus:
     missing: bool = False
 
 
+class ReleaseFetchError(RuntimeError):
+    """``add`` failed because of the release's own file, and the client took nothing.
+
+    Raise it only when the fault is the release's: its download link failed or did
+    not answer, or what it returned is no usable torrent or NZB. The host then
+    blames the release rather than the client, and moves on to other items. Raise
+    anything else for a fault of the client. State the reason without the download
+    link, which can carry credentials (additive, contract version 1).
+    """
+
+
 class DownloadClient(Protocol):
-    """The complete DownloadClient contract."""
+    """The complete DownloadClient contract.
+
+    ``add`` may raise ``ReleaseFetchError`` when an adapter fetches the release
+    itself and that fails.
+    """
 
     def probe(self) -> ProbeResult: ...
 

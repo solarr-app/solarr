@@ -30,9 +30,15 @@ from uuid import uuid4
 
 from solarr.plugin_discovery import FactoryReference
 from solarr.plugin_results import decode_result, encode_result
-from solarr.plugin_runtime import MAX_FRAME_BYTES, POOLS, AdapterRuntime, worker_main
+from solarr.plugin_runtime import (
+    MAX_FRAME_BYTES,
+    POOLS,
+    AdapterRuntime,
+    error_frame,
+    worker_main,
+)
 from solarr.plugins import ActivationError, ConfigurationError
-from solarr_plugin_api import call_deadline
+from solarr_plugin_api import ReleaseFetchError, call_deadline
 
 logger = logging.getLogger(__name__)
 Factory = Callable[[Mapping[str, str]], object]
@@ -423,12 +429,9 @@ class ProcessPluginChannel:
                             call.error = error
                     else:
                         name, message = cast(tuple[str, str], value)
-                        if name == "TimeoutError":
-                            call.error = TimeoutError(message)
-                        elif identifier == "activate" and name == "ValueError":
-                            call.error = ConfigurationError(message)
-                        else:
-                            call.error = ActivationError(f"{name}: {message}")
+                        call.error = _answered_error(
+                            name, message, activating=identifier == "activate"
+                        )
                     call.completed_at = monotonic()
                     late = call.late()
                     if identifier != "activate" and not late and call.error is None:
@@ -663,12 +666,26 @@ def is_builtin_factory(factory: Factory) -> bool:
     return isinstance(module, str) and module.startswith("solarr.builtins.")
 
 
-def _plugin_error(error: BaseException) -> Exception:
-    """The error a worker's answer would have raised for this one (ADR-0067)."""
+def _answered_error(name: str, message: str, *, activating: bool) -> Exception:
+    """The host's error for one an adapter raised, from its ``error_frame``."""
 
-    if isinstance(error, TimeoutError):
-        return TimeoutError(str(error))
-    return ActivationError(f"{type(error).__name__}: {error}")
+    if name == TimeoutError.__name__:
+        return TimeoutError(message)
+    if activating and name == ValueError.__name__:
+        return ConfigurationError(message)
+    if not activating and name == ReleaseFetchError.__name__:
+        return ReleaseFetchError(message)
+    return ActivationError(f"{name}: {message}")
+
+
+def _plugin_error(error: BaseException, *, activating: bool = False) -> Exception:
+    """The error a worker's answer would have raised for this one (ADR-0067).
+
+    Always a new one: the adapter's own keeps its frames alive, and with them
+    whatever they had read, such as a whole torrent file.
+    """
+
+    return _answered_error(*error_frame(error), activating=activating)
 
 
 @dataclass(slots=True)
@@ -742,9 +759,7 @@ class ThreadPluginChannel:
                 raise TimeoutError("plugin activation deadline exceeded")
             if failed:
                 error = failed[0]
-                if type(error) is ValueError:
-                    raise ConfigurationError(str(error))
-                raise _plugin_error(error)
+                raise _plugin_error(error, activating=True)
             if self._closed:
                 raise PluginUnavailable("plugin channel stopped")
             self._adapters[generation] = _Adapter(built[0])

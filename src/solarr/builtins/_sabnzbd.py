@@ -32,6 +32,7 @@ from solarr_plugin_api import (
     DownloadStatus,
     DownloadTelemetry,
     ProbeResult,
+    ReleaseFetchError,
 )
 
 from ._http import credential_urlopen, deadline_budget, read_capped, require_http_url
@@ -119,7 +120,11 @@ class SabnzbdClient:
             return self._add(request)
 
     def _add(self, request: DownloadRequest) -> DownloadHandle:
-        require_http_url(request.release.download_url, "NZB download URL")
+        try:
+            require_http_url(request.release.download_url, "NZB download URL")
+        except ValueError as error:
+            # Nothing reached SABnzbd: the release's link is at fault.
+            raise ReleaseFetchError("NZB download URL must be an http or https URL") from error
         parameters = {
             "mode": "addurl",
             "name": request.release.download_url,

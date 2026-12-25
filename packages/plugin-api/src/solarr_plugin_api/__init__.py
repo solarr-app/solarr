@@ -25,6 +25,7 @@ from .download_client import (
     DownloadState,
     DownloadStatus,
     DownloadTelemetry,
+    ReleaseFetchError,
 )
 from .http import http_origin
 from .indexer import (
@@ -153,6 +154,7 @@ __all__ = [
     "PluginManifest",
     "ProbeResult",
     "Release",
+    "ReleaseFetchError",
     "SeedingIndexer",
     "call_deadline",
     "deadline_remaining",

@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from solarr import plugin_channel
 from solarr.api import create_app
-from solarr.builtins import _http, torznab, tvmaze
+from solarr.builtins import _http, qbittorrent, torznab, tvmaze
 from solarr.builtins._http import deadline_budget, remaining_timeout
 from solarr.compat import webhook
 from solarr.plugin_channel import (
@@ -32,7 +32,14 @@ from solarr.plugin_channel import (
     ThreadPluginChannel,
 )
 from solarr.plugins import ActivationError, ConfigurationError, registry
-from solarr_plugin_api import IndexerQuery, MetadataKind, MetadataQuery
+from solarr_plugin_api import (
+    DownloadRequest,
+    IndexerQuery,
+    MetadataKind,
+    MetadataQuery,
+    Release,
+    ReleaseFetchError,
+)
 from tests.channel_plugins import factory as external_factory
 
 LIMITS = ChannelLimits(activation=3, call=0.4, probe=0.4, grace=1.0, shutdown=0.2)
@@ -47,14 +54,6 @@ def channel() -> Iterator[ThreadPluginChannel]:
     value = ThreadPluginChannel(LIMITS)
     yield value
     value.shutdown()
-
-
-@pytest.fixture
-def silent_port() -> Iterator[int]:
-    """A provider that accepts connections and never answers."""
-
-    with socket.create_server(("127.0.0.1", 0), backlog=16) as listener:
-        yield listener.getsockname()[1]
 
 
 def _call_threads(instance: str) -> list[str]:
@@ -79,6 +78,24 @@ def _search(channel: ThreadPluginChannel, generation: Generation) -> float:
     with pytest.raises(TimeoutError):
         channel.call(generation, "search", (IndexerQuery("arrival"),), timeout=LIMITS.call)
     return monotonic() - started
+
+
+def test_a_built_in_client_says_when_the_release_and_not_the_client_failed(
+    channel: ThreadPluginChannel,
+) -> None:
+    generation = Generation("client")
+    # Nothing listens on the discard port, so the client itself is down too.
+    configuration = {"url": "http://127.0.0.1:9", "username": "a", "password": "b"}
+    channel.activate(generation, qbittorrent.definition.factory, configuration, "download client")
+
+    def add(url: str) -> None:
+        release = Release("Example", url, protocol="torrent")
+        channel.call(generation, "add", (DownloadRequest(release),), timeout=3)
+
+    with pytest.raises(ReleaseFetchError):
+        add("magnet:?dn=NoHash")
+    with pytest.raises(ActivationError):
+        add(f"magnet:?xt=urn:btih:{'0' * 40}")
 
 
 def test_a_provider_that_accepts_and_never_answers_times_out_and_frees_its_thread(
