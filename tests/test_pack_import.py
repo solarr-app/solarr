@@ -310,7 +310,7 @@ def test_a_pack_whose_every_matching_file_is_no_upgrade_is_refused_for_good(
     assert _paths(pipeline) == {"s01e01": "/tv/s01e01.mkv", "s01e02": "/tv/s01e02.mkv"}
 
 
-def test_a_pack_with_no_file_the_release_names_fails_without_blocking(
+def test_a_pack_with_no_file_the_release_names_is_blocked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     blocked: list[object] = []
@@ -321,13 +321,39 @@ def test_a_pack_with_no_file_the_release_names_fails_without_blocking(
     failed = pipeline.imports.import_completed(record.id)
 
     assert failed.state is AcquisitionState.FAILED
-    assert blocked == []
+    assert len(blocked) == 1
     assert failed.message == (
         "completed transfer has no file this release's items could import from: "
         "Featurette.mkv: unable to match the file to this release; "
-        "Interview.mkv: unable to match the file to this release"
+        "Interview.mkv: unable to match the file to this release; release blocklisted"
     )
     assert _paths(pipeline) == {}
+
+
+def test_a_pack_whose_episodes_the_host_cannot_see_yet_is_retried_not_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A client still moving a finished transfer shows its files one at a time."""
+
+    blocked: list[object] = []
+    pipeline, _events = _pipeline(tmp_path, seams=Seams(block_release=blocked.append))
+    record = _grab(pipeline)
+    extras = {"Featurette.mkv": _SIZE, "Interview.mkv": _SIZE}
+    files = _complete(pipeline, monkeypatch, extras | _episodes(*range(1, 11)))
+    episodes = [path for path in files if path.name not in extras]
+    for path in episodes:
+        path.unlink()
+
+    held = pipeline.imports.import_completed(record.id)
+
+    assert held.state is AcquisitionState.GRABBED
+    assert episodes[0].name in held.message
+    assert blocked == []
+
+    for path in episodes:
+        path.write_bytes(b"episode")
+    assert pipeline.imports.import_completed(record.id).state is AcquisitionState.IMPORTED
+    assert set(_paths(pipeline)) == set(_KEYS)
 
 
 def test_a_single_episode_transfer_imports_its_largest_video_as_before(

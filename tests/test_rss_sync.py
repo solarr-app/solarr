@@ -728,6 +728,48 @@ def test_a_release_refused_at_import_is_not_grabbed_again_by_the_next_pass(
     assert "1 of 1 match judged, 0 grabbed" in summary
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        # Its only video is another episode's.
+        "Show.Name.S01E02.1080p.WEB-DL.x264-GRP.mkv",
+        # Nothing in it is a video this host knows.
+        "Show.Name.S01E01.1080p.WEB-DL.x264-GRP.xyz",
+    ],
+)
+def test_a_release_with_nothing_to_import_gives_way_to_another(tmp_path: Path, name: str) -> None:
+    """Each later pass grabbed the same release again, to fail the same way."""
+
+    host = build(tmp_path, {"feed": EPISODE_ONE})
+    host.sync.run()
+    [grabbed] = [record for record in host.acquisitions.list() if record.release is not None]
+    downloads = tmp_path / "downloads"
+    downloaded = (downloads / f"{EPISODE_ONE}.mkv").rename(downloads / name)
+    (downloads / f"{grabbed.handle}.transfer").write_text(str(downloaded))
+
+    failed = host.imports.import_completed(grabbed.id)
+    summary = host.sync.run()
+
+    assert failed.state is AcquisitionState.FAILED
+    assert host.grabbed() == []
+    assert "1 of 1 match judged, 0 grabbed" in summary
+
+    other = "Show.Name.S01E01.1080p.WEB-DL.x264-OTHER"
+    host.indexers.add(
+        PluginInstance(
+            None,
+            "second",
+            "Second",
+            "example.pipeline.feed",
+            1,
+            {"endpoint": "http://second.invalid", "feed": other},
+        )
+    )
+    host.sync.run()
+
+    assert [title for _target, _items, title, _indexer in host.grabbed()] == [other]
+
+
 def test_an_item_with_a_live_acquisition_is_not_grabbed_again(tmp_path: Path) -> None:
     host = build(tmp_path, {"feed": EPISODE_TWO})
     host.sync.run()

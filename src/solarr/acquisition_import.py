@@ -22,10 +22,11 @@ from time import monotonic
 from uuid import uuid4
 
 from solarr.acquisition_content import (
-    NoVideoRelease,
+    NothingToImport,
     TransferNotVisible,
     content_files,
     transfer_root,
+    unseen_videos,
 )
 from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
 from solarr.blocklist import BlocklistEntry, entry_for
@@ -646,7 +647,13 @@ class ImportPlacement:
                     replace(record, state=AcquisitionState.FAILED, message=str(error))
                 )
             return self._fail_and_block(record, str(error))
-        except NoVideoRelease as error:
+        except NothingToImport as error:
+            unseen = unseen_videos(status.files)
+            if unseen:
+                # The items' own files may still be on their way: a client
+                # moving them, or a mount that shows only some of them.
+                missing = TransferNotVisible(unseen)
+                return self._hold(record, ImportFailure(missing.file, str(missing), unseen=True))
             return self._fail_and_block(record, str(error))
         except TransferNotVisible as error:
             return self._hold(record, ImportFailure(error.file, str(error), unseen=True))
@@ -1158,7 +1165,7 @@ class ImportPlacement:
                 # Every file that names this release's items is no upgrade:
                 # refused for good, as a single file refused for every item.
                 raise _ImportRefused("; ".join(rejections))
-            raise ValueError(
+            raise NothingToImport(
                 "completed transfer has no file this release's items could import from: "
                 + "; ".join(rejections)
             )
