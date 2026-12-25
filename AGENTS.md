@@ -86,6 +86,9 @@ Feature work follows `docs/development.md`.
   [decision guidance](docs/development.md#record-decisions-where-they-belong).
 - A slice that adds or changes an `/api/v1` route keeps `solarr` in step:
   [CLI rules](docs/development.md#keep-the-cli-in-step-with-the-api)
+- A user-facing change adds its own file in `docs/changelog/` (its README has the
+  format). Never edit `CHANGELOG.md` outside a release: that conflicts with every
+  other open pull request
 - Python 3.12+, strict `ty` from the first line — no untyped code lands
 - Parser package versioned independently from the app
 - Architecture decisions get recorded: significant ones as ADRs (`docs/adr/`);

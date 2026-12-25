@@ -82,10 +82,13 @@ frontend guide.
 
 Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
 `fix:`, `perf:`, `docs:`, `test:`, `refactor:`, `build:`, `chore:`, with an
-optional scope (`fix(ui): …`). The changelog is drafted from `feat`, `fix` and
-`perf` commits, so write their subject for users. Mark a breaking change with
+optional scope (`fix(ui): …`). Mark a breaking change with
 `!` (`feat(api)!: …`) and say in the body what users must do;
 [docs/releasing.md](docs/releasing.md) defines what counts as breaking.
+
+Describe a user-facing change in its own file in
+[docs/changelog](docs/changelog/README.md), not in `CHANGELOG.md`: that way pull
+requests do not conflict with each other.
 
 In the pull request, describe the outcome and how you verified it: commands
 run, and screenshots for UI changes.
