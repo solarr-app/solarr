@@ -4,6 +4,13 @@ User-facing changes to the Solarr application. Versions follow Semantic
 Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Fixed
+
+- An episode grabbed as `Show S02E11` imports when its file is named
+  `Show 2nd Season - 11`. It could be read as season 1 and refused.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

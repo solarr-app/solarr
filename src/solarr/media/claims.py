@@ -184,6 +184,12 @@ class ImportScopedModule(Protocol):
         """
         ...
 
+    def restates_grab(self, own: MediaClaim, grabbed: ParsedRelease) -> bool:
+        """Whether ``own``, the reading of a transfer's only video, is the
+        ``grabbed`` release's numbering spelled another way, so the video is
+        that release's file."""
+        ...
+
 
 @runtime_checkable
 class WantedScopedModule(Protocol):
