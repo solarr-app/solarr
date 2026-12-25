@@ -1096,6 +1096,26 @@ class TvModule:
                 )
         return None
 
+    def restates_grab(self, own: MediaClaim, grabbed: ParsedRelease) -> bool:
+        """``Show S02E11`` holding ``Show 2nd Season - 11`` (ADR-0061).
+
+        Where that whole title is an alias of the series, no season is read
+        from it and 11 counts from the first season. The title must name the
+        grabbed season, so a true absolute number keeps its own episode.
+        """
+
+        file = own.interpretation.episodes
+        release = grabbed.episodes
+        return (
+            file is not None
+            and release is not None
+            and not file.numbers
+            and bool(release.numbers)
+            and set(file.absolute_numbers) == set(release.numbers)
+            and len(release.seasons) == 1
+            and _folder_seasons(own.interpretation.title) == set(release.seasons)
+        )
+
     def import_layout(
         self, items: tuple[MediaItem, ...], file: FileFacts | None = None
     ) -> PurePosixPath:

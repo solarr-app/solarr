@@ -137,6 +137,16 @@ def _import_refusal(
     return module.import_refusal(frozenset(requested), own, source.parent.name)
 
 
+def _restates_grab(
+    module: MediaTypeModule, claim: MediaClaim, grabbed: ParsedRelease | None
+) -> bool:
+    return (
+        grabbed is not None
+        and isinstance(module, ImportScopedModule)
+        and module.restates_grab(claim, grabbed)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _Placed:
     """One file an import placed, and the items it became the file of."""
@@ -812,13 +822,9 @@ class ImportPlacement:
         names_its_own = False
         if module is not None and not pack:
             coordinator = ClaimCoordinator((module,))
+            grabbed = _grabbed_reading(coordinator, module, record)
             claim, from_folder = _file_items(
-                coordinator,
-                module,
-                record.target,
-                None,
-                source,
-                _grabbed_reading(coordinator, module, record),
+                coordinator, module, record.target, None, source, grabbed
             )
             requested_items = tuple(
                 item for item in module.expand(record.target) if item.key in record.item_keys
@@ -830,9 +836,12 @@ class ImportPlacement:
             # file of those it names, as one video of a pack is (upstream's
             # ``MatchesGrabSpecification``): never of every item the release
             # covered, which for a pack of several seasons would be the
-            # wrong season's episodes.
-            names_its_own = claim is not None and {item.key for item in claim.items} != set(
-                record.item_keys
+            # wrong season's episodes. The only video may instead number the
+            # release's own items another way.
+            names_its_own = (
+                claim is not None
+                and {item.key for item in claim.items} != set(record.item_keys)
+                and not (len(sources) == 1 and _restates_grab(module, claim, grabbed))
             )
         if module is not None and (pack or names_its_own):
             placed, notes, failures = self._import_each(

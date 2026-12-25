@@ -14,6 +14,8 @@ one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 - With file analysis on, a download that is not a readable video is no longer
   imported. Its release is blocklisted, and the queue says why. You can still
   import the file by hand.
+- An episode grabbed as `Show S02E11` imports when its file is named
+  `Show 2nd Season - 11`. It could be read as season 1 and refused.
 
 ## [0.2.0] - 2026-12-24
 
