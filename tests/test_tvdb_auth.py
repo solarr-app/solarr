@@ -40,6 +40,10 @@ def test_tvdb_refreshes_expired_bearer_token_once_and_reuses_it() -> None:
                 self.send_response(401)
                 self.end_headers()
                 return
+            # Before the answer, which lets the client send its next request.
+            if expire_first["armed"]:
+                expire_first["armed"] = False
+                active_token["value"] = "expired-on-server"
             payload = json.dumps(
                 {"data": [{"tvdb_id": "81189", "name": "Breaking Bad", "year": "2008"}]}
             ).encode()
@@ -48,9 +52,6 @@ def test_tvdb_refreshes_expired_bearer_token_once_and_reuses_it() -> None:
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
-            if expire_first["armed"]:
-                expire_first["armed"] = False
-                active_token["value"] = "expired-on-server"
 
     with serve(Handler) as url:
         provider = TvdbMetadataProvider({"api_key": "k", "base_url": url})
