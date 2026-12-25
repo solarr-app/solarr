@@ -44,10 +44,11 @@ state and then the settled entry.
 
 | Area | Commands | Runs against |
 | --- | --- | --- |
+| Host | `serve` | `--database` only; it is the host |
 | Library | `movie`, `series`, `root-folder` | host or `--database` |
-| Library | `metadata`, `library`, `tag`, `item-file`, `manual-import`, `file-organization`, `cleanup` | host only |
+| Library | `metadata`, `library`, `media-kind`, `tag`, `item-file`, `manual-import`, `file-organization`, `cleanup` | host only |
 | Library | `catalog` (episode catalog repair) | `--database` only, host stopped |
-| Acquisition | `acquisition`, `upgrade`, `cutoff-unmet`, `release`, `search`, `queue`, `blocklist`, `download-transfer`, `wanted`, `history`, `calendar`, `overview` | host only |
+| Acquisition | `acquisition`, `upgrade`, `cutoff-unmet`, `release`, `search`, `queue`, `blocklist`, `download-transfer`, `wanted`, `wanted-titles`, `history`, `calendar`, `overview` | host only |
 | Diagnostics | `health`, `status`, `logs`, `diagnostics`, `indexer-status` | host only |
 | Configuration | `quality-profile`, `custom-format` (`test`, `translate`, `import` and `export` are host only) | host or `--database` |
 | Configuration | `indexer`, `download-client`, `metadata-provider`, `notifier`, `media-server`, `plugin` (the list), `quality-size`, `naming`, `settings` | host only |

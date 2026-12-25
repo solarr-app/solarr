@@ -67,7 +67,7 @@ def test_a_client_alone_does_not_offer_the_hosts_commands(arguments: tuple[str, 
     refused = _client(*arguments)
 
     assert refused.returncode == 2
-    assert "invalid choice" in refused.stderr
+    assert f"unknown command {arguments[0]!r}" in refused.stderr
 
 
 def test_a_client_alone_has_no_database_and_says_what_it_needs() -> None:
