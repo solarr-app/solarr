@@ -93,6 +93,16 @@ uv run solarr library remove TARGET                 # files stay without --delet
 `bulk-edit` and `bulk-remove` try every title, print each outcome and exit 1 naming any
 they did not reach.
 
+`item-file forget TARGET/ITEM` makes one item missing again, so a search can replace a
+broken file. The file stays on disk unless you add `--delete-file`:
+
+```bash
+uv run solarr item-file list --target TARGET        # each item and its file's path
+uv run solarr item-file forget TARGET/ITEM --delete-file
+```
+
+It exits 1 if the file could not be deleted, and then the file stays tracked.
+
 Size limits are stored from JSON, so a whole change is accepted or refused at once:
 
 ```bash

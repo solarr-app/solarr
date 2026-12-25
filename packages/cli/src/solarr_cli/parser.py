@@ -241,18 +241,6 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
         ),
     )
 
-    item_file = kinds.add_parser("item-file", help="inspect and forget present item files")
-    item_file_actions = item_file.add_subparsers(dest="action", required=True)
-    item_file_actions.add_parser("list", help="the files the host knows of").add_argument(
-        "--target", metavar="OWNER/KEY", help="only this title's"
-    )
-    item_file_actions.add_parser("show", help="one item's file").add_argument(
-        "key", metavar="OWNER/KEY/ITEM", help="the item, such as tv/show-name/s01e02"
-    )
-    item_file_actions.add_parser(
-        "forget", help="stop tracking one item's file, leaving it on disk"
-    ).add_argument("key", metavar="OWNER/KEY/ITEM", help="the item, such as tv/show-name/s01e02")
-
     unmet = kinds.add_parser("cutoff-unmet", help="items whose present file is not good enough")
     unmet.add_argument("--target", metavar="OWNER/KEY", help="only this title's")
 

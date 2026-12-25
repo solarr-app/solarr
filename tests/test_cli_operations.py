@@ -870,6 +870,35 @@ def _imported_file(host: Host, term: str) -> tuple[str, Path]:
     return target, Path(host.json("item-file", "list", "--target", target)[0]["path"])
 
 
+def test_a_forgotten_file_is_deleted_only_when_asked(host: Host) -> None:
+    host.indexer()
+    movie, placed = _imported_file(host, "blade")
+    [stored] = host.json("item-file", "list", "--target", movie)
+    item = f"{movie}/{stored['item']}"
+
+    # A folder nothing can be removed from: the file stays, and stays tracked.
+    placed.parent.chmod(0o500)
+    try:
+        failed = host.cli("item-file", "forget", item, "--delete-file")
+    finally:
+        placed.parent.chmod(0o755)
+    assert failed.returncode == 1
+    assert json.loads(failed.stdout)["status"] == "failed"
+    assert failed.stderr.startswith("error: ")
+    assert placed.is_file()
+    assert host.json("item-file", "show", item)["path"] == str(placed)
+
+    assert host.json("item-file", "forget", item, "--delete-file")["status"] == "deleted"
+    assert not placed.exists()
+    assert host.json("item-file", "list", "--target", movie) == []
+
+    series, kept = _imported_file(host, "breaking")
+    [stored] = host.json("item-file", "list", "--target", series)
+    assert host.json("item-file", "forget", f"{series}/{stored['item']}")["status"] == "preserved"
+    assert kept.is_file()
+    assert host.json("item-file", "list", "--target", series) == []
+
+
 def test_a_title_keeps_its_files_unless_removal_says_otherwise(host: Host) -> None:
     host.indexer()
     movie, kept = _imported_file(host, "blade")
