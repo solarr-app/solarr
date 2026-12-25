@@ -176,7 +176,7 @@ the host already holds.
   > failed state are one host write, re-checked under it: a record a removal
   > or another import settled meanwhile is neither failed nor blocked.
   >
-  > Not blocked: a transfer with any file of an unknown type and no video
+  > Not blocked (superseded 2026-12-25, below): a transfer with any file of an unknown type and no video
   > (`completed transfer contains no recognised video file`), and one that
   > names a video the host cannot see (a path or mount problem, which is
   > retried rather than failed, ADR-0021). Video is
@@ -212,7 +212,7 @@ the host already holds.
   >   only an `.nfo` or `.srt` fails and is blocked as "only a sample" instead
   >   of being imported as the item. A folder that only contains the word
   >   (`Sample (2019)`) is not a sample folder.
-  > - **Sample stem (never blocks).** A video whose stem ends `-sample`,
+  > - **Sample stem (never blocks; superseded 2026-12-25, below).** A video whose stem ends `-sample`,
   >   `.sample` or `_sample` and that is under 200 MiB is not imported. If
   >   that leaves no video, the acquisition fails with `completed transfer
   >   contains only a video named as a sample` and **no** entry. The same
@@ -251,6 +251,26 @@ the host already holds.
   > that way can fall under it, which is why that failure is never a block.
   > Conversely a scene sample over 200 MiB outside a `Sample/` folder and
   > with no larger sibling is imported as the item.
+
+  > Amended 2026-12-25: every transfer with nothing to import is blocked. This
+  > ends the two exceptions above (an unknown file type and no video, and only a
+  > small video whose stem says `sample`) and adds a transfer none of whose
+  > videos is a file of the grabbed items (`completed transfer has no file this
+  > release's items could import from`). It covers a person's grab as well: the
+  > item still has no file, so the next RSS sync would repeat the grab.
+  >
+  > While any video the client lists is not there for the host, the import is
+  > held and retried instead: the client may still be moving the files.
+  > Failures of the destination, such as one another title's file holds, are the
+  > library's to fix and still block nothing.
+  >
+  > Why: these failures freed their items, so the next RSS sync or sweep grabbed
+  > the same release, which failed again. The names prove nothing against the
+  > release, but the same transfer fails the same way each time. Upstream has no
+  > loop because it keeps such a download import-pending in its queue, tracked
+  > and never regrabbed. A temporary hold was rejected: it only slows the loop.
+  > The data stays for a reviewed import, and a person can still grab the release
+  > (Decision 5).
 
 - A release indexed with a different title and no magnet hash, and of a
   different size, is not recognised as the blocked one; that is the price of a

@@ -468,7 +468,7 @@ def test_upstream_video_containers_import_rather_than_being_blocked(
     assert _entries(client)["total"] == 0
 
 
-def test_an_unknown_file_type_fails_without_blocking_the_release(
+def test_an_unknown_file_type_is_blocked_after_an_automatic_grab(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     failed, _files = _grab_and_complete(
@@ -476,8 +476,11 @@ def test_an_unknown_file_type_fails_without_blocking_the_release(
     )
 
     assert failed.state is AcquisitionState.FAILED
-    assert failed.message == "completed transfer contains no recognised video file"
-    assert _entries(client)["total"] == 0
+    assert (
+        failed.message
+        == "completed transfer contains no recognised video file; release blocklisted"
+    )
+    assert _entries(client)["total"] == 1
 
 
 def test_archives_and_a_sample_are_blocked_as_no_video(
@@ -561,18 +564,21 @@ def test_a_video_in_a_sample_folder_is_blocked_not_imported(
     assert list((tmp_path / "library").rglob("*.mkv")) == []
 
 
-def test_a_small_video_named_as_a_sample_fails_without_blocking(
+def test_a_small_video_named_as_a_sample_is_blocked_not_imported(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The stem alone is not imported, but a title or group can end in Sample too."""
+    """The stem alone is not imported, and the same release would only fail again."""
 
     failed, _files = _grab_and_complete(
         client, monkeypatch, tmp_path, {"grp-title-sample.mkv": 512, "grp-title.srt": 10}
     )
 
     assert failed.state is AcquisitionState.FAILED
-    assert failed.message == "completed transfer contains only a video named as a sample"
-    assert _entries(client)["total"] == 0
+    assert (
+        failed.message
+        == "completed transfer contains only a video named as a sample; release blocklisted"
+    )
+    assert _entries(client)["total"] == 1
     assert list((tmp_path / "library").rglob("*.mkv")) == []
 
 
@@ -656,14 +662,17 @@ def test_numbered_volumes_of_an_archive_are_blocked_as_no_video(
         {"Blade.Runner.1982.264": 4096, "Subs.zip": 10},
     ],
 )
-def test_a_numbered_suffix_without_its_archive_is_unknown_and_not_blocked(
+def test_a_numbered_suffix_without_its_archive_is_an_unknown_type(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, names: dict[str, int]
 ) -> None:
     failed, _files = _grab_and_complete(client, monkeypatch, tmp_path, names)
 
     assert failed.state is AcquisitionState.FAILED
-    assert failed.message == "completed transfer contains no recognised video file"
-    assert _entries(client)["total"] == 0
+    assert (
+        failed.message
+        == "completed transfer contains no recognised video file; release blocklisted"
+    )
+    assert _entries(client)["total"] == 1
 
 
 def test_a_record_settled_elsewhere_is_neither_failed_nor_blocked(client: TestClient) -> None:

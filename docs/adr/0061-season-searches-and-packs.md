@@ -198,10 +198,10 @@ Sonarr `develop` @ `cab419a`:
      search grabs them meanwhile. Files already placed are recorded. The next
      poll imports again and places what is missing. A retry announces only
      the files it newly placed.
-   - **Nothing placed.** When no file was placed, nothing failed to place,
-     and every rejection is an upgrade refusal, the release is refused for
-     good: an automatic one is blocklisted. Any other combination of
-     final rejections fails without blocking.
+   - **Nothing placed.** When no file was placed and nothing failed to place,
+     the acquisition fails and its release is blocklisted. The one exception is
+     a person's grab refused only as no upgrade, which just fails (ADR-0046,
+     amended 2026-12-25).
 
 ## Alternatives
 

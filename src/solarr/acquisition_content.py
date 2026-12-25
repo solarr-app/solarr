@@ -125,7 +125,7 @@ def _samples(
     Both are evidence enough to block a release with nothing else to import.
     A video whose stem ends ``-sample``, ``.sample`` or ``_sample`` and that is
     small is not imported either, but that name is also a title's or a group's,
-    so it alone never blocks: those are returned second. A file the host cannot
+    so it alone proves nothing: those are returned second. A file the host cannot
     see is never judged a sample: that is a visibility problem, not a release
     fact.
     """
@@ -167,9 +167,9 @@ def non_sample_videos(paths: Sequence[Path]) -> list[Path]:
 def content_files(files: Sequence[str]) -> list[Path]:
     """The videos of a finished transfer an import may place: no samples, all visible.
 
-    Raises :class:`NoVideoRelease` for a release with nothing to import, :class:`TransferNotVisible`
-    for videos the host cannot see where
-    the client says they are, and ``ValueError`` for what it cannot judge.
+    Raises :class:`NothingToImport` for a transfer without one, and
+    :class:`TransferNotVisible` when the host sees none of them where the
+    client says they are.
     """
 
     paths = [Path(name) for name in files]
@@ -180,17 +180,27 @@ def content_files(files: Sequence[str]) -> list[Path]:
         archive_sets = _archive_sets(paths)
         if all(path in samples or _known_non_video(path, archive_sets) for path in paths):
             if unproven:
-                raise ValueError("completed transfer contains only a video named as a sample")
-            raise NoVideoRelease(
+                raise NothingToImport("completed transfer contains only a video named as a sample")
+            raise NothingToImport(
                 "completed transfer contains only a sample and no video file"
                 if samples
                 else "completed transfer contains no video file"
             )
-        raise ValueError("completed transfer contains no recognised video file")
+        raise NothingToImport("completed transfer contains no recognised video file")
     candidates = [path for path in content if _is_regular_file(path)]
     if not candidates:
         raise TransferNotVisible(content or named)
     return candidates
+
+
+def unseen_videos(files: Sequence[str]) -> list[Path]:
+    """The videos of a transfer that are not there for this host."""
+
+    return [
+        path
+        for path in map(Path, files)
+        if path.suffix.lower() in VIDEO_SUFFIXES and not os.path.lexists(path)
+    ]
 
 
 class TransferNotVisible(ValueError):
@@ -217,10 +227,10 @@ class TransferNotVisible(ValueError):
         super().__init__(reason)
 
 
-class NoVideoRelease(ValueError):
-    """The client's finished transfer names files, and none of them is video.
+class NothingToImport(ValueError):
+    """A finished transfer holds nothing an import may place as its items.
 
     Not a host visibility problem (a video name the host cannot see is that):
-    the release itself has nothing to import, as fake releases of executables
-    or archives do, so it is refused for good.
+    the transfer itself has no usable file, as fake releases of executables
+    or archives do, and every later attempt would fail the same way.
     """

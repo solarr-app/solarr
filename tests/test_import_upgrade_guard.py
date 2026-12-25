@@ -264,6 +264,25 @@ def test_a_person_s_grab_refused_at_import_fails_without_a_blocklist_entry(
     assert host.client.get("/api/v1/blocklist", headers=HEADERS).json()["items"] == []
 
 
+def test_a_person_s_grab_with_nothing_to_import_is_blocked_too(host: Host) -> None:
+    """The item has no file, so the next RSS sync would grab the release again."""
+
+    target, items = _add(host, "movie", "tmdb", "78")
+    grabbed = _grab_release(host, target, items, "Blade.Runner.1982.1080p.BluRay.x264-GRP")
+    downloaded = _downloaded(host, grabbed["release"]["title"])
+    unknown = downloaded.rename(downloaded.with_suffix(".xyz"))
+    [transfer] = host.downloads.glob("*.transfer")
+    transfer.write_text(str(unknown))
+
+    failed = _import(host, grabbed["id"])
+
+    assert failed["state"] == "failed"
+    assert failed["message"] == (
+        "completed transfer contains no recognised video file; release blocklisted"
+    )
+    assert host.client.get("/api/v1/blocklist", headers=HEADERS).json()["total"] == 1
+
+
 def test_a_normal_upgrade_still_replaces_the_file_it_improves(host: Host) -> None:
     target, items = _add(host, "movie", "tmdb", "78")
     grabbed = _grab(host, target, items)

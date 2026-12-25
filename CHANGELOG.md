@@ -13,6 +13,9 @@ one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 - When a torrent file cannot be fetched, the message blames the release's download
   link instead of the download client. The log names a release that could not be
   grabbed, as a warning.
+- A release that turns out to hold nothing to import, such as another episode or
+  no known video file, is blocklisted. It was grabbed again on the next
+  RSS sync or search, and failed again. You can still grab it by hand.
 - An episode grabbed as `Show S02E11` imports when its file is named
   `Show 2nd Season - 11`. It could be read as season 1 and refused.
 
