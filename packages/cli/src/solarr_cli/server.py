@@ -187,9 +187,6 @@ def command_failure(arguments: argparse.Namespace, result: object) -> str | None
         return failed_entry(result)
     if kind == "upgrade":
         return failed_entries(result)
-    if (kind, action) == ("item-file", "forget") and isinstance(result, dict):
-        error = cast(dict[str, object], result).get("error")
-        return str(error) if error else None
     if kind in INSTANCE_COLLECTIONS and action == "test" and isinstance(result, dict):
         answer = cast(dict[str, object], result)
         return None if answer.get("ok") else str(answer.get("message"))
@@ -309,35 +306,6 @@ def _watch_acquisition(
         if remaining <= 0:
             raise CliUsageError(f"still {state} after {limit:g} seconds; it carries on on the host")
         time.sleep(min(interval, remaining))
-
-
-def _item_file_over_http(
-    server: str, api_key: str, action: str, key: str | None, arguments: argparse.Namespace
-) -> object:
-    if action == "list":
-        return http_json(server, api_key, "GET", f"/api/v1/item-files{_scope(arguments)}")
-    if key is None:
-        raise ValueError("key is required")
-    owner, target_key, item = _item_reference(key)
-    path = (
-        f"/api/v1/item-files/{quote(owner, safe='')}"
-        f"/{quote(target_key, safe='')}/{quote(item, safe='')}"
-    )
-    if action == "show":
-        return http_json(server, api_key, "GET", path)
-    if argument(arguments, "delete_file") is True:
-        return http_json(
-            server, api_key, "DELETE", f"{path}?delete_file=true", timeout=PLUGIN_WAIT_SECONDS
-        )
-    return http_json(server, api_key, "DELETE", path)
-
-
-def _item_reference(value: str) -> tuple[str, str, str]:
-    parts = value.split("/")
-    if len(parts) != 3 or not all(part.strip() for part in parts):
-        raise ValueError(f"invalid item reference {value!r}; expected OWNER/KEY/ITEM")
-    owner, target_key, item = parts
-    return owner, target_key, item
 
 
 def _instance_over_http(
@@ -506,8 +474,6 @@ def execute_server(arguments: argparse.Namespace, server: str, api_key: str) -> 
         return _user_over_http(arguments, server, api_key, action)
     if kind == "acquisition":
         return _acquisition_over_http(arguments, server, api_key, action, key)
-    if kind == "item-file":
-        return _item_file_over_http(server, api_key, action, key, arguments)
     if kind in INSTANCE_COLLECTIONS:
         return _instance_over_http(arguments, server, api_key, kind, action, key)
     if kind == "quality-profile":

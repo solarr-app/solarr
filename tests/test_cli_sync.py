@@ -53,8 +53,6 @@ HAND_WRITTEN = _routes(
     "GET /api/v1/download-clients/{key}",
     "GET /api/v1/indexers",
     "GET /api/v1/indexers/{key}",
-    "GET /api/v1/item-files",
-    "GET /api/v1/item-files/{owner}/{key}/{item}",
     "GET /api/v1/media-servers",
     "GET /api/v1/media-servers/{key}",
     "GET /api/v1/metadata-providers",
@@ -109,7 +107,6 @@ HAND_WRITTEN = _routes(
     "DELETE /api/v1/custom-formats/{key}",
     "DELETE /api/v1/download-clients/{key}",
     "DELETE /api/v1/indexers/{key}",
-    "DELETE /api/v1/item-files/{owner}/{key}/{item}",
     "DELETE /api/v1/media-servers/{key}",
     "DELETE /api/v1/metadata-providers/{key}",
     "DELETE /api/v1/movies/{key}",
@@ -155,6 +152,10 @@ def _openapi_routes(tmp_path: Path) -> frozenset[Route]:
     )
 
 
+#: The segments of a route one argument fills, when it is not just its own.
+_SEGMENTS = {"target": ("owner", "key"), "item": ("owner", "key", "item")}
+
+
 def _table_routes() -> frozenset[Route]:
     return frozenset((command.method, command.route) for command in COMMANDS)
 
@@ -191,10 +192,8 @@ def test_a_table_command_states_its_route_arguments_and_help(command: HttpComman
     assert placeholders == {
         name
         for argument in command.arguments
-        if argument.where in ("path", "target")
-        for name in (
-            ("owner", "key") if argument.where == "target" else (argument.wire or argument.dest,)
-        )
+        if argument.where in ("path", "target", "item")
+        for name in _SEGMENTS.get(argument.where, (argument.wire or argument.dest,))
     }
     # These name the parsed invocation itself, so an argument cannot reuse them.
     reserved = {"kind", "action", "server", "database"}

@@ -110,6 +110,13 @@ def _detached(result: object) -> str | None:
     return str(detached) if detached else None
 
 
+def _undeleted_file(result: object) -> str | None:
+    """Why a file asked to be deleted is still there, and still tracked."""
+
+    error = cast(dict[str, object], result).get("error") if isinstance(result, dict) else None
+    return str(error) if error else None
+
+
 def _failed_titles(result: object) -> str | None:
     """Each title a removal or edit did not reach, from one outcome or a list of them."""
 
@@ -191,6 +198,16 @@ def split_title(value: str) -> tuple[str, str]:
     if not owner.strip() or not key.strip() or "/" in key:
         raise ValueError(f"invalid title {value!r}; expected OWNER/KEY")
     return owner, key
+
+
+def split_item(value: str) -> tuple[str, str, str]:
+    """OWNER/KEY/ITEM's three parts, refusing anything that would address something else."""
+
+    parts = value.split("/")
+    if len(parts) != 3 or not all(part.strip() for part in parts):
+        raise ValueError(f"invalid item reference {value!r}; expected OWNER/KEY/ITEM")
+    owner, key, item = parts
+    return owner, key, item
 
 
 def _transfers_body(fields: dict[str, object]) -> object:
@@ -317,10 +334,11 @@ class Argument:
     """One option (``--name``) or positional (``name``), and where the host reads it."""
 
     name: str
-    #: ``target`` is OWNER/KEY, filling both of a route's segments; ``title-query`` is
-    #: the same split into query parameters. ``file`` is a file or stdin holding JSON:
+    #: ``target`` is OWNER/KEY, filling both of a route's segments, and ``item`` is
+    #: OWNER/KEY/ITEM, filling three; ``title-query`` is a title split into query
+    #: parameters. ``file`` is a file or stdin holding JSON:
     #: the field named by ``wire``, or without one the whole body.
-    where: Literal["path", "query", "body", "target", "title-query", "file"]
+    where: Literal["path", "query", "body", "target", "item", "title-query", "file"]
     help: str
     metavar: str | None = None
     #: Repeatable, or for a positional one or more. Sent as a list.
@@ -399,6 +417,7 @@ _ACQUISITION = Argument(
 _OPERATION = Argument("operation_id", "path", "the operation search start printed", metavar="ID")
 _TITLE_HELP = "the title, such as movie/blade-runner or tv/show-name, as library list shows it"
 _TITLE = Argument("target", "target", _TITLE_HELP, metavar="OWNER/KEY")
+_ITEM = Argument("item", "item", "the item, such as tv/show-name/s01e02", metavar="OWNER/KEY/ITEM")
 _TAG = Argument("tag_id", "path", "the tag, as tag list shows it", metavar="ID", integer=True)
 _MEDIA_KIND_HELP = "the media kind: movie or series, not tv"
 _MEDIA_KIND = Argument("--media-kind", "query", f"only this kind: {_MEDIA_KIND_HELP}", wire="kind")
@@ -909,6 +928,38 @@ COMMANDS = (
         (_TITLE,),
         shape=_no_tags,
         model=TagAssignmentBody,
+    ),
+    HttpCommand(
+        ("item-file", "list"),
+        "GET",
+        "/api/v1/item-files",
+        "the files the host knows of",
+        (_TARGET_FILTER,),
+    ),
+    HttpCommand(
+        ("item-file", "show"),
+        "GET",
+        "/api/v1/item-files/{owner}/{key}/{item}",
+        "one item's file",
+        (_ITEM,),
+    ),
+    HttpCommand(
+        ("item-file", "forget"),
+        "DELETE",
+        "/api/v1/item-files/{owner}/{key}/{item}",
+        "stop tracking one item's file, which stays on disk unless --delete-file. Exits 1 "
+        "if it could not be deleted",
+        (
+            _ITEM,
+            Argument(
+                "--delete-file",
+                "query",
+                "also delete the file and its subtitles from disk",
+                flag=True,
+            ),
+        ),
+        wait=PLUGIN_WAIT_SECONDS,
+        failure=_undeleted_file,
     ),
     HttpCommand(
         ("library", "remove"),
@@ -1536,6 +1587,7 @@ _GROUP_HELP = {
     "blocklist": "inspect and change the release blocklist",
     "download-transfer": "find and remove finished downloads no library file uses",
     "metadata": "find titles the host's providers know",
+    "item-file": "inspect and forget present item files",
     "library": "work with titles of any media kind",
     "tag": "manage tags",
     "media-kind": "the media kinds this host runs",
@@ -1615,6 +1667,9 @@ def request_for(command: HttpCommand, arguments: argparse.Namespace) -> tuple[st
             owner, key = split_title(str(value))
             path = path.replace("{owner}", quote(owner, safe=""))
             path = path.replace("{key}", quote(key, safe=""))
+        elif argument.where == "item":
+            for segment, part in zip(("owner", "key", "item"), split_item(str(value)), strict=True):
+                path = path.replace(f"{{{segment}}}", quote(part, safe=""))
         elif argument.where == "title-query":
             query["owner"], query["key"] = split_title(str(value))
         elif argument.where == "path":
