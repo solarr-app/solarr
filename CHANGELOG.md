@@ -4,6 +4,14 @@ User-facing changes to the Solarr application. Versions follow Semantic
 Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Fixed
+
+- A release that turns out to hold nothing to import, such as another episode or
+  no known video file, is blocklisted. It was grabbed again on the next
+  RSS sync or search, and failed again. You can still grab it by hand.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
