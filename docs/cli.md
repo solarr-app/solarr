@@ -20,8 +20,27 @@ takes precedence over `SOLARR_URL`. It is mutually exclusive with `--server`,
 migrates the database before using it, and refuses to run while a host owns the
 database. Authentication or network failure never falls back to SQLite. The pure
 `solarr parse` command remains local and needs neither server nor database.
-Results are JSON on standard output. A failure prints `error: …` on standard error
-and exits 1; a usage mistake exits 2.
+A failure prints `error: …` on standard error and exits 1; a usage mistake exits 2.
+
+## Output
+
+Results go to standard output, as text for reading when that is a terminal and as one
+line of JSON when it is a pipe, a file or a command substitution. `--output json` or
+`--output text` (short `-o`) chooses for any command, before or after its words:
+
+```bash
+uv run solarr queue                      # a table on a terminal
+uv run solarr queue | jq '.items[].id'   # JSON, because it is piped
+uv run solarr queue -o json              # JSON on a terminal
+uv run solarr queue -o text | less -S
+```
+
+Use JSON in scripts: it is the host's answer unchanged and the only stable format. The
+text layout may change in any release. Its tables leave out fields with structure of
+their own, so use the matching `show` command or JSON for those. Errors and exit codes
+are the same in both. `diagnostics log-file` prints the file as it is in either.
+`acquisition watch` prints one JSON line for each state; as text, one line for each
+state and then the settled entry.
 
 | Area | Commands | Runs against |
 | --- | --- | --- |

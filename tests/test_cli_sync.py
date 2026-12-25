@@ -197,7 +197,7 @@ def test_a_table_command_states_its_route_arguments_and_help(command: HttpComman
         )
     }
     # These name the parsed invocation itself, so an argument cannot reuse them.
-    reserved = {"kind", "action", "server", "database"}
+    reserved = {"kind", "action", "server", "database", "output"}
     assert not reserved & {argument.dest for argument in command.arguments}
 
 

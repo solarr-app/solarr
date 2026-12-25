@@ -1072,6 +1072,19 @@ def test_a_watch_outlasts_a_host_that_goes_quiet_after_answering(
     assert printed.err == "no answer from the host; still watching\n" * 2
 
 
+def test_a_watch_shown_as_text_is_a_line_for_each_state_then_the_entry(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from solarr import cli
+
+    monkeypatch.setenv("SOLARR_API_KEY", "key")
+    with serve(_scripted_watch(["grabbed", "grabbed", "imported"])) as server:
+        monkeypatch.setenv("SOLARR_URL", server)
+        watching = ["acquisition", "watch", "1", "--timeout", "60", "--interval", "0.01"]
+        assert cli.main([*watching, "--output", "text"]) == 0
+    assert capsys.readouterr().out == "grabbed: -\nid: 1\nstate: imported\nmessage: -\n"
+
+
 @pytest.mark.parametrize(
     ("first", "said"),
     [(None, "closed the connection"), ("gateway", "HTTP 502"), ("page", "Expecting value")],

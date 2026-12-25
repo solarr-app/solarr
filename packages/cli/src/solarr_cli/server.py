@@ -55,6 +55,7 @@ from solarr_cli.commands import (
     request_for,
 )
 from solarr_cli.errors import CliUsageError, NoAnswer
+from solarr_cli.output import Columns, as_text, print_json, print_text, wants_text
 
 # What an acquisition watch stops at; a grabbed entry is still on its way.
 _SETTLED_STATES = ("imported", "failed")
@@ -178,6 +179,14 @@ def _validation_sentence(errors: list[object]) -> str | None:
     return "; ".join(said) or None
 
 
+def command_columns(arguments: argparse.Namespace) -> Columns | None:
+    """The columns chosen for this command's list, when it has any."""
+
+    kind = argument(arguments, "kind")
+    command = command_for(kind, argument(arguments, "action")) if isinstance(kind, str) else None
+    return None if command is None else command.columns
+
+
 def command_failure(arguments: argparse.Namespace, result: object) -> str | None:
     """Why a successful answer still means the command failed, so a script's ``&&`` stops."""
 
@@ -297,7 +306,11 @@ def _watch_acquisition(
             if current in _SETTLED_STATES:
                 return entry
             if current != state:
-                print(json.dumps(entry, sort_keys=True), flush=True)
+                if wants_text(arguments):
+                    message = cast(dict[str, object], entry).get("message")
+                    print_text(as_text({current: message}))
+                else:
+                    print_json(entry)
                 state = current
         if deadline is None:
             time.sleep(interval)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from importlib.metadata import entry_points
@@ -12,8 +11,9 @@ from typing import cast
 from solarr_cli.arguments import argument
 from solarr_cli.errors import CliUsageError
 from solarr_cli.hosting import Host
+from solarr_cli.output import as_text, print_json, print_text, wants_text
 from solarr_cli.parser import build_parser
-from solarr_cli.server import PlainText, command_failure, execute_server
+from solarr_cli.server import PlainText, command_columns, command_failure, execute_server
 
 
 def _installed_host() -> Host | None:
@@ -58,8 +58,11 @@ def _run(argv: list[str] | None, host: Host | None) -> int:
         if sys.stdout is not None:
             sys.stdout.buffer.write(result)
         return 0
-    print(json.dumps(result, sort_keys=True))
-    failure = command_failure(arguments, result)
+    if wants_text(arguments):
+        print_text(as_text(result, command_columns(arguments)))
+    else:
+        print_json(result)
+    failure = local.failure if local is not None else command_failure(arguments, result)
     if failure is not None:
         print(f"error: {failure}", file=sys.stderr)
         return 1

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import get_args
+from typing import cast, get_args
 
 from solarr_sdk.models import UserBodyRole
 
@@ -15,6 +15,7 @@ from solarr_cli.commands import (
     add_commands,
 )
 from solarr_cli.hosting import Host
+from solarr_cli.output import FORMATS
 
 _ROLES = get_args(UserBodyRole)
 _WATCH_INTERVAL_SECONDS = 5.0
@@ -43,13 +44,14 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog=(
-            "A server command needs --server or SOLARR_URL, and SOLARR_API_KEY. Results are "
-            "JSON on standard output. A failure prints 'error: ...' on standard error and "
+            "A server command needs --server or SOLARR_URL, and SOLARR_API_KEY. Results go to "
+            "standard output, as --output says. A failure prints 'error: ...' on standard error and "
             "exits 1; a usage mistake exits 2."
         ),
     )
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--server", metavar="URL", help="the host to address; overrides SOLARR_URL")
+    _add_output(parser, None)
     kinds = parser.add_subparsers(dest="kind", required=True)
 
     if host is not None:
@@ -503,7 +505,33 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
             "series": series_actions,
         },
     )
+    _offer_output_everywhere(parser)
     return parser
+
+
+def _add_output(parser: argparse.ArgumentParser, default: str | None) -> None:
+    parser.add_argument(
+        "-o",
+        "--output",
+        choices=FORMATS,
+        default=default,
+        help=(
+            "json, the host's answer on one line and the only stable format, or text, a layout "
+            "for reading that may change and leaves nested detail out of tables. Default: text "
+            "on a terminal, json otherwise"
+        ),
+    )
+
+
+def _offer_output_everywhere(parser: argparse.ArgumentParser) -> None:
+    """Take ``--output`` after a command's words too, where a person adds it."""
+
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for command in cast("dict[str, argparse.ArgumentParser]", action.choices).values():
+                # Without a default of its own, so one given before the command stands.
+                _add_output(command, argparse.SUPPRESS)
+                _offer_output_everywhere(command)
 
 
 def _seconds(value: str) -> float:

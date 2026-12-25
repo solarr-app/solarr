@@ -51,6 +51,7 @@ from solarr_sdk.models import (
 )
 
 from solarr_cli.bodies import scene_number, title_alias
+from solarr_cli.output import Column, Columns, instant, size
 
 # The CLI's wait for a request answered from the host's own state.
 DEFAULT_WAIT_SECONDS = 10
@@ -353,6 +354,8 @@ class HttpCommand:
     shape: Callable[[dict[str, object]], object] | None = None
     #: The route answers plain text, which is printed as it came rather than as JSON.
     text: bool = False
+    #: The columns text output shows of a list; without them, every field that fits one.
+    columns: Columns | None = None
     #: The SDK model this body is written against, which tests/test_cli_sync.py holds its
     #: arguments to. Not applied when sending: the host judges values, and a model would
     #: refuse one a newer host accepts. Unset when the caller supplies the document whole.
@@ -466,6 +469,20 @@ COMMANDS = (
         "list what the automatic search would consider, grabbing nothing",
         scope("query"),
         wait=PLUGIN_WAIT_SECONDS,
+        columns=Columns(
+            (
+                Column("ID", "id"),
+                Column("ACCEPTED", "accepted"),
+                Column("GRABBABLE", "grabbable"),
+                Column("QUALITY", "quality"),
+                Column("SCORE", "format_score"),
+                Column("SIZE", "size", size),
+                Column("SEEDERS", "seeders"),
+                Column("INDEXER", "indexer"),
+                Column("TITLE", "title"),
+                Column("REASON", "reason"),
+            ),
+        ),
     ),
     HttpCommand(
         ("release", "grab"),
@@ -530,6 +547,17 @@ COMMANDS = (
         "/api/v1/blocklist",
         "blocked releases, newest first",
         (_TARGET_FILTER, *_PAGING),
+        columns=Columns(
+            (
+                Column("ID", "id"),
+                Column("BLOCKED", "created", instant),
+                Column("TARGET", "target"),
+                Column("ITEMS", "item_summary"),
+                Column("INDEXER", "indexer"),
+                Column("RELEASE", "release_title"),
+                Column("REASON", "reason"),
+            ),
+        ),
     ),
     HttpCommand(
         ("download-transfer", "unused"),
@@ -661,12 +689,34 @@ COMMANDS = (
             ),
             *_PAGING,
         ),
+        columns=Columns(
+            (
+                Column("ID", "id"),
+                Column("STATE", "state"),
+                Column("TARGET", "target"),
+                Column("ITEMS", "item_summary"),
+                Column("QUALITY", "quality"),
+                Column("RELEASE", "release.title"),
+                Column("MESSAGE", "message"),
+            ),
+        ),
     ),
     HttpCommand(
         ("health",),
         "GET",
         "/api/v1/diagnostics/health",
         "the latest result of every host, storage and provider check",
+        columns=Columns(
+            (
+                Column("STATUS", "status"),
+                Column("CHECK", "component"),
+                Column("KEY", "key"),
+                Column("CHECKED", "checked_at", instant),
+                Column("MESSAGE", "message"),
+                Column("GUIDANCE", "guidance"),
+            ),
+            rows="checks",
+        ),
     ),
     HttpCommand(
         ("status",),
@@ -683,6 +733,14 @@ COMMANDS = (
             Argument("--level", "query", "this level and above: info, warning or error"),
             Argument("--component", "query", "only this component"),
             *_PAGING,
+        ),
+        columns=Columns(
+            (
+                Column("TIME", "time", instant),
+                Column("LEVEL", "level"),
+                Column("COMPONENT", "component"),
+                Column("MESSAGE", "message"),
+            ),
         ),
     ),
     HttpCommand(
@@ -739,6 +797,19 @@ COMMANDS = (
             Argument("--sort", "query", "a sortable field; the host names them if refused"),
             Argument("--descending", "query", "the sort's direction", switch=True),
             *_PAGING,
+        ),
+        columns=Columns(
+            (
+                Column("TARGET", "target"),
+                Column("TITLE", "title"),
+                Column("YEAR", "year"),
+                Column("MONITORED", "monitored"),
+                Column("PROFILE", "quality_profile"),
+                Column("ITEMS", "item_count"),
+                Column("FILES", "file_count"),
+                Column("MISSING", "missing_count"),
+                Column("SIZE", "size_on_disk", size),
+            ),
         ),
     ),
     HttpCommand(
@@ -1091,6 +1162,16 @@ COMMANDS = (
             *_PAGING,
         ),
         wait=PLUGIN_WAIT_SECONDS,
+        columns=Columns(
+            (
+                Column("TARGET", "target"),
+                Column("ITEM", "item"),
+                Column("LABEL", "label"),
+                Column("NAME", "name"),
+                Column("DATED", "dated"),
+                Column("REASON", "reason"),
+            ),
+        ),
     ),
     HttpCommand(
         ("wanted-titles",),
@@ -1116,6 +1197,18 @@ COMMANDS = (
             *_PAGING,
         ),
         wait=PLUGIN_WAIT_SECONDS,
+        columns=Columns(
+            (
+                Column("RECORDED", "recorded", instant),
+                Column("ENTRY", "acquisition"),
+                Column("STATE", "state"),
+                Column("TITLE", "title"),
+                Column("ITEMS", "item_summary"),
+                Column("QUALITY", "quality"),
+                Column("RELEASE", "release_title"),
+                Column("MESSAGE", "message"),
+            ),
+        ),
     ),
     HttpCommand(
         ("calendar",),

@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import copy
 import gc
-import json
 import os
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -233,8 +232,7 @@ def _execute_local(arguments: argparse.Namespace) -> Local | None:
                 _interpretation_json(item) for item in parse_candidates(release_value)
             ],
         }
-        print(json.dumps(result, sort_keys=True))
-        return Local(status=0)
+        return Local(result)
 
     database = argument(arguments, "database")
     if kind == "plugin" and argument(arguments, "action") in PLUGIN_ACTIONS:

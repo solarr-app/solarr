@@ -7,7 +7,6 @@ anything. The code of a plugin is not imported here.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from collections.abc import Callable, Generator, Mapping
@@ -635,9 +634,7 @@ def _finish(results: Mapping[str, dict[str, object]], only: str | None) -> Local
     failures = sum(1 for result in listing if result["status"] == "failed")
     if not failures:
         return Local(listing)
-    print(json.dumps(listing, sort_keys=True))
-    print(f"error: {failures} of {len(listing)} plugins could not be updated", file=sys.stderr)
-    return Local(status=1)
+    return Local(listing, failure=f"{failures} of {len(listing)} plugins could not be updated")
 
 
 #: A rebuild by a command may take as long as an install.
@@ -673,12 +670,10 @@ def _check(root: Path, environment: Mapping[str, str]) -> Local:
     failures = sum(1 for result in listing if not result["ok"])
     if not failures:
         return Local(listing)
-    print(json.dumps(listing, sort_keys=True))
-    print(
-        f"error: this version of Solarr would not load {failures} of {len(listing)} plugins",
-        file=sys.stderr,
+    return Local(
+        listing,
+        failure=f"this version of Solarr would not load {failures} of {len(listing)} plugins",
     )
-    return Local(status=1)
 
 
 def _ready(

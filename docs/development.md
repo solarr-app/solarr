@@ -70,8 +70,9 @@ raw HTTP. A slice that adds or changes an `/api/v1` route keeps it in step:
   client's rendering (page projections, artwork, event streams, browser sessions),
   or a reason stated beside it, as the API key's routes have.
 - **Change the command with the route.** A renamed or new request field changes the
-  command's arguments in the same commit. Commands print the host's JSON unchanged,
-  so they do not reshape a response.
+  command's arguments in the same commit. JSON output is the host's answer unchanged,
+  so commands do not reshape a response. Text output needs nothing: a generic layout covers a
+  new command, and a list people read often can choose its `columns` in the table.
 - **Test through a real process against a real host**, as `tests/test_cli_operations.py`
   does: assert what the host received or stored, and feed one command's printed JSON
   to the next where a workflow chains them. Assert a host-only command's offline
@@ -86,7 +87,7 @@ raw HTTP. A slice that adds or changes an `/api/v1` route keeps it in step:
   outlast any fixed wait; it then reports that the request may still take effect, and
   `upgrade` takes a longer `--wait`.
 - **Exit non-zero when a new command's outcome failed**, even if the host answered with
-  a success status, so that `solarr … && next` stops. Print the host's JSON anyway.
+  a success status, so that `solarr … && next` stops. Print the host's answer anyway.
 - **Document it.** Every new command, action and option has `--help` text that states
   any format it expects and where its values come from. Add it to the README's command
   table, and to its section for that area when the command chains with others.

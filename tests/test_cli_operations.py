@@ -1069,6 +1069,53 @@ def test_what_needs_a_person_is_read_through_the_cli(host: Host) -> None:
     assert {row["id"] for row in both} == {row["id"] for row in ours}
 
 
+def test_what_people_read_most_is_shown_as_tables(host: Host) -> None:
+    host.indexer()
+    target, items = host.add("movie", "tmdb", "78")
+    scope = ("--target", target, "--item", items[0])
+
+    def shown(*arguments: str) -> list[str]:
+        answered = host.cli(*arguments, "--output", "text")
+        assert answered.returncode == 0, answered.stderr
+        return answered.stdout.splitlines()
+
+    assert shown("blocklist", "list") == ["Nothing to show."]
+    header, wanted = shown("wanted")
+    assert header.split() == ["TARGET", "ITEM", "LABEL", "NAME", "DATED", "REASON"]
+    assert wanted.split()[:2] == [target, items[0]]
+    header, title = shown("library", "list")
+    assert header.startswith("TARGET ") and title.startswith(target)
+    assert title.endswith("0 B")
+
+    header, *rows = shown("release", "search", *scope)
+    assert header.split()[:3] == ["ID", "ACCEPTED", "GRABBABLE"]
+    # An id read off the table is one release grab takes.
+    chosen = next(row.split()[0] for row in rows if row.split()[1:3] == ["yes", "yes"])
+    entry = host.json("release", "grab", chosen)
+
+    header, *queued = shown("queue")
+    at = header.index("RELEASE")
+    assert queued[0].split()[:3] == [entry["id"], "grabbed", target]
+    assert queued[0][at:].startswith(entry["release"]["title"])
+    assert any(entry["id"] in row for row in shown("history")[1:])
+    assert shown("health")[0].split()[:3] == ["STATUS", "CHECK", "KEY"]
+    assert shown("logs", "--page-size", "1")[0].split() == [
+        "TIME",
+        "LEVEL",
+        "COMPONENT",
+        "MESSAGE",
+    ]
+    assert f"target: {target}" in shown("library", "show", target)
+
+    # A refusal does not depend on the format.
+    refused = [
+        host.cli("library", "show", "movie/gone", "-o", chosen) for chosen in ("json", "text")
+    ]
+    assert refused[0].returncode == refused[1].returncode == 1
+    assert refused[0].stderr == refused[1].stderr
+    assert refused[0].stdout == refused[1].stdout == ""
+
+
 def test_an_entry_is_followed_until_it_settles(host: Host) -> None:
     host.indexer()
     target, items = host.add("movie", "tmdb", "78")
@@ -1457,6 +1504,9 @@ def test_health_runs_and_logging_is_read_set_and_printed(host: Host) -> None:
     printed = host.cli("diagnostics", "log-file", "solarr.txt")
     assert printed.returncode == 0, printed.stderr
     assert "|Info|" in printed.stdout
+    for chosen in ("json", "text"):
+        same = host.cli("diagnostics", "log-file", "solarr.txt", "-o", chosen).stdout
+        assert same.startswith(printed.stdout)
     assert not printed.stdout.startswith('"')
     assert API_KEY not in printed.stdout
     reader, writer = os.pipe()
