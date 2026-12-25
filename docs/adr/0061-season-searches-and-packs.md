@@ -281,6 +281,19 @@ and its queue already lists one row per episode, so no compat shape changes.
    than becoming the file of every item the release covered. This also
    applies to single-season grabs; a video whose name says nothing still
    becomes the release's file as before.
+
+   *Amended 2026-12-25:* the transfer's only video is still the release's file
+   when its name numbers the same episode absolutely.
+   `ImportScopedModule.restates_grab` answers that: for a series, the
+   release states one season and its episode numbers, and the file states the
+   same numbers absolutely under a title naming that season (`Show S02E11`
+   holding `Show 2nd Season - 11`, where that whole title is an alias and 11
+   would read as S01E11). Upstream's
+   `AggregateEpisodes` (Sonarr `develop`, read 2026-12-25) prefers the
+   release's numbering over any absolute one in a transfer's only file; Solarr
+   also requires the numbers and the season to agree, so a file of another
+   episode is refused. The videos of a pack keep their own reading: an alias
+   scoped to its season (ADR-0075) places those.
 4. **Layout.** Items no one file can hold have no single import layout; the
    acquisition keeps the first item's, and every video is named on its own at
    import.
