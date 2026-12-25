@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from threading import Event
@@ -178,6 +178,49 @@ def outage(target: LibraryTarget, key: str) -> AcquisitionRecord:
 
 def busy(target: LibraryTarget, key: str) -> AcquisitionRecord:
     raise SearchBusyError(("9",))
+
+
+def refused(target: LibraryTarget, key: str) -> AcquisitionRecord:
+    return AcquisitionRecord(
+        "4",
+        target,
+        (key,),
+        AcquisitionState.FAILED,
+        key,
+        "download client 'qbit' unavailable: connection refused",
+        release=Release("Show.S01E01.1080p", "https://x.invalid/1", protocol="torrent"),
+    )
+
+
+def terminal(
+    started: datetime | None,
+    phase: SearchPhase = SearchPhase.SEARCHING,
+    outcome: SearchOutcome = SearchOutcome.FAILED,
+) -> Callable[[LibraryTarget, str], AcquisitionRecord]:
+    """A search that ended without a record, having started or not."""
+
+    def answer(target: LibraryTarget, key: str) -> AcquisitionRecord:
+        raise SearchTerminalError(
+            SearchOperation(
+                "op",
+                1,
+                target,
+                (key,),
+                "",
+                JobState.FAILED,
+                phase,
+                1,
+                NOW,
+                started,
+                NOW,
+                NOW,
+                False,
+                "search deadline passed",
+                outcome,
+            )
+        )
+
+    return answer
 
 
 @dataclass
@@ -406,30 +449,6 @@ def test_a_busy_item_is_skipped_without_counting_an_attempt(engine: Engine) -> N
 def test_a_search_that_failed_after_it_ran_backs_off(engine: Engine) -> None:
     sweep = make_sweep(engine, {SHOW: {"ran": day(-1), "cancelled": day(-2), "plugin": day(-3)}})
 
-    def terminal(started: datetime | None) -> Callable[[LibraryTarget, str], AcquisitionRecord]:
-        def answer(target: LibraryTarget, key: str) -> AcquisitionRecord:
-            raise SearchTerminalError(
-                SearchOperation(
-                    "op",
-                    1,
-                    target,
-                    (key,),
-                    "",
-                    JobState.FAILED,
-                    SearchPhase.SEARCHING,
-                    1,
-                    NOW,
-                    started,
-                    NOW,
-                    NOW,
-                    False,
-                    "search deadline passed",
-                    SearchOutcome.FAILED,
-                )
-            )
-
-        return answer
-
     def plugin_bug(target: LibraryTarget, key: str) -> AcquisitionRecord:
         raise TypeError("plugin returned the wrong shape")
 
@@ -448,17 +467,6 @@ def test_a_search_that_failed_after_it_ran_backs_off(engine: Engine) -> None:
 def test_a_release_no_client_took_halts_the_pass_without_backoff(engine: Engine) -> None:
     sweep = make_sweep(engine, {SHOW: {"a": day(-1), "b": day(-2)}})
 
-    def refused(target: LibraryTarget, key: str) -> AcquisitionRecord:
-        return AcquisitionRecord(
-            "4",
-            target,
-            (key,),
-            AcquisitionState.FAILED,
-            key,
-            "download client 'qbit' unavailable: connection refused",
-            release=Release("Show.S01E01.1080p", "https://x.invalid/1", protocol="torrent"),
-        )
-
     sweep.acquisitions.answers["a"] = refused
 
     summary = sweep.sweep.run()
@@ -469,6 +477,43 @@ def test_a_release_no_client_took_halts_the_pass_without_backoff(engine: Engine)
         "; no download client took a release: "
         "download client 'qbit' unavailable: connection refused"
     )
+
+
+def test_a_release_that_cannot_be_fetched_delays_only_its_own_item(engine: Engine) -> None:
+    sweep = make_sweep(engine, {SHOW: {"a": day(-1), "b": day(-2), "c": day(-3)}})
+
+    def unfetchable(target: LibraryTarget, key: str) -> AcquisitionRecord:
+        return replace(
+            refused(target, key),
+            message="the release could not be fetched from its download link: HTTP 500",
+            search_failure=SearchFailure.RELEASE_NOT_FETCHED,
+        )
+
+    sweep.acquisitions.answers = {"a": unfetchable, "b": grab}
+
+    summary = sweep.sweep.run()
+
+    assert sweep.searched() == ["a", "b", "c"]
+    assert set(sweep.store.all()) == {(SHOW, "a"), (SHOW, "c")}
+    assert "1 grabbed, 1 with nothing found, 1 failed; 0 still due" in summary
+    # The next pass does not start at the same item again.
+    sweep.sweep.run()
+    assert sweep.searched() == []
+
+
+def test_a_client_that_never_answers_halts_the_pass_after_one_item(engine: Engine) -> None:
+    sweep = make_sweep(engine, {SHOW: {"a": day(-1), "b": day(-2)}})
+
+    sweep.acquisitions.answers["a"] = terminal(NOW, SearchPhase.UNCERTAIN, SearchOutcome.UNCERTAIN)
+
+    summary = sweep.sweep.run()
+
+    assert sweep.searched() == ["a"]
+    assert set(sweep.store.all()) == {(SHOW, "a")}
+    assert summary.endswith("; a download client did not answer")
+    # The next pass starts at the item behind it.
+    sweep.sweep.run()
+    assert sweep.searched() == ["b"]
 
 
 def test_a_pass_cut_short_by_a_killed_process_reads_as_interrupted(engine: Engine) -> None:

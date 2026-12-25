@@ -22,7 +22,7 @@ from solarr.media import Availability, LibraryTarget, MediaTypeModule
 from solarr.media.presentation import PresentableModule, unreleased
 from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
-from solarr.search_operations import SearchBusyError, SearchTerminalError
+from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.storage import SearchSweepStore, SweepBackoff
 from solarr.upgrades import UpgradeCandidate
 
@@ -211,6 +211,13 @@ class SearchSweep:
                 logger.warning("sweep search of %s failed: %s", candidate.item_key, error)
                 failed += 1
                 self._back_off(candidate, backoffs)
+                if error.operation.outcome is SearchOutcome.UNCERTAIN:
+                    # The client took the request and never answered; the next
+                    # items would each wait on it and spend their backoff. This
+                    # one waits, so a release that causes it cannot hold the
+                    # front of every pass.
+                    halted = "a download client did not answer"
+                    break
                 continue
             except Exception as error:  # noqa: BLE001 -- one item never ends the pass
                 logger.warning("sweep search of %s failed: %s", candidate.item_key, error)
@@ -222,6 +229,13 @@ class SearchSweep:
                 # repeat it and spend every item's backoff on an outage.
                 halted = "no indexer answered"
                 break
+            if record.search_failure is SearchFailure.RELEASE_NOT_FETCHED:
+                # Only this release's link failed, which says nothing about the
+                # client: the item waits its turn and the pass goes on. The
+                # acquisition already logged the release and the reason.
+                failed += 1
+                self._back_off(candidate, backoffs)
+                continue
             if record.state is not AcquisitionState.GRABBED and record.release is not None:
                 # A release was accepted but no client took it: the item is
                 # fetchable now, so it keeps its place; later items would

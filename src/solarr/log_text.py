@@ -18,7 +18,8 @@ __all__ = [
 # A client's or plugin's message can echo a release link. Its signed token or
 # tracker pass is no configured secret the log redactor knows, so a log line
 # quoting such a message drops URLs whole (ADR-0049).
-_URL = re.compile(r"\b[a-z][a-z0-9+.\-]*://\S+", re.IGNORECASE)
+# A magnet link has no ``//`` and can carry a tracker passkey.
+_URL = re.compile(r"\b(?:[a-z][a-z0-9+.\-]*://|magnet:)\S+", re.IGNORECASE)
 
 
 REMOVED = "(removed)"

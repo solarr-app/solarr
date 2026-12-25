@@ -122,12 +122,12 @@ ACQUISITION_TRANSITIONS: Mapping[AcquisitionState, frozenset[AcquisitionState]] 
 
 
 class SearchFailure(StrEnum):
-    """Why an automatic search chose no release, as a stable code beside its message.
+    """Why a search led to no transfer, as a stable code beside its message.
 
     Decided once, with the search, like the rejections. The message is English
     for a person; a caller deciding what to do next reads this and never parses
-    the message. A record whose search chose a release has none, even
-    when the client then refused it.
+    the message. A record whose release the client refused has none: the
+    search did not fail, the client did.
     """
 
     #: No indexer carries the target's tags.
@@ -138,6 +138,8 @@ class SearchFailure(StrEnum):
     NOTHING_ACCEPTED = "nothing_accepted"
     #: No indexer returned a release at all.
     NO_CANDIDATES = "no_candidates"
+    #: A release was chosen and its own download link failed; the client is not at fault.
+    RELEASE_NOT_FETCHED = "release_not_fetched"
 
 
 @dataclass(frozen=True, slots=True)

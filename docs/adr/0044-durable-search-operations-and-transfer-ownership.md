@@ -182,7 +182,10 @@ Messages stay English for people and may be reworded freely.
   that or `no_eligible_indexers`, as it did when it matched their messages. A
   record whose search chose a release has none, whatever the client did next.
   Older rows have none; nothing is backfilled, since only a fresh search's record
-  is ever classified by it.
+  is ever classified by it. *Amended 2026-12-25:* a chosen release whose own
+  download link failed stores `release_not_fetched`, so the sweep can tell it
+  from a client that refused the add, which still stores none (ADR-0055
+  decision 8).
 
 ## Amendment: one phase table (2026-11-07)
 

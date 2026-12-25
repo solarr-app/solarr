@@ -9,8 +9,9 @@ import secrets
 import time
 from collections.abc import Callable, Mapping
 from contextlib import suppress
+from http import HTTPStatus
 from typing import cast
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request
 
@@ -21,6 +22,8 @@ from solarr_plugin_api import (
     DownloadStatus,
     DownloadTelemetry,
     ProbeResult,
+    ReleaseFetchError,
+    deadline_remaining,
 )
 
 from ._bencode import BencodeError, info_hash
@@ -34,6 +37,8 @@ from ._http import (
 )
 
 _MAX_TORRENT_BYTES = 32 * 1024 * 1024
+#: How much of a bounded add fetching the torrent may use.
+_FETCH_SHARE = 0.7
 #: Well past a client holding tens of thousands of transfers.
 _MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 _COMPLETED_STATES = frozenset(
@@ -93,8 +98,8 @@ class QbittorrentClient:
         else:
             try:
                 transfer_hash = info_hash(artifact)
-            except BencodeError as error:
-                raise ValueError("download URL did not return a torrent file") from error
+            except (BencodeError, RecursionError) as error:
+                raise ReleaseFetchError("the link did not return a torrent file") from error
             body, content_type = _multipart(fields, "torrents", "release.torrent", artifact)
         try:
             response = self._request(
@@ -105,6 +110,9 @@ class QbittorrentClient:
             # session; the transfer exists, so hand back its identity.
             if error.code == 409:
                 return DownloadHandle(transfer_hash)
+            # "'...' is not a valid torrent file": it parsed here but not there.
+            if error.code == 415:
+                raise ReleaseFetchError("qBittorrent found no valid torrent in the file") from error
             raise
         if not _add_accepted(response):
             raise RuntimeError("qBittorrent rejected the torrent")
@@ -332,10 +340,27 @@ class QbittorrentClient:
         )
 
     def _fetch_torrent(self, url: str) -> bytes | str:
-        if urlsplit(url).scheme.casefold() == "magnet":
-            _magnet_info_hash(url)
+        """The torrent file or magnet link; any failure here is the release's, not the client's."""
+
+        try:
+            remaining = deadline_remaining()
+            if remaining is None:
+                return self._read_torrent(url)
+            # Leave the client part of the call's time: a link that used it all
+            # would end the call before it could say that the link was at fault.
+            with deadline_budget(remaining * _FETCH_SHARE):
+                return self._read_torrent(url)
+        except ReleaseFetchError:
+            raise
+        except Exception as error:
+            raise ReleaseFetchError(_fetch_reason(error)) from error
+
+    def _read_torrent(self, url: str) -> bytes | str:
+        scheme = urlsplit(url).scheme.casefold()
+        if scheme == "magnet":
             return url
-        require_http_url(url, "torrent download URL")
+        if scheme not in ("http", "https"):
+            raise ReleaseFetchError("the link must be a magnet, http or https URL")
         try:
             with deadline_urlopen(Request(url), timeout=self._timeout) as response:
                 payload = read_response(response, limit=_MAX_TORRENT_BYTES)
@@ -346,11 +371,10 @@ class QbittorrentClient:
                 and location is not None
                 and urlsplit(location).scheme.casefold() == "magnet"
             ):
-                _magnet_info_hash(location)
                 return location
             raise
         if len(payload) > _MAX_TORRENT_BYTES:
-            raise ValueError("torrent payload exceeds the accepted size")
+            raise ReleaseFetchError("the torrent file exceeds the accepted size")
         return payload
 
     def _login(self) -> None:
@@ -406,6 +430,26 @@ class QbittorrentClient:
                     continue
                 raise
         raise RuntimeError("unreachable")  # pragma: no cover
+
+
+def _fetch_reason(error: Exception) -> str:
+    """Why a download link failed, in words that cannot quote the link.
+
+    ``http.client`` and redirect errors repeat the path or the target, which may
+    carry a passkey without looking like a URL, so only known-safe text is used.
+    """
+
+    if isinstance(error, HTTPError):
+        try:
+            return f"HTTP {error.code} {HTTPStatus(error.code).phrase}"
+        except ValueError:
+            return f"HTTP {error.code}"
+    cause = error.reason if isinstance(error, URLError) else error
+    if isinstance(cause, TimeoutError):
+        return "the link did not answer in time"
+    if isinstance(cause, OSError) and cause.strerror:
+        return cause.strerror
+    return type(cause).__name__ if isinstance(cause, Exception) else "the link could not be opened"
 
 
 def _add_accepted(payload: bytes) -> bool:
@@ -535,10 +579,7 @@ def _tracker_hosts(values: tuple[object, ...]) -> tuple[str, ...]:
 
 
 def _magnet_info_hash(uri: str) -> str:
-    parsed = urlsplit(uri)
-    if parsed.scheme.casefold() != "magnet":
-        raise ValueError("torrent redirect did not provide a magnet URI")
-    for topic in parse_qs(parsed.query).get("xt", ()):
+    for topic in parse_qs(urlsplit(uri).query).get("xt", ()):
         prefix = "urn:btih:"
         if not topic.casefold().startswith(prefix):
             continue
@@ -554,7 +595,7 @@ def _magnet_info_hash(uri: str) -> str:
                 return base64.b32decode(value.upper()).hex()
             except ValueError:
                 continue
-    raise ValueError("magnet URI has no valid BitTorrent v1 info hash")
+    raise ReleaseFetchError("the magnet URI has no valid BitTorrent v1 info hash")
 
 
 def _multipart(

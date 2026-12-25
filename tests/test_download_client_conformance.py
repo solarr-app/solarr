@@ -16,6 +16,7 @@ from solarr_plugin_api import (
     DownloadRequest,
     DownloadState,
     Release,
+    ReleaseFetchError,
 )
 
 from .conftest import QuietHandler, entry_point, serve
@@ -529,7 +530,7 @@ def test_sabnzbd_reports_a_single_file_job_as_that_file(sabnzbd_state: str, tmp_
 def test_sabnzbd_refuses_an_nzb_url_that_is_not_http(sabnzbd_state: str) -> None:
     adapter = _sabnzbd(sabnzbd_state)
 
-    with pytest.raises(ValueError, match="NZB download URL must be an http or https URL"):
+    with pytest.raises(ReleaseFetchError, match="NZB download URL must be an http or https URL"):
         adapter.add(
             DownloadRequest(Release("Example.Release", "file:///etc/passwd", protocol="usenet"), "")
         )

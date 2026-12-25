@@ -22,6 +22,7 @@ from solarr_plugin_api import (
     DeadlineAwareIndexer,
     DownloadClientInspection,
     DownloadClientListing,
+    ReleaseFetchError,
     SeedingIndexer,
 )
 
@@ -34,6 +35,17 @@ POOLS = {
     "media server": 1,
 }
 logger = logging.getLogger(__name__)
+
+
+#: Errors that mean the same on both sides of a plugin call, subclasses included.
+_SHARED_ERRORS = (TimeoutError, ReleaseFetchError)
+
+
+def error_frame(error: BaseException) -> tuple[str, str]:
+    """An adapter's error as its name and text, which is all that crosses the boundary."""
+
+    kind = next((shared for shared in _SHARED_ERRORS if isinstance(error, shared)), type(error))
+    return kind.__name__, str(error)
 
 
 class AdapterRuntime:
@@ -127,7 +139,7 @@ def worker_main(
         factory = cast(Callable[[Mapping[str, str]], object], value)
         runtime = AdapterRuntime(factory(configuration), kind)
     except BaseException as error:  # noqa: BLE001 -- plugin process containment boundary
-        answer("activate", False, (type(error).__name__, str(error)))
+        answer("activate", False, error_frame(error))
         connection.close()
         return
     answer("activate", True, None)
@@ -142,7 +154,7 @@ def worker_main(
         try:
             result = encode_result(kind, method, runtime.invoke(method, args, kwargs, budget))
         except BaseException as error:  # noqa: BLE001 -- plugin process containment boundary
-            answer(identifier, False, (type(error).__name__, str(error)))
+            answer(identifier, False, error_frame(error))
         else:
             answer(identifier, True, result)
 

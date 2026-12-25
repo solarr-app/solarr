@@ -29,7 +29,7 @@ from solarr.acquisition_judging import (
     Graded,
     ReleaseJudge,
 )
-from solarr.download_clients import DownloadClientService
+from solarr.download_clients import DownloadClientService, ReleaseNotFetchedError
 from solarr.events import AcquisitionGrabbed, EventBus
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
@@ -475,7 +475,8 @@ class AcquisitionService:
                 for entry in assessment.graded
                 if entry.grade is None
             ),
-            # A chosen release is no search failure, whatever the client does with it.
+            # A chosen release is no search failure; ``_transfer`` says if it
+            # could not be fetched.
             search_failure=failure if chosen is None else None,
         )
         layout: PurePosixPath | None = None
@@ -667,6 +668,12 @@ class AcquisitionService:
             # start can be recorded.
             raise DispatchStatusUnknown from None
         except ActivationError as error:
+            logger.warning(
+                "release %r from %r was not grabbed: %s",
+                release.title,
+                self._indexers.display_name(entry.indexer),
+                strip_urls(str(error)),
+            )
             return (
                 replace(
                     record,
@@ -674,6 +681,11 @@ class AcquisitionService:
                     indexer=entry.indexer,
                     download_client=client_key,
                     message=str(error),
+                    search_failure=(
+                        SearchFailure.RELEASE_NOT_FETCHED
+                        if isinstance(error, ReleaseNotFetchedError)
+                        else None
+                    ),
                 ),
                 None,
             )

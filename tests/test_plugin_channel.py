@@ -21,7 +21,7 @@ from solarr.plugin_channel import (
     ProcessPluginChannel,
 )
 from solarr.plugins import ActivationError, ConfigurationError
-from solarr_plugin_api import ProbeResult
+from solarr_plugin_api import ProbeResult, ReleaseFetchError
 from tests.channel_plugins import factory
 
 
@@ -57,6 +57,17 @@ def test_invalid_and_oversized_results_fail_only_the_call(channel: ProcessPlugin
     with pytest.raises(ActivationError, match="oversized"):
         channel.call(generation, "lookup", ("oversized",), timeout=2)
     assert channel.call(generation, "probe") == ProbeResult(True, "1")
+
+
+def test_a_failed_release_fetch_keeps_its_meaning_across_the_worker(
+    channel: ProcessPluginChannel,
+) -> None:
+    generation = Generation("client")
+    channel.activate(generation, factory, {}, "download client")
+    with pytest.raises(ReleaseFetchError, match="^HTTP 500$"):
+        channel.call(generation, "add", ("dead link",))
+    with pytest.raises(ActivationError, match="client refused"):
+        channel.call(generation, "add", ("other",))
 
 
 def test_expired_call_keeps_its_slot_and_late_answer_can_be_preserved(

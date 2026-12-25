@@ -15,9 +15,23 @@ from solarr_plugin_api import (
     DownloadHandle,
     DownloadRequest,
     DownloadStatus,
+    ReleaseFetchError,
 )
 
-__all__ = ["DownloadClientService", "InstanceStatus"]
+__all__ = ["DownloadClientService", "InstanceStatus", "ReleaseNotFetchedError"]
+
+
+class ReleaseNotFetchedError(ActivationError):
+    """An add failed on the release's own download link; the client is not at fault."""
+
+
+def _link_parts(url: str) -> tuple[str, ...]:
+    """A download link as an error may quote it: whole, or its path as ``http.client`` does."""
+
+    if not url:
+        return ()
+    path = url.partition("://")[2].partition("/")[2]
+    return (url, f"/{path}") if path else (url,)
 
 
 class DownloadClientService(PluginInstanceService[DownloadClient]):
@@ -60,8 +74,13 @@ class DownloadClientService(PluginInstanceService[DownloadClient]):
         except (TimeoutError, PluginStarting, PluginCallInterrupted):
             # An interrupted add may have started the download.
             raise
+        except ReleaseFetchError as error:
+            reason = self._reason(key, error, _link_parts(request.release.download_url))
+            message = "the release could not be fetched from its download link"
+            raise ReleaseNotFetchedError(f"{message}: {reason}" if reason else message) from None
         except Exception as error:  # noqa: BLE001 -- plugin lifecycle boundary
-            raise ActivationError(self._failure(key, "add", error)) from None
+            hidden = _link_parts(request.release.download_url)
+            raise ActivationError(self._failure(key, "add", error, hidden=hidden)) from None
 
     def supports_bounded_add(self, key: str) -> bool:
         self._generation(key)

@@ -533,8 +533,8 @@ class AcquisitionRow(Base):
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     superseded_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     manual: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
-    # ``SearchFailure``: why the search chose no release. Null when it
-    # chose one, and on rows written before the column existed.
+    # ``SearchFailure``: why the search led to no transfer. Null when a
+    # client took or refused its release, and on rows written before the column existed.
     search_failure: Mapped[str | None] = mapped_column(String, nullable=True)
     # ``ImportFailure`` rows as JSON: the files the last import could not place. Null when it placed
     # them all, and before the column existed.

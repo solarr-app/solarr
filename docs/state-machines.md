@@ -139,7 +139,8 @@ ADR-0044, ADR-0071.
 | State | Stored as |
 | --- | --- |
 | failed: no release (the search chose nothing) | `state = failed`, `release IS NULL`, `search_failure` |
-| failed: client or import refused | `state = failed`, `release` set |
+| failed: release not fetched (its download link failed) | `state = failed`, `release` set, `search_failure = release_not_fetched` |
+| failed: client or import refused | `state = failed`, `release` set, `search_failure IS NULL` |
 | grabbed, bound | `state = grabbed`, `handle` set, an `active_transfers` row (PK client+handle) |
 | grabbed, legacy unbound | the same without the binding row; adopted by `resolve_or_add` |
 | grabbed, partially imported | grabbed, `import_failures` set (the files not placed), some `item_files.acquisition_id` already point at it, or none when nothing could be read or placed; the compat queue answers `importBlocked` |

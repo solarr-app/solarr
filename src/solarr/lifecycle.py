@@ -151,7 +151,9 @@ class PluginInstanceService[AdapterT: Probeable]:
         except Exception:  # noqa: BLE001 -- a name is narration, never a failure
             return key
 
-    def _failure(self, key: str, operation: str, error: Exception) -> str:
+    def _failure(
+        self, key: str, operation: str, error: Exception, *, hidden: Sequence[str] = ()
+    ) -> str:
         """One instance's failed call, named for people with the plugin's reason.
 
         The reason is what tells a refused credential from an unreachable host, so the boundary
@@ -160,24 +162,54 @@ class PluginInstanceService[AdapterT: Probeable]:
         anything credential-shaped and any URL removed: the text leaves the
         host as refusals and stored messages, not only through the log's own
         redactor, and a plugin's message can echo its request URL, whose query
-        carries credentials or a signed release link (ADR-0049).
+        carries credentials or a signed release link (ADR-0049). ``hidden`` is
+        further text to remove, such as a link's path, which looks like no URL.
         """
 
         try:
             instance = self._store.get(key)
         except Exception:  # noqa: BLE001 -- naming a failure must not replace it
             return f"{self._kind_label} {key!r} {operation} failed: {type(error).__name__}"
-        reason = self._describe(instance.plugin_id, instance.configuration, error)
+        reason = self._describe(instance.plugin_id, instance.configuration, error, hidden)
         return f"{self._kind_label} {instance.name!r} {operation} failed: {reason}"
 
-    def _describe(self, plugin_id: str, configuration: Mapping[str, str], error: Exception) -> str:
+    def _reason(self, key: str, error: Exception, hidden: Sequence[str] = ()) -> str:
+        """The plugin's own words for a failed call, redacted; empty when there are none."""
+
         try:
-            redacted = self._registry.redact_text(plugin_id, configuration, str(error))
-            text = strip_urls(redact_credentials(redacted))
-        except Exception:  # noqa: BLE001 -- describing a failure must not raise another
-            text = ""
+            instance = self._store.get(key)
+        except Exception:  # noqa: BLE001 -- explaining a failure must not replace it
+            return ""
+        return self._redacted(instance.plugin_id, instance.configuration, error, hidden)
+
+    def _describe(
+        self,
+        plugin_id: str,
+        configuration: Mapping[str, str],
+        error: Exception,
+        hidden: Sequence[str] = (),
+    ) -> str:
+        text = self._redacted(plugin_id, configuration, error, hidden)
         name = type(error).__name__
-        return f"{name}: {text.strip()}" if text.strip() else name
+        return f"{name}: {text}" if text else name
+
+    def _redacted(
+        self,
+        plugin_id: str,
+        configuration: Mapping[str, str],
+        error: Exception,
+        hidden: Sequence[str] = (),
+    ) -> str:
+        """The error's own words without secrets or URLs; empty when it has none."""
+
+        try:
+            text = str(error)
+            for value in hidden:
+                text = text.replace(value, "(url)")
+            redacted = self._registry.redact_text(plugin_id, configuration, text)
+            return strip_urls(redact_credentials(redacted)).strip()
+        except Exception:  # noqa: BLE001 -- describing a failure must not raise another
+            return ""
 
     def secret_values(self) -> tuple[str, ...]:
         """Every stored secret configuration value, for diagnostic redaction."""

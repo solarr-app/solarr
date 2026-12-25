@@ -4,6 +4,16 @@ User-facing changes to the Solarr application. Versions follow Semantic
 Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Fixed
+
+- One release whose download link fails no longer stops the automatic search for
+  every item behind it. Only its own item waits before the next try.
+- When a torrent file cannot be fetched, the message blames the release's download
+  link instead of the download client. The log names a release that could not be
+  grabbed, as a warning.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
