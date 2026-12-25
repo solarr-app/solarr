@@ -36,8 +36,8 @@ uv run solarr queue -o text | less -S
 ```
 
 Use JSON in scripts: it is the host's answer unchanged and the only stable format. The
-text layout may change in any release. Its tables leave out fields with structure of
-their own, so use the matching `show` command or JSON for those. Errors and exit codes
+text layout may change in any release. A table leaves out fields with structure of their
+own and names them below it; a command's `show`, or JSON, has them. Errors and exit codes
 are the same in both. `diagnostics log-file` prints the file as it is in either.
 `acquisition watch` prints one JSON line for each state; as text, one line for each
 state and then the settled entry.
@@ -164,7 +164,7 @@ uv run solarr acquisition remove ID               # clear an entry without block
 
 `blocklist add` changes only the blocklist unless `--remove` (with `--delete-data`
 if the download should go too) or `--search` asks for more. It exits 1 if any step
-failed, and the JSON says which. Repeating it with those options would act again, so
+failed, and the output says which. Repeating it with those options would act again, so
 check the queue before retrying one whose answer was lost. `blocklist unblock ID...` and
 `blocklist remove ID` forget entries, and `acquisition reconcile` reports duplicate
 legacy transfers, changing them only with `--apply`.
@@ -285,7 +285,7 @@ uv run solarr custom-format export radarr --key hevc
 
 `import` exits 1 naming any document it refused, and `--replace` overwrites a stored
 format of the same name. A format that lost a condition is stored switched off, and
-the JSON says what it lost.
+the output says what it lost.
 
 ## Settings
 

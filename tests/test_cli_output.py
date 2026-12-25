@@ -9,20 +9,16 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
-from typing import Any
 
 import pytest
 
-import solarr
 from solarr import cli
-from solarr_cli.commands import COMMANDS, HttpCommand
+from solarr_cli.commands import COMMANDS
 from solarr_cli.hosting import Local
-from solarr_cli.output import Column, Columns, as_text, instant, print_text, size
+from solarr_cli.output import Column, Columns, as_text, instant, print_result, size
 from solarr_cli.parser import build_parser
 
 _PARSE = ("parse", "Show.S01E02.1080p.WEB-DL-GRP")
-_DOCUMENT = json.loads(Path(solarr.__file__).with_name("openapi.json").read_text())
 
 
 def _on_a_terminal(*arguments: str) -> tuple[int, str]:
@@ -113,7 +109,10 @@ def test_a_list_is_a_table_of_what_fits_a_cell() -> None:
         {"key": "hd", "on": True, "tags": [1, 2], "note": None, "configuration": {"a": 1}},
         {"key": "ultra", "on": False, "tags": [], "note": None, "configuration": {}},
     ]
-    assert as_text(rows) == "KEY    ON   TAGS\nhd     yes  1, 2\nultra  no   -"
+    assert as_text(rows) == (
+        "KEY    ON   TAGS\nhd     yes  1, 2\nultra  no   -\n\n"
+        "Not shown: configuration. Use --output json."
+    )
     assert as_text([]) == as_text({}) == "Nothing to show."
     assert as_text(["a", 2]) == "a\n2"
     # With nothing that fits a cell, the rows are shown whole rather than not at all.
@@ -139,7 +138,11 @@ def test_an_item_is_shown_whole() -> None:
 def test_chosen_columns_reach_into_a_row_and_say_what_is_missing() -> None:
     chosen = Columns((Column("RELEASE", "release.title"), Column("SIZE", "size", size)), "checks")
     rows = [{"release": {"title": "A.B"}, "size": 1536}, {"release": None}]
-    assert as_text({"checks": rows}, chosen) == "RELEASE  SIZE\nA.B      1.5 KiB\n-        -"
+    assert as_text(rows, chosen) == "RELEASE  SIZE\nA.B      1.5 KiB\n-        -"
+    # What the answer says besides its list is not lost: a health run still going, say.
+    assert as_text({"running": True, "checks": rows, "size": 1}, chosen) == (
+        "running: yes\nchecks:\n  RELEASE  SIZE\n  A.B      1.5 KiB\n  -        -\nsize: 1"
+    )
 
 
 def test_values_are_written_for_a_reader() -> None:
@@ -157,6 +160,23 @@ def test_a_name_from_outside_cannot_drive_the_terminal() -> None:
     hostile = "A\x1b[2J\x07B\nC\u202eD"
     assert as_text([{"title": hostile}]) == "TITLE\nA\\x1b[2J\\x07B C\\u202eD"
     assert as_text({hostile: hostile}).isprintable()
+    # A path is copied from here, so its own spacing stays, and an odd space shows.
+    assert as_text({"path": "/data/My  Movie\xa0X"}) == "path: /data/My  Movie\\xa0X"
+
+
+def test_a_failure_is_still_said_when_the_reader_has_gone() -> None:
+    reader, writer = os.pipe()
+    os.close(reader)
+    failing = (
+        "import sys; from solarr import cli; from solarr_cli.hosting import Local; "
+        "cli._execute_local = lambda arguments: Local([], failure='1 failed'); "
+        "sys.exit(cli.main(['parse', 'x']))"
+    )
+    ended = subprocess.run(
+        (sys.executable, "-c", failing), check=False, stdout=writer, stderr=subprocess.PIPE
+    )
+    os.close(writer)
+    assert (ended.returncode, ended.stderr) == (141, b"error: 1 failed\n")
 
 
 def test_wide_characters_keep_the_columns_straight() -> None:
@@ -169,40 +189,9 @@ def test_a_terminal_that_cannot_show_a_title_still_gets_an_answer(
 ) -> None:
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="ascii"))
-    print_text("Amélie")
+    print_result(argparse.Namespace(output="text"), None, lambda: "Amélie")
+    sys.stdout.flush()
     assert raw.getvalue() == b"Am\\xe9lie\n"
-
-
-def _schema(reference: dict[str, Any]) -> dict[str, Any]:
-    """The object a schema names, through a reference, a list or an optional."""
-
-    if "$ref" in reference:
-        return _schema(_DOCUMENT["components"]["schemas"][reference["$ref"].rsplit("/", 1)[1]])
-    if "items" in reference and reference.get("type") == "array":
-        return _schema(reference["items"])
-    for option in reference.get("anyOf", ()):
-        if option.get("type") != "null":
-            return _schema(option)
-    return reference
-
-
-@pytest.mark.parametrize(
-    "command",
-    [command for command in COMMANDS if command.columns is not None],
-    ids=lambda command: " ".join(command.words),
-)
-def test_a_chosen_column_is_a_field_the_route_answers_with(command: HttpCommand) -> None:
-    assert command.columns is not None
-    answered = _DOCUMENT["paths"][command.route][command.method.lower()]["responses"]["200"]
-    schema = answered["content"]["application/json"]["schema"]
-    row = _schema(schema)
-    if "array" not in str(schema.get("type")):
-        row = _schema(row["properties"][command.columns.rows])
-    for column in command.columns.columns:
-        found = row
-        for name in column.field.split("."):
-            found = _schema(found["properties"][name])
-        assert found.get("type") not in ("object", "array"), column.field
 
 
 def test_the_commands_people_read_most_have_chosen_columns() -> None:

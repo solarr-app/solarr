@@ -1098,7 +1098,9 @@ def test_what_people_read_most_is_shown_as_tables(host: Host) -> None:
     assert queued[0].split()[:3] == [entry["id"], "grabbed", target]
     assert queued[0][at:].startswith(entry["release"]["title"])
     assert any(entry["id"] in row for row in shown("history")[1:])
-    assert shown("health")[0].split()[:3] == ["STATUS", "CHECK", "KEY"]
+    health = shown("health")
+    assert health[health.index("checks:") + 1].split()[:3] == ["STATUS", "STALE", "CHECK"]
+    assert "running: no" in health
     assert shown("logs", "--page-size", "1")[0].split() == [
         "TIME",
         "LEVEL",

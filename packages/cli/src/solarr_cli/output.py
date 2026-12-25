@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
@@ -19,6 +20,7 @@ FORMATS = ("json", "text")
 _NOTHING = "-"
 _EMPTY = "Nothing to show."
 _INDENT = "  "
+_LINE_BREAK = re.compile(r"\r\n|[\r\n\t]")
 
 type _Row = dict[str, object]
 
@@ -33,19 +35,18 @@ def wants_text(arguments: argparse.Namespace) -> bool:
     return chosen == "text"
 
 
-def print_json(result: object) -> None:
-    print(json.dumps(result, sort_keys=True), flush=True)
+def print_result(
+    arguments: argparse.Namespace, result: object, text: Callable[[], str], *, flush: bool = False
+) -> None:
+    """Print ``result`` as JSON, or ``text`` in its place, as this invocation asks."""
 
-
-def print_text(text: str) -> None:
-    """Print ``text``, spelling out what the terminal's encoding cannot carry.
-
-    The command has already done its work, so a title in another script must not
-    end it in an error.
-    """
-
+    if not wants_text(arguments):
+        print(json.dumps(result, sort_keys=True), flush=flush)
+        return
+    # The command has already done its work, so a title the terminal's encoding cannot
+    # carry must not end it in an error.
     encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
-    print(text.encode(encoding, "backslashreplace").decode(encoding), flush=True)
+    print(text().encode(encoding, "backslashreplace").decode(encoding), flush=flush)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,12 +63,16 @@ class Column:
             value = cast(_Row, value).get(name) if isinstance(value, dict) else None
         if self.show is not None and value is not None:
             return _printable(self.show(value))
-        return _nested_cell(value) if _is_nested(value) else _scalar(value)
+        return _cell(value)
 
 
 @dataclass(frozen=True, slots=True)
 class Columns:
-    """The columns chosen for one command's list, and which field of the answer holds it."""
+    """The columns chosen for one command's list.
+
+    The list is the answer itself, a page's ``items``, or the ``rows`` field of an
+    answer whose other fields are shown around it.
+    """
 
     columns: tuple[Column, ...]
     rows: str = "items"
@@ -98,16 +103,19 @@ def instant(value: object) -> str:
 def as_text(result: object, chosen: Columns | None = None) -> str:
     """Lists as tables, and a single item as ``name: value`` lines."""
 
+    columns = chosen.columns if chosen else None
     if isinstance(result, dict):
         answer = cast(_Row, result)
-        listed = answer.get(chosen.rows if chosen else "items")
-        if isinstance(listed, list) and (chosen or _is_page(answer)):
-            columns = chosen.columns if chosen else None
-            return "\n".join((*_listing(cast(list[object], listed), columns), *_paging(answer)))
-        return "\n".join(_fields(answer)) or _EMPTY
-    if isinstance(result, list):
-        return "\n".join(_listing(cast(list[object], result), chosen.columns if chosen else None))
-    return _scalar(result)
+        listed = answer.get("items")
+        if isinstance(listed, list) and _is_page(answer):
+            lines = [*_listing(cast(list[object], listed), columns), *_paging(answer)]
+        else:
+            lines = _fields(answer, chosen) or [_EMPTY]
+    elif isinstance(result, list):
+        lines = _listing(cast(list[object], result), columns)
+    else:
+        lines = [_scalar(result)]
+    return "\n".join(lines)
 
 
 def _is_page(answer: _Row) -> bool:
@@ -123,30 +131,32 @@ def _paging(answer: _Row) -> tuple[str, ...]:
     return ("", f"Page {answer['page']} of {pages}, {answer['total']} in total.")
 
 
-def _listing(entries: Sequence[object], columns: Sequence[Column] | None) -> list[str]:
+def _listing(
+    entries: Sequence[object], columns: Sequence[Column] | None, *, whole: bool = False
+) -> list[str]:
+    """``entries`` as a table; or, for ``whole``, in full when a table would cut them."""
+
     if not entries:
         return [_EMPTY]
     rows = [cast(_Row, entry) for entry in entries if isinstance(entry, dict)]
     if len(rows) != len(entries):
-        return [_nested_cell(entry) if _is_nested(entry) else _scalar(entry) for entry in entries]
-    if columns is None:
-        columns = _flat_columns(rows)
-    return _table(rows, columns) if columns else _blocks(rows)
-
-
-def _flat_columns(rows: Sequence[_Row]) -> list[Column]:
-    """Every field that fits a cell and that some row has a value for.
-
-    A field with structure of its own is left to ``show`` or to JSON.
-    """
-
+        return [_cell(entry) for entry in entries]
+    if columns is not None:
+        return _table(rows, columns)
     names = dict.fromkeys(name for row in rows for name in row)
-    return [
+    nested = [name for name in names if any(_is_nested(row.get(name)) for row in rows)]
+    flat = [
         Column(_printable(name).upper(), name)
         for name in names
-        if not any(_is_nested(row.get(name)) for row in rows)
-        and any(_scalar(row.get(name)) != _NOTHING for row in rows)
+        if name not in nested and any(_scalar(row.get(name)) != _NOTHING for row in rows)
     ]
+    if not flat or (whole and nested):
+        return _blocks(rows)
+    lines = _table(rows, flat)
+    if nested:
+        omitted = ", ".join(_printable(name) for name in nested)
+        lines += ["", f"Not shown: {omitted}. Use --output json."]
+    return lines
 
 
 def _table(rows: Sequence[_Row], columns: Sequence[Column]) -> list[str]:
@@ -161,7 +171,7 @@ def _table(rows: Sequence[_Row], columns: Sequence[Column]) -> list[str]:
     ]
 
 
-def _fields(item: _Row) -> list[str]:
+def _fields(item: _Row, chosen: Columns | None = None) -> list[str]:
     lines: list[str] = []
     for name, value in item.items():
         label = _printable(name)
@@ -171,13 +181,8 @@ def _fields(item: _Row) -> list[str]:
         if isinstance(value, dict):
             inner = _fields(cast(_Row, value))
         else:
-            entries = cast(list[object], value)
-            rows = [cast(_Row, entry) for entry in entries if isinstance(entry, dict)]
-            # One item is shown whole, so a list in it that a table would cut is not one.
-            whole = len(rows) == len(entries) and any(
-                _is_nested(field) for row in rows for field in row.values()
-            )
-            inner = _blocks(rows) if whole else _listing(entries, None)
+            columns = chosen.columns if chosen and chosen.rows == name else None
+            inner = _listing(cast(list[object], value), columns, whole=True)
         lines.append(f"{label}:")
         lines += _indented(inner)
     return lines
@@ -206,8 +211,8 @@ def _is_nested(value: object) -> bool:
     )
 
 
-def _nested_cell(value: object) -> str:
-    return json.dumps(value, sort_keys=True)
+def _cell(value: object) -> str:
+    return json.dumps(value, sort_keys=True) if _is_nested(value) else _scalar(value)
 
 
 def _scalar(value: object) -> str:
@@ -221,15 +226,18 @@ def _scalar(value: object) -> str:
 
 
 def _printable(value: str) -> str:
-    """One line a terminal only displays.
+    """One line a terminal only displays, and otherwise the value as it is.
 
     Release names come from indexers, and an escape sequence in one would act on
     the terminal; JSON escapes them already.
     """
 
+    line = _LINE_BREAK.sub(" ", value)
+    if line.isprintable():
+        return line
     return "".join(
         character if character.isprintable() else character.encode("unicode_escape").decode("ascii")
-        for character in " ".join(value.split())
+        for character in line
     )
 
 

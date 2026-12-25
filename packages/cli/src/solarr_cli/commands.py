@@ -709,6 +709,7 @@ COMMANDS = (
         columns=Columns(
             (
                 Column("STATUS", "status"),
+                Column("STALE", "stale"),
                 Column("CHECK", "component"),
                 Column("KEY", "key"),
                 Column("CHECKED", "checked_at", instant),

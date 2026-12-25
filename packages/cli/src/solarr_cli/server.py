@@ -48,6 +48,7 @@ from solarr_cli.bodies import format_body, movie_body, profile_body, series_body
 from solarr_cli.commands import (
     INSTANCE_COLLECTIONS,
     PLUGIN_WAIT_SECONDS,
+    HttpCommand,
     command_for,
     failed_entries,
     failed_entry,
@@ -55,7 +56,7 @@ from solarr_cli.commands import (
     request_for,
 )
 from solarr_cli.errors import CliUsageError, NoAnswer
-from solarr_cli.output import Columns, as_text, print_json, print_text, wants_text
+from solarr_cli.output import Columns, as_text, print_result
 
 # What an acquisition watch stops at; a grabbed entry is still on its way.
 _SETTLED_STATES = ("imported", "failed")
@@ -179,11 +180,15 @@ def _validation_sentence(errors: list[object]) -> str | None:
     return "; ".join(said) or None
 
 
+def _table_command(arguments: argparse.Namespace) -> HttpCommand | None:
+    kind = argument(arguments, "kind")
+    return command_for(kind, argument(arguments, "action")) if isinstance(kind, str) else None
+
+
 def command_columns(arguments: argparse.Namespace) -> Columns | None:
     """The columns chosen for this command's list, when it has any."""
 
-    kind = argument(arguments, "kind")
-    command = command_for(kind, argument(arguments, "action")) if isinstance(kind, str) else None
+    command = _table_command(arguments)
     return None if command is None else command.columns
 
 
@@ -199,7 +204,7 @@ def command_failure(arguments: argparse.Namespace, result: object) -> str | None
     if kind in INSTANCE_COLLECTIONS and action == "test" and isinstance(result, dict):
         answer = cast(dict[str, object], result)
         return None if answer.get("ok") else str(answer.get("message"))
-    command = command_for(kind, action) if isinstance(kind, str) else None
+    command = _table_command(arguments)
     return None if command is None or command.failure is None else command.failure(result)
 
 
@@ -306,11 +311,8 @@ def _watch_acquisition(
             if current in _SETTLED_STATES:
                 return entry
             if current != state:
-                if wants_text(arguments):
-                    message = cast(dict[str, object], entry).get("message")
-                    print_text(as_text({current: message}))
-                else:
-                    print_json(entry)
+                line = as_text({current: cast(dict[str, object], entry).get("message")})
+                print_result(arguments, entry, lambda line=line: line, flush=True)
                 state = current
         if deadline is None:
             time.sleep(interval)
