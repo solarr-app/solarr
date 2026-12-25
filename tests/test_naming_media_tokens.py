@@ -38,6 +38,7 @@ from solarr.media_info import (
     AudioTrack,
     MediaFacts,
     SubtitleTrack,
+    UnreadableVideo,
     VideoTrack,
     read_probe,
 )
@@ -340,9 +341,11 @@ def test_a_single_file_import_reads_only_the_video_it_places(
     assert imported.files == (str(_season(pipeline) / "Pack Show - S01E05 10bit.mkv"),)
 
 
-def test_a_name_that_says_nothing_of_the_file_never_runs_ffprobe(
+def test_a_file_is_read_whatever_its_name_says_of_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The reading also tells whether it is a video at all (ADR-0070)."""
+
     pipeline, reads = _reading_pipeline(tmp_path, lambda _path: None)
     record = _grab(pipeline)
     _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
@@ -350,10 +353,10 @@ def test_a_name_that_says_nothing_of_the_file_never_runs_ffprobe(
     imported = pipeline.imports.import_completed(record.id)
 
     assert imported.message == "import complete"
-    assert reads == []
+    assert len(reads) == 10
 
 
-def test_an_unreadable_file_still_imports_with_its_tokens_empty(
+def test_a_file_with_no_reading_still_imports_with_its_tokens_empty(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pipeline, _reads = _reading_pipeline(
@@ -522,6 +525,13 @@ def _stored(path: Path, facts: MediaFacts) -> MediaInfoReading:
         facts.to_json(),
         None,
     )
+
+
+def test_a_source_that_is_no_video_is_not_merely_unread(tmp_path: Path) -> None:
+    service, _readings = _analysis(_Reader(UnreadableVideo("Invalid data")))
+
+    with pytest.raises(UnreadableVideo):
+        service.read_source(tmp_path / "a.mkv")
 
 
 def test_a_shutdown_is_not_an_unreadable_file(tmp_path: Path) -> None:

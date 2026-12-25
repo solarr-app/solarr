@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from random import Random
 from threading import Condition, Event, Lock, Thread
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 from typing import cast, override
 
 import pytest
@@ -108,6 +108,7 @@ class Seams:
     block_release: Callable[[BlocklistEntry], object] | None = None
     remove_file: Callable[[LibraryTarget, str], object] | None = None
     read_source: Callable[[Path], MediaFacts | None] | None = None
+    file_clock: Callable[[], float] = time
     target_exists: Callable[[LibraryTarget], bool] | None = None
     writes: WriteCoordinator | None = None
     tv_naming: Mapping[str, str] | None = None
@@ -320,6 +321,7 @@ def _wire(
         extra_files=extra_files,
         remove_subtitles=remove_subtitles,
         read_source=(lambda _path: None) if stated.read_source is None else stated.read_source,
+        clock=stated.file_clock,
     )
     removal = AcquisitionRemoval(
         download_clients=clients,

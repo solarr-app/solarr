@@ -33,6 +33,7 @@ from solarr.media_info import (
     FfprobeReader,
     MediaFacts,
     SubtitleTrack,
+    UnreadableVideo,
     VideoTrack,
     find_ffprobe,
     hdr_format,
@@ -198,6 +199,48 @@ def test_a_failed_probe_raises_a_value_error() -> None:
 
     with pytest.raises(ValueError, match="no JSON"):
         FfprobeReader("ffprobe", run=run).read(Path("/m/file.mkv"))
+
+
+@pytest.mark.parametrize(
+    ("said", "kind"),
+    [
+        ("file.mkv: Invalid data found when processing input", UnreadableVideo),
+        ("file.mkv: Input/output error", ValueError),
+        ("file.mkv: Permission denied", ValueError),
+    ],
+)
+def test_only_invalid_data_says_the_file_is_no_video(
+    tmp_path: Path, said: str, kind: type[Exception]
+) -> None:
+    video = tmp_path / "file.mkv"
+    video.write_bytes(b"zeros")
+
+    def run(_arguments: Sequence[str], _timeout: float) -> str:
+        raise ValueError(said)
+
+    with pytest.raises(ValueError, match="file.mkv") as raised:
+        FfprobeReader("ffprobe", run=run).read(video)
+
+    assert type(raised.value) is kind
+
+
+def test_a_file_the_host_cannot_read_either_is_not_called_invalid(tmp_path: Path) -> None:
+    """ffprobe can say that of a header the disk failed to give it."""
+
+    def run(_arguments: Sequence[str], _timeout: float) -> str:
+        raise ValueError("gone.mkv: Invalid data found when processing input")
+
+    with pytest.raises(FileNotFoundError):
+        FfprobeReader("ffprobe", run=run).read(tmp_path / "gone.mkv")
+
+
+@pytest.mark.skipif(shutil.which("ffprobe") is None, reason="needs ffprobe")
+def test_ffprobe_finds_no_video_in_a_file_of_zeros(tmp_path: Path) -> None:
+    video = tmp_path / "zeros.mkv"
+    video.write_bytes(b"\0" * 100_000)
+
+    with pytest.raises(UnreadableVideo):
+        FfprobeReader(shutil.which("ffprobe") or "ffprobe").read(video)
 
 
 # -- the compat formatter --------------------------------------------------------

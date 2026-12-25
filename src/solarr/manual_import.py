@@ -47,7 +47,7 @@ from solarr.media import (
     item_summary,
     states_media,
 )
-from solarr.media_info import MediaFacts
+from solarr.media_info import MediaFacts, UnreadableVideo
 from solarr.queue import AcquisitionRecord
 from solarr.subtitle_files import (
     ExtraFileConfiguration,
@@ -520,6 +520,9 @@ class ManualImportService:
         ):
             try:
                 media = self._read_source(source)
+            except UnreadableVideo as error:
+                # A person chose this file: it is only named without its facts.
+                logger.warning("importing %s by hand though it is no video: %s", source, error)
             except InterruptedError:
                 raise _Refused("the host is shutting down; retry after it restarts") from None
         if facts is not None:

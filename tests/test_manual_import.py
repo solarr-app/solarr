@@ -941,11 +941,17 @@ def test_a_manual_import_after_a_sonarr_import_names_files_by_sonarrs_naming(
 def test_a_reviewed_import_reads_a_file_once_and_never_under_the_write(
     host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A failed read must not be tried again by the check under the host write."""
+    """A failed read must not be tried again by the check under the host write.
+
+    Even a file ffprobe finds no video in is imported: a person chose it (ADR-0070).
+    """
 
     calls = host.source.parent / "ffprobe-calls"
     probe = host.source.parent / "failing-ffprobe"
-    probe.write_text(f"#!/bin/sh\necho read >> '{calls}'\nexit 1\n")
+    probe.write_text(
+        f"#!/bin/sh\necho read >> '{calls}'\n"
+        "echo 'file.mkv: Invalid data found when processing input' >&2\nexit 1\n"
+    )
     probe.chmod(0o755)
     monkeypatch.setenv("SOLARR_FFPROBE", str(probe))
     host.write("Blade.Runner.1982.1080p.BluRay.x264-GRP.mkv", b"movie")

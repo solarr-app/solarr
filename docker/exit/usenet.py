@@ -45,10 +45,17 @@ DECOY_SUFFIX = ".1080p.BluRay.x264-GRP"
 CORRECT_SUFFIX = ".1080p.WEB-DL.x265-GRP"
 
 
+# An empty Matroska file whose padding claims more than the payload holds. ffprobe
+# calls it cut short, not invalid, so a host with ffprobe still imports it (ADR-0070).
+MATROSKA_HEADER = bytes.fromhex(
+    "1a45dfa387428284" + b"webm".hex() + "1853806701ffffffffffffff" + "ec0101000000000000"
+)
+
+
 def payload_bytes(seed: str) -> bytes:
     if MEDIA_FILE:
         return Path(MEDIA_FILE).read_bytes()
-    out = bytearray()
+    out = bytearray(MATROSKA_HEADER)
     counter = 0
     while len(out) < PAYLOAD_SIZE:
         out += hashlib.sha256(f"{seed}:{counter}".encode()).digest()

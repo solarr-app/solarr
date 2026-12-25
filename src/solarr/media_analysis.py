@@ -22,7 +22,13 @@ from typing import Literal, Protocol
 from solarr.events import EventBus, EventSubscription, ImportCompleted, ItemFileChanged
 from solarr.log_text import counted
 from solarr.media import LibraryTarget
-from solarr.media_info import MEDIA_INFO_REVISION, FfprobeReader, MediaFacts, find_ffprobe
+from solarr.media_info import (
+    MEDIA_INFO_REVISION,
+    FfprobeReader,
+    MediaFacts,
+    UnreadableVideo,
+    find_ffprobe,
+)
 from solarr.scheduler import ScheduledTask, StopSignal
 from solarr.storage import MediaInfoReading
 from solarr.subtitle_files import SettingValues
@@ -42,8 +48,9 @@ MEDIA_ANALYSIS_INTERVAL = timedelta(hours=1)
 RETRY_AFTER = timedelta(days=1)
 #: How much of a failure is kept and shown.
 _ERROR_LIMIT = 500
-#: Upstream's ``DiskExtensions`` and ``StreamingExtensions``: never probed.
-SKIPPED_SUFFIXES = frozenset({".img", ".iso", ".vob", ".m3u", ".strm"})
+#: Upstream's ``DiskExtensions`` and ``StreamingExtensions``, and Nero's disc
+#: image: never probed.
+SKIPPED_SUFFIXES = frozenset({".img", ".iso", ".nrg", ".vob", ".m3u", ".strm"})
 
 #: Where one file stands, for a reader deciding whether to look again:
 #: ``pending`` is the only state that changes without the file changing.
@@ -195,8 +202,9 @@ class MediaAnalysisService:
         return self.states((path,))[path][0] == "pending"
 
     def read_source(self, path: Path) -> MediaFacts | None:
-        """Read a file about to be imported, for its name; None when no reading can come.
+        """Read a file about to be imported; None when that gave no answer.
 
+        Raises ``UnreadableVideo`` when ffprobe finds no media in the file.
         Upstream reads a file as it imports it. This runs before the host
         write, so the write never waits on ffprobe, and beside the worker
         rather than behind it, so an import never waits for a backlog. What
@@ -210,12 +218,12 @@ class MediaAnalysisService:
             return None
         try:
             return self._reader(ffprobe).read(path)
-        except InterruptedError:
+        except (InterruptedError, UnreadableVideo):
             # Shutting down says nothing of the file: the import must wait for
             # the next start, not take a name with its media facts missing.
             raise
         except (OSError, ValueError, subprocess.SubprocessError) as failure:
-            logger.warning("could not read %s for its name: %s", path, failure)
+            logger.warning("could not read %s before its import: %s", path, failure)
             return None
 
     def _due(self, path: str, reading: MediaInfoReading | None) -> os.stat_result | None:

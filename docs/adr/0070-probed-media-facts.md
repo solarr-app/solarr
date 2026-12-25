@@ -106,6 +106,29 @@ Sonarr `develop` (Radarr shares the code), `MediaFiles/MediaInfo/`:
 7. **Health.** A live *File analysis* host check: disabled while the setting
    is off, a warning (`host-ffprobe`) while it is on and no ffprobe is found.
 
+8. **A file that is no video is not imported** (added 2026-12-25; amends
+   Decision 3). A completed-download import reads every video it will place,
+   whatever its name states, before the transfer's lock and the host write.
+   When ffprobe reports invalid data, the file is not placed: an existing file
+   stays, a pack imports its other videos, and a transfer with nothing left to
+   import fails and is blocklisted (ADR-0046, amended 2026-12-25).
+   - Only that report counts. Analysis off, no ffprobe, a timeout, a spent
+     budget, a disk or permission error, and a skipped disc or stream file say
+     nothing of the file, which imports as before. ffprobe can also call a header it
+     failed to read invalid, so the host first reads both ends of the file
+     itself.
+   - A file that changed in the last five minutes, or during the read, is held
+     and read again at the next poll: one still being moved to its folder looks
+     the same.
+   - A reviewed import still places such a file, because a person chose it.
+
+   Upstream (Sonarr `develop`, read 2026-12-25; Radarr shares the code) logs
+   the ffprobe failure and keeps no media info; `NotSampleSpecification` then
+   refuses the file with "Unable to determine if file is a sample", so it waits
+   in the queue for a person. Upstream does the same for a missing ffprobe,
+   which Solarr does not require. Solarr blocklists instead of waiting, so that
+   another release is found.
+
 ## Alternatives
 
 - **Bundling ffprobe in the wheel**, as upstream bundles it: a native binary
@@ -130,10 +153,12 @@ Sonarr `develop` (Radarr shares the code), `MediaFiles/MediaInfo/`:
 - A host without ffprobe works as before, with a health warning while
   analysis is on.
 - `{MediaInfo …}` naming tokens render from these facts
-  ([ADR-0050 Decision 10](0050-media-owned-configurable-naming.md)). A name that
-  states them reads the source file before the transfer's lock and the host
-  write, so such an import waits on ffprobe, though never holding either; other
-  imports do not.
+  ([ADR-0050 Decision 10](0050-media-owned-configurable-naming.md)).
+- A completed-download import waits on ffprobe, though never holding the
+  transfer's lock or the host write: about a tenth of a second for a file on
+  a local disk. After five minutes it starts no further file and imports the rest
+  unread. An import held for another reason reads an unchanged file once. A
+  reviewed import waits only when its name states media facts.
 - Revision 2 adds the video stream's `stereo_mode` for `{MediaInfo 3D}`, so the
   hourly pass reads earlier files again. Their readings are served meanwhile, so
   an older 3D movie's name and facts omit 3D only until its re-read.
