@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from .common import (
     METADATA_PROVIDER_KIND,
@@ -208,6 +208,25 @@ class MetadataResult:
             raise ValueError("metadata popularity cannot be negative")
         if self.kind is MetadataKind.MOVIE and self.episodes:
             raise ValueError("movie metadata cannot contain episodes")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataUpdates:
+    """Identifiers a metadata provider reports changed since a requested instant.
+
+    ``identifiers`` is the complete set of changed external identifiers in that
+    window, or ``None`` when the provider cannot answer cleanly (for example the
+    window is too old or too large) and the host should check due titles directly.
+    """
+
+    identifiers: tuple[MetadataIdentifier, ...] | None
+
+
+@runtime_checkable
+class IncrementalMetadataProvider(Protocol):
+    """Optional capability for providers that can list changed identifiers since an instant."""
+
+    def updated_since(self, since: datetime) -> MetadataUpdates: ...
 
 
 class MetadataProvider(Protocol):

@@ -13,6 +13,7 @@ from solarr_plugin_api import (
     DownloadStatus,
     MetadataCandidate,
     MetadataResult,
+    MetadataUpdates,
     ProbeResult,
     Release,
 )
@@ -25,6 +26,8 @@ def _codec(kind: str, method: str) -> TypeAdapter[Any]:
             return TypeAdapter(ProbeResult)
         case "lookup":
             return TypeAdapter(MetadataResult | None)
+        case "updated_since":
+            return TypeAdapter(MetadataUpdates)
         case "search" if kind == "metadata provider":
             return TypeAdapter(tuple[MetadataCandidate, ...])
         case "search" | "recent":

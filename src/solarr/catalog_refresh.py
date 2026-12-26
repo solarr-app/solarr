@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from time import monotonic
-from typing import Protocol
+from typing import Protocol, cast
 
 from solarr.library_writes import (
     CatalogFetch,
@@ -30,7 +30,13 @@ from solarr.missing_files import ScanOutcome
 from solarr.plugins import ActivationError
 from solarr.scheduler import ScheduledTask, StopSignal
 from solarr.storage import StoredTargetMetadata
-from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataLookup, MetadataResult
+from solarr_plugin_api import (
+    MetadataIdentifier,
+    MetadataKind,
+    MetadataLookup,
+    MetadataResult,
+    MetadataUpdates,
+)
 
 __all__ = [
     "CATALOG_REFRESH_INTERVAL",
@@ -62,6 +68,12 @@ _STALE_UNDATED = timedelta(days=150)
 _RECENT = timedelta(days=30)
 #: How many refused titles the pass's one warning names.
 _REFUSED_NAMED = 10
+#: Only targets refreshed within this window use a provider's incremental
+#: ``/updates`` feed; older targets refresh directly so one dormant title never
+#: widens the feed window.
+_MAX_UPDATES_WINDOW = timedelta(days=7)
+#: Overlap subtracted from the oldest target's refresh time to absorb clock skew.
+_UPDATES_OVERLAP = timedelta(minutes=5)
 
 
 Refresher = Callable[[LibraryTarget, CatalogFetch, datetime], RefreshOutcome]
@@ -91,11 +103,13 @@ class CatalogRefreshService:
         budget: timedelta = PASS_BUDGET,
         timer: Callable[[], float] = monotonic,
         rescan: Callable[[LibraryTarget], ScanOutcome] | None = None,
+        mark_checked: Callable[[Sequence[LibraryTarget], datetime], None] | None = None,
     ) -> None:
         self._refreshers = refreshers
         # Looks for each refreshed title's files on disk, as upstream rescans
         # after a refresh.
         self._rescan = rescan
+        self._mark_checked = mark_checked
         self._presentations = presentations
         self._metadata = metadata
         self._stored = stored
@@ -185,6 +199,7 @@ class CatalogRefreshService:
                 unscanned.append(f"{name} ({outcome.skipped})")
             return len(outcome.forgotten)
 
+        due_targets: list[LibraryTarget] = []
         for target in chosen:
             if stop is not None and stop.is_set():
                 stopped = True
@@ -199,9 +214,30 @@ class CatalogRefreshService:
                     # Upstream rescans a title its refresh skips, too.
                     forgotten += scan(target, name)
                     continue
-                if self._timer() - started >= self._budget.total_seconds():
-                    deferred += 1
-                    continue
+            due_targets.append(target)
+
+        unchanged_eligible = (
+            self._unchanged_by_updates(due_targets, now)
+            if scheduled and not stopped and due_targets
+            else frozenset()
+        )
+        unchanged_marked: list[LibraryTarget] = []
+
+        for target in due_targets:
+            if stop is not None and stop.is_set():
+                stopped = True
+                break
+            presentation = presentations.get(target)
+            name = presentation.title if presentation is not None else target.key
+            if target in unchanged_eligible:
+                skipped += 1
+                unchanged_marked.append(target)
+                self._failed.pop(target, None)
+                forgotten += scan(target, name)
+                continue
+            if scheduled and self._timer() - started >= self._budget.total_seconds():
+                deferred += 1
+                continue
             try:
                 refreshed.append(self._refresh_quietly(target))
             except RefreshRefusedError as error:
@@ -219,6 +255,9 @@ class CatalogRefreshService:
             else:
                 self._failed.pop(target, None)
             forgotten += scan(target, name)
+
+        if unchanged_marked and self._mark_checked is not None:
+            self._mark_checked(unchanged_marked, now)
         if unscanned:
             # An unmounted drive leaves every title under it unscanned: one
             # line per pass, as for refused titles.
@@ -267,6 +306,48 @@ class CatalogRefreshService:
         summary = self.refresh_many(None, stop, scheduled=True)["summary"]
         assert isinstance(summary, str)
         return summary
+
+    def _unchanged_by_updates(
+        self, due_targets: Sequence[LibraryTarget], now: datetime
+    ) -> frozenset[LibraryTarget]:
+        """Due targets confirmed unchanged by a provider's incremental updates feed."""
+
+        if self._mark_checked is None:
+            return frozenset()
+        ask_updates = getattr(self._metadata, "updated_since", None)
+        if not callable(ask_updates):
+            return frozenset()
+        updates_providers = frozenset(self._metadata.capable_keys(frozenset({"updates"})))
+        if not updates_providers:
+            return frozenset()
+        candidates_by_provider: dict[str, list[tuple[LibraryTarget, StoredTargetMetadata]]] = {}
+        oldest_by_provider: dict[str, datetime] = {}
+        for target in due_targets:
+            stored = self._stored.get(target)
+            if stored is None or stored.provider_instance_key not in updates_providers:
+                continue
+            if now - stored.refreshed > _MAX_UPDATES_WINDOW or not stored.result.identifiers:
+                continue
+            key = stored.provider_instance_key
+            candidates_by_provider.setdefault(key, []).append((target, stored))
+            prior = oldest_by_provider.get(key)
+            if prior is None or stored.refreshed < prior:
+                oldest_by_provider[key] = stored.refreshed
+        unchanged: set[LibraryTarget] = set()
+        for key, items in candidates_by_provider.items():
+            since = oldest_by_provider[key] - _UPDATES_OVERLAP
+            try:
+                updates = cast(MetadataUpdates, ask_updates(key, since))
+            except ActivationError as error:
+                logger.warning("could not read incremental updates from %s: %s", key, error)
+                continue
+            if updates.identifiers is None:
+                continue
+            changed = frozenset(updates.identifiers)
+            for target, stored in items:
+                if not any(ident in changed for ident in stored.result.identifiers):
+                    unchanged.add(target)
+        return frozenset(unchanged)
 
     def _refresh_quietly(self, target: LibraryTarget) -> RefreshOutcome:
         refresher = self._refreshers[target.owner]

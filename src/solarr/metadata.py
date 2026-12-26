@@ -6,6 +6,7 @@ import logging
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from threading import Event, Lock
 from time import monotonic
 from typing import cast, override
@@ -21,6 +22,7 @@ from solarr_plugin_api import (
     MetadataProvider,
     MetadataQuery,
     MetadataResult,
+    MetadataUpdates,
 )
 
 __all__ = ["DEFAULT_PROVENANCE", "InstanceStatus", "MetadataProviderService"]
@@ -80,6 +82,12 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
             return cast(tuple[MetadataCandidate, ...], self._call(key, "search", (request,)))
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
             raise ActivationError(self._failure(key, "search", error)) from None
+
+    def updated_since(self, key: str, since: datetime) -> MetadataUpdates:
+        try:
+            return cast(MetadataUpdates, self._call(key, "updated_since", (since,)))
+        except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
+            raise ActivationError(self._failure(key, "updated_since", error)) from None
 
     def discover(self, request: MetadataQuery) -> tuple[MetadataCandidate, ...]:
         """Search through every configured provider that declares the capability.

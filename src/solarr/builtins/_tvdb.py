@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from datetime import date
+from datetime import UTC, date, datetime
 from itertools import count
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -20,6 +20,7 @@ from solarr_plugin_api import (
     MetadataLookup,
     MetadataQuery,
     MetadataResult,
+    MetadataUpdates,
     ProbeResult,
 )
 
@@ -240,6 +241,45 @@ class TvdbMetadataProvider:
             ),
         )
 
+    def updated_since(self, since: datetime) -> MetadataUpdates:
+        """Series identifiers TheTVDB reports modified since ``since``.
+
+        Pages are bounded so a very wide window falls back to per-title
+        refreshes instead of downloading tens of thousands of update records.
+        """
+
+        aware = since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+        epoch = int(aware.timestamp())
+        if epoch < 0:
+            return MetadataUpdates(None)
+        ids: set[int] = set()
+        for page in range(_MAX_UPDATE_PAGES):
+            try:
+                payload = self._request(f"updates?since={epoch}&type=series&page={page}")
+            except MetadataNotFound:
+                if page == 0:
+                    return MetadataUpdates(())
+                return MetadataUpdates(None)
+            items = objects_value(payload.get("data"))
+            before = len(ids)
+            for item in items:
+                entity_type = text_value(item.get("entityType")).lower()
+                if entity_type and entity_type != "series":
+                    continue
+                record_id = integer_value(item.get("recordId"))
+                if record_id is not None and record_id > 0:
+                    ids.add(record_id)
+                merge_to = integer_value(item.get("mergeToId"))
+                if merge_to is not None and merge_to > 0:
+                    ids.add(merge_to)
+            links = object_value(payload.get("links"))
+            has_next = links is not None and bool(links.get("next"))
+            if not has_next or (not items and len(ids) == before):
+                return MetadataUpdates(
+                    tuple(MetadataIdentifier("tvdb", str(item)) for item in sorted(ids))
+                )
+        return MetadataUpdates(None)
+
     def _english_series(self, series: str) -> JsonObject:
         """The series' English title and description, empty when TVDB has neither."""
 
@@ -285,6 +325,8 @@ class TvdbMetadataProvider:
 
 #: TVDB names languages by their ISO 639-2 code.
 _ENGLISH = "eng"
+#: Cap `/updates` pagination so a wide window falls back to per-title checks.
+_MAX_UPDATE_PAGES = 20
 
 
 #: TVDB v4 states ``originalCountry`` as a lowercase ISO 3166-1 alpha-3 code;
