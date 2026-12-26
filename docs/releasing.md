@@ -88,16 +88,24 @@ means restoring the backup taken before the upgrade
    The tool stops if there are no entries: add them first. A final release after
    pre-releases also covers their changes, so merge their sections into its own;
    with no new entries, rename the last one to `[X.Y.Z] - YYYY-MM-DD` instead.
-3. Commit `chore(release): vX.Y.Z` with the changelog, after the full
-   repository gates pass. When the release changes how plugins are installed or
-   loaded, or what the image holds, also run the managed plugin checks:
+3. Open a pull request titled `chore(release): vX.Y.Z` with only the changelog
+   changes. When the release changes how plugins are installed or loaded, or what the
+   image holds, also run the managed plugin checks:
    `docker/plugin-verify/run-verify.sh` (the image, an upgrade and a lost install
    folder) and `uv run python tools/verify_managed_plugins.py` (a checkout on Linux,
    across `uv sync`). Each ends with "managed plugins: OK".
-4. Tag that commit: `git tag -a vX.Y.Z -m "Solarr X.Y.Z"`, and push the commit
-   and the tag. The [release workflow](../.github/workflows/release.yml) then creates
-   the GitHub Release from that version's changelog section, and fails if there is none.
+4. Update its branch from `main`, so no change slips in without its entry, and merge it
+   once the gates pass. The [release workflow](../.github/workflows/release.yml)
+   sees the new version at the top of `CHANGELOG.md`, tags the merged commit `vX.Y.Z`
+   and creates the GitHub Release from that section. Do not tag by hand. If the
+   workflow fails, fix the cause on `main` and start it from the Actions page ("Run
+   workflow"): it tags the commit that released the version, not the fix. If it reports
+   unreleased entries in that commit, a change merged without being announced: tag the
+   commit by hand if that is acceptable, then run the workflow to create the Release.
 
-Parser and plugin API releases follow the same steps with their own tag
-prefix; their changes are described in the package's README or release notes,
-not in this changelog.
+Merging is the release: a published tag can be neither moved nor deleted, so check the
+version and the section before you merge. Correcting the changelog later releases nothing.
+
+Parser and plugin API releases are tagged by hand with their own prefix
+(`git tag -a parser-vX.Y.Z -m "…"`, then push the tag); their changes are described in
+the package's README or release notes, not in this changelog.
