@@ -41,7 +41,7 @@ from solarr.media import (
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
 from solarr.plugins import ActivationError
 from solarr.quality import QualityProfile
-from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
+from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory, RemovedEntry
 from solarr.release_order import age_rank, peer_rank, protocol_rank
 from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit, check_size, size_rank
@@ -177,12 +177,16 @@ def _blocked_reason(entry: BlocklistEntry) -> str:
 
 
 def _imported_before(
-    records: Sequence[AcquisitionRecord], release: Release, covered: tuple[MediaItem, ...]
+    records: Sequence[AcquisitionRecord],
+    removed: Sequence[RemovedEntry],
+    release: Release,
+    covered: tuple[MediaItem, ...],
 ) -> bool:
     """Whether an earlier acquisition of some of these items imported this release.
 
     By name as well as by link: a link can carry a session's key, and another
-    indexer offers the same release under its own.
+    indexer offers the same release under its own. An entry a person cleared
+    from the queue keeps only its name.
     """
 
     keys = {item.key for item in covered}
@@ -196,6 +200,11 @@ def _imported_before(
         )
         and not keys.isdisjoint(record.item_keys)
         for record in records
+    ) or any(
+        entry.release_title is not None
+        and entry.release_title.casefold() == title
+        and not keys.isdisjoint(entry.item_keys)
+        for entry in removed
     )
 
 
@@ -518,6 +527,7 @@ class ReleaseJudge:
         limits = cache(partial(self._size_limits, target))
         records = cache(partial(self._store.list, target, rejections=False))
         queued = cache(lambda: self._queued_files(target, records()))
+        removed = cache(partial(self._store.removed_imports, target))
         pack_rule = cache(self._pack_rule)
         monitored = cache(partial(self._monitored_flags, target))
         minimum_seeders = cache(self._indexers.minimum_seeders)
@@ -604,15 +614,18 @@ class ReleaseJudge:
                 else policy.assess(context, present, feed_since=oldest, pack=pack)
             )
             if (
-                assessment.grade is not None
+                pack is not None
+                and assessment.grade is not None
                 and assessment.kept
-                and _imported_before(records(), release, covered)
+                and _imported_before(records(), removed(), release, covered)
             ):
                 # An episode this pack turned out not to hold is still missing,
                 # and would let the same pack through on every pass.
                 assessment = ReleaseAssessment(
                     None,
-                    "this pack was already imported, and what is still missing was not in it",
+                    "this pack was already imported; it would now add or improve "
+                    f"{pack.total - assessment.kept} of its {pack.total} {pack.noun}, "
+                    "so it is only grabbed again by hand",
                     RejectionCategory.NOT_UPGRADE,
                 )
             # The same release again is the same transfer, which the client

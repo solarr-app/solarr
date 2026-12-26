@@ -75,7 +75,8 @@ class ReleaseAssessment:
     reason: str
     #: Which gate refused it; None when accepted.
     category: RejectionCategory | None = None
-    #: Items of an accepted pack whose present file it would not replace.
+    #: Items of a pack whose present file it was not taken for: as good, better
+    #: or past the cutoff. Import decides by itself which of them it replaces.
     kept: int = 0
 
     @property
@@ -382,6 +383,15 @@ class DecisionPolicy:
                 RejectionCategory.NOT_UPGRADE,
                 kept,
             )
+        for item_file in distinct.values():
+            barred = self._pack_bar(grade, item_file, interpretation, feed_since)
+            if barred is not None:
+                return ReleaseAssessment(
+                    None,
+                    f"the pack would add or improve {share}, but {barred}",
+                    RejectionCategory.NOT_UPGRADE,
+                    kept,
+                )
         return ReleaseAssessment(grade, f"{accepted}; adds or improves {share}", kept=kept)
 
     def _upgrade_refusal(
@@ -484,6 +494,38 @@ class DecisionPolicy:
                 f"{self._profile.name!r} requires"
             )
         return None
+
+    def _pack_bar(
+        self,
+        grade: ReleaseGrade,
+        present: ItemFile,
+        interpretation: ParsedRelease,
+        feed_since: datetime | None,
+    ) -> str | None:
+        """Why one present file refuses a whole pack, however many it may keep.
+
+        Import would replace these files, and only the gate knows it must not:
+        upstream's ``RepackSpecification``, ``ProperSpecification`` and
+        ``UpgradeAllowedSpecification`` stand apart from the season pack rule.
+        The last asks only about a release better than the file.
+        """
+
+        same_quality = present.quality == grade.definition.id
+        if same_quality and revision_key(grade.revision) > revision_key(present.revision):
+            return revision_bar(interpretation, present, feed_since)
+        if self._profile.upgrade_allowed:
+            return None
+        current = self.grade_present(present)
+        if current is not None:
+            better = grade.ordering > current.ordering or grade.format_score > current.format_score
+        else:
+            better = not self.ranks_below_unlisted(grade.definition.id, present.quality)
+        if not better:
+            return None
+        return (
+            f"profile {self._profile.name!r} does not allow upgrading the "
+            f"present {self.quality_name(present)} file"
+        )
 
     def _revision_refusal(
         self,

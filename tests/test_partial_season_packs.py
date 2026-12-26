@@ -8,7 +8,7 @@ says how much of the pack has to be. Import keeps each better present file.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -184,12 +184,93 @@ def test_a_pack_that_lacked_an_episode_is_not_grabbed_for_it_again(
 
     assert again.state is AcquisitionState.FAILED
     assert [rejection.reason for rejection in again.rejections] == [
-        "this pack was already imported, and what is still missing was not in it"
+        (
+            "this pack was already imported; it would now add or improve 1 of its 10 episodes, "
+            "so it is only grabbed again by hand"
+        )
     ]
+    # Clearing the finished entry from the queue does not forget the import.
+    pipeline.acquisitions.remove(record.id)
+    assert pipeline.service.start(SHOW, ("s01e09", "s01e10")).state is AcquisitionState.FAILED
     # Once none of its files are left, the same pack is wanted again.
     for key in _paths(pipeline):
         pipeline.files.forget(SHOW, key)
     assert _grab(pipeline).release is not None
+
+
+def _no_upgrades(pipeline: Pipeline) -> None:
+    current = pipeline.profiles.policy(SHOW).profile
+    pipeline.profiles.add(replace(current, id=None, key="keep", name="Keep", upgrade_allowed=False))
+    pipeline.profiles.assign(SHOW, "keep")
+
+
+def test_a_profile_without_upgrades_refuses_a_pack_that_would_replace_a_worse_file(
+    tmp_path: Path,
+) -> None:
+    pipeline, _events = _pipeline(tmp_path, seams=Seams(pack_rule=lambda: ANY))
+    _no_upgrades(pipeline)
+    pipeline.files.record(ItemFile(None, SHOW, "s01e01", "/tv/e01.mkv", "hdtv-720p"))
+
+    [rejection] = pipeline.service.start(SHOW, _KEYS).rejections
+
+    assert rejection.reason == (
+        "the pack would add or improve 9 of its 10 episodes, but profile 'Keep' does not "
+        "allow upgrading the present HDTV-720p file"
+    )
+
+
+def test_a_profile_without_upgrades_takes_a_pack_beside_better_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline, _events = _pipeline(tmp_path, seams=Seams(pack_rule=lambda: ANY))
+    _no_upgrades(pipeline)
+    kept = _present(pipeline, tmp_path / "old", 1)
+    record = _grab(pipeline)
+    _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
+
+    pipeline.imports.import_completed(record.id)
+
+    paths = _paths(pipeline)
+    assert len(paths) == 10 and paths["s01e01"] == str(kept["s01e01"])
+
+
+@pytest.mark.parametrize(("group", "accepted"), [("OTHER", False), ("GRP", True)])
+def test_a_repack_pack_replaces_only_its_own_groups_files(
+    tmp_path: Path, group: str, accepted: bool
+) -> None:
+    pipeline, _events = _pipeline(
+        tmp_path,
+        "Pack.Show.S01.REPACK.1080p.BluRay.x264-GRP",
+        seams=Seams(pack_rule=lambda: ANY),
+    )
+    title = f"Pack.Show.S01E01.1080p.BluRay.x264-{group}"
+    pipeline.files.record(
+        ItemFile(None, SHOW, "s01e01", "/tv/e01.mkv", "bluray-1080p", release_title=title)
+    )
+
+    record = pipeline.service.start(SHOW, _KEYS)
+
+    assert (record.state is AcquisitionState.GRABBED) is accepted
+    if not accepted:
+        assert "but this repack is by GRP, not OTHER" in record.rejections[0].reason
+
+
+def test_rss_sync_takes_no_proper_pack_over_an_old_file(tmp_path: Path) -> None:
+    proper = "Show.Name.S01.PROPER.1080p.WEB-DL.x264-PACK"
+    for age, grabbed in ((30, False), (1, True)):
+        host = rss.build(tmp_path / str(age), {"feed": proper}, pack_rule=lambda: ANY)
+        host.files.record(
+            ItemFile(
+                None,
+                rss.SHOW,
+                "s01e01",
+                "/library/e1.mkv",
+                "webdl-1080p",
+                added=datetime.now(UTC) - timedelta(days=age),
+            )
+        )
+        host.sync.run()
+        assert bool(host.grabbed()) is grabbed
 
 
 def test_a_release_of_numbered_episodes_still_has_to_improve_each(tmp_path: Path) -> None:

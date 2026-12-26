@@ -1,6 +1,6 @@
 """When a pack may be grabbed although it would not improve every item (ADR-0085).
 
-Upstream's *Season Pack Upgrade* setting (Sonarr ``develop``,
+Upstream's *Season Pack Upgrade* setting (``develop``,
 ``UpgradeDiskSpecification``): an item without a file counts as improved, and
 the improved share of the pack is compared with the chosen rule.
 """
