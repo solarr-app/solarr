@@ -220,13 +220,13 @@ Sonarr `develop` @ `cab419a`, Radarr `develop` @ `2c205ed`:
      so an older database rarely has any, and live dates come from a provider
      whose numbering was checked above.
 
-10. **English titles from TVDB** (amended 2026-12-26,
-    [#42](https://github.com/solarr-app/solarr/issues/42)). TVDB names a series
-    and its episodes in the series' original language, so for a series made in
-    another language a lookup also requests the English series title and the
-    paged English episode list, matched by episode id. What TVDB has no English
-    title for keeps its original one, and the original series title becomes an
-    alias (ADR-0054). A translation request that fails, or answers without
+10. **English titles and descriptions from TVDB** (amended 2026-12-26,
+    [#42](https://github.com/solarr-app/solarr/issues/42)). TVDB names
+    and describes a series and its episodes in the series' original language, so
+    for a series made in another language a lookup also requests the English series
+    translation and the paged English episode list, matched by episode id. A title
+    or description without an English version stays in the original language, and
+    the original series title becomes an alias (ADR-0054). A translation request that fails, or answers without
     data, fails the whole lookup, where falling back to the original titles would
     let a brief outage replace stored English ones. A refresh then passes over the
     source as for any failure: the stored titles stay, unless another source's

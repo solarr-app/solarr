@@ -1,4 +1,4 @@
-"""TheTVDB names a series in its original language; Solarr shows the English titles (#42).
+"""TheTVDB describes a series in its original language; Solarr shows the English texts (#42).
 
 The fake answers as the live v4 API did on 2026-12-26: ``name`` is in the
 original language, a missing series translation is a 404, and the translated
@@ -58,6 +58,10 @@ class Tvdb:
     name: str = "星の航路"
     #: The English series title; None answers 404, as for a missing translation.
     english: str | None = "Star Route"
+    #: The English series description, sent with the title; None sends null.
+    english_overview: str | None = "A crew follows the stars."
+    #: Episode numbers whose description has an English version.
+    described: frozenset[int] = frozenset({1})
     #: Episode number to its original title and its English one, if it has one.
     episodes: dict[int, tuple[str, str | None]] = field(
         default_factory=lambda: {1: ("出航", "Departure"), 2: ("嵐", "The Storm")}
@@ -91,6 +95,7 @@ class Tvdb:
                 "data": {
                     "id": 900001,
                     "name": self.name,
+                    "overview": "星を追う船。",
                     "originalLanguage": self.language,
                     "firstAired": "2020-01-05",
                     "episodes": [
@@ -99,6 +104,7 @@ class Tvdb:
                             "seasonNumber": 1,
                             "number": number,
                             "name": original,
+                            "overview": f"第{number}話のあらすじ",
                             "aired": "2020-01-05",
                         }
                         for number, (original, _) in self.episodes.items()
@@ -106,12 +112,16 @@ class Tvdb:
                 }
             }
         if parts.path == "/series/900001/translations/eng" and self.english is not None:
-            return 200, {"data": {"language": "eng", "name": self.english}}
+            return 200, {"data": {"name": self.english, "overview": self.english_overview}}
         if parts.path == "/series/900001/episodes/default/eng":
             page = 0 if self.ignores_page else int(parse_qs(parts.query)["page"][0])
             # Newest first, so only the episode id says which one a title is for.
             rows = [
-                {"id": 7000 + number, "name": english}
+                {
+                    "id": 7000 + number,
+                    "name": english,
+                    "overview": f"Plot {number}" if number in self.described else None,
+                }
                 for number, (_, english) in reversed(self.episodes.items())
             ]
             start = page * self.page_size
@@ -123,9 +133,15 @@ class Tvdb:
                 }
             return 200, answer
         if parts.path == "/search":
-            found: dict[str, object] = {"tvdb_id": "900001", "name": self.name}
+            found: dict[str, object] = {
+                "tvdb_id": "900001",
+                "name": self.name,
+                "overview": "星を追う船。",
+            }
             if self.english is not None:
                 found["translations"] = {"jpn": self.name, "eng": self.english}
+            if self.english_overview is not None:
+                found["overviews"] = {"jpn": "星を追う船。", "eng": self.english_overview}
             return 200, {"data": [found]}
         return 404, {"status": "failure"}
 
@@ -165,6 +181,17 @@ def test_a_lookup_gives_the_english_titles_and_keeps_the_original_one(tvdb: Tvdb
     assert result.title == "Star Route"
     assert result.original_title == "星の航路"
     assert _titles(result) == ["Departure", "The Storm"]
+
+
+def test_a_lookup_gives_english_descriptions_where_there_are_any(tvdb: Tvdb) -> None:
+    result = tvdb.lookup()
+    assert result.overview == "A crew follows the stars."
+    assert [episode.overview for episode in result.episodes] == ["Plot 1", "第2話のあらすじ"]
+
+    # A title and its description are translated separately.
+    tvdb.english_overview = None
+    result = tvdb.lookup()
+    assert (result.title, result.overview) == ("Star Route", "星を追う船。")
 
 
 def test_what_has_no_english_title_keeps_its_original_one(tvdb: Tvdb) -> None:
@@ -209,10 +236,12 @@ def test_a_search_shows_the_english_title(tvdb: Tvdb) -> None:
 
     (hit,) = tvdb.provider().search(query)
     assert (hit.title, hit.original_title) == ("Star Route", "星の航路")
+    assert hit.overview == "A crew follows the stars."
 
-    tvdb.english = None
+    tvdb.english = tvdb.english_overview = None
     (hit,) = tvdb.provider().search(query)
     assert (hit.title, hit.original_title) == ("星の航路", "")
+    assert hit.overview == "星を追う船。"
 
 
 @dataclass
