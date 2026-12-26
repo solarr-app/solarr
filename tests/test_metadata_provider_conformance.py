@@ -249,7 +249,6 @@ class _TvdbHandler(QuietHandler):
                     "data": {
                         "id": 81189,
                         "name": "Breaking Bad",
-                        "originalName": "Breaking Bad",
                         "originalLanguage": "spa",
                         "aliases": [
                             {"language": "rus", "name": "Во все тяжкие"},

@@ -834,8 +834,8 @@ def _refreshed_aliases(record: TvRecord, result: MetadataResult) -> tuple[TitleA
 
     A provider's titles carry no season, so a held alias that names one
     (entered by a person or imported) keeps it when the provider lists the
-    same title, and one held for several seasons keeps them all. A provider title a person removed
-    in the alias editor is not
+    same title, and one held for several seasons keeps them all. A provider title or old title
+    a person removed in the alias editor is not
     added back.
     """
 
@@ -848,12 +848,12 @@ def _refreshed_aliases(record: TvRecord, result: MetadataResult) -> tuple[TitleA
     aliases: list[TitleAlias] = []
     # The old title stays an alias: releases already posted under it must
     # still match.
-    provided = tuple(
+    offered = tuple(
         alias
-        for alias in _series_title_aliases(result)
+        for alias in (*_series_title_aliases(result), TitleAlias(record.title))
         if normalize_title(alias.title) not in removed
     )
-    for alias in (*provided, TitleAlias(record.title), *record.aliases):
+    for alias in (*offered, *record.aliases):
         key = normalize_title(alias.title)
         if not key or key in seen:
             continue
