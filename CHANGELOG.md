@@ -5,6 +5,51 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- **Settings → Media management → Season packs** lets Solarr grab a season pack when
+  only some of its episodes are missing or would improve: every episode (as before, and
+  the default), a share of them, or any. The import fills the gaps and keeps each
+  file that is already better. `solarr settings set-season-packs` sets it too.
+- Series from TVmaze now have their alternate titles: those from the original
+  country and those TVmaze gives no country. Releases under an original or romanised
+  title, common for anime, are matched and searched for. A series already in the
+  library gains them on its next metadata refresh, normally within 30 days or when
+  you refresh it yourself. An imported series that TVmaze numbers differently does
+  not, because its refresh is refused.
+- The custom format test finds the title a release name belongs to and shows when
+  it used that title's original language.
+
+### Changed
+
+- A refused season pack says how many of its episodes it would add or improve.
+- Importing a season pack, including one grabbed by hand, no longer replaces a file of
+  a better quality that the profile does not list.
+- Search by hand on a title's page opens its releases in a dialog, as it does on
+  Downloads and in Sonarr. They used to appear above the first season, out of sight
+  of anyone who had scrolled down to choose an episode.
+- The log line of a search that accepts no release counts the refused releases by
+  reason and names the one that came closest, with what refused it. Scheduled
+  searches log it too, without turning on debug logging.
+- A failed search's message is one short line: how many releases it found, and how
+  many indexers were unavailable. System status names those indexers.
+- The automatic search's summary tells searches that returned no releases from those
+  whose releases were all refused.
+
+### Fixed
+
+- A release that names no language now counts as being in its title's original
+  language, as in Sonarr and Radarr. Custom formats with a language condition, such
+  as TRaSH's *Anime Dual Audio*, match it, and so does a profile's required
+  language. A condition that excludes a language now also excludes unnamed releases of
+  titles made in it, so some scores go down. Films use this at once; a series does
+  after its next metadata refresh, normally within 30 days or when you refresh it
+  yourself.
+- The Sonarr and Radarr APIs and webhooks give a title's original language
+  upstream's id and name, such as 8 and `Japanese`, instead of a provider's code.
+
 ## [0.3.1] - 2026-12-26
 
 ### Changed
