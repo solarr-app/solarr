@@ -805,6 +805,11 @@ msgstr "{path}: {error}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.threshold.value"
+msgstr "{percent}%"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.filesPresent"
 msgstr "{present} of {total} with files"
 
@@ -1172,6 +1177,11 @@ msgstr "A series is searched season by season. Matching releases are downloaded 
 #: src/i18n/message-manifest.ts
 msgid "calendar.grid.narrow"
 msgstr "A seven-column grid cannot be read at this width, so the window is listed by day."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.threshold"
+msgstr "A share"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1857,6 +1867,11 @@ msgstr "Any"
 #: src/i18n/message-manifest.ts
 msgid "system.log.filter.anyComponent"
 msgstr "Any component"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.any"
+msgstr "Any episode"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2810,6 +2825,11 @@ msgstr "Could not save scene numbering settings"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.save.failed"
+msgstr "Could not save season pack settings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "stalledDownloads.save.failed"
 msgstr "Could not save stalled download settings"
 
@@ -3610,6 +3630,11 @@ msgstr "Every {minutes} minutes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.all"
+msgstr "Every episode"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.empty"
 msgstr "Every finished download is in use by the library."
 
@@ -4095,6 +4120,11 @@ msgstr "Grab {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade"
+msgstr "Grab a season pack when it improves"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "download.grabbed"
 msgstr "Grabbed"
 
@@ -4212,6 +4242,11 @@ msgstr "How every page writes dates and times. Each option shows today in that s
 #: src/i18n/message-manifest.ts
 msgid "parse.readings.title"
 msgstr "How it reads"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.description"
+msgstr "How much of a season pack must be new or better before Solarr grabs it on its own. An episode without a file counts as new. Files that are already better than the pack are kept."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5995,6 +6030,16 @@ msgstr "One custom format, or an array of them."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.all.description"
+msgstr "One episode whose file is already good enough refuses the whole pack."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.any.description"
+msgstr "One missing episode is enough, so a whole season may be downloaded for it."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.title.pending"
 msgstr "One title"
 
@@ -7500,6 +7545,11 @@ msgstr "Save scene numbering"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.save"
+msgstr "Save season pack settings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "stalledDownloads.save"
 msgstr "Save stalled download settings"
 
@@ -7880,6 +7930,26 @@ msgstr "Season folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.pending"
+msgstr "Season pack settings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.save.subject"
+msgstr "Season pack settings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.saved"
+msgstr "Season pack settings saved."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.title"
+msgstr "Season packs"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.field.seasonPart"
 msgstr "Season part"
 
@@ -8127,6 +8197,11 @@ msgstr "Settings groups"
 #: src/i18n/message-manifest.ts
 msgid "login.setupCode"
 msgstr "Setup code"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.threshold"
+msgstr "Share of episodes (%)"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9322,6 +9397,11 @@ msgstr "The organization preview did not run"
 #: src/i18n/message-manifest.ts
 msgid "organization.writeSubject"
 msgstr "the organization request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.threshold.description"
+msgstr "The pack is grabbed once the share below is new or better."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

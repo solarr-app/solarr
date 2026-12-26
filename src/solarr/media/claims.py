@@ -161,6 +161,15 @@ class ClaimScopedModule(Protocol):
         """Higher is better, compared after the protocol and before peers or age."""
         ...
 
+    def claim_pack(self, claim: MediaClaim) -> str | None:
+        """What a refusal calls the claim's items when the release is a pack
+        that brings a file for each of them, or None when it is not one.
+
+        Only a pack may be taken for some of its items (ADR-0085): its files
+        import one by one, so a present file can be kept.
+        """
+        ...
+
 
 @runtime_checkable
 class ImportScopedModule(Protocol):

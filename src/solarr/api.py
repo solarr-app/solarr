@@ -149,6 +149,7 @@ from solarr.scene_numbering import (
 from solarr.scheduler import TaskScheduler
 from solarr.search_operations import SearchOperationCoordinator
 from solarr.search_sweep import SearchSweep, SearchSweepSettings
+from solarr.season_packs import SeasonPackSettings
 from solarr.stalled_downloads import StallClock, StalledDownloads, StalledDownloadSettings
 from solarr.storage import (
     AccountStore,
@@ -662,6 +663,7 @@ def create_app(
             )
             blocklist_store = BlocklistStore(engine)
             extra_file_settings = ExtraFileSettings(HostSettingsStore(engine))
+            season_pack_settings = SeasonPackSettings(HostSettingsStore(engine))
             # ADR-0070: what is inside each managed file, read outside the
             # host write by its own worker and an hourly pass.
             media_analysis = MediaAnalysisService(
@@ -727,6 +729,7 @@ def create_app(
                     size_limits_for=lambda target: quality_sizes.policy(target.owner),
                     metadata_for=metadata_for,
                     monitored_for=details.monitored_items,
+                    pack_rule=season_pack_settings.current,
                 ),
                 file_facts=imports.file_facts,
                 indexers=indexers,
@@ -794,6 +797,7 @@ def create_app(
                 tags.tag_ids,
                 rss_sync_settings,
                 availability=availability,
+                pack_rule=season_pack_settings.current,
             )
             unmonitor_deleted_settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
             organization_journal = FileOrganizationStore(engine)
@@ -1002,6 +1006,7 @@ def create_app(
                     download_clients, acquisition_removal, acquisition_removal
                 ),
                 extra_file_settings=extra_file_settings,
+                season_pack_settings=season_pack_settings,
                 media_analysis=media_analysis,
                 catalog_refresh=catalog_refresh,
                 scheduler=scheduler,

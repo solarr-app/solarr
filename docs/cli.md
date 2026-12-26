@@ -301,11 +301,12 @@ the output says what it lost.
 ## Settings
 
 `settings rss-sync`, `search-sweep`, `stalled-downloads`, `completed-downloads`,
-`unmonitor-deleted`, `scene-numbering`, `extra-files` and `media-analysis` each read a document, and `settings set-NAME` saves it whole:
+`unmonitor-deleted`, `scene-numbering`, `extra-files`, `season-packs` and `media-analysis` each read a document, and `settings set-NAME` saves it whole:
 
 ```bash
 uv run solarr settings set-rss-sync --enabled --interval-minutes 30
 uv run solarr settings set-search-sweep --no-enabled --interval-hours 12 --budget 7
+uv run solarr settings set-season-packs --upgrade threshold --threshold 60
 ```
 
 The API key has no command: a shell using the CLI already holds it, and regenerating

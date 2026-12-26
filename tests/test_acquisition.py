@@ -45,6 +45,7 @@ from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.provider_status import ProviderStatusService
 from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
+from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit
 from solarr.storage import (
     AcquisitionStore,
@@ -115,6 +116,7 @@ class Seams:
     tv_naming: Mapping[str, str] | None = None
     size_limits_for: Callable[[LibraryTarget], Mapping[str, SizeLimit]] | None = None
     metadata_for: Callable[[LibraryTarget], MetadataResult | None] | None = None
+    pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule
 
 
 def _build_pipeline(
@@ -346,6 +348,7 @@ def _wire(
             blocklist_for=stated.blocklist_for or (lambda _target: ()),
             indexer_slots=INDEXER_SLOTS if indexer_slots is None else indexer_slots,
             clock=clock,
+            pack_rule=stated.pack_rule,
         ),
         file_facts=imports.file_facts,
         indexers=indexers,

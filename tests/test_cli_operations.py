@@ -1501,6 +1501,11 @@ def test_upstream_formats_are_translated_stored_and_written_back(
             ("--import-extra-files", "--extensions", "srt, ass"),
             {"import_extra_files": True, "extensions": "srt, ass"},
         ),
+        (
+            "season-packs",
+            ("--upgrade", "threshold", "--threshold", "60"),
+            {"upgrade": "threshold", "threshold": 60},
+        ),
         ("media-analysis", ("--no-enabled",), {"enabled": False}),
     ],
 )

@@ -1021,6 +1021,12 @@ class TvModule:
         first = min((state.episodes_by_item[item].number for item in claim.items), default=0)
         return (int(_is_pack(claim.interpretation)), count if anime else -count, -first)
 
+    def claim_pack(self, claim: MediaClaim) -> str | None:
+        """A release of whole seasons, as upstream asks ``FullSeason``; a
+        multi-episode release or an absolute-numbered batch is not one."""
+
+        return "episodes" if _is_pack(claim.interpretation) else None
+
     def _claim_seasons(self, claim: MediaClaim) -> set[int]:
         episodes = self._state(claim.target).episodes_by_item
         return {episodes[item].season for item in claim.items}

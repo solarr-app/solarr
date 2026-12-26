@@ -3279,6 +3279,71 @@ export const messageDescriptors = {
     id: 'extraFiles.saved',
     message: 'Import settings saved.',
   }),
+  'seasonPacks.title': defineMessage({
+    id: 'seasonPacks.title',
+    message: 'Season packs',
+  }),
+  'seasonPacks.description': defineMessage({
+    id: 'seasonPacks.description',
+    message:
+      'How much of a season pack must be new or better before Solarr grabs it on its own. An episode without a file counts as new. Files that are already better than the pack are kept.',
+  }),
+  'seasonPacks.pending': defineMessage({
+    id: 'seasonPacks.pending',
+    message: 'Season pack settings',
+  }),
+  'seasonPacks.upgrade': defineMessage({
+    id: 'seasonPacks.upgrade',
+    message: 'Grab a season pack when it improves',
+  }),
+  'seasonPacks.upgrade.all': defineMessage({
+    id: 'seasonPacks.upgrade.all',
+    message: 'Every episode',
+  }),
+  'seasonPacks.upgrade.threshold': defineMessage({
+    id: 'seasonPacks.upgrade.threshold',
+    message: 'A share',
+  }),
+  'seasonPacks.upgrade.any': defineMessage({
+    id: 'seasonPacks.upgrade.any',
+    message: 'Any episode',
+  }),
+  'seasonPacks.upgrade.all.description': defineMessage({
+    id: 'seasonPacks.upgrade.all.description',
+    message: 'One episode whose file is already good enough refuses the whole pack.',
+  }),
+  'seasonPacks.upgrade.threshold.description': defineMessage({
+    id: 'seasonPacks.upgrade.threshold.description',
+    message: 'The pack is grabbed once the share below is new or better.',
+  }),
+  'seasonPacks.upgrade.any.description': defineMessage({
+    id: 'seasonPacks.upgrade.any.description',
+    message: 'One missing episode is enough, so a whole season may be downloaded for it.',
+  }),
+  'seasonPacks.threshold': defineMessage({
+    id: 'seasonPacks.threshold',
+    message: 'Share of episodes (%)',
+  }),
+  'seasonPacks.threshold.value': defineMessage({
+    id: 'seasonPacks.threshold.value',
+    message: '{percent}%',
+  }),
+  'seasonPacks.save': defineMessage({
+    id: 'seasonPacks.save',
+    message: 'Save season pack settings',
+  }),
+  'seasonPacks.save.subject': defineMessage({
+    id: 'seasonPacks.save.subject',
+    message: 'Season pack settings',
+  }),
+  'seasonPacks.save.failed': defineMessage({
+    id: 'seasonPacks.save.failed',
+    message: 'Could not save season pack settings',
+  }),
+  'seasonPacks.saved': defineMessage({
+    id: 'seasonPacks.saved',
+    message: 'Season pack settings saved.',
+  }),
   'unmonitorDeleted.title': defineMessage({
     id: 'unmonitorDeleted.title',
     message: 'Deleted files',

@@ -14,6 +14,7 @@ from solarr.host import ApiKeySource, HostApiKey
 from solarr.routes.kernel import LibraryRead, RuntimeDep, SettingsManage, problem
 from solarr.rss_sync import RssSyncConfiguration, rss_sync_payload
 from solarr.search_sweep import SweepConfiguration, search_sweep_payload
+from solarr.season_packs import PACK_THRESHOLD_RANGE, PackUpgradeMode, PackUpgradeRule
 from solarr.stalled_downloads import StalledDownloadConfiguration
 from solarr.subtitle_files import ExtraFileConfiguration
 
@@ -46,6 +47,11 @@ class ExtraFilesBody(BaseModel):
     extensions: str = Field(max_length=200)
 
 
+class SeasonPacksBody(BaseModel):
+    upgrade: PackUpgradeMode
+    threshold: int = Field(ge=PACK_THRESHOLD_RANGE[0], le=PACK_THRESHOLD_RANGE[1])
+
+
 class MediaAnalysisBody(BaseModel):
     enabled: bool
 
@@ -68,6 +74,10 @@ class ApiKeyResponse(BaseModel):
 
     api_key: str
     source: ApiKeySource
+
+
+def season_packs_payload(rule: PackUpgradeRule) -> dict[str, object]:
+    return {"upgrade": rule.mode, "threshold": rule.threshold}
 
 
 def build_router(*, host_key: HostApiKey) -> APIRouter:
@@ -282,6 +292,30 @@ def build_router(*, host_key: HostApiKey) -> APIRouter:
         except ValueError as error:
             raise problem(error) from error
         return {"import_extra_files": saved.import_files, "extensions": saved.extensions}
+
+    @router.get(
+        "/api/v1/settings/season-packs",
+        operation_id="getSeasonPacks",
+        response_model=wire.SeasonPacksResponse,
+        dependencies=[LibraryRead],
+    )
+    def read_season_packs(host: RuntimeDep) -> dict[str, object]:
+        """How many of a season pack's episodes it must add or improve (ADR-0085)."""
+
+        return season_packs_payload(host.season_pack_settings.current())
+
+    @router.put(
+        "/api/v1/settings/season-packs",
+        operation_id="updateSeasonPacks",
+        response_model=wire.SeasonPacksResponse,
+        dependencies=[SettingsManage],
+    )
+    def update_season_packs(body: SeasonPacksBody, host: RuntimeDep) -> dict[str, object]:
+        """Save the season pack rule; the next search and RSS sync use it."""
+
+        return season_packs_payload(
+            host.season_pack_settings.update(PackUpgradeRule(body.upgrade, body.threshold))
+        )
 
     @router.get(
         "/api/v1/settings/media-analysis",

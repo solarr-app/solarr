@@ -4,6 +4,7 @@ import { ExtraFilesPanel } from '../features/extra-files-panel'
 import { MediaAnalysisPanel } from '../features/media-analysis-panel'
 import { NamingPage } from '../features/naming-page'
 import { RootFoldersPage } from '../features/root-folders-page'
+import { SeasonPacksPanel } from '../features/season-packs-panel'
 import { UnmonitorDeletedPanel } from '../features/unmonitor-deleted-panel'
 
 export const Route = createLazyFileRoute('/settings/media-management')({
@@ -24,6 +25,7 @@ function MediaManagementRoute() {
       </div>
       <NamingPage />
       <UnmonitorDeletedPanel />
+      <SeasonPacksPanel />
       <ExtraFilesPanel />
       <MediaAnalysisPanel />
     </div>
