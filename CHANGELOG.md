@@ -5,6 +5,13 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.3.1] - 2026-12-26
+
+### Changed
+
+- Solarr has a new logo, a sun rising behind a shelf. The browser tab icon matches it
+  and now uses the interface's amber instead of the earlier blue.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
