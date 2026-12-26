@@ -843,7 +843,10 @@ def test_tvmaze_translates_an_external_id_before_reading_the_catalog(tvmaze_serv
 
     # The lookup endpoint takes no `embed`, so an external id costs the extra
     # hop rather than resolving a series with no episodes.
-    assert _TvmazeHandler.paths == ["/lookup/shows?thetvdb=81189", "/shows/169?embed=episodes"]
+    assert _TvmazeHandler.paths == [
+        "/lookup/shows?thetvdb=81189",
+        "/shows/169?embed%5B%5D=episodes&embed%5B%5D=akas",
+    ]
     assert result is not None
     assert result.episodes[0].title == "Pilot"
 
