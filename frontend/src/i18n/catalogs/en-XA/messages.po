@@ -1100,6 +1100,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.all.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.answer.mode.path"
 msgstr ""
 
@@ -4440,6 +4445,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.threshold.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "availability.stage.inCinemas"
 msgstr ""
 
@@ -6026,11 +6036,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "formats.import.document.hint"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "seasonPacks.upgrade.all.description"
 msgstr ""
 
 #. js-lingui-explicit-id

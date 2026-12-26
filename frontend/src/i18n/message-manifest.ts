@@ -3310,7 +3310,8 @@ export const messageDescriptors = {
   }),
   'seasonPacks.upgrade.all.description': defineMessage({
     id: 'seasonPacks.upgrade.all.description',
-    message: 'One episode whose file is already good enough refuses the whole pack.',
+    message:
+      'A pack is refused if even one of its episodes is already good enough. Best for avoiding wasted downloads.',
   }),
   'seasonPacks.upgrade.threshold.description': defineMessage({
     id: 'seasonPacks.upgrade.threshold.description',
@@ -3323,6 +3324,11 @@ export const messageDescriptors = {
   'seasonPacks.threshold': defineMessage({
     id: 'seasonPacks.threshold',
     message: 'Share of episodes (%)',
+  }),
+  'seasonPacks.threshold.description': defineMessage({
+    id: 'seasonPacks.threshold.description',
+    message:
+      'In a 10-episode season, at least {needed} must be missing or improved. Up to {spare} may be downloaded for nothing. 70 is a good start.',
   }),
   'seasonPacks.threshold.value': defineMessage({
     id: 'seasonPacks.threshold.value',

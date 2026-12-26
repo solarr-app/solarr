@@ -1100,6 +1100,11 @@ msgstr "A full path. The folders around the file are part of how the host reads 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.upgrade.all.description"
+msgstr "A pack is refused if even one of its episodes is already good enough. Best for avoiding wasted downloads."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.answer.mode.path"
 msgstr "a path"
 
@@ -4440,6 +4445,11 @@ msgstr "In {path}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "seasonPacks.threshold.description"
+msgstr "In a 10-episode season, at least {needed} must be missing or improved. Up to {spare} may be downloaded for nothing. 70 is a good start."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "availability.stage.inCinemas"
 msgstr "In cinemas"
 
@@ -6027,11 +6037,6 @@ msgstr "Once a file reaches this quality, the host stops looking for anything be
 #: src/i18n/message-manifest.ts
 msgid "formats.import.document.hint"
 msgstr "One custom format, or an array of them."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "seasonPacks.upgrade.all.description"
-msgstr "One episode whose file is already good enough refuses the whole pack."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

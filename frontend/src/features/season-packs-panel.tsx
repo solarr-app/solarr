@@ -14,6 +14,9 @@ import { useSavedDraft } from './saved-draft'
 import { Facts, parsedWithin, rangeError, Row } from './settings-form'
 import { WriteState } from './write-state'
 
+/** The season length the percentage is explained with. */
+const EXAMPLE_EPISODES = 10
+
 const modes: readonly SeasonPacks['upgrade'][] = ['all', 'threshold', 'any']
 
 /**
@@ -51,6 +54,10 @@ function SeasonPacksForm({ settings }: Readonly<{ settings: SeasonPacks }>) {
       : settings.threshold
   const changed = upgrade !== settings.upgrade || threshold !== settings.threshold
   const thresholdError = threshold === undefined ? rangeError(t, SEASON_PACK_THRESHOLD) : undefined
+
+  // Rounded up, as the host compares it: 71% of ten episodes takes eight.
+  const needed =
+    threshold === undefined ? undefined : Math.ceil((threshold * EXAMPLE_EPISODES) / 100)
 
   if (!canManage) {
     return (
@@ -94,6 +101,14 @@ function SeasonPacksForm({ settings }: Readonly<{ settings: SeasonPacks }>) {
       </div>
       {upgrade === 'threshold' ? (
         <TextField
+          description={
+            needed === undefined
+              ? undefined
+              : t('seasonPacks.threshold.description', {
+                  needed: String(needed),
+                  spare: String(EXAMPLE_EPISODES - needed),
+                })
+          }
           errorMessage={thresholdError}
           inputMode="numeric"
           isInvalid={thresholdError !== undefined}

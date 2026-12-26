@@ -47,7 +47,15 @@ test('every episode is the default, and a share is saved with its percentage', a
   await expectNoAccessibilityViolations(container)
 
   await user.clear(share)
+  await user.type(share, '71')
+  expect(
+    screen.getByText(/at least 8 must be missing or improved. Up to 2 may be downloaded/),
+  ).toBeInTheDocument()
+  await user.clear(share)
   await user.type(share, '60')
+  expect(
+    screen.getByText(/at least 6 must be missing or improved. Up to 4 may be downloaded/),
+  ).toBeInTheDocument()
   await user.click(save)
 
   expect(await screen.findByText('Season pack settings saved.')).toBeInTheDocument()
