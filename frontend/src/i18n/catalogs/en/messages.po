@@ -1181,7 +1181,7 @@ msgstr "A seven-column grid cannot be read at this width, so the window is liste
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "seasonPacks.upgrade.threshold"
-msgstr "A share of episodes"
+msgstr "A share"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

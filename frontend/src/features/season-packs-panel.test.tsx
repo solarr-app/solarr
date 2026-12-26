@@ -38,7 +38,7 @@ test('every episode is the default, and a share is saved with its percentage', a
   const save = screen.getByRole('button', { name: 'Save season pack settings' })
   expect(save).toBeDisabled()
 
-  await user.click(screen.getByRole('radio', { name: 'A share of episodes' }))
+  await user.click(screen.getByRole('radio', { name: 'A share' }))
   const share = screen.getByRole('textbox', { name: 'Share of episodes (%)' })
   await user.clear(share)
   await user.type(share, '101')
@@ -74,7 +74,7 @@ test('a role without settings.manage reads the rule without a form', async () =>
   stubHost({ threshold: 60, upgrade: 'threshold' })
   renderApp(<SeasonPacksPanel />, { session: sessionFor('viewer') })
 
-  expect(await screen.findByText('A share of episodes')).toBeInTheDocument()
+  expect(await screen.findByText('A share')).toBeInTheDocument()
   expect(screen.getByText('60%')).toBeInTheDocument()
   expect(screen.queryByRole('radio')).not.toBeInTheDocument()
 })

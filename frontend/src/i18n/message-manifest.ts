@@ -3301,7 +3301,7 @@ export const messageDescriptors = {
   }),
   'seasonPacks.upgrade.threshold': defineMessage({
     id: 'seasonPacks.upgrade.threshold',
-    message: 'A share of episodes',
+    message: 'A share',
   }),
   'seasonPacks.upgrade.any': defineMessage({
     id: 'seasonPacks.upgrade.any',
