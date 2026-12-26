@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from solarr.api import create_app
+from solarr.compat.metadata import apply_series_metadata
 from solarr.decision import DecisionPolicy
 from solarr.files import ItemFile
 from solarr.formats import CustomFormat, ReleaseContext, SpecificationKind, specification
@@ -276,3 +277,21 @@ def test_the_tester_judges_in_the_language_of_the_title_it_finds(client: TestCli
     assert tested("[Group] Other Show - S01 [BD 1080p][Dual Audio]") == (0, None, ["unknown"])
     # Tested as another kind's release, the name is not this series'.
     assert tested(UNNAMED, media_kind="movie") == (0, None, ["unknown"])
+
+
+@pytest.mark.parametrize(
+    ("stated", "answered"),
+    [
+        ("jpn", {"id": 8, "name": "Japanese"}),
+        ("Japanese", {"id": 8, "name": "Japanese"}),
+        ("en", {"id": 1, "name": "English"}),
+        # Known here, but outside the pinned table of upstream ids.
+        ("tha", {"id": 0, "name": "Thai"}),
+        ("Klingon", {"id": 0, "name": "Klingon"}),
+        ("", {"id": 0, "name": ""}),
+    ],
+)
+def test_the_compatibility_surface_names_the_language_as_upstream_does(
+    stated: str, answered: dict[str, object]
+) -> None:
+    assert apply_series_metadata({}, _series(stated))["originalLanguage"] == answered

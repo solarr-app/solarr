@@ -46,7 +46,8 @@ no new column and no media-type branch. Providers state it as an ISO 639 code
 map is not known.
 
 Films have it already. A series gains it on its next metadata refresh, scheduled
-within 30 days or run by hand; until then it is judged as before.
+within 30 days or run by hand; until then it is judged as before. A refresh whose
+provider states no language keeps the held one.
 
 Rejected: a `tv_targets.original_language` column beside `original_country`
 (movies would need one too, and the stored document would state the same fact
@@ -56,7 +57,8 @@ twice). The country has a column because the TV module matches titles with it.
 
 As Sonarr's and Radarr's tester, it looks the name up in the library. When exactly
 one title matches and the name states no language, it judges with that title's
-language and names both in `assumed_language`.
+language and names both in `assumed_language`. With none or several, it judges the
+name alone.
 
 ## Not included
 

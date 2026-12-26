@@ -163,8 +163,7 @@ TOLERANCES: tuple[Tolerance, ...] = (
     Tolerance(
         "sonarr GET /api/v3/series*",
         "$[*].originalLanguage.*",
-        "upstream's language table is upstream's; Solarr stores no original"
-        " language and has no id space to name one in",
+        "only the metadata provider knows it",
     ),
     Tolerance(
         "sonarr GET /api/v3/series*",

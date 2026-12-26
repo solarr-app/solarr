@@ -449,8 +449,8 @@ class TargetMetadataStore:
         """The original language one target's provider stated, or ``""``.
 
         Read inside SQLite: a series' document holds its whole episode catalog,
-        and this is asked for every release judgement. As :meth:`summary`, an
-        unreadable document states nothing.
+        and this is asked for every release judgement. Text that is not JSON
+        states nothing; the rest of the document is not checked here.
         """
 
         document = TargetMetadataRow.result_json
