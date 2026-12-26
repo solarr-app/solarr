@@ -119,6 +119,7 @@ const profiles = [
 ]
 
 const testAnswer = {
+  assumed_language: null,
   formats: [
     {
       enabled: true,
@@ -677,6 +678,27 @@ test('a format is scoped to the media kinds the host lists, and names clash only
   })
 
   await expectNoAccessibilityViolations(container)
+})
+
+test('a live test names the title whose original language stood in for the release', async () => {
+  storedFormats({
+    '/api/v1/custom-formats/test': json({
+      ...testAnswer,
+      assumed_language: { language: 'japanese', target: 'tv/example', title: 'Example Show' },
+      release: { ...testAnswer.release, languages: ['unknown'] },
+    }),
+  })
+  const user = userEvent.setup()
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  await screen.findByText('HD Bloat')
+  await user.type(screen.getByLabelText(label('formats.test.release')), 'Example Show S01')
+  await user.click(screen.getByRole('button', { name: label('formats.test.submit') }))
+
+  expect(await screen.findByTestId('format-test')).toHaveTextContent(
+    label('formats.release.languages.assumed', { language: 'Japanese', title: 'Example Show' }),
+  )
 })
 
 test('a live test can ask only for the formats one media kind is judged by', async () => {

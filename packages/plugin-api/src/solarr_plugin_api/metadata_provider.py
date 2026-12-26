@@ -162,6 +162,9 @@ class MetadataResult:
     title: str
     identifiers: tuple[MetadataIdentifier, ...]
     original_title: str = ""
+    #: The language the work was made in, as an ISO 639 code (``ja``, ``jpn``) or
+    #: its English name (``Japanese``); empty when the provider does not say. A
+    #: release that names no language is judged as being in it.
     original_language: str = ""
     year: int | None = None
     overview: str = ""

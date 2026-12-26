@@ -404,8 +404,11 @@ def format_test_payload(
     verdicts: tuple[FormatVerdict, ...],
     scores: Mapping[str, int] | None,
     profile_key: str | None,
+    assumed_for: TargetPresentation | None = None,
 ) -> dict[str, object]:
     """What every stored format said about one release, and what it scored.
+
+    ``assumed_for`` is the title whose original language the context carries.
 
     A test is an explanation, not a decision: nothing here is stored, and the
     release is described by exactly the attributes a specification is allowed
@@ -433,6 +436,15 @@ def format_test_payload(
             "release_group": release.release_group,
             "edition": release.edition,
         },
+        "assumed_language": (
+            None
+            if assumed_for is None or context.languages == release.languages
+            else {
+                "language": context.languages[0].value,
+                "target": f"{assumed_for.target.owner}/{assumed_for.target.key}",
+                "title": assumed_for.title,
+            }
+        ),
         "score": (
             None
             if scores is None

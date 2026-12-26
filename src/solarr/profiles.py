@@ -6,10 +6,11 @@ import re
 import unicodedata
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cache, partial
 from typing import Protocol
 
 from solarr.decision import DecisionPolicy
-from solarr.formats import CustomFormat
+from solarr.formats import CustomFormat, original_language
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.quality import DEFAULT_PROFILE, QualityProfile, QualityRegistry
@@ -19,7 +20,9 @@ from solarr.storage import (
     QualityProfileStore,
     QualitySize,
     QualitySizeStore,
+    TargetMetadataStore,
 )
+from solarr_parser import Language
 
 __all__ = [
     "CustomFormatService",
@@ -420,11 +423,16 @@ class QualityProfileService:
         store: QualityProfileStore,
         writes: WriteCoordinator,
         formats: CustomFormatService | None = None,
+        metadata: TargetMetadataStore | None = None,
     ) -> None:
+        """``metadata`` states each target's original language; without it no
+        target's is known."""
+
         self._registry = registry
         self._store = store
         self._writes = writes
         self._formats = formats
+        self._metadata = metadata
 
     @property
     def registry(self) -> QualityRegistry:
@@ -500,7 +508,19 @@ class QualityProfileService:
 
         formats = self._formats.list() if self._formats is not None else ()
         judged = tuple(item for item in formats if item.applies_to(target.owner))
-        return DecisionPolicy(self._registry, self.effective(target), judged)
+        return DecisionPolicy(
+            self._registry,
+            self.effective(target),
+            judged,
+            cache(partial(self.original_language, target)),
+        )
+
+    def original_language(self, target: LibraryTarget) -> Language | None:
+        """A target's original language, as its recorded metadata states it."""
+
+        if self._metadata is None:
+            return None
+        return original_language(self._metadata.original_language(target))
 
     def policies(self, targets: Sequence[LibraryTarget]) -> Mapping[LibraryTarget, DecisionPolicy]:
         """Effective policies for a collection, with configuration read once.
@@ -519,8 +539,17 @@ class QualityProfileService:
                 by_kind[target.owner] = tuple(
                     item for item in formats if item.applies_to(target.owner)
                 )
+        # Read once, and only if some judged name states no language.
+        summaries = cache(lambda: {} if self._metadata is None else self._metadata.summaries())
+
+        def language(target: LibraryTarget) -> Language | None:
+            found = summaries().get(target)
+            return None if found is None else original_language(found.original_language)
+
         return {
-            target: DecisionPolicy(self._registry, profile, by_kind[target.owner])
+            target: DecisionPolicy(
+                self._registry, profile, by_kind[target.owner], partial(language, target)
+            )
             for target, profile in profiles.items()
         }
 

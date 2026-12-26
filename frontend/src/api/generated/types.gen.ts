@@ -426,6 +426,26 @@ export type ApiKeyResponse = {
 };
 
 /**
+ * AssumedLanguageResponse
+ *
+ * The language a name that states none was judged in, and whose it is.
+ */
+export type AssumedLanguageResponse = {
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * AudioTrackResponse
  */
 export type AudioTrackResponse = {
@@ -2068,6 +2088,7 @@ export type FormatTestBody = {
  * What every stored format said about one release. Nothing is stored.
  */
 export type FormatTestResponse = {
+    assumed_language: AssumedLanguageResponse | null;
     /**
      * Formats
      */

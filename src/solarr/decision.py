@@ -7,16 +7,16 @@ question about a release that was not grabbed is always "why not".
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 
 from solarr.files import ItemFile
-from solarr.formats import CustomFormat, ReleaseContext, format_score
+from solarr.formats import CustomFormat, ReleaseContext, format_score, names_language
 from solarr.media import FileFacts
 from solarr.quality import QualityDefinition, QualityProfile, QualityRegistry
 from solarr.queue import RejectionCategory
-from solarr_parser import ParsedRelease, Revision, parse, parse_release_group
+from solarr_parser import Language, ParsedRelease, Revision, parse, parse_release_group
 
 __all__ = [
     "PROPER_FILE_AGE",
@@ -79,18 +79,37 @@ class ReleaseAssessment:
         return self.grade is not None
 
 
+def _no_language() -> Language | None:
+    return None
+
+
 class DecisionPolicy:
-    """Applies one profile's gates to parsed interpretations."""
+    """Applies one profile's gates to parsed interpretations.
+
+    ``original_language`` answers the judged title's own language. The policy
+    supplies it to everything it judges, a release and a present file alike, so
+    the two cannot score differently (ADR-0084). It is asked only about a name
+    that states no language.
+    """
 
     def __init__(
         self,
         registry: QualityRegistry,
         profile: QualityProfile,
         formats: tuple[CustomFormat, ...] = (),
+        original_language: Callable[[], Language | None] = _no_language,
     ) -> None:
         self._registry = registry
         self._profile = profile
         self._formats = formats
+        self._original_language = original_language
+
+    def _judged(self, context: ReleaseContext) -> ReleaseContext:
+        """The context as this policy's title is judged."""
+
+        if names_language(context.interpretation):
+            return context
+        return replace(context, original_language=self._original_language())
 
     @property
     def profile(self) -> QualityProfile:
@@ -125,7 +144,9 @@ class DecisionPolicy:
         if interpretation is None:
             return 0, ()
         return format_score(
-            self._formats, self._profile.format_scores, ReleaseContext(interpretation, size)
+            self._formats,
+            self._profile.format_scores,
+            self._judged(ReleaseContext(interpretation, size)),
         )
 
     def naming_facts(
@@ -147,7 +168,7 @@ class DecisionPolicy:
         interpretation = parse(title) if title else None
         formats: tuple[str, ...] = ()
         if interpretation is not None:
-            context = ReleaseContext(interpretation, size)
+            context = self._judged(ReleaseContext(interpretation, size))
             formats = tuple(
                 item.name
                 for item in self._formats
@@ -275,6 +296,7 @@ class DecisionPolicy:
         (upstream's ``ProperSpecification``); a file of unknown age is old.
         """
 
+        context = self._judged(context)
         interpretation = context.interpretation
         quality = interpretation.quality
         definition = self._registry.match(quality)
@@ -293,8 +315,8 @@ class DecisionPolicy:
                 RejectionCategory.QUALITY,
             )
         language = self._profile.language
-        if language is not None and language not in interpretation.languages:
-            spoken = ", ".join(item.value for item in interpretation.languages)
+        if language is not None and language not in context.languages:
+            spoken = ", ".join(item.value for item in context.languages)
             return ReleaseAssessment(
                 None,
                 f"profile {self._profile.name!r} requires language {language.value}, "

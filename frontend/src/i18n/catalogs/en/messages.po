@@ -675,6 +675,11 @@ msgstr "{label} cannot be changed here."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.release.languages.assumed"
+msgstr "{language} (the original language of {title}; the name states none)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.range.between"
 msgstr "{minimum}–{maximum} MB/min"
 

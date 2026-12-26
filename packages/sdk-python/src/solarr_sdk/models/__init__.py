@@ -15,6 +15,7 @@ from .added_target_response import AddedTargetResponse
 from .alias_body import AliasBody
 from .api_key_response import ApiKeyResponse
 from .api_key_response_source import ApiKeyResponseSource
+from .assumed_language_response import AssumedLanguageResponse
 from .audio_track_response import AudioTrackResponse
 from .availability_body import AvailabilityBody
 from .block_outcome_response import BlockOutcomeResponse
@@ -382,6 +383,7 @@ __all__ = (
     "AliasBody",
     "ApiKeyResponse",
     "ApiKeyResponseSource",
+    "AssumedLanguageResponse",
     "AudioTrackResponse",
     "AvailabilityBody",
     "BlocklistEntryResponse",

@@ -9,6 +9,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.assumed_language_response import AssumedLanguageResponse
     from ..models.format_verdict_response import FormatVerdictResponse
     from ..models.tested_release_response import TestedReleaseResponse
 
@@ -21,6 +22,7 @@ class FormatTestResponse:
     """What every stored format said about one release. Nothing is stored.
 
     Attributes:
+        assumed_language (AssumedLanguageResponse | None):
         formats (list[FormatVerdictResponse]):
         profile (None | str):
         release (TestedReleaseResponse): The tested title as the parser read it.
@@ -32,6 +34,7 @@ class FormatTestResponse:
         title (str):
     """
 
+    assumed_language: AssumedLanguageResponse | None
     formats: list[FormatVerdictResponse]
     profile: None | str
     release: TestedReleaseResponse
@@ -41,8 +44,15 @@ class FormatTestResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.assumed_language_response import AssumedLanguageResponse  # noqa: PLC0415
         from ..models.format_verdict_response import FormatVerdictResponse  # noqa: PLC0415
         from ..models.tested_release_response import TestedReleaseResponse  # noqa: PLC0415
+
+        assumed_language: dict[str, Any] | None
+        if isinstance(self.assumed_language, AssumedLanguageResponse):
+            assumed_language = self.assumed_language.to_dict()
+        else:
+            assumed_language = self.assumed_language
 
         formats = []
         for formats_item_data in self.formats:
@@ -66,6 +76,7 @@ class FormatTestResponse:
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "assumed_language": assumed_language,
                 "formats": formats,
                 "profile": profile,
                 "release": release,
@@ -79,10 +90,27 @@ class FormatTestResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.assumed_language_response import AssumedLanguageResponse  # noqa: PLC0415
         from ..models.format_verdict_response import FormatVerdictResponse  # noqa: PLC0415
         from ..models.tested_release_response import TestedReleaseResponse  # noqa: PLC0415
 
         d = dict(src_dict)
+
+        def _parse_assumed_language(data: object) -> AssumedLanguageResponse | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                assumed_language_type_0 = AssumedLanguageResponse.from_dict(data)
+
+                return assumed_language_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(AssumedLanguageResponse | None, data)
+
+        assumed_language = _parse_assumed_language(d.pop("assumed_language"))
+
         formats = []
         _formats = d.pop("formats")
         for formats_item_data in _formats:
@@ -116,6 +144,7 @@ class FormatTestResponse:
         title = d.pop("title")
 
         format_test_response = cls(
+            assumed_language=assumed_language,
             formats=formats,
             profile=profile,
             release=release,

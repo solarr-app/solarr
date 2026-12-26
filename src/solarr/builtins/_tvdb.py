@@ -160,6 +160,7 @@ class TvdbMetadataProvider:
             title,
             tuple(identifiers),
             original_title=text_value(data.get("originalName")),
+            original_language=text_value(data.get("originalLanguage")),
             year=first_aired.year if first_aired is not None else None,
             overview=text_value(data.get("overview")),
             runtime_minutes=integer_value(data.get("averageRuntime")),

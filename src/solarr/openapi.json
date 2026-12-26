@@ -671,6 +671,30 @@
         "title": "ApiKeyResponse",
         "type": "object"
       },
+      "AssumedLanguageResponse": {
+        "description": "The language a name that states none was judged in, and whose it is.",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "target",
+          "title"
+        ],
+        "title": "AssumedLanguageResponse",
+        "type": "object"
+      },
       "AudioTrackResponse": {
         "properties": {
           "bitrate": {
@@ -3356,6 +3380,16 @@
       "FormatTestResponse": {
         "description": "What every stored format said about one release. Nothing is stored.",
         "properties": {
+          "assumed_language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssumedLanguageResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "formats": {
             "items": {
               "$ref": "#/components/schemas/FormatVerdictResponse"
@@ -3409,6 +3443,7 @@
           "profile",
           "size",
           "release",
+          "assumed_language",
           "score",
           "formats"
         ],

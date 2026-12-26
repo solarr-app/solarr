@@ -302,6 +302,7 @@ class _TvmazeHandler(QuietHandler):
     _SHOW: ClassVar[dict[str, object]] = {
         "id": 169,
         "name": "Breaking Bad",
+        "language": "English",
         "premiered": "2008-01-20",
         "status": "Ended",
         "genres": ["Drama", "Crime"],
@@ -589,6 +590,7 @@ def test_tvdb_login_bearer_request_series_and_episode_mapping(tvdb_server: str) 
     ]
     assert result.network == "AMC"
     assert result.original_country == "US"
+    assert result.original_language == "spa"
     assert result.episodes[0].title == "Pilot"
     assert result.episodes[0].season == 1
     assert registry.redact(
@@ -793,6 +795,7 @@ def test_tvmaze_needs_no_credential_and_maps_a_series(tvmaze_server: str) -> Non
     # `network` is null on this record, so the broadcaster comes from webChannel.
     assert result.network == "AMC"
     assert result.original_country == "US"
+    assert result.original_language == "English"
     assert result.website == "https://amc.invalid/bb"
     assert MetadataIdentifier("tvdb", "81189") in result.identifiers
     assert MetadataIdentifier("imdb", "tt0903747") in result.identifiers
