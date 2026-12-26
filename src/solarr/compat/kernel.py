@@ -15,6 +15,7 @@ literals (ADR-0018 Decision 5).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -31,6 +32,8 @@ EMULATED_VERSIONS: Mapping[str, str] = {
     "radarr": "6.3.0.10514",
     "sonarr": "4.0.19.2979",
 }
+logger = logging.getLogger(__name__)
+
 SURFACES: tuple[str, ...] = tuple(sorted(EMULATED_VERSIONS))
 
 API_KEY_HEADER = "X-Api-Key"
@@ -360,6 +363,7 @@ def guarded(authenticate: Authenticate, handler: Endpoint) -> Endpoint:
         except UpstreamError as error:
             return failure(error)
         except ProviderFailedError as error:
+            logger.warning("%s", error)
             # The service redacted the reason already, so unlike an unexpected
             # failure's text it can leave the host.
             return JSONResponse(

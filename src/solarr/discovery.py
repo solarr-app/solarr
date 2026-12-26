@@ -290,15 +290,16 @@ class DiscoveryService:
 
 
 def _once(
-    candidates: tuple[MetadataCandidate, ...], held: Collection[MetadataCandidate]
+    candidates: tuple[MetadataCandidate, ...], held: Mapping[MetadataCandidate, LibraryTarget]
 ) -> tuple[MetadataCandidate, ...]:
     """One kind's candidates, each title offered from one source only.
 
     Two sources name one title by ids of their own, so a title and year both
     list is offered from the source asked first, which also answers its lookup
-    first. A title in the library is never left out: it is offered from the
-    source it is held by, or it would look new and be added twice. One source's
-    own namesakes all stay, as does a hit without a year.
+    first. A listed title that is in the library is offered as that, or it would
+    look new and be added twice; it is offered once though it may hold the ids
+    of both sources. One source's own namesakes all stay, as does a hit without
+    a year.
     """
 
     source: dict[tuple[str, int], str] = {}
@@ -307,13 +308,21 @@ def _once(
             source.setdefault(
                 _name(candidate.title, candidate.year), candidate.identifier.namespace
             )
-    return tuple(
-        candidate
-        for candidate in candidates
-        if candidate.year is None
-        or candidate in held
-        or source[_name(candidate.title, candidate.year)] == candidate.identifier.namespace
-    )
+    offered: list[MetadataCandidate] = []
+    owned: set[LibraryTarget] = set()
+    for candidate in candidates:
+        target = held.get(candidate)
+        if target is not None:
+            if target in owned:
+                continue
+            owned.add(target)
+        elif (
+            candidate.year is not None
+            and source[_name(candidate.title, candidate.year)] != candidate.identifier.namespace
+        ):
+            continue
+        offered.append(candidate)
+    return tuple(offered)
 
 
 def _name(title: str, year: int) -> tuple[str, int]:

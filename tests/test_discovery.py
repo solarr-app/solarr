@@ -456,6 +456,8 @@ def _hit(namespace: str, identifier: str, year: int | None = 2008) -> MetadataCa
         # hidden, it would look new and be added twice.
         ((_hit("tvdb", "5"), _hit("tvmaze", "9")), ("tvmaze",), ["tvmaze:9"]),
         ((_hit("tvmaze", "9"), _hit("tvdb", "5")), ("tvdb",), ["tvdb:5"]),
+        # Added from TVmaze, a title holds TheTVDB's id too, and is still one title.
+        ((_hit("tvdb", "5"), _hit("tvmaze", "9")), ("tvdb", "tvmaze"), ["tvdb:5"]),
         # Another year, or none stated, may be another series.
         ((_hit("tvdb", "5", 1999), _hit("tvmaze", "9")), (), ["tvdb:5", "tvmaze:9"]),
         ((_hit("tvdb", "5", None), _hit("tvmaze", "9")), (), ["tvdb:5", "tvmaze:9"]),
@@ -487,7 +489,28 @@ def test_a_title_two_sources_list_is_offered_once(
     assert [
         f"{hit.identifier.namespace}:{hit.identifier.value}" for hit in answer.candidates
     ] == offered
-    assert {hit.identifier.namespace for hit in answer.held} == set(held)
+    assert [hit for hit in answer.candidates if hit in answer.held] == [
+        hit for hit in answer.candidates if hit.identifier.namespace in held
+    ]
+
+
+def test_two_library_titles_with_one_name_and_year_are_both_offered() -> None:
+    hits = (_hit("tvdb", "5"), _hit("tvmaze", "9"))
+
+    class Providers:
+        def discover(self, _request: MetadataQuery) -> tuple[MetadataCandidate, ...]:
+            return hits
+
+    service = DiscoveryService(
+        cast("Any", Providers()),
+        cast("Any", None),
+        {MetadataKind.SERIES: KindBinding("tv", cast("Any", None))},
+        lambda owner, identifiers: {
+            identifier: LibraryTarget(owner, identifier.namespace) for identifier in identifiers
+        },
+    )
+
+    assert service.search("breaking bad").candidates == hits
 
 
 @pytest.mark.usefixtures("any_root_folder")

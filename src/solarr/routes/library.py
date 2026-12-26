@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -36,6 +37,8 @@ from solarr.routes.kernel import (
     problem,
 )
 from solarr_plugin_api import MetadataIdentifier
+
+logger = logging.getLogger(__name__)
 
 
 class BulkEditBody(BaseModel):
@@ -318,6 +321,7 @@ def build_router() -> APIRouter:
                 monitor=body.monitor,
             )
         except ActivationError as error:
+            logger.warning("%s", error)
             # The metadata source, not the request, failed; its reason says what to do.
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from None
         except (LookupError, TypeError, ValueError) as error:
