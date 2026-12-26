@@ -328,7 +328,7 @@ def test_searches_are_quiet_and_the_pass_logs_one_line(
 
 
 def test_the_summary_tells_no_releases_from_releases_all_refused(engine: Engine) -> None:
-    sweep = make_sweep(engine, {SHOW: {"a": day(-1), "b": day(-2), "c": day(-3)}})
+    sweep = make_sweep(engine, {SHOW: {"a": day(-1), "b": day(-2), "c": day(-3), "d": day(-4)}})
 
     def empty(target: LibraryTarget, key: str) -> AcquisitionRecord:
         return replace(
@@ -337,16 +337,23 @@ def test_the_summary_tells_no_releases_from_releases_all_refused(engine: Engine)
             search_failure=SearchFailure.NO_CANDIDATES,
         )
 
-    sweep.acquisitions.answers = {"a": empty, "b": empty}
+    def unasked(target: LibraryTarget, key: str) -> AcquisitionRecord:
+        return replace(
+            nothing_found(target, key),
+            message="no eligible indexers for target tags",
+            search_failure=SearchFailure.NO_ELIGIBLE_INDEXERS,
+        )
+
+    sweep.acquisitions.answers = {"a": empty, "b": empty, "d": unasked}
 
     summary = sweep.sweep.run()
 
     assert summary.startswith(
-        "searched 3 of 3 due items: 0 grabbed, 2 with no releases returned, "
-        "1 with releases found but none accepted; 0 still due"
+        "searched 4 of 4 due items: 0 grabbed, 2 with no releases returned, "
+        "1 with releases found but none accepted, 1 with no eligible indexer; 0 still due"
     )
     # Neither kind of empty answer is asked again before its wait.
-    assert set(sweep.store.all()) == {(SHOW, "a"), (SHOW, "b"), (SHOW, "c")}
+    assert set(sweep.store.all()) == {(SHOW, key) for key in "abcd"}
 
 
 def test_backoff_waits_one_three_seven_days_then_weekly(engine: Engine) -> None:

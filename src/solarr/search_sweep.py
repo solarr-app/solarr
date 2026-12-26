@@ -178,7 +178,7 @@ class SearchSweep:
             ),
             key=lambda candidate: _priority(candidate, backoffs),
         )
-        searched = grabbed = empty = refused = busy = failed = covered = 0
+        searched = grabbed = empty = refused = unasked = busy = failed = covered = 0
         halted = ""
         # Items a grab of this pass covered: a multi-episode release or a pack
         # grabbed for one item must not be downloaded again for the next
@@ -250,6 +250,8 @@ class SearchSweep:
                 continue
             if record.search_failure is SearchFailure.NOTHING_ACCEPTED:
                 refused += 1
+            elif record.search_failure is SearchFailure.NO_ELIGIBLE_INDEXERS:
+                unasked += 1
             else:
                 empty += 1
             self._back_off(candidate, backoffs)
@@ -260,6 +262,8 @@ class SearchSweep:
             if due
             else "nothing was due a search"
         )
+        if unasked:
+            summary += f", {unasked} with no eligible indexer"
         if covered:
             summary += f", {covered} covered by an earlier grab"
         if failed:

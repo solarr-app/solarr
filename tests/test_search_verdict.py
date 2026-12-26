@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 
 from solarr.blocklist import BlocklistEntry, ReleaseIdentity
 from solarr.formats import CustomFormat, ReleaseTitleSpecification
-from solarr.media import LibraryTarget
+from solarr.media import EpisodeRecord, LibraryTarget, MediaItem
 from solarr.plugin_channel import ScriptedCall
 from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, SearchFailure
@@ -126,6 +127,37 @@ def test_mixed_refusals_are_counted_and_another_episode_is_never_the_closest(
         "custom-format score 0 is below the 100 profile 'Web' requires"
     )
     assert line.endswith(record.message)
+
+
+def test_a_pack_is_closest_only_when_the_profile_refused_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    pipeline = _build_pipeline(tmp_path)
+    pipeline.store.replace_tv(
+        replace(
+            pipeline.store.tv_record(SHOW),
+            episodes=tuple(
+                EpisodeRecord(MediaItem(SHOW, f"s01e0{number}"), 1, number) for number in (1, 2, 3)
+            ),
+        )
+    )
+    pipeline = _build_pipeline(tmp_path, seed=False)
+    _require_score(pipeline, SHOW)
+    pack = ("Show.Name.S01.DUAL.1080p.WEB-DL.x265-GRP", 900)
+    # An episode the library holds, but not the requested one.
+    other = ("Show.Name.S01E03.DUAL.1080p.WEB-DL.x265-GRP", 900)
+    episode = "Show.Name.S01E02.720p.HDTV.x264-GRP"
+    _offer(pipeline, pack, other, (episode, 1))
+    mixed, _ = _search(pipeline, SHOW, "s01e02", caplog)
+    _offer(pipeline, pack)
+    alone, _ = _search(pipeline, SHOW, "s01e02", caplog)
+
+    assert "1 of a shape a search does not take" in mixed.message
+    assert "1 for other titles or episodes" in mixed.message
+    assert f"; closest: {episode}, custom-format score 0 " in mixed.message
+    assert alone.message.startswith(
+        f"1 release found, none accepted: 1 of a shape a search does not take; closest: {pack[0]}, "
+    )
 
 
 def test_a_blocklisted_release_is_closest_only_when_nothing_else_is(

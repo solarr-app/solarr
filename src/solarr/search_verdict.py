@@ -28,10 +28,15 @@ _REFUSED_FOR: Mapping[RejectionCategory, str] = {
     RejectionCategory.SIZE: "outside the size limits",
     RejectionCategory.SEEDERS: "below the minimum seeders",
     RejectionCategory.BLOCKLISTED: "blocklisted",
-    RejectionCategory.DOWNLOADING: "already downloading",
+    RejectionCategory.DOWNLOADING: "for items already downloading",
     RejectionCategory.OTHER: "for other reasons",
 }
 _FOREIGN = "for other titles or episodes"
+#: Refusals that are the closest only when there is no other, the lowest last.
+_LAST_RESORT: Mapping[RejectionCategory, int] = {
+    RejectionCategory.MISMATCH: -1,
+    RejectionCategory.BLOCKLISTED: -2,
+}
 
 
 def unavailable_text(assessment: Assessment) -> str:
@@ -96,16 +101,17 @@ def _closest(assessment: Assessment) -> Graded | None:
     """The refused release for a requested item that was nearest to being taken.
 
     By the profile's own order: its quality, then its custom-format score, then
-    the refused list's order (``_ordered``: seeders, size). A blocklisted
-    release comes after every other, since a person already turned it down.
+    the refused list's order (``_ordered``: seeders, size). A release refused for
+    its shape comes after those: no profile change would take a season pack for
+    one episode. A blocklisted one comes last, since a person turned it down.
     """
 
     policy = assessment.policy
 
-    def standing(entry: Graded) -> tuple[bool, int]:
+    def standing(entry: Graded) -> tuple[int, int]:
         rank = None if entry.quality is None else policy.profile.rank(entry.quality)
         return (
-            entry.category is not RejectionCategory.BLOCKLISTED,
+            _LAST_RESORT.get(entry.category or RejectionCategory.OTHER, 0),
             -1 if rank is None else rank,
         )
 
