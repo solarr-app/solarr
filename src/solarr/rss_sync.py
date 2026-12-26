@@ -23,11 +23,12 @@ from solarr.availability import AvailabilityGate
 from solarr.decision import feed_since, revision_bar, revision_key
 from solarr.diagnostics import SettingValues
 from solarr.log_text import counted, strip_urls
-from solarr.media import Availability, ClaimCoordinator, LibraryTarget
+from solarr.media import Availability, ClaimCoordinator, ClaimScopedModule, LibraryTarget
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
+from solarr.season_packs import PackUpgradeMode, PackUpgradeRule
 from solarr.upgrades import UpgradeCandidate
 from solarr_parser import ParsedRelease
 from solarr_plugin_api import FeedRequest, Release
@@ -142,8 +143,10 @@ class RssSync:
         *,
         availability: AvailabilityGate | None = None,
         indexer_slots: IndexerSlots = INDEXER_SLOTS,
+        pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
     ) -> None:
         self._modules = modules
+        self._pack_rule = pack_rule
         self._availability = availability
         self._indexers = indexers
         self._upgrades = upgrades
@@ -325,6 +328,7 @@ class RssSync:
             for candidate in self._upgrades.monitored_upgradable()
         }
         oldest = feed_since(datetime.now(UTC))
+        partial_packs = self._pack_rule().mode is not PackUpgradeMode.ALL
         live = self._live()
         admitted: dict[LibraryTarget, frozenset[str]] = {}
         verdicts: dict[LibraryTarget, Availability | None] = {}
@@ -349,12 +353,22 @@ class RssSync:
             item_keys = tuple(sorted(item.key for item in preferred[0].items))
             if any((target, key) not in wanted or (target, key) in live for key in item_keys):
                 continue
-            if not all(
+            module = modules[target.owner]
+            enough = (
+                any
+                if partial_packs
+                and isinstance(module, ClaimScopedModule)
+                and module.claim_pack(preferred[0]) is not None
+                else all
+            )
+            if not enough(
                 _may_revise(wanted[target, key], preferred[0].interpretation, oldest)
                 for key in item_keys
             ):
                 # Only a proper or repack may replace one of these files, and
-                # this release cannot be one: it never reaches a judgement.
+                # this release cannot be one: it never reaches a judgement. A
+                # pack that may keep some files is judged when it could
+                # improve any (ADR-0085).
                 continue
             if target not in verdicts:
                 verdicts[target] = (

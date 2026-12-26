@@ -4087,6 +4087,13 @@ export type OverviewResponse = {
 };
 
 /**
+ * PackUpgradeMode
+ *
+ * How many of a pack's items it must add or improve.
+ */
+export type PackUpgradeMode = 'all' | 'threshold' | 'any';
+
+/**
  * PageEnvelope[BlocklistEntryResponse]
  */
 export type PageEnvelopeBlocklistEntryResponse = {
@@ -5676,6 +5683,30 @@ export type SearchSweepResponse = {
      * Running
      */
     running: boolean;
+};
+
+/**
+ * SeasonPacksBody
+ */
+export type SeasonPacksBody = {
+    /**
+     * Threshold
+     */
+    threshold: number;
+    upgrade: PackUpgradeMode;
+};
+
+/**
+ * SeasonPacksResponse
+ *
+ * How much of a season pack must be new or better for an automatic grab (ADR-0085).
+ */
+export type SeasonPacksResponse = {
+    /**
+     * Threshold
+     */
+    threshold: number;
+    upgrade: PackUpgradeMode;
 };
 
 /**
@@ -13950,6 +13981,72 @@ export type UpdateSearchSweepResponses = {
 };
 
 export type UpdateSearchSweepResponse = UpdateSearchSweepResponses[keyof UpdateSearchSweepResponses];
+
+export type GetSeasonPacksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/settings/season-packs';
+};
+
+export type GetSeasonPacksErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type GetSeasonPacksError = GetSeasonPacksErrors[keyof GetSeasonPacksErrors];
+
+export type GetSeasonPacksResponses = {
+    /**
+     * Successful Response
+     */
+    200: SeasonPacksResponse;
+};
+
+export type GetSeasonPacksResponse = GetSeasonPacksResponses[keyof GetSeasonPacksResponses];
+
+export type UpdateSeasonPacksData = {
+    body: SeasonPacksBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/settings/season-packs';
+};
+
+export type UpdateSeasonPacksErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateSeasonPacksError = UpdateSeasonPacksErrors[keyof UpdateSeasonPacksErrors];
+
+export type UpdateSeasonPacksResponses = {
+    /**
+     * Successful Response
+     */
+    200: SeasonPacksResponse;
+};
+
+export type UpdateSeasonPacksResponse = UpdateSeasonPacksResponses[keyof UpdateSeasonPacksResponses];
 
 export type GetStalledDownloadsData = {
     body?: never;

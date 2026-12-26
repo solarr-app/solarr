@@ -6860,6 +6860,16 @@
         "title": "OverviewResponse",
         "type": "object"
       },
+      "PackUpgradeMode": {
+        "description": "How many of a pack's items it must add or improve.",
+        "enum": [
+          "all",
+          "threshold",
+          "any"
+        ],
+        "title": "PackUpgradeMode",
+        "type": "string"
+      },
       "PageEnvelope_BlocklistEntryResponse_": {
         "properties": {
           "items": {
@@ -9510,6 +9520,43 @@
           "next_due"
         ],
         "title": "SearchSweepResponse",
+        "type": "object"
+      },
+      "SeasonPacksBody": {
+        "properties": {
+          "threshold": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "upgrade": {
+            "$ref": "#/components/schemas/PackUpgradeMode"
+          }
+        },
+        "required": [
+          "upgrade",
+          "threshold"
+        ],
+        "title": "SeasonPacksBody",
+        "type": "object"
+      },
+      "SeasonPacksResponse": {
+        "description": "How much of a season pack must be new or better for an automatic grab (ADR-0085).",
+        "properties": {
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "upgrade": {
+            "$ref": "#/components/schemas/PackUpgradeMode"
+          }
+        },
+        "required": [
+          "upgrade",
+          "threshold"
+        ],
+        "title": "SeasonPacksResponse",
         "type": "object"
       },
       "SeriesAliasResponse": {
@@ -25684,6 +25731,128 @@
           }
         ],
         "summary": "Update Search Sweep"
+      }
+    },
+    "/api/v1/settings/season-packs": {
+      "get": {
+        "description": "How many of a season pack's episodes it must add or improve (ADR-0085).",
+        "operationId": "getSeasonPacks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonPacksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Season Packs"
+      },
+      "put": {
+        "description": "Save the season pack rule; the next search and RSS sync use it.",
+        "operationId": "updateSeasonPacks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonPacksBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonPacksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Update Season Packs"
       }
     },
     "/api/v1/settings/stalled-downloads": {

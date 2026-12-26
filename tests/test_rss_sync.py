@@ -61,6 +61,7 @@ from solarr.search_operations import (
     SearchOperationCoordinator,
     SearchOperationPersistence,
 )
+from solarr.season_packs import PackUpgradeRule
 from solarr.storage import (
     AcquisitionStore,
     BlocklistStore,
@@ -139,6 +140,7 @@ def build(
     availability: tuple[MinimumAvailability, MetadataResult | None] | None = None,
     indexer_status: ProviderStatusService | None = None,
     indexer_slots: IndexerSlots = INDEXER_SLOTS,
+    pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
 ) -> Host:
     """A host with the show (two episodes) and the film, and one feed indexer per entry.
 
@@ -294,6 +296,7 @@ def build(
             files=item_files,
             tag_ids_for=tags.tag_ids,
             blocklist_for=blocklist.for_target,
+            pack_rule=pack_rule,
         ),
         file_facts=imports.file_facts,
         indexers=indexers,
@@ -327,6 +330,7 @@ def build(
         settings,
         availability=gate,
         indexer_slots=indexer_slots,
+        pack_rule=pack_rule,
     )
     return Host(
         sync,

@@ -165,7 +165,9 @@ class _ImportOutcome:
     is_upgrade: bool
 
 
-def _not_an_upgrade(policy: DecisionPolicy, incoming: ItemFile, present: ItemFile) -> str | None:
+def _not_an_upgrade(
+    policy: DecisionPolicy, incoming: ItemFile, present: ItemFile, *, several: bool = False
+) -> str | None:
     """Why ``incoming`` must not replace ``present`` at import, if it must not.
 
     Upstream's import-time ``UpgradeSpecification`` (ADR-0040 Decision 8,
@@ -177,10 +179,19 @@ def _not_an_upgrade(policy: DecisionPolicy, incoming: ItemFile, present: ItemFil
     stops a worse file from replacing a better one that arrived meanwhile. A
     present file the profile no longer grades is no bar (ADR-0022 Decision 5);
     an incoming file the profile does not grade is refused over one it does.
+
+    ``several`` is a release for several items, which may have been chosen for
+    the others alone (ADR-0085): a present file the profile does not list is
+    then kept when it is of a better quality.
     """
 
     current = policy.grade_present(present)
     if current is None:
+        if several and policy.ranks_below_unlisted(incoming.quality, present.quality):
+            return (
+                f"not an upgrade for the existing file: existing quality "
+                f"{policy.quality_name(present)}, new quality {policy.quality_name(incoming)}"
+            )
         return None
     new = policy.grade_present(incoming)
     if new is None:
@@ -1267,7 +1278,7 @@ class ImportPlacement:
                 release_title=release.title,
                 acquisition_id=record.id,
             )
-            reason = _not_an_upgrade(policy, incoming, present)
+            reason = _not_an_upgrade(policy, incoming, present, several=len(record.item_keys) > 1)
             if reason is not None:
                 refused[key] = reason
         return refused

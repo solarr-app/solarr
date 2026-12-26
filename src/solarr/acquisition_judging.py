@@ -21,6 +21,7 @@ from solarr.acquisition_contract import AcquirableModule
 from solarr.blocklist import BlocklistEntry, matching_entry
 from solarr.decision import (
     DecisionPolicy,
+    PackScope,
     ReleaseAssessment,
     ReleaseGrade,
     feed_since,
@@ -40,8 +41,9 @@ from solarr.media import (
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
 from solarr.plugins import ActivationError
 from solarr.quality import QualityProfile
-from solarr.queue import AcquisitionState, RejectionCategory
+from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
 from solarr.release_order import age_rank, peer_rank, protocol_rank
+from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit, check_size, size_rank
 from solarr.storage import AcquisitionStore, ItemFileStore
 from solarr_parser import Revision, parse
@@ -174,6 +176,29 @@ def _blocked_reason(entry: BlocklistEntry) -> str:
     return f"release is blocklisted since {entry.created.date().isoformat()}: {entry.reason}"
 
 
+def _imported_before(
+    records: Sequence[AcquisitionRecord], release: Release, covered: tuple[MediaItem, ...]
+) -> bool:
+    """Whether an earlier acquisition of some of these items imported this release.
+
+    By name as well as by link: a link can carry a session's key, and another
+    indexer offers the same release under its own.
+    """
+
+    keys = {item.key for item in covered}
+    title = release.title.casefold()
+    return any(
+        record.state is AcquisitionState.IMPORTED
+        and record.release is not None
+        and (
+            record.release.title.casefold() == title
+            or record.release.download_url == release.download_url
+        )
+        and not keys.isdisjoint(record.item_keys)
+        for record in records
+    )
+
+
 def _ordered(
     graded: Sequence[Graded], profile: QualityProfile, now: datetime
 ) -> tuple[Graded, ...]:
@@ -263,9 +288,11 @@ class ReleaseJudge:
         monitored_for: Callable[[LibraryTarget], Mapping[str, bool]] | None = None,
         indexer_slots: IndexerSlots = INDEXER_SLOTS,
         clock: Callable[[], float] = monotonic,
+        pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
     ) -> None:
         """``monitored_for`` gives recorded item flags; an unrecorded item is
-        monitored, and absent, every item is."""
+        monitored, and absent, every item is. ``pack_rule`` gives the saved
+        season pack rule (ADR-0085)."""
 
         self._blocklist_for = blocklist_for
         self._clock = clock
@@ -275,6 +302,7 @@ class ReleaseJudge:
         self._metadata_for = metadata_for
         self._module_for = module_for
         self._monitored_for = monitored_for
+        self._pack_rule = pack_rule
         self._policy_for = policy_for
         self._size_limits_for = size_limits_for
         self._store = store
@@ -488,7 +516,9 @@ class ReleaseJudge:
         files = cache(partial(self._files.get, target))
         runtime = cache(partial(self._runtime, target, module))
         limits = cache(partial(self._size_limits, target))
-        queued = cache(partial(self._queued_files, target))
+        records = cache(partial(self._store.list, target, rejections=False))
+        queued = cache(lambda: self._queued_files(target, records()))
+        pack_rule = cache(self._pack_rule)
         monitored = cache(partial(self._monitored_flags, target))
         minimum_seeders = cache(self._indexers.minimum_seeders)
         presented = cache(partial(presented_items, module, target))
@@ -544,12 +574,15 @@ class ReleaseJudge:
                 continue
             preference = () if scoped is None else scoped.claim_preference(preferred)
             # Every file already present among the covered items is a bar an
-            # upgrade must clear, so a pack can never quietly downgrade one of
-            # them (ADR-0022 Decision 5), as upstream checks each episode file.
-            # A file the profile does not list is a bar too.
+            # upgrade must clear (ADR-0022 Decision 5), as upstream checks each
+            # episode file. A file the profile does not list is a bar too. The
+            # saved rule may let a pack through that clears only some of them
+            # (ADR-0085); import then keeps the files it would make worse.
             present = tuple(
                 item_file for item in covered if (item_file := files(item.key)) is not None
             )
+            noun = None if scoped is None else scoped.claim_pack(preferred)
+            pack = None if noun is None else PackScope(len(covered), noun, pack_rule())
             context = ReleaseContext(preferred.interpretation, release.size)
             blocked = matching_entry(blocked_releases, release, indexer_key)
             shape = None if scoped is None else scoped.claim_refusal(preferred, wanted, today)
@@ -568,8 +601,20 @@ class ReleaseJudge:
             assessment = (
                 ReleaseAssessment(None, refusal[1], refusal[0])
                 if refusal is not None
-                else policy.assess(context, present, feed_since=oldest)
+                else policy.assess(context, present, feed_since=oldest, pack=pack)
             )
+            if (
+                assessment.grade is not None
+                and assessment.kept
+                and _imported_before(records(), release, covered)
+            ):
+                # An episode this pack turned out not to hold is still missing,
+                # and would let the same pack through on every pass.
+                assessment = ReleaseAssessment(
+                    None,
+                    "this pack was already imported, and what is still missing was not in it",
+                    RejectionCategory.NOT_UPGRADE,
+                )
             # The same release again is the same transfer, which the client
             # reuses, never a second download.
             downloading = tuple(
@@ -743,12 +788,15 @@ class ReleaseJudge:
     def _monitored_flags(self, target: LibraryTarget) -> Mapping[str, bool]:
         return {} if self._monitored_for is None else self._monitored_for(target)
 
-    def _queued_files(self, target: LibraryTarget) -> Mapping[str, tuple[ItemFile | None, str]]:
+    @staticmethod
+    def _queued_files(
+        target: LibraryTarget, records: Sequence[AcquisitionRecord]
+    ) -> Mapping[str, tuple[ItemFile | None, str]]:
         """Each item a live acquisition of the target is downloading: the file it
         brings (None when its quality is unknown), and the release's download link."""
 
         queued: dict[str, tuple[ItemFile | None, str]] = {}
-        for record in self._store.list(target):
+        for record in records:
             if record.state is not AcquisitionState.GRABBED:
                 continue
             release = record.release

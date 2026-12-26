@@ -257,6 +257,9 @@ query — it is recomputed from the retained parse, not read from this column.
 (Amended by [ADR-0058](0058-cutoff-unmet-and-upgrade-parity.md): the Wanted
 cutoff-unmet query is quality alone, as upstream; the score is recomputed for
 RSS grabs and the upgrade gate.)
+(Amended by [ADR-0085](0085-partial-season-packs.md): a whole-season pack may keep
+some present files, and import then also refuses a worse quality over a file the
+profile does not list.)
 
 ## Decision 6: importers read the upstream database offline and never write it
 
