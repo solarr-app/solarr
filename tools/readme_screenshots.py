@@ -1,12 +1,14 @@
 """Photograph a demo library for the README.
 
-    SOLARR_SCREENSHOTS_TMDB_API_KEY=… uv run python -m tools.readme_screenshots
+    uv run python -m tools.readme_screenshots
 
 Starts a fresh host in a throwaway folder, fills it with well-known movies and
 series from TMDB and TVmaze, imports sparse placeholder files for some of them,
 photographs the library, a title, the calendar and the phone view in light and
 dark, and writes them to ``docs/images/readme/`` as WebP. It never reads a real
-host or database. The TMDB key goes to the host on standard input only.
+host or database. TMDB is read with Solarr's shared token (ADR-0083), or with the
+key in ``SOLARR_SCREENSHOTS_TMDB_API_KEY``, which goes to the host on standard
+input only.
 """
 
 from __future__ import annotations
@@ -269,11 +271,12 @@ def _busiest_month(cli: _Cli, today: date) -> date:
     return month
 
 
-def seed(url: str, api_key: str, demo: Path, tmdb_key: str) -> SeededLibrary:
+def seed(url: str, api_key: str, demo: Path, tmdb_key: str = "") -> SeededLibrary:
     """Fill the demo host with providers, a profile, the demo titles and their files."""
 
     cli = _Cli(url, api_key, ui_verify._safe_environment(os.environ))
-    # A new host starts with TMDB and TVmaze (ADR-0083); this one uses the given key.
+    # A new host starts with TMDB and TVmaze (ADR-0083). Set them up afresh, so a
+    # given key takes the shared token's place.
     for source in cli("metadata-provider", "list"):
         cli("metadata-provider", "remove", source["key"])
     cli(
@@ -294,7 +297,7 @@ def seed(url: str, api_key: str, demo: Path, tmdb_key: str) -> SeededLibrary:
         "org.solarr.tmdb",
         "--config-file",
         "-",
-        stdin=json.dumps({"api_key": tmdb_key}),
+        stdin=json.dumps({"api_key": tmdb_key} if tmdb_key else {}),
     )
     roots = {"movie": demo / "media" / "movies", "series": demo / "media" / "tv"}
     for root in roots.values():
@@ -518,12 +521,6 @@ def _run(arguments: argparse.Namespace, tmdb_key: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     tmdb_key = os.environ.get(TMDB_KEY_VARIABLE, "").strip()
-    if not tmdb_key:
-        print(
-            f"readme screenshots: set {TMDB_KEY_VARIABLE} to a TMDB API key",
-            file=sys.stderr,
-        )
-        return 2
     if shutil.which("magick") is None:
         print("readme screenshots: ImageMagick's `magick` is needed to write WebP", file=sys.stderr)
         return 1

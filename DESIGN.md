@@ -22,27 +22,25 @@
 
 ### Mark
 
-The rising-sun mark (a maintainer decision from the
-UX walkthrough, finding R11), owned by `SolarrMark` in
+The shelf-sun mark (a maintainer decision; it replaces the half sun on a horizon from
+UX walkthrough finding R11), owned by `SolarrMark` in
 `frontend/src/ui/logo.tsx`; any other surface (a splash, an empty state) imports it.
 
-- Construction: a half disc resting above a horizon bar, the bar standing for the
-  bottom edge of a screen; three short rays at 45°, 90° and 135°. Flat, no
-  gradients or outlines.
-- Full drawing (24px grid, used at 24px and up, 36px in the sidebar and rail): disc
-  radius 7 centred on (12, 16); horizon 22 × 2 at y 18, round ends; rays 2 wide with
-  round caps, from radius 9.25 to 11.75. The gap between disc and horizon (2 units
-  here, 1px in the compact drawing) stays open at every size.
-- Compact drawing (16px grid, below 24px and the favicon): disc radius 5 on (8, 11);
-  horizon 14 × 2 at y 12, square; rays become 2 × 2 dots. Every edge lands on a
-  whole pixel, so at 16px it still reads as a half sun on a horizon. Never scale the
-  full drawing below 24px.
-- Colour: disc and rays take the accent token, the horizon the ink (`fg`) token, so
+- Meaning: a sun rising behind the spines on a shelf. Spines can be books, records or
+  film cases, so the mark names no media type and a new one never dates it. Keep film,
+  television and play symbols out of it: Solarr manages media, it does not play it.
+- Construction (16px grid, one drawing for every size): five spines 2 wide and 1 apart
+  from x 1, tops at y 9, 7, 10, 8 and 11, standing on y 15; behind them a disc of
+  radius 6 on (8, 7), cut 1 unit clear of every spine. Flat, no gradients or outlines.
+  Every straight edge lands on a whole pixel at 16px. The cut is part of the path, so
+  the gap shows whatever surface is behind the mark.
+- Colour: the sun takes the accent token, the spines the ink (`fg`) token, so
   light, dark and high contrast need no variants; forced colours draw it all in
   `CanvasText`. The favicon has no tokens: it
   carries the light and dark token values behind `prefers-color-scheme`, and the
-  `.ico` fallback uses mid tones (`#3270b8` / `#6b7480`) that hold on either tab.
-  `favicon.svg` is the compact drawing shape for shape (`logo.test.tsx`).
+  `.ico` fallback uses mid tones (`#d97706` / `#71717a`) that hold on either tab.
+  `favicon.svg` is the mark shape for shape and token colour for token colour
+  (`logo.test.tsx`); redraw the `.ico` by hand when the mark or the accent changes.
 - Clear space: at least a quarter of the mark's size on every side; the sidebar gives
   it 12px to the name. No container, badge or circle behind it.
 - Naming: beside the visible "Solarr" the mark is `aria-hidden`; alone (the folded
@@ -158,9 +156,9 @@ UX walkthrough, finding R11), owned by `SolarrMark` in
 
 ## Visual language
 
-- Color: the existing semantic palette. Light anchors are Canvas `#f4f6f8`, Paper
-  `#ffffff`, Ink `#14171b`, Muted Ink `#5f6874`, Signal Blue `#2563a8`, and Rule
-  `#d9dde3`; dark and high-contrast values remain token-owned.
+- Color: the existing semantic palette. Light anchors are Canvas `#fafafa`, Paper
+  `#ffffff`, Ink `#09090b`, Muted Ink `#63636e`, Amber accent `#b45309`, and Rule
+  `#e4e4e7`; dark and high-contrast values remain token-owned.
 - Typography: system sans for interface and reading text, system monospace for measured
   values, paths and user-facing slugs, and the existing label/title/heading/display scale. Hierarchy
   comes from role, measure, and spacing rather than a new display font.

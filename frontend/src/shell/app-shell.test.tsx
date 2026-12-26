@@ -992,7 +992,7 @@ test('the brand leads home from the sidebar, named for what it does', async () =
   )
   // Beside the visible name the mark is decoration, not a second "Solarr".
   expect(within(home).queryByRole('img')).toBeNull()
-  expect(home.querySelector('svg[data-mark="full"]')).toHaveAttribute('aria-hidden', 'true')
+  expect(home.querySelector('svg[data-mark]')).toHaveAttribute('aria-hidden', 'true')
   expect(within(home).getByText('Solarr')).toBeVisible()
 
   const nav = screen.getByRole('navigation', { name: 'Sections' })

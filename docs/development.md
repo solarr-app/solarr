@@ -14,8 +14,10 @@ For real-browser verification, use the local
 [focused check command](ui-verification.md).
 
 To retake the README's screenshots after a visible UI change, run
-`SOLARR_SCREENSHOTS_TMDB_API_KEY=… uv run python -m tools.readme_screenshots`. It
-fills a throwaway host with a demo library, so it needs a TMDB API key and ImageMagick.
+`uv run python -m tools.readme_screenshots`. It fills a throwaway host with a demo
+library, so it needs network access and ImageMagick. It needs no TMDB key: it reads
+TMDB with the token Solarr ships ([ADR-0083](adr/0083-default-metadata-sources.md)). If
+that token is busy or refused, set `SOLARR_SCREENSHOTS_TMDB_API_KEY` to your own key.
 
 For persistent interactive testing with download clients, Prowlarr and local
 metadata/indexers, use the [local development lab](../docker/dev/README.md).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import tempfile
@@ -13,13 +14,27 @@ from tools import readme_screenshots
 import solarr_parser
 
 
-def test_refuses_without_the_tmdb_key(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+@pytest.mark.parametrize(("key", "sent"), [("", {}), ("own-key", {"api_key": "own-key"})])
+def test_tmdb_uses_the_shared_token_unless_a_key_is_given(
+    key: str, sent: dict[str, str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.delenv(readme_screenshots.TMDB_KEY_VARIABLE, raising=False)
-    assert readme_screenshots.main(["--out", str(tmp_path / "out")]) == 2
-    assert "SOLARR_SCREENSHOTS_TMDB_API_KEY" in capsys.readouterr().err
-    assert not (tmp_path / "out").exists()
+    configured: list[object] = []
+
+    class StopAfterTmdb:
+        def __init__(self, *arguments: object) -> None:
+            pass
+
+        def __call__(self, *arguments: str, stdin: str | None = None) -> object:
+            if arguments[:3] == ("metadata-provider", "add", "tmdb"):
+                assert stdin is not None
+                configured.append(json.loads(stdin))
+                raise readme_screenshots.ScreenshotError("stop")
+            return []
+
+    monkeypatch.setattr(readme_screenshots, "_Cli", StopAfterTmdb)
+    with pytest.raises(readme_screenshots.ScreenshotError, match="stop"):
+        readme_screenshots.seed("http://127.0.0.1:9", "key", tmp_path, key)
+    assert configured == [sent]
 
 
 @pytest.mark.parametrize("title", readme_screenshots.DEMO_TITLES, ids=lambda title: title.title)
@@ -81,7 +96,6 @@ def test_a_foreign_demo_folder_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_p
 def test_missing_imagemagick_is_reported_before_anything_starts(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    monkeypatch.setenv(readme_screenshots.TMDB_KEY_VARIABLE, "key")
     monkeypatch.setattr(shutil, "which", lambda name: None if name == "magick" else f"/bin/{name}")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     assert readme_screenshots.main(["--out", str(tmp_path / "out")]) == 1

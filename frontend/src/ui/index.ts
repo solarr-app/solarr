@@ -16,7 +16,7 @@ export { ConfirmAction, type ConfirmActionProps } from './confirm'
 export { Disclosure, type DisclosureProps } from './disclosure'
 export { Drawer, type DrawerProps } from './drawer'
 export { Icon, type IconName, type IconProps } from './icon'
-export { markGeometry, SolarrMark, type MarkVariant, type SolarrMarkProps } from './logo'
+export { markGeometry, SolarrMark, type SolarrMarkProps } from './logo'
 export {
   ModalDialog,
   ModalFooter,
