@@ -17,9 +17,9 @@ definition = MetadataProviderDefinition(
     PluginManifest(
         "org.solarr.tvdb",
         1,
-        "1.1.0",
+        "1.2.0",
         1,
-        frozenset({"probe", "lookup", "search", "series", "episodes", "tvdb"}),
+        frozenset({"probe", "lookup", "search", "series", "episodes", "tvdb", "updates"}),
         (
             ConfigField(
                 "api_key",

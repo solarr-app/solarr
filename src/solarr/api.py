@@ -820,6 +820,9 @@ def create_app(
                 metadata_providers,
                 target_metadata,
                 rescan=missing_files.scan,
+                mark_checked=lambda targets, moment: writes.run(
+                    lambda: target_metadata.mark_checked(targets, moment)
+                ),
             )
             scheduler = TaskScheduler(
                 ScheduledTaskStore(engine),

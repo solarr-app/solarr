@@ -159,6 +159,14 @@ do not depend on it.
    without asking the source. Any change to a source starts over, and the browser
    that made it drops its own searches. A refresh always asks the source. Answers
    are held in memory only.
+9. **Scheduled refreshes ask a capable source what changed first.** A metadata
+   provider that declares the ``updates`` capability (TheTVDB's ``/updates`` feed)
+   is asked once per scheduled pass for identifiers modified since the oldest
+   eligible due title's last refresh (within a 7-day window, with a 5-minute clock
+   overlap). Due titles absent from that list keep their stored metadata, advance
+   their checked timestamp, and still run local disk rescans; changed titles,
+   titles older than 7 days, manual refreshes, and any pass where the updates feed
+   fails or exceeds its page bound refresh directly as before.
 
 Alternatives: leave TheTVDB for people to add, which keeps a setup step before anime
 works; or drop TVmaze from new hosts, which leaves series with nothing when the

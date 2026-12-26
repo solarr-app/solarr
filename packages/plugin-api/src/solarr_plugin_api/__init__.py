@@ -55,6 +55,7 @@ from .media_server import (
 )
 from .metadata_provider import (
     EpisodeMetadata,
+    IncrementalMetadataProvider,
     MetadataAlternateTitle,
     MetadataCandidate,
     MetadataCollection,
@@ -68,6 +69,7 @@ from .metadata_provider import (
     MetadataQuery,
     MetadataRating,
     MetadataResult,
+    MetadataUpdates,
 )
 from .notifier import (
     ImportNotificationPayload,
@@ -119,6 +121,7 @@ __all__ = [
     "FeedIndexer",
     "FeedRequest",
     "ImportNotificationPayload",
+    "IncrementalMetadataProvider",
     "Indexer",
     "IndexerDefinition",
     "IndexerFactory",
@@ -139,6 +142,7 @@ __all__ = [
     "MetadataQuery",
     "MetadataRating",
     "MetadataResult",
+    "MetadataUpdates",
     "NotificationCustomFormat",
     "NotificationDownload",
     "NotificationEvent",

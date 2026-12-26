@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from threading import Lock
 from typing import cast
 
-from sqlalchemy import ColumnElement, Engine, case, delete, func, select
+from sqlalchemy import ColumnElement, Engine, case, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from solarr.media import LibraryTarget
@@ -634,6 +635,18 @@ class TargetMetadataStore:
             if not holds_uncommitted(self._engine):
                 self._summaries = _HeldSummaries(generation, rows, found)
             return dict(found)
+
+    def mark_checked(self, targets: Sequence[LibraryTarget], refreshed: datetime) -> None:
+        """Advance ``refreshed`` for targets confirmed unchanged without touching their documents."""
+
+        if not targets:
+            return
+        moment = _instant(refreshed).replace(tzinfo=None)
+        with store_session(self._engine) as session, session.begin():
+            for target in targets:
+                session.execute(
+                    update(TargetMetadataRow).where(*self._match(target)).values(refreshed=moment)
+                )
 
     def forget(self, target: LibraryTarget) -> None:
         with store_session(self._engine) as session, session.begin():
