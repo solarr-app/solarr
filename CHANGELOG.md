@@ -5,6 +5,44 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- TheTVDB works without an API key of your own, using a key Solarr ships, so anime
+  gets its absolute episode numbers with no account. Your own key replaces it. A new
+  Solarr starts with TheTVDB beside TMDB and TVmaze. An existing one gains nothing by
+  itself: add TheTVDB under **Settings → Metadata sources** and leave the key empty.
+  Anime already added from TVmaze keeps TVmaze's numbering. To get the absolute
+  numbers, remove it from the library, add it again from its TheTVDB result and
+  import its files again; removing it leaves them on disk unless you choose otherwise.
+
+### Changed
+
+- Search on the **Add** page offers a title once when two metadata sources list it
+  with the same name and year: the one in your library, or else the one from the
+  source that answers first. TheTVDB's results put the title you typed before its
+  loose matches.
+- Solarr asks TMDB, TheTVDB and TVmaze less often. A search repeated within 5 minutes,
+  or a title looked up by an app and then added, is answered from memory, and
+  simultaneous requests for the same search or lookup share a single outbound call.
+  Compatibility lookups for movies and series already in the library answer from stored
+  metadata. Scheduled catalog refreshes check TheTVDB's incremental updates feed once
+  per pass and skip full lookups for shows it reports unchanged, while still rescanning
+  local files and fetching changed shows and manual refreshes live.
+- When TheTVDB refuses or limits a request, the message says whether Solarr's shared
+  access or your own key was turned away, and what to do.
+- A script that adds a metadata source keyed `tvdb` to a new Solarr now gets a
+  conflict, because it is already there. Update or remove it instead.
+
+### Fixed
+
+- Adding a title while its metadata source fails now says why, instead of answering
+  with an internal server error. So do series and movie lookups and adds from apps
+  that use the Sonarr or Radarr API.
+- After you add, change or remove a metadata source, a search you already made is asked
+  again instead of showing what the previous sources found.
+
 ## [0.4.1] - 2026-12-26
 
 ### Fixed
