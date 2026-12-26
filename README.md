@@ -91,7 +91,7 @@ or imports will fail.
   had long use against real clients yet.
 - **Anime:** absolute, ordinal season and TheXEM per-episode scene numbering
   work for TVDB-numbered series, but only TheTVDB supplies absolute numbers, so
-  anime needs a TheTVDB key (and possibly a subscriber PIN). A title whose
+  anime needs a TheTVDB source, which new hosts start with. A title whose
   releases use another season number is entered by hand or imported from
   Sonarr, not read from TheXEM. Full AniDB metadata is not implemented yet.
 - **Naming:** a format with a token Solarr does not know is refused rather
@@ -130,13 +130,13 @@ subscribing. TV information provided by [TVmaze](https://www.tvmaze.com),
 licensed under CC BY-SA. Scene episode numbering provided by
 [TheXEM](https://thexem.info).
 
-Solarr ships shared TMDB access, so movies work without a key; your own TMDB
-credential replaces it. TMDB's license excludes commercial use, so selling or
-hosting Solarr commercially needs your own agreement with TMDB, and the shared
-token in `src/solarr/builtins/_tmdb_shared.py` emptied or replaced with yours.
-TheTVDB is optional: Solarr ships no key for it and runs
-no proxy, so its terms are between you and TheTVDB, and a key may need a
-subscriber PIN. TVmaze covers TV without a key.
+Solarr ships shared TMDB and TheTVDB access, so movies, series and anime work
+without a key; your own credential replaces it. TMDB's license excludes commercial
+use, so selling or hosting Solarr commercially needs your own agreement with TMDB,
+and the shared token in `src/solarr/builtins/_tmdb_shared.py` emptied or replaced
+with yours. Do the same with the TheTVDB key in
+`src/solarr/builtins/_tvdb_shared.py`. Solarr runs no metadata proxy. TVmaze covers
+TV without a key.
 
 ## License
 

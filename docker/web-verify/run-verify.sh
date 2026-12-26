@@ -62,11 +62,11 @@ create_admin() {
         "http://127.0.0.1:${PORT}/api/v1/users"
 }
 
-# A new host starts with TMDB and TVmaze (ADR-0083). They would answer beside the
+# A new host starts with default sources (ADR-0083). They would answer beside the
 # fixtures and reach the internet, so the journeys start without them.
 remove_default_sources() {
     local key
-    for key in tmdb tvmaze; do
+    for key in tmdb tvdb tvmaze; do
         curl -sS -m 10 -o /dev/null -X DELETE -H "X-Api-Key: $SOLARR_API_KEY" \
             "http://127.0.0.1:${PORT}/api/v1/metadata-providers/${key}"
     done

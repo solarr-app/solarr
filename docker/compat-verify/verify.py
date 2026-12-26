@@ -211,7 +211,7 @@ def provision_live_dependencies() -> dict[str, Any]:
             timeout=180,
         ),
     }
-    # A new host starts with TMDB and TVmaze (ADR-0083), which would answer
+    # A new host starts with default sources (ADR-0083), which would answer
     # before the fixture and reach the internet.
     for source in _native("GET", "/metadata-providers"):
         _native("DELETE", f"/metadata-providers/{source['key']}")

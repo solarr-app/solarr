@@ -74,8 +74,10 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         Every capable instance is asked rather than only the first: a term is
         not an identifier, so two providers of the same kind hold genuinely
         different answers, and a reader choosing a title wants both. Hits are
-        deduplicated on the identifier they would be added by, and the answer
-        stays inside the caller's limit. A provider that fails is passed over
+        deduplicated on the identifier they would be added by, and on title and
+        year against the sources asked before, so one title two sources list is
+        offered once, from the source that also answers its lookup first. The
+        answer stays inside the caller's limit. A provider that fails is passed over
         while another finds something; when none does, its failure is raised,
         so a broken source never reads as "nothing matched".
         """
@@ -95,8 +97,12 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
                 logger.warning("%s", error)
                 failure = failure or error
                 continue
+            # One source's own hits are never compared: it lists two titles on purpose.
+            named = {_name(candidate) for candidate in found}
             for candidate in candidates:
                 if candidate.kind is not request.kind:
+                    continue
+                if candidate.year is not None and _name(candidate) in named:
                     continue
                 identity = (candidate.identifier.namespace, candidate.identifier.value)
                 if identity in seen:
@@ -127,3 +133,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
             )
         key = keys[0]
         return key, self.lookup(key, request)
+
+
+def _name(candidate: MetadataCandidate) -> tuple[str, int | None]:
+    return " ".join(candidate.title.casefold().split()), candidate.year

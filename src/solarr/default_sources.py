@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+from contextlib import ExitStack
 
 from sqlalchemy import Engine
 
 from solarr.host import WriteCoordinator
+from solarr.lifecycle import PreparedPlugin
 from solarr.metadata import DEFAULT_PROVENANCE, MetadataProviderService
 from solarr.plugins import ActivationError, ConfigurationError
 from solarr.storage import HostSettingsStore, PluginInstance, is_new_host
@@ -16,19 +18,24 @@ __all__ = ["DEFAULT_SOURCES_MARKER", "offer_default_metadata_sources"]
 logger = logging.getLogger(__name__)
 
 DEFAULT_SOURCES_MARKER = "metadata.default_sources_offered"
-_MOVIES = ("tmdb", "TMDB", "org.solarr.tmdb")
-_SERIES = ("tvmaze", "TVmaze", "org.solarr.tvmaze")
+#: Key, name, plugin, and whether the offer needs it. TheTVDB comes before TVmaze:
+#: among the defaults the first added answers, and only TheTVDB has absolute numbers.
+_SOURCES = (
+    ("tmdb", "TMDB", "org.solarr.tmdb", True),
+    ("tvdb", "TheTVDB", "org.solarr.tvdb", False),
+    ("tvmaze", "TVmaze", "org.solarr.tvmaze", True),
+)
 
 
 def offer_default_metadata_sources(
     engine: Engine, writes: WriteCoordinator, providers: MetadataProviderService
 ) -> bool:
-    """Give a new host TMDB and TVmaze, so movies and series can be found at once.
+    """Give a new host TMDB, TheTVDB and TVmaze, so movies and series can be found at once.
 
     Offered once: the marker keeps a removed source removed, even on a host that
-    looks new again. Both or neither: when TMDB cannot run without a credential
-    (a build with no shared token), TVmaze alone would tick the setup
-    checklist's metadata step on a host that cannot look up a movie. Call it
+    looks new again. A build with no shared TheTVDB key offers the other two. One
+    with no shared TMDB token offers nothing: series sources alone would tick the
+    setup checklist's metadata step on a host that cannot look up a movie. Call it
     before a configured first administrator is created. Returns whether it added
     them.
     """
@@ -44,29 +51,27 @@ def offer_default_metadata_sources(
         writes.run(mark)
         return False
     try:
-        movies, series = (
-            PluginInstance(
-                None,
-                key,
-                name,
-                plugin,
-                providers.configuration_version(plugin),
-                {},
-                provenance=DEFAULT_PROVENANCE,
-            )
-            for key, name, plugin in (_MOVIES, _SERIES)
-        )
-        with (
-            providers.prepare_plugin(movies.plugin_id, movies.config_schema_version, {}) as first,
-            providers.prepare_plugin(series.plugin_id, series.config_schema_version, {}) as second,
-        ):
+        with ExitStack() as workers:
+            sources: list[tuple[PluginInstance, PreparedPlugin]] = []
+            for key, name, plugin, needed in _SOURCES:
+                try:
+                    version = providers.configuration_version(plugin)
+                    prepared = workers.enter_context(providers.prepare_plugin(plugin, version, {}))
+                except (ConfigurationError, LookupError):
+                    if needed:
+                        raise
+                    continue
+                source = PluginInstance(
+                    None, key, name, plugin, version, {}, provenance=DEFAULT_PROVENANCE
+                )
+                sources.append((source, prepared))
 
             def add() -> None:
-                # First, so a crash between the two leaves fewer sources, never
-                # a second offer.
+                # First, so a crash part-way leaves fewer sources, never a
+                # second offer.
                 mark()
-                providers.add(movies, prepared=first)
-                providers.add(series, prepared=second)
+                for source, prepared in sources:
+                    providers.add(source, prepared=prepared)
 
             writes.run(add)
     except (ConfigurationError, LookupError):
@@ -76,5 +81,8 @@ def offer_default_metadata_sources(
         # A plugin that failed to start may start next time, so nothing is marked.
         logger.warning("Could not add the default metadata sources: %s", error)
         return False
-    logger.info("Added TMDB and TVmaze as this new host's metadata sources")
+    logger.info(
+        "Added %s as this new host's metadata sources",
+        ", ".join(source.name for source, _prepared in sources),
+    )
     return True

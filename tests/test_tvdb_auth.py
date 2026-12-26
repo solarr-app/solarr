@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-from urllib.error import HTTPError
 
 import pytest
 
-from solarr.builtins._tvdb import TvdbMetadataProvider
+from solarr.builtins._tvdb import TvdbMetadataProvider, TvdbRefused
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataLookup, MetadataQuery
 
 from .conftest import QuietHandler, serve
@@ -98,10 +97,9 @@ def test_tvdb_stops_after_one_401_retry_and_clears_token() -> None:
 
     with serve(Handler) as url:
         provider = TvdbMetadataProvider({"api_key": "k", "base_url": url})
-        with pytest.raises(HTTPError) as raised:
+        with pytest.raises(TvdbRefused):
             provider.search(MetadataQuery(MetadataKind.SERIES, "Breaking Bad", limit=5))
 
-    assert raised.value.code == 401
     assert logins == 2
     assert gets == 2
     assert provider._token is None

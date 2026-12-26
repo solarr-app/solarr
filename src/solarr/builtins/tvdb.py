@@ -8,21 +8,26 @@ from solarr_plugin_api import (
 )
 
 from ._tvdb import TvdbMetadataProvider
+from ._tvdb_shared import SHARED_API_KEY
+
+#: Said only by a build that has a shared key to fall back to (ADR-0083).
+_WITHOUT = " Optional: without one, Solarr's shared access is used." if SHARED_API_KEY else ""
 
 definition = MetadataProviderDefinition(
     PluginManifest(
         "org.solarr.tvdb",
         1,
-        "1.0.0",
+        "1.1.0",
         1,
         frozenset({"probe", "lookup", "search", "series", "episodes", "tvdb"}),
         (
             ConfigField(
                 "api_key",
+                False,
                 secret=True,
                 destination_fields=("base_url",),
                 label="API key",
-                help="From your TheTVDB account's API keys page.",
+                help="From your TheTVDB account's API keys page." + _WITHOUT,
             ),
             ConfigField(
                 "pin",
@@ -30,7 +35,7 @@ definition = MetadataProviderDefinition(
                 secret=True,
                 destination_fields=("base_url",),
                 label="Subscriber PIN",
-                help="Only for keys that require a subscriber PIN.",
+                help="Only for an API key of your own that requires a subscriber PIN.",
             ),
             ConfigField(
                 "base_url",

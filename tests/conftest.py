@@ -34,6 +34,7 @@ from fastapi import APIRouter
 from fastapi.routing import APIRoute
 
 import solarr.builtins._tmdb_shared
+import solarr.builtins._tvdb_shared
 import solarr.routes
 import solarr.scene_numbering
 import solarr.storage.database
@@ -213,6 +214,22 @@ def shared_tmdb_token(_no_shared_tmdb_token: None, monkeypatch: pytest.MonkeyPat
     token = "controlled-shared"
     monkeypatch.setattr(solarr.builtins._tmdb_shared, "SHARED_READ_TOKEN", token)
     return token
+
+
+@pytest.fixture(autouse=True)
+def _no_shared_tvdb_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches TheTVDB with the shipped key, or gains a default source by it."""
+
+    monkeypatch.setattr(solarr.builtins._tvdb_shared, "SHARED_API_KEY", "")
+
+
+@pytest.fixture
+def shared_tvdb_key(_no_shared_tvdb_key: None, monkeypatch: pytest.MonkeyPatch) -> str:
+    """A build that ships a shared TheTVDB key (ADR-0083)."""
+
+    key = "controlled-shared-tvdb"
+    monkeypatch.setattr(solarr.builtins._tvdb_shared, "SHARED_API_KEY", key)
+    return key
 
 
 @pytest.fixture(autouse=True)
