@@ -57,6 +57,7 @@ CHECKS = (
     "activity-tabs",
     "aliases",
     "search-outcome",
+    "hand-search",
     "quality-sizes",
     "held-controls",
     "settings-keyboard",

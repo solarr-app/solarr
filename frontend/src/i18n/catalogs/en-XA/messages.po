@@ -4160,11 +4160,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.manualSearch.hide"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "appearance.theme.high-contrast"
 msgstr ""
 
@@ -6880,11 +6875,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "release.title"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "target.fact.releases"
 msgstr ""
 
@@ -7705,7 +7695,7 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "queue.rejections.search.title"
+msgid "release.search.title"
 msgstr ""
 
 #. js-lingui-explicit-id

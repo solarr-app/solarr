@@ -24,7 +24,6 @@ import {
   type RowDetail,
 } from '../ui'
 import { mediaSummary } from './media-summary'
-import { ReleaseCandidates } from './release-candidates'
 import { useResponsivePaging } from './responsive-paging'
 import { operationOverlaps, SearchOperationStatus } from './search-operation-status'
 import { itemName } from './subject'
@@ -237,21 +236,16 @@ function FileRemovalOutcome({
 
 /**
  * The file of a title that is its one item, in place of a table of one row: its state,
-   its facts and its one action, with the title's search
- * reported, and its releases listed, above them.
+ * its facts and its one action, with the title's search reported above them.
  */
 export function TargetFile({
   detail,
-  isPicking,
   item,
 }: Readonly<{
   detail: TargetDetail
-  /** Whether the reader asked to pick a release by hand. */
-  isPicking: boolean
   item: ItemRow
 }>) {
   const t = useTranslate()
-  const canManage = usePermission('library.manage')
   const [removal, setRemoval] = useState<FileRemovalResult | null>(null)
   const media = useItemMedia(detail)
   const operations = useQuery(searchOperationsQuery([detail.target]))
@@ -264,7 +258,6 @@ export function TargetFile({
         operations={operations.data ?? []}
       />
       <FileRemovalOutcome onDismiss={() => setRemoval(null)} outcome={removal} />
-      {canManage && isPicking ? <ReleaseCandidates detail={detail} items={[item.key]} /> : null}
       <div className="text-body">
         <ItemState detail={detail} row={item} />
       </div>

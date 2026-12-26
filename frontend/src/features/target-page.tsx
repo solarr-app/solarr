@@ -75,7 +75,6 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
   const t = useTranslate()
   // The actions on the title are a role's to take or not (ADR-0054).
   const canManage = usePermission('library.manage')
-  const [isPicking, setPicking] = useState(false)
   const sole = soleItem(detail)
   const overview = detail.metadata?.overview ?? ''
   return (
@@ -85,7 +84,7 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
         actions={
           canManage ? (
             <>
-              <TitleSearch detail={detail} isPicking={isPicking} onPick={setPicking} />
+              <TitleSearch detail={detail} />
               <TitleMenu detail={detail} key={detail.target} />
             </>
           ) : undefined
@@ -140,12 +139,7 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
       {sole === undefined ? (
         <TargetItems detail={detail} key={`${detail.target}/items`} />
       ) : (
-        <TargetFile
-          detail={detail}
-          isPicking={isPicking}
-          item={sole}
-          key={`${detail.target}/file`}
-        />
+        <TargetFile detail={detail} item={sole} key={`${detail.target}/file`} />
       )}
 
       <TargetHistory key={`${detail.target}/history`} detail={detail} />

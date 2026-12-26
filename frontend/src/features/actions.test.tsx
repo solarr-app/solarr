@@ -1092,6 +1092,9 @@ test('a single-item target searches its one item without a selection step', asyn
   await waitFor(() => expect(sent(requests, 'GET', '/api/v1/releases')).toHaveLength(1))
   const searched = new URL(sent(requests, 'GET', '/api/v1/releases')[0]?.url ?? 'http://x/')
   expect(searched.searchParams.getAll('items')).toEqual(['aurora'])
+  expect(screen.getByRole('dialog', { name: 'Search by hand for Aurora' })).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
   await userEvent.click(search)
   await waitFor(() => expect(sent(requests, 'POST', '/api/v1/search-operations')).toHaveLength(1))
@@ -1536,7 +1539,7 @@ test('the manual search shows every verdict and grabs the release a person picks
     [TARGET_PATH]: json(detail()),
   })
 
-  const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
 
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Choose S01E01' }))
   await userEvent.click(screen.getByRole('button', { name: 'Search by hand' }))
@@ -1562,7 +1565,7 @@ test('the manual search shows every verdict and grabs the release a person picks
   expect(screen.getByTestId('release-candidates-foreign-table')).toHaveTextContent('Not this title')
   // Overruling the profile is a person's to do; overruling the claim is not.
   expect(screen.getByRole('button', { name: 'Grab Some.Other.Show.S01E01-DECOY' })).toBeDisabled()
-  await expectNoAccessibilityViolations(container)
+  await expectNoAccessibilityViolations(screen.getByRole('dialog'))
 
   await userEvent.click(screen.getByRole('button', { name: 'Grab Babylon.5.S01E01.CAM-GRP' }))
 
@@ -1573,6 +1576,72 @@ test('the manual search shows every verdict and grabs the release a person picks
   const searched = new URL(sent(requests, 'GET', '/api/v1/releases')[0]?.url ?? 'http://x/')
   expect(searched.searchParams.getAll('items')).toEqual(['s01e01'])
   expect(searched.searchParams.get('target')).toBe('tv/babylon-5')
+})
+
+test('a hand search across seasons opens over the page and gives focus back', async () => {
+  const one = { key: 'season-1', kind: 'season', label: 'Season 1', number: 1, order: 1 }
+  const two = { key: 'season-2', kind: 'season', label: 'Season 2', number: 2, order: 2 }
+  const { requests } = stubHost({
+    '/api/v1/releases': json([acceptedRelease]),
+    [TARGET_PATH]: json(
+      detail({
+        items: [item('s01e01', { group: one }), item('s02e01', { group: two })],
+      }),
+    ),
+  })
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  await userEvent.click(
+    await screen.findByRole('checkbox', { name: 'Choose all items in Season 1' }),
+  )
+  const start = screen.getByRole('button', { name: 'Search by hand' })
+  await userEvent.click(start)
+  const single = await screen.findByRole('dialog', {
+    name: 'Search by hand for Babylon 5 — S01E01',
+  })
+  expect(await within(single).findByTestId('release-candidates')).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  // The choice is kept, and focus is back where the search was asked for.
+  await waitFor(() => expect(start).toHaveFocus())
+  expect(screen.getByText('1 item chosen')).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Choose all items in Season 2' }))
+  await userEvent.click(start)
+  expect(
+    await screen.findByRole('dialog', { name: 'Search by hand for Babylon 5 — 2 items' }),
+  ).toBeInTheDocument()
+  await waitFor(() => expect(sent(requests, 'GET', '/api/v1/releases')).toHaveLength(2))
+  const asked = new URL(sent(requests, 'GET', '/api/v1/releases')[1]?.url ?? 'http://x/')
+  expect(asked.searchParams.getAll('items')).toEqual(['s01e01', 's02e01'])
+})
+
+test('a grab refused after its dialog was closed is still reported', async () => {
+  let refuse = () => {}
+  const held = new Promise<void>((resolve) => {
+    refuse = resolve
+  })
+  stubHost({
+    '/api/v1/releases': json([acceptedRelease]),
+    '/api/v1/releases/grab': async () => {
+      await held
+      return Response.json({ detail: 'the download client is down' }, { status: 409 })
+    },
+    [TARGET_PATH]: json(detail()),
+  })
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Choose S01E01' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Search by hand' }))
+  await userEvent.click(
+    await screen.findByRole('button', { name: `Grab ${acceptedRelease.title}` }),
+  )
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  refuse()
+
+  const message = await screen.findByText('The release was not grabbed')
+  expect(message).toHaveTextContent(`${acceptedRelease.title} — the download client is down`)
 })
 
 test('releases are compared by column, and the refused ones can be hidden', async () => {
@@ -1599,7 +1668,7 @@ test('releases are compared by column, and the refused ones can be hidden', asyn
     '/api/v1/releases': json([acceptedRelease, older, refusedRelease]),
     [TARGET_PATH]: json(detail()),
   })
-  const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Choose S01E01' }))
   await userEvent.click(screen.getByRole('button', { name: 'Search by hand' }))
 
@@ -1644,7 +1713,7 @@ test('releases are compared by column, and the refused ones can be hidden', asyn
   await userEvent.click(screen.getByRole('checkbox', { name: 'Hide 1 refused' }))
   expect(order()).toEqual([web, bluray])
   expect(screen.getByText('3 releases')).toBeInTheDocument()
-  await expectNoAccessibilityViolations(container)
+  await expectNoAccessibilityViolations(screen.getByRole('dialog'))
 })
 
 test('a grabbed release says it is downloading and links to it instead of grabbing again', async () => {
@@ -1782,13 +1851,13 @@ test('a refused release of this title is never called another title’s', async 
 test('a manual search that found nothing says so instead of looking broken', async () => {
   stubHost({ '/api/v1/releases': json([]), [TARGET_PATH]: json(detail()) })
 
-  const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
 
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Choose S01E01' }))
   await userEvent.click(screen.getByRole('button', { name: 'Search by hand' }))
 
   expect(await screen.findByText('No indexer returned anything')).toBeInTheDocument()
-  await expectNoAccessibilityViolations(container)
+  await expectNoAccessibilityViolations(screen.getByRole('dialog'))
 })
 
 // -- removal ---------------------------------------------------------------
