@@ -1254,6 +1254,8 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("PUT", "/api/v1/settings/completed-downloads"): "settings.manage",
     ("GET", "/api/v1/settings/extra-files"): "library.read",
     ("PUT", "/api/v1/settings/extra-files"): "settings.manage",
+    ("GET", "/api/v1/settings/season-packs"): "library.read",
+    ("PUT", "/api/v1/settings/season-packs"): "settings.manage",
     ("GET", "/api/v1/settings/media-analysis"): "library.read",
     ("PUT", "/api/v1/settings/media-analysis"): "settings.manage",
     ("GET", "/api/v1/settings/unmonitor-deleted"): "library.read",

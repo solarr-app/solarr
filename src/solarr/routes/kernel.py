@@ -71,6 +71,7 @@ from solarr.scene_numbering import SceneNumberingSettings
 from solarr.scheduler import TaskScheduler
 from solarr.search_operations import SearchOperationCoordinator
 from solarr.search_sweep import SearchSweep, SearchSweepSettings
+from solarr.season_packs import SeasonPackSettings
 from solarr.stalled_downloads import StalledDownloadSettings
 from solarr.storage import (
     CompatibilityTagStore,
@@ -173,6 +174,7 @@ class Runtime:
     scene_numbering_settings: SceneNumberingSettings
     unused_transfers: UnusedTransfers
     extra_file_settings: ExtraFileSettings
+    season_pack_settings: SeasonPackSettings
     media_analysis: MediaAnalysisService
     catalog_refresh: CatalogRefreshService
     scheduler: TaskScheduler

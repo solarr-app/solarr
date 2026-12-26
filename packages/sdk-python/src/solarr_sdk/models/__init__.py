@@ -221,6 +221,7 @@ from .notice_preferences_patch_muted_type_0_item import (
 from .notice_preferences_response import NoticePreferencesResponse
 from .notice_preferences_response_muted_item import NoticePreferencesResponseMutedItem
 from .overview_response import OverviewResponse
+from .pack_upgrade_mode import PackUpgradeMode
 from .page_envelope_blocklist_entry_response import PageEnvelopeBlocklistEntryResponse
 from .page_envelope_history_row_response import PageEnvelopeHistoryRowResponse
 from .page_envelope_library_row_response import PageEnvelopeLibraryRowResponse
@@ -294,6 +295,8 @@ from .search_operation_response_outcome import SearchOperationResponseOutcome
 from .search_operation_response_phase import SearchOperationResponsePhase
 from .search_sweep_body import SearchSweepBody
 from .search_sweep_response import SearchSweepResponse
+from .season_packs_body import SeasonPacksBody
+from .season_packs_response import SeasonPacksResponse
 from .series_alias_response import SeriesAliasResponse
 from .series_aliases_body import SeriesAliasesBody
 from .series_aliases_response import SeriesAliasesResponse
@@ -571,6 +574,7 @@ __all__ = (
     "NoticePreferencesResponse",
     "NoticePreferencesResponseMutedItem",
     "OverviewResponse",
+    "PackUpgradeMode",
     "PageEnvelopeBlocklistEntryResponse",
     "PageEnvelopeHistoryRowResponse",
     "PageEnvelopeLibraryRowResponse",
@@ -640,6 +644,8 @@ __all__ = (
     "SearchOperationResponsePhase",
     "SearchSweepBody",
     "SearchSweepResponse",
+    "SeasonPacksBody",
+    "SeasonPacksResponse",
     "SeriesAliasesBody",
     "SeriesAliasesResponse",
     "SeriesAliasResponse",

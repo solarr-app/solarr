@@ -1,6 +1,8 @@
 # ADR-0061: Season searches and season packs
 
-Status: accepted (2026-10-11).
+Status: accepted (2026-10-11). Decision 4 amended by
+[ADR-0085](0085-partial-season-packs.md): a setting may let a pack through that
+does not improve every present file.
 Amends: ADR-0021 (a grab acquires exactly its request; a transfer imports as
 one file), ADR-0022 Decision 5 (the bar is every covered file), ADR-0040
 Decision 8 and ADR-0046 (import refusals per file of a pack), ADR-0054 (query

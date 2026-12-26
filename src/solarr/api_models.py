@@ -22,6 +22,8 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field, FiniteFloat
 
+from solarr.season_packs import PackUpgradeMode
+
 __all__ = [
     "AcquisitionReleaseResponse",
     "AcquisitionTransitionResponse",
@@ -2139,6 +2141,15 @@ class ExtraFilesResponse(BaseModel):
     import_extra_files: bool
     #: Comma separated, as saved: ``srt, ass``.
     extensions: str
+
+
+class SeasonPacksResponse(BaseModel):
+    """How much of a season pack must be new or better for an automatic grab (ADR-0085)."""
+
+    #: ``all`` by default, ``threshold`` for a share of the episodes, or ``any``.
+    upgrade: PackUpgradeMode
+    #: Percent of the pack's episodes, read only by ``threshold``.
+    threshold: int
 
 
 class DiagnosticEntryPageResponse(BaseModel):

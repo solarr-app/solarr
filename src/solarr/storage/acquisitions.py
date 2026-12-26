@@ -275,6 +275,28 @@ class AcquisitionStore:
                 for found in session.scalars(select(row).where(selected))
             }
 
+    def removed_imports(self, target: LibraryTarget) -> tuple[RemovedEntry, ...]:
+        """The target's removed entries that had imported, which only history says."""
+
+        with read_snapshot(self._engine) as session:
+            imported = {
+                str(found)
+                for found in session.scalars(
+                    select(AcquisitionHistoryRow.acquisition_id)
+                    .join(
+                        RemovedAcquisitionRow,
+                        RemovedAcquisitionRow.acquisition_id
+                        == AcquisitionHistoryRow.acquisition_id,
+                    )
+                    .where(
+                        RemovedAcquisitionRow.owner == target.owner,
+                        RemovedAcquisitionRow.target_key == target.key,
+                        AcquisitionHistoryRow.state == AcquisitionState.IMPORTED.value,
+                    )
+                )
+            }
+        return tuple(entry for key, entry in self.removed(target).items() if key in imported)
+
     def get(self, acquisition_id: str) -> tuple[AcquisitionRecord, PurePosixPath | None]:
         with read_snapshot(self._engine) as session:
             row = session.get(AcquisitionRow, self._identifier(acquisition_id))

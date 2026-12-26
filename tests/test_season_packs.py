@@ -316,6 +316,7 @@ def test_a_pack_that_would_downgrade_a_covered_file_is_refused(tmp_path: Path) -
     refused = next(candidate for candidate in pack if candidate.release.title == _PACK)
     assert not refused.accepted and refused.grabbable
     assert refused.reason == (
+        "the pack would add or improve 2 of its 3 episodes, and all are required: "
         "Bluray-1080p scoring 0 does not improve on the present Bluray-2160p scoring 0"
     )
 
