@@ -55,7 +55,10 @@ function SeasonPacksForm({ settings }: Readonly<{ settings: SeasonPacks }>) {
   if (!canManage) {
     return (
       <Facts>
-        <Row label={t('seasonPacks.upgrade')} value={t(`seasonPacks.upgrade.${settings.upgrade}`)} />
+        <Row
+          label={t('seasonPacks.upgrade')}
+          value={t(`seasonPacks.upgrade.${settings.upgrade}`)}
+        />
         {settings.upgrade === 'threshold' ? (
           <Row
             label={t('seasonPacks.threshold')}
