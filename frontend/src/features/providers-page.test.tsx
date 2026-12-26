@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
@@ -698,6 +699,30 @@ test('a configured notifier is removed by its key, after the question is answere
   expect(requests.find((entry) => entry.method === 'DELETE')?.path).toBe(
     '/api/v1/notifiers/discord',
   )
+})
+
+test('removing a metadata source lets a search made before it be asked again', async () => {
+  // Kept for a while, so it would go on offering what the source found.
+  const source = { ...discordInstance, key: 'tvdb', name: 'TheTVDB' }
+  stubHost({
+    'DELETE /api/v1/metadata-providers/tvdb': { key: 'tvdb', removed: true },
+    'GET /api/v1/metadata-providers': [source],
+    'GET /api/v1/plugins': [discord],
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const search = ['metadata-search', { query: 'dune' }]
+  queryClient.setQueryData(search, { candidates: [], term: 'dune', unavailable: [] })
+  const user = userEvent.setup()
+  renderApp(<ProvidersPage kind="metadata-provider" />, { queryClient })
+
+  await user.click(
+    await screen.findByRole('button', { name: t('row.more.label', { subject: 'TheTVDB' }) }),
+  )
+  await user.click(await screen.findByRole('menuitem', { name: t('providers.remove') }))
+  expect(queryClient.getQueryState(search)?.isInvalidated).toBe(false)
+  await user.click(screen.getByRole('button', { name: t('providers.remove.confirm') }))
+
+  await waitFor(() => expect(queryClient.getQueryState(search)?.isInvalidated).toBe(true))
 })
 
 test('each kind is its own section, titled as Sonarr and Radarr name it', async () => {

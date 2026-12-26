@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import logging
+from collections import OrderedDict
+from collections.abc import Callable
+from threading import Lock
+from time import monotonic
 from typing import cast, override
 
 from solarr.host import WriteCoordinator
@@ -25,6 +29,12 @@ logger = logging.getLogger(__name__)
 #: Marks a source the host added itself; editing the source keeps it (ADR-0083).
 DEFAULT_PROVENANCE = "solarr-default"
 
+#: How long an answer to a person's search or add is given again (ADR-0083).
+ANSWER_LIFETIME = 5 * 60.0
+#: Answers held at once. Few, because one long series is a megabyte or two and an
+#: idle host keeps what it holds until the next question.
+ANSWERS_HELD = 16
+
 
 class MetadataProviderService(PluginInstanceService[MetadataProvider]):
     def __init__(
@@ -34,8 +44,10 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         writes: WriteCoordinator,
         *,
         channel: PluginChannel | None = None,
+        clock: Callable[[], float] = monotonic,
     ) -> None:
         super().__init__(registry, store, writes, kind_label="metadata provider", channel=channel)
+        self._answers = _Answers(clock)
 
     @override
     def capable_keys(
@@ -90,7 +102,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         failure: ActivationError | None = None
         for key in keys:
             try:
-                candidates = self.search(key, request)
+                candidates = self._remembered(key, request, self.search)
             except ActivationError as error:
                 logger.warning("%s", error)
                 failure = failure or error
@@ -116,7 +128,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         return result
 
     def resolve_with_provider(self, request: MetadataLookup) -> tuple[str, MetadataResult | None]:
-        """Resolve and retain the configured instance that supplied the facts."""
+        """Resolve and retain the configured instance that supplied the facts.
+
+        May repeat an answer of the last few minutes. A refresh asks through
+        ``lookup``, which always goes to the source.
+        """
 
         required = frozenset({"lookup", request.kind.value, request.identifier.namespace})
         keys = self.capable_keys(required)
@@ -126,4 +142,48 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
                 f"{request.kind.value}/{request.identifier.namespace} lookup"
             )
         key = keys[0]
-        return key, self.lookup(key, request)
+        return key, self._remembered(key, request, self.lookup)
+
+    def _remembered[RequestT, AnswerT](
+        self, key: str, request: RequestT, ask: Callable[[str, RequestT], AnswerT]
+    ) -> AnswerT:
+        """The held answer to this very question, or the source's (ADR-0083).
+
+        Only an answer with something in it is held: a person retries the others.
+        """
+
+        question = (self.configuration_generation, key, request)
+        held = self._answers.get(question)
+        if held is not None:
+            return cast(AnswerT, held)
+        answer = ask(key, request)
+        if answer:
+            self._answers.hold(question, answer)
+        return answer
+
+
+class _Answers:
+    """A bounded, short-lived store of what sources answered; safe across threads."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self._clock = clock
+        self._guard = Lock()
+        self._held: OrderedDict[object, tuple[float, object]] = OrderedDict()
+
+    def get(self, question: object) -> object | None:
+        with self._guard:
+            self._drop_expired()
+            held = self._held.get(question)
+            return None if held is None else held[1]
+
+    def hold(self, question: object, answer: object) -> None:
+        with self._guard:
+            self._drop_expired()
+            self._held[question] = (self._clock() + ANSWER_LIFETIME, answer)
+            while len(self._held) > ANSWERS_HELD:
+                self._held.popitem(last=False)
+
+    def _drop_expired(self) -> None:
+        now = self._clock()
+        for question in [key for key, (expires, _) in self._held.items() if expires <= now]:
+            del self._held[question]

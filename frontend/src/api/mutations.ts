@@ -1826,6 +1826,9 @@ function invalidateProviders(
   kind: ProviderKind,
 ): void {
   void queryClient.invalidateQueries({ queryKey: ['providers', kind] })
+  // Another set of sources, or another credential, may answer a search differently.
+  if (kind === 'metadata-provider')
+    void queryClient.invalidateQueries({ queryKey: ['metadata-search'] })
 }
 
 export type BulkEditInput = {
