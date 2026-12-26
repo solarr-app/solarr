@@ -11,7 +11,7 @@ from ._tvdb import TvdbMetadataProvider
 from ._tvdb_shared import SHARED_API_KEY
 
 #: Said only by a build that has a shared key to fall back to (ADR-0083).
-_WITHOUT = " Optional: without one, Solarr's shared access is used." if SHARED_API_KEY else ""
+_WITHOUT = " Without one, Solarr's shared access is used." if SHARED_API_KEY else ""
 
 definition = MetadataProviderDefinition(
     PluginManifest(
