@@ -320,7 +320,7 @@ def test_a_controlled_failure_is_diagnosed_and_recovered_from_the_same_surface(
     # Diagnosis: the state, the host's message, and every refused release with
     # the reason it was refused — all in the queue read the client already has.
     assert failed["state"] == "failed"
-    assert failed["message"] == "no candidate release was accepted"
+    assert failed["message"].endswith(" found, none accepted")
     reasons = {row["reason"]: row["category"] for row in failed["rejections"]}
     assert reasons["no claim covers this target"] == "mismatch"
     assert reasons["quality Bluray-1080p is not allowed by profile 'UHD only'"] == "quality"

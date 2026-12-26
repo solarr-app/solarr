@@ -178,7 +178,7 @@ class SearchSweep:
             ),
             key=lambda candidate: _priority(candidate, backoffs),
         )
-        searched = grabbed = nothing = busy = failed = covered = 0
+        searched = grabbed = empty = refused = unasked = busy = failed = covered = 0
         halted = ""
         # Items a grab of this pass covered: a multi-episode release or a pack
         # grabbed for one item must not be downloaded again for the next
@@ -248,15 +248,22 @@ class SearchSweep:
                 live.update((record.target, item_key) for item_key in record.item_keys)
                 self._store.forget((key,))
                 continue
-            nothing += 1
+            if record.search_failure is SearchFailure.NOTHING_ACCEPTED:
+                refused += 1
+            elif record.search_failure is SearchFailure.NO_ELIGIBLE_INDEXERS:
+                unasked += 1
+            else:
+                empty += 1
             self._back_off(candidate, backoffs)
         remaining = len(due) - searched - busy - failed - covered
         summary = (
             f"searched {searched} of {counted(len(due), 'due item')}: {grabbed} grabbed, "
-            f"{nothing} with nothing found"
+            f"{empty} with no releases returned, {refused} with releases found but none accepted"
             if due
             else "nothing was due a search"
         )
+        if unasked:
+            summary += f", {unasked} with no eligible indexer"
         if covered:
             summary += f", {covered} covered by an earlier grab"
         if failed:

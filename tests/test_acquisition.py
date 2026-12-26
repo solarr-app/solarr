@@ -106,6 +106,7 @@ class Seams:
 
     indexer_status: ProviderStatusService | None = None
     block_release: Callable[[BlocklistEntry], object] | None = None
+    blocklist_for: Callable[[LibraryTarget], Sequence[BlocklistEntry]] | None = None
     remove_file: Callable[[LibraryTarget, str], object] | None = None
     read_source: Callable[[Path], MediaFacts | None] | None = None
     file_clock: Callable[[], float] = time
@@ -342,6 +343,7 @@ def _wire(
             size_limits_for=stated.size_limits_for,
             metadata_for=stated.metadata_for,
             monitored_for=details.monitored_items,
+            blocklist_for=stated.blocklist_for or (lambda _target: ()),
             indexer_slots=INDEXER_SLOTS if indexer_slots is None else indexer_slots,
             clock=clock,
         ),
@@ -1147,7 +1149,7 @@ def test_a_second_search_will_not_regrab_what_is_already_present(pipeline: Pipel
     again = pipeline.service.start(target, ("default",))
 
     assert again.state == "failed"
-    assert again.message == "no candidate release was accepted"
+    assert again.message == ("2 releases found, none accepted")
     # The default profile ranks qualities above Bluray-1080p, so the file is
     # not at the cutoff; it is the same release, and sameness is not an upgrade.
     # This title's refusal first, the other title's last.
@@ -1470,7 +1472,7 @@ def test_manual_search_lists_every_release_with_the_verdict_the_profile_gave_it(
     failed = built.service.start(target, ("default",))
 
     assert failed.state == "failed"
-    assert failed.message == "no candidate release was accepted"
+    assert failed.message == ("3 releases found, none accepted")
     assert failed.quality is None
     assert failed.release is None
 
@@ -2042,7 +2044,7 @@ def test_a_timed_out_indexer_is_unavailable_while_the_others_answers_are_judged(
         LibraryTarget("movie", "blade-runner"), ("default",), operation_guard=lambda: 300.0
     ).record
 
-    assert record.message.endswith("; unavailable: extra-2")
+    assert record.message == ("5 releases found, none accepted; 1 of 6 indexers unavailable")
     assert len(record.rejections) == len(judged) == 5
 
 

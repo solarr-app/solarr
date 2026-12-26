@@ -50,6 +50,12 @@ from solarr.queue import (
     RemovedEntry,
     SearchFailure,
 )
+from solarr.search_verdict import (
+    failure_message,
+    refusal_detail,
+    search_failure,
+    unavailable_text,
+)
 from solarr.storage import AcquisitionStore
 from solarr_parser import Language, parse_languages
 from solarr_plugin_api import (
@@ -138,45 +144,6 @@ class LiveDownloadStatus:
     stalled: bool = False
     #: Whether the client is finished with the transfer (ADR-0071); None when unknown.
     seed_goal_met: bool | None = None
-
-
-def _unavailable_text(assessment: Assessment) -> str:
-    until = dict(assessment.backed_off)
-    return ", ".join(
-        f"{key} (backed off until {until[key].isoformat(timespec='seconds')})"
-        if key in until
-        else key
-        for key in assessment.unavailable
-    )
-
-
-def _search_failure(assessment: Assessment) -> SearchFailure:
-    """Why the search would choose nothing: the one classification, read by
-    callers as the code and shown to people as ``_failure_message``."""
-
-    if not assessment.eligible:
-        return SearchFailure.NO_ELIGIBLE_INDEXERS
-    if assessment.unavailable and len(assessment.unavailable) == assessment.provider_count:
-        return SearchFailure.INDEXERS_UNAVAILABLE
-    if assessment.searched:
-        return SearchFailure.NOTHING_ACCEPTED
-    return SearchFailure.NO_CANDIDATES
-
-
-_FAILURE_TEXT = {
-    SearchFailure.NO_ELIGIBLE_INDEXERS: "no eligible indexers for target tags",
-    SearchFailure.NOTHING_ACCEPTED: "no candidate release was accepted",
-    SearchFailure.NO_CANDIDATES: "no indexer returned candidates",
-}
-
-
-def _failure_message(assessment: Assessment, failure: SearchFailure) -> str:
-    if failure is SearchFailure.INDEXERS_UNAVAILABLE:
-        return f"all eligible indexers unavailable: {_unavailable_text(assessment)}"
-    message = _FAILURE_TEXT[failure]
-    if assessment.unavailable:
-        message += f"; unavailable: {_unavailable_text(assessment)}"
-    return message
 
 
 def _keys(items: Sequence[MediaItem]) -> tuple[str, ...]:
@@ -454,7 +421,7 @@ class AcquisitionService:
                 authorize_dispatch()
             dispatch_authorized = True
 
-        failure = _search_failure(assessment)
+        failure = search_failure(assessment)
         record = AcquisitionRecord(
             # The id is the store's to assign, so an acquisition is numbered
             # once and by the thing that outlives the process.
@@ -463,7 +430,8 @@ class AcquisitionService:
             item_keys,
             AcquisitionState.FAILED,
             assessment.query,
-            _failure_message(assessment, failure),
+            # ``_transfer`` words the outcome of a chosen release.
+            failure_message(assessment, failure) if chosen is None else "",
             profile=assessment.policy.profile.key,
             rejections=tuple(
                 RejectedRelease(
@@ -510,6 +478,13 @@ class AcquisitionService:
             )
         )
         if logger.isEnabledFor(logging.DEBUG):
+            if assessment.unavailable:
+                # The message only counts them.
+                logger.debug(
+                    "indexers unavailable for %s: %s",
+                    assessment.query,
+                    unavailable_text(assessment),
+                )
             # At the debug level, why each release lost, as upstream's debug
             # log says it (ADR-0049).
             for entry in assessment.graded:
@@ -520,8 +495,14 @@ class AcquisitionService:
                         self._indexers.display_name(entry.indexer),
                         strip_urls(entry.reason),
                     )
+        # The refusals are summed up only here, so a sweep's search that had
+        # releases to refuse is logged too (ADR-0055 Decision 9). A feed pass
+        # judges releases nobody searched for, and stays quiet.
+        all_refused = stored.search_failure is SearchFailure.NOTHING_ACCEPTED
         logger.log(
-            logging.DEBUG if quiet else logging.INFO,
+            logging.DEBUG
+            if quiet and (candidates is not None or not all_refused)
+            else logging.INFO,
             "automatic search for %s: %s from %d of %s, %d accepted; %s",
             assessment.query,
             counted(len(assessment.graded), "release"),
@@ -529,7 +510,12 @@ class AcquisitionService:
             counted(assessment.provider_count, "indexer"),
             sum(entry.grade is not None for entry in assessment.graded),
             (
-                f"nothing grabbed: {strip_urls(stored.message)}"
+                "nothing grabbed: "
+                + strip_urls(
+                    f"{stored.message}; refused: {refusal_detail(assessment)}"
+                    if all_refused
+                    else stored.message
+                )
                 if stored.state is not AcquisitionState.GRABBED or stored.release is None
                 else f"reused the active transfer of {stored.release.title}"
                 if reused

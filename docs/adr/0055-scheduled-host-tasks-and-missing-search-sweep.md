@@ -98,11 +98,15 @@ and catalog refresh need the same "run every N, survive restart" shape.
    the client never answered (`uncertain`) counts for its own item and also
    stops the pass, so a hung client does not spend every item's backoff.
 9. **Logging**: each pass logs one INFO line under `solarr.search_sweep`
-   naming items searched, grabbed, nothing found, skipped and still due. The
+   naming items searched, grabbed, answered with no releases, answered only with
+   refused ones, without an eligible indexer, skipped and still due. The
    per-item "automatic search for …" line the sweep's searches would add is
    logged at DEBUG for sweep searches, so a 25-item pass is one Events line
    plus the grab lines that already name each release. Manual and compat
    searches keep their INFO line.
+   *Amended 2026-12-26 (issue #32):* a sweep search that found releases and
+   accepted none logs its line at INFO. That line alone says what refused them
+   and which came closest; the acquisition's message stays short.
 10. **Surfaces**: `GET`/`PUT /api/v1/settings/search-sweep` (read:
     `library.read`; write: `settings.manage`) return the settings with the
     last pass's start, finish and summary and the next due time. Settings
