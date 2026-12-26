@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from threading import Lock
 from typing import cast
 
-from sqlalchemy import ColumnElement, Engine, delete, select
+from sqlalchemy import ColumnElement, Engine, case, delete, func, select
 from sqlalchemy.orm import Session
 
 from solarr.media import LibraryTarget
@@ -444,6 +444,28 @@ class TargetMetadataStore:
                 return _deserialize(raw, with_episodes=False)
             except (TypeError, ValueError):
                 return None
+
+    def original_language(self, target: LibraryTarget) -> str:
+        """The original language one target's provider stated, or ``""``.
+
+        Read inside SQLite: a series' document holds its whole episode catalog,
+        and this is asked for every release judgement. Text that is not JSON
+        states nothing; the rest of the document is not checked here.
+        """
+
+        document = TargetMetadataRow.result_json
+        with store_session(self._engine) as session:
+            stated: object = session.scalar(
+                select(
+                    case(
+                        (
+                            func.json_valid(document) == 1,
+                            func.json_extract(document, "$.original_language"),
+                        )
+                    )
+                ).where(*self._match(target))
+            )
+            return stated if isinstance(stated, str) else ""
 
     def for_owner(self, owner: str) -> dict[LibraryTarget, StoredTargetMetadata]:
         """Every stored document of one owner's targets, in one read.

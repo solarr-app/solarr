@@ -13,6 +13,8 @@ from pathlib import PurePosixPath
 from typing import cast
 
 from solarr.compat.naming import clean_title, movie_slug
+from solarr.compat.specifications import LANGUAGE_IDS
+from solarr.formats import original_language
 from solarr_plugin_api import EpisodeMetadata, MetadataImage, MetadataResult
 
 
@@ -274,10 +276,13 @@ def apply_episode_metadata(
 
 
 def _language(name: str) -> dict[str, object]:
-    # The pinned upstream language table numbers English as 1. Unknown is 0;
-    # later languages arrive with traffic that proves their static ids.
-    normalized = "English" if name.casefold() in {"en", "eng", "english"} else name
-    return {"id": 1 if normalized == "English" else 0, "name": normalized}
+    # Providers state a code or a name; upstream answers its own id and name. A
+    # language outside the pinned id table keeps its name under Unknown's id, 0.
+    language = original_language(name)
+    if language is None:
+        return {"id": 0, "name": name}
+    identifier = next((key for key, value in LANGUAGE_IDS.items() if value is language), 0)
+    return {"id": identifier, "name": language.value.replace("-", " ").title()}
 
 
 def _instant(value: date | None) -> str:

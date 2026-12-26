@@ -17,7 +17,6 @@ import type {
   FormatVerdictRow,
   QualityProfileRow,
   SpecificationRow,
-  TestedRelease,
 } from '../api/reads'
 import type {
   ExportedFormatResponse,
@@ -798,7 +797,7 @@ function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
       <div className="grid gap-1">
         <h3 className="text-title text-fg">{t('formats.test.parsed')}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-body-sm">
-          {releaseFacts(t, result.release, formatNumber).map(([label, value]) => (
+          {releaseFacts(t, result, formatNumber).map(([label, value]) => (
             <Fragment key={label}>
               <dt className="text-fg-muted">{label}</dt>
               <dd className="min-w-0 break-all text-fg">{value}</dd>
@@ -829,7 +828,7 @@ function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
 /** The parsed facts a specification can test, paired with the reader's words. */
 function releaseFacts(
   t: Translate,
-  release: TestedRelease,
+  { assumedLanguage, release }: FormatTestResult,
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string,
 ): readonly (readonly [string, string])[] {
   return [
@@ -843,9 +842,14 @@ function releaseFacts(
     [t('formats.release.modifier'), release.modifier],
     [
       t('formats.release.languages'),
-      release.languages.length === 0
-        ? t('common.none')
-        : release.languages.map(languageLabel).join(', '),
+      assumedLanguage !== null
+        ? t('formats.release.languages.assumed', {
+            language: languageLabel(assumedLanguage.language),
+            title: assumedLanguage.title,
+          })
+        : release.languages.length === 0
+          ? t('common.none')
+          : release.languages.map(languageLabel).join(', '),
     ],
     [
       t('formats.release.subtitleLanguages'),

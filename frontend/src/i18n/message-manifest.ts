@@ -4302,6 +4302,10 @@ export const messageDescriptors = {
     id: 'formats.release.languages',
     message: 'Languages',
   }),
+  'formats.release.languages.assumed': defineMessage({
+    id: 'formats.release.languages.assumed',
+    message: '{language} (the original language of {title}; the name states none)',
+  }),
   'formats.release.modifier': defineMessage({
     id: 'formats.release.modifier',
     message: 'Modifier',

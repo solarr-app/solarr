@@ -40,6 +40,8 @@ __all__ = [
     "SubtitleLanguageSpecification",
     "evaluate",
     "format_score",
+    "names_language",
+    "original_language",
     "specification",
 ]
 
@@ -75,6 +77,44 @@ class ReleaseContext:
 
     interpretation: ParsedRelease
     size: int | None = None
+    #: The original language of the title the release is judged for; None when
+    #: there is no such title or its language is not known.
+    original_language: Language | None = None
+
+    @property
+    def languages(self) -> tuple[Language, ...]:
+        """The audio languages the release is judged by (ADR-0084).
+
+        Those its name states, or its title's original language when it states
+        none, as upstream's ``AggregateLanguages``: a name says which language
+        it is in only when that is not the obvious one.
+        """
+
+        if self.original_language is None or names_language(self.interpretation):
+            return self.interpretation.languages
+        return (self.original_language,)
+
+
+def names_language(interpretation: ParsedRelease) -> bool:
+    """Whether a release name states any audio language."""
+
+    return any(language is not Language.UNKNOWN for language in interpretation.languages)
+
+
+def original_language(stated: str) -> Language | None:
+    """The language a metadata provider's ``original_language`` states.
+
+    Providers state an ISO 639 code (TMDB, TVDB) or the English name (TVmaze).
+    None when it is empty or a language the parser does not know.
+    """
+
+    name = stated.strip().casefold()
+    if name in (Language.UNKNOWN, Language.ORIGINAL):
+        return None
+    try:
+        return Language(name)
+    except ValueError:
+        return Language.from_iso639(name)
 
 
 class Specification(Protocol):
@@ -223,7 +263,7 @@ class LanguageSpecification:
         return {"language": self.language.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return self.language in context.interpretation.languages
+        return self.language in context.languages
 
 
 _TRUE = "true"

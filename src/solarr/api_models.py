@@ -1403,6 +1403,14 @@ class TestedReleaseResponse(BaseModel):
     edition: str | None
 
 
+class AssumedLanguageResponse(BaseModel):
+    """The language a name that states none was judged in, and whose it is."""
+
+    language: str
+    target: str
+    title: str
+
+
 class FormatTestResponse(BaseModel):
     """What every stored format said about one release. Nothing is stored."""
 
@@ -1410,6 +1418,9 @@ class FormatTestResponse(BaseModel):
     profile: str | None
     size: int | None
     release: TestedReleaseResponse
+    #: Set when the name states no language and is one library title's, whose
+    #: original language is known: that is what language conditions tested.
+    assumed_language: AssumedLanguageResponse | None
     #: The profile's total for this release; null when no profile was named.
     score: int | None
     formats: list[FormatVerdictResponse]

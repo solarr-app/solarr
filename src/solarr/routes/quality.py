@@ -20,8 +20,15 @@ from solarr.compat.format_transfer import (
     import_documents,
     translate_documents,
 )
-from solarr.formats import CustomFormat, ReleaseContext, SpecificationKind, evaluate, specification
-from solarr.media import LibraryTarget
+from solarr.formats import (
+    CustomFormat,
+    ReleaseContext,
+    SpecificationKind,
+    evaluate,
+    names_language,
+    specification,
+)
+from solarr.media import ClaimCoordinator, LibraryTarget, TargetPresentation
 from solarr.native import (
     custom_format_payload,
     format_test_payload,
@@ -49,6 +56,22 @@ from solarr.routes.kernel import (
 )
 from solarr.sizes import SizeLimit
 from solarr_parser import Language, parse
+
+
+def _titled(host: Runtime, release: str, media_kind: str | None) -> TargetPresentation | None:
+    """The one library title a release name belongs to; None for none or several."""
+
+    modules = {
+        module.owner: module
+        for module in (host.library.movie_module("movie"), host.library.tv_module("tv"))
+        if media_kind is None or module.owner == media_kind
+    }
+    claims = ClaimCoordinator(tuple(modules.values())).resolve(release)
+    targets = {claim.target for claim in claims}
+    if len(targets) != 1:
+        return None
+    target = targets.pop()
+    return modules[target.owner].presentation(target)
 
 
 def _specification_loss_payload(loss: SpecificationLoss) -> dict[str, object]:
@@ -614,8 +637,17 @@ def build_router() -> APIRouter:
             for item in host.formats.list()
             if body.media_kind is None or item.applies_to(body.media_kind)
         )
-        context = ReleaseContext(interpretation, body.size)
-        return format_test_payload(context, evaluate(formats, context), scores, body.profile)
+        # A release that names no language is judged in its title's own, so the
+        # tester finds the title as the decision path would be given it.
+        title = (
+            None if names_language(interpretation) else _titled(host, body.title, body.media_kind)
+        )
+        context = ReleaseContext(
+            interpretation,
+            body.size,
+            None if title is None else host.profiles.original_language(title.target),
+        )
+        return format_test_payload(context, evaluate(formats, context), scores, body.profile, title)
 
     @router.get(
         "/api/v1/custom-formats",

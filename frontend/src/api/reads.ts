@@ -774,11 +774,15 @@ export type TestedRelease = {
   edition: string | null
 }
 
+/** The language a name that states none was judged in, and the title it came from. */
+export type AssumedLanguage = { language: string; title: string }
+
 export type FormatTestResult = {
   title: string
   profile: string | null
   size: number | null
   release: TestedRelease
+  assumedLanguage: AssumedLanguage | null
   /** The profile's total; null when the test named no profile. */
   score: number | null
   formats: readonly FormatVerdictRow[]
@@ -1266,6 +1270,10 @@ export function toCustomFormat(row: CustomFormatResponse): CustomFormatRow {
 
 export function toFormatTest(row: FormatTestResponse): FormatTestResult {
   return {
+    assumedLanguage:
+      row.assumed_language === null
+        ? null
+        : { language: row.assumed_language.language, title: row.assumed_language.title },
     formats: row.formats.map((verdict) => ({
       enabled: verdict.enabled,
       key: verdict.key,

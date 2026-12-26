@@ -132,6 +132,7 @@ class TvmazeMetadataProvider:
             MetadataKind.SERIES,
             title,
             _identifiers(identifier, show.get("externals")),
+            original_language=text_value(show.get("language")),
             year=premiered.year if premiered is not None else None,
             overview=_plain_text(show.get("summary")),
             # `runtime` is the slot length of a typical episode and is absent

@@ -1166,6 +1166,17 @@ def test_a_refresh_gives_an_existing_series_its_origin_country(tmp_path: Path) -
     assert host.record(target).aliases == ()
 
 
+def test_a_refresh_that_states_no_original_language_keeps_the_held_one(tmp_path: Path) -> None:
+    host = _host(tmp_path)
+    series = _series(_episode(1, 1, 1, date(2026, 1, 1)))
+    target = _add(host, series)
+
+    for stated, held in (("ja", "ja"), ("", "ja"), ("ko", "ko")):
+        host.providers.answer = replace(series, original_language=stated)
+        host.service.refresh(target)
+        assert TargetMetadataStore(host.engine).original_language(target) == held
+
+
 def test_absolute_numbers_that_move_or_repeat_do_not_break_the_refresh(tmp_path: Path) -> None:
     host = _host(tmp_path)
 

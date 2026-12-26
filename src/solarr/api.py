@@ -452,7 +452,9 @@ def create_app(
             quality_sizes = QualitySizeService(
                 QualitySizeStore(engine), writes, size_tables(registry)
             )
-            profiles = QualityProfileService(registry, QualityProfileStore(engine), writes, formats)
+            profiles = QualityProfileService(
+                registry, QualityProfileStore(engine), writes, formats, target_metadata
+            )
             indexers = IndexerService(
                 installed.indexers,
                 PluginInstanceStore(engine, kind=INDEXER_KIND),

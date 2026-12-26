@@ -449,7 +449,7 @@ class LibraryWriteService:
             with store_session(self._engine) as session, session.begin():
                 if changed:
                     self._library._replace_movie(session, updated)
-                self._metadata._record(session, metadata)
+                self._metadata._record(session, self._keeping_language(metadata))
 
         self._writes.run(run)
         if changed and self._events is not None:
@@ -548,12 +548,24 @@ class LibraryWriteService:
                     self._library._replace_tv(session, updated)
                 for state in states:
                     self._monitoring._record(session, state)
-                self._metadata._record(session, metadata)
+                self._metadata._record(session, self._keeping_language(metadata))
 
         self._writes.run(run)
         if changed and self._events is not None:
             self._events.publish(TargetRefreshed(target))
         return outcome
+
+    def _keeping_language(self, metadata: StoredTargetMetadata) -> StoredTargetMetadata:
+        """A refresh whose provider states no original language keeps the held one.
+
+        Unnamed releases are judged by it (ADR-0084), so losing it would refuse
+        what the profile accepted before.
+        """
+
+        if metadata.result.original_language:
+            return metadata
+        held = self._metadata.original_language(metadata.target)
+        return replace(metadata, result=replace(metadata.result, original_language=held))
 
     @staticmethod
     def _episode(target: LibraryTarget, value: EpisodeMetadata) -> EpisodeRecord:
