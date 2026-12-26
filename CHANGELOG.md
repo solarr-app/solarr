@@ -5,6 +5,15 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.4.1] - 2026-12-26
+
+### Fixed
+
+- Series from TheTVDB that were made in another language get their English titles
+  and descriptions, where TheTVDB has them, for the series, its episodes and search
+  results. The original title is kept as an alias. Series that lost their English
+  titles get them back at their next refresh; files already named are not renamed.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added
