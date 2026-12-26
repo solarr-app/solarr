@@ -2524,7 +2524,7 @@ async function handSearch(page) {
     await start.focus()
     const scrolled = await page.evaluate(() => scrollY)
     await page.keyboard.press('Enter')
-    const dialog = page.getByRole('dialog', { name: /^Search by hand for Bounded Series — S01E/ })
+    const dialog = page.getByRole('dialog', { name: /^Search by hand for Bounded Series/ })
     const first = dialog.getByRole('button', { name: /^Grab / }).first()
     await first.waitFor()
     await page.waitForTimeout(400)
@@ -2533,7 +2533,7 @@ async function handSearch(page) {
     await page.screenshot({ path: screenshot })
     await first.focus()
     await page.keyboard.press('Enter')
-    const download = dialog.getByRole('link', { name: /Bounded\.Series.*GRP0/ })
+    const download = dialog.getByRole('link', { name: `Open in Downloads: ${candidates[0].title}`, exact: true })
     await download.waitFor()
     await page.waitForTimeout(200)
     if (!await download.evaluate((node) => node === document.activeElement)) {
