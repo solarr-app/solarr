@@ -91,7 +91,10 @@ def test_lookup_selects_by_direct_capability_and_projects_provider_neutral_serie
             assert lookup.identifier == MetadataIdentifier("tvdb", "81189")
             return "configured-tvdb", metadata
 
-    runtime = SimpleNamespace(metadata_providers=Providers())
+    runtime = SimpleNamespace(
+        metadata_providers=Providers(),
+        library=SimpleNamespace(tv_keys_by_tvdb=lambda _owner, _ext_id: ()),
+    )
     request = Request(
         {
             "type": "http",
@@ -1643,3 +1646,132 @@ def test_the_library_lists_cost_the_same_whatever_the_library_holds(
     warm_held_reads(runtime)
     large = cost()
     assert large == small
+
+
+def test_held_title_lookups_answer_from_stored_metadata_without_asking_the_source(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Disable the 5-minute in-memory answer cache so this test proves held-title
+    # lookups answer from target_metadata rather than from _Answers.
+    monkeypatch.setattr("solarr.metadata.ANSWER_LIFETIME", 0.0)
+    runtime = cast(Any, host.client.app).state.runtime
+    asked: list[MetadataLookup] = []
+
+    def count_lookup(call: ScriptedCall) -> object:
+        asked.append(cast(MetadataLookup, call.arguments[0]))
+        return call.proceed()
+
+    host.channel.scripts[("seerr", "lookup")] = count_lookup
+
+    # Positive control: unheld movie and series lookups hit the metadata provider.
+    assert _ok(host.client.get(f"/radarr/api/v3/movie/lookup?term=tmdb:{SEERR_TMDB}", headers=AUTH))
+    assert _ok(
+        host.client.get(f"/sonarr/api/v3/series/lookup?term=tvdb:{SEERR_TVDB}", headers=AUTH)
+    )
+    assert len(asked) == 2
+
+    # Add both titles so the library holds them with stored target_metadata.
+    movie_added = _ok(
+        host.client.post(
+            "/radarr/api/v3/movie",
+            headers=AUTH,
+            json={
+                "tmdbId": SEERR_TMDB,
+                "title": "Seerr Film",
+                "qualityProfileId": host.profile_id,
+                "rootFolderPath": str(host.movie_root),
+                "monitored": True,
+            },
+        ),
+        201,
+    )
+    series_added = _ok(
+        host.client.post(
+            "/sonarr/api/v3/series",
+            headers=AUTH,
+            json={
+                "tvdbId": SEERR_TVDB,
+                "title": "Seerr Show",
+                "qualityProfileId": host.profile_id,
+                "rootFolderPath": str(host.tv_root),
+                "monitored": True,
+                "seasons": [{"seasonNumber": 1, "monitored": True}],
+            },
+        ),
+        201,
+    )
+    asked.clear()
+
+    # Held lookups answer from target_metadata with zero provider calls.
+    held_movie = _ok(
+        host.client.get(f"/radarr/api/v3/movie/lookup?term=tmdb:{SEERR_TMDB}", headers=AUTH)
+    )[0]
+    held_series = _ok(
+        host.client.get(f"/sonarr/api/v3/series/lookup?term=tvdb:{SEERR_TVDB}", headers=AUTH)
+    )[0]
+    assert held_movie["id"] == movie_added["id"]
+    assert held_movie["tmdbId"] == SEERR_TMDB
+    assert held_movie["monitored"] is True
+    assert held_series["id"] == series_added["id"]
+    assert held_series["tvdbId"] == SEERR_TVDB
+    assert held_series["monitored"] is True
+    assert asked == []
+
+    # Even if stored target_metadata lacks the original tmdb/tvdb ID (e.g. IMDb-only refresh),
+    # lookup still merges the held library resource with zero provider calls.
+    movie_key = runtime.library.movie_keys_by_tmdb("movie", SEERR_TMDB)[0]
+    series_key = runtime.library.tv_keys_by_tvdb("tv", SEERR_TVDB)[0]
+    now = datetime.now(UTC)
+    runtime.target_metadata.record(
+        StoredTargetMetadata(
+            LibraryTarget("movie", movie_key),
+            MetadataResult(
+                MetadataKind.MOVIE,
+                "Seerr Film",
+                (MetadataIdentifier("imdb", "tt0000001"),),
+                year=2025,
+            ),
+            "seerr",
+            now,
+        )
+    )
+    runtime.target_metadata.record(
+        StoredTargetMetadata(
+            LibraryTarget("tv", series_key),
+            MetadataResult(
+                MetadataKind.SERIES,
+                "Seerr Show",
+                (MetadataIdentifier("imdb", "tt0000002"),),
+                year=2025,
+            ),
+            "seerr",
+            now,
+        )
+    )
+    held_movie_no_id = _ok(
+        host.client.get(f"/radarr/api/v3/movie/lookup?term=tmdb:{SEERR_TMDB}", headers=AUTH)
+    )[0]
+    held_series_no_id = _ok(
+        host.client.get(f"/sonarr/api/v3/series/lookup?term=tvdb:{SEERR_TVDB}", headers=AUTH)
+    )[0]
+    assert held_movie_no_id["id"] == movie_added["id"]
+    assert held_movie_no_id["tmdbId"] == SEERR_TMDB
+    assert held_series_no_id["id"] == series_added["id"]
+    assert held_series_no_id["tvdbId"] == SEERR_TVDB
+    assert asked == []
+
+    # A held title with no target_metadata row falls back to the metadata provider.
+    runtime.target_metadata.forget(LibraryTarget("movie", movie_key))
+    fallback_movie = _ok(
+        host.client.get(f"/radarr/api/v3/movie/lookup?term=tmdb:{SEERR_TMDB}", headers=AUTH)
+    )[0]
+    assert fallback_movie["id"] == movie_added["id"]
+    assert len(asked) == 1
+
+    # Oversized numeric terms return HTTP 400 validation errors instead of 500.
+    huge = host.client.get(
+        "/radarr/api/v3/movie/lookup?term=tmdb:999999999999999999999999", headers=AUTH
+    )
+    assert huge.status_code == 400
+    extreme = host.client.get(f"/sonarr/api/v3/series/lookup?term=tvdb:{'9' * 5000}", headers=AUTH)
+    assert extreme.status_code == 400

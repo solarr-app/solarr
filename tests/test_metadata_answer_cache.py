@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -158,3 +161,119 @@ def test_only_so_many_answers_are_held(host: Host) -> None:
     assert host.count() == 0
     search(1)
     assert host.count() == 1
+
+
+def test_simultaneous_lookups_and_searches_ask_the_source_once(host: Host) -> None:
+    entered, waiter_started, release = Event(), Event(), Event()
+
+    def hold_once(call: ScriptedCall) -> object:
+        host.asked += 1
+        entered.set()
+        assert release.wait(5)
+        return call.proceed()
+
+    channel = host.service.channel
+    assert isinstance(channel, ScriptedPluginChannel)
+    channel.scripts[("mine", "lookup")] = hold_once
+    channel.scripts[("mine", "search")] = hold_once
+
+    def wait_lookup() -> object:
+        waiter_started.set()
+        return host.service.resolve_with_provider(SERIES)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(host.service.resolve_with_provider, SERIES)
+        assert entered.wait(5)
+        second = pool.submit(wait_lookup)
+        assert waiter_started.wait(5)
+        time.sleep(0.02)
+        release.set()
+        assert first.result(timeout=5) == second.result(timeout=5)
+    assert host.count() == 1
+
+    entered.clear()
+    waiter_started.clear()
+    release.clear()
+
+    def wait_search() -> object:
+        waiter_started.set()
+        return host.service.discover(SEARCH)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_s = pool.submit(host.service.discover, SEARCH)
+        assert entered.wait(5)
+        second_s = pool.submit(wait_search)
+        assert waiter_started.wait(5)
+        time.sleep(0.02)
+        release.set()
+        assert first_s.result(timeout=5) == second_s.result(timeout=5)
+    assert host.count() == 1
+
+
+def test_simultaneous_failure_clones_errors_and_does_not_hold_the_failure(host: Host) -> None:
+    entered, waiter_started, release = Event(), Event(), Event()
+
+    def failing() -> object:
+        entered.set()
+        assert release.wait(5)
+        raise ActivationError("source temporarily down")
+
+    host.answer = failing
+
+    def wait_lookup() -> object:
+        waiter_started.set()
+        return host.service.resolve_with_provider(SERIES)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(host.service.resolve_with_provider, SERIES)
+        assert entered.wait(5)
+        second = pool.submit(wait_lookup)
+        assert waiter_started.wait(5)
+        time.sleep(0.02)
+        release.set()
+        with pytest.raises(ActivationError, match="source temporarily down") as exc1:
+            first.result(timeout=5)
+        with pytest.raises(ActivationError, match="source temporarily down") as exc2:
+            second.result(timeout=5)
+    assert exc1.value is not exc2.value
+    assert host.count() == 1
+
+    # Failure was not cached: the next retry asks the source and succeeds.
+    host.answer = None
+    assert host.service.resolve_with_provider(SERIES)[1] is not None
+    assert host.count() == 1
+
+
+def test_a_source_change_during_an_in_flight_call_does_not_leak_the_old_answer(
+    host: Host,
+) -> None:
+    entered, release = Event(), Event()
+    channel = host.service.channel
+    assert isinstance(channel, ScriptedPluginChannel)
+    call_number = 0
+
+    def scripted(call: ScriptedCall) -> object:
+        nonlocal call_number
+        call_number += 1
+        host.asked += 1
+        result = call.proceed()
+        if call_number == 1:
+            entered.set()
+            assert release.wait(5)
+        return result
+
+    channel.scripts[("mine", "lookup")] = scripted
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        old = pool.submit(host.service.resolve_with_provider, SERIES)
+        assert entered.wait(5)
+        host.service.replace(_instance("Renamed"))
+        # New generation must not join the old flight and must ask the source anew.
+        new_answer = host.service.resolve_with_provider(SERIES)
+        release.set()
+        assert old.result(timeout=5)[1] is not None
+        assert new_answer[1] is not None
+    assert host.count() == 2
+    # Subsequent lookup on the new generation hits memory (not a third call).
+    assert host.service.resolve_with_provider(SERIES) == new_answer
+    assert host.count() == 0
