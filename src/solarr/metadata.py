@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from collections import OrderedDict
 from collections.abc import Callable
-from threading import Lock
+from dataclasses import dataclass
+from threading import Event, Lock
 from time import monotonic
 from typing import cast, override
 
@@ -147,41 +148,97 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
     def _remembered[RequestT, AnswerT](
         self, key: str, request: RequestT, ask: Callable[[str, RequestT], AnswerT]
     ) -> AnswerT:
-        """The held answer to this very question, or the source's (ADR-0083).
+        """The held answer to this very question, or one shared source call (ADR-0083).
 
-        Only an answer with something in it is held: a person retries the others.
+        Concurrent callers for the same question wait on one outbound request.
+        Only a non-empty answer from the current configuration is held: a person
+        retries the others.
         """
 
-        question = (self.configuration_generation, key, request)
-        held = self._answers.get(question)
-        if held is not None:
-            return cast(AnswerT, held)
-        answer = ask(key, request)
-        if answer:
-            self._answers.hold(question, answer)
-        return answer
+        generation = self.configuration_generation
+        question = (generation, key, request)
+        return self._answers.get_or_ask(
+            question,
+            lambda: ask(key, request),
+            should_hold=lambda: self.configuration_generation == generation,
+        )
+
+
+def _clone_error(error: BaseException) -> BaseException:
+    """Build a fresh exception so concurrent waiters never share a traceback."""
+
+    if isinstance(error, (SystemExit, KeyboardInterrupt)):
+        return error
+    try:
+        rebuilt = type(error)(*error.args)
+    except Exception:  # noqa: BLE001 -- fall back cleanly when constructor differs
+        return RuntimeError(str(error))
+    if str(rebuilt) != str(error):
+        return RuntimeError(str(error))
+    return rebuilt
+
+
+@dataclass(slots=True)
+class _Flight:
+    done: Event
+    value: object = None
+    error: BaseException | None = None
 
 
 class _Answers:
-    """A bounded, short-lived store of what sources answered; safe across threads."""
+    """A bounded, short-lived store of what sources answered, with in-flight coalescing."""
 
     def __init__(self, clock: Callable[[], float]) -> None:
         self._clock = clock
         self._guard = Lock()
         self._held: OrderedDict[object, tuple[float, object]] = OrderedDict()
+        self._in_flight: dict[object, _Flight] = {}
 
-    def get(self, question: object) -> object | None:
+    def get_or_ask[AnswerT](
+        self,
+        question: object,
+        ask: Callable[[], AnswerT],
+        *,
+        should_hold: Callable[[], bool],
+    ) -> AnswerT:
         with self._guard:
             self._drop_expired()
             held = self._held.get(question)
-            return None if held is None else held[1]
-
-    def hold(self, question: object, answer: object) -> None:
+            if held is not None:
+                return cast(AnswerT, held[1])
+            existing = self._in_flight.get(question)
+            if existing is None:
+                flight = _Flight(Event())
+                self._in_flight[question] = flight
+                owner = True
+            else:
+                flight = existing
+                owner = False
+        if not owner:
+            flight.done.wait()
+            if flight.error is not None:
+                raise _clone_error(flight.error) from None
+            return cast(AnswerT, flight.value)
+        try:
+            answer = ask()
+        except BaseException as error:
+            flight.error = error
+            with self._guard:
+                if self._in_flight.get(question) is flight:
+                    del self._in_flight[question]
+            flight.done.set()
+            raise
+        flight.value = answer
         with self._guard:
-            self._drop_expired()
-            self._held[question] = (self._clock() + ANSWER_LIFETIME, answer)
-            while len(self._held) > ANSWERS_HELD:
-                self._held.popitem(last=False)
+            if self._in_flight.get(question) is flight:
+                del self._in_flight[question]
+            if answer and should_hold():
+                self._drop_expired()
+                self._held[question] = (self._clock() + ANSWER_LIFETIME, answer)
+                while len(self._held) > ANSWERS_HELD:
+                    self._held.popitem(last=False)
+        flight.done.set()
+        return answer
 
     def _drop_expired(self) -> None:
         now = self._clock()

@@ -103,10 +103,13 @@ def routes(
         request: Request, kind: MetadataKind, namespace: str, surface: str
     ) -> Response:
         writes = resolve(request)
-        result = await run_in_threadpool(_lookup, writes, kind, namespace, request)
+        result = await run_in_threadpool(_lookup_with_id, writes, kind, namespace, request)
         if result is None:
             return answer(surface, [])
-        return answer(surface, [await run_in_threadpool(_lookup_row, writes, kind, result[1])])
+        return answer(
+            surface,
+            [await run_in_threadpool(_lookup_row, writes, kind, result[1], requested_id=result[2])],
+        )
 
     async def add(request: Request, surface: str) -> Response:
         resource, remote_id = await run_in_threadpool(
@@ -236,25 +239,67 @@ def routes(
     return built
 
 
-def _lookup(
+_MAX_SQLITE_INT = (1 << 63) - 1
+
+
+def _lookup_with_id(
     writes: CompatWrites, kind: MetadataKind, namespace: str, request: Request
-) -> tuple[str, MetadataResult] | None:
+) -> tuple[str, MetadataResult, int | None] | None:
     prefix, separator, value = request.query_params.get("term", "").partition(":")
-    if separator != ":" or prefix.casefold() != namespace or not value.strip():
+    cleaned = value.strip()
+    if separator != ":" or prefix.casefold() != namespace or not cleaned:
         raise UpstreamError(f"term must be {namespace}:<id>", property_name="term")
+    ext_id: int | None = None
+    if cleaned.isascii() and cleaned.isdigit():
+        if len(cleaned) > 19:
+            raise UpstreamError(f"term must be {namespace}:<id>", property_name="term")
+        parsed_id = int(cleaned)
+        if parsed_id > _MAX_SQLITE_INT:
+            raise UpstreamError(f"term must be {namespace}:<id>", property_name="term")
+        if parsed_id > 0:
+            ext_id = parsed_id
+    if ext_id is not None:
+        owner = (
+            "movie"
+            if kind is MetadataKind.MOVIE and namespace == "tmdb"
+            else "tv"
+            if kind is MetadataKind.SERIES and namespace == "tvdb"
+            else None
+        )
+        if owner is not None:
+            held_keys = (
+                writes.library.movie_keys_by_tmdb(owner, ext_id)
+                if owner == "movie"
+                else writes.library.tv_keys_by_tvdb(owner, ext_id)
+            )
+            if held_keys:
+                stored = writes.target_metadata.get(LibraryTarget(owner, held_keys[0]))
+                if stored is not None:
+                    return stored.provider_instance_key, stored.result, ext_id
     try:
         key, result = writes.metadata_providers.resolve_with_provider(
-            MetadataLookup(kind, MetadataIdentifier(namespace, value.strip()))
+            MetadataLookup(kind, MetadataIdentifier(namespace, cleaned))
         )
     except ActivationError as error:
         raise ProviderFailedError(str(error), status=503) from None
     except (LookupError, ValueError) as error:
         raise UpstreamError(str(error), property_name="term") from None
-    return None if result is None else (key, result)
+    return None if result is None else (key, result, ext_id)
+
+
+def _lookup(
+    writes: CompatWrites, kind: MetadataKind, namespace: str, request: Request
+) -> tuple[str, MetadataResult] | None:
+    found = _lookup_with_id(writes, kind, namespace, request)
+    return None if found is None else (found[0], found[1])
 
 
 def _lookup_row(
-    writes: CompatWrites, kind: MetadataKind, metadata: MetadataResult
+    writes: CompatWrites,
+    kind: MetadataKind,
+    metadata: MetadataResult,
+    *,
+    requested_id: int | None = None,
 ) -> dict[str, object]:
     """One lookup candidate, answered as the library resource when it is held.
 
@@ -268,7 +313,7 @@ def _lookup_row(
 
     movie = kind is MetadataKind.MOVIE
     row = movie_lookup_payload(metadata) if movie else series_lookup_payload(metadata)
-    external = integer(row.get("tmdbId" if movie else "tvdbId"))
+    external = integer(row.get("tmdbId" if movie else "tvdbId")) or requested_id
     if not external:
         return row
     held = _movies(writes, external) if movie else _series(writes, external)
