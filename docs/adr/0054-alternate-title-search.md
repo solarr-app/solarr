@@ -25,6 +25,11 @@ Shared matching also retains non-Latin movie aliases that ASCII-only keys
 previously discarded. Digits-only aliases ('24', '9-1-1') never become bindings.
 TVDB aliases are kept only in English or the series' original language (or with
 no stated language); other translations would widen claims and crowd the cap.
+TVmaze states a country rather than a language, so its titles are kept only from
+the series' original country or with none stated, which is how TVmaze marks the
+original country ([#35](https://github.com/solarr-app/solarr/issues/35), 2026-12-26).
+A series whose broadcaster names no country, such as a Netflix original, keeps
+only the latter.
 Season-scoped scene aliases carry upstream's TVDB `SeasonNumber`, the season
 claims and searches compare against.
 

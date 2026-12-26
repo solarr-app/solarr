@@ -20,6 +20,7 @@ from urllib.request import Request
 
 from solarr_plugin_api import (
     EpisodeMetadata,
+    MetadataAlternateTitle,
     MetadataCandidate,
     MetadataIdentifier,
     MetadataImage,
@@ -49,6 +50,8 @@ from ._metadata_http import (
 # the namespace it stores lookups under.
 _EXTERNAL_NAMESPACES = {"thetvdb": "tvdb", "imdb": "imdb"}
 _LOOKUP_PARAMETERS = {"tvdb": "thetvdb", "imdb": "imdb"}
+#: The parts of a show its own record leaves out, read in the same request.
+_EMBED = "embed%5B%5D=episodes&embed%5B%5D=akas"
 _TAGS = re.compile(r"<[^>]+>")
 
 
@@ -127,6 +130,7 @@ class TvmazeMetadataProvider:
         premiered = _date(text_value(show.get("premiered")))
         poster = _image(show.get("image"))
         rating = float_value((object_value(show.get("rating")) or {}).get("average"))
+        country = _country(show)
         embedded = object_value(show.get("_embedded")) or {}
         return MetadataResult(
             MetadataKind.SERIES,
@@ -143,7 +147,8 @@ class TvmazeMetadataProvider:
             genres=string_tuple(show.get("genres")),
             status=text_value(show.get("status")),
             network=_channel(show),
-            original_country=_country(show),
+            original_country=country,
+            alternate_titles=_alternate_titles(embedded.get("akas"), country),
             images=(MetadataImage("poster", poster),) if poster else (),
             website=text_value(show.get("officialSite")),
             ratings=(MetadataRating("tvmaze", rating),) if rating is not None else (),
@@ -164,14 +169,14 @@ class TvmazeMetadataProvider:
 
         value = quote(identifier.value, safe="")
         if identifier.namespace == "tvmaze":
-            return self._get(f"shows/{value}?embed=episodes")
+            return self._get(f"shows/{value}?{_EMBED}")
         parameter = _LOOKUP_PARAMETERS.get(identifier.namespace)
         if parameter is None:
             return None
         found = integer_value(self._get(f"lookup/shows?{parameter}={value}").get("id"))
         if found is None:
             return None
-        return self._get(f"shows/{found}?embed=episodes")
+        return self._get(f"shows/{found}?{_EMBED}")
 
 
 def _identifiers(identifier: int, externals: object) -> tuple[MetadataIdentifier, ...]:
@@ -229,11 +234,35 @@ def _country(show: JsonObject) -> str:
     """
 
     for key in ("network", "webChannel"):
-        country = object_value((object_value(show.get(key)) or {}).get("country"))
-        code = text_value(country.get("code")).upper() if country is not None else ""
-        if len(code) == 2 and code.isascii() and code.isalpha():
+        code = _country_code((object_value(show.get(key)) or {}).get("country"))
+        if code:
             return code
     return ""
+
+
+def _country_code(value: object) -> str:
+    code = text_value((object_value(value) or {}).get("code")).upper()
+    return code if len(code) == 2 and code.isascii() and code.isalpha() else ""
+
+
+def _alternate_titles(akas: object, original_country: str) -> tuple[MetadataAlternateTitle, ...]:
+    """Titles from the series' original country, or with no country stated.
+
+    TVmaze names a country where TVDB names a language. A null one is its way
+    of saying the original country. The rest are translations, which would
+    widen claims and crowd the search cap (ADR-0054). Absent or unreadable
+    titles are none: the series is worth having without them.
+    """
+
+    titles: list[MetadataAlternateTitle] = []
+    for item in objects_value(akas):
+        title = text_value(item.get("name"))
+        country = item.get("country")
+        # An unknown original country is "", which no stated country may match.
+        kept = country is None or (original_country and _country_code(country) == original_country)
+        if title and kept:
+            titles.append(MetadataAlternateTitle(title, "tvmaze"))
+    return tuple(titles)
 
 
 def _image(value: object) -> str:
