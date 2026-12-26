@@ -619,9 +619,6 @@ def _seerr_add_series(host: _Host, seasons: list[int], *, search: bool) -> Mappi
 def test_an_add_whose_metadata_source_fails_states_the_reason(host: _Host) -> None:
     """Upstream's add lets the failure through as a 500 ``ErrorModel`` with its text."""
 
-    (looked_up,) = _ok(
-        host.client.get(f"/sonarr/api/v3/series/lookup?term=tvdb:{SEERR_TVDB}", headers=AUTH)
-    )
     roots = _ok(host.client.get("/sonarr/api/v3/rootfolder", headers=AUTH))
 
     def refused(_call: object) -> object:
@@ -633,7 +630,7 @@ def test_an_add_whose_metadata_source_fails_states_the_reason(host: _Host) -> No
         headers=AUTH,
         json={
             "tvdbId": SEERR_TVDB,
-            "title": looked_up["title"],
+            "title": "Seerr Show",
             "qualityProfileId": host.profile_id,
             "rootFolderPath": roots[0]["path"],
         },

@@ -151,6 +151,12 @@ The key's login token holds the key and a numeric id, with no name or email addr
 through every TheTVDB source without a personal key; library, downloads and imports
 do not depend on it.
 
+8. **A source is not asked the same thing twice in a row**, since every host shares
+   the key. The host gives an answer to a search, or to a lookup made while adding,
+   again for 5 minutes, for the last 16 answers; a failure or a miss is asked again.
+   Any change to a source starts over, and the browser that made it drops its own
+   searches. A refresh always asks the source. Answers are held in memory only.
+
 Alternatives: leave TheTVDB for people to add, which keeps a setup step before anime
 works; or drop TVmaze from new hosts, which leaves series with nothing when the
 shared key is refused.

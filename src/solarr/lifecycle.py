@@ -420,13 +420,14 @@ class PluginInstanceService[AdapterT: Probeable]:
             # The in-memory state below follows a durable row, not one a later
             # failure of an enclosing write could still roll back.
             commit_pending()
-            self._configuration_generation += 1
             self._versions[instance.key] = base + 1
             previous = self._running.pop(instance.key, None)
             self._starting.discard(instance.key)
             self._unavailable.pop(instance.key, None)
             if saved.enabled:
                 self._running[instance.key] = generation
+            # Last, so nothing the replaced instance answers counts as the new one's.
+            self._configuration_generation += 1
             return self._status(saved)
 
         try:
@@ -528,11 +529,11 @@ class PluginInstanceService[AdapterT: Probeable]:
         def remove() -> None:
             self._store.remove(key)
             commit_pending()
-            self._configuration_generation += 1
             self._versions[key] = self._versions.get(key, 0) + 1
             generation = self._running.pop(key, None)
             self._starting.discard(key)
             self._unavailable.pop(key, None)
+            self._configuration_generation += 1
             if generation is not None:
                 self._channel.release(generation)
 

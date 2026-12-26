@@ -434,6 +434,9 @@ def client(
     )
     captured_movies = extract_movies()
     monkeypatch.setattr(compat_seed, "extract_movies", lambda: captured_movies[:1])
+    # The captured source states other facts at the add than at the lookup before
+    # it, which an answer given again would hide.
+    monkeypatch.setattr("solarr.metadata.ANSWER_LIFETIME", 0.0)
 
     with TestClient(
         create_app(
