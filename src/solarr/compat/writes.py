@@ -30,6 +30,7 @@ from solarr.media import (
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, movie_available
 from solarr.metadata import MetadataProviderService
 from solarr.naming import NamingService
+from solarr.plugins import ActivationError
 from solarr.queue import AcquisitionState, AcquisitionTransition, SearchFailure
 from solarr.storage import (
     EPISODE,
@@ -48,7 +49,17 @@ from solarr_plugin_api import (
     MetadataResult,
 )
 
-from .kernel import SURFACES, Authenticate, UpstreamError, answer, bare, document, guarded, integer
+from .kernel import (
+    SURFACES,
+    Authenticate,
+    ProviderFailedError,
+    UpstreamError,
+    answer,
+    bare,
+    document,
+    guarded,
+    integer,
+)
 from .library import parse_radarr_minimum_availability
 from .library_reads import (
     _episode_location,
@@ -235,6 +246,8 @@ def _lookup(
         key, result = writes.metadata_providers.resolve_with_provider(
             MetadataLookup(kind, MetadataIdentifier(namespace, value.strip()))
         )
+    except ActivationError as error:
+        raise ProviderFailedError(str(error), status=503) from None
     except (LookupError, ValueError) as error:
         raise UpstreamError(str(error), property_name="term") from None
     return None if result is None else (key, result)
@@ -297,6 +310,8 @@ def _add(
         provider_key, metadata = writes.metadata_providers.resolve_with_provider(
             MetadataLookup(kind, MetadataIdentifier(namespace, str(external_id)))
         )
+    except ActivationError as error:
+        raise ProviderFailedError(str(error), status=500) from None
     except (LookupError, ValueError) as error:
         raise UpstreamError(str(error), property_name=id_field) from None
     if metadata is None:

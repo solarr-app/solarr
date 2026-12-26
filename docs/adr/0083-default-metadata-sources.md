@@ -134,14 +134,17 @@ follows the decisions above, with these specifics:
    refused, adding such a series fails with the message of Decision 5. A series added
    from TVmaze instead would lack its absolute numbers without anyone noticing.
 5. **One title is offered once.** With two series sources on every new host, a
-   search leaves out a hit whose title and year an earlier source already gave. A
-   person therefore picks the TheTVDB entry, not a TVmaze one without absolute
+   search offers a title and year that several sources list from one of them: the
+   source the library holds it by, or else the one that answers first. On a new host
+   a person therefore picks the TheTVDB entry, not a TVmaze one without absolute
    numbers. TheTVDB's search also matches loosely, so its hits are listed with the
    title asked for first.
 6. **Refusals.** A 401 or 429, at login or later, gives the messages of Decision 5
    for the shared key, and names the saved key or PIN for a personal one.
 7. **A build without the key** needs a personal one, and a new host starts with TMDB
-   and TVmaze. A build without the TMDB token still adds no defaults at all.
+   and TVmaze. A build without the TMDB token still adds no defaults at all. On a
+   host whose TheTVDB source had no key of its own, that source then shows as
+   unavailable and TVmaze answers TheTVDB ids, as on hosts before this amendment.
 
 The key's login token holds the key and a numeric id, with no name or email address
 (checked 2026-12-26). Withdrawing the key, by a release or by TheTVDB, breaks lookups

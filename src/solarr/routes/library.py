@@ -22,6 +22,7 @@ from solarr.native import (
     page_payload,
     target_presence_payload,
 )
+from solarr.plugins import ActivationError
 from solarr.readmodel import DEFAULT_PAGE_SIZE, LIBRARY_FIELDS, UnknownSortError
 from solarr.routes.kernel import (
     ARTWORK_RESPONSES,
@@ -316,6 +317,9 @@ def build_router() -> APIRouter:
                 availability=body.minimum_availability,
                 monitor=body.monitor,
             )
+        except ActivationError as error:
+            # The metadata source, not the request, failed; its reason says what to do.
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from None
         except (LookupError, TypeError, ValueError) as error:
             raise problem(error) from None
         response.status_code = status.HTTP_201_CREATED if added.created else status.HTTP_200_OK

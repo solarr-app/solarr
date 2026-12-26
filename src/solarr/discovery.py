@@ -180,8 +180,14 @@ class DiscoveryService:
                 )
             except (ActivationError, LookupError, ValueError) as error:
                 unavailable[kind.value] = str(error)
-        candidates = _interleaved(per_kind, bounded)
-        return SearchAnswer(cleaned, candidates, unavailable, self._held_candidates(candidates))
+        held = self._held_candidates([hit for answer in per_kind for hit in answer])
+        candidates = _interleaved([_once(answer, held) for answer in per_kind], bounded)
+        return SearchAnswer(
+            cleaned,
+            candidates,
+            unavailable,
+            {hit: held[hit] for hit in candidates if hit in held},
+        )
 
     def _held_candidates(
         self, candidates: Sequence[MetadataCandidate]
@@ -281,6 +287,37 @@ class DiscoveryService:
 
     def _binding(self, name: str) -> KindBinding:
         return self._kinds[self._kind(name)]
+
+
+def _once(
+    candidates: tuple[MetadataCandidate, ...], held: Collection[MetadataCandidate]
+) -> tuple[MetadataCandidate, ...]:
+    """One kind's candidates, each title offered from one source only.
+
+    Two sources name one title by ids of their own, so a title and year both
+    list is offered from the source asked first, which also answers its lookup
+    first. A title in the library is never left out: it is offered from the
+    source it is held by, or it would look new and be added twice. One source's
+    own namesakes all stay, as does a hit without a year.
+    """
+
+    source: dict[tuple[str, int], str] = {}
+    for candidate in sorted(candidates, key=lambda candidate: candidate not in held):
+        if candidate.year is not None:
+            source.setdefault(
+                _name(candidate.title, candidate.year), candidate.identifier.namespace
+            )
+    return tuple(
+        candidate
+        for candidate in candidates
+        if candidate.year is None
+        or candidate in held
+        or source[_name(candidate.title, candidate.year)] == candidate.identifier.namespace
+    )
+
+
+def _name(title: str, year: int) -> tuple[str, int]:
+    return " ".join(title.casefold().split()), year
 
 
 def _interleaved(

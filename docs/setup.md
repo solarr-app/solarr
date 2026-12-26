@@ -14,7 +14,8 @@ steps as a checklist until they are done.
    TheTVDB and TVmaze, so movies, series and anime can be found without a key. If yours
    has no TheTVDB source, add one for anime; it needs no key. Add each anime series
    from its TheTVDB search result. A source you add answers before the ones Solarr
-   starts with:
+   starts with, and your own answer in the order you added them. If you added TVmaze
+   before TheTVDB, remove it and add it again:
 
    | Source | Covers | Needs |
    | --- | --- | --- |

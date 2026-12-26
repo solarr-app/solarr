@@ -811,48 +811,6 @@ def test_lifecycle_contains_probe_and_lookup_failures_without_leaking_secrets(
     engine.dispose()
 
 
-def test_a_title_two_sources_list_is_offered_once_from_the_first(
-    tvdb_server: str, tvmaze_server: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Two series sources name one title by different ids; picking either would add it."""
-
-    database = tmp_path / "library.db"
-    migrate(database)
-    engine = create_library_engine(database)
-    service = MetadataProviderService(
-        _registry(),
-        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
-        WriteCoordinator(),
-        channel=InProcessPluginChannel(),
-    )
-    for key, configuration in (
-        ("tvdb", {"api_key": "controlled-secret", "base_url": tvdb_server}),
-        ("tvmaze", {"base_url": tvmaze_server}),
-    ):
-        service.add(PluginInstance(None, key, key, f"org.solarr.{key}", 1, configuration))
-
-    def found(*hits: tuple[str, str]) -> list[tuple[str, str]]:
-        records = [
-            {"tvdb_id": str(number), "name": name, "year": year}
-            for number, (name, year) in enumerate(hits, 1)
-        ]
-        monkeypatch.setattr(_TvdbHandler, "found", records)
-        answer = service.discover(MetadataQuery(MetadataKind.SERIES, "breaking bad"))
-        return [(hit.identifier.namespace, hit.identifier.value) for hit in answer]
-
-    # TVmaze lists Breaking Bad, 2008.
-    assert found(("BREAKING  BAD", "2008")) == [("tvdb", "1")]
-    # Another year, or a year not stated, may be another series.
-    assert found(("Breaking Bad", "1999")) == [("tvdb", "1"), ("tvmaze", "169")]
-    assert found(("Breaking Bad", "")) == [("tvdb", "1"), ("tvmaze", "169")]
-    # One source's own namesakes both stay.
-    assert found(("Breaking Bad", "2008"), ("Breaking Bad", "2008")) == [
-        ("tvdb", "1"),
-        ("tvdb", "2"),
-    ]
-    engine.dispose()
-
-
 def test_a_search_answers_from_the_sources_that_work(tmdb_server: str, tmp_path: Path) -> None:
     """One refused source does not hide another's titles, and is named only when none answers."""
 

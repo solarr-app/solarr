@@ -81,6 +81,20 @@ class UpstreamError(Exception):
         self.also: tuple[UpstreamError, ...] = ()
 
 
+class ProviderFailedError(Exception):
+    """A metadata source failed, not the request; ``status`` is upstream's for the call.
+
+    Upstream's metadata search wraps the failure in ``SkyHookException``, which
+    the error pipeline answers ``503``. Its add does not, and an unhandled
+    ``HttpException`` is a ``500``. Both are an ``ErrorModel`` with the reason
+    (Sonarr and Radarr ``SkyHookProxy``, ``SonarrErrorPipeline``).
+    """
+
+    def __init__(self, message: str, *, status: int) -> None:
+        super().__init__(message)
+        self.status = status
+
+
 def refuse(failures: Sequence[UpstreamError]) -> None:
     """Refuse with every failure in ``failures`` at once, if there is any."""
 
@@ -345,6 +359,12 @@ def guarded(authenticate: Authenticate, handler: Endpoint) -> Endpoint:
             return await handler(request)
         except UpstreamError as error:
             return failure(error)
+        except ProviderFailedError as error:
+            # The service redacted the reason already, so unlike an unexpected
+            # failure's text it can leave the host.
+            return JSONResponse(
+                {"message": str(error)}, status_code=error.status, headers=_ERROR_PIPELINE_HEADERS
+            )
 
     return endpoint
 

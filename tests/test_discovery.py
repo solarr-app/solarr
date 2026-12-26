@@ -16,9 +16,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.discovery import MAX_SEARCH_RESULTS
+from solarr.discovery import MAX_SEARCH_RESULTS, DiscoveryService, KindBinding
 from solarr.host import WriteCoordinator
-from solarr.media import EpisodeChoice, chosen_episode
+from solarr.media import EpisodeChoice, LibraryTarget, chosen_episode
 from solarr.metadata import MetadataProviderService
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import HostPlugins, discover_metadata_providers
@@ -32,8 +32,9 @@ from solarr_plugin_api import (
     MetadataQuery,
     MetadataResult,
 )
+from tests.test_metadata_provider_conformance import _TvdbHandler
 
-from .conftest import entry_point
+from .conftest import entry_point, serve
 
 HEADERS = {"X-Api-Key": "api-secret"}
 
@@ -436,3 +437,96 @@ def test_provider_level_deduplication_keeps_one_row_per_identifier(tmp_path: Pat
         ),
     )
     engine.dispose()
+
+
+def _hit(namespace: str, identifier: str, year: int | None = 2008) -> MetadataCandidate:
+    title = "Breaking Bad" if namespace == "tvdb" else "BREAKING  BAD"
+    return MetadataCandidate(
+        MetadataKind.SERIES, MetadataIdentifier(namespace, identifier), title, year=year
+    )
+
+
+@pytest.mark.parametrize(
+    ("found", "held", "offered"),
+    (
+        # The source asked first is the one offered.
+        ((_hit("tvdb", "5"), _hit("tvmaze", "9")), (), ["tvdb:5"]),
+        ((_hit("tvmaze", "9"), _hit("tvdb", "5")), (), ["tvmaze:9"]),
+        # A title in the library is offered as held, whichever source was asked first:
+        # hidden, it would look new and be added twice.
+        ((_hit("tvdb", "5"), _hit("tvmaze", "9")), ("tvmaze",), ["tvmaze:9"]),
+        ((_hit("tvmaze", "9"), _hit("tvdb", "5")), ("tvdb",), ["tvdb:5"]),
+        # Another year, or none stated, may be another series.
+        ((_hit("tvdb", "5", 1999), _hit("tvmaze", "9")), (), ["tvdb:5", "tvmaze:9"]),
+        ((_hit("tvdb", "5", None), _hit("tvmaze", "9")), (), ["tvdb:5", "tvmaze:9"]),
+        # One source's own namesakes both stay.
+        ((_hit("tvdb", "5"), _hit("tvdb", "6"), _hit("tvmaze", "9")), (), ["tvdb:5", "tvdb:6"]),
+    ),
+)
+def test_a_title_two_sources_list_is_offered_once(
+    found: tuple[MetadataCandidate, ...], held: tuple[str, ...], offered: list[str]
+) -> None:
+    class Providers:
+        def discover(self, _request: MetadataQuery) -> tuple[MetadataCandidate, ...]:
+            return found
+
+    target = LibraryTarget("tv", "breaking-bad")
+    service = DiscoveryService(
+        cast("Any", Providers()),
+        cast("Any", None),
+        {MetadataKind.SERIES: KindBinding("tv", cast("Any", None))},
+        lambda owner, identifiers: {
+            identifier: target
+            for identifier in identifiers
+            if owner == "tv" and identifier.namespace in held
+        },
+    )
+
+    answer = service.search("breaking bad")
+
+    assert [
+        f"{hit.identifier.namespace}:{hit.identifier.value}" for hit in answer.candidates
+    ] == offered
+    assert {hit.identifier.namespace for hit in answer.held} == set(held)
+
+
+@pytest.mark.usefixtures("any_root_folder")
+def test_adding_through_a_refused_shared_key_says_what_to_do(
+    tmp_path: Path, shared_tvdb_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reason reaches a person at the route they used, never as a bare 500."""
+
+    advice = "Add your own TheTVDB API key under Settings → Metadata sources."
+    monkeypatch.setattr(_TvdbHandler, "login_status", 401)
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with serve(_TvdbHandler) as url, TestClient(app, headers=HEADERS) as client:
+        client.post("/api/v1/quality-profiles", json=PROFILE).raise_for_status()
+        client.post("/api/v1/root-folders", json={"path": "/library"}).raise_for_status()
+        client.post(
+            "/api/v1/metadata-providers",
+            json={
+                "key": "tvdb",
+                "name": "TheTVDB",
+                "plugin_id": "org.solarr.tvdb",
+                "configuration": {"base_url": f"{url}/v4"},
+            },
+        ).raise_for_status()
+
+        added = client.post(
+            "/api/v1/library",
+            json={
+                "kind": "series",
+                "namespace": "tvdb",
+                "id": "81189",
+                "root_folder": "/library",
+                "profile": "web",
+            },
+        )
+        # Sonarr answers a lookup its metadata server failed with a 503.
+        looked_up = client.get("/sonarr/api/v3/series/lookup?term=tvdb:81189")
+
+    assert added.status_code == 502
+    assert advice in added.json()["detail"]
+    assert looked_up.status_code == 503
+    assert advice in looked_up.json()["message"]
+    assert shared_tvdb_key not in added.text + looked_up.text
