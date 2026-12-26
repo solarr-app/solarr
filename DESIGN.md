@@ -245,7 +245,9 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   never media type: its header has Search and Search by hand for it and a
   *Monitored* toggle, and a *File* section replaces the list. It has no table,
   checkbox, monitoring preset or counts, there or on a Library card.
-- **Search by hand** is a comparison: quality, languages, score, size,
+- **Search by hand** opens in a dialog, from a title, its chosen items or a
+  download: its button follows the reader down a long list, so results placed in
+  the page would land out of sight above it. It is a comparison: quality, languages, score, size,
   age and seeders each have a column that sorts the list, as in Sonarr's and
   Radarr's interactive search. Every Grab is a secondary button, since a column
   of primary ones points at nothing. It opens in the automatic search's own order,

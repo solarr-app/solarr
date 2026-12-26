@@ -4,7 +4,7 @@ import { useImportAcquisition, useRemoveAcquisition, useRetryAcquisition } from 
 import { importWaits, type BlockResult, type QueueRow } from '../api/reads'
 import { BlockReceipt, BlockRelease } from './block-release'
 import { SeedingNote, SeedingWarning } from './seeding-warning'
-import { ReleaseCandidates } from './release-candidates'
+import { ReleaseSearchDialog } from './release-candidates'
 import { WriteState } from './write-state'
 import { itemSubject } from './subject'
 import { stateLabel } from '../i18n/host-words'
@@ -14,7 +14,6 @@ import {
   Button,
   Checkbox,
   ConfirmAction,
-  ModalDialog,
   RowActions,
   SelectionToolbar,
   type RowAction,
@@ -246,18 +245,14 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
         ) : null}
       </ConfirmAction>
       {searchable && row.title !== null ? (
-        <ModalDialog
+        <ReleaseSearchDialog
+          detail={{ key: row.key, owner: row.owner, target: row.target, title: row.title }}
           isOpen={asking === 'search'}
+          items={row.items}
+          linksToDownloads={false}
           onOpenChange={(open) => setAsking(open ? 'search' : null)}
-          size="lg"
-          title={t('queue.rejections.search.title', { title })}
-        >
-          <ReleaseCandidates
-            detail={{ key: row.key, owner: row.owner, target: row.target, title: row.title }}
-            items={row.items}
-            linksToDownloads={false}
-          />
-        </ModalDialog>
+          subject={title}
+        />
       ) : null}
       {row.releaseTitle === null ? null : (
         <BlockRelease

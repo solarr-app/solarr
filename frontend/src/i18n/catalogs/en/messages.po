@@ -4165,11 +4165,6 @@ msgstr "Hide {count, plural, one {# refused} other {# refused}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.manualSearch.hide"
-msgstr "Hide releases"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "appearance.theme.high-contrast"
 msgstr "High contrast"
 
@@ -6885,11 +6880,6 @@ msgstr "Released {date}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "release.title"
-msgstr "Releases"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "target.fact.releases"
 msgstr "Releases {date}"
 
@@ -7710,7 +7700,7 @@ msgstr "Search by hand"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "queue.rejections.search.title"
+msgid "release.search.title"
 msgstr "Search by hand for {title}"
 
 #. js-lingui-explicit-id

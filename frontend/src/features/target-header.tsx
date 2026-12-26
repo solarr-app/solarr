@@ -12,6 +12,7 @@ import {
 import { kindLabel, sourceName } from '../i18n/host-words'
 import { useI18n, useTranslate } from '../i18n/i18n-context'
 import { Button, Disclosure, Fact, FactLine, Icon, MenuButton, useHeldRowFocus } from '../ui'
+import { ReleaseSearchDialog } from './release-candidates'
 import { SceneNumbers } from './scene-numbers'
 import { SeriesAliases } from './series-aliases'
 import { itemName } from './subject'
@@ -35,12 +36,9 @@ import { WriteState } from './write-state'
  * monitored ones and says so; choosing a release by hand stays with the items
  * it is for, because no release covers a whole series.
  */
-export function TitleSearch({
-  detail,
-  isPicking,
-  onPick,
-}: Readonly<{ detail: TargetDetail; isPicking: boolean; onPick: (next: boolean) => void }>) {
+export function TitleSearch({ detail }: Readonly<{ detail: TargetDetail }>) {
   const t = useTranslate()
+  const [isPicking, setPicking] = useState(false)
   const sole = soleItem(detail)
   const one = useStartSearchOperation()
   const parts = useStartSearchOperations()
@@ -81,9 +79,16 @@ export function TitleSearch({
           >
             {t('target.search')}
           </Button>
-          <Button onPress={() => onPick(!isPicking)} variant="secondary">
-            {t(isPicking ? 'target.manualSearch.hide' : 'target.manualSearch')}
+          <Button onPress={() => setPicking(true)} variant="secondary">
+            {t('target.manualSearch')}
           </Button>
+          <ReleaseSearchDialog
+            detail={detail}
+            isOpen={isPicking}
+            items={[sole.key]}
+            onOpenChange={setPicking}
+            subject={detail.title}
+          />
         </>
       )}
       {/* The button itself reads as pending. */}
