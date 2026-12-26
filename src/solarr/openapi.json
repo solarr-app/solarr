@@ -17506,6 +17506,16 @@
             },
             "description": "Nothing the request names is held."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request conflicts with what the host holds."
+          },
           "413": {
             "content": {
               "text/plain": {
@@ -17532,6 +17542,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Gateway"
           }
         },
         "security": [

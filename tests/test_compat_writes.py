@@ -31,7 +31,7 @@ from solarr.files import ItemFile
 from solarr.jobs import Job, JobState
 from solarr.media import LibraryTarget
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import HostPlugins, discover_metadata_providers
+from solarr.plugins import ActivationError, HostPlugins, discover_metadata_providers
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,
@@ -614,6 +614,33 @@ def _seerr_add_series(host: _Host, seasons: list[int], *, search: bool) -> Mappi
         "Mapping[str, Any]",
         _ok(host.client.post("/sonarr/api/v3/series", headers=AUTH, json=body), 201),
     )
+
+
+def test_an_add_whose_metadata_source_fails_states_the_reason(host: _Host) -> None:
+    """Upstream's add lets the failure through as a 500 ``ErrorModel`` with its text."""
+
+    (looked_up,) = _ok(
+        host.client.get(f"/sonarr/api/v3/series/lookup?term=tvdb:{SEERR_TVDB}", headers=AUTH)
+    )
+    roots = _ok(host.client.get("/sonarr/api/v3/rootfolder", headers=AUTH))
+
+    def refused(_call: object) -> object:
+        raise ActivationError("the source refused")
+
+    host.channel.scripts[("seerr", "lookup")] = refused
+    answer = host.client.post(
+        "/sonarr/api/v3/series",
+        headers=AUTH,
+        json={
+            "tvdbId": SEERR_TVDB,
+            "title": looked_up["title"],
+            "qualityProfileId": host.profile_id,
+            "rootFolderPath": roots[0]["path"],
+        },
+    )
+
+    assert answer.status_code == 500
+    assert "the source refused" in answer.json()["message"]
 
 
 def test_a_seerr_season_request_monitors_and_searches_only_that_season(host: _Host) -> None:

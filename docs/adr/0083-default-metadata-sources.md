@@ -1,6 +1,7 @@
-# ADR-0083: Default metadata sources and a shared TMDB key
+# ADR-0083: Default metadata sources and shared TMDB and TheTVDB keys
 
-Status: accepted (2026-12-23).
+Status: accepted (2026-12-23); amended 2026-12-26 with a shared TheTVDB key
+([below](#amendment-2026-12-26-a-shared-thetvdb-key)).
 Scope: metadata sources on a new host, the TMDB credential, how old movie metadata may get.
 Builds on: ADR-0041 (retained secrets), ADR-0066 (first-run setup code).
 Amends: ADR-0056 (catalog refresh), the age at which a movie is due.
@@ -14,7 +15,8 @@ source (`RadarrCloudRequestBuilder.AuthToken`) and runs a metadata server.
 
 Goal: on a new host, movie and series search work with no metadata setup.
 
-Not goals: a TheTVDB key, so anime setup is unchanged; a hosted metadata
+Not goals: a TheTVDB key, so anime setup is unchanged (superseded by the
+amendment); a hosted metadata
 service; hiding the shared key; changing hosts that already exist.
 
 ## Approaches
@@ -110,3 +112,45 @@ text that tells a person the TMDB credential is optional.
 
 A TMDB account for the project and its read access token. Implementation can
 finish with the constant empty; the feature takes effect when the token lands.
+
+## Amendment 2026-12-26: a shared TheTVDB key
+
+Only TheTVDB gives absolute episode numbers, so anime still needed an account and
+an API key ([#44](https://github.com/solarr-app/solarr/issues/44)). TheTVDB now
+follows the decisions above, with these specifics:
+
+1. **One shared key**, Solarr's own, as the single constant in
+   `src/solarr/builtins/_tvdb_shared.py`. `.gitleaks.toml` allows that exact value
+   only. It works without a subscriber PIN.
+2. **A person's key always wins.** The shared key is used only by a source with no
+   key. A PIN belongs to the key it was saved with, so one left without a key is not
+   sent.
+3. **A new host starts with TMDB, TheTVDB and TVmaze, in that order.** TheTVDB
+   comes before TVmaze because the first capable source answers a lookup, and TVmaze
+   answers for TheTVDB ids without absolute numbers. TVmaze stays: it keeps series
+   search working while TheTVDB is refused or down. Hosts that already had the
+   offer of Decision 4 gain nothing.
+4. **A lookup by TheTVDB id does not fall back to TVmaze.** If the shared key is
+   refused, adding such a series fails with the message of Decision 5. A series added
+   from TVmaze instead would lack its absolute numbers without anyone noticing.
+5. **One title is offered once.** With two series sources on every new host, a
+   search offers a title and year that several sources list from one of them: the
+   source the library holds it by, or else the one that answers first. On a new host
+   a person therefore picks the TheTVDB entry, not a TVmaze one without absolute
+   numbers. TheTVDB's search also matches loosely, so its hits are listed with the
+   title asked for first.
+6. **Refusals.** A 401 or 429, at login or later, gives the messages of Decision 5
+   for the shared key, and names the saved key or PIN for a personal one.
+7. **A build without the key** needs a personal one, and a new host starts with TMDB
+   and TVmaze. A build without the TMDB token still adds no defaults at all. On a
+   host whose TheTVDB source had no key of its own, that source then shows as
+   unavailable and TVmaze answers TheTVDB ids, as on hosts before this amendment.
+
+The key's login token holds the key and a numeric id, with no name or email address
+(checked 2026-12-26). Withdrawing the key, by a release or by TheTVDB, breaks lookups
+through every TheTVDB source without a personal key; library, downloads and imports
+do not depend on it.
+
+Alternatives: leave TheTVDB for people to add, which keeps a setup step before anime
+works; or drop TVmaze from new hosts, which leaves series with nothing when the
+shared key is refused.

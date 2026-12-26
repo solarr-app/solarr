@@ -96,6 +96,8 @@ _REFUSALS: tuple[tuple[str, dict[str, str], str], ...] = (
     ("org.solarr.tmdb", {"api_token": _SECRET, "api_key": _SECRET}, "exactly one TMDB API token or API key is required"),
     ("org.solarr.tmdb", {"api_key": _SECRET, "base_url": "ftp://tmdb.example"}, "TMDB base URL must be an http or https URL"),
     ("org.solarr.tmdb", {"api_key": _SECRET, "image_base_url": "images.example"}, "TMDB image base URL must be an http or https URL"),
+    ("org.solarr.tvdb", {}, "a TheTVDB API key is required"),
+    ("org.solarr.tvdb", {"pin": _SECRET}, "a TheTVDB API key is required"),
     ("org.solarr.tvdb", {"api_key": _SECRET, "base_url": "tvdb.example"}, "TVDB base URL must be an http or https URL"),
     ("org.solarr.tvmaze", {"base_url": "tvmaze.example"}, "TVmaze base URL must be an http or https URL"),
     ("org.solarr.webhook", {"url": "hooks.example", "surface": "sonarr"}, "webhook URL must be an absolute HTTP URL"),

@@ -1,4 +1,4 @@
-"""A new host starts with TMDB and TVmaze, once (ADR-0083)."""
+"""A new host starts with TMDB, TheTVDB and TVmaze, once (ADR-0083)."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from solarr_plugin_api import INDEXER_KIND
 API_KEY = "controlled-host-key"
 PASSWORD = "correct horse battery staple"
 DEFAULTS = [("tmdb", "TMDB", "org.solarr.tmdb"), ("tvmaze", "TVmaze", "org.solarr.tvmaze")]
+TVDB = ("tvdb", "TheTVDB", "org.solarr.tvdb")
 
 
 def _sources(
@@ -96,6 +97,44 @@ def test_a_host_with_only_an_indexer_gains_nothing(tmp_path: Path) -> None:
     engine.dispose()
 
     assert _sources(database) == []
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_new_host_starts_with_thetvdb_when_the_build_has_a_key(
+    tmp_path: Path, shared_tvdb_key: str
+) -> None:
+    database = tmp_path / "library.db"
+
+    assert _sources(database) == [DEFAULTS[0], TVDB, DEFAULTS[1]]
+    for stored in tmp_path.rglob("*"):
+        if stored.is_file():
+            assert shared_tvdb_key.encode() not in stored.read_bytes()
+
+    app = create_app(database, API_KEY)
+    with TestClient(app, headers={"X-Api-Key": API_KEY}):
+        providers = app.state.runtime.metadata_providers
+        # Before TVmaze, which has no absolute numbers for anime.
+        assert providers.capable_keys(frozenset({"lookup", "series", "tvdb"})) == (
+            "tvdb",
+            "tvmaze",
+        )
+
+
+def test_a_host_from_before_the_thetvdb_key_does_not_gain_the_source(
+    tmp_path: Path, shared_tmdb_token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "library.db"
+    assert _sources(database) == DEFAULTS
+
+    monkeypatch.setattr("solarr.builtins._tvdb_shared.SHARED_API_KEY", "controlled-shared-tvdb")
+
+    # Still without an account, so only the marker says it is not new.
+    assert _sources(database) == DEFAULTS
+
+
+@pytest.mark.usefixtures("shared_tvdb_key")
+def test_a_build_with_only_a_thetvdb_key_adds_nothing(tmp_path: Path) -> None:
+    assert _sources(tmp_path / "library.db") == []
 
 
 def test_a_build_without_a_shared_token_adds_nothing(tmp_path: Path) -> None:

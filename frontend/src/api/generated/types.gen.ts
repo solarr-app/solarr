@@ -9881,6 +9881,10 @@ export type AddLibraryTargetErrors = {
      */
     404: Problem;
     /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
      * The body is over the host's limit.
      */
     413: string;
@@ -9888,6 +9892,10 @@ export type AddLibraryTargetErrors = {
      * Validation Error
      */
     422: HttpValidationError | Problem;
+    /**
+     * Bad Gateway
+     */
+    502: Problem;
 };
 
 export type AddLibraryTargetError = AddLibraryTargetErrors[keyof AddLibraryTargetErrors];

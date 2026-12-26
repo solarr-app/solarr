@@ -9,6 +9,7 @@ from typing import ClassVar
 import pytest
 
 from solarr.builtins._tmdb import TmdbRefused
+from solarr.builtins._tvdb import TvdbRefused
 from solarr.host import WriteCoordinator
 from solarr.media.movie import MinimumAvailability, movie_available
 from solarr.metadata import MetadataProviderService
@@ -215,19 +216,31 @@ class _TmdbHandler(QuietHandler):
 class _TvdbHandler(QuietHandler):
     login_body: ClassVar[dict[str, object]] = {}
     authorization = ""
+    #: Search hits to answer with instead of the usual ones.
+    found: ClassVar[list[dict[str, object]]] = []
+    #: What a login, and any other request, is answered with.
+    login_status = 200
+    status = 200
 
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or "0")
         value = json.loads(self.rfile.read(length))
         type(self).login_body = value if isinstance(value, dict) else {}
+        if self.login_status != 200:
+            self.send_error(self.login_status)
+            return
         self._json({"data": {"token": "issued-token"}})
 
     def do_GET(self) -> None:
         type(self).authorization = self.headers.get("Authorization") or ""
+        if self.status != 200:
+            self.send_error(self.status)
+            return
         if self.path.startswith("/v4/search"):
             self._json(
                 {
-                    "data": [
+                    "data": self.found
+                    or [
                         {
                             "tvdb_id": "81189",
                             "name": "Breaking Bad",
@@ -371,6 +384,7 @@ def tmdb_server() -> Iterator[str]:
 
 @pytest.fixture
 def tvdb_server() -> Iterator[str]:
+    _TvdbHandler.login_status = _TvdbHandler.status = 200
     with serve(_TvdbHandler) as url:
         yield f"{url}/v4"
 
@@ -559,6 +573,123 @@ def test_a_refused_shared_token_is_explained_through_the_host(
 
     # Credential redaction leaves the advice readable.
     assert _SHARED_REFUSED in str(caught.value)
+    engine.dispose()
+
+
+def test_tvdb_without_a_key_searches_and_looks_up_with_the_shared_one(
+    tvdb_server: str, shared_tvdb_key: str
+) -> None:
+    adapter, normalized = _registry().activate("org.solarr.tvdb", 1, {"base_url": tvdb_server})
+
+    found = adapter.search(MetadataQuery(MetadataKind.SERIES, "breaking bad"))
+    looked_up = adapter.lookup(
+        MetadataLookup(MetadataKind.SERIES, MetadataIdentifier("tvdb", "81189"))
+    )
+
+    assert _TvdbHandler.login_body == {"apikey": shared_tvdb_key}
+    assert found[0].title == "Breaking Bad"
+    assert looked_up is not None
+    # What the host stores never holds it, so a release can replace it.
+    assert shared_tvdb_key not in normalized.values()
+
+
+def test_a_pin_without_a_key_is_not_sent_with_the_shared_one(
+    tvdb_server: str, shared_tvdb_key: str
+) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.tvdb", 1, {"pin": "controlled-pin", "base_url": tvdb_server}
+    )
+
+    assert adapter.probe().ok
+    assert _TvdbHandler.login_body == {"apikey": shared_tvdb_key}
+
+
+@pytest.mark.usefixtures("shared_tvdb_key")
+def test_a_personal_tvdb_key_replaces_the_shared_one(tvdb_server: str) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.tvdb",
+        1,
+        {"api_key": "controlled-secret", "pin": "controlled-pin", "base_url": tvdb_server},
+    )
+
+    assert adapter.probe().ok
+    assert _TvdbHandler.login_body == {"apikey": "controlled-secret", "pin": "controlled-pin"}
+
+
+_SHARED_TVDB_REFUSED = (
+    "TheTVDB refused Solarr's shared access. "
+    "Add your own TheTVDB API key under Settings → Metadata sources."
+)
+
+
+@pytest.mark.parametrize("refused_at", ("login", "request"))
+@pytest.mark.parametrize(
+    ("status", "configuration", "message"),
+    (
+        (401, {}, _SHARED_TVDB_REFUSED),
+        (
+            429,
+            {},
+            (
+                "Solarr's shared TheTVDB access is busy. Try again later, "
+                "or add your own TheTVDB API key under Settings → Metadata sources."
+            ),
+        ),
+        (
+            401,
+            {"api_key": "controlled-secret"},
+            "TheTVDB refused the API key or subscriber PIN saved for this source.",
+        ),
+        (
+            429,
+            {"api_key": "controlled-secret"},
+            "TheTVDB is limiting requests made with this source's API key. Try again later.",
+        ),
+    ),
+)
+@pytest.mark.usefixtures("shared_tvdb_key")
+def test_tvdb_refusals_say_what_to_do(
+    tvdb_server: str, refused_at: str, status: int, configuration: dict[str, str], message: str
+) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.tvdb", 1, {**configuration, "base_url": tvdb_server}
+    )
+    if refused_at == "login":
+        _TvdbHandler.login_status = status
+        assert adapter.probe() == ProbeResult(False, message)
+    else:
+        _TvdbHandler.status = status
+    with pytest.raises(TvdbRefused) as looked_up:
+        adapter.lookup(MetadataLookup(MetadataKind.SERIES, MetadataIdentifier("tvdb", "81189")))
+    with pytest.raises(TvdbRefused) as searched:
+        adapter.search(MetadataQuery(MetadataKind.SERIES, "breaking bad"))
+
+    assert str(looked_up.value) == str(searched.value) == message
+
+
+def test_a_refused_shared_tvdb_key_is_explained_through_the_host(
+    tvdb_server: str, shared_tvdb_key: str, tmp_path: Path
+) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    service = MetadataProviderService(
+        _registry(),
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    service.add(
+        PluginInstance(None, "tvdb", "TheTVDB", "org.solarr.tvdb", 1, {"base_url": tvdb_server})
+    )
+    _TvdbHandler.login_status = 401
+
+    with pytest.raises(ActivationError) as caught:
+        service.search("tvdb", MetadataQuery(MetadataKind.SERIES, "breaking bad"))
+
+    # Credential redaction leaves the advice readable, and the key is not in it.
+    assert _SHARED_TVDB_REFUSED in str(caught.value)
+    assert shared_tvdb_key not in str(caught.value)
     engine.dispose()
 
 
@@ -762,6 +893,26 @@ def test_tvdb_search_reads_both_spellings_of_a_series_id(tvdb_server: str) -> No
     assert candidates[0].year == 2008
     assert candidates[0].poster_url == "https://artwork.invalid/bb.jpg"
     assert adapter.search(MetadataQuery(MetadataKind.MOVIE, "b")) == ()
+
+
+def test_tvdb_search_lists_the_title_asked_for_before_loose_matches(
+    tvdb_server: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As the live API answered "frieren" on 2026-12-26: German "Frieden" first.
+    names = ("Labyrinth of Peace", "Star Route: Extras", "Haunted", "Star  Route")
+    monkeypatch.setattr(
+        _TvdbHandler,
+        "found",
+        [{"tvdb_id": str(number), "name": name} for number, name in enumerate(names, 1)],
+    )
+    adapter, _ = _registry().activate(
+        "org.solarr.tvdb", 1, {"api_key": "controlled-secret", "base_url": tvdb_server}
+    )
+
+    candidates = adapter.search(MetadataQuery(MetadataKind.SERIES, "star route"))
+
+    # The title itself, one holding it, then the rest as TheTVDB ranked them.
+    assert [candidate.identifier.value for candidate in candidates] == ["4", "2", "1", "3"]
 
 
 def test_a_search_limit_is_honoured_by_the_adapter(tvdb_server: str) -> None:

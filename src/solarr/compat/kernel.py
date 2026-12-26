@@ -15,6 +15,7 @@ literals (ADR-0018 Decision 5).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -31,6 +32,8 @@ EMULATED_VERSIONS: Mapping[str, str] = {
     "radarr": "6.3.0.10514",
     "sonarr": "4.0.19.2979",
 }
+logger = logging.getLogger(__name__)
+
 SURFACES: tuple[str, ...] = tuple(sorted(EMULATED_VERSIONS))
 
 API_KEY_HEADER = "X-Api-Key"
@@ -79,6 +82,20 @@ class UpstreamError(Exception):
         # and answers all that failed, in the order it declares them;
         # :func:`refuse` fills this.
         self.also: tuple[UpstreamError, ...] = ()
+
+
+class ProviderFailedError(Exception):
+    """A metadata source failed, not the request; ``status`` is upstream's for the call.
+
+    Upstream's metadata search wraps the failure in ``SkyHookException``, which
+    the error pipeline answers ``503``. Its add does not, and an unhandled
+    ``HttpException`` is a ``500``. Both are an ``ErrorModel`` with the reason
+    (Sonarr and Radarr ``SkyHookProxy``, ``SonarrErrorPipeline``).
+    """
+
+    def __init__(self, message: str, *, status: int) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def refuse(failures: Sequence[UpstreamError]) -> None:
@@ -345,6 +362,13 @@ def guarded(authenticate: Authenticate, handler: Endpoint) -> Endpoint:
             return await handler(request)
         except UpstreamError as error:
             return failure(error)
+        except ProviderFailedError as error:
+            logger.warning("%s", error)
+            # The service redacted the reason already, so unlike an unexpected
+            # failure's text it can leave the host.
+            return JSONResponse(
+                {"message": str(error)}, status_code=error.status, headers=_ERROR_PIPELINE_HEADERS
+            )
 
     return endpoint
 

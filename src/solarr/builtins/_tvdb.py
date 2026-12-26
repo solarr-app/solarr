@@ -23,6 +23,7 @@ from solarr_plugin_api import (
     ProbeResult,
 )
 
+from . import _tvdb_shared
 from ._http import require_http_url
 from ._metadata_http import (
     JsonObject,
@@ -36,10 +37,38 @@ from ._metadata_http import (
 )
 
 
+class TvdbRefused(Exception):
+    """TheTVDB answered, but turned the key away; the message says what to do."""
+
+
+_PERSONAL_REFUSALS = {
+    401: "TheTVDB refused the API key or subscriber PIN saved for this source.",
+    429: "TheTVDB is limiting requests made with this source's API key. Try again later.",
+}
+_SHARED_REFUSALS = {
+    401: (
+        "TheTVDB refused Solarr's shared access. "
+        "Add your own TheTVDB API key under Settings → Metadata sources."
+    ),
+    429: (
+        "Solarr's shared TheTVDB access is busy. Try again later, "
+        "or add your own TheTVDB API key under Settings → Metadata sources."
+    ),
+}
+
+
 class TvdbMetadataProvider:
     def __init__(self, configuration: Mapping[str, str]) -> None:
-        self._api_key = configuration["api_key"]
-        self._pin = configuration.get("pin", "")
+        self._api_key = configuration.get("api_key", "").strip()
+        self._pin = configuration.get("pin", "").strip()
+        self._refusals = _PERSONAL_REFUSALS
+        if not self._api_key:
+            self._api_key = _tvdb_shared.SHARED_API_KEY
+            # A PIN belongs to the personal key it was saved with.
+            self._pin = ""
+            self._refusals = _SHARED_REFUSALS
+        if not self._api_key:
+            raise ValueError("a TheTVDB API key is required")
         self._base_url = require_http_url(
             configuration.get("base_url", "https://api4.thetvdb.com/v4"), "TVDB base URL"
         ).rstrip("/")
@@ -50,22 +79,31 @@ class TvdbMetadataProvider:
         body: dict[str, str] = {"apikey": self._api_key}
         if self._pin:
             body["pin"] = self._pin
-        payload = json_request(
-            Request(
-                f"{self._base_url}/login",
-                data=json.dumps(body).encode(),
-                headers={"Accept": "application/json", "Content-Type": "application/json"},
-                method="POST",
-            ),
-            timeout=self._timeout,
-            credentialed=True,
-        )
+        try:
+            payload = json_request(
+                Request(
+                    f"{self._base_url}/login",
+                    data=json.dumps(body).encode(),
+                    headers={"Accept": "application/json", "Content-Type": "application/json"},
+                    method="POST",
+                ),
+                timeout=self._timeout,
+                credentialed=True,
+            )
+        except HTTPError as error:
+            raise self._refusal(error) from None
         data = object_value(payload.get("data"))
         token = text_value(data.get("token")) if data is not None else ""
         if not token:
             raise ValueError("TVDB login response has no token")
         self._token = token
         return token
+
+    def _refusal(self, error: HTTPError) -> Exception:
+        """What to tell a person about a refused key, or the error itself."""
+
+        message = self._refusals.get(error.code)
+        return error if message is None else TvdbRefused(message)
 
     def _request(self, path: str) -> dict[str, object]:
         for attempt in (0, 1):
@@ -84,12 +122,14 @@ class TvdbMetadataProvider:
                     self._token = None
                     if attempt == 0:
                         continue
-                raise
+                raise self._refusal(error) from None
         raise RuntimeError("unreachable")  # pragma: no cover
 
     def probe(self) -> ProbeResult:
         try:
             self._login()
+        except TvdbRefused as refused:
+            return ProbeResult(False, str(refused))
         except Exception:  # noqa: BLE001 -- adapter probe contains its transport errors
             return ProbeResult(False, "TVDB probe failed")
         return ProbeResult(True, "TVDB responded")
@@ -126,6 +166,9 @@ class TvdbMetadataProvider:
             )
             if len(candidates) == request.limit:
                 break
+        # TVDB also matches loosely on translations, and lists those hits among or
+        # above the title asked for: "frieren" answers a dozen German "Frieden" first.
+        candidates.sort(key=lambda candidate: _distance(request.term, candidate))
         return tuple(candidates)
 
     def lookup(self, request: MetadataLookup) -> MetadataResult | None:
@@ -514,6 +557,20 @@ def _aliases(data: Mapping[str, object]) -> tuple[MetadataAlternateTitle, ...]:
         for item in objects_value(data.get("aliases"))
         if (alias := text_value(item.get("name"))) and text_value(item.get("language")) in languages
     )
+
+
+def _distance(term: str, candidate: MetadataCandidate) -> int:
+    """0 for a title that is the term, 1 for one that holds it, 2 for any other."""
+
+    wanted = _folded(term)
+    titles = (_folded(candidate.title), _folded(candidate.original_title))
+    if wanted in titles:
+        return 0
+    return 1 if any(wanted in title for title in titles) else 2
+
+
+def _folded(text: str) -> str:
+    return " ".join(text.casefold().split())
 
 
 def _object_id(value: object) -> int | None:
