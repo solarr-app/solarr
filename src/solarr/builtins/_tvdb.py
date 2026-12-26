@@ -129,9 +129,10 @@ class TvdbMetadataProvider:
     def lookup(self, request: MetadataLookup) -> MetadataResult | None:
         """The series with its English titles, where TVDB has them.
 
-        A translation request that fails, other than by finding nothing, fails
-        the lookup: answering with the original titles would let a brief outage
-        replace the English ones a library already stores.
+        A translation request that fails, or answers without data, fails the
+        lookup: answering with the original titles would let a brief outage
+        replace the English ones a library already stores. TVDB says it has no
+        English title with a 404 for the series and a null name for an episode.
         """
 
         if request.kind is not MetadataKind.SERIES or request.identifier.namespace != "tvdb":
@@ -199,7 +200,7 @@ class TvdbMetadataProvider:
             payload = self._request(f"series/{quote(series, safe='')}/translations/{_ENGLISH}")
         except MetadataNotFound:
             return ""
-        return text_value((object_value(payload.get("data")) or {}).get("name"))
+        return text_value(_translation(payload).get("name"))
 
     def _english_episode_titles(self, series: str) -> dict[int, str]:
         """English titles by episode id, read page by page.
@@ -215,8 +216,11 @@ class TvdbMetadataProvider:
                     f"series/{quote(series, safe='')}/episodes/default/{_ENGLISH}?page={page}"
                 )
             except MetadataNotFound:
-                break
-            data = object_value(payload.get("data")) or {}
+                if page == 0:
+                    break
+                # Past its last page TVDB answers an empty one, never a 404.
+                raise ValueError("TVDB episode translations ended early") from None
+            data = _translation(payload)
             listed = {
                 identifier: text_value(value.get("name"))
                 for value in objects_value(data.get("episodes"))
@@ -512,6 +516,13 @@ def _object_id(value: object) -> int | None:
     text = text_value(value)
     _prefix, separator, tail = text.rpartition("-")
     return integer_value(tail) if separator else None
+
+
+def _translation(payload: Mapping[str, object]) -> dict[str, object]:
+    data = object_value(payload.get("data"))
+    if data is None:
+        raise ValueError("TVDB translation response has no data")
+    return data
 
 
 def _original_title(name: str, title: str) -> str:

@@ -20,7 +20,7 @@ from solarr.builtins._tvdb import TvdbMetadataProvider
 from solarr.catalog_refresh import CatalogRefreshService, RefreshUnavailableError
 from solarr.host import WriteCoordinator
 from solarr.library_writes import LibraryWriteService
-from solarr.media import LibraryTarget, TvRecord
+from solarr.media import LibraryTarget, TvRecord, with_edited_aliases
 from solarr.metadata import MetadataProviderService
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import discover_metadata_providers
@@ -65,8 +65,11 @@ class Tvdb:
     page_size: int = 500
     #: Whether a page says where the next one is.
     links: bool = True
-    #: Paths starting with one of these answer 503.
+    #: Paths starting with one of these answer ``failure``.
     failing: tuple[str, ...] = ()
+    failure: tuple[int, object] = (503, {"status": "failure"})
+    #: Answer the first page whatever page is asked for, as a proxy might.
+    ignores_page: bool = False
     asked: list[str] = field(default_factory=list[str])
     url: str = ""
 
@@ -82,7 +85,7 @@ class Tvdb:
         parts = urlsplit(path)
         self.asked.append(path)
         if path.startswith(self.failing):
-            return 503, {"status": "failure"}
+            return self.failure
         if parts.path == "/series/900001/extended":
             return 200, {
                 "data": {
@@ -105,7 +108,7 @@ class Tvdb:
         if parts.path == "/series/900001/translations/eng" and self.english is not None:
             return 200, {"data": {"language": "eng", "name": self.english}}
         if parts.path == "/series/900001/episodes/default/eng":
-            page = int(parse_qs(parts.query)["page"][0])
+            page = 0 if self.ignores_page else int(parse_qs(parts.query)["page"][0])
             # Newest first, so only the episode id says which one a title is for.
             rows = [
                 {"id": 7000 + number, "name": english}
@@ -183,6 +186,14 @@ def test_every_page_of_episodes_is_translated(tvdb: Tvdb, links: bool, count: in
     tvdb.episodes = {n: (f"第{n}話", f"Episode {n}") for n in range(1, count + 1)}
 
     assert _titles(tvdb.lookup()) == [f"Episode {n}" for n in range(1, count + 1)]
+
+
+def test_a_source_that_repeats_a_page_does_not_hold_the_lookup(tvdb: Tvdb) -> None:
+    tvdb.page_size = 1
+    tvdb.ignores_page = True
+
+    # The one page it gives lists the last episode.
+    assert _titles(tvdb.lookup()) == ["出航", "The Storm"]
 
 
 def test_a_series_made_in_english_costs_no_translation_request(tvdb: Tvdb) -> None:
@@ -284,23 +295,41 @@ def test_a_refresh_restores_english_titles_an_earlier_one_replaced(
     assert _shown(library.record(target)) == expected
 
 
+def test_a_restored_title_does_not_bring_back_an_alias_a_person_removed(
+    tvdb: Tvdb, library: Library
+) -> None:
+    target = library.add(tvdb.lookup())
+    library.store.replace_tv(with_edited_aliases(library.record(target), ()))
+    english, tvdb.english = tvdb.english, None
+    library.refresher.refresh(target)
+    assert library.record(target).title == "星の航路"
+
+    tvdb.english = english
+    library.refresher.refresh(target)
+
+    assert _shown(library.record(target))[:2] == ("Star Route", [])
+
+
 @pytest.mark.parametrize(
-    "failing",
+    ("failing", "failure"),
     [
-        "/series/900001/translations/eng",
-        "/series/900001/episodes/default/eng",
-        "/series/900001/episodes/default/eng?page=1",
+        ("/series/900001/translations/eng", (503, {})),
+        ("/series/900001/translations/eng", (200, {"data": None})),
+        ("/series/900001/episodes/default/eng", (503, {})),
+        ("/series/900001/episodes/default/eng", (200, {"data": None})),
+        ("/series/900001/episodes/default/eng?page=1", (503, {})),
+        ("/series/900001/episodes/default/eng?page=1", (404, {})),
     ],
 )
 def test_a_failed_translation_request_leaves_the_stored_titles(
-    tvdb: Tvdb, library: Library, failing: str
+    tvdb: Tvdb, library: Library, failing: str, failure: tuple[int, object]
 ) -> None:
     tvdb.page_size = 1
     target = library.add(tvdb.lookup())
     held = _shown(library.record(target))
     assert held == ("Star Route", ["星の航路"], ["Departure", "The Storm"])
 
-    tvdb.failing = (failing,)
+    tvdb.failing, tvdb.failure = (failing,), failure
     with pytest.raises(RefreshUnavailableError):
         library.refresher.refresh(target)
 

@@ -226,11 +226,14 @@ Sonarr `develop` @ `cab419a`, Radarr `develop` @ `2c205ed`:
     another language a lookup also requests the English series title and the
     paged English episode list, matched by episode id. What TVDB has no English
     title for keeps its original one, and the original series title becomes an
-    alias (ADR-0054). A translation request that fails, other than by finding
-    nothing, fails the whole lookup: a refresh then passes over the source as for
-    any failure and the stored titles stay, where falling back to the original
-    titles would let a brief outage replace them. The cost is that such a series
-    cannot be added from TVDB during that outage either.
+    alias (ADR-0054). A translation request that fails, or answers without
+    data, fails the whole lookup, where falling back to the original titles would
+    let a brief outage replace stored English ones. A refresh then passes over the
+    source as for any failure: the stored titles stay, unless another source's
+    listing is accepted for an imported series (Decision 9), whose titles it then
+    takes. The cost is that such a series cannot be added from TVDB during that
+    outage either. An old title a person removed in the alias editor is not added
+    back as an alias when the title changes.
 
 ## Alternatives
 
