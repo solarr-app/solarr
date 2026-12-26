@@ -3285,7 +3285,8 @@ export const messageDescriptors = {
   }),
   'seasonPacks.description': defineMessage({
     id: 'seasonPacks.description',
-    message: 'How much of a season pack must be new or better before Solarr grabs it on its own. An episode without a file counts as new. Files that are already better than the pack are kept.',
+    message:
+      'How much of a season pack must be new or better before Solarr grabs it on its own. An episode without a file counts as new. Files that are already better than the pack are kept.',
   }),
   'seasonPacks.pending': defineMessage({
     id: 'seasonPacks.pending',
