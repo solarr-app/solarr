@@ -1,0 +1,120 @@
+"""Why an automatic search chose nothing, in one sentence a person can act on.
+
+The refusals are stored one by one with the acquisition. This sums them up for
+its message and the search's log line: how many releases each gate turned down
+and the refused release that came closest, so a profile that refuses every
+usable release does not read as an indexer problem.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+
+from solarr.acquisition_judging import Assessment, Graded
+from solarr.log_text import counted
+from solarr.queue import RejectionCategory, SearchFailure
+
+__all__ = ["failure_message", "search_failure", "unavailable_text"]
+
+#: What follows the count of the releases each gate refused.
+_REFUSED_FOR: Mapping[RejectionCategory, str] = {
+    # This target's release: a pack too wide, or not aired yet.
+    RejectionCategory.MISMATCH: "of a shape a search does not take",
+    RejectionCategory.QUALITY: "in a quality not in the profile",
+    RejectionCategory.LANGUAGE: "without the profile's language",
+    RejectionCategory.FORMAT_SCORE: "below the custom-format minimum",
+    RejectionCategory.NOT_UPGRADE: "no better than the present file",
+    RejectionCategory.SIZE: "outside the size limits",
+    RejectionCategory.SEEDERS: "below the minimum seeders",
+    RejectionCategory.BLOCKLISTED: "blocklisted",
+    RejectionCategory.DOWNLOADING: "already downloading",
+    RejectionCategory.OTHER: "for other reasons",
+}
+_FOREIGN = "for other titles or episodes"
+
+
+def unavailable_text(assessment: Assessment) -> str:
+    """The indexers that gave no answer, each with the end of its back-off."""
+
+    until = dict(assessment.backed_off)
+    return ", ".join(
+        f"{key} (backed off until {until[key].isoformat(timespec='seconds')})"
+        if key in until
+        else key
+        for key in assessment.unavailable
+    )
+
+
+def search_failure(assessment: Assessment) -> SearchFailure:
+    """Why the search would choose nothing: the one classification, read by
+    callers as the code and shown to people as ``failure_message``."""
+
+    if not assessment.eligible:
+        return SearchFailure.NO_ELIGIBLE_INDEXERS
+    if assessment.unavailable and len(assessment.unavailable) == assessment.provider_count:
+        return SearchFailure.INDEXERS_UNAVAILABLE
+    if assessment.searched:
+        return SearchFailure.NOTHING_ACCEPTED
+    return SearchFailure.NO_CANDIDATES
+
+
+def failure_message(assessment: Assessment, failure: SearchFailure) -> str:
+    if failure is SearchFailure.INDEXERS_UNAVAILABLE:
+        # Here the indexers are the reason, so they are named (ADR-0059).
+        return f"all eligible indexers unavailable: {unavailable_text(assessment)}"
+    if failure is SearchFailure.NO_ELIGIBLE_INDEXERS:
+        message = "no eligible indexers for target tags"
+    elif failure is SearchFailure.NOTHING_ACCEPTED:
+        message = _refusals(assessment)
+    else:
+        message = "no indexer returned candidates"
+    if assessment.unavailable:
+        message += (
+            f"; {len(assessment.unavailable)} of "
+            f"{counted(assessment.provider_count, 'indexer')} unavailable"
+        )
+    return message
+
+
+def _refusals(assessment: Assessment) -> str:
+    refused = [entry for entry in assessment.graded if entry.grade is None]
+    reasons = Counter(
+        _REFUSED_FOR[entry.category or RejectionCategory.OTHER] if entry.claims_target else _FOREIGN
+        for entry in refused
+    )
+    message = f"{counted(len(refused), 'release')} found, none accepted: " + ", ".join(
+        f"{count} {reason}" for reason, count in reasons.most_common()
+    )
+    closest = _closest(assessment)
+    if closest is not None:
+        message += f"; closest: {closest.release.title}, {closest.reason}"
+    return message
+
+
+def _closest(assessment: Assessment) -> Graded | None:
+    """The refused release for a requested item that was nearest to being taken.
+
+    By the profile's own order: its quality, then its custom-format score, then
+    the refused list's order (``_ordered``: seeders, size). A blocklisted
+    release comes after every other, since a person already turned it down.
+    """
+
+    policy = assessment.policy
+
+    def standing(entry: Graded) -> tuple[bool, int]:
+        rank = None if entry.quality is None else policy.profile.rank(entry.quality)
+        return (
+            entry.category is not RejectionCategory.BLOCKLISTED,
+            -1 if rank is None else rank,
+        )
+
+    ours = [entry for entry in assessment.graded if entry.grade is None and entry.claims_target]
+    if not ours:
+        return None
+    best = max(map(standing, ours))
+    # Scoring parses the title, so only the releases it can separate are scored.
+    return max(
+        (entry for entry in ours if standing(entry) == best),
+        key=lambda entry: policy.title_score(entry.release.title, entry.release.size)[0],
+    )

@@ -16,7 +16,7 @@ const sweep: SearchSweepResponse = {
   last_finished: '2026-10-10T08:30:00+00:00',
   last_started: '2026-10-10T08:29:00+00:00',
   last_summary:
-    'searched 3 of 10 due items: 1 grabbed, 2 with nothing found; 7 still due, 0 downloading, 2 not aired',
+    'searched 3 of 10 due items: 1 grabbed, 1 with no releases returned, 1 with releases found but none accepted; 7 still due, 0 downloading, 2 not aired',
   next_due: '2026-10-10T20:29:00+00:00',
   running: true,
 }

@@ -447,6 +447,31 @@ def test_one_indexer_backed_off_is_no_outage(tmp_path: Path) -> None:
     assert record.indexer == "flaky"
 
 
+def test_a_refused_search_counts_the_backed_off_indexers_and_the_debug_log_names_them(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = Clock(STARTED + timedelta(hours=1))
+    pipeline, backoff = _backed_off_pipeline(
+        tmp_path,
+        clock,
+        catalog="titles:Wrong.Film.1982.1080p.BluRay.x264-GRP",
+        extra_indexers=[("flaky", "broken")],
+    )
+    backoff.record_failure("flaky", lambda: "Flaky")
+
+    with caplog.at_level(logging.DEBUG, logger="solarr.acquisition"):
+        record = pipeline.service.start(FILM, ("default",))
+
+    assert record.message == (
+        "1 release found, none accepted: 1 for other titles or episodes; "
+        "1 of 2 indexers unavailable"
+    )
+    assert (
+        "indexers unavailable for Blade Runner 1982: "
+        "flaky (backed off until 2026-10-01T13:01:00+00:00)"
+    ) in [entry.getMessage() for entry in caplog.records if entry.levelno == logging.DEBUG]
+
+
 def test_an_answer_after_the_back_off_lapses_counts_as_recovery(tmp_path: Path) -> None:
     clock = Clock(STARTED + timedelta(hours=1))
     pipeline, backoff = _backed_off_pipeline(tmp_path, clock)

@@ -154,7 +154,7 @@ def nothing_found(target: LibraryTarget, key: str) -> AcquisitionRecord:
         (key,),
         AcquisitionState.FAILED,
         key,
-        "no candidate release was accepted",
+        "1 release found, none accepted: 1 blocklisted",
         search_failure=SearchFailure.NOTHING_ACCEPTED,
     )
 
@@ -322,7 +322,31 @@ def test_searches_are_quiet_and_the_pass_logs_one_line(
     assert [record.getMessage() for record in lines] == [
         f"missing and cutoff search sweep {summary}"
     ]
-    assert summary.startswith("searched 2 of 2 due items: 1 grabbed, 1 with nothing found")
+    assert summary.startswith(
+        "searched 2 of 2 due items: 1 grabbed, 0 with no releases returned, 1 with releases found but none accepted"
+    )
+
+
+def test_the_summary_tells_no_releases_from_releases_all_refused(engine: Engine) -> None:
+    sweep = make_sweep(engine, {SHOW: {"a": day(-1), "b": day(-2), "c": day(-3)}})
+
+    def empty(target: LibraryTarget, key: str) -> AcquisitionRecord:
+        return replace(
+            nothing_found(target, key),
+            message="no indexer returned candidates",
+            search_failure=SearchFailure.NO_CANDIDATES,
+        )
+
+    sweep.acquisitions.answers = {"a": empty, "b": empty}
+
+    summary = sweep.sweep.run()
+
+    assert summary.startswith(
+        "searched 3 of 3 due items: 0 grabbed, 2 with no releases returned, "
+        "1 with releases found but none accepted; 0 still due"
+    )
+    # Neither kind of empty answer is asked again before its wait.
+    assert set(sweep.store.all()) == {(SHOW, "a"), (SHOW, "b"), (SHOW, "c")}
 
 
 def test_backoff_waits_one_three_seven_days_then_weekly(engine: Engine) -> None:
@@ -394,7 +418,7 @@ def test_an_item_a_grab_of_the_same_pass_covered_is_not_searched_again(
 
     assert sweep.searched() == ["e03", "e01"]
     assert summary.startswith(
-        "searched 2 of 3 due items: 1 grabbed, 1 with nothing found, "
+        "searched 2 of 3 due items: 1 grabbed, 0 with no releases returned, 1 with releases found but none accepted, "
         "1 covered by an earlier grab; 0 still due"
     )
 
@@ -495,7 +519,10 @@ def test_a_release_that_cannot_be_fetched_delays_only_its_own_item(engine: Engin
 
     assert sweep.searched() == ["a", "b", "c"]
     assert set(sweep.store.all()) == {(SHOW, "a"), (SHOW, "c")}
-    assert "1 grabbed, 1 with nothing found, 1 failed; 0 still due" in summary
+    assert (
+        "1 grabbed, 0 with no releases returned, 1 with releases found but none accepted, 1 failed; 0 still due"
+        in summary
+    )
     # The next pass does not start at the same item again.
     sweep.sweep.run()
     assert sweep.searched() == []

@@ -50,6 +50,7 @@ from solarr.queue import (
     RemovedEntry,
     SearchFailure,
 )
+from solarr.search_verdict import failure_message, search_failure, unavailable_text
 from solarr.storage import AcquisitionStore
 from solarr_parser import Language, parse_languages
 from solarr_plugin_api import (
@@ -138,45 +139,6 @@ class LiveDownloadStatus:
     stalled: bool = False
     #: Whether the client is finished with the transfer (ADR-0071); None when unknown.
     seed_goal_met: bool | None = None
-
-
-def _unavailable_text(assessment: Assessment) -> str:
-    until = dict(assessment.backed_off)
-    return ", ".join(
-        f"{key} (backed off until {until[key].isoformat(timespec='seconds')})"
-        if key in until
-        else key
-        for key in assessment.unavailable
-    )
-
-
-def _search_failure(assessment: Assessment) -> SearchFailure:
-    """Why the search would choose nothing: the one classification, read by
-    callers as the code and shown to people as ``_failure_message``."""
-
-    if not assessment.eligible:
-        return SearchFailure.NO_ELIGIBLE_INDEXERS
-    if assessment.unavailable and len(assessment.unavailable) == assessment.provider_count:
-        return SearchFailure.INDEXERS_UNAVAILABLE
-    if assessment.searched:
-        return SearchFailure.NOTHING_ACCEPTED
-    return SearchFailure.NO_CANDIDATES
-
-
-_FAILURE_TEXT = {
-    SearchFailure.NO_ELIGIBLE_INDEXERS: "no eligible indexers for target tags",
-    SearchFailure.NOTHING_ACCEPTED: "no candidate release was accepted",
-    SearchFailure.NO_CANDIDATES: "no indexer returned candidates",
-}
-
-
-def _failure_message(assessment: Assessment, failure: SearchFailure) -> str:
-    if failure is SearchFailure.INDEXERS_UNAVAILABLE:
-        return f"all eligible indexers unavailable: {_unavailable_text(assessment)}"
-    message = _FAILURE_TEXT[failure]
-    if assessment.unavailable:
-        message += f"; unavailable: {_unavailable_text(assessment)}"
-    return message
 
 
 def _keys(items: Sequence[MediaItem]) -> tuple[str, ...]:
@@ -454,7 +416,7 @@ class AcquisitionService:
                 authorize_dispatch()
             dispatch_authorized = True
 
-        failure = _search_failure(assessment)
+        failure = search_failure(assessment)
         record = AcquisitionRecord(
             # The id is the store's to assign, so an acquisition is numbered
             # once and by the thing that outlives the process.
@@ -463,7 +425,8 @@ class AcquisitionService:
             item_keys,
             AcquisitionState.FAILED,
             assessment.query,
-            _failure_message(assessment, failure),
+            # ``_transfer`` words the outcome of a chosen release.
+            failure_message(assessment, failure) if chosen is None else "",
             profile=assessment.policy.profile.key,
             rejections=tuple(
                 RejectedRelease(
@@ -510,6 +473,13 @@ class AcquisitionService:
             )
         )
         if logger.isEnabledFor(logging.DEBUG):
+            if assessment.unavailable:
+                # The message only counts them.
+                logger.debug(
+                    "indexers unavailable for %s: %s",
+                    assessment.query,
+                    unavailable_text(assessment),
+                )
             # At the debug level, why each release lost, as upstream's debug
             # log says it (ADR-0049).
             for entry in assessment.graded:

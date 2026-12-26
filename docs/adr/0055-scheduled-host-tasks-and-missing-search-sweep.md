@@ -98,7 +98,8 @@ and catalog refresh need the same "run every N, survive restart" shape.
    the client never answered (`uncertain`) counts for its own item and also
    stops the pass, so a hung client does not spend every item's backoff.
 9. **Logging**: each pass logs one INFO line under `solarr.search_sweep`
-   naming items searched, grabbed, nothing found, skipped and still due. The
+   naming items searched, grabbed, answered with no releases, answered only with
+   refused ones, skipped and still due. The
    per-item "automatic search for …" line the sweep's searches would add is
    logged at DEBUG for sweep searches, so a 25-item pass is one Events line
    plus the grab lines that already name each release. Manual and compat
