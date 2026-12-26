@@ -11,7 +11,8 @@ export type ModalDialogProps = {
   isOpen: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
-  size?: 'md' | 'lg'
+  /** `xl` is for comparing a table's columns, not for forms. */
+  size?: 'md' | 'lg' | 'xl'
 }
 
 /**
@@ -26,6 +27,8 @@ const overlayClass = [
   'transition-opacity ease-standard duration-[var(--solarr-duration-slow)]',
   'data-entering:opacity-0 data-exiting:opacity-0 sm:items-center sm:p-6',
 ].join(' ')
+
+const sizeClass = { md: 'sm:max-w-2xl', lg: 'sm:max-w-4xl', xl: 'sm:max-w-7xl' } as const
 
 /**
  * A temporary editing task that keeps the collection beneath it in context.
@@ -54,7 +57,7 @@ export function ModalDialog({
           'transition-transform ease-standard duration-[var(--solarr-duration-slow)]',
           'data-entering:translate-y-4 data-exiting:translate-y-4 sm:max-h-[min(90dvh,56rem)]',
           'sm:rounded-lg sm:border sm:border-border',
-          size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-2xl',
+          sizeClass[size],
         ].join(' ')}
       >
         <Dialog className="grid max-h-[inherit] grid-rows-[auto_minmax(0,1fr)] outline-hidden">

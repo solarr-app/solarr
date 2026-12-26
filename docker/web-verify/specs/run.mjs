@@ -2462,6 +2462,116 @@ async function searchOutcome(page) {
 }
 
 /**
+ * A hand search answers in front of the reader, however far down the list.
+ *
+ * The releases are stubbed at the network, enough of them to scroll, and the
+ * grab of the last one is refused: its reason has to be in view of its row.
+ */
+async function handSearch(page) {
+  await open(page, `${stack.solarr}/library/tv/bounded-series`)
+  const choices = page.getByRole('checkbox', { name: /^Choose S01E/ })
+  if ((await choices.count()) === 0) {
+    await page.getByRole('button', { name: /^Season 1\b/ }).first().click()
+  }
+  const candidates = Array.from({ length: 24 }, (_, index) => ({
+    accepted: index === 0,
+    acquisition: null,
+    category: index === 0 ? null : 'quality',
+    format_score: 24 - index,
+    grabbable: true,
+    id: `cand-${index}`,
+    indexer: 'Verify Indexer',
+    info_url: null,
+    languages: ['english'],
+    matched_formats: ['hevc', 'Repack'],
+    protocol: 'torrent',
+    published: '2026-10-11T12:00:00Z',
+    quality: 'webdl-1080p',
+    reason: 'verify reason',
+    seeders: 10 + index,
+    size: 1_500_000_000,
+    title: `Bounded.Series.S01E24.1080p.WEB-DL.A.Release.With.A.Long.Name-GRP${index}`,
+  }))
+  const isReleases = (url) => url.pathname === '/api/v1/releases'
+  const isGrab = (url) => url.pathname === '/api/v1/releases/grab'
+  await page.route(isReleases, (route) => route.fulfill({ json: candidates }))
+  await page.route(isGrab, (route) => {
+    if (route.request().postDataJSON().candidate !== 'cand-0') {
+      return route.fulfill({ json: { detail: 'verify refusal' }, status: 409 })
+    }
+    // The list is read again after a grab, and then says so itself.
+    candidates[0].acquisition = 'verify-grab'
+    return route.fulfill({
+      json: {
+        download_client: 'verify', id: 'verify-grab', items: ['x'], key: 'bounded-series',
+        message: 'started', owner: 'tv', release: null, state: 'grabbed', target: 'tv/bounded-series',
+      },
+      status: 201,
+    })
+  })
+  const inside = async (locator, what) => {
+    const box = await locator.boundingBox()
+    if (!box || box.x < 0 || box.y < 0 || box.x + box.width > viewport.width || box.y + box.height > viewport.height) {
+      throw new Error(`${what} is outside the viewport: ${JSON.stringify(box)}`)
+    }
+    return box
+  }
+  try {
+    const last = choices.last()
+    await last.focus()
+    await page.keyboard.press('Space')
+    const start = page.getByRole('button', { name: 'Search by hand', exact: true })
+    await start.focus()
+    const scrolled = await page.evaluate(() => scrollY)
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: /^Search by hand for Bounded Series/ })
+    const first = dialog.getByRole('button', { name: /^Grab / }).first()
+    await first.waitFor()
+    await page.waitForTimeout(400)
+    const evidence = { dialog: await inside(dialog, 'the dialog'), first: await inside(first, 'the first Grab') }
+    const screenshot = `${outDirectory}/hand-search-${viewportName}.png`
+    await page.screenshot({ path: screenshot })
+    await first.focus()
+    await page.keyboard.press('Enter')
+    const download = dialog.getByRole('link', { name: `Open in Downloads: ${candidates[0].title}`, exact: true })
+    await download.waitFor()
+    await page.waitForTimeout(200)
+    if (!await download.evaluate((node) => node === document.activeElement)) {
+      throw new Error(
+        `a grab left focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`,
+      )
+    }
+    const grab = dialog.getByRole('button', { name: /^Grab / }).last()
+    await grab.focus()
+    await page.keyboard.press('Enter')
+    const alert = dialog.getByRole('alert')
+    await alert.waitFor()
+    evidence.refusal = await inside(alert, 'the refused grab')
+    evidence.lastGrab = await inside(grab, 'the refused row')
+    const refused = `${outDirectory}/hand-search-refused-${viewportName}.png`
+    await page.screenshot({ path: refused })
+    const wide = await dialog.evaluate((node) =>
+      [node, ...node.querySelectorAll('*')].some(
+        (one) => ['auto', 'scroll'].includes(getComputedStyle(one).overflowX) && one.scrollWidth > one.clientWidth + 1,
+      ),
+    )
+    if (wide) throw new Error('the releases scroll sideways inside the dialog')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(200)
+    if (!await start.evaluate((node) => node === document.activeElement)) {
+      throw new Error('closing the hand search did not return focus to its button')
+    }
+    const after = await page.evaluate(() => scrollY)
+    if (Math.abs(after - scrolled) > 2) throw new Error(`the page moved from ${scrolled} to ${after}`)
+    return { ...evidence, refused, screenshot, scrolled }
+  } finally {
+    await page.unroute(isReleases)
+    await page.unroute(isGrab)
+  }
+}
+
+/**
  * Quality sizes, by pointer and by browser Back.
  *
  * SDTV is stored with a maximum and "prefer the largest", so the preference
@@ -3456,6 +3566,7 @@ async function runSmoke(page) {
     'activity-tabs': () => activityTabs(page),
     aliases: () => seriesAliases(page),
     'search-outcome': () => searchOutcome(page),
+    'hand-search': () => handSearch(page),
     'quality-sizes': () => qualitySizes(page),
     'held-controls': () => heldControls(page),
     'settings-keyboard': () => settingsKeyboard(page),

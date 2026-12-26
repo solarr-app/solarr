@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useGrabRelease } from '../api/mutations'
 import { qualityDefinitionsQuery, releaseCandidatesQuery } from '../api/queries'
@@ -9,6 +9,7 @@ import { useMediaQuery, wideDataQuery } from '../design/use-media-query'
 import { languageLabel, stateLabel, stateTone } from '../i18n/host-words'
 import { useI18n, useTranslate } from '../i18n/i18n-context'
 import type { MessageKey } from '../i18n/message-manifest'
+import { useFailureMessage } from '../shell/permissions'
 import {
   Button,
   Checkbox,
@@ -17,10 +18,13 @@ import {
   EmptyState,
   Fact,
   FactLine,
+  ModalDialog,
   Pager,
   StatusLabel,
   StatusPill,
   TextField,
+  ToastCard,
+  ToastStack,
   type Column,
   type TableSort,
 } from '../ui'
@@ -28,6 +32,7 @@ import { anyState } from './filters'
 import { ReadState } from './read-state'
 import { ReleaseName } from './release-name'
 import { useResponsivePaging } from './responsive-paging'
+import { itemSubject } from './subject'
 import { WriteState } from './write-state'
 
 /**
@@ -51,7 +56,7 @@ import { WriteState } from './write-state'
  * A release already downloading says so and links to its download instead of
  * offering the grab again.
  */
-export type ReleaseCandidatesProps = {
+type ReleaseCandidatesProps = {
   /** The title searched for: enough to name it, ask for it and grab for it. */
   detail: Pick<TargetDetail, 'key' | 'owner' | 'target' | 'title'>
   items: readonly string[]
@@ -59,19 +64,81 @@ export type ReleaseCandidatesProps = {
   linksToDownloads?: boolean
 }
 
-export function ReleaseCandidates({
+/**
+ * The manual search in its dialog, the one way it opens everywhere.
+ *
+ * It is started from a toolbar that follows the reader down a long list, so
+ * results placed in the page would land wherever the list begins, out of sight
+ * of the button. A dialog is in front of the reader wherever they were, serves
+ * a selection across sections, and gives the place and focus back when closed.
+ */
+export function ReleaseSearchDialog({
+  isOpen,
+  onOpenChange,
+  subject,
+  ...search
+}: Readonly<
+  ReleaseCandidatesProps & {
+    isOpen: boolean
+    onOpenChange: (open: boolean) => void
+    /** What is searched for, as its reader knows it: "Babylon 5 — S01E02". */
+    subject: string
+  }
+>) {
+  const t = useTranslate()
+  const failure = useFailureMessage()
+  // Held outside the dialog's content, which is gone once it closes: a grab
+  // still out then can fail, and has to say so.
+  const grab = useGrabRelease()
+  const { reset } = grab
+  const dismiss = useCallback(() => reset(), [reset])
+  return (
+    <>
+      <ModalDialog
+        isOpen={isOpen}
+        onOpenChange={(open) => {
+          // A failure read in the dialog is not told again outside it.
+          if (!open && grab.isError) reset()
+          onOpenChange(open)
+        }}
+        size="xl"
+        title={t('release.search.title', { title: subject })}
+      >
+        <ReleaseCandidates {...search} grab={grab} />
+      </ModalDialog>
+      {!isOpen && grab.isError ? (
+        <ToastStack>
+          <ToastCard
+            detail={itemSubject(
+              grab.variables.candidate.title,
+              failure(grab.error, t('state.error.title')),
+            )}
+            message={t('release.grab.failed')}
+            onDismiss={dismiss}
+            persistent
+            tone="critical"
+          />
+        </ToastStack>
+      ) : null}
+    </>
+  )
+}
+
+function ReleaseCandidates({
   detail,
+  grab,
   items,
   linksToDownloads = true,
-}: Readonly<ReleaseCandidatesProps>) {
+}: Readonly<ReleaseCandidatesProps & { grab: ReturnType<typeof useGrabRelease> }>) {
   const t = useTranslate()
   const definitions = useQuery(qualityDefinitionsQuery())
   const [hidesRefused, setHidesRefused] = useState(false)
   const [filterText, setFilterText] = useState('')
   const [qualityFilter, setQualityFilter] = useState<string | null>(null)
   const query = useQuery(releaseCandidatesQuery({ items, target: detail.target }))
-  const grab = useGrabRelease()
-  const grabbed = grab.data
+  // A grab that landed after an earlier search was closed is not this one's news.
+  const [openedAt] = useState(() => Date.now())
+  const grabbed = grab.submittedAt < openedAt ? undefined : grab.data
   // When each release was grabbed here. The grab's own answer marks its row
   // until the list is read again: asking the indexers for the host's mark can
   // take as long as the first search did, and another grab starts it over.
@@ -82,25 +149,28 @@ export function ReleaseCandidates({
     candidate.acquisition !== null || isJustGrabbed(candidate)
 
   return (
-    <div className="grid gap-3 rounded-lg border border-border/70 bg-surface-sunken/45 p-panel">
-      <h3 className="text-title text-fg">{t('release.title')}</h3>
-      <WriteState
-        error={grab.error}
-        failedTitle={t('release.grab.failed')}
-        isPending={grab.isPending}
-        onDismiss={() => grab.reset()}
-        outcome={
-          grabbed === undefined ? null : (
-            <p className="text-body text-fg">
-              {t('release.grabbed', {
-                message: grabbed.message,
-                state: stateLabel(t, grabbed.state),
-              })}
-            </p>
-          )
-        }
-        subject={t('release.grab.subject')}
-      />
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      {/* A release far down the list is grabbed too: the answer stays in view,
+          past the dialog body's own padding so no row shows above it. */}
+      <div className="sticky -top-4 sm:-top-5 z-10 rounded-sm bg-surface-overlay shadow-overlay empty:hidden">
+        <WriteState
+          error={grab.error}
+          failedTitle={t('release.grab.failed')}
+          isPending={grab.isPending}
+          onDismiss={() => grab.reset()}
+          outcome={
+            grabbed === undefined ? null : (
+              <p className="text-body text-fg">
+                {t('release.grabbed', {
+                  message: grabbed.message,
+                  state: stateLabel(t, grabbed.state),
+                })}
+              </p>
+            )
+          }
+          subject={t('release.grab.subject')}
+        />
+      </div>
       <ReadState
         data={query.data}
         error={query.error}
@@ -276,7 +346,9 @@ function DownloadLink({
 }: Readonly<{ target: string; title: string; wasGrabbedHere: boolean }>) {
   const t = useTranslate()
   const link = useRef<HTMLAnchorElement>(null)
-  useEffect(() => {
+  // In the commit that removes the button: a frame later the dialog's focus
+  // trap has already sent the focus to its first control.
+  useLayoutEffect(() => {
     // Only focus the removed button left behind, never focus moved elsewhere.
     if (wasGrabbedHere && document.activeElement === document.body) link.current?.focus()
   }, [wasGrabbedHere])

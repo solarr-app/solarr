@@ -13,10 +13,10 @@ import {
 } from '../api/mutations'
 import { searchOperationsQuery } from '../api/queries'
 import type { FileRemovalResult, SearchOperation, TargetDetail } from '../api/reads'
-import { ReleaseCandidates } from './release-candidates'
+import { ReleaseSearchDialog } from './release-candidates'
 import { WriteState } from './write-state'
 import { operationOverlaps, SearchOperationStatus } from './search-operation-status'
-import { itemName } from './subject'
+import { itemName, itemSubject } from './subject'
 import { stateLabel, stateTone } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { librarySearchDefaults } from '../routing/state'
@@ -486,7 +486,10 @@ export function AcquisitionActions({
   const monitoring = useSetMonitoring()
   const removal = useRemoveItemFiles()
   const operations = useQuery(searchOperationsQuery([detail.target]))
-  const [manual, setManual] = useState(false)
+  // What the open manual search is for. Its own copy, so a list re-read behind
+  // the dialog cannot start the search over.
+  const [manual, setManual] = useState<readonly string[]>([])
+  const [isPicking, setPicking] = useState(false)
   const chosen = items.length > 0
   const blocked = (operations.data ?? []).some((operation) =>
     operationOverlaps(operation, detail.target, items),
@@ -525,8 +528,15 @@ export function AcquisitionActions({
               >
                 {t('target.search')}
               </Button>
-              <Button isDisabled={!chosen} onPress={() => setManual(!manual)} variant="secondary">
-                {t(manual ? 'target.manualSearch.hide' : 'target.manualSearch')}
+              <Button
+                isDisabled={!chosen}
+                onPress={() => {
+                  setManual(items)
+                  setPicking(true)
+                }}
+                variant="secondary"
+              >
+                {t('target.manualSearch')}
               </Button>
               <ItemsMonitoring detail={detail} items={items} monitoring={monitoring} />
               <ItemsFileRemoval detail={detail} items={items} removal={removal} />
@@ -548,7 +558,18 @@ export function AcquisitionActions({
             subject={t('target.monitoring.subject')}
           />
           <FilesRemovalState detail={detail} removal={removal} />
-          {manual && chosen ? <ReleaseCandidates detail={detail} items={items} /> : null}
+          <ReleaseSearchDialog
+            detail={detail}
+            isOpen={isPicking}
+            items={manual}
+            onOpenChange={setPicking}
+            subject={itemSubject(
+              detail.title,
+              manual.length === 1
+                ? detail.items.find((item) => item.key === manual[0])?.label
+                : t('library.itemCount', { count: manual.length }),
+            )}
+          />
         </>
       ) : null}
     </>

@@ -2491,13 +2491,9 @@ export const messageDescriptors = {
     id: 'target.manualSearch',
     message: 'Search by hand',
   }),
-  'target.manualSearch.hide': defineMessage({
-    id: 'target.manualSearch.hide',
-    message: 'Hide releases',
-  }),
-  'release.title': defineMessage({
-    id: 'release.title',
-    message: 'Releases',
+  'release.search.title': defineMessage({
+    id: 'release.search.title',
+    message: 'Search by hand for {title}',
   }),
   'release.caption': defineMessage({
     id: 'release.caption',
@@ -2749,10 +2745,6 @@ export const messageDescriptors = {
   'queue.rejections.blocklist': defineMessage({
     id: 'queue.rejections.blocklist',
     message: 'Open the blocklist',
-  }),
-  'queue.rejections.search.title': defineMessage({
-    id: 'queue.rejections.search.title',
-    message: 'Search by hand for {title}',
   }),
   'queue.import': defineMessage({
     id: 'queue.import',
