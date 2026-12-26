@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import date
+from itertools import count
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request
@@ -106,7 +107,8 @@ class TvdbMetadataProvider:
             # v4 search answers with the id as text and, for some records, only
             # under `objectID` as `series-<id>`; both spellings mean one series.
             tvdb_id = integer_value(item.get("tvdb_id")) or _object_id(item.get("objectID"))
-            title = text_value(item.get("name"))
+            name = text_value(item.get("name"))
+            title = text_value((object_value(item.get("translations")) or {}).get(_ENGLISH)) or name
             if tvdb_id is None or not title:
                 continue
             candidates.append(
@@ -115,6 +117,7 @@ class TvdbMetadataProvider:
                     MetadataIdentifier("tvdb", str(tvdb_id)),
                     title,
                     year=integer_value(item.get("year")),
+                    original_title=_original_title(name, title),
                     overview=text_value(item.get("overview")),
                     poster_url=text_value(item.get("image_url")),
                 )
@@ -124,6 +127,13 @@ class TvdbMetadataProvider:
         return tuple(candidates)
 
     def lookup(self, request: MetadataLookup) -> MetadataResult | None:
+        """The series with its English titles, where TVDB has them.
+
+        A translation request that fails, other than by finding nothing, fails
+        the lookup: answering with the original titles would let a brief outage
+        replace the English ones a library already stores.
+        """
+
         if request.kind is not MetadataKind.SERIES or request.identifier.namespace != "tvdb":
             return None
         try:
@@ -135,9 +145,14 @@ class TvdbMetadataProvider:
         data = object_value(payload.get("data"))
         if data is None:
             raise ValueError("TVDB series response has no data")
-        title = text_value(data.get("name"))
-        if not title:
+        name = text_value(data.get("name"))
+        if not name:
             raise ValueError("TVDB series response has no name")
+        # TVDB names a series and its episodes in the series' original language.
+        title, episode_titles = name, dict[int, str]()
+        if text_value(data.get("originalLanguage")) != _ENGLISH:
+            title = self._english_title(request.identifier.value) or name
+            episode_titles = self._english_episode_titles(request.identifier.value)
         tvdb_id = integer_value(data.get("id"))
         identifiers = [
             MetadataIdentifier(
@@ -159,7 +174,7 @@ class TvdbMetadataProvider:
             MetadataKind.SERIES,
             title,
             tuple(identifiers),
-            original_title=text_value(data.get("originalName")),
+            original_title=_original_title(name, title),
             original_language=text_value(data.get("originalLanguage")),
             year=first_aired.year if first_aired is not None else None,
             overview=text_value(data.get("overview")),
@@ -173,9 +188,52 @@ class TvdbMetadataProvider:
             episodes=tuple(
                 episode
                 for value in objects_value(data.get("episodes"))
-                if (episode := _episode(value)) is not None
+                if (episode := _episode(value, episode_titles)) is not None
             ),
         )
+
+    def _english_title(self, series: str) -> str:
+        """The series' English title, or nothing when TVDB has none."""
+
+        try:
+            payload = self._request(f"series/{quote(series, safe='')}/translations/{_ENGLISH}")
+        except MetadataNotFound:
+            return ""
+        return text_value((object_value(payload.get("data")) or {}).get("name"))
+
+    def _english_episode_titles(self, series: str) -> dict[int, str]:
+        """English titles by episode id, read page by page.
+
+        Pages are counted rather than followed: the next page's link names
+        TVDB's own host, which a configured proxy address must not leave.
+        """
+
+        titles: dict[int, str] = {}
+        for page in count():
+            try:
+                payload = self._request(
+                    f"series/{quote(series, safe='')}/episodes/default/{_ENGLISH}?page={page}"
+                )
+            except MetadataNotFound:
+                break
+            data = object_value(payload.get("data")) or {}
+            listed = {
+                identifier: text_value(value.get("name"))
+                for value in objects_value(data.get("episodes"))
+                if (identifier := integer_value(value.get("id"))) is not None
+            }
+            # A page that adds nothing ends the list whatever its links say.
+            if listed.keys() <= titles.keys():
+                break
+            titles |= listed
+            links = object_value(payload.get("links"))
+            if links is not None and not links.get("next"):
+                break
+        return titles
+
+
+#: TVDB names languages by their ISO 639-2 code.
+_ENGLISH = "eng"
 
 
 #: TVDB v4 states ``originalCountry`` as a lowercase ISO 3166-1 alpha-3 code;
@@ -442,7 +500,7 @@ def _aliases(data: Mapping[str, object]) -> tuple[MetadataAlternateTitle, ...]:
     the original language (ADR-0054). An alias with no stated language is kept.
     """
 
-    languages = {"", "eng", text_value(data.get("originalLanguage"))}
+    languages = {"", _ENGLISH, text_value(data.get("originalLanguage"))}
     return tuple(
         MetadataAlternateTitle(alias, "tvdb")
         for item in objects_value(data.get("aliases"))
@@ -456,7 +514,13 @@ def _object_id(value: object) -> int | None:
     return integer_value(tail) if separator else None
 
 
-def _episode(value: dict[str, object]) -> EpisodeMetadata | None:
+def _original_title(name: str, title: str) -> str:
+    """The original-language name, stated only where the shown title differs."""
+
+    return name if name != title else ""
+
+
+def _episode(value: dict[str, object], titles: Mapping[int, str]) -> EpisodeMetadata | None:
     identifier = integer_value(value.get("id"))
     season = integer_value(value.get("seasonNumber"))
     number = integer_value(value.get("number"))
@@ -466,7 +530,7 @@ def _episode(value: dict[str, object]) -> EpisodeMetadata | None:
         MetadataIdentifier("tvdb", str(identifier)),
         season,
         number,
-        text_value(value.get("name")),
+        titles.get(identifier) or text_value(value.get("name")),
         air_date=_date(text_value(value.get("aired"))),
         absolute_number=integer_value(value.get("absoluteNumber")),
         overview=text_value(value.get("overview")),

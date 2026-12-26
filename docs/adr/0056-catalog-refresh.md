@@ -1,7 +1,7 @@
 # ADR-0056: Catalog refresh and monitoring of newly listed items
 
-Status: accepted (2026-10-11), amended 2026-10-11 (Decision 9)
-and 2026-12-23 (Decision 6: a movie is due after 150 days, not Radarr's 180, by
+Status: accepted (2026-10-11), amended 2026-10-11 (Decision 9),
+2026-12-26 (Decision 10) and 2026-12-23 (Decision 6: a movie is due after 150 days, not Radarr's 180, by
 [ADR-0083](0083-default-metadata-sources.md)).
 Problem: the episode catalog is frozen at add time.
 Builds on: ADR-0055 (scheduled host tasks), ADR-0026 (host-owned target facts),
@@ -219,6 +219,18 @@ Sonarr `develop` @ `cab419a`, Radarr `develop` @ `2c205ed`:
      counted, never changed: the upstream importer stored none at first,
      so an older database rarely has any, and live dates come from a provider
      whose numbering was checked above.
+
+10. **English titles from TVDB** (amended 2026-12-26,
+    [#42](https://github.com/solarr-app/solarr/issues/42)). TVDB names a series
+    and its episodes in the series' original language, so for a series made in
+    another language a lookup also requests the English series title and the
+    paged English episode list, matched by episode id. What TVDB has no English
+    title for keeps its original one, and the original series title becomes an
+    alias (ADR-0054). A translation request that fails, other than by finding
+    nothing, fails the whole lookup: a refresh then passes over the source as for
+    any failure and the stored titles stay, where falling back to the original
+    titles would let a brief outage replace them. The cost is that such a series
+    cannot be added from TVDB during that outage either.
 
 ## Alternatives
 
