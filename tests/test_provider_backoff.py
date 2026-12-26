@@ -462,10 +462,7 @@ def test_a_refused_search_counts_the_backed_off_indexers_and_the_debug_log_names
     with caplog.at_level(logging.DEBUG, logger="solarr.acquisition"):
         record = pipeline.service.start(FILM, ("default",))
 
-    assert record.message == (
-        "1 release found, none accepted: 1 for other titles or episodes; "
-        "1 of 2 indexers unavailable"
-    )
+    assert record.message == ("1 release found, none accepted; 1 of 2 indexers unavailable")
     assert (
         "indexers unavailable for Blade Runner 1982: "
         "flaky (backed off until 2026-10-01T13:01:00+00:00)"

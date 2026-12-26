@@ -94,12 +94,13 @@ def test_a_search_refused_on_score_names_the_release_that_scored_highest(
     record, line = _search(pipeline, FILM, "default", caplog)
 
     assert record.search_failure is SearchFailure.NOTHING_ACCEPTED
-    assert record.message == (
-        "3 releases found, none accepted: 3 below the custom-format minimum; "
+    assert record.message == "3 releases found, none accepted"
+    assert line.endswith(
+        f"0 accepted; nothing grabbed: {record.message}; refused: "
+        "3 below the custom-format minimum; "
         "closest: Blade.Runner.1982.1080p.WEB-DL.x265-GRP, custom-format score 50 "
         "(formats hevc) is below the 100 profile 'Web' requires"
     )
-    assert line.endswith(f"0 accepted; nothing grabbed: {record.message}")
 
 
 def test_mixed_refusals_are_counted_and_another_episode_is_never_the_closest(
@@ -120,13 +121,14 @@ def test_mixed_refusals_are_counted_and_another_episode_is_never_the_closest(
 
     record, line = _search(pipeline, SHOW, "s01e02", caplog)
 
-    assert record.message == (
-        "6 releases found, none accepted: 3 for other titles or episodes, "
+    assert record.message == "6 releases found, none accepted"
+    assert line.endswith(
+        f"0 accepted; nothing grabbed: {record.message}; refused: "
+        "3 for other titles or episodes, "
         "2 below the custom-format minimum, 1 in a quality not in the profile; "
         "closest: Show.Name.S01E02.720p.HDTV.x264-GRP, "
         "custom-format score 0 is below the 100 profile 'Web' requires"
     )
-    assert line.endswith(record.message)
 
 
 def test_a_pack_is_closest_only_when_the_profile_refused_nothing(
@@ -148,16 +150,14 @@ def test_a_pack_is_closest_only_when_the_profile_refused_nothing(
     other = ("Show.Name.S01E03.DUAL.1080p.WEB-DL.x265-GRP", 900)
     episode = "Show.Name.S01E02.720p.HDTV.x264-GRP"
     _offer(pipeline, pack, other, (episode, 1))
-    mixed, _ = _search(pipeline, SHOW, "s01e02", caplog)
+    _, mixed = _search(pipeline, SHOW, "s01e02", caplog)
     _offer(pipeline, pack)
-    alone, _ = _search(pipeline, SHOW, "s01e02", caplog)
+    _, alone = _search(pipeline, SHOW, "s01e02", caplog)
 
-    assert "1 of a shape a search does not take" in mixed.message
-    assert "1 for other titles or episodes" in mixed.message
-    assert f"; closest: {episode}, custom-format score 0 " in mixed.message
-    assert alone.message.startswith(
-        f"1 release found, none accepted: 1 of a shape a search does not take; closest: {pack[0]}, "
-    )
+    assert "1 of a shape a search does not take" in mixed
+    assert "1 for other titles or episodes" in mixed
+    assert f"; closest: {episode}, custom-format score 0 " in mixed
+    assert f"; refused: 1 of a shape a search does not take; closest: {pack[0]}, " in alone
 
 
 def test_a_blocklisted_release_is_closest_only_when_nothing_else_is(
@@ -175,16 +175,16 @@ def test_a_blocklisted_release_is_closest_only_when_nothing_else_is(
     pipeline = _build_pipeline(tmp_path, seams=Seams(blocklist_for=lambda _target: (entry,)))
     _offer(pipeline, (blocked, 900), ("Blade.Runner.1982.CAM.x264-GRP", 1))
 
-    mixed, _ = _search(pipeline, FILM, "default", caplog)
+    _, mixed = _search(pipeline, FILM, "default", caplog)
     _offer(pipeline, (blocked, 900))
-    alone, _ = _search(pipeline, FILM, "default", caplog)
+    _, alone = _search(pipeline, FILM, "default", caplog)
 
-    assert mixed.message == (
-        "2 releases found, none accepted: 1 blocklisted, 1 in a quality not in the profile; "
+    assert mixed.endswith(
+        "2 releases found, none accepted; refused: 1 blocklisted, 1 in a quality not in the profile; "
         "closest: Blade.Runner.1982.CAM.x264-GRP, quality CAM is not allowed by profile 'Any'"
     )
-    assert alone.message == (
-        "1 release found, none accepted: 1 blocklisted; "
+    assert alone.endswith(
+        "1 release found, none accepted; refused: 1 blocklisted; "
         f"closest: {blocked}, release is blocklisted since 2026-01-02: bad encode"
     )
 
@@ -195,9 +195,10 @@ def test_only_other_titles_leave_no_closest_release(
     pipeline = _build_pipeline(tmp_path)
     _offer(pipeline, ("Wrong.Film.1982.1080p.BluRay.x264-GRP", 9))
 
-    record, _ = _search(pipeline, FILM, "default", caplog)
+    record, line = _search(pipeline, FILM, "default", caplog)
 
-    assert record.message == "1 release found, none accepted: 1 for other titles or episodes"
+    assert record.message == "1 release found, none accepted"
+    assert line.endswith("; refused: 1 for other titles or episodes")
 
 
 def test_a_search_with_no_releases_counts_the_indexers_that_did_not_answer(
@@ -215,3 +216,23 @@ def test_a_search_with_no_releases_counts_the_indexers_that_did_not_answer(
     assert record.search_failure is SearchFailure.NO_CANDIDATES
     assert record.message == "no indexer returned candidates; 1 of 2 indexers unavailable"
     assert line.endswith(record.message)
+
+
+def test_a_scheduled_search_logs_its_refusals_and_a_feed_pass_does_not(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    pipeline = _build_pipeline(tmp_path)
+    wrong = Release(
+        "Wrong.Film.1982.1080p.BluRay.x264-GRP",
+        "https://indexer.test/0.torrent",
+        protocol="torrent",
+    )
+    _offer(pipeline, (wrong.title, 9))
+
+    with caplog.at_level(logging.INFO, logger="solarr.acquisition"):
+        pipeline.service.start(FILM, ("default",), quiet=True, candidates=((wrong, "controlled"),))
+        assert not caplog.records
+        pipeline.service.start(FILM, ("default",), quiet=True)
+
+    (entry,) = caplog.records
+    assert entry.getMessage().endswith("; refused: 1 for other titles or episodes")

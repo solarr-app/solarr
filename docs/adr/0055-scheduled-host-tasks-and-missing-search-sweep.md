@@ -104,6 +104,9 @@ and catalog refresh need the same "run every N, survive restart" shape.
    logged at DEBUG for sweep searches, so a 25-item pass is one Events line
    plus the grab lines that already name each release. Manual and compat
    searches keep their INFO line.
+   *Amended 2026-12-26 (issue #32):* a sweep search that found releases and
+   accepted none logs its line at INFO. That line alone says what refused them
+   and which came closest; the acquisition's message stays short.
 10. **Surfaces**: `GET`/`PUT /api/v1/settings/search-sweep` (read:
     `library.read`; write: `settings.manage`) return the settings with the
     last pass's start, finish and summary and the next due time. Settings

@@ -154,7 +154,7 @@ def nothing_found(target: LibraryTarget, key: str) -> AcquisitionRecord:
         (key,),
         AcquisitionState.FAILED,
         key,
-        "1 release found, none accepted: 1 blocklisted",
+        "1 release found, none accepted",
         search_failure=SearchFailure.NOTHING_ACCEPTED,
     )
 

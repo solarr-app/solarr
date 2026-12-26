@@ -50,7 +50,12 @@ from solarr.queue import (
     RemovedEntry,
     SearchFailure,
 )
-from solarr.search_verdict import failure_message, search_failure, unavailable_text
+from solarr.search_verdict import (
+    failure_message,
+    refusal_detail,
+    search_failure,
+    unavailable_text,
+)
 from solarr.storage import AcquisitionStore
 from solarr_parser import Language, parse_languages
 from solarr_plugin_api import (
@@ -490,8 +495,14 @@ class AcquisitionService:
                         self._indexers.display_name(entry.indexer),
                         strip_urls(entry.reason),
                     )
+        # The refusals are summed up only here, so a sweep's search that had
+        # releases to refuse is logged too (ADR-0055 Decision 9). A feed pass
+        # judges releases nobody searched for, and stays quiet.
+        all_refused = stored.search_failure is SearchFailure.NOTHING_ACCEPTED
         logger.log(
-            logging.DEBUG if quiet else logging.INFO,
+            logging.DEBUG
+            if quiet and (candidates is not None or not all_refused)
+            else logging.INFO,
             "automatic search for %s: %s from %d of %s, %d accepted; %s",
             assessment.query,
             counted(len(assessment.graded), "release"),
@@ -499,7 +510,12 @@ class AcquisitionService:
             counted(assessment.provider_count, "indexer"),
             sum(entry.grade is not None for entry in assessment.graded),
             (
-                f"nothing grabbed: {strip_urls(stored.message)}"
+                "nothing grabbed: "
+                + strip_urls(
+                    f"{stored.message}; refused: {refusal_detail(assessment)}"
+                    if all_refused
+                    else stored.message
+                )
                 if stored.state is not AcquisitionState.GRABBED or stored.release is None
                 else f"reused the active transfer of {stored.release.title}"
                 if reused

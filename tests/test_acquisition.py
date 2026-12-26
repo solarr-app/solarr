@@ -1149,12 +1149,7 @@ def test_a_second_search_will_not_regrab_what_is_already_present(pipeline: Pipel
     again = pipeline.service.start(target, ("default",))
 
     assert again.state == "failed"
-    assert again.message == (
-        "2 releases found, none accepted: "
-        "1 no better than the present file, 1 for other titles or episodes; "
-        "closest: Blade.Runner.1982.1080p.BluRay.x264-GRP, "
-        "Bluray-1080p scoring 0 does not improve on the present Bluray-1080p scoring 0"
-    )
+    assert again.message == ("2 releases found, none accepted")
     # The default profile ranks qualities above Bluray-1080p, so the file is
     # not at the cutoff; it is the same release, and sameness is not an upgrade.
     # This title's refusal first, the other title's last.
@@ -1477,11 +1472,7 @@ def test_manual_search_lists_every_release_with_the_verdict_the_profile_gave_it(
     failed = built.service.start(target, ("default",))
 
     assert failed.state == "failed"
-    assert failed.message == (
-        "3 releases found, none accepted: 3 in a quality not in the profile; "
-        "closest: Blade.Runner.1982.720p.HDTV.x264-GRP, "
-        "quality HDTV-720p is not allowed by profile 'UHD only'"
-    )
+    assert failed.message == ("3 releases found, none accepted")
     assert failed.quality is None
     assert failed.release is None
 
@@ -2053,10 +2044,7 @@ def test_a_timed_out_indexer_is_unavailable_while_the_others_answers_are_judged(
         LibraryTarget("movie", "blade-runner"), ("default",), operation_guard=lambda: 300.0
     ).record
 
-    assert record.message == (
-        "5 releases found, none accepted: 5 for other titles or episodes; "
-        "1 of 6 indexers unavailable"
-    )
+    assert record.message == ("5 releases found, none accepted; 1 of 6 indexers unavailable")
     assert len(record.rejections) == len(judged) == 5
 
 

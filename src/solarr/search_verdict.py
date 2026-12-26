@@ -1,9 +1,9 @@
-"""Why an automatic search chose nothing, in one sentence a person can act on.
+"""Why an automatic search chose nothing: briefly for a person, in full for the log.
 
-The refusals are stored one by one with the acquisition. This sums them up for
-its message and the search's log line: how many releases each gate turned down
-and the refused release that came closest, so a profile that refuses every
-usable release does not read as an indexer problem.
+The acquisition's message stays one short line. The search's log line adds how
+many releases each gate turned down and the refused release that came closest,
+so whoever debugs it can tell a profile that refuses every usable release from
+an indexer problem.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from solarr.acquisition_judging import Assessment, Graded
 from solarr.log_text import counted
 from solarr.queue import RejectionCategory, SearchFailure
 
-__all__ = ["failure_message", "search_failure", "unavailable_text"]
+__all__ = ["failure_message", "refusal_detail", "search_failure", "unavailable_text"]
 
 #: What follows the count of the releases each gate refused.
 _REFUSED_FOR: Mapping[RejectionCategory, str] = {
@@ -71,7 +71,7 @@ def failure_message(assessment: Assessment, failure: SearchFailure) -> str:
     if failure is SearchFailure.NO_ELIGIBLE_INDEXERS:
         message = "no eligible indexers for target tags"
     elif failure is SearchFailure.NOTHING_ACCEPTED:
-        message = _refusals(assessment)
+        message = f"{counted(len(assessment.graded), 'release')} found, none accepted"
     else:
         message = "no indexer returned candidates"
     if assessment.unavailable:
@@ -82,19 +82,19 @@ def failure_message(assessment: Assessment, failure: SearchFailure) -> str:
     return message
 
 
-def _refusals(assessment: Assessment) -> str:
+def refusal_detail(assessment: Assessment) -> str:
+    """What refused the releases, and the closest of them, for the log line."""
+
     refused = [entry for entry in assessment.graded if entry.grade is None]
     reasons = Counter(
         _REFUSED_FOR[entry.category or RejectionCategory.OTHER] if entry.claims_target else _FOREIGN
         for entry in refused
     )
-    message = f"{counted(len(refused), 'release')} found, none accepted: " + ", ".join(
-        f"{count} {reason}" for reason, count in reasons.most_common()
-    )
+    detail = ", ".join(f"{count} {reason}" for reason, count in reasons.most_common())
     closest = _closest(assessment)
     if closest is not None:
-        message += f"; closest: {closest.release.title}, {closest.reason}"
-    return message
+        detail += f"; closest: {closest.release.title}, {closest.reason}"
+    return detail
 
 
 def _closest(assessment: Assessment) -> Graded | None:
