@@ -9,7 +9,7 @@ from typing import Protocol, runtime_checkable
 
 from solarr_parser import ParsedRelease
 
-from .reader import ReleaseReader, ReleaseReading
+from .reader import ReleaseReader, ReleaseReading, require_video_detail
 
 
 def _require_non_blank(value: str, field: str) -> None:
@@ -63,11 +63,7 @@ class MediaClaim:
     def interpretation(self) -> ParsedRelease:
         """Typed video-module accessor over ``reading.detail``."""
 
-        if not isinstance(self.reading.detail, ParsedRelease):
-            raise TypeError(
-                f"claim reading detail is {type(self.reading.detail).__name__}, not ParsedRelease"
-            )
-        return self.reading.detail
+        return require_video_detail(self.reading)
 
 
 class MediaTypeModule(Protocol):

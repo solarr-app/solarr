@@ -242,13 +242,13 @@ class NewznabIndexer:
                 continue
             attributes: dict[str, int | None] = {}
             posted: str | None = None
-            categories: list[int] = []
+            item_categories: list[int] = []
             for child in item:
                 tag = child.tag.rsplit("}", 1)[-1]
                 if tag == "category":
                     category = _positive_integer(child.text)
                     if category is not None:
-                        categories.append(category)
+                        item_categories.append(category)
                     continue
                 if tag != "attr":
                     continue
@@ -258,7 +258,7 @@ class NewznabIndexer:
                 elif name == "category":
                     category = _positive_integer(child.attrib.get("value"))
                     if category is not None:
-                        categories.append(category)
+                        item_categories.append(category)
                 elif name == "usenetdate" and self._protocol == "usenet":
                     posted = child.attrib.get("value")
             size_candidates = (
@@ -292,7 +292,7 @@ class NewznabIndexer:
                     # NewznabRssParser.GetPublishDate: the usenet post date
                     # when stated, else the item's pubDate.
                     published=_published(posted or item.findtext("pubDate")),
-                    categories=tuple(dict.fromkeys(categories)),
+                    categories=tuple(item_categories),
                 )
             )
         return tuple(releases)

@@ -11,7 +11,7 @@ from typing import cast
 
 import pytest
 
-from solarr.acquisition_contract import AcquirableModule
+from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding, MetadataAdd
 from solarr.library_writes import RefreshOutcome
 from solarr.media import (
@@ -60,13 +60,13 @@ def _descriptor(
     presentation_kind: str = "movie",
     quality_domain: str = "video",
     metadata_kind: MetadataKind = MetadataKind.MOVIE,
-    build_module: Callable[[str | None], AcquirableModule] | None = None,
+    build_module: Callable[[str | None], HostMediaModule] | None = None,
     availability_write: Callable[[LibraryTarget, str], None] | None = None,
 ) -> MediaTypeDescriptor:
     naming = MOVIE_NAMING if owner == "movie" else TV_NAMING
     feed_categories = (2000,) if owner == "movie" else (5000,)
 
-    def default_builder(_key: str | None = None) -> AcquirableModule:
+    def default_builder(_key: str | None = None) -> HostMediaModule:
         return MovieModule(owner, ()) if owner == "movie" else TvModule(owner, ())
 
     return MediaTypeDescriptor(
@@ -140,7 +140,7 @@ def test_registry_module_for_passes_target_key_to_builder() -> None:
     calls: list[str | None] = []
     built = MovieModule("movie", ())
 
-    def build_movie(key: str | None = None) -> AcquirableModule:
+    def build_movie(key: str | None = None) -> HostMediaModule:
         calls.append(key)
         return built
 

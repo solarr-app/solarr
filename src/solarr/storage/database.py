@@ -13,7 +13,7 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
 
-from solarr.acquisition_contract import AcquirableModule
+from solarr.acquisition_contract import HostMediaModule
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -131,7 +131,7 @@ class OwnerStorageAdapter(Protocol):
         naming: Mapping[str, str] | None = None,
         *,
         key: str | None = None,
-    ) -> AcquirableModule: ...
+    ) -> HostMediaModule: ...
 
 
 #: Each record with its target's row id: the owner's every record, or the keys'.
@@ -172,8 +172,8 @@ class LibraryStore:
         self._whole_locks: dict[tuple[str, str], Lock] = {}
         self._whole_lock = Lock()
         self._adapters: dict[str, OwnerStorageAdapter] = {}
-        self.register_adapter("movie", self._build_movie_module)
-        self.register_adapter("tv", self._build_tv_module)
+        self.register_adapter("movie", self.movie_module)
+        self.register_adapter("tv", self.tv_module)
 
     def register_adapter(self, owner: str, adapter: OwnerStorageAdapter) -> None:
         """Register the storage adapter that loads ``owner``'s media module."""
@@ -185,7 +185,7 @@ class LibraryStore:
 
     def module(
         self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
-    ) -> AcquirableModule:
+    ) -> HostMediaModule:
         """Load the registered media module for ``owner``."""
 
         adapter = self._adapters.get(owner)
@@ -554,11 +554,6 @@ class LibraryStore:
         title bindings until a release is matched.
         """
 
-        return self._build_movie_module(owner, naming, key=key)
-
-    def _build_movie_module(
-        self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
-    ) -> MovieModule:
         if key is not None:
             return MovieModule(owner, self._movie_records(owner, key), naming, index_titles=False)
         return self._whole_module(
@@ -713,11 +708,6 @@ class LibraryStore:
         title bindings until a release is matched.
         """
 
-        return self._build_tv_module(owner, naming, key=key)
-
-    def _build_tv_module(
-        self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
-    ) -> TvModule:
         if key is not None:
             return TvModule(owner, self._tv_records(owner, key), naming, index_titles=False)
         return self._whole_module(

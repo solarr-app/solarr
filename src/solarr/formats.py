@@ -20,7 +20,12 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import ClassVar, Protocol
 
-from solarr.media.reader import DEFAULT_VIDEO_READER, ReleaseReading
+from solarr.media.reader import (
+    DEFAULT_VIDEO_READER,
+    ReleaseReading,
+    require_video_detail,
+    video_detail,
+)
 from solarr_parser import Language, Modifier, ParsedRelease, Resolution, Source
 
 __all__ = [
@@ -99,11 +104,7 @@ class ReleaseContext:
     def interpretation(self) -> ParsedRelease:
         """Typed video-module accessor over ``reading.detail``."""
 
-        if not isinstance(self.reading.detail, ParsedRelease):
-            raise TypeError(
-                f"release reading detail is {type(self.reading.detail).__name__}, not ParsedRelease"
-            )
-        return self.reading.detail
+        return require_video_detail(self.reading)
 
     @property
     def languages(self) -> tuple[Language, ...]:
@@ -320,9 +321,10 @@ class SubtitleLanguageSpecification:
         }
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        if not isinstance(context.reading.detail, ParsedRelease):
+        parsed = video_detail(context.reading)
+        if parsed is None:
             return False
-        named = context.reading.detail.subtitle_languages
+        named = parsed.subtitle_languages
         if not self.others_only:
             return self.language in named
         return bool(named) and self.language not in named and Language.UNKNOWN not in named
@@ -341,9 +343,8 @@ class SourceSpecification:
         return {"source": self.source.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        if not isinstance(context.reading.detail, ParsedRelease):
-            return False
-        return context.reading.detail.quality.source is self.source
+        parsed = video_detail(context.reading)
+        return parsed is not None and parsed.quality.source is self.source
 
 
 @dataclass(frozen=True, slots=True)
@@ -359,9 +360,8 @@ class ResolutionSpecification:
         return {"resolution": str(int(self.resolution))}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        if not isinstance(context.reading.detail, ParsedRelease):
-            return False
-        return context.reading.detail.quality.resolution is self.resolution
+        parsed = video_detail(context.reading)
+        return parsed is not None and parsed.quality.resolution is self.resolution
 
 
 @dataclass(frozen=True, slots=True)
@@ -377,9 +377,8 @@ class QualityModifierSpecification:
         return {"modifier": self.modifier.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        if not isinstance(context.reading.detail, ParsedRelease):
-            return False
-        return context.reading.detail.quality.modifier is self.modifier
+        parsed = video_detail(context.reading)
+        return parsed is not None and parsed.quality.modifier is self.modifier
 
 
 @dataclass(frozen=True, slots=True)

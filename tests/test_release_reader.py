@@ -308,3 +308,39 @@ def test_claim_coordinator_parses_once_per_shared_domain(
     coordinator.resolve("Dune.2021.1080p.BluRay.x264-GRP")
 
     assert len(parser_calls) == 1
+
+
+def test_quality_profile_service_injects_owner_reader_into_policy_and_policies(
+    tmp_path: Path,
+) -> None:
+    from solarr.host import WriteCoordinator
+    from solarr.profiles import QualityProfileService
+    from solarr.storage import QualityProfileStore, create_library_engine, migrate
+
+    database = tmp_path / "profiles.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        audio_reader = _SyntheticAudiobookReader()
+        video_reader = VideoReleaseReader(QualityRegistry())
+        readers: dict[str, ReleaseReader] = {
+            "audiobook": audio_reader,
+            "movie": video_reader,
+        }
+        service = QualityProfileService(
+            QualityRegistry(),
+            QualityProfileStore(engine),
+            WriteCoordinator(),
+            reader_for=lambda owner: readers[owner],
+        )
+        book_target = LibraryTarget("audiobook", "frank-herbert-dune")
+        movie_target = LibraryTarget("movie", "dune-2021")
+
+        assert service.policy(book_target).reader is audio_reader
+        assert service.policy(movie_target).reader is video_reader
+
+        resolved = service.policies((book_target, movie_target))
+        assert resolved[book_target].reader is audio_reader
+        assert resolved[movie_target].reader is video_reader
+    finally:
+        engine.dispose()

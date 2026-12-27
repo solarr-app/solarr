@@ -78,7 +78,7 @@ from .presentation import (
     sort_key,
     unreleased,
 )
-from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading
+from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
 
 LocatorT = TypeVar("LocatorT")
 
@@ -605,7 +605,7 @@ class TvModule:
         self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:
         parsed = tuple(
-            reading.detail for reading in neutral if isinstance(reading.detail, ParsedRelease)
+            detail for reading in neutral if (detail := video_detail(reading)) is not None
         )
         return self._bindings().named(release_value, parsed)
 
@@ -810,9 +810,9 @@ class TvModule:
         record = state.record
         bindings = self._titles()[record.target.key].bindings
         pairs = tuple(
-            (reading, reading.detail)
+            (reading, detail)
             for reading in interpretations
-            if isinstance(reading.detail, ParsedRelease)
+            if (detail := video_detail(reading)) is not None
         )
         parsed_view = tuple(parsed for _, parsed in pairs)
         named = view_names_target(parsed_view, frozenset(bindings))
@@ -1126,10 +1126,11 @@ class TvModule:
         grabbed season, so a true absolute number keeps its own episode.
         """
 
-        if not isinstance(grabbed.detail, ParsedRelease):
+        parsed = video_detail(grabbed)
+        if parsed is None:
             return False
         file = own.interpretation.episodes
-        release = grabbed.detail.episodes
+        release = parsed.episodes
         return (
             file is not None
             and release is not None

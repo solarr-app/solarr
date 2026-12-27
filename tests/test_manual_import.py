@@ -1139,6 +1139,144 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
 
     assert [candidate.target for candidate in candidates] == [dune_movie]
     assert audiobook_module.possible_targets_calls == []
+    # Each view is parsed once per domain (no redundant pre-parse pass).
+    assert audiobook_module._reader.path_calls == ["Dune.2021.1080p.BluRay.x264-GRP.mkv"]
+
+
+def test_manual_import_handles_non_video_candidates_and_readings(tmp_path: Path) -> None:
+    """Non-video manual-import candidates and readings flow as ReleaseReading without TypeError."""
+
+    from solarr.manual_import import ImportableModule, ImportRequest, ManualImportService
+    from solarr.media import (
+        ClaimCoordinator,
+        ItemPresentation,
+        LibraryTarget,
+        MediaClaim,
+        MediaItem,
+        ReleaseReader,
+        ReleaseReading,
+        TargetEvaluation,
+        TargetPresentation,
+    )
+    from solarr_parser import Revision
+
+    dune_book = LibraryTarget("audiobook", "frank-herbert-dune")
+    book_item = MediaItem(dune_book, "book")
+
+    class _AudiobookReader:
+        @property
+        def domain(self) -> str:
+            return "audiobook"
+
+        def parse_title(self, title: str) -> ReleaseReading | None:
+            if not title.casefold().endswith(".m4b"):
+                return None
+            return ReleaseReading(
+                title,
+                "m4b-128",
+                Revision(),
+                (),
+                "AUDIOGRP",
+                "Unabridged",
+                detail=("book", title),
+            )
+
+        def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+            reading = self.parse_title(release_value)
+            return () if reading is None else (reading,)
+
+        def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
+            return self.parse_candidates(Path(path).name)
+
+        def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+            del release_value
+            return ()
+
+        def parse_with_context(
+            self, release_value: str, context: object
+        ) -> tuple[ReleaseReading, ...]:
+            del context
+            return self.parse_candidates(release_value)
+
+        def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]:
+            del context
+            return self.parse_path_candidates(path)
+
+        def release_group(self, title: str) -> str | None:
+            del title
+            return None
+
+    class _AudiobookModule:
+        def __init__(self) -> None:
+            self._reader = _AudiobookReader()
+
+        @property
+        def owner(self) -> str:
+            return "audiobook"
+
+        @property
+        def reader(self) -> ReleaseReader:
+            return self._reader
+
+        def targets(self) -> tuple[LibraryTarget, ...]:
+            return (dune_book,)
+
+        def possible_targets(
+            self, release_value: str, neutral: tuple[ReleaseReading, ...]
+        ) -> tuple[LibraryTarget, ...]:
+            del release_value
+            return (dune_book,) if neutral else ()
+
+        def parser_context(self, target: LibraryTarget) -> object:
+            del target
+            return None
+
+        def expand(self, target: LibraryTarget) -> tuple[MediaItem, ...]:
+            del target
+            return (book_item,)
+
+        def claims(
+            self, evaluation: TargetEvaluation, interpretations: tuple[ReleaseReading, ...]
+        ) -> frozenset[MediaClaim]:
+            return frozenset(
+                MediaClaim(evaluation.target, reading, (book_item,)) for reading in interpretations
+            )
+
+        def select(
+            self, target: LibraryTarget, claims: frozenset[MediaClaim]
+        ) -> tuple[MediaClaim, ...]:
+            del target
+            return tuple(claims)
+
+        def presentation(self, target: LibraryTarget) -> TargetPresentation:
+            del target
+            return TargetPresentation(
+                dune_book,
+                "audiobook",
+                "Dune",
+                "dune",
+                None,
+                (ItemPresentation(book_item, "Dune", (0,)),),
+            )
+
+        def presentations(self) -> tuple[TargetPresentation, ...]:
+            return (self.presentation(dune_book),)
+
+    module = cast(ImportableModule, _AudiobookModule())
+    modules = {"audiobook": module}
+    coordinator = ClaimCoordinator((module,))
+    relative = "Frank Herbert - Dune.m4b"
+
+    candidates = ManualImportService._candidates(coordinator, modules, tmp_path, relative)
+    assert [candidate.target for candidate in candidates] == [dune_book]
+    assert candidates[0].item_keys == ("book",)
+
+    reading = ManualImportService._reading(
+        module, tmp_path, ImportRequest(relative, dune_book, ("book",))
+    )
+    assert reading is not None
+    assert reading.quality_definition_id == "m4b-128"
+    assert reading.detail == ("book", relative)
 
 
 def test_folder_claims_parses_each_folder_once_per_domain(

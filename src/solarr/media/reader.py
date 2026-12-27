@@ -24,7 +24,9 @@ __all__ = [
     "ReleaseReading",
     "TitleInheritingReader",
     "VideoReleaseReader",
+    "require_video_detail",
     "unmatched_quality_label",
+    "video_detail",
 ]
 
 
@@ -128,16 +130,13 @@ class VideoReleaseReader:
     def inherit_title(
         self, readings: tuple[ReleaseReading, ...], grabbed: ReleaseReading
     ) -> tuple[ReleaseReading, ...]:
-        if not isinstance(grabbed.detail, ParsedRelease):
+        grabbed_parsed = video_detail(grabbed)
+        if grabbed_parsed is None:
             return readings
-        grabbed_parsed = grabbed.detail
         updated: list[ReleaseReading] = []
         for reading in readings:
-            if not isinstance(reading.detail, ParsedRelease):
-                updated.append(reading)
-                continue
-            parsed = reading.detail
-            if parsed.title or parsed.all_titles:
+            parsed = video_detail(reading)
+            if parsed is None or parsed.title or parsed.all_titles:
                 updated.append(reading)
             else:
                 updated.append(
@@ -156,10 +155,27 @@ class VideoReleaseReader:
 DEFAULT_VIDEO_READER = VideoReleaseReader(QualityRegistry())
 
 
+def video_detail(reading: ReleaseReading) -> ParsedRelease | None:
+    """Return the video ``ParsedRelease`` payload of ``reading``, or None if non-video."""
+
+    return reading.detail if isinstance(reading.detail, ParsedRelease) else None
+
+
+def require_video_detail(reading: ReleaseReading) -> ParsedRelease:
+    """Return the video ``ParsedRelease`` payload of ``reading``, or raise ``TypeError``."""
+
+    if not isinstance(reading.detail, ParsedRelease):
+        raise TypeError(
+            f"release reading detail is {type(reading.detail).__name__}, not ParsedRelease"
+        )
+    return reading.detail
+
+
 def unmatched_quality_label(reading: ReleaseReading) -> str:
     """Human-readable label for a reading whose quality matched no definition."""
 
-    if isinstance(reading.detail, ParsedRelease):
-        quality = reading.detail.quality
+    parsed = video_detail(reading)
+    if parsed is not None:
+        quality = parsed.quality
         return f"{quality.source.value}/{int(quality.resolution)}/{quality.modifier.value}"
     return reading.quality_definition_id or "unknown"

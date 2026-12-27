@@ -58,7 +58,7 @@ from solarr.subtitle_files import (
 )
 from solarr.transaction import commit_pending
 from solarr.upgrades import ItemFileService
-from solarr_parser import ParsedRelease, Revision, parse_candidates, parse_path_candidates
+from solarr_parser import Revision, parse_candidates, parse_path_candidates
 
 __all__ = [
     "ImportRequest",
@@ -418,17 +418,13 @@ class ManualImportService:
         relative: str,
     ) -> tuple[MatchCandidate, ...]:
         views = _views(root, relative)
-        active = _modules_for_path(modules, views)
-        path_coordinator = (
-            coordinator if len(active) == len(modules) else ClaimCoordinator(tuple(active.values()))
-        )
         claims: frozenset[MediaClaim] = frozenset()
         for view in views:
-            claims = path_coordinator.resolve_path(view)
+            claims = coordinator.resolve_path(view)
             if claims:
                 break
         if not claims:
-            claims = _folder_claims(path_coordinator, active, root, relative)
+            claims = _folder_claims(coordinator, modules, root, relative)
         targets: dict[LibraryTarget, set[MediaClaim]] = {}
         for claim in claims:
             targets.setdefault(claim.target, set()).add(claim)
@@ -511,7 +507,7 @@ class ManualImportService:
         items = self._items(module, request)
         reading = self._reading(module, root, request)
         quality = self._quality(request.target, reading, source)
-        revision = reading.quality.revision if reading is not None else Revision()
+        revision = reading.revision if reading is not None else Revision()
         # The file is recorded with its own name as the release title, so it
         # is named from the same facts it will be graded on (ADR-0050 Decision 9).
         facts = self._policy_for(request.target).naming_facts(
@@ -611,7 +607,7 @@ class ManualImportService:
     @staticmethod
     def _reading(
         module: ImportableModule, root: Path, request: ImportRequest
-    ) -> ParsedRelease | None:
+    ) -> ReleaseReading | None:
         """The target's own reading of the path when it has one, else the neutral one."""
 
         coordinator = ClaimCoordinator((module,))
@@ -621,14 +617,14 @@ class ManualImportService:
                 request.target, coordinator.resolve_path(view, scope=(request.target,))
             )
             if selected:
-                return selected[0].interpretation
+                return selected[0].reading
         for view in views:
-            neutral = parse_path_candidates(view)
+            neutral = module.reader.parse_path_candidates(view)
             if neutral:
                 return neutral[0]
         return None
 
-    def _quality(self, target: LibraryTarget, reading: ParsedRelease | None, source: Path) -> str:
+    def _quality(self, target: LibraryTarget, reading: ReleaseReading | None, source: Path) -> str:
         if reading is None:
             return UNKNOWN_QUALITY
         size = source.stat(follow_symlinks=False).st_size
@@ -893,30 +889,6 @@ def _views(root: Path, relative: str) -> tuple[str, ...]:
     """
 
     return (PurePosixPath(relative).name, f"{root.name}/{relative}")
-
-
-def _modules_for_path(
-    modules: dict[str, ImportableModule], views: Sequence[str]
-) -> dict[str, ImportableModule]:
-    """Modules whose reader produces at least one reading for ``views``.
-
-    Each reader domain is parsed once across ``views``. When no domain produces
-    neutral readings (for instance a bare title filename that requires
-    target-local context), every module remains eligible.
-    """
-
-    readable_domains: dict[str, bool] = {}
-    for module in modules.values():
-        domain = module.reader.domain
-        if domain not in readable_domains:
-            readable_domains[domain] = any(
-                module.reader.parse_path_candidates(view) for view in views
-            )
-    if not any(readable_domains.values()):
-        return modules
-    return {
-        owner: module for owner, module in modules.items() if readable_domains[module.reader.domain]
-    }
 
 
 def _folder_claims(

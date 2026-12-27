@@ -12,7 +12,7 @@ from typing import Protocol
 from solarr.decision import DecisionPolicy
 from solarr.formats import CustomFormat, original_language
 from solarr.host import WriteCoordinator
-from solarr.media import LibraryTarget
+from solarr.media import LibraryTarget, ReleaseReader, VideoReleaseReader
 from solarr.quality import DEFAULT_PROFILE, QualityProfile, QualityRegistry
 from solarr.sizes import SizeLimit
 from solarr.storage import (
@@ -424,6 +424,8 @@ class QualityProfileService:
         writes: WriteCoordinator,
         formats: CustomFormatService | None = None,
         metadata: TargetMetadataStore | None = None,
+        *,
+        reader_for: Callable[[str], ReleaseReader] | None = None,
     ) -> None:
         """``metadata`` states each target's original language; without it no
         target's is known."""
@@ -433,6 +435,10 @@ class QualityProfileService:
         self._writes = writes
         self._formats = formats
         self._metadata = metadata
+        default_reader = VideoReleaseReader(registry)
+        self._reader_for: Callable[[str], ReleaseReader] = (
+            (lambda _owner: default_reader) if reader_for is None else reader_for
+        )
 
     @property
     def registry(self) -> QualityRegistry:
@@ -513,6 +519,7 @@ class QualityProfileService:
             self.effective(target),
             judged,
             cache(partial(self.original_language, target)),
+            reader=self._reader_for(target.owner),
         )
 
     def original_language(self, target: LibraryTarget) -> Language | None:
@@ -534,11 +541,13 @@ class QualityProfileService:
         formats = self._formats.list() if self._formats is not None else ()
         # Only the formats judging a target's kind decide for it.
         by_kind: dict[str, tuple[CustomFormat, ...]] = {}
+        readers: dict[str, ReleaseReader] = {}
         for target in profiles:
             if target.owner not in by_kind:
                 by_kind[target.owner] = tuple(
                     item for item in formats if item.applies_to(target.owner)
                 )
+                readers[target.owner] = self._reader_for(target.owner)
         # Read once, and only if some judged name states no language.
         summaries = cache(lambda: {} if self._metadata is None else self._metadata.summaries())
 
@@ -548,7 +557,11 @@ class QualityProfileService:
 
         return {
             target: DecisionPolicy(
-                self._registry, profile, by_kind[target.owner], partial(language, target)
+                self._registry,
+                profile,
+                by_kind[target.owner],
+                partial(language, target),
+                reader=readers[target.owner],
             )
             for target, profile in profiles.items()
         }

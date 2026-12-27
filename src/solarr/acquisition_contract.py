@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 from threading import Lock, RLock
 from typing import Protocol
 
-from solarr.media import FileFacts, MediaItem, MediaTypeModule
+from solarr.media import CleanupModule, FileFacts, MediaItem, MediaTypeModule, PresentableModule
 from solarr.queue import AcquisitionRecord
 from solarr_plugin_api import IndexerQuery, MetadataResult
 
@@ -98,3 +98,7 @@ class MediaFeed(Protocol):
 class AcquirableModule(MediaTypeModule, MediaNaming, MediaRuntime, MediaFeed, Protocol):
     """A media module that can claim releases, name imports, state runtime and
     say where its releases are posted."""
+
+
+class HostMediaModule(AcquirableModule, PresentableModule, CleanupModule, Protocol):
+    """Combined module protocol satisfied by every built-in host media module."""

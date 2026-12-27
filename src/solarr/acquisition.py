@@ -268,6 +268,11 @@ class AcquisitionService:
                 if entry.grade is None
                 else (entry.grade.format_score, entry.grade.matched_formats)
             )
+            languages = (
+                entry.reading.languages
+                if entry.reading is not None
+                else parse_languages(release.title)
+            )
             return ReleaseCandidate(
                 release,
                 entry.indexer,
@@ -278,9 +283,7 @@ class AcquisitionService:
                 format_score=score,
                 matched_formats=matched,
                 languages=tuple(
-                    language.value
-                    for language in parse_languages(release.title)
-                    if language is not Language.UNKNOWN
+                    language.value for language in languages if language is not Language.UNKNOWN
                 ),
                 category=entry.category,
                 blocklist_id=entry.blocklist_id,

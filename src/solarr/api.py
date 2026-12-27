@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from time import monotonic
-from typing import cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -20,7 +19,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from solarr import __version__
 from solarr.accounts import AccountService, InitialAdmin, generate_setup_code
 from solarr.acquisition import AcquisitionService
-from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
+from solarr.acquisition_contract import TransferLifecycle
 from solarr.acquisition_import import ImportPlacement
 from solarr.acquisition_judging import ReleaseJudge
 from solarr.acquisition_monitor import AcquisitionMonitor, ClientReachability
@@ -74,7 +73,7 @@ from solarr.directory_listing import DirectoryBrowser
 from solarr.discovery import DiscoveryService, KindBinding
 from solarr.download_clients import DownloadClientService
 from solarr.events import EventBus, EventSubscription, ImportCompleted, ItemFileChanged
-from solarr.file_organization import FileOrganizationService, ManagedLocation, OrganizableModule
+from solarr.file_organization import FileOrganizationService, ManagedLocation
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
 from solarr.host import DatabaseLease, HostApiKey, WriteCoordinator
 from solarr.indexers import IndexerService
@@ -90,7 +89,7 @@ from solarr.library_removals import LibraryRemovalRunner
 from solarr.library_writes import LibraryWriteService, episode_monitoring
 from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
-from solarr.manual_import import ImportableModule, ManualImportService
+from solarr.manual_import import ManualImportService
 from solarr.media import (
     DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
@@ -98,12 +97,16 @@ from solarr.media import (
     EpisodeChoice,
     LibraryTarget,
     MinimumAvailability,
-    PresentableModule,
 )
-from solarr.media.cleanup import CleanupDescriptor, CleanupModule
+from solarr.media.cleanup import CleanupDescriptor
 from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
 from solarr.media_servers import MediaServerService
-from solarr.media_types import BUILTIN_OWNERS, MediaTypeDescriptor, MediaTypeRegistry
+from solarr.media_types import (
+    BUILTIN_OWNERS,
+    HostMediaModule,
+    MediaTypeDescriptor,
+    MediaTypeRegistry,
+)
 from solarr.metadata import MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.naming import NamingService
@@ -466,7 +469,12 @@ def create_app(
                 QualitySizeStore(engine), writes, size_tables(registry)
             )
             profiles = QualityProfileService(
-                registry, QualityProfileStore(engine), writes, formats, target_metadata
+                registry,
+                QualityProfileStore(engine),
+                writes,
+                formats,
+                target_metadata,
+                reader_for=lambda owner: media_types.reader_for(owner),
             )
             indexers = IndexerService(
                 installed.indexers,
@@ -618,24 +626,20 @@ def create_app(
                 library_writes.held,
             )
 
-            def module_for(owner: str) -> AcquirableModule | None:
+            def module_for(owner: str) -> HostMediaModule | None:
                 # Only the addressed owner's library is loaded per acquisition.
                 return media_types.module_for(owner)
 
-            def modules() -> tuple[AcquirableModule, ...]:
+            def modules() -> tuple[HostMediaModule, ...]:
                 # Every owner's library as of now: the store reuses a module
                 # until a catalog write makes it stale.
                 return media_types.modules()
 
-            def presentable_modules() -> tuple[PresentableModule, ...]:
-                # The same registry modules, read through the presentation seam.
-                return tuple(cast(PresentableModule, module) for module in media_types.modules())
-
-            def target_modules(target: LibraryTarget) -> tuple[ImportableModule, ...]:
+            def target_modules(target: LibraryTarget) -> tuple[HostMediaModule, ...]:
                 # A question about one target loads that target's record only:
                 # a detail page that built the whole library took seconds.
                 module = media_types.module_for(target.owner, target.key)
-                return () if module is None else (cast(ImportableModule, module),)
+                return () if module is None else (module,)
 
             def path_for(target: LibraryTarget) -> str | None:
                 """The folder this target's content is filed under, if recorded.
@@ -841,9 +845,7 @@ def create_app(
             catalog_refresh = CatalogRefreshService(
                 media_types.refreshers(),
                 lambda: tuple(
-                    presentation
-                    for module in presentable_modules()
-                    for presentation in module.presentations()
+                    presentation for module in modules() for presentation in module.presentations()
                 ),
                 metadata_providers,
                 target_metadata,
@@ -868,7 +870,7 @@ def create_app(
             library_summaries = LibrarySummaryStore(
                 engine,
                 writes.run,
-                presentable_modules,
+                modules,
                 target_modules,
                 detail_store,
                 monitoring_store,
@@ -877,7 +879,7 @@ def create_app(
             )
             writes.on_before_commit(library_summaries.sync_in_transaction)
             reads = LibraryReadModel(
-                presentable_modules,
+                modules,
                 details,
                 files,
                 profiles,
@@ -900,7 +902,7 @@ def create_app(
                 FileOrganizationStore(engine),
                 jobs,
                 writes,
-                lambda owner: cast(OrganizableModule | None, module_for(owner)),
+                module_for,
                 item_files.list,
                 organization_location,
                 lambda target, layout, suffix, item_keys: imports.import_destination(
@@ -916,7 +918,7 @@ def create_app(
                 module = media_types.module_for(target.owner, target.key)
                 if module is None:
                     return None
-                descriptors = cast(CleanupModule, module).cleanup_descriptors()
+                descriptors = module.cleanup_descriptors()
                 return descriptors[0] if descriptors else None
 
             cleanup = CleanupService(
@@ -925,7 +927,7 @@ def create_app(
                 writes,
                 media_servers.snapshot,
                 media_servers.identity,
-                lambda: tuple(cast(CleanupModule, module) for module in media_types.modules()),
+                modules,
                 item_files.list,
                 inventory=CleanupInventory(
                     cleanup_store.inventory_revision,
@@ -941,7 +943,7 @@ def create_app(
                 details,
                 TargetMonitoringService(
                     engine,
-                    presentable_modules,
+                    modules,
                     writes,
                     events,
                 ),
@@ -991,9 +993,7 @@ def create_app(
                 writes,
                 lease,
                 ManualImportService(
-                    lambda: tuple(
-                        cast(ImportableModule, module) for module in media_types.modules()
-                    ),
+                    modules,
                     acquisitions,
                     imports,
                     profiles.policy,

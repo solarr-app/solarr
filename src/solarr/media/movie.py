@@ -50,7 +50,7 @@ from .availability import Availability
 from .claims import LibraryTarget, MediaClaim, MediaItem, MonitoringChange, TargetEvaluation
 from .cleanup import CleanupDescriptor, CleanupItem
 from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
-from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading
+from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "movie"
@@ -215,7 +215,7 @@ class MovieModule:
                 (state.record.target, bindings[key]) for key, state in self._states.items()
             )
         parsed = tuple(
-            reading.detail for reading in neutral if isinstance(reading.detail, ParsedRelease)
+            detail for reading in neutral if (detail := video_detail(reading)) is not None
         )
         return self._index.named(release_value, parsed)
 
@@ -378,9 +378,9 @@ class MovieModule:
         record = state.record
         bindings = self._bindings()[record.target.key]
         pairs = tuple(
-            (reading, reading.detail)
+            (reading, detail)
             for reading in interpretations
-            if isinstance(reading.detail, ParsedRelease)
+            if (detail := video_detail(reading)) is not None
         )
         parsed_view = tuple(parsed for _, parsed in pairs)
         named = view_names_target(parsed_view, frozenset(bindings))

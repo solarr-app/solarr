@@ -1403,9 +1403,7 @@ class ImportPlacement:
         release = record.release
         if record.quality is None or release is None:
             return
-        module = self._module_for(record.target.owner)
-        reader = module.reader if module is not None else self._policy_for(record.target).reader
-        reading = reader.parse_title(release.title)
+        reading = self._policy_for(record.target).reader.parse_title(release.title)
         revision = reading.revision if reading is not None else Revision()
         size = path.stat().st_size if path.is_file() else release.size
         for item_key in item_keys:

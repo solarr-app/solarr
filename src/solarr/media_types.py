@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from solarr.acquisition_contract import AcquirableModule
+from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding
 from solarr.library_writes import RefreshOutcome
 from solarr.media import LibraryTarget, NamingScheme, ReleaseReader
@@ -18,6 +18,7 @@ from solarr_plugin_api import MetadataKind
 
 __all__ = [
     "BUILTIN_OWNERS",
+    "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
 ]
@@ -38,7 +39,7 @@ class MediaTypeDescriptor:
     naming: NamingScheme
     feed_categories: tuple[int, ...]
     metadata_kind: MetadataKind
-    build_module: Callable[[str | None], AcquirableModule]
+    build_module: Callable[[str | None], HostMediaModule]
     discovery: KindBinding
     remove_target: Callable[[LibraryTarget], None]
     refresh_target: Callable[..., RefreshOutcome]
@@ -101,9 +102,9 @@ class MediaTypeRegistry:
             if descriptor.availability_write is not None
         }
 
-    def module_for(self, owner: str, key: str | None = None) -> AcquirableModule | None:
+    def module_for(self, owner: str, key: str | None = None) -> HostMediaModule | None:
         descriptor = self._by_owner.get(owner)
         return None if descriptor is None else descriptor.build_module(key)
 
-    def modules(self) -> tuple[AcquirableModule, ...]:
+    def modules(self) -> tuple[HostMediaModule, ...]:
         return tuple(descriptor.build_module(None) for descriptor in self._descriptors)

@@ -88,7 +88,7 @@ class ClaimCoordinator:
             lambda reader, value: reader.parse_candidates(value),
             lambda reader, value, context: reader.parse_with_context(value, context),
             lambda reader, value: reader.fallback_candidates(value),
-            allowed_domains=() if scope else self._matched_domains(categories),
+            allowed_domains=frozenset() if scope else self._matched_domains(categories),
         )
 
     def resolve_path(
@@ -141,7 +141,7 @@ class ClaimCoordinator:
         context_reader: ContextReader,
         fallback_reader: NeutralReader,
         *,
-        allowed_domains: frozenset[str] | tuple[str, ...] = (),
+        allowed_domains: frozenset[str] = frozenset(),
     ) -> frozenset[MediaClaim]:
         """``fallback_reader`` reads what no candidate reading covers, and only
         then: a release name nothing parses may still name a whole season by
@@ -150,19 +150,19 @@ class ClaimCoordinator:
         nothing. Neutral and fallback readings are cached once per reader
         domain so modules sharing a domain (e.g. movie and tv) parse once."""
 
-        neutral_by_domain: dict[str, tuple[ReleaseReading, ...]] = {}
-        fallback_by_domain: dict[str, tuple[ReleaseReading, ...]] = {}
+        by_domain: dict[str, tuple[tuple[ReleaseReading, ...], tuple[ReleaseReading, ...]]] = {}
 
         def domain_readings(
             reader: ReleaseReader,
         ) -> tuple[tuple[ReleaseReading, ...], tuple[ReleaseReading, ...]]:
             domain = reader.domain
-            if domain not in neutral_by_domain:
+            cached = by_domain.get(domain)
+            if cached is None:
                 neutral = neutral_reader(reader, release_value)
                 fallback = () if neutral else fallback_reader(reader, release_value)
-                neutral_by_domain[domain] = neutral or fallback
-                fallback_by_domain[domain] = fallback
-            return neutral_by_domain[domain], fallback_by_domain[domain]
+                cached = (neutral or fallback, fallback)
+                by_domain[domain] = cached
+            return cached
 
         evaluations = self._evaluations(release_value, domain_readings, scope, allowed_domains)
         accepted: set[MediaClaim] = set()
@@ -187,7 +187,7 @@ class ClaimCoordinator:
             [ReleaseReader], tuple[tuple[ReleaseReading, ...], tuple[ReleaseReading, ...]]
         ],
         scope: tuple[LibraryTarget, ...],
-        allowed_domains: frozenset[str] | tuple[str, ...] = (),
+        allowed_domains: frozenset[str] = frozenset(),
     ) -> tuple[TargetEvaluation, ...]:
         if scope:
             unique_targets = tuple(dict.fromkeys(scope))
@@ -198,11 +198,18 @@ class ClaimCoordinator:
                 TargetEvaluation(target, TargetProvenance.SCOPED) for target in unique_targets
             )
 
+        eligible = [
+            module
+            for module in self._modules
+            if not allowed_domains or module.reader.domain in allowed_domains
+        ]
+        readings_by_module = [(module, domain_readings(module.reader)[0]) for module in eligible]
+        if any(neutral for _, neutral in readings_by_module):
+            readings_by_module = [
+                (module, neutral) for module, neutral in readings_by_module if neutral
+            ]
         evaluations: list[TargetEvaluation] = []
-        for module in self._modules:
-            if allowed_domains and module.reader.domain not in allowed_domains:
-                continue
-            neutral, _ = domain_readings(module.reader)
+        for module, neutral in readings_by_module:
             proposed = module.possible_targets(release_value, neutral)
             if len(set(proposed)) != len(proposed):
                 raise ValueError(f"module {module.owner!r} proposed duplicate targets")

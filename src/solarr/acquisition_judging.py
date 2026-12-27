@@ -36,6 +36,7 @@ from solarr.media import (
     LibraryTarget,
     MediaItem,
     ReleaseReader,
+    ReleaseReading,
     describe_items,
     presented_items,
 )
@@ -158,6 +159,8 @@ class Graded:
     category: RejectionCategory | None = None
     #: How well its size suits its quality's preferred size.
     size_rank: int = 0
+    #: Preferred release reading when a claim covered the target.
+    reading: ReleaseReading | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -567,6 +570,7 @@ class ReleaseJudge:
             # requested item, as upstream's EpisodeRequestedSpecification, and
             # may cover more: a season pack for some of its episodes.
             preferred = selected[0]
+            reading = preferred.reading
             covered = tuple(preferred.items)
             mismatch = (
                 None
@@ -585,6 +589,7 @@ class ReleaseJudge:
                         mismatch,
                         False,
                         category=RejectionCategory.MISMATCH,
+                        reading=reading,
                     )
                 )
                 continue
@@ -680,6 +685,7 @@ class ReleaseJudge:
                         covered,
                         preference,
                         RejectionCategory.BLOCKLISTED,
+                        reading=reading,
                     )
                 )
                 continue
@@ -696,6 +702,7 @@ class ReleaseJudge:
                         items=covered,
                         preference=preference,
                         category=assessment.category,
+                        reading=reading,
                     )
                 )
                 continue
@@ -720,6 +727,7 @@ class ReleaseJudge:
                             items=covered,
                             preference=preference,
                             category=RejectionCategory.SIZE,
+                            reading=reading,
                         )
                     )
                     continue
@@ -741,6 +749,7 @@ class ReleaseJudge:
                         items=covered,
                         preference=preference,
                         category=RejectionCategory.SEEDERS,
+                        reading=reading,
                     )
                 )
                 continue
@@ -760,6 +769,7 @@ class ReleaseJudge:
                     size_rank=size_rank(
                         preferred, release.size, None if preferred is None else runtime(covered)
                     ),
+                    reading=reading,
                 )
             )
         return tuple(graded)
