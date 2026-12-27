@@ -4178,6 +4178,47 @@ export const messageDescriptors = {
     id: 'library.selection.remove.outcome',
     message: '{removed} of {total} titles were removed.',
   }),
+  'removals.running': defineMessage({
+    id: 'removals.running',
+    message: 'Removing {current} of {total} titles',
+  }),
+  'removals.running.one': defineMessage({
+    id: 'removals.running.one',
+    message: 'Removing {title}',
+  }),
+  'removals.waiting': defineMessage({
+    id: 'removals.waiting',
+    message: '{count, plural, one {Waiting to remove # title} other {Waiting to remove # titles}}',
+  }),
+  'removals.waiting.one': defineMessage({
+    id: 'removals.waiting.one',
+    message: 'Waiting to remove {title}',
+  }),
+  'removals.files': defineMessage({
+    id: 'removals.files',
+    message: '{done} of {total} files deleted',
+  }),
+  'removals.files.of': defineMessage({
+    id: 'removals.files.of',
+    message: '{title}: {done} of {total} files deleted',
+  }),
+  'removals.removed.one': defineMessage({
+    id: 'removals.removed.one',
+    message: '{title} was removed.',
+  }),
+  'removals.failed.one': defineMessage({
+    id: 'removals.failed.one',
+    message: '{title} was not removed.',
+  }),
+  'removals.stopped': defineMessage({
+    id: 'removals.stopped',
+    message:
+      'The removal stopped because Solarr restarted. Titles still in your library were not removed.',
+  }),
+  'removals.removing': defineMessage({
+    id: 'removals.removing',
+    message: 'Removing…',
+  }),
   'formats.cancel': defineMessage({ id: 'formats.cancel', message: 'Cancel' }),
   'formats.clone': defineMessage({ id: 'formats.clone', message: 'Clone' }),
   'formats.clone.name': defineMessage({ id: 'formats.clone.name', message: '{name} copy' }),

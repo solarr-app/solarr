@@ -21,6 +21,7 @@ import { I18nProvider, useTranslate } from '../i18n/i18n-context'
 import { detectLocale, sourceLocale, type LocaleTag } from '../i18n/locales'
 import type { RouterContext } from '../router'
 import { ActivityCenter } from '../shell/activity'
+import { RemovalNotices } from '../features/removal-notices'
 import { AppShell, SignInFrame } from '../shell/app-shell'
 import { defaultNavigationSections, permittedSections } from '../shell/navigation'
 import { useHydrated } from '../shell/hydration'
@@ -203,7 +204,10 @@ function Shell() {
         account={signedIn?.user}
         activity={
           signedIn === null ? null : (
-            <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
+            <>
+              <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
+              {signedIn.permissions.includes('library.manage') ? <RemovalNotices /> : null}
+            </>
           )
         }
         back={back}
