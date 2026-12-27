@@ -92,7 +92,9 @@ function TagList({
       {tags.length <= UNSEARCHED_TAGS ? null : (
         <TextField
           label={t('library.tags.find')}
+          labelHidden
           onChange={setFind}
+          placeholder={t('library.tags.find')}
           type="search"
           value={find}
           variant="search"
