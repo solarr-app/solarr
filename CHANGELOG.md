@@ -5,6 +5,29 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.8.0] - 2026-12-27
+
+### Added
+
+- Library removals run in the background on the host. A notice shows their progress on every
+  page, and more removals can be started meanwhile. `/api/v1/library-removals` starts and
+  follows them, and `solarr removal start`, `show` and `list` do the same from the command
+  line.
+
+### Changed
+
+- Searching a selection in Wanted clears it once the searches start. Only titles whose
+  search was refused stay selected.
+- If Solarr restarts while it deletes a title's files, the title stays in the library,
+  unmonitored, so that the deleted files are not downloaded again. Remove it again to finish.
+
+### Fixed
+
+- Removing large series with their files no longer times out.
+- The rest of Solarr stays responsive while a title's files are deleted.
+- Selections in the library and in Downloads clear as soon as a removal starts, so you can
+  select more titles while it runs. In the library you can act on them right away.
+
 ## [0.7.0] - 2026-12-27
 
 ### Added
