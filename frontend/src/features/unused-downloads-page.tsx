@@ -99,7 +99,9 @@ function Listing({ listing }: Readonly<{ listing: UnusedDownloads }>) {
       <WriteState
         error={removal.error}
         failedTitle={t('unusedDownloads.remove.failed')}
+        floating
         isPending={removal.isPending}
+        needsReading={outcomes?.some((outcome) => !outcome.removed) ?? false}
         onDismiss={() => {
           removal.reset()
           setOutcomes(null)

@@ -444,7 +444,17 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
       <WriteState
         error={blockOutcome?.error ?? null}
         failedTitle={t('block.failed')}
+        floating
         isPending={blocking}
+        needsReading={
+          blockOutcome?.result?.outcomes.some(
+            (outcome) =>
+              outcome.error !== null ||
+              outcome.removalError !== null ||
+              outcome.searchError !== null ||
+              outcome.detached.length > 0,
+          ) ?? false
+        }
         onDismiss={() => setBlockOutcome(null)}
         outcome={
           blockOutcome?.result === undefined || blockOutcome.result === null ? null : (
@@ -453,20 +463,15 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
         }
         subject={t('block.subject')}
       />
-      {blockOutcome?.result === undefined || blockOutcome.result === null ? null : (
-        <Button
-          className="justify-self-start"
-          isDisabled={blocking}
-          onPress={() => setBlockOutcome(null)}
-          variant="ghost"
-        >
-          {t('action.dismiss')}
-        </Button>
-      )}
       <WriteState
         error={null}
         failedTitle={t('queue.selection.failed')}
+        floating
         isPending={running}
+        needsReading={
+          outcomes?.some((outcome) => outcome.error !== null || outcome.detached.length > 0) ??
+          false
+        }
         onDismiss={() => setOutcomes(null)}
         outcome={
           outcomes === null ? null : (
@@ -499,11 +504,6 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
         }
         subject={t('queue.selection.subject')}
       />
-      {outcomes === null ? null : (
-        <Button isDisabled={running} onPress={() => setOutcomes(null)} variant="ghost">
-          {t('action.dismiss')}
-        </Button>
-      )}
     </>
   )
 }

@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import type { AcquisitionSearch, BlocklistSearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { renderApp, sessionFor } from '../test/render'
+import { TOAST_MS } from '../ui'
 import { BlocklistPage } from './blocklist-page'
 import { HistoryPage } from './history-page'
 import { QueuePage } from './queue-page'
@@ -569,6 +570,39 @@ test('bulk blocking and removing the last queue row preserves the block receipt'
   expect(receipt).toBeVisible()
   expect(receipt).toHaveTextContent('Blocked 1 of 1.')
   expect(receipt.closest('[data-testid="selection-toolbar"]')).toBeNull()
+})
+
+test.each([
+  ['a clean block passes by itself', null, false],
+  ['a block whose search was refused stays to be read', 'no indexer answered', true],
+])('%s', async (_, searchError, stays) => {
+  stubHost({
+    'POST /api/v1/blocklist': json({
+      blocked: 1,
+      failed: 0,
+      outcomes: [outcome({ search_error: searchError })],
+    }),
+    '/api/v1/queue': json(page([queueRow()])),
+  })
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
+    renderApp(<QueuePage onSearch={vi.fn()} search={acquisitionSearch} />, {
+      initialPath: '/queue',
+    })
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Select every entry on this page' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Block selected' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Block 1 release?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Block and search' }))
+    expect(await screen.findByTestId('block-receipt')).toBeVisible()
+    await user.unhover(screen.getByTestId('block-receipt'))
+    await act(() => vi.advanceTimersByTimeAsync(TOAST_MS * 2))
+    expect(screen.queryByTestId('block-receipt') !== null).toBe(stays)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('unblocking a blocklist row keeps focus on the remaining row instead of document.body', async () => {

@@ -65,6 +65,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "extras/unknown-clip.mp4",
         "folder does not exist",
         "Library title 1",
+        "Library title 15",
         "Library title 24",
         "Queue title 1",
         "Queue title 3",

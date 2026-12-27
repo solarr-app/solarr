@@ -707,6 +707,50 @@ async function selectionReach(page, name, toolbar, row) {
   return { bar, header, row }
 }
 
+/**
+ * Emptying a selection from far down a list leaves the reader there: `row`
+ * stays where it was on screen, give or take the room the actions gave back,
+ * though the list may reload. Only where the actions follow the reader; on a phone they are used
+ * from the top of the list.
+ */
+async function keepsPlace(page, name, toolbar, row, empty) {
+  if (viewport.width < STICKY_SELECTION_MIN_WIDTH) {
+    await empty()
+    return null
+  }
+  await row.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await settleSelection(toolbar)
+  const scrolled = await page.locator(PAGE_SCROLLER).evaluate((node) => node.scrollTop)
+  if (scrolled < 200) throw new Error(`${name}: the list is too short to lose a place in: ${scrolled}px`)
+  const before = await row.boundingBox()
+  const bar = await toolbar.boundingBox()
+  await empty()
+  await settleSelection(toolbar)
+  const after = await row.boundingBox()
+  // The toolbar and the gap under it leave the page's flow.
+  if (!before || !after || !bar || Math.abs(after.y - before.y) > bar.height + 32) {
+    throw new Error(`${name}: the list moved under the reader: ${JSON.stringify({ scrolled, before, after })}`)
+  }
+  return { scrolled, moved: after.y - before.y }
+}
+
+/** A press where the control already is: `click()` may scroll the page to it first. */
+async function pressInPlace(page, control) {
+  // Phone actions stay above the list, so there the reader goes back up to them.
+  if (viewport.width < STICKY_SELECTION_MIN_WIDTH) await control.scrollIntoViewIfNeeded()
+  // A dialog on its way out still covers the page.
+  await control.evaluate(async (node) => {
+    const reachable = () => {
+      const box = node.getBoundingClientRect()
+      return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    }
+    while (!reachable()) await new Promise(requestAnimationFrame)
+  })
+  const box = await control.boundingBox()
+  if (!box) throw new Error('the control to press is not rendered')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
+
 async function settleSelection(toolbar) {
   await toolbar.evaluate(async (node) => {
     await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished))
@@ -1790,12 +1834,43 @@ async function libraryRemoval(page) {
   await page.getByText('/media/title-24.mkv: read-only library mount').waitFor()
   await toolbar.getByText('1 title selected').waitFor()
 
-  await toolbar.getByRole('button', { name: 'Remove selected' }).click()
-  dialog = page.getByRole('dialog', { name: 'Remove this title from the library?' })
-  await dialog.getByRole('button', { name: 'Remove the title' }).click()
+  const middle = page.getByRole('checkbox', { name: 'Select Library title 15', exact: true })
+  const middleRow = page.locator('li, tr').filter({ has: middle })
+  const removePlace = await keepsPlace(page, 'removing the selection', toolbar, middleRow, async () => {
+    await pressInPlace(page, toolbar.getByRole('button', { name: 'Remove selected' }))
+    dialog = page.getByRole('dialog', { name: 'Remove this title from the library?' })
+    await dialog.waitFor()
+    // The first attempt's failure is still up, and must not be drawn over the dialog.
+    // Compared as layers: a hit test skips the toasts, which are inert by now.
+    const layers = await page.evaluate(() => {
+      const layer = (node) => {
+        for (let at = node; at; at = at.parentElement) {
+          if (getComputedStyle(at).position === 'fixed') return Number(getComputedStyle(at).zIndex)
+        }
+        return Number.NaN
+      }
+      return { dialog: layer(document.querySelector('[role="dialog"]')), toasts: layer(document.getElementById('solarr-toasts')) }
+    })
+    if (!(layers.toasts < layers.dialog)) throw new Error(`the receipt covers the dialog: ${JSON.stringify(layers)}`)
+    await dialog.getByRole('button', { name: 'Remove the title' }).click()
+    await last.waitFor({ state: 'detached' })
+    // The receipt is in view from down here, and can be put away.
+    const receipt = page.getByText('1 of 1 titles were removed.')
+    await receipt.waitFor()
+    const box = await receipt.boundingBox()
+    if (!box || box.y < 0 || box.y + box.height > viewport.height) throw new Error(`the removal receipt is out of view: ${JSON.stringify(box)}`)
+    await page.screenshot({ path: `${outDirectory}/library-removal-receipt.png`, animations: 'disabled' })
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+    await receipt.waitFor({ state: 'detached' })
+  })
   if (requests.at(-1)?.targets?.length !== 1 || requests.at(-1).targets[0] !== 'movie/title-24') {
     throw new Error(`retry included successful titles: ${JSON.stringify(requests.at(-1))}`)
   }
+
+  await middle.focus()
+  await page.keyboard.press('Space')
+  const clearPlace = await keepsPlace(page, 'clearing the selection', toolbar, middleRow, () =>
+    pressInPlace(page, toolbar.getByRole('button', { name: 'Clear the selection' })))
 
   await page.getByText('Select every title shown', { exact: true }).click()
   await toolbar.getByRole('button', { name: 'Remove selected' }).click()
@@ -1875,6 +1950,7 @@ async function libraryRemoval(page) {
     individualFileModes: fileRequests,
     keyboard: true,
     partialFailure: true,
+    place: { clear: clearPlace, remove: removePlace },
     retry: true,
     titleModes: titleRequests,
     viewport: viewportName,

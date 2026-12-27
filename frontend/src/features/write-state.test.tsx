@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
-import { expect, test } from 'vite-plus/test'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vite-plus/test'
 
+import { TOAST_HOST_ID, TOAST_MS } from '../ui'
 import { WriteState } from './write-state'
 
 /**
@@ -20,4 +22,49 @@ test('a pending write is drawn at once, not after the loader delay', () => {
   expect(screen.getByRole('status')).toHaveTextContent('Loading the search…')
   expect(container.querySelector('[data-pending-shown]')).not.toBeNull()
   expect(container.querySelector('[data-indeterminate-bar]')).not.toBeNull()
+})
+
+const floating = {
+  error: null,
+  failedTitle: 'The titles were not removed',
+  floating: true,
+  isPending: false,
+  subject: 'the removal',
+} as const
+
+test('a clean floating receipt passes by itself, though its page keeps redrawing', () => {
+  vi.useFakeTimers()
+  try {
+    const onDismiss = vi.fn()
+    const receipt = () => (
+      <WriteState {...floating} onDismiss={() => onDismiss()} outcome={<p>2 of 2 removed.</p>} />
+    )
+    const { rerender } = render(receipt())
+    expect(document.getElementById(TOAST_HOST_ID)).toHaveTextContent('2 of 2 removed.')
+    act(() => void vi.advanceTimersByTime(TOAST_MS - 1000))
+    rerender(receipt())
+    expect(onDismiss).not.toHaveBeenCalled()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(onDismiss).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test.each([
+  ['a receipt naming a failure', { needsReading: true, outcome: <p>1 of 2 removed.</p> }],
+  ['a refused write', { error: new Error('the host is busy') }],
+])('%s floats until it is dismissed', async (_, props) => {
+  const onDismiss = vi.fn()
+  vi.useFakeTimers()
+  try {
+    render(<WriteState {...floating} {...props} onDismiss={onDismiss} />)
+    act(() => void vi.advanceTimersByTime(TOAST_MS * 3))
+    expect(onDismiss).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(screen.queryByRole('alert') !== null).toBe('error' in props)
+  await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  expect(onDismiss).toHaveBeenCalledOnce()
 })
