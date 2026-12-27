@@ -424,6 +424,10 @@ _OPERATION = Argument("operation_id", "path", "the operation search start printe
 _REMOVAL = Argument("removal_id", "path", "the removal start printed", metavar="ID")
 _TITLE_HELP = "the title, such as movie/blade-runner or tv/show-name, as library list shows it"
 _TITLE = Argument("target", "target", _TITLE_HELP, metavar="OWNER/KEY")
+_TITLES_TO_REMOVE = (
+    Argument("targets", "body", _TITLE_HELP, metavar="OWNER/KEY", repeat=True),
+    Argument("--delete-files", "body", "also delete their managed files", flag=True),
+)
 _ITEM = Argument("item", "item", "the item, such as tv/show-name/s01e02", metavar="OWNER/KEY/ITEM")
 _TAG = Argument("tag_id", "path", "the tag, as tag list shows it", metavar="ID", integer=True)
 _MEDIA_KIND_HELP = "the media kind: movie or series, not tv"
@@ -1069,10 +1073,7 @@ COMMANDS = (
         "/api/v1/library/remove",
         "remove many titles; their files stay unless --delete-files. Exits 1 and names any "
         "not removed",
-        (
-            Argument("targets", "body", _TITLE_HELP, metavar="OWNER/KEY", repeat=True),
-            Argument("--delete-files", "body", "also delete their managed files", flag=True),
-        ),
+        _TITLES_TO_REMOVE,
         wait=PLUGIN_WAIT_SECONDS,
         failure=_failed_titles,
         model=BulkRemovalBody,
@@ -1083,10 +1084,7 @@ COMMANDS = (
         "/api/v1/library-removals",
         "remove titles in the background; their files stay unless --delete-files. Prints the "
         "removal to follow",
-        (
-            Argument("targets", "body", _TITLE_HELP, metavar="OWNER/KEY", repeat=True),
-            Argument("--delete-files", "body", "also delete their managed files", flag=True),
-        ),
+        _TITLES_TO_REMOVE,
         model=BulkRemovalBody,
     ),
     HttpCommand(

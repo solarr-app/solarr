@@ -30,9 +30,8 @@ from solarr.storage import (
     TargetDetailStore,
     create_library_engine,
 )
-from solarr.upgrades import ItemFileService
 
-from .test_library_file_removal import HEADERS, MOVIE, SERIES, _file, _service
+from .test_library_file_removal import HEADERS, MOVIE, SERIES, _file, _recorded_series, _service
 
 PENDING, REMOVED, FAILED = (
     RemovalTitleState.PENDING,
@@ -53,12 +52,20 @@ def _finished(runner: LibraryRemovalRunner, removal: LibraryRemoval) -> LibraryR
     return _until(lambda: runner.get(removal.id), lambda current: current.ended is not None)
 
 
-def _episodes(tmp_path: Path, files: ItemFileService) -> tuple[Path, Path]:
-    paths = tuple(tmp_path / "media" / "Show" / f"episode-{number}.mkv" for number in (1, 2))
-    for number, path in enumerate(paths, start=1):
-        path.write_bytes(b"episode")
-        files.record(_file(SERIES, f"s01e0{number}", path))
-    return paths[0], paths[1]
+def _held_unlink(monkeypatch: pytest.MonkeyPatch, held: Path) -> tuple[Event, Event]:
+    """Hold the deletion of one file: set once it is reached, until released."""
+
+    reached, release = Event(), Event()
+    unlink = os.unlink
+
+    def slow_unlink(path: str, *, dir_fd: int | None = None) -> None:
+        if path == held.name:
+            reached.set()
+            release.wait(30)
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr("solarr.library.os.unlink", slow_unlink)
+    return reached, release
 
 
 def _monitored(tmp_path: Path, target: LibraryTarget) -> bool:
@@ -69,7 +76,7 @@ def _monitored(tmp_path: Path, target: LibraryTarget) -> bool:
 
 def test_a_missing_file_scan_leaves_a_title_being_removed_alone(tmp_path: Path) -> None:
     removals, _library, files, writes = _service(tmp_path)
-    first, _second = _episodes(tmp_path, files)
+    first, _second = _recorded_series(tmp_path, files)
     engine = create_library_engine(tmp_path / "library.db")
     scan = MissingFileScan(
         files,
@@ -96,7 +103,7 @@ def test_a_missing_file_scan_leaves_a_title_being_removed_alone(tmp_path: Path) 
 
 def test_a_removal_stopped_before_its_first_file_changes_nothing(tmp_path: Path) -> None:
     removals, _library, files, _writes = _service(tmp_path)
-    first, _second = _episodes(tmp_path, files)
+    first, _second = _recorded_series(tmp_path, files)
 
     def stop(_done: int, _total: int) -> None:
         raise RuntimeError("stopped")
@@ -110,7 +117,7 @@ def test_a_removal_stopped_before_its_first_file_changes_nothing(tmp_path: Path)
 
 def test_start_answers_while_the_host_is_busy_writing(tmp_path: Path) -> None:
     removals, _library, files, writes = _service(tmp_path)
-    first, _second = _episodes(tmp_path, files)
+    first, _second = _recorded_series(tmp_path, files)
     holding, release = Event(), Event()
 
     def hold() -> None:
@@ -141,8 +148,7 @@ def test_start_answers_while_the_host_is_busy_writing(tmp_path: Path) -> None:
 @pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses directory permissions")
 def test_each_title_keeps_its_own_outcome_and_only_its_failed_files(tmp_path: Path) -> None:
     removals, library, files, _writes = _service(tmp_path)
-    first, _second = _episodes(tmp_path, files)
-    gone = tmp_path / "media" / "Show" / "episode-2.mkv"
+    first, gone = _recorded_series(tmp_path, files)
     gone.unlink()
     film = tmp_path / "media" / "Film" / "film.mkv"
     film.write_bytes(b"film")
@@ -201,17 +207,8 @@ def test_a_title_in_two_removals_fails_only_in_the_second(tmp_path: Path) -> Non
 
 def test_shutdown_stops_at_the_next_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     removals, library, files, _writes = _service(tmp_path)
-    first, second = _episodes(tmp_path, files)
-    deleting, release = Event(), Event()
-    unlink = os.unlink
-
-    def slow_unlink(path: str, *, dir_fd: int | None = None) -> None:
-        if path == first.name:
-            deleting.set()
-            release.wait(30)
-        unlink(path, dir_fd=dir_fd)
-
-    monkeypatch.setattr("solarr.library.os.unlink", slow_unlink)
+    first, second = _recorded_series(tmp_path, files)
+    deleting, release = _held_unlink(monkeypatch, first)
     runner = LibraryRemovalRunner(removals)
     removal = runner.start((SERIES, MOVIE), delete_files=True)
     assert deleting.wait(30)
@@ -283,17 +280,8 @@ def test_progress_counts_the_files_of_the_title_being_removed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     removals, _library, files, _writes = _service(tmp_path)
-    _first, second = _episodes(tmp_path, files)
-    reached, release = Event(), Event()
-    unlink = os.unlink
-
-    def slow_unlink(path: str, *, dir_fd: int | None = None) -> None:
-        if path == second.name:
-            reached.set()
-            release.wait(30)
-        unlink(path, dir_fd=dir_fd)
-
-    monkeypatch.setattr("solarr.library.os.unlink", slow_unlink)
+    _first, second = _recorded_series(tmp_path, files)
+    reached, release = _held_unlink(monkeypatch, second)
     runner = LibraryRemovalRunner(removals)
     removal = runner.start((SERIES,), delete_files=True)
     assert reached.wait(30)

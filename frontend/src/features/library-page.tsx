@@ -14,7 +14,7 @@ import { targetPosterUrl } from '../api/artwork'
 import { BUILT_IN_LIBRARY_LAYOUT, useInterfacePreferences } from '../api/preferences'
 import { libraryInfiniteQuery, tagsQuery } from '../api/queries'
 import type { LibraryRow } from '../api/reads'
-import { libraryRemovalsQuery } from '../api/removals'
+import { libraryRemovalsQuery, titlesBeingRemoved } from '../api/removals'
 import { BulkEditPanel } from './bulk-edit'
 import { TagChoices } from './tag-choices'
 import {
@@ -106,15 +106,13 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
   const anchor = useRef<string | null>(null)
   // Selection exists for the bulk edit, which is a library write (ADR-0054).
   const canManage = usePermission('library.manage')
-  const removals = useQuery({ ...libraryRemovalsQuery(), enabled: canManage })
-  // Titles on their way out. One that failed is an ordinary title again.
-  const removing = new Set(
-    (removals.data ?? [])
-      .filter((removal) => removal.running)
-      .flatMap((removal) => removal.titles)
-      .filter((title) => title.state !== 'failed')
-      .map((title) => title.target),
-  )
+  // Only the titles: a file more deleted, every second, draws no row again.
+  const removals = useQuery({
+    ...libraryRemovalsQuery(),
+    enabled: canManage,
+    select: titlesBeingRemoved,
+  })
+  const removing = new Set(removals.data)
   // Dropped rather than hidden: it would come back once the removal is over,
   // naming a title that is gone.
   if (selected.some((row) => removing.has(row.target)))
@@ -234,6 +232,8 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
             setSelected([])
           }}
           onStarted={(targets) => {
+            // Also what the rule above drops, unless the removal is over before
+            // this page draws it running.
             const started = new Set(targets)
             if (anchor.current !== null && started.has(anchor.current)) anchor.current = null
             // Only those: a title chosen while the start was on its way stays.

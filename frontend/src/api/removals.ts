@@ -93,8 +93,17 @@ export const libraryRemovalsQuery = () =>
     staleTime: 0,
   })
 
+/** Titles on their way out. One that failed is an ordinary title again. */
+export function titlesBeingRemoved(removals: readonly LibraryRemoval[]): readonly string[] {
+  return removals
+    .filter((removal) => removal.running)
+    .flatMap((removal) => removal.titles)
+    .filter((title) => title.state !== 'failed')
+    .map((title) => title.target)
+}
+
 /**
- * The removals this tab started, as the host first answered them.
+ * The removals this tab started and has not dismissed, as the host first answered them.
  *
  * A short one can be over before the list is next read, and would then look
  * like any removal that finished before the page opened, which is not news.

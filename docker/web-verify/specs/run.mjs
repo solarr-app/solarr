@@ -447,7 +447,6 @@ async function selectionLayout(page) {
   await firstPosterBox.focus()
   await page.keyboard.press('Space')
   const libraryToolbar = page.getByRole('region', { name: 'Edit the selected titles' })
-  await libraryToolbar.getByText(/Click titles to add or remove them/).waitFor()
   await settleSelection(libraryToolbar)
   const boxCursor = await posters.nth(1).locator('label').evaluate((node) => getComputedStyle(node).cursor)
   if (boxCursor !== 'pointer') throw new Error(`a selecting card's box shows the ${boxCursor} cursor`)
@@ -456,7 +455,7 @@ async function selectionLayout(page) {
   if (!await secondBox.isChecked()) throw new Error('poster click did not toggle the selection')
   await page.screenshot({ path: `${outDirectory}/library-poster-selection.png`, animations: 'disabled' })
   await libraryToolbar.getByRole('button', { name: 'Clear the selection' }).click()
-  await settleSelection(libraryToolbar)
+  await settleSelection(libraryToolbar, { active: false })
   await posters.nth(1).locator('[data-poster]').click()
   await page.waitForURL(/\/library\/[^/]+\/[^/]+/)
 
@@ -504,7 +503,7 @@ async function selectionLayout(page) {
   await toolbar.getByRole('button', { name: 'Clear the selection' }).focus()
   await page.keyboard.press('Enter')
   if (!await toolbar.evaluate((node) => node === document.activeElement)) throw new Error('clearing selection lost keyboard focus')
-  await settleSelection(toolbar)
+  await settleSelection(toolbar, { active: false })
   const cleared = await toolbar.boundingBox()
   if (!cleared || cleared.height > 1 || await toolbar.getByRole('button').count()) throw new Error('Wanted did not return to an empty toolbar')
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Wanted actions overflow')
@@ -725,7 +724,7 @@ async function keepsPlace(page, name, toolbar, row, empty) {
   const before = await row.boundingBox()
   const bar = await toolbar.boundingBox()
   await empty()
-  await settleSelection(toolbar)
+  await settleSelection(toolbar, { active: false })
   const after = await row.boundingBox()
   // The toolbar and the gap under it leave the page's flow.
   if (!before || !after || !bar || Math.abs(after.y - before.y) > bar.height + 32) {
@@ -754,7 +753,9 @@ async function pressInPlace(page, control) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
 }
 
-async function settleSelection(toolbar) {
+/** Wait until the selection actions are open (or put away) and hold still, to be measured or pressed. */
+async function settleSelection(toolbar, { active = true } = {}) {
+  await toolbar.locator(`> [aria-hidden="${!active}"]`).waitFor({ state: 'attached' })
   await toolbar.evaluate(async (node) => {
     await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished))
   })
@@ -1863,7 +1864,6 @@ async function libraryRemoval(page) {
   await last.focus()
   await page.keyboard.press('Space')
   await toolbar.getByText('1 title selected').waitFor()
-  // The next press is by position, which moves while the toolbar opens.
   await settleSelection(toolbar)
 
   const middle = page.getByRole('checkbox', { name: 'Select Library title 15', exact: true })
@@ -1904,13 +1904,11 @@ async function libraryRemoval(page) {
 
   await middle.focus()
   await page.keyboard.press('Space')
-  await toolbar.getByText('1 title selected').waitFor()
   await settleSelection(toolbar)
   const clearPlace = await keepsPlace(page, 'clearing the selection', toolbar, middleRow, () =>
     pressInPlace(page, toolbar.getByRole('button', { name: 'Clear the selection' })))
 
   await page.getByText('Select every title shown', { exact: true }).click()
-  await toolbar.getByText(/titles selected/).waitFor()
   await settleSelection(toolbar)
   await toolbar.getByRole('button', { name: 'Remove selected' }).click()
   dialog = page.getByRole('dialog')

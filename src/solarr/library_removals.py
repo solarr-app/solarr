@@ -148,11 +148,7 @@ class LibraryRemovalRunner:
         except _Stopped:
             logger.warning("removal %s stopped by shutdown; what is left stays", removal.id)
             return
-        # Never before its start, should the clock have stepped back since.
-        ended = self._change(
-            removal.id,
-            lambda known: replace(known, ended=max(self._clock(), known.created)),
-        )
+        ended = self._finish(removal.id)
         logger.info(
             "removal %s finished: %d removed, %d failed",
             removal.id,
@@ -218,15 +214,20 @@ class LibraryRemovalRunner:
         if self._closing.is_set():
             raise _Stopped
 
-    def _change(
-        self, removal_id: str, change: Callable[[LibraryRemoval], LibraryRemoval]
-    ) -> LibraryRemoval:
+    def _change(self, removal_id: str, change: Callable[[LibraryRemoval], LibraryRemoval]) -> None:
         with self._lock:
-            changed = change(self._known[removal_id])
-            self._known[removal_id] = changed
-            finished = [known for known in self._known.values() if known.ended is not None]
-            recent = self._clock() - _KEEP_FINISHED_FOR
+            self._known[removal_id] = change(self._known[removal_id])
+
+    def _finish(self, removal_id: str) -> LibraryRemoval:
+        """End a removal and forget the oldest finished ones."""
+
+        with self._lock:
+            now, known = self._clock(), self._known[removal_id]
+            # Never before its start, should the clock have stepped back since.
+            ended = replace(known, ended=max(now, known.created))
+            self._known[removal_id] = ended
+            finished = [one for one in self._known.values() if one.ended is not None]
             for surplus in finished[: max(0, len(finished) - self._keep_finished)]:
-                if surplus.ended is not None and surplus.ended < recent:
+                if surplus.ended is not None and surplus.ended < now - _KEEP_FINISHED_FOR:
                     del self._known[surplus.id]
-            return changed
+            return ended

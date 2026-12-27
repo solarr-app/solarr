@@ -24,10 +24,9 @@ type Followed = { removal: LibraryRemoval; stopped: boolean }
  */
 export function RemovalNotices() {
   const queryClient = useQueryClient()
-  const { data, dataUpdatedAt } = useQuery(libraryRemovalsQuery())
+  const { data } = useQuery(libraryRemovalsQuery())
   const started = useQuery(startedRemovalsQuery()).data
   const followed = useRef(new Map<string, Followed>())
-  const dismissed = useRef(new Set<string>())
   const [shown, setShown] = useState<readonly Followed[]>([])
 
   useEffect(() => {
@@ -36,29 +35,31 @@ export function RemovalNotices() {
     const listed = new Map(data.map((removal) => [removal.id, removal]))
     const follow = [...started, ...data.filter((removal) => removal.running)]
     for (const removal of follow)
-      if (!known.has(removal.id) && !dismissed.current.has(removal.id))
-        known.set(removal.id, { removal, stopped: false })
-    for (const [id, { removal, stopped }] of known) {
-      if (!removal.running || stopped) continue
+      if (!known.has(removal.id)) known.set(removal.id, { removal, stopped: false })
+    for (const [id, { removal }] of known) {
+      if (!removal.running) continue
       const latest = listed.get(id)
-      const next = { removal: latest ?? removal, stopped: latest === undefined }
-      known.set(id, next)
-      if (next.stopped || !next.removal.running) refreshAfterRemoval(queryClient, next.removal)
+      const next = latest ?? { ...removal, running: false }
+      known.set(id, { removal: next, stopped: latest === undefined })
+      if (!next.running) refreshAfterRemoval(queryClient, next)
     }
     setShown(inHostOrder(known))
-  }, [data, dataUpdatedAt, queryClient, started])
+  }, [data, queryClient, started])
 
   if (shown.length === 0) return null
   const dismiss = (id: string) => {
-    dismissed.current.add(id)
+    // Out of what was started here too, or it would be followed again.
+    queryClient.setQueryData(startedRemovalsQuery().queryKey, (known) =>
+      known?.filter((removal) => removal.id !== id),
+    )
     followed.current.delete(id)
     setShown(inHostOrder(followed.current))
   }
-  const first = shown.find((one) => one.removal.running && !one.stopped)
+  const first = shown.find((one) => one.removal.running)
   return (
     <ToastStack>
       {shown.map((one) =>
-        one.removal.running && !one.stopped ? (
+        one.removal.running ? (
           <Progress key={one.removal.id} removal={one.removal} waiting={one !== first} />
         ) : (
           <Outcome
@@ -90,7 +91,6 @@ function Progress({ removal, waiting }: Readonly<{ removal: LibraryRemoval; wait
   const { titles } = removal
   const only = titles.length === 1
   const current = titles.find((title) => title.state === 'removing')
-  const over = titles.filter((title) => title.state === 'removed' || title.state === 'failed')
   const heading = waiting
     ? only
       ? t('removals.waiting.one', { title: name(t, titles[0]) })
@@ -98,7 +98,7 @@ function Progress({ removal, waiting }: Readonly<{ removal: LibraryRemoval; wait
     : only
       ? t('removals.running.one', { title: name(t, titles[0]) })
       : t('removals.running', {
-          current: Math.min(over.length + 1, titles.length),
+          current: Math.min(removal.removed + removal.failed + 1, titles.length),
           total: titles.length,
         })
   const counts = { done: current?.filesDone ?? 0, total: current?.filesTotal ?? 0 }
