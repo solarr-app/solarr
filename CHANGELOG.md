@@ -5,6 +5,15 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.8.1] - 2026-12-27
+
+### Fixed
+
+- The manual search dialog, the blocklist, `solarr release search`, `solarr blocklist list` and
+  import notifications name an indexer as you named it, instead of by an internal id such as
+  `sonarr:indexer:23`. The dialog's filter matches that name too.
+- A search that failed because every indexer was unavailable names those indexers the same way.
+
 ## [0.8.0] - 2026-12-27
 
 ### Added
