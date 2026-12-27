@@ -192,7 +192,10 @@ def test_the_health_check_waits_for_a_longer_timeout_and_still_cuts_off_the_othe
     tmp_path: Path,
 ) -> None:
     indexers = FakeProviders()
-    # First in its batch, so the other's late answer is there once it is read.
+    # Checks run four at a time and three host checks come first, so this one
+    # leaves the next two a batch of their own: the plain one's late answer is
+    # already there when the wait for the patient one ends.
+    indexers.add("quick", _after(0))
     indexers.add("patient", _after(0.9))
     indexers.add("plain", _after(0.6))
     indexers.answer_timeouts["patient"] = 5.0

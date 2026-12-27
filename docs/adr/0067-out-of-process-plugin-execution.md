@@ -438,6 +438,12 @@ Rejected:
 - One higher limit for every indexer. An indexer that is down would then hold a
   search and one of the eight call slots three times as long.
 
-Consequence: an indexer given 90 s can hold a slot that long. Nineteen such
-indexers take three waves, 270 s, which is still inside the search deadline;
-several such searches at once may reach it.
+Consequences, all only where a timeout was raised:
+
+- An indexer can hold a call slot for 90 s. Nineteen such indexers take three
+  waves, 270 s, which is still inside the search deadline; several such searches
+  at once may reach it.
+- A cancelled search, and a host that is stopping, wait for a running call to
+  end, so up to 90 s. A service manager usually kills the host before that, and
+  the search is marked interrupted at the next start, as with 30 s.
+- A health run takes longer, and holds the general job lane while it does.
