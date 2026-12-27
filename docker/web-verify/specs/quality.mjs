@@ -52,6 +52,49 @@ export async function open(page, url) {
   )
 }
 
+const QUIET_MS = 500
+// Under `tools/ui_verify.py`'s 60 s step, so a read that hangs is named.
+const SETTLE_DEADLINE_MS = 30_000
+
+/**
+ * Open a route and wait until it has nothing left to read.
+ *
+ * `open` returns on a page's first content: its rows or a second read may still
+ * be on the way, and a pass that reads the page once would then report on
+ * content it never saw. The change feed never ends, so it is the one request
+ * not waited for. Timings use `open`, which adds no wait of its own.
+ */
+async function openSettled(page, url) {
+  const active = new Set()
+  let changed = Date.now()
+  const started = (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/events') return
+    active.add(request)
+    changed = Date.now()
+  }
+  const ended = (request) => {
+    if (active.delete(request)) changed = Date.now()
+  }
+  page.on('request', started)
+  page.on('requestfinished', ended)
+  page.on('requestfailed', ended)
+  try {
+    await open(page, url)
+    const deadline = Date.now() + SETTLE_DEADLINE_MS
+    while (active.size > 0 || Date.now() - changed < QUIET_MS) {
+      if (Date.now() > deadline) {
+        const urls = [...active].map((request) => request.url())
+        throw new Error(`${url} was still reading after ${SETTLE_DEADLINE_MS}ms: ${urls.join(', ')}`)
+      }
+      await page.waitForTimeout(50)
+    }
+  } finally {
+    page.off('request', started)
+    page.off('requestfinished', ended)
+    page.off('requestfailed', ended)
+  }
+}
+
 const AXE = process.env.WEB_VERIFY_AXE ?? '/repo/frontend/node_modules/axe-core/axe.min.js'
 const axeSource = readFileSync(AXE, 'utf8')
 
@@ -81,7 +124,7 @@ export async function fatalFindings(page) {
 export async function accessibility(page, routes) {
   const results = []
   for (const route of routes) {
-    await open(page, `${stack.solarr}${route}`)
+    await openSettled(page, `${stack.solarr}${route}`)
     const run = await audit(page)
     results.push({
       route,
@@ -113,7 +156,7 @@ export async function narrow(page, routes) {
   try {
     const results = []
     for (const route of routes) {
-      await open(page, `${stack.solarr}${route}`)
+      await openSettled(page, `${stack.solarr}${route}`)
       const run = await audit(page)
       const [overflowPx, overflowing] = await page.evaluate(() => {
         const width = document.documentElement.clientWidth
@@ -440,7 +483,7 @@ async function focusedDescription(page) {
 export async function ariaTrees(page, routes) {
   const trees = {}
   for (const route of routes) {
-    await open(page, `${stack.solarr}${route}`)
+    await openSettled(page, `${stack.solarr}${route}`)
     trees[route] = await page.locator('body').ariaSnapshot()
   }
   return trees
@@ -486,47 +529,6 @@ async function withinRouteDeadline(route, body) {
     return await Promise.race([body(), expired])
   } finally {
     clearTimeout(timer)
-  }
-}
-
-/**
- * Open a route and wait until it has nothing left to read.
- *
- * `open` returns on a page's first content: its rows or a second read may still
- * be on the way, and an audit taken then passes text it never saw. The change feed never ends, so it
- * is the one request not waited for.
- */
-const QUIET_MS = 500
-const SETTLE_DEADLINE_MS = 60_000
-
-async function openSettled(page, url) {
-  const active = new Set()
-  let changed = Date.now()
-  const started = (request) => {
-    if (new URL(request.url()).pathname === '/api/v1/events') return
-    active.add(request)
-    changed = Date.now()
-  }
-  const ended = (request) => {
-    if (active.delete(request)) changed = Date.now()
-  }
-  page.on('request', started)
-  page.on('requestfinished', ended)
-  page.on('requestfailed', ended)
-  try {
-    await open(page, url)
-    const deadline = Date.now() + SETTLE_DEADLINE_MS
-    while (active.size > 0 || Date.now() - changed < QUIET_MS) {
-      if (Date.now() > deadline) {
-        const urls = [...active].map((request) => request.url())
-        throw new Error(`${url} was still reading after ${SETTLE_DEADLINE_MS}ms: ${urls.join(', ')}`)
-      }
-      await page.waitForTimeout(50)
-    }
-  } finally {
-    page.off('request', started)
-    page.off('requestfinished', ended)
-    page.off('requestfailed', ended)
   }
 }
 
