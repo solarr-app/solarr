@@ -1,6 +1,8 @@
 # ADR-0045: Opt-in managed library file deletion
 
 Status: accepted (2026-09-25).
+Amended by [ADR-0088](0088-background-library-removal.md): a title's files are deleted
+one host write at a time before its records go, and the Library page removes in the background.
 
 ## Problem
 
