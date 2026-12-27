@@ -5,6 +5,28 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.6.0] - 2026-12-27
+
+### Added
+
+- **System → Status** shows whether a newer Solarr release exists, with links to
+  the upgrade steps and the source code. Open **What's new** for the notes of every
+  release you are missing. `solarr updates` lists the same releases. Solarr asks GitHub
+  only when you look, at most every few hours. Turn it off there, or with `solarr settings set-update-check --no-enabled`.
+
+### Changed
+
+- Messages about what an action did now appear at the foot of the window instead of above or
+  below its control, so they are in view, do not move the page and can be dismissed. This
+  covers settings saves, bulk actions, and actions on a row or a title. A message passes by
+  itself unless something failed. A refused settings save is still explained beside its form.
+
+### Fixed
+
+- Clearing a selection, or removing the selected titles, no longer scrolls the Library back
+  to the top. The same goes for every other list with selection actions, such as Wanted and
+  Downloads.
+
 ## [0.5.1] - 2026-12-27
 
 ### Changed
