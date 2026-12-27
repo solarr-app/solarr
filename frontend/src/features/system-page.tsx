@@ -141,12 +141,21 @@ const guidanceKey: Readonly<Record<string, MessageKey>> = {
   'host-ffprobe': 'system.guidance.hostFfprobe',
   'host-plugins': 'system.guidance.hostPlugins',
   'host-space': 'system.guidance.hostSpace',
+  'indexers-shared-source': 'system.guidance.indexersSharedSource',
   'provider-timeout': 'system.guidance.providerTimeout',
   'provider-unavailable': 'system.guidance.providerUnavailable',
   'provider-unreachable': 'system.guidance.providerUnreachable',
   'storage-missing': 'system.guidance.storageMissing',
   'storage-permissions': 'system.guidance.storagePermissions',
   'storage-space': 'system.guidance.storageSpace',
+}
+
+/** Guidance whose steps are longer than a row: the documentation that has them. */
+const guidanceDocs: Readonly<Record<string, readonly [MessageKey, string]>> = {
+  'indexers-shared-source': [
+    'system.guidance.indexersSharedSource.steps',
+    'https://github.com/solarr-app/solarr/blob/main/docs/setup.md#prowlarr-indexers-fail-together',
+  ],
 }
 
 function providerKind(kind: string | null): ProviderKind | undefined {
@@ -523,6 +532,8 @@ function CheckDetail({
   const t = useTranslate()
   const guidance =
     !withGuidance || check.guidance === null ? undefined : guidanceKey[check.guidance]
+  const docs =
+    guidance === undefined || check.guidance === null ? undefined : guidanceDocs[check.guidance]
   const refresh: MessageKey | null = check.stale
     ? 'system.guidance.refresh'
     : check.status === 'unknown'
@@ -537,6 +548,16 @@ function CheckDetail({
       ) : null}
       {guidance === undefined ? null : (
         <span className="text-body-sm text-fg-secondary">{t(guidance)}</span>
+      )}
+      {docs === undefined ? null : (
+        <a
+          className="text-body-sm text-accent underline"
+          href={docs[1]}
+          rel="noreferrer noopener"
+          target="_blank"
+        >
+          {t(docs[0])}
+        </a>
       )}
       {refresh === null ? null : (
         <span className="text-body-sm text-fg-secondary">{t(refresh)}</span>

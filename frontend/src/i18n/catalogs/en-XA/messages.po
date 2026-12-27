@@ -5310,6 +5310,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "system.guidance.indexersSharedSource"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.as.ambiguous"
 msgstr ""
 
@@ -10716,6 +10721,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "settings.group.essentials.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "system.guidance.indexersSharedSource.steps"
 msgstr ""
 
 #. js-lingui-explicit-id

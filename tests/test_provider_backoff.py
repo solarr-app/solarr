@@ -548,7 +548,7 @@ def test_the_health_check_reports_some_or_all_indexers_unavailable(
     message: str,
 ) -> None:
     service = _service(
-        _jobs(tmp_path), tmp_path, {}, [], indexer_backoff=lambda: (enabled, backed_off)
+        _jobs(tmp_path), tmp_path, {}, [], indexer_backoff=lambda: (enabled, backed_off, False)
     )
 
     checks = {check.id: check for check in service.report().checks}
@@ -579,11 +579,143 @@ def test_the_health_check_names_an_indexer_for_as_long_as_it_is_backed_off(
     )
     backoff.record_failure("flaky", lambda: "Flaky")
 
-    assert pipeline.indexers.unavailable_after_failures() == (3, ("Flaky", "Old"))
+    assert pipeline.indexers.unavailable_after_failures() == (3, ("Flaky", "Old"), False)
     clock.advance(timedelta(minutes=1))
-    assert pipeline.indexers.unavailable_after_failures() == (3, ("Old",))
+    assert pipeline.indexers.unavailable_after_failures() == (3, ("Old",), False)
     clock.advance(timedelta(hours=20))
-    assert pipeline.indexers.unavailable_after_failures() == (3, ())
+    assert pipeline.indexers.unavailable_after_failures() == (3, (), False)
+
+
+PROWLARR = "http://127.0.0.1:1/private-prowlarr"
+SYNC_KEY = "sync-secret-1234"
+
+
+def _sync(client: TestClient, surface: str, name: str, url: str) -> str:
+    """One indexer as Prowlarr sends it; the forced save skips the connection test."""
+
+    created = client.post(
+        f"/{surface}/api/v3/indexer?forceSave=true",
+        headers={"X-Api-Key": "api-secret"},
+        json={
+            "name": f"{name} (Prowlarr)",
+            "implementation": "Torznab",
+            "configContract": "TorznabSettings",
+            "enableRss": True,
+            "enableAutomaticSearch": True,
+            "enableInteractiveSearch": True,
+            "fields": [
+                {"name": "baseUrl", "value": url},
+                {"name": "apiPath", "value": "/api"},
+                {"name": "apiKey", "value": SYNC_KEY},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    return f"{surface}:indexer:{created.json()['id']}"
+
+
+@pytest.mark.parametrize(
+    ("synced", "guidance"),
+    [
+        pytest.param(
+            [("sonarr", "One", f"{PROWLARR}/1/"), ("sonarr", "Two", f"{PROWLARR}/2/")],
+            "indexers-shared-source",
+            id="two behind one Prowlarr",
+        ),
+        pytest.param(
+            [("sonarr", "One", f"{PROWLARR}/1/"), ("radarr", "Two", f"{PROWLARR}/2/")],
+            "indexers-shared-source",
+            id="two behind one Prowlarr, one per surface",
+        ),
+        pytest.param(
+            [("sonarr", "One", f"{PROWLARR}/1/"), ("radarr", "One", f"{PROWLARR}/1/")],
+            "provider-unreachable",
+            id="one synced to both surfaces",
+        ),
+        pytest.param(
+            [("sonarr", "One", f"{PROWLARR}/1/"), ("sonarr", "Two", "http://127.0.0.1:2/2/")],
+            "provider-unreachable",
+            id="two behind different Prowlarrs",
+        ),
+        pytest.param(
+            [("sonarr", "One", f"{PROWLARR}/one/"), ("sonarr", "Two", f"{PROWLARR}/two/")],
+            "provider-unreachable",
+            id="two on one site that is no Prowlarr",
+        ),
+        pytest.param(
+            [("sonarr", "One", f"{PROWLARR}/1/")], "provider-unreachable", id="one failing"
+        ),
+    ],
+)
+def test_the_health_check_says_when_failing_indexers_share_the_application_that_synced_them(
+    tmp_path: Path, synced: list[tuple[str, str, str]], guidance: str
+) -> None:
+    headers = {"X-Api-Key": "api-secret"}
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with TestClient(app) as client:
+        # Healthy, so a lone failure cannot count it.
+        _sync(client, "sonarr", "Healthy", f"{PROWLARR}/9/")
+        keys = [_sync(client, *indexer) for indexer in synced]
+        runtime: Runtime = app.state.runtime
+        for key in keys:
+            runtime.indexers.record_failure(key)
+        health = client.get("/api/v1/diagnostics/health", headers=headers)
+
+    check = next(c for c in health.json()["checks"] if c["id"] == "host:indexer-status")
+    names = ", ".join(f"{name} (Prowlarr)" for _, name, _ in synced)
+    assert (check["status"], check["message"], check["guidance"]) == (
+        "warning",
+        f"Indexers unavailable due to failures: {names}",
+        guidance,
+    )
+    assert "private-prowlarr" not in health.text
+    assert SYNC_KEY not in health.text
+
+
+def test_every_indexer_failing_behind_one_prowlarr_is_an_error_with_the_same_hint(
+    tmp_path: Path,
+) -> None:
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with TestClient(app) as client:
+        runtime: Runtime = app.state.runtime
+        for number, name in enumerate(("One", "Two"), start=1):
+            key = _sync(client, "sonarr", name, f"{PROWLARR}/{number}/")
+            runtime.indexers.record_failure(key)
+        health = client.get("/api/v1/diagnostics/health", headers={"X-Api-Key": "api-secret"})
+
+    check = next(c for c in health.json()["checks"] if c["id"] == "host:indexer-status")
+    assert (check["status"], check["message"], check["guidance"]) == (
+        "error",
+        "All indexers are unavailable due to failures",
+        "indexers-shared-source",
+    )
+
+
+def test_indexers_entered_by_hand_are_not_taken_for_synced_ones(tmp_path: Path) -> None:
+    headers = {"X-Api-Key": "api-secret"}
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with TestClient(app) as client:
+        for number, key in enumerate(("one", "two"), start=1):
+            created = client.post(
+                "/api/v1/indexers",
+                headers=headers,
+                json={
+                    "key": key,
+                    "name": key.title(),
+                    "plugin_id": "org.solarr.torznab",
+                    "configuration": {"url": f"{PROWLARR}/{number}", "api_key": "k"},
+                },
+            )
+            assert created.status_code == 200, created.text
+            runtime: Runtime = app.state.runtime
+            runtime.indexers.record_failure(key)
+        health = client.get("/api/v1/diagnostics/health", headers=headers).json()
+
+    check = next(c for c in health["checks"] if c["id"] == "host:indexer-status")
+    assert (check["message"], check["guidance"]) == (
+        "All indexers are unavailable due to failures",
+        "provider-unreachable",
+    )
 
 
 def test_a_backed_off_indexer_is_listed_reported_and_survives_a_restart(tmp_path: Path) -> None:

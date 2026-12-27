@@ -1659,6 +1659,14 @@ export const messageDescriptors = {
     message:
       'Check the provider’s address, credentials and that it is running, then test it in settings.',
   }),
+  'system.guidance.indexersSharedSource': defineMessage({
+    id: 'system.guidance.indexersSharedSource',
+    message: 'More than one of these indexers comes from the same Prowlarr, so check it first.',
+  }),
+  'system.guidance.indexersSharedSource.steps': defineMessage({
+    id: 'system.guidance.indexersSharedSource.steps',
+    message: 'What to check in Prowlarr',
+  }),
   'system.guidance.providerTimeout': defineMessage({
     id: 'system.guidance.providerTimeout',
     message:

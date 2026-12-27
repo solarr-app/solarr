@@ -5310,6 +5310,11 @@ msgstr "More actions for {subject}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "system.guidance.indexersSharedSource"
+msgstr "More than one of these indexers comes from the same Prowlarr, so check it first."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.as.ambiguous"
 msgstr "More than one title matches. Choose one."
 
@@ -10717,6 +10722,11 @@ msgstr "What this file is in {title}"
 #: src/i18n/message-manifest.ts
 msgid "settings.group.essentials.description"
 msgstr "What this host needs before it can add and download titles."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "system.guidance.indexersSharedSource.steps"
+msgstr "What to check in Prowlarr"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
