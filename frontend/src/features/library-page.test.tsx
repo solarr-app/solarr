@@ -15,6 +15,7 @@ import { renderApp, sessionFor } from '../test/render'
 import { narrowDataQuery } from '../ui'
 import type { LibraryFieldId } from './library-fields'
 import { LibraryPage } from './library-page'
+import { TagFilter } from './tag-filter'
 
 /**
  * The library's three layouts and its ordering.
@@ -406,10 +407,8 @@ test('a viewer is not invited to add, and selects nothing in a library it cannot
   )
   expect(await screen.findByText('Arrival')).toBeInTheDocument()
   // The filters stay; the selection that feeds bulk edits does not.
-  expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
-    'Missing monitored items only',
-    'Existing files below cutoff only',
-  ])
+  expect(screen.getByRole('button', { name: /Any files/ })).toBeVisible()
+  expect(screen.queryByRole('checkbox')).toBeNull()
   await expectNoAccessibilityViolations(container)
 })
 
@@ -508,6 +507,7 @@ test('tag filters are host filters, use repeated IDs, and reset paging', async (
   const user = userEvent.setup()
   renderApp(<LibraryPage onSearch={onSearch} search={{ ...librarySearch, tagIds: [1, 7] }} />)
 
+  await user.click(await screen.findByRole('button', { name: 'Tags: 2 selected' }))
   expect(await screen.findByRole('checkbox', { name: 'Kids (#1)' })).toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'Kids (#7)' })).toBeChecked()
   const request = paths.find((path) => path.startsWith('/api/v1/library?')) ?? ''
@@ -516,6 +516,98 @@ test('tag filters are host filters, use repeated IDs, and reset paging', async (
 
   await user.click(screen.getByRole('checkbox', { name: 'Kids (#7)' }))
   expect(onSearch).toHaveBeenCalledWith({ tagIds: [1] })
+})
+
+test('tags stay behind one button that names the one chosen and finds one by name', async () => {
+  const many = Array.from({ length: 12 }, (_, index) => ({
+    id: index + 1,
+    label: `Tag ${index + 1}`,
+  }))
+  stubHost({ '/api/v1/library': library, '/api/v1/tags': many })
+  const onSearch = vi.fn()
+  const user = userEvent.setup()
+  renderApp(<LibraryPage onSearch={onSearch} search={{ ...librarySearch, tagIds: [3] }} />)
+
+  const button = await screen.findByRole('button', { name: 'Tags: Tag 3' })
+  expect(screen.queryByRole('checkbox', { name: 'Tag 3' })).toBeNull()
+  await user.click(button)
+  await user.type(await screen.findByRole('searchbox', { name: 'Find a tag' }), 'TAG 12')
+  expect(screen.queryByRole('checkbox', { name: 'Tag 3' })).toBeNull()
+  await user.click(screen.getByRole('checkbox', { name: 'Tag 12' }))
+  expect(onSearch).toHaveBeenCalledWith({ tagIds: [3, 12] })
+
+  await user.type(screen.getByRole('searchbox', { name: 'Find a tag' }), 'x')
+  expect(screen.getByRole('status')).toHaveTextContent('No tag has this in its name.')
+})
+
+test('finding one of two tags with the same name keeps what tells them apart', async () => {
+  const many = Array.from({ length: 12 }, (_, index) => ({
+    id: index + 1,
+    label: index < 2 ? 'Kids' : `Tag ${index + 1}`,
+  }))
+  stubHost({ '/api/v1/library': library, '/api/v1/tags': many })
+  const user = userEvent.setup()
+  renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
+  await user.click(await screen.findByRole('button', { name: 'Tags' }))
+  await user.type(await screen.findByRole('searchbox', { name: 'Find a tag' }), '#2')
+  expect(screen.getByRole('checkbox', { name: 'Kids (#2)' })).toBeVisible()
+  expect(screen.queryByRole('checkbox', { name: /#1/ })).toBeNull()
+})
+
+test('retrying a failed tags read keeps the open list, and clearing a stale tag keeps focus', async () => {
+  const user = userEvent.setup()
+  function Failing() {
+    const [retried, setRetried] = useState(false)
+    const refetch = vi.fn(() => setRetried(true))
+    const error = retried ? null : new Error('down')
+    return (
+      <TagFilter
+        onChange={vi.fn()}
+        selected={[]}
+        tags={{ data: undefined, error, isPending: retried, refetch }}
+      />
+    )
+  }
+  const { unmount } = renderApp(<Failing />)
+  await user.click(await screen.findByRole('button', { name: 'Tags' }))
+  await user.click(await screen.findByRole('button', { name: /retry|try again/i }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('dialog')).toBeVisible()
+  unmount()
+
+  function Stale() {
+    const [selected, setSelected] = useState<readonly number[]>([999])
+    return (
+      <TagFilter
+        onChange={setSelected}
+        selected={selected}
+        tags={{ data: [], error: null, isPending: false, refetch: vi.fn() }}
+      />
+    )
+  }
+  renderApp(<Stale />)
+  await user.click(await screen.findByRole('button', { name: 'Tags: 1 selected' }))
+  const clear = await screen.findByRole('button', { name: 'Clear tag filter' })
+  await user.click(clear)
+  expect(clear).toHaveAttribute('aria-disabled', 'true')
+  expect(clear).toHaveFocus()
+})
+
+test('a short tag list has no find field, and a host without tags has no tag button', async () => {
+  const user = userEvent.setup()
+  stubHost({ '/api/v1/library': library, '/api/v1/tags': [{ id: 1, label: 'Kids' }] })
+  const { unmount } = renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
+  await user.click(await screen.findByRole('button', { name: 'Tags' }))
+  expect(await screen.findByRole('checkbox', { name: 'Kids' })).not.toBeChecked()
+  expect(screen.getByRole('dialog', { name: 'Titles with any of these tags' })).toBeVisible()
+  expect(screen.queryByRole('searchbox', { name: 'Find a tag' })).toBeNull()
+  unmount()
+
+  const { paths } = stubHost({ '/api/v1/library': library, '/api/v1/tags': [] })
+  renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
+  await waitFor(() => expect(paths).toContain('/api/v1/tags'))
+  await screen.findByText('Babylon 5')
+  expect(screen.queryByRole('button', { name: /^Tags/ })).toBeNull()
 })
 
 test('an unknown tag URL reports the host error and still offers a clear recovery', async () => {
@@ -533,7 +625,8 @@ test('an unknown tag URL reports the host error and still offers a clear recover
   renderApp(<LibraryPage onSearch={onSearch} search={{ ...librarySearch, tagIds: [999] }} />)
 
   expect(await screen.findByRole('alert')).toHaveTextContent('unknown tag ids: 999')
-  await user.click(screen.getByRole('button', { name: 'Clear tag filter' }))
+  await user.click(screen.getByRole('button', { name: 'Tags: 1 selected' }))
+  await user.click(await screen.findByRole('button', { name: 'Clear tag filter' }))
   expect(onSearch).toHaveBeenCalledWith({ tagIds: [] })
 })
 
@@ -1044,15 +1137,15 @@ test('missing-only URL state queries the host and can be cleared', async () => {
   }
   renderApp(<FilteredLibrary />)
   await screen.findByText('Arrival')
-  const checkbox = screen.getByRole('checkbox', { name: 'Missing monitored items only' })
-  expect(checkbox).toBeChecked()
+  const files = screen.getByRole('button', { name: /Missing files/ })
   expect(
     paths.some(
       (path) => new URL(path, location.origin).searchParams.get('missing_only') === 'true',
     ),
   ).toBe(true)
-  await user.click(checkbox)
-  expect(onSearch).toHaveBeenLastCalledWith({ missingOnly: false })
+  await user.click(files)
+  await user.click(screen.getByRole('option', { name: 'Any files' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false, missingOnly: false })
 
   await waitFor(() =>
     expect(
@@ -1061,12 +1154,13 @@ test('missing-only URL state queries the host and can be cleared', async () => {
       ),
     ).toBe(true),
   )
-  expect(checkbox).not.toBeChecked()
-  await user.click(checkbox)
-  expect(onSearch).toHaveBeenLastCalledWith({ missingOnly: true })
+  expect(files).toHaveAccessibleName(/Any files/)
+  await user.click(files)
+  await user.click(screen.getByRole('option', { name: 'Missing files' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false, missingOnly: true })
 })
 
-test('cutoff URL state composes with missing-only and clears', async () => {
+test('a link asking for missing and below cutoff is named, and either choice replaces it', async () => {
   const { paths } = stubHost({ '/api/v1/library': library })
   const user = userEvent.setup()
   const onSearch = vi.fn()
@@ -1089,8 +1183,7 @@ test('cutoff URL state composes with missing-only and clears', async () => {
 
   renderApp(<FilteredLibrary />)
   await screen.findByText('Arrival')
-  const cutoff = screen.getByRole('checkbox', { name: 'Existing files below cutoff only' })
-  expect(cutoff).toBeChecked()
+  const files = screen.getByRole('button', { name: /Missing and below cutoff/ })
   expect(
     paths.some((path) => {
       const query = new URL(path, location.origin).searchParams
@@ -1098,16 +1191,23 @@ test('cutoff URL state composes with missing-only and clears', async () => {
     }),
   ).toBe(true)
 
-  await user.click(cutoff)
-  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false })
+  await user.click(files)
+  await user.click(screen.getByRole('option', { name: 'Below cutoff' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: true, missingOnly: false })
   await waitFor(() =>
     expect(
-      paths.some(
-        (path) => new URL(path, location.origin).searchParams.get('cutoff_unmet') === 'false',
-      ),
+      paths.some((path) => {
+        const query = new URL(path, location.origin).searchParams
+        return query.get('cutoff_unmet') === 'true' && query.get('missing_only') === 'false'
+      }),
     ).toBe(true),
   )
-  expect(cutoff).not.toBeChecked()
+  await user.click(files)
+  expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([
+    'Any files',
+    'Missing files',
+    'Below cutoff',
+  ])
 })
 
 test('a phone reaches the titles first, with the folded filters counted on their control', async () => {
@@ -1126,7 +1226,7 @@ test('a phone reaches the titles first, with the folded filters counted on their
   // Search stays in reach; the facets, chips and view controls are folded.
   expect(screen.getByRole('searchbox', { name: 'Search titles' })).toBeVisible()
   expect(screen.queryByRole('button', { name: /Media type/ })).not.toBeInTheDocument()
-  expect(screen.queryByRole('checkbox', { name: 'Missing monitored items only' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Missing files/ })).toBeNull()
   expect(screen.queryByRole('radiogroup', { name: 'Layout' })).toBeNull()
   // Two narrowing filters are in force, and the control says so.
   const toggle = screen.getByRole('button', { name: /Filters/ })
@@ -1146,7 +1246,7 @@ test('a phone reaches the titles first, with the folded filters counted on their
 
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('button', { name: /Media type/ })).toBeVisible()
-  expect(screen.getByRole('checkbox', { name: 'Missing monitored items only' })).toBeChecked()
+  expect(screen.getByRole('button', { name: /Missing files/ })).toBeVisible()
   expect(screen.getByRole('radiogroup', { name: 'Layout' })).toBeInTheDocument()
 })
 

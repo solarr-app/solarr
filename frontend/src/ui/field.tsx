@@ -12,6 +12,11 @@ import { Icon } from './icon'
 
 export type TextFieldProps = Omit<AriaTextFieldProps, 'className'> & {
   label: ReactNode
+  /**
+   * Keep the label for assistive technology only, for a lone search field whose
+   * magnifier and placeholder already say what it does.
+   */
+  labelHidden?: boolean
   action?: ReactNode
   description?: ReactNode
   errorMessage?: ReactNode
@@ -44,6 +49,7 @@ export function TextField({
   description,
   errorMessage,
   label,
+  labelHidden = false,
   placeholder,
   variant = 'default',
   ...props
@@ -54,7 +60,7 @@ export function TextField({
       {...props}
       className={['grid content-start gap-1.5', className ?? ''].join(' ').trimEnd()}
     >
-      <Label className={labelClass}>{label}</Label>
+      <Label className={labelHidden ? 'sr-only' : labelClass}>{label}</Label>
       {action === undefined && !search ? (
         <Input className={inputClass} {...(placeholder === undefined ? {} : { placeholder })} />
       ) : (

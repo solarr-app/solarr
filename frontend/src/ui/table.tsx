@@ -582,7 +582,15 @@ export type OptionsPopoverProps = {
   ariaLabel?: string | undefined
   /** The popover's heading, so the choices are announced inside something. */
   title: string
+  /** Keep the heading for assistive technology only, where the trigger already says it. */
+  titleHidden?: boolean
   icon?: IconName
+  /**
+   * The panel narrows what the page shows, so its trigger looks like the filter
+   * selects it stands with: a chevron instead of an icon, in the accent while
+   * `isActive`.
+   */
+  filter?: { isActive: boolean } | undefined
   children: ReactNode
   /** The trigger's edge the panel keeps to: `start` for one that stands among fields. */
   align?: 'start' | 'end'
@@ -590,12 +598,15 @@ export type OptionsPopoverProps = {
 }
 
 const pickerTriggerClass = [
-  'flex h-control max-w-full items-center gap-2 rounded-sm border border-border-strong bg-surface-raised',
-  'px-3 text-body font-medium text-fg shadow-raised outline-hidden',
+  'flex h-control items-center gap-2 rounded-sm border',
+  'px-3 text-body text-fg shadow-raised outline-hidden',
   'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
-  'data-hovered:bg-surface-sunken',
   'data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-accent',
 ].join(' ')
+
+const pickerRestClass =
+  'max-w-full border-border-strong bg-surface-raised font-medium data-hovered:bg-surface-sunken'
+const pickerFilterClass = 'max-w-[min(18rem,100%)]'
 
 /**
  * A view's options, as a popover rather than a modal.
@@ -611,18 +622,35 @@ export function OptionsPopover({
   ariaLabel,
   children,
   'data-testid': testId,
+  filter,
   icon = 'settings',
   label,
   title,
+  titleHidden = false,
 }: OptionsPopoverProps) {
   return (
     <DialogTrigger>
       <AriaButton
         {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
-        className={pickerTriggerClass}
+        className={[
+          pickerTriggerClass,
+          filter === undefined
+            ? pickerRestClass
+            : filter.isActive
+              ? `${pickerFilterClass} border-accent/45 bg-accent-surface`
+              : `${pickerFilterClass} border-border-strong bg-surface data-hovered:border-border-control`,
+        ].join(' ')}
       >
-        <Icon className="size-4 shrink-0" name={icon} />
+        {filter === undefined ? <Icon className="size-4 shrink-0" name={icon} /> : null}
         <span className="min-w-0 truncate">{label}</span>
+        {filter === undefined ? null : (
+          <Icon
+            className={['size-4 shrink-0', filter.isActive ? 'text-accent' : 'text-fg-muted'].join(
+              ' ',
+            )}
+            name="chevron-down"
+          />
+        )}
       </AriaButton>
       <Popover
         className="max-h-[min(36rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-border bg-surface-overlay p-3 shadow-overlay"
@@ -630,7 +658,7 @@ export function OptionsPopover({
         placement={`bottom ${align}`}
       >
         <Dialog className="grid gap-3 outline-hidden">
-          <Heading className="text-title text-fg" slot="title">
+          <Heading className={titleHidden ? 'sr-only' : 'text-title text-fg'} slot="title">
             {title}
           </Heading>
           {children}

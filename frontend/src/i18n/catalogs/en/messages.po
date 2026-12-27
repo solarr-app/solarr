@@ -1920,6 +1920,11 @@ msgstr "Any event"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.files.any"
+msgstr "Any files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.state.any"
 msgstr "Any state"
 
@@ -2167,6 +2172,11 @@ msgstr "Base URL"
 #: src/i18n/message-manifest.ts
 msgid "organization.destination"
 msgstr "Becomes"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.files.cutoff"
+msgstr "Below cutoff"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3765,11 +3775,6 @@ msgstr "Existing download reused"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.cutoffUnmet"
-msgstr "Existing files below cutoff only"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "shell.expandSidebar"
 msgstr "Expand sidebar"
 
@@ -3935,6 +3940,11 @@ msgstr "File path"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.files"
+msgstr "Files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.column.files"
 msgstr "Files"
 
@@ -3995,6 +4005,11 @@ msgstr "Find a library title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.tags.find"
+msgstr "Find a tag"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.description"
 msgstr "Find older titles with no recorded viewing across every Jellyfin account."
 
@@ -4007,11 +4022,6 @@ msgstr "Find something to add"
 #: src/i18n/message-manifest.ts
 msgid "add.setup.description"
 msgstr "Finding a title asks a metadata provider, and none is enabled on this host."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "filter.searchHint"
-msgstr "Finds titles with this in their name."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5165,18 +5175,23 @@ msgstr "Missing"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.files.both"
+msgstr "Missing and below cutoff"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.monitoring.preset.missing"
 msgstr "Missing existing items"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.order.field.missing"
-msgstr "missing items"
+msgid "library.files.missing"
+msgstr "Missing files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.missingOnly"
-msgstr "Missing monitored items only"
+msgid "library.order.field.missing"
+msgstr "missing items"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5807,6 +5822,11 @@ msgstr "No stored target matches that text."
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.empty"
 msgstr "No subfolders."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.none"
+msgstr "No tag has this in its name."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8955,18 +8975,28 @@ msgstr "Tags"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.tags"
+msgstr "Tags"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.tags"
 msgstr "Tags"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.tags"
-msgstr "Tags (match any)"
+msgid "settings.group.host.description"
+msgstr "Tags, this host’s own settings, and who may sign in."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "settings.group.host.description"
-msgstr "Tags, this host’s own settings, and who may sign in."
+msgid "library.tags.count"
+msgstr "Tags: {count} selected"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.one"
+msgstr "Tags: {label}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10212,6 +10242,11 @@ msgstr "Title: {title}"
 #: src/i18n/message-manifest.ts
 msgid "import.candidates"
 msgstr "Titles that match this file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.title"
+msgstr "Titles with any of these tags"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
