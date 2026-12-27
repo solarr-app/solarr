@@ -61,6 +61,7 @@ class FakeProviders:
     statuses: builtins.list[InstanceStatus] = field(default_factory=list)
     probes: dict[str, Callable[[], ProbeResult]] = field(default_factory=dict)
     discovery_diagnostics: tuple[PluginDiagnostic, ...] = ()
+    answer_timeouts: dict[str, float] = field(default_factory=dict)
 
     def add(
         self,
@@ -86,6 +87,9 @@ class FakeProviders:
 
     def probe(self, key: str) -> ProbeResult:
         return self.probes[key]()
+
+    def answer_limit(self, key: str, usual: float) -> float:
+        return max(usual, self.answer_timeouts.get(key, 0.0))
 
     def secret_values(self) -> tuple[str, ...]:
         return (SECRET,)

@@ -111,7 +111,11 @@ class PluginInstanceService[AdapterT: Probeable]:
         try:
             result = cast(
                 ProbeResult,
-                self._channel.call(generation, "probe", timeout=self._channel.limits.probe),
+                self._channel.call(
+                    generation,
+                    "probe",
+                    timeout=self._raised(self._channel.limits.probe, plugin_id, normalized),
+                ),
             )
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
             reason = self._describe(plugin_id, normalized, error)
@@ -132,7 +136,10 @@ class PluginInstanceService[AdapterT: Probeable]:
 
         instance = self._store.get(key)
         try:
-            result = cast(ProbeResult, self._call(key, "probe", timeout=self._channel.limits.probe))
+            limit = self._raised(
+                self._channel.limits.probe, instance.plugin_id, instance.configuration
+            )
+            result = cast(ProbeResult, self._call(key, "probe", timeout=limit))
         except PluginStarting:
             raise
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
@@ -142,6 +149,31 @@ class PluginInstanceService[AdapterT: Probeable]:
             result.ok,
             self._registry.redact_text(instance.plugin_id, instance.configuration, result.message),
         )
+
+    def answer_limit(self, key: str, usual: float) -> float:
+        """How many seconds to wait for the instance: ``usual``, or its own longer timeout.
+
+        At most ``ChannelLimits.answer``, unless ``usual`` is longer.
+        """
+
+        try:
+            instance = self._store.get(key)
+            return self._raised(usual, instance.plugin_id, instance.configuration)
+        except Exception:  # noqa: BLE001 -- without an answer the usual limit stands
+            return usual
+
+    def _raised(self, usual: float, plugin_id: str, configuration: Mapping[str, str]) -> float:
+        for field in self._registry.manifest(plugin_id).configuration:
+            if not field.answer_timeout:
+                continue
+            try:
+                seconds = float(configuration.get(field.name, field.default or ""))
+            except ValueError:
+                continue
+            # False for NaN too.
+            if seconds > usual:
+                return max(usual, min(seconds, self._channel.limits.answer))
+        return usual
 
     def display_name(self, key: str) -> str:
         """The instance's configured name, or its key once it is gone."""

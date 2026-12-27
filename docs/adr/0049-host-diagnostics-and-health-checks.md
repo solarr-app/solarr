@@ -46,9 +46,11 @@ evaluates three categories, each result naming its component:
 
 Every check runs on its own daemon thread under a hard deadline: 5 seconds
 for host and storage checks (a `stat` on a dead network mount can block
-forever), 15 seconds for a provider probe. Checks run in batches of at most
+forever), 15 seconds for a provider probe, or an indexer's own longer timeout
+(ADR-0067). Checks run in batches of at most
 four concurrent threads, so a run is bounded by `ceil(checks / 4) × deadline`
-and a household's handful of providers finish well inside a minute. A check
+and a household's handful of providers finish well inside a minute, unless one with a longer timeout does
+not answer. A check
 that misses its deadline is recorded as an error with the `timeout` guidance;
 its thread is abandoned, not interrupted — Python cannot kill a thread, and the
 built-in plugins' own per-request socket timeouts end it shortly after.

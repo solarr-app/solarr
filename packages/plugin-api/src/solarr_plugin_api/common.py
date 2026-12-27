@@ -45,6 +45,10 @@ class ConfigField:
     ``choices`` lists the values a person picks from; the plugin's factory
     still decides what it accepts. Every one is optional, so a plugin that
     declares none is still configurable by name.
+    ``answer_timeout`` marks the field that holds how many seconds the
+    service may take to answer. A value above the host's own limit for a
+    search, a feed read or a probe raises that limit, up to the host's
+    maximum; a lower one leaves it alone.
     """
 
     name: str
@@ -57,6 +61,7 @@ class ConfigField:
     default: str | None = field(default=None, kw_only=True)
     suggested: str | None = field(default=None, kw_only=True)
     choices: tuple[ConfigChoice, ...] = field(default=(), kw_only=True)
+    answer_timeout: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.name, "configuration field name")
@@ -89,6 +94,8 @@ class ConfigField:
             # one must say which value leaving it alone means.
             if not self.required and self.default is None:
                 raise ValueError("an optional field with choices must declare a default")
+        if self.answer_timeout and self.secret:
+            raise ValueError("a secret field may not be the answer timeout")
         if self.destination_fields and not self.secret:
             raise ValueError("only secret fields may declare destinations")
         if len(self.destination_fields) != len(set(self.destination_fields)):

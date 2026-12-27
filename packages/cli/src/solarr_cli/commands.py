@@ -59,8 +59,9 @@ from solarr_cli.output import Column, Columns, instant, size
 DEFAULT_WAIT_SECONDS = 10
 
 # For a request that waits on plugins, a slow disk or the host's write lock: each
-# indexer has 30 seconds and a dispatch 30 more. Matches a search operation's
-# five-minute deadline, since the caller here has no job to come back to.
+# indexer has 30 seconds, or its own timeout of up to 90, and a dispatch 30 more.
+# Matches a search operation's five-minute deadline, since the caller here has no
+# job to come back to.
 PLUGIN_WAIT_SECONDS = 300
 
 

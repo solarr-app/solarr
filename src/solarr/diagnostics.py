@@ -647,6 +647,8 @@ class ProviderSource(Protocol):
 
     def probe(self, key: str) -> ProbeResult: ...
 
+    def answer_limit(self, key: str, usual: float) -> float: ...
+
     def secret_values(self) -> tuple[str, ...]: ...
 
     @property
@@ -761,9 +763,12 @@ def _run_plans(
 
     Each check has a hard deadline measured from its batch's start. A check
     that misses it is recorded as timed out and its thread is abandoned: it is a
-    daemon, and the answer it may still produce is simply never read.
+    daemon, and the answer it may still produce is simply never read. The
+    shortest deadlines go first, so no check is waited on past its own, and
+    slow ones share a batch.
     """
 
+    plans = sorted(plans, key=lambda plan: plan.timeout)
     results: list[CheckResult] = []
     for start in range(0, len(plans), CHECK_CONCURRENCY):
         batch = plans[start : start + CHECK_CONCURRENCY]
@@ -1164,7 +1169,7 @@ class DiagnosticsService:
                     _Plan(
                         identity,
                         lambda source=source, key=key: _probe_outcome(source, key),
-                        self._provider_timeout,
+                        source.answer_limit(key, self._provider_timeout),
                         "provider-timeout",
                     )
                 )

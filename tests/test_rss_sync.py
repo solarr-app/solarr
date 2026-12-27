@@ -1098,6 +1098,9 @@ class RecordingSources:
             raise TimeoutError("external call deadline exceeded")
         return self.inner.recent_with_timeout(key, request, timeout)
 
+    def answer_limit(self, key: str, usual: float) -> float:
+        return self.inner.answer_limit(key, usual)
+
     def display_name(self, key: str) -> str:
         return self.inner.display_name(key)
 

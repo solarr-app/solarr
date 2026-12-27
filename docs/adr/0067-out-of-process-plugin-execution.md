@@ -3,7 +3,8 @@
 - Status: accepted (phase 1, 2026-10-19). Phase 2 implemented
   Decisions 1–5 on 2026-10-25; Decisions 6–7 are sketches that phase 3 specifies with their
   first plugin use case. Decision 2 amended 2026-11-28: built-ins run
-  on host threads; workers are for plugins from other distributions.
+  on host threads; workers are for plugins from other distributions. Decision 3
+  amended 2026-12-27: a connection's own timeout can raise its limits.
 - Review finding:
   R03 (explicit plugin execution contract)
 - Supersedes: [ADR-0018](0018-server-plugin-host-before-prowlarr-sync.md)
@@ -404,3 +405,45 @@ restart until every instance was active took 5.3–5.5 s before and 0.25–0.35 
 after; the host plus its children held 2,671 MiB PSS before (42 processes)
 and 114–122 MiB after (none). That deployment's own figure is checked
 at its next update.
+
+## Amendment — 2026-12-27: a connection's own timeout can raise its limits
+
+Issue [#72](https://github.com/solarr-app/solarr/issues/72). An indexer behind a
+challenge solver can need more than 30 seconds for its first answer; the solver
+alone may take 60. Decision 3's limits cut it off whatever its settings said.
+
+- **Limits.** In a search and a feed read, an indexer's limit is the longer of
+  30 s and its own timeout. In a probe (a settings *Test* and the health check),
+  it is the longer of 15 s and its own timeout. A shorter timeout changes no
+  limit, and every other connection keeps Decision 3's.
+- **Maximum.** The host raises a limit to at most 90 s (`ChannelLimits.answer`),
+  whatever the setting says. Newznab and Torznab accept up to 90; their default
+  stays 10.
+- **How the host learns it.** The plugin marks the field:
+  `ConfigField("timeout", ..., answer_timeout=True)`. The host reads the stored
+  value itself, so it needs no call to the plugin, and a candidate's *Test* works
+  before anything is saved. An addition to `ConfigField`, so the contract version
+  stays 1. A value that is no positive number raises nothing.
+- **Unchanged.** A search still ends at its five-minute deadline (ADR-0044) and
+  waits for every indexer before it chooses. A timeout caused by that deadline
+  is not the indexer's failure (ADR-0059). The first structured search still
+  gives the capabilities read at most half the limit.
+
+Rejected:
+
+- Reading any field named `timeout`. A plugin may count in another unit, and the
+  host would be guessing at a name.
+- An optional adapter method, as `SeedingIndexer` is. It costs a plugin call
+  before every bounded call, and that call can itself wait or fail.
+- One higher limit for every indexer. An indexer that is down would then hold a
+  search and one of the eight call slots three times as long.
+
+Consequences, all only where a timeout was raised:
+
+- An indexer can hold a call slot for 90 s. Nineteen such indexers take three
+  waves, 270 s, which is still inside the search deadline; several such searches
+  at once may reach it.
+- A cancelled search, and a host that is stopping, wait for a running call to
+  end, so up to 90 s. A service manager usually kills the host before that, and
+  the search is marked interrupted at the next start, as with 30 s.
+- A health run takes longer, and holds the general job lane while it does.

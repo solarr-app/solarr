@@ -156,7 +156,9 @@ definition = NotifierDefinition(
   `destination_fields`. Solarr then hides it, and asks for it again when that address
   changes.
 - **Time limits:** Solarr gives up on a call that takes too long, so set timeouts on your
-  own requests.
+  own requests. An indexer's search or feed read has 30 seconds and any **Test** 15. If the
+  timeout is a setting, in seconds, mark its field `answer_timeout=True`: a longer value
+  then raises those limits for that connection, up to 90 seconds.
 - **A download client that fetches the release itself** raises `ReleaseFetchError` from
   `add` when that fails: a dead link, or a file that is no torrent or NZB. Solarr then
   blames the release and tries the next acceptable one. Any other error counts against the

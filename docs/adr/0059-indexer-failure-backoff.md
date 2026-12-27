@@ -71,7 +71,8 @@ Sonarr `develop` @ `cab419a` (Radarr shares the code):
    interactive search (`AcquisitionService._assess`) records one outcome per
    indexer per search, as upstream records once per `FetchReleases`: a
    failure when the plugin raises, or when a query times out before the
-   indexer answered any query of this search with its own 30 s budget as the
+   indexer answered any query of this search with its own budget (30 s, or its
+   longer timeout: ADR-0067) as the
    binding limit; otherwise a success if it answered. A query cut short by
    its search operation's deadline, or one that ran out of the shared budget
    after earlier queries answered, is not the indexer's fault. RSS sync
