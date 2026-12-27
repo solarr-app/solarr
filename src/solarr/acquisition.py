@@ -14,14 +14,15 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
 from solarr.acquisition_judging import (
@@ -123,6 +124,14 @@ class ReleaseCandidate:
 CANDIDATE_TTL_SECONDS = 1800.0
 MAX_HELD_CANDIDATES = 4096
 
+#: The longest one add may take, its release's download included.
+ADD_SECONDS = 30.0
+#: Between two downloads from one host, as upstream's ``DownloadService`` spaces them.
+LINK_SPACING_SECONDS = 2.0
+#: Failed links after which a search asks an indexer for no more: it is down or
+#: limiting downloads, and further requests could prolong that.
+MAX_FAILED_LINKS = 5
+
 
 @dataclass(frozen=True, slots=True)
 class _HeldCandidate:
@@ -152,6 +161,24 @@ def _keys(items: Sequence[MediaItem]) -> tuple[str, ...]:
     return tuple(sorted({item.key for item in items}))
 
 
+def _rejection(entry: Graded) -> RejectedRelease:
+    return RejectedRelease(
+        entry.release.title,
+        entry.indexer,
+        entry.reason,
+        entry.category or RejectionCategory.OTHER,
+    )
+
+
+def _link_host(release: Release) -> str | None:
+    """The host a release is downloaded from; None for a magnet, which asks none."""
+
+    try:
+        return urlsplit(release.download_url).hostname
+    except ValueError:
+        return None
+
+
 class AcquisitionService:
     def __init__(
         self,
@@ -167,6 +194,7 @@ class AcquisitionService:
         clock: Callable[[], float] = monotonic,
         candidate_ttl_seconds: float = CANDIDATE_TTL_SECONDS,
         max_candidates: int = MAX_HELD_CANDIDATES,
+        pause: Callable[[float], None] = sleep,
     ) -> None:
         """
         ``judging`` searches indexers and judges what they return.
@@ -176,6 +204,7 @@ class AcquisitionService:
         with import and removal: they act on the same external transfer and its
         destination, and must not interleave without holding the host-wide
         write lock across network or filesystem IO.
+        ``pause`` waits between two download links of one host.
         """
 
         if candidate_ttl_seconds <= 0:
@@ -193,6 +222,7 @@ class AcquisitionService:
         self._clock = clock
         self._candidate_ttl_seconds = candidate_ttl_seconds
         self._max_candidates = max_candidates
+        self._pause = pause
         self._candidates_guard = Lock()
         self._candidates: OrderedDict[str, _HeldCandidate] = OrderedDict()
         self._automatic_submit: AutomaticSubmit | None = None
@@ -330,6 +360,7 @@ class AcquisitionService:
         *,
         authorize_dispatch: Callable[[], None] | None = None,
         operation_guard: Callable[[], float] | None = None,
+        retry_time: Callable[[], float] | None = None,
         late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None] | None = None,
         quiet: bool = False,
         candidates: Sequence[tuple[Release, str]] | None = None,
@@ -350,6 +381,7 @@ class AcquisitionService:
                 assessment,
                 authorize_dispatch=authorize_dispatch,
                 operation_guard=operation_guard,
+                retry_time=retry_time,
                 late_dispatch=late_dispatch,
                 quiet=quiet,
                 candidates=candidates,
@@ -408,11 +440,12 @@ class AcquisitionService:
         *,
         authorize_dispatch: Callable[[], None] | None,
         operation_guard: Callable[[], float] | None,
+        retry_time: Callable[[], float] | None,
         late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None] | None,
         quiet: bool,
         candidates: Sequence[tuple[Release, str]] | None,
     ) -> AutomaticResult:
-        chosen = next((entry for entry in assessment.graded if entry.grade is not None), None)
+        accepted = any(entry.grade is not None for entry in assessment.graded)
         dispatch_authorized = False
 
         def authorize() -> None:
@@ -431,36 +464,25 @@ class AcquisitionService:
             AcquisitionState.FAILED,
             assessment.query,
             # ``_transfer`` words the outcome of a chosen release.
-            failure_message(assessment, failure) if chosen is None else "",
+            failure_message(assessment, failure) if not accepted else "",
             profile=assessment.policy.profile.key,
             rejections=tuple(
-                RejectedRelease(
-                    entry.release.title,
-                    entry.indexer,
-                    entry.reason,
-                    entry.category or RejectionCategory.OTHER,
-                )
-                for entry in assessment.graded
-                if entry.grade is None
+                _rejection(entry) for entry in assessment.graded if entry.grade is None
             ),
             # A chosen release is no search failure; ``_transfer`` says if it
             # could not be fetched.
-            search_failure=failure if chosen is None else None,
+            search_failure=failure if not accepted else None,
         )
         layout: PurePosixPath | None = None
-        if chosen is not None:
-            # A grab acquires what its release covers, which may be more than
-            # was asked for: a season pack for some of its episodes.
-            record = replace(record, item_keys=_keys(chosen.items))
-            record, layout = self._transfer(
+        if accepted:
+            record, layout = self._transfer_first_fetched(
                 record,
-                chosen,
-                assessment.module,
-                chosen.items,
+                assessment,
                 category,
-                "transfer started",
+                feed=candidates is not None,
                 authorize_dispatch=authorize if authorize_dispatch is not None else None,
                 operation_guard=operation_guard,
+                retry_time=retry_time,
                 late_dispatch=late_dispatch,
             )
         if operation_guard is not None and not dispatch_authorized:
@@ -470,7 +492,7 @@ class AcquisitionService:
             # RSS sync would otherwise record a failure per pass (ADR-0057).
             # The unsaved record, without an id, carries the verdict.
             (record, False)
-            if candidates is not None and chosen is None
+            if candidates is not None and not accepted
             else self._commit_reusing(
                 record,
                 layout,
@@ -579,6 +601,112 @@ class AcquisitionService:
 
     # -- transfer ----------------------------------------------------------
 
+    def _transfer_first_fetched(
+        self,
+        record: AcquisitionRecord,
+        assessment: Assessment,
+        category: str,
+        *,
+        feed: bool,
+        authorize_dispatch: Callable[[], None] | None,
+        operation_guard: Callable[[], float] | None,
+        retry_time: Callable[[], float] | None,
+        late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None] | None,
+    ) -> tuple[AcquisitionRecord, PurePosixPath | None]:
+        """Transfer the best accepted release whose download link works.
+
+        Only a failed link moves on to the next release, as upstream's
+        ``ProcessDownloadDecisions`` does. A client that refused or never
+        answered ends the search, even where another protocol's client could go on.
+        Nothing is remembered, so a link that failed for a moment is tried
+        again by the next search (ADR-0055 decision 8).
+
+        ``retry_time`` answers the seconds left for another release, and 0 once
+        the search should start nothing more.
+        """
+
+        best: AcquisitionRecord | None = None
+        lost: list[RejectedRelease] = []
+        refused_since: list[RejectedRelease] = []
+        # Hosts contacted since the last pause.
+        asked: set[str] = set()
+        dead: Counter[str] = Counter()
+
+        def time_for(seconds: float) -> bool:
+            return retry_time is None or retry_time() >= seconds
+
+        for entry in assessment.graded:
+            if entry.grade is None:
+                continue
+            host = _link_host(entry.release)
+            if lost:
+                if dead[entry.indexer] >= MAX_FAILED_LINKS:
+                    continue
+                if not self._download_clients.capable_keys(
+                    frozenset({"download", entry.release.protocol})
+                ):
+                    # No client could take it, which must not hide the failed link.
+                    logger.debug(
+                        "release %r passed over: no download client accepts protocol %r",
+                        entry.release.title,
+                        entry.release.protocol,
+                    )
+                    continue
+                # Every outcome so far is known; an add cut short ends uncertain.
+                ready = time_for(ADD_SECONDS + LINK_SPACING_SECONDS)
+                if ready and host in asked:
+                    self._pause(LINK_SPACING_SECONDS)
+                    asked.clear()
+                    ready = time_for(ADD_SECONDS)
+                if not ready:
+                    logger.info("no further release is tried for %s", assessment.query)
+                    break
+                # The failed links took time, in which a person may have
+                # grabbed these items.
+                (entry,) = self._rejudged(
+                    record.target,
+                    record.item_keys,
+                    replace(assessment, graded=(entry,)),
+                    feed=feed,
+                ).graded
+                if entry.grade is None:
+                    refused_since.append(_rejection(entry))
+                    continue
+            if host is not None:
+                asked.add(host)
+            result, layout = self._transfer(
+                # A grab acquires what its release covers, which may be more
+                # than was asked for: a season pack for some of its episodes.
+                replace(
+                    record,
+                    item_keys=_keys(entry.items),
+                    rejections=(*lost, *refused_since, *record.rejections),
+                ),
+                entry,
+                assessment.module,
+                entry.items,
+                category,
+                "transfer started",
+                # The first add passes the dispatch boundary for them all.
+                authorize_dispatch=None if lost else authorize_dispatch,
+                operation_guard=operation_guard,
+                late_dispatch=late_dispatch,
+            )
+            if result.search_failure is not SearchFailure.RELEASE_NOT_FETCHED:
+                return result, layout
+            best = best or result
+            lost.append(_rejection(replace(entry, category=None, reason=result.message)))
+            dead[entry.indexer] += 1
+            if dead[entry.indexer] == MAX_FAILED_LINKS:
+                logger.warning(
+                    "%d download links from %r failed; this search tries no more of them",
+                    MAX_FAILED_LINKS,
+                    self._indexers.display_name(entry.indexer),
+                )
+        # Every link failed: the best release stands for the search.
+        assert best is not None, "called with an accepted release"
+        return replace(best, rejections=(*lost[1:], *refused_since, *record.rejections)), None
+
     def _transfer(
         self,
         record: AcquisitionRecord,
@@ -641,8 +769,8 @@ class AcquisitionService:
             )
 
         try:
-            remaining = 30.0 if operation_guard is None else operation_guard()
-            budget = min(30.0, remaining)
+            remaining = ADD_SECONDS if operation_guard is None else operation_guard()
+            budget = min(ADD_SECONDS, remaining)
             handle = self._download_clients.start_download_with_timeout(
                 client_key,
                 DownloadRequest(release, category),

@@ -380,15 +380,30 @@ class SearchOperationCoordinator:
             raise SearchTerminalError(self._store.get(operation_id))
         operation = self._store.get(operation_id)
 
+        def seconds_left(current: SearchOperation) -> float | None:
+            """Until the deadline; None once this run no longer owns the search."""
+
+            if current.generation != generation or current.state in TERMINAL_JOB_STATES:
+                return None
+            return (current.deadline - datetime.now(UTC)).total_seconds()
+
         def operation_guard() -> float:
             current = self._store.get(operation_id)
-            if current.generation != generation or current.state in TERMINAL_JOB_STATES:
+            remaining = seconds_left(current)
+            if remaining is None:
                 raise SearchTerminalError(current)
-            remaining = (current.deadline - datetime.now(UTC)).total_seconds()
             if remaining <= 0:
                 self._expire()
                 raise SearchTerminalError(self._store.get(operation_id))
             return remaining
+
+        def retry_time() -> float:
+            # Between releases no client is acting, so a cancellation or a
+            # shutdown can still keep the next one from starting.
+            current = self._store.get(operation_id)
+            if self._jobs.closing or current.cancel_requested:
+                return 0.0
+            return seconds_left(current) or 0.0
 
         def authorize_dispatch() -> None:
             if not self._store.begin_dispatch(operation_id, generation):
@@ -404,6 +419,7 @@ class SearchOperationCoordinator:
                 operation.category,
                 authorize_dispatch=authorize_dispatch,
                 operation_guard=operation_guard,
+                retry_time=retry_time,
                 late_dispatch=late_dispatch,
                 quiet=quiet,
                 candidates=candidates,

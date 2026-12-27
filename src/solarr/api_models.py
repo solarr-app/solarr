@@ -620,7 +620,8 @@ class RejectedReleaseResponse(BaseModel):
     indexer: str
     reason: str
     #: Which gate refused it, a stable code to group and act on;
-    #: ``other`` for a refusal recorded before categories existed. The values
+    #: ``other`` for a download link that failed, or a refusal recorded before
+    #: categories existed. The values
     #: are ``solarr.queue.RejectionCategory``'s.
     category: RejectionCategoryCode
 

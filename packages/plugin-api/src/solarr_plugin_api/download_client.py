@@ -97,8 +97,8 @@ class ReleaseFetchError(RuntimeError):
 
     Raise it only when the fault is the release's: its download link failed or did
     not answer, or what it returned is no usable torrent or NZB. The host then
-    blames the release rather than the client, and moves on to other items. Raise
-    anything else for a fault of the client. State the reason without the download
+    blames the release rather than the client, and tries the next acceptable one.
+    Raise anything else for a fault of the client. State the reason without the download
     link, which can carry credentials (additive, contract version 1).
     """
 

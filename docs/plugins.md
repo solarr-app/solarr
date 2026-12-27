@@ -159,7 +159,7 @@ definition = NotifierDefinition(
   own requests.
 - **A download client that fetches the release itself** raises `ReleaseFetchError` from
   `add` when that fails: a dead link, or a file that is no torrent or NZB. Solarr then
-  blames the release and goes on with other items. Any other error counts against the
+  blames the release and tries the next acceptable one. Any other error counts against the
   client. Leave the download link out of the message, and stop the fetch before
   `deadline_remaining()` runs out, for example with `call_deadline`: a call that times out
   counts against the client.

@@ -117,6 +117,8 @@ class Seams:
     size_limits_for: Callable[[LibraryTarget], Mapping[str, SizeLimit]] | None = None
     metadata_for: Callable[[LibraryTarget], MetadataResult | None] | None = None
     pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule
+    #: Waits between two download links of one host; a test never really waits.
+    pause: Callable[[float], None] = lambda _seconds: None
 
 
 def _build_pipeline(
@@ -357,6 +359,7 @@ def _wire(
         writes=writes,
         transfer_lifecycle=lifecycle,
         events=events,
+        pause=stated.pause,
     )
     upgrades = UpgradeService(lambda: tuple(modules.values()), files, profiles, service, details)
     return Pipeline(
