@@ -1863,6 +1863,8 @@ async function libraryRemoval(page) {
   await last.focus()
   await page.keyboard.press('Space')
   await toolbar.getByText('1 title selected').waitFor()
+  // The next press is by position, which moves while the toolbar opens.
+  await settleSelection(toolbar)
 
   const middle = page.getByRole('checkbox', { name: 'Select Library title 15', exact: true })
   const middleRow = page.locator('li, tr').filter({ has: middle })
@@ -1902,10 +1904,14 @@ async function libraryRemoval(page) {
 
   await middle.focus()
   await page.keyboard.press('Space')
+  await toolbar.getByText('1 title selected').waitFor()
+  await settleSelection(toolbar)
   const clearPlace = await keepsPlace(page, 'clearing the selection', toolbar, middleRow, () =>
     pressInPlace(page, toolbar.getByRole('button', { name: 'Clear the selection' })))
 
   await page.getByText('Select every title shown', { exact: true }).click()
+  await toolbar.getByText(/titles selected/).waitFor()
+  await settleSelection(toolbar)
   await toolbar.getByRole('button', { name: 'Remove selected' }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: /Remove \d+ titles/ }).click()
