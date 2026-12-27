@@ -218,8 +218,11 @@ test('a selection toolbar takes no room until selected and is sticky only from s
   expect(action).toBeVisible()
   await userEvent.tab()
   expect(action).toHaveFocus()
+  const focus = vi.spyOn(toolbar, 'focus')
   rerender(toolbarFor(false))
   expect(toolbar).toHaveFocus()
+  // The idle toolbar sits above the list: scrolling to it would lose the reader's place.
+  expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
   expect(screen.queryByRole('button', { name: 'Remove selected' })).not.toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
 })

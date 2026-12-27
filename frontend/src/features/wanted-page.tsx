@@ -607,7 +607,9 @@ function WantedActions({
       <WriteState
         error={search.error}
         failedTitle={t('wanted.selection.search.failed')}
+        floating
         isPending={search.isPending}
+        needsReading={search.data?.some((outcome) => outcome.error !== null) ?? false}
         onDismiss={() => search.reset()}
         outcome={
           search.data === undefined ? null : (

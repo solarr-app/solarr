@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useTranslate } from '../i18n/i18n-context'
@@ -9,7 +9,8 @@ import { Icon } from './icon'
 export const TOAST_MS = 5000
 
 export type ToastCardProps = {
-  message: string
+  /** What happened: a sentence, or a receipt with a line per thing that failed. */
+  message: ReactNode
   /** A second line under the message, such as a failure's reason. */
   detail?: string | undefined
   /** A link beside the message: where the thing it reports can be seen. */
@@ -17,18 +18,21 @@ export type ToastCardProps = {
   /** Stays until dismissed: a notice that needs a person. */
   persistent?: boolean | undefined
   tone?: 'neutral' | 'critical' | undefined
+  /** Announced at once: the answer to a control just pressed is a refusal. */
+  isAlert?: boolean | undefined
   onDismiss: () => void
 }
 
 /**
- * One toast. Polite: its message is a `status` region, so it is announced
- * without moving focus. A passing toast leaves after five seconds, paused
+ * One toast. Polite unless `isAlert`: its message is a `status` region, so it is
+ * announced without moving focus. A passing toast leaves after five seconds, paused
  * while it is hovered or holds focus; a persistent one waits for Dismiss.
  * Nothing moves, so there is nothing to reduce for reduced motion.
  */
 export function ToastCard({
   action,
   detail,
+  isAlert = false,
   message,
   onDismiss,
   persistent = false,
@@ -37,11 +41,17 @@ export function ToastCard({
   const t = useTranslate()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
+  // The latest callback without restarting the clock: a page that polls redraws
+  // more often than a toast lasts.
+  const dismiss = useRef(onDismiss)
+  useEffect(() => {
+    dismiss.current = onDismiss
+  }, [onDismiss])
   useEffect(() => {
     if (persistent || hovered || focused) return
-    const timer = setTimeout(onDismiss, TOAST_MS)
+    const timer = setTimeout(() => dismiss.current(), TOAST_MS)
     return () => clearTimeout(timer)
-  }, [persistent, hovered, focused, onDismiss])
+  }, [persistent, hovered, focused])
 
   return (
     <div
@@ -57,12 +67,15 @@ export function ToastCard({
       onBlur={() => setFocused(false)}
     >
       <div className="grid min-w-0 flex-1 gap-1">
-        <p className="text-body break-words" role="status">
+        <div
+          className="max-h-[40dvh] overflow-y-auto text-body break-words"
+          role={isAlert ? 'alert' : 'status'}
+        >
           {message}
           {detail === undefined ? null : (
             <span className="block text-body-sm text-fg-muted">{detail}</span>
           )}
-        </p>
+        </div>
         {action}
       </div>
       <Button aria-label={t('action.dismiss')} onPress={onDismiss} variant="ghost">
@@ -80,7 +93,7 @@ function toastHost(): HTMLElement {
   if (existing !== null) return existing
   const host = document.createElement('div')
   host.id = TOAST_HOST_ID
-  host.className = 'fixed inset-x-4 bottom-4 z-50 grid gap-2 sm:left-auto sm:w-full sm:max-w-sm'
+  host.className = 'fixed inset-x-4 bottom-4 z-30 grid gap-2 sm:left-auto sm:w-full sm:max-w-sm'
   document.body.append(host)
   return host
 }
@@ -88,7 +101,8 @@ function toastHost(): HTMLElement {
 /**
  * Toasts at the foot of the viewport. Every stack draws into one shared host,
  * so a save receipt and activity notices stack in arrival order instead of
- * covering each other.
+ * covering each other. Under a dialog's scrim (z-40): an open dialog makes the
+ * host inert, so a toast over its buttons could be neither read past nor closed.
  */
 export function ToastStack({ children }: Readonly<{ children: ReactNode }>) {
   if (typeof document === 'undefined') return null

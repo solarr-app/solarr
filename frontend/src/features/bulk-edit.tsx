@@ -242,7 +242,9 @@ export function BulkEditPanel({ onClear, onRemoved, selection }: BulkEditPanelPr
       <WriteState
         error={editing ? null : edit.error}
         failedTitle={t('library.selection.failed')}
+        floating
         isPending={editing ? false : edit.isPending}
+        needsReading={(edit.data?.failed ?? 0) > 0}
         onDismiss={() => edit.reset()}
         outcome={
           edit.data === undefined ? null : (
@@ -271,7 +273,9 @@ export function BulkEditPanel({ onClear, onRemoved, selection }: BulkEditPanelPr
       <WriteState
         error={removal.error}
         failedTitle={t('library.selection.remove.failed')}
+        floating
         isPending={removal.isPending}
+        needsReading={(removal.data?.failed ?? 0) > 0}
         onDismiss={() => removal.reset()}
         outcome={
           removal.data === undefined ? null : (

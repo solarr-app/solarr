@@ -565,8 +565,11 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   Once selected, the sticky toolbar keeps the count, clear action and available
   bulk actions below the shell header while the list scrolls. Expand and fade
   the controls over 200 ms; disable the transition for reduced motion. Preserve keyboard
-  focus when selection changes. Mutation receipts remain in normal flow so long
-  or partial-failure results stay readable, including after selection clears.
+  focus when selection changes, and the reader's place in the list when it clears:
+  nothing scrolls the page. A bulk action's progress and receipt float in the toast
+  stack (`WriteState` `floating`), because the toolbar is far from any fixed place in the
+  list and goes away with the selection. A clean receipt passes after five seconds; one
+  that names a failure stays until dismissed and scrolls when long.
 - While a Library selection exists, a click anywhere on a poster card, list row
   or table row (phone cards included) toggles it instead of opening the title
   (UX walkthrough finding R09):

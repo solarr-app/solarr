@@ -19,7 +19,10 @@ export function SelectionToolbar({ active, children, label }: SelectionToolbarPr
   const toolbar = useRef<HTMLDivElement>(null)
   const actions = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (!active && actions.current?.contains(document.activeElement)) toolbar.current?.focus()
+    // Without scrolling: idle, the toolbar sits above the list, and a reader who
+    // cleared a selection far down it stays where they were.
+    if (!active && actions.current?.contains(document.activeElement))
+      toolbar.current?.focus({ preventScroll: true })
   }, [active])
 
   return (

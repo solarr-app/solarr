@@ -116,6 +116,7 @@ function Rows({ chosen, onChosen, onPage, page, size }: Readonly<RowsProps>) {
       <WriteState
         error={unblock.error}
         failedTitle={t('blocklist.unblock.failed')}
+        floating
         isPending={unblock.isPending}
         onDismiss={() => {
           unblock.reset()
