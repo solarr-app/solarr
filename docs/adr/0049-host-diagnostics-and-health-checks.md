@@ -84,9 +84,9 @@ none is stale or unknown.
 Each problem carries a stable guidance code (`provider-unreachable`,
 `provider-timeout`, `provider-unavailable`, `storage-missing`,
 `storage-permissions`, `storage-space`, `host-database`, `host-space`,
-`host-plugins`, `check-failed`). The host sends codes rather than sentences:
+`host-plugins`, `indexers-shared-source`, `check-failed`). The host sends codes rather than sentences:
 the client owns localized copy (ADR-0032) and links each code to the settings
-page that fixes it.
+page that fixes it, or to the documentation when the fix is outside Solarr.
 
 ### Diagnostic entries
 

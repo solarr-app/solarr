@@ -123,7 +123,7 @@ def _service(
     *,
     clock: Clock | None = None,
     database_check: Callable[[], None] = lambda: None,
-    indexer_backoff: Callable[[], tuple[int, tuple[str, ...]]] | None = None,
+    indexer_backoff: Callable[[], tuple[int, tuple[str, ...], bool]] | None = None,
     stuck_imports: Callable[[], tuple[tuple[str, str], ...]] | None = None,
 ) -> DiagnosticsService:
     return DiagnosticsService(

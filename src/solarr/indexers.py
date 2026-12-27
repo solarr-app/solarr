@@ -6,6 +6,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import cast, override
+from urllib.parse import urlsplit
 
 from solarr.host import WriteCoordinator
 from solarr.lifecycle import InstanceStatus, PluginInstanceService, PreparedPlugin
@@ -24,6 +25,38 @@ from solarr_plugin_api import (
 __all__ = ["IndexerService", "InstanceStatus"]
 
 logger = logging.getLogger(__name__)
+
+
+def _synced_address(instance: PluginInstance) -> tuple[str, str] | None:
+    """The source a synced indexer goes through, and its number there.
+
+    An application that syncs its indexers gives each the address
+    ``{its own address}/{number}`` (``docs/prowlarr-sync-capture.md``).
+    Provenance is what tells a synced instance from one entered by hand.
+    """
+
+    url = instance.configuration.get("url")
+    if instance.provenance is None or not isinstance(url, str):
+        return None
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return None
+    base, _, number = parts.path.rstrip("/").rpartition("/")
+    if not number.isdecimal():
+        return None
+    return f"{parts.scheme}://{parts.netloc.lower()}{base}", number
+
+
+def _share_a_source(instances: Sequence[PluginInstance]) -> bool:
+    """Whether two distinct indexers here go through one source.
+
+    The series and movie entries of one indexer have one address, so they
+    count once.
+    """
+
+    addresses = {address for item in instances if (address := _synced_address(item)) is not None}
+    return len({source for source, _ in addresses}) < len(addresses)
 
 
 class IndexerService(PluginInstanceService[Indexer]):
@@ -78,8 +111,9 @@ class IndexerService(PluginInstanceService[Indexer]):
         now = self._backoff.now()
         return tuple((status, status.disabled(now)) for status in self._backoff.all())
 
-    def unavailable_after_failures(self) -> tuple[int, tuple[str, ...]]:
-        """How many indexers are enabled, and the names of those backed off now.
+    def unavailable_after_failures(self) -> tuple[int, tuple[str, ...], bool]:
+        """How many indexers are enabled, the names of those backed off now, and
+        whether several of those were synced from one source.
 
         Upstream's ``IndexerStatusCheck`` stops naming an indexer six hours
         after its failures began; Solarr names it for as long as it is
@@ -89,9 +123,14 @@ class IndexerService(PluginInstanceService[Indexer]):
 
         enabled = [view.instance for view in self.list() if view.instance.enabled]
         if self._backoff is None:
-            return len(enabled), ()
+            return len(enabled), (), False
         blocked = self._backoff.blocked(instance.key for instance in enabled)
-        return len(enabled), tuple(instance.name for instance in enabled if instance.key in blocked)
+        failing = [instance for instance in enabled if instance.key in blocked]
+        return (
+            len(enabled),
+            tuple(instance.name for instance in failing),
+            _share_a_source(failing),
+        )
 
     @override
     def test(
