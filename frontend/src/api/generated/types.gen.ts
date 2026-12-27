@@ -5035,6 +5035,30 @@ export type ReleaseCandidateResponse = {
 };
 
 /**
+ * ReleaseResponse
+ *
+ * One published Solarr release; ``notes`` is Markdown.
+ */
+export type ReleaseResponse = {
+    /**
+     * Notes
+     */
+    notes: string;
+    /**
+     * Published At
+     */
+    published_at: string | null;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
  * RemoveTransfersBody
  */
 export type RemoveTransfersBody = {
@@ -6824,6 +6848,73 @@ export type UnusedTransfersResponse = {
      * Unlisted
      */
     unlisted: Array<UnlistedClientResponse>;
+};
+
+/**
+ * UpdateCheckBody
+ */
+export type UpdateCheckBody = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
+ * UpdateCheckSettingsResponse
+ *
+ * Whether the host may ask GitHub for newer releases (ADR-0087).
+ */
+export type UpdateCheckSettingsResponse = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
+ * UpdateReportResponse
+ *
+ * The running version against the published releases (ADR-0087).
+ *
+ * ``releases`` holds every newer release, newest first. With none, it holds
+ * the release this version is or was built after. ``unknown`` is a version or
+ * a release list the host does not have, and ``failed`` a last request that
+ * did not work, so the rest is what an earlier one found.
+ */
+export type UpdateReportResponse = {
+    /**
+     * Checked At
+     */
+    checked_at: string | null;
+    /**
+     * Current Version
+     */
+    current_version: string;
+    /**
+     * Development
+     */
+    development: boolean;
+    /**
+     * Failed
+     */
+    failed: boolean;
+    /**
+     * Latest Published At
+     */
+    latest_published_at: string | null;
+    /**
+     * Latest Version
+     */
+    latest_version: string | null;
+    /**
+     * Releases
+     */
+    releases: Array<ReleaseResponse>;
+    /**
+     * Status
+     */
+    status: 'available' | 'current' | 'unknown' | 'off';
 };
 
 /**
@@ -8652,6 +8743,35 @@ export type GetHostStatusResponses = {
 };
 
 export type GetHostStatusResponse = GetHostStatusResponses[keyof GetHostStatusResponses];
+
+export type GetUpdatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/diagnostics/updates';
+};
+
+export type GetUpdatesErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type GetUpdatesError = GetUpdatesErrors[keyof GetUpdatesErrors];
+
+export type GetUpdatesResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateReportResponse;
+};
+
+export type GetUpdatesResponse = GetUpdatesResponses[keyof GetUpdatesResponses];
 
 export type ListDownloadClientsData = {
     body?: never;
@@ -14187,6 +14307,72 @@ export type UpdateUnmonitorDeletedResponses = {
 };
 
 export type UpdateUnmonitorDeletedResponse = UpdateUnmonitorDeletedResponses[keyof UpdateUnmonitorDeletedResponses];
+
+export type GetUpdateCheckData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/settings/update-check';
+};
+
+export type GetUpdateCheckErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type GetUpdateCheckError = GetUpdateCheckErrors[keyof GetUpdateCheckErrors];
+
+export type GetUpdateCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateCheckSettingsResponse;
+};
+
+export type GetUpdateCheckResponse = GetUpdateCheckResponses[keyof GetUpdateCheckResponses];
+
+export type UpdateUpdateCheckData = {
+    body: UpdateCheckBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/settings/update-check';
+};
+
+export type UpdateUpdateCheckErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateUpdateCheckError = UpdateUpdateCheckErrors[keyof UpdateUpdateCheckErrors];
+
+export type UpdateUpdateCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateCheckSettingsResponse;
+};
+
+export type UpdateUpdateCheckResponse = UpdateUpdateCheckResponses[keyof UpdateUpdateCheckResponses];
 
 export type ListTagsData = {
     body?: never;

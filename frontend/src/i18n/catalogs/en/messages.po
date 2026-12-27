@@ -340,6 +340,11 @@ msgstr "{count, plural, one {# release unblocked.} other {# releases unblocked.}
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.notes.count"
+msgstr "{count, plural, one {# release} other {# releases}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "release.count"
 msgstr "{count, plural, one {# release} other {# releases}}"
 
@@ -1655,6 +1660,11 @@ msgstr "All qualities"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.link.releases"
+msgstr "All releases"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.status.all"
 msgstr "All results"
 
@@ -2325,6 +2335,11 @@ msgstr "Changing…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.check"
+msgstr "Check GitHub for new releases"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.scan.unknown.check"
 msgstr "Check recent scans"
 
@@ -2845,6 +2860,16 @@ msgstr "Could not sign out. {message}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.failed"
+msgstr "Couldn't check for updates."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.failedSince"
+msgstr "Couldn't check for updates. Last checked {time}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.tags.create"
 msgstr "Create a tag"
 
@@ -3182,6 +3207,11 @@ msgstr "Details for {title}"
 #: src/i18n/message-manifest.ts
 msgid "history.detail"
 msgstr "Details for {title}: {event}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.development"
+msgstr "Development build"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4275,6 +4305,11 @@ msgstr "How the title parsed"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.link.upgrade"
+msgstr "How to upgrade"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "status.idle"
 msgstr "Idle"
 
@@ -4742,6 +4777,11 @@ msgstr "Last written"
 #: src/i18n/message-manifest.ts
 msgid "calendar.nextWindow"
 msgstr "Later"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.latest"
+msgstr "Latest release {version}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6930,6 +6970,11 @@ msgstr "Released {date}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.released"
+msgstr "Released {date}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.fact.releases"
 msgstr "Releases {date}"
 
@@ -7477,6 +7522,11 @@ msgstr "RSS sync settings saved."
 #: src/i18n/message-manifest.ts
 msgid "system.health.run"
 msgstr "Run checks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.running"
+msgstr "Running {version}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8420,6 +8470,11 @@ msgstr "Solarr needs each of these before it can add and download titles."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.links"
+msgstr "Solarr project"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "mediaAnalysis.description"
 msgstr "Solarr reads each imported file with ffprobe to learn its resolution, codecs, HDR format and audio and subtitle languages. Title pages show what it found, and Bazarr reads the audio languages to choose subtitles. Existing files are read by an hourly task."
 
@@ -8512,6 +8567,11 @@ msgstr "Source"
 #: src/i18n/message-manifest.ts
 msgid "parse.field.source"
 msgstr "Source"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.link.source"
+msgstr "Source code"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9535,6 +9595,11 @@ msgstr "the refresh"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.pending"
+msgstr "the release check"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "release.grab.failed"
 msgstr "The release was not grabbed"
 
@@ -9710,6 +9775,11 @@ msgstr "The services that supply titles, episodes and artwork."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.checkFailed"
+msgstr "The setting was not saved"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.save.subject"
 msgstr "the size changes"
 
@@ -9860,6 +9930,11 @@ msgstr "This application uses TMDB and the TMDB APIs but is not endorsed, certif
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.unknownVersion"
+msgstr "This build does not know its version, so it cannot be compared."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.unparsed.title"
 msgstr "This did not parse."
 
@@ -9942,6 +10017,11 @@ msgstr "This match cannot be imported: {reason}"
 #: src/i18n/message-manifest.ts
 msgid "parse.claims.none.title"
 msgstr "This parsed, and nothing in your library matches it."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.notes.empty"
+msgstr "This release has no notes."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10310,6 +10390,26 @@ msgstr "up to {maximum} MB/min"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "updates.current"
+msgstr "Up to date"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.available"
+msgstr "Update available"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.off"
+msgstr "Update checks are off."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.title"
+msgstr "Updates"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.qualities.cutoffMark"
 msgstr "Upgrade target"
 
@@ -10632,6 +10732,11 @@ msgstr "What would move"
 #: src/i18n/message-manifest.ts
 msgid "parse.mode"
 msgstr "What you are pasting"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "updates.notes"
+msgstr "What's new"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

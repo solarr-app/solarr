@@ -56,6 +56,10 @@ class MediaAnalysisBody(BaseModel):
     enabled: bool
 
 
+class UpdateCheckBody(BaseModel):
+    enabled: bool
+
+
 class UnmonitorDeletedBody(BaseModel):
     enabled: bool
 
@@ -263,6 +267,28 @@ def build_router(*, host_key: HostApiKey) -> APIRouter:
         """Turn TheXEM scene numbering on or off; held numbers stay as they are."""
 
         return {"enabled": host.scene_numbering_settings.set_enabled(body.enabled)}
+
+    @router.get(
+        "/api/v1/settings/update-check",
+        operation_id="getUpdateCheck",
+        response_model=wire.UpdateCheckSettingsResponse,
+        dependencies=[LibraryRead],
+    )
+    def read_update_check(host: RuntimeDep) -> dict[str, object]:
+        """Whether the host may ask GitHub for newer releases (ADR-0087)."""
+
+        return {"enabled": host.update_check_settings.enabled()}
+
+    @router.put(
+        "/api/v1/settings/update-check",
+        operation_id="updateUpdateCheck",
+        response_model=wire.UpdateCheckSettingsResponse,
+        dependencies=[SettingsManage],
+    )
+    def save_update_check(body: UpdateCheckBody, host: RuntimeDep) -> dict[str, object]:
+        """Turn the update check on or off; off, GitHub is never asked."""
+
+        return {"enabled": host.update_check_settings.set_enabled(body.enabled)}
 
     @router.get(
         "/api/v1/settings/extra-files",

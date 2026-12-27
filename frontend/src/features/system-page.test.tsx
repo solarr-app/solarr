@@ -20,6 +20,17 @@ type Handler = (request: Request, url: URL) => Response | Promise<Response>
 const defaults: Readonly<Record<string, Handler>> = {
   'GET /api/v1/diagnostics/logging': () => Response.json({ files: [], level: 'info' }),
   'GET /api/v1/diagnostics/status': () => Response.json(hostStatus()),
+  'GET /api/v1/diagnostics/updates': () =>
+    Response.json({
+      checked_at: null,
+      current_version: '0.0.1',
+      development: false,
+      failed: false,
+      latest_published_at: null,
+      latest_version: null,
+      releases: [],
+      status: 'off',
+    }),
 }
 
 function stubHost(handlers: Readonly<Record<string, Handler>>): { requests: Request[] } {

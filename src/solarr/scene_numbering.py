@@ -10,21 +10,17 @@ never fail a metadata refresh or clear held scene numbers.
 
 from __future__ import annotations
 
-import http.client
 import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import timedelta
-from threading import Lock, Thread
+from threading import Lock
 from time import monotonic
 from typing import TYPE_CHECKING, Protocol
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 from solarr._version import __version__
+from solarr.bounded_fetch import FetchError, bounded_fetch
 from solarr.log_text import strip_urls
 from solarr.media import EpisodeRecord, SceneNumber
 
@@ -120,36 +116,16 @@ class XemMapping:
 def urlopen_thexem(url: str) -> bytes:
     """Fetch one JSON document from TheXEM with bounded time and size."""
 
-    if urlsplit(url).scheme.lower() not in ("http", "https"):
-        raise ValueError("TheXEM URL must be an http or https URL")
-    request = Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            "User-Agent": f"Solarr/{__version__}",
-        },
-    )
-    # On its own daemon thread: a socket timeout bounds one wait, not a lookup,
-    # a redirect or an answer that drips, so the caller stops waiting instead.
-    answer: Future[bytes] = Future()
-
-    def fetch() -> None:
-        try:
-            with urlopen(request, timeout=THEXEM_TIMEOUT_SECONDS) as response:
-                answer.set_result(response.read(THEXEM_MAX_BYTES + 1))
-        except BaseException as error:  # noqa: BLE001 -- handed to the caller
-            answer.set_exception(error)
-
-    Thread(target=fetch, name="solarr-thexem", daemon=True).start()
     try:
-        body = answer.result(timeout=THEXEM_TIMEOUT_SECONDS)
-    except HTTPError as error:
-        raise XemError(f"TheXEM returned HTTP {error.code}") from None
-    except (URLError, TimeoutError, OSError, http.client.HTTPException) as error:
-        raise XemError(f"TheXEM request failed: {error}") from None
-    if len(body) > THEXEM_MAX_BYTES:
-        raise XemError("TheXEM response exceeded size limit")
-    return body
+        return bounded_fetch(
+            url,
+            headers={"Accept": "application/json", "User-Agent": f"Solarr/{__version__}"},
+            timeout=THEXEM_TIMEOUT_SECONDS,
+            max_bytes=THEXEM_MAX_BYTES,
+            thread_name="solarr-thexem",
+        )
+    except FetchError as error:
+        raise XemError(f"TheXEM {error}") from None
 
 
 def _strict_int(value: object) -> int | None:

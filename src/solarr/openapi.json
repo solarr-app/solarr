@@ -8495,6 +8495,42 @@
         "title": "ReleaseCandidateResponse",
         "type": "object"
       },
+      "ReleaseResponse": {
+        "description": "One published Solarr release; ``notes`` is Markdown.",
+        "properties": {
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "published_at",
+          "url",
+          "notes"
+        ],
+        "title": "ReleaseResponse",
+        "type": "object"
+      },
       "RemoveTransfersBody": {
         "properties": {
           "transfers": {
@@ -11336,6 +11372,112 @@
           "unlisted"
         ],
         "title": "UnusedTransfersResponse",
+        "type": "object"
+      },
+      "UpdateCheckBody": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "UpdateCheckBody",
+        "type": "object"
+      },
+      "UpdateCheckSettingsResponse": {
+        "description": "Whether the host may ask GitHub for newer releases (ADR-0087).",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "UpdateCheckSettingsResponse",
+        "type": "object"
+      },
+      "UpdateReportResponse": {
+        "description": "The running version against the published releases (ADR-0087).\n\n``releases`` holds every newer release, newest first. With none, it holds\nthe release this version is or was built after. ``unknown`` is a version or\na release list the host does not have, and ``failed`` a last request that\ndid not work, so the rest is what an earlier one found.",
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "string"
+          },
+          "development": {
+            "title": "Development",
+            "type": "boolean"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "latest_published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Published At"
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseResponse"
+            },
+            "title": "Releases",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "current",
+              "unknown",
+              "off"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_version",
+          "development",
+          "status",
+          "latest_version",
+          "latest_published_at",
+          "releases",
+          "checked_at",
+          "failed"
+        ],
+        "title": "UpdateReportResponse",
         "type": "object"
       },
       "UserBody": {
@@ -14946,6 +15088,53 @@
           }
         ],
         "summary": "Host Status"
+      }
+    },
+    "/api/v1/diagnostics/updates": {
+      "get": {
+        "description": "Releases newer than this one, with their notes; may first ask GitHub.",
+        "operationId": "getUpdates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Updates"
       }
     },
     "/api/v1/download-clients": {
@@ -26124,6 +26313,128 @@
           }
         ],
         "summary": "Update Unmonitor Deleted"
+      }
+    },
+    "/api/v1/settings/update-check": {
+      "get": {
+        "description": "Whether the host may ask GitHub for newer releases (ADR-0087).",
+        "operationId": "getUpdateCheck",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCheckSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Update Check"
+      },
+      "put": {
+        "description": "Turn the update check on or off; off, GitHub is never asked.",
+        "operationId": "updateUpdateCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCheckSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Save Update Check"
       }
     },
     "/api/v1/tags": {

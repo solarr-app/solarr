@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -80,6 +81,27 @@ def build_router(*, database: Path, started: datetime) -> APIRouter:
             data_directory=database.parent,
             disks=host.diagnostics.disk_space(),
         )
+
+    @router.get(
+        "/api/v1/diagnostics/updates",
+        operation_id="getUpdates",
+        response_model=wire.UpdateReportResponse,
+        dependencies=[LibraryRead],
+    )
+    def updates(host: RuntimeDep) -> dict[str, object]:
+        """Releases newer than this one, with their notes; may first ask GitHub."""
+
+        report = host.update_checker.report()
+        return {
+            "current_version": __version__,
+            "development": host.update_checker.development,
+            "status": report.status,
+            "latest_version": report.latest and report.latest.version,
+            "latest_published_at": report.latest and report.latest.published_at,
+            "releases": [asdict(release) for release in report.releases],
+            "checked_at": report.checked_at,
+            "failed": report.failed,
+        }
 
     @router.get(
         "/api/v1/diagnostics/entries",

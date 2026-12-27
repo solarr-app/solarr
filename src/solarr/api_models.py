@@ -1979,6 +1979,35 @@ class HostStatusResponse(BaseModel):
     disks: list[DiskSpaceResponse]
 
 
+class ReleaseResponse(BaseModel):
+    """One published Solarr release; ``notes`` is Markdown."""
+
+    version: str
+    published_at: str | None
+    url: str
+    notes: str
+
+
+class UpdateReportResponse(BaseModel):
+    """The running version against the published releases (ADR-0087).
+
+    ``releases`` holds every newer release, newest first. With none, it holds
+    the release this version is or was built after. ``unknown`` is a version or
+    a release list the host does not have, and ``failed`` a last request that
+    did not work, so the rest is what an earlier one found.
+    """
+
+    current_version: str
+    #: Built from a commit that is not a release.
+    development: bool
+    status: Literal["available", "current", "unknown", "off"]
+    latest_version: str | None
+    latest_published_at: str | None
+    releases: list[ReleaseResponse]
+    checked_at: str | None
+    failed: bool
+
+
 class DiagnosticEntryResponse(BaseModel):
     """One redacted host log record."""
 
@@ -2070,6 +2099,12 @@ class UnmonitorDeletedResponse(BaseModel):
     episode, as upstream's *Unmonitor Deleted Episodes*, or the movie, as
     *Unmonitor Deleted Movies*.
     """
+
+    enabled: bool
+
+
+class UpdateCheckSettingsResponse(BaseModel):
+    """Whether the host may ask GitHub for newer releases (ADR-0087)."""
 
     enabled: bool
 
