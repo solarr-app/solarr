@@ -131,5 +131,5 @@ series is listed twice; test both. Keep to that order: a pass in Solarr alone pr
 little, because Prowlarr can answer it without asking the site.
 
 If an indexer works in Prowlarr but times out in Solarr, raise **Timeout** on its entries in
-Solarr. The default is 10 seconds and the most is 30; the first request through
-FlareSolverr often needs more than 10.
+Solarr. The default is 10 seconds and the most is 90; the first request through
+FlareSolverr often needs more than 10, and can take 60 or more.
