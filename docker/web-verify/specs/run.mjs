@@ -1824,7 +1824,13 @@ async function libraryRemoval(page) {
   await page.getByText('Removing 1 of 2 titles').waitFor()
   await page.getByText('Library title 1: 40 of 160 files deleted').waitFor()
   await toolbar.getByText('2 titles selected').waitFor({ state: 'detached' })
+  await settleSelection(toolbar, { active: false })
+  const emptied = await toolbar.boundingBox()
+  if (!emptied || emptied.height > 1) {
+    throw new Error(`the selection bar outlived the start of the removal: ${JSON.stringify(emptied)}`)
+  }
   await page.getByText('Removing…', { exact: true }).first().waitFor()
+  await page.screenshot({ path: `${outDirectory}/library-removal-started.png` })
   if (!await first.isDisabled() || !await last.isDisabled()) {
     throw new Error('titles being removed can still be selected')
   }
