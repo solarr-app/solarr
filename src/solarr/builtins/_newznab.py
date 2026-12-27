@@ -242,14 +242,25 @@ class NewznabIndexer:
                 continue
             attributes: dict[str, int | None] = {}
             posted: str | None = None
-            for attribute in item:
-                if attribute.tag.rsplit("}", 1)[-1] != "attr":
+            categories: list[int] = []
+            for child in item:
+                tag = child.tag.rsplit("}", 1)[-1]
+                if tag == "category":
+                    category = _positive_integer(child.text)
+                    if category is not None:
+                        categories.append(category)
                     continue
-                name = attribute.attrib.get("name")
+                if tag != "attr":
+                    continue
+                name = child.attrib.get("name")
                 if name in {"seeders", "peers", "leechers", "size"}:
-                    attributes[name] = _integer(attribute.attrib.get("value"))
+                    attributes[name] = _integer(child.attrib.get("value"))
+                elif name == "category":
+                    category = _positive_integer(child.attrib.get("value"))
+                    if category is not None:
+                        categories.append(category)
                 elif name == "usenetdate" and self._protocol == "usenet":
-                    posted = attribute.attrib.get("value")
+                    posted = child.attrib.get("value")
             size_candidates = (
                 _integer(item.findtext("size")),
                 enclosure_length,
@@ -281,6 +292,7 @@ class NewznabIndexer:
                     # NewznabRssParser.GetPublishDate: the usenet post date
                     # when stated, else the item's pubDate.
                     published=_published(posted or item.findtext("pubDate")),
+                    categories=tuple(dict.fromkeys(categories)),
                 )
             )
         return tuple(releases)
@@ -499,3 +511,13 @@ def _integer(value: str | None) -> int | None:
         return int(value)
     except ValueError:
         return None
+
+
+def _positive_integer(value: str | None) -> int | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not (stripped.isascii() and stripped.isdigit()):
+        return None
+    parsed = int(stripped)
+    return parsed if parsed > 0 else None

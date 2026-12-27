@@ -269,3 +269,37 @@ def test_indexers_synced_before_categories_were_read_take_them(tmp_path: Path) -
     assert downgraded == {key: rows[key][2] for key in rows if key != "explicit"} | {
         "explicit": {"url": "http://p"}
     }
+
+
+def test_newznab_extracts_categories_from_attrs_and_category_elements() -> None:
+    payload = b"""<?xml version="1.0"?>
+<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"
+     xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <item>
+      <title>Movie.Title.2024.1080p-GRP</title>
+      <link>http://example.invalid/download/1</link>
+      <newznab:attr name="category" value="2040"/>
+      <torznab:attr name="category" value="2000"/>
+      <category>2040</category>
+      <category>Movies &gt; HD</category>
+      <newznab:attr name="category" value="0"/>
+      <torznab:attr name="category" value="-5"/>
+      <newznab:attr name="category" value="not-a-number"/>
+    </item>
+  </channel>
+</rss>"""
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="torrent")
+        releases = adapter.recent(FeedRequest((2000,)), 5.0)
+
+    assert len(releases) == 1
+    assert releases[0].categories == (2040, 2000)

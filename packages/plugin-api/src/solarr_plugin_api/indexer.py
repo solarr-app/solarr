@@ -76,6 +76,10 @@ class Release:
     indexer says the release was posted, timezone-aware) only order releases
     the profile already considers equal; None means the indexer did not say
     (additive, contract version 1).
+
+    ``categories`` lists Newznab/Torznab positive integer category IDs the
+    indexer reported for the release, deduplicated in order; empty when the
+    indexer did not state any (additive, contract version 1).
     """
 
     title: str
@@ -86,6 +90,7 @@ class Release:
     protocol: str = field(kw_only=True)
     peers: int | None = field(default=None, kw_only=True)
     published: datetime | None = field(default=None, kw_only=True)
+    categories: tuple[int, ...] = field(default=(), kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.title, "release title")
@@ -96,6 +101,15 @@ class Release:
             raise ValueError("release size cannot be negative")
         if self.published is not None and self.published.tzinfo is None:
             raise ValueError("release publish date must be timezone-aware")
+        if not isinstance(self.categories, tuple):
+            raise TypeError("release categories must be a tuple of positive integers")
+        for category in self.categories:
+            if isinstance(category, bool) or not isinstance(category, int):
+                raise TypeError("release categories must be positive integers")
+            if category < 1:
+                raise ValueError("release categories must be positive integers")
+        if self.categories:
+            object.__setattr__(self, "categories", tuple(dict.fromkeys(self.categories)))
 
 
 class Indexer(Protocol):
