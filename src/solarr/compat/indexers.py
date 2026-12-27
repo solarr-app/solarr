@@ -59,6 +59,7 @@ NO_CATEGORIES = "none"
 # only be set in Solarr. Prowlarr's own query timeout bounds its requests to the
 # tracker and is never synced. A field upstream has but did not send, or sent
 # malformed, does not belong here: it falls back to the adapter's default.
+# Nor do the categories of a kind the surface never searches, which are always off.
 INEXPRESSIBLE = frozenset({"timeout"})
 # Each surface's category fields by the search kind configuration field they
 # fill. A kind the surface's application never searches is turned
