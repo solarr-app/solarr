@@ -288,7 +288,6 @@ export function FilesFilter({ cutoffUnmet, missingOnly, onChange }: FilesFilterP
   if (missingOnly && cutoffUnmet) options.push({ id: 'both', label: t('library.files.both') })
   return (
     <Select
-      className="min-w-40"
       isActive={missingOnly || cutoffUnmet}
       label={t('library.files')}
       labelHidden

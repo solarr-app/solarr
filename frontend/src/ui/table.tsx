@@ -599,13 +599,13 @@ export type OptionsPopoverProps = {
 
 const pickerTriggerClass = [
   'flex h-control items-center gap-2 rounded-sm border',
-  'px-3 text-body font-medium text-fg shadow-raised outline-hidden',
+  'px-3 text-body text-fg shadow-raised outline-hidden',
   'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
   'data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-accent',
 ].join(' ')
 
 const pickerRestClass =
-  'max-w-full border-border-strong bg-surface-raised data-hovered:bg-surface-sunken'
+  'max-w-full border-border-strong bg-surface-raised font-medium data-hovered:bg-surface-sunken'
 const pickerFilterClass = 'max-w-[min(18rem,100%)]'
 
 /**
