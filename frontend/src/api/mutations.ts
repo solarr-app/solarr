@@ -22,7 +22,6 @@ import {
   toBlockResult,
   toBlocklistRow,
   toBulkEditResult,
-  toBulkRemovalResult,
   toCleanupScan,
   toCustomFormat,
   toFormatTest,
@@ -41,7 +40,6 @@ import {
   type BlockResult,
   type BlocklistRow,
   type BulkEditResult,
-  type BulkRemovalResult,
   type CleanupScan,
   type CustomFormatRow,
   type FormatTestResult,
@@ -54,7 +52,6 @@ import {
   type RemovedAcquisition,
   type RootFolderRow,
   type FileRemovalResult,
-  type TargetRemovalResult,
   type SearchOperation,
   type TargetDetail,
   type QualitySizeRow,
@@ -71,14 +68,12 @@ import {
   assignQualityProfile,
   blockReleases,
   bulkEditTargets,
-  bulkRemoveLibraryTargets,
   exportCustomFormats,
   grabRelease,
   importAcquisition,
   removeAcquisition,
   removeCustomFormat,
   removeItemFile,
-  removeLibraryTarget,
   removeQualityProfile,
   resetQualitySize,
   resetQualitySizes,
@@ -1029,61 +1024,6 @@ export function useRemoveItemFile(): UseMutationResult<FileRemovalResult, Error,
   })
 }
 
-/**
- * Remove a target and every host-owned fact keyed on it.
- *
- * Not retried, and the target's own cached detail is dropped rather than
- * refetched: there is nothing left to read, and asking would answer 404 into a
- * page the reader has already been navigated away from.
- */
-export type TargetRemovalInput = TargetRef & { deleteFiles?: boolean }
-
-export function useRemoveTarget(): UseMutationResult<
-  TargetRemovalResult,
-  Error,
-  TargetRemovalInput
-> {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (input: TargetRemovalInput): Promise<TargetRemovalResult> => {
-      const result = await removeLibraryTarget({
-        ...writing(),
-        path: { key: input.key, owner: input.owner },
-        query: { delete_files: input.deleteFiles ?? false },
-      })
-      return {
-        error: result.data.error ?? null,
-        files: result.data.files.map((file) => ({
-          error: file.error ?? null,
-          item: file.item,
-          path: file.path,
-          recordRemoved: file.record_removed,
-          status: file.status,
-        })),
-        key: result.data.key,
-        owner: result.data.owner,
-        removed: result.data.removed,
-        target: result.data.target,
-      }
-    },
-    onSuccess: (removed, input) => {
-      if (removed.removed)
-        queryClient.removeQueries({ queryKey: ['target', input.owner, input.key] })
-      else void queryClient.invalidateQueries({ queryKey: ['target', input.owner, input.key] })
-      void queryClient.invalidateQueries({ queryKey: ['library'] })
-      void queryClient.invalidateQueries({ queryKey: ['calendar'] })
-      // A search answer says which titles the library has.
-      void queryClient.invalidateQueries({ queryKey: ['metadata-search'] })
-      void queryClient.invalidateQueries({ queryKey: ['wanted'] })
-      void queryClient.invalidateQueries({ queryKey: ['release-candidates'] })
-      // History joins each row to its target's title, so rows that outlived
-      // the target would keep showing a name nothing answers for.
-      void queryClient.invalidateQueries({ queryKey: ['history'] })
-    },
-    retry: false,
-  })
-}
-
 /** What a catalog refresh found: new items, and items kept the provider no longer lists. */
 export type TargetRefreshResult = { added: number; retained: number; title: string }
 
@@ -1129,50 +1069,6 @@ export type TitledTarget = { target: string; title: string }
 function titles(targets: readonly TitledTarget[]): (target: string) => string {
   const named = new Map(targets.map((entry) => [entry.target, entry.title]))
   return (target) => named.get(target) ?? ''
-}
-
-export type BulkRemovalInput = {
-  targets: readonly TitledTarget[]
-  deleteFiles?: boolean
-}
-
-/** Remove one Library selection and keep each title's retryable outcome. */
-export function useBulkRemoveTargets(): UseMutationResult<
-  BulkRemovalResult,
-  Error,
-  BulkRemovalInput
-> {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (input: BulkRemovalInput): Promise<BulkRemovalResult> => {
-      const result = await bulkRemoveLibraryTargets({
-        ...writing(),
-        body: {
-          delete_files: input.deleteFiles ?? false,
-          targets: input.targets.map((entry) => entry.target),
-        },
-      })
-      return toBulkRemovalResult(result.data, titles(input.targets))
-    },
-    onSuccess: (result) => {
-      for (const outcome of result.outcomes) {
-        if (outcome.removed)
-          queryClient.removeQueries({ queryKey: ['target', outcome.owner, outcome.key] })
-        else
-          void queryClient.invalidateQueries({
-            queryKey: ['target', outcome.owner, outcome.key],
-          })
-      }
-      void queryClient.invalidateQueries({ queryKey: ['library'] })
-      void queryClient.invalidateQueries({ queryKey: ['calendar'] })
-      void queryClient.invalidateQueries({ queryKey: ['history'] })
-      void queryClient.invalidateQueries({ queryKey: ['wanted'] })
-      void queryClient.invalidateQueries({ queryKey: ['release-candidates'] })
-      // A removed title can be added again.
-      void queryClient.invalidateQueries({ queryKey: ['metadata-search'] })
-    },
-    retry: false,
-  })
 }
 
 /**

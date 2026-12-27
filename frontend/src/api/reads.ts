@@ -19,7 +19,6 @@ import type {
   BlockReleasesResponse,
   BlocklistEntryResponse,
   BulkEditResponse,
-  BulkRemovalResponse,
   CalendarRowResponse,
   CalendarWindowResponse,
   CustomFormatResponse,
@@ -847,24 +846,6 @@ export type FileRemovalResult = {
   error: string | null
 }
 
-export type TargetRemovalResult = {
-  target: string
-  owner: string
-  key: string
-  removed: boolean
-  files: readonly FileRemovalResult[]
-  error: string | null
-}
-
-/** One title's removal, named by the title the selection showed. */
-export type BulkRemovalOutcome = TargetRemovalResult & { title: string }
-
-export type BulkRemovalResult = {
-  removed: number
-  failed: number
-  outcomes: readonly BulkRemovalOutcome[]
-}
-
 export type TagRow = { id: number; label: string }
 
 export function toTag(row: TagResponse): TagRow {
@@ -1351,31 +1332,6 @@ export function toBulkEditResult(
     outcomes: row.outcomes.map((outcome) => ({
       applied: outcome.applied,
       error: outcome.error,
-      target: outcome.target,
-      title: titleOf(outcome.target),
-    })),
-  }
-}
-
-export function toBulkRemovalResult(
-  row: BulkRemovalResponse,
-  titleOf: (target: string) => string,
-): BulkRemovalResult {
-  return {
-    failed: row.failed,
-    removed: row.removed,
-    outcomes: row.outcomes.map((outcome) => ({
-      error: outcome.error ?? null,
-      files: outcome.files.map((file) => ({
-        error: file.error ?? null,
-        item: file.item,
-        path: file.path,
-        recordRemoved: file.record_removed,
-        status: file.status,
-      })),
-      key: outcome.key,
-      owner: outcome.owner,
-      removed: outcome.removed,
       target: outcome.target,
       title: titleOf(outcome.target),
     })),

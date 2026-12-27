@@ -6,12 +6,12 @@ import {
   useRemoveItemFile,
   useRemoveItemFiles,
   useRefreshTarget,
-  useRemoveTarget,
   useSetMonitoring,
   useStartSearchOperation,
   type MonitoringPreset,
 } from '../api/mutations'
 import { searchOperationsQuery } from '../api/queries'
+import { useStartRemoval } from '../api/removals'
 import type { FileRemovalResult, SearchOperation, TargetDetail } from '../api/reads'
 import { ReleaseSearchDialog } from './release-candidates'
 import { WriteState } from './write-state'
@@ -312,13 +312,13 @@ export type TargetRemovalProps = {
 /**
  * Remove the target and everything the host keeps keyed on it.
  *
- * On success the reader is taken back to the library rather than left on a
- * page whose subject no longer exists.
+ * Once the host has started, the reader is taken back to the library rather
+ * than left on a page whose subject is going. `RemovalNotices` says how it ends.
  */
 export function TargetRemoval({ detail, isOpen, onOpenChange }: TargetRemovalProps) {
   const t = useTranslate()
   const navigate = useNavigate()
-  const removal = useRemoveTarget()
+  const removal = useStartRemoval()
   const [deleteFiles, setDeleteFiles] = useState(false)
   return (
     <>
@@ -333,11 +333,9 @@ export function TargetRemoval({ detail, isOpen, onOpenChange }: TargetRemovalPro
         }}
         onConfirm={() => {
           removal.mutate(
-            { deleteFiles, key: detail.key, owner: detail.owner },
+            { deleteFiles, targets: [`${detail.owner}/${detail.key}`] },
             {
-              onSuccess: (result) => {
-                if (result.removed) void navigate({ search: librarySearchDefaults, to: '/library' })
-              },
+              onSuccess: () => void navigate({ search: librarySearchDefaults, to: '/library' }),
             },
           )
         }}
@@ -365,15 +363,8 @@ export function TargetRemoval({ detail, isOpen, onOpenChange }: TargetRemovalPro
         error={removal.error}
         failedTitle={t('target.remove.failed')}
         floating
-        // It is only said when something was left behind.
-        needsReading
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
-        outcome={
-          removal.data !== undefined && !removal.data.removed ? (
-            <RemovalFailure files={removal.data.files} summary={removal.data.error} />
-          ) : null
-        }
         subject={t('target.remove.subject')}
       />
     </>
@@ -431,28 +422,6 @@ export function ItemFileRemoval({ detail, item, label, onOutcome }: ItemFileRemo
         onDismiss={() => removal.reset()}
         subject={t('target.file.remove.subject')}
       />
-    </div>
-  )
-}
-
-function RemovalFailure({
-  files,
-  summary,
-}: Readonly<{
-  files: readonly { item: string; path: string; error: string | null; status: string }[]
-  summary: string | null
-}>) {
-  const t = useTranslate()
-  return (
-    <div className="grid gap-1">
-      <p className="text-body text-status-critical">{summary ?? t('target.remove.failed')}</p>
-      {files
-        .filter((file) => file.status === 'failed')
-        .map((file) => (
-          <p className="text-body-sm text-status-critical" key={file.item}>
-            {t('target.remove.file.failed', { error: file.error ?? '', path: file.path })}
-          </p>
-        ))}
     </div>
   )
 }
