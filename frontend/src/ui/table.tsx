@@ -582,6 +582,8 @@ export type OptionsPopoverProps = {
   ariaLabel?: string | undefined
   /** The popover's heading, so the choices are announced inside something. */
   title: string
+  /** Keep the heading for assistive technology only, where the trigger already says it. */
+  titleHidden?: boolean
   icon?: IconName
   /**
    * The panel narrows what the page shows, so its trigger looks like the filter
@@ -624,6 +626,7 @@ export function OptionsPopover({
   icon = 'settings',
   label,
   title,
+  titleHidden = false,
 }: OptionsPopoverProps) {
   return (
     <DialogTrigger>
@@ -655,7 +658,7 @@ export function OptionsPopover({
         placement={`bottom ${align}`}
       >
         <Dialog className="grid gap-3 outline-hidden">
-          <Heading className="text-title text-fg" slot="title">
+          <Heading className={titleHidden ? 'sr-only' : 'text-title text-fg'} slot="title">
             {title}
           </Heading>
           {children}

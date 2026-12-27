@@ -50,6 +50,7 @@ export function TagFilter({ onChange, selected, tags }: TagFilterProps) {
       filter={{ isActive: selected.length > 0 }}
       label={label}
       title={t('library.tags.title')}
+      titleHidden
     >
       <ReadState
         data={tags.data}

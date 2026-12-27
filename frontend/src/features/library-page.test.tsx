@@ -601,6 +601,7 @@ test('a short tag list has no find field, and a host without tags has no tag but
   const { unmount } = renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
   await user.click(await screen.findByRole('button', { name: 'Tags' }))
   expect(await screen.findByRole('checkbox', { name: 'Kids' })).not.toBeChecked()
+  expect(screen.getByRole('dialog', { name: 'Titles with any of these tags' })).toBeVisible()
   expect(screen.queryByRole('searchbox', { name: 'Find a tag' })).toBeNull()
   unmount()
 
