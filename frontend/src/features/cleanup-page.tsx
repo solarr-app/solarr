@@ -697,7 +697,9 @@ function Exclusion({
       </Button>
       <WriteState
         error={mutation.error}
+        about={row.title}
         failedTitle={t('cleanup.exclusion.failed')}
+        floating
         isPending={mutation.isPending}
         onDismiss={() => mutation.reset()}
         subject={t('cleanup.exclusion.subject')}

@@ -3,17 +3,26 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice } from './queue-actions'
 
 type QueueNotices = {
-  notices: readonly QueueNotice[]
+  notices: readonly ShownNotice[]
   notice: (next: QueueNotice) => void
   dismiss: (key: string) => void
 }
 
+/** `turn` counts repeats of one write, so each answer is up for its own full time. */
+type ShownNotice = QueueNotice & { turn: number }
+
 function useNoticeState(): QueueNotices {
-  const [notices, setNotices] = useState<readonly QueueNotice[]>([])
+  const [notices, setNotices] = useState<readonly ShownNotice[]>([])
   return {
     dismiss: (key) => setNotices((current) => current.filter((item) => item.key !== key)),
     notice: (next) =>
-      setNotices((current) => [next, ...current.filter((item) => item.key !== next.key)]),
+      setNotices((current) => {
+        const earlier = current.find((item) => item.key === next.key)
+        return [
+          { ...next, turn: (earlier?.turn ?? 0) + 1 },
+          ...current.filter((item) => item !== earlier),
+        ]
+      }),
     notices,
   }
 }

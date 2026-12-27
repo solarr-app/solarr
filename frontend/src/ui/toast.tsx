@@ -20,6 +20,8 @@ export type ToastCardProps = {
   tone?: 'neutral' | 'critical' | undefined
   /** Announced at once: the answer to a control just pressed is a refusal. */
   isAlert?: boolean | undefined
+  /** Names Dismiss where several toasts can be up at once. */
+  dismissLabel?: string | undefined
   onDismiss: () => void
 }
 
@@ -32,6 +34,7 @@ export type ToastCardProps = {
 export function ToastCard({
   action,
   detail,
+  dismissLabel,
   isAlert = false,
   message,
   onDismiss,
@@ -41,6 +44,8 @@ export function ToastCard({
   const t = useTranslate()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
+  // Where focus came in from, which Dismiss hands it back to.
+  const cameFrom = useRef<Element | null>(null)
   // The latest callback without restarting the clock: a page that polls redraws
   // more often than a toast lasts.
   const dismiss = useRef(onDismiss)
@@ -63,7 +68,11 @@ export function ToastCard({
         .trimEnd()}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => {
+        setFocused(true)
+        if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget))
+          cameFrom.current = event.relatedTarget
+      }}
       onBlur={() => setFocused(false)}
     >
       <div className="grid min-w-0 flex-1 gap-1">
@@ -78,7 +87,15 @@ export function ToastCard({
         </div>
         {action}
       </div>
-      <Button aria-label={t('action.dismiss')} onPress={onDismiss} variant="ghost">
+      <Button
+        aria-label={dismissLabel ?? t('action.dismiss')}
+        onPress={() => {
+          const back = cameFrom.current
+          onDismiss()
+          if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true })
+        }}
+        variant="ghost"
+      >
         <Icon name="close" />
       </Button>
     </div>
@@ -109,7 +126,7 @@ export function ToastStack({ children }: Readonly<{ children: ReactNode }>) {
   return createPortal(children, toastHost())
 }
 
-/** A non-blocking success receipt. Errors remain in the owning form. */
+/** A non-blocking success receipt. A write's errors are `WriteState`'s to place. */
 export function Toast({ message }: Readonly<{ message: string }>) {
   const [visible, setVisible] = useState(true)
   const dismiss = useCallback(() => setVisible(false), [])

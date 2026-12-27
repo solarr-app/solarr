@@ -68,3 +68,27 @@ test.each([
   await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   expect(onDismiss).toHaveBeenCalledOnce()
 })
+
+test('a refused save stays beside its form while its progress floats', () => {
+  const save = { ...floating, errorInPlace: true, onDismiss: () => undefined }
+  const { container, rerender } = render(<WriteState {...save} isPending />)
+  expect(container).toBeEmptyDOMElement()
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the removal…')
+  rerender(<WriteState {...save} error={new Error('the host is busy')} />)
+  expect(container).toContainElement(screen.getByRole('alert'))
+})
+
+test('a floating refusal names what it is about', () => {
+  render(
+    <WriteState
+      {...floating}
+      about="Babylon 5"
+      error={new Error('the host is busy')}
+      onDismiss={() => undefined}
+    />,
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent('The titles were not removed: Babylon 5')
+  expect(
+    screen.getByRole('button', { name: 'Dismiss the result for Babylon 5' }),
+  ).toBeInTheDocument()
+})

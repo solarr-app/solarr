@@ -67,6 +67,8 @@ function SceneNumberingForm({ enabled: saved }: Readonly<{ enabled: boolean }>) 
       <WriteState
         error={save.error}
         failedTitle={t('sceneNumbering.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('sceneNumbering.saved') : null}

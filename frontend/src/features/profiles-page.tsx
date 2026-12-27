@@ -185,7 +185,9 @@ function Profiles({
       )}
       <WriteState
         error={remove.error}
+        about={removedName}
         failedTitle={t('profiles.remove.failed')}
+        floating
         isPending={remove.isPending}
         onDismiss={() => remove.reset()}
         outcome={

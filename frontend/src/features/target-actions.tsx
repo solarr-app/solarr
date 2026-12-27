@@ -282,6 +282,7 @@ export function TargetRefreshResult({
       <WriteState
         error={refresh.error}
         failedTitle={t('target.refresh.failed')}
+        floating
         isPending={refresh.isPending}
         onDismiss={() => refresh.reset()}
         subject={t('target.refresh.subject')}
@@ -363,6 +364,9 @@ export function TargetRemoval({ detail, isOpen, onOpenChange }: TargetRemovalPro
       <WriteState
         error={removal.error}
         failedTitle={t('target.remove.failed')}
+        floating
+        // It is only said when something was left behind.
+        needsReading
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
         outcome={
@@ -422,6 +426,7 @@ export function ItemFileRemoval({ detail, item, label, onOutcome }: ItemFileRemo
       <WriteState
         error={removal.error}
         failedTitle={t('target.file.remove.failed', { item: label })}
+        floating
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
         subject={t('target.file.remove.subject')}
@@ -546,6 +551,7 @@ export function AcquisitionActions({
           <WriteState
             error={search.error}
             failedTitle={t('target.search.failed')}
+            floating
             isPending={search.isPending}
             onDismiss={() => search.reset()}
             subject={t('target.search.subject')}
@@ -553,6 +559,7 @@ export function AcquisitionActions({
           <WriteState
             error={monitoring.error}
             failedTitle={t('target.monitoring.failed')}
+            floating
             isPending={monitoring.isPending}
             onDismiss={() => monitoring.reset()}
             subject={t('target.monitoring.subject')}
@@ -669,27 +676,24 @@ function FilesRemovalState({
     <WriteState
       error={removal.error}
       failedTitle={t('target.items.files.remove.failed')}
+      floating
+      needsReading={failed.length > 0}
       isPending={removal.isPending}
       onDismiss={() => removal.reset()}
       outcome={
         outcomes.length === 0 ? null : (
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="grid gap-1">
-              <p className="text-body-sm text-fg">
-                {t('target.items.files.removed', { count: removed })}
+          <div className="grid gap-1">
+            <p className="text-body-sm text-fg">
+              {t('target.items.files.removed', { count: removed })}
+            </p>
+            {failed.map((outcome) => (
+              <p className="text-body-sm text-status-critical" key={outcome.item}>
+                {t('target.items.files.failedItem', {
+                  error: outcome.error ?? '',
+                  item: labels.get(outcome.item) ?? outcome.item,
+                })}
               </p>
-              {failed.map((outcome) => (
-                <p className="text-body-sm text-status-critical" key={outcome.item}>
-                  {t('target.items.files.failedItem', {
-                    error: outcome.error ?? '',
-                    item: labels.get(outcome.item) ?? outcome.item,
-                  })}
-                </p>
-              ))}
-            </div>
-            <Button onPress={() => removal.reset()} variant="ghost">
-              {t('action.dismiss')}
-            </Button>
+            ))}
           </div>
         )
       }
@@ -739,15 +743,14 @@ export function ItemMonitoring({ detail, item, label, monitored }: ItemMonitorin
       />
       {/* The button itself reads as pending; a second line would move the row. */}
       {monitoring.error === null ? null : (
-        <div className="w-56">
-          <WriteState
-            error={monitoring.error}
-            failedTitle={t('target.item.monitoring.failed', { item: label })}
-            isPending={false}
-            onDismiss={() => monitoring.reset()}
-            subject={t('target.monitoring.subject')}
-          />
-        </div>
+        <WriteState
+          error={monitoring.error}
+          failedTitle={t('target.item.monitoring.failed', { item: label })}
+          floating
+          isPending={false}
+          onDismiss={() => monitoring.reset()}
+          subject={t('target.monitoring.subject')}
+        />
       )}
     </div>
   )
@@ -806,6 +809,7 @@ export function GroupMonitoring({ detail, group, items, monitored }: GroupMonito
       <WriteState
         error={monitoring.error}
         failedTitle={t('target.group.monitoring.failed', { group })}
+        floating
         isPending={monitoring.isPending}
         onDismiss={() => monitoring.reset()}
         subject={t('target.monitoring.subject')}
@@ -862,6 +866,7 @@ export function GroupSearch({ detail, group, items, text }: GroupSearchProps) {
       <WriteState
         error={search.error}
         failedTitle={t('target.group.search.failed', { group })}
+        floating
         isPending={search.isPending}
         onDismiss={() => search.reset()}
         subject={t('target.search.subject')}
@@ -897,16 +902,14 @@ export function ItemSearch({ detail, isDisabled, item, label }: ItemSearchProps)
         </Button>
       </Tooltip>
       {search.error === null ? null : (
-        // Wider than the cell of icons it answers for, which would set it a word per line.
-        <div className="w-56">
-          <WriteState
-            error={search.error}
-            failedTitle={t('target.group.search.failed', { group: label })}
-            isPending={false}
-            onDismiss={() => search.reset()}
-            subject={t('target.search.subject')}
-          />
-        </div>
+        <WriteState
+          error={search.error}
+          failedTitle={t('target.group.search.failed', { group: label })}
+          floating
+          isPending={false}
+          onDismiss={() => search.reset()}
+          subject={t('target.search.subject')}
+        />
       )}
     </div>
   )

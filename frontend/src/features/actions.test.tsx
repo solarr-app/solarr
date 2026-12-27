@@ -16,6 +16,7 @@ import { QueuePage } from './queue-page'
 import { SearchOperationStatus } from './search-operation-status'
 import { AcquisitionActions } from './target-actions'
 import { TargetPage } from './target-page'
+import { TOAST_MS } from '../ui'
 
 beforeAll(() => loadCatalog('en-XA'))
 
@@ -980,7 +981,7 @@ test('refused monitoring of a one-item title is announced and can be dismissed',
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('The library is read-only')
   expect(await bodyOf(sent(requests, 'PUT', MONITORING_PATH)[0])).toEqual({ preset: 'none' })
-  await userEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Dismiss/ }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -2134,7 +2135,7 @@ test('a refused refresh shows the host detail and can be dismissed', async () =>
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('The title was not refreshed')
   expect(alert).toHaveTextContent('no metadata provider can list this title')
-  await userEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Dismiss/ }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -2185,16 +2186,15 @@ test('an import from the default view outlives its row and keeps focus on the qu
   )
   // Imported, the entry leaves the default view; what happened stays, named.
   expect(await screen.findByText('Nothing is downloading.')).toBeInTheDocument()
-  const notices = screen.getByTestId('queue-notices')
-  expect(within(notices).getByRole('status')).toHaveTextContent(
-    'Babylon 5 — S01E01Imported: import complete',
-  )
+  expect(
+    screen.getByText('Imported: import complete').closest('[role="status"]'),
+  ).toHaveTextContent('Babylon 5 — S01E01Imported: import complete')
   // Focus does not fall to the page body with the row.
   await waitFor(() => expect(screen.getByRole('link', { name: 'Open History' })).toHaveFocus())
   await userEvent.click(
-    within(notices).getByRole('button', { name: 'Dismiss the result for Babylon 5 — S01E01' }),
+    screen.getByRole('button', { name: 'Dismiss the result for Babylon 5 — S01E01' }),
   )
-  expect(screen.queryByTestId('queue-notices')).not.toBeInTheDocument()
+  expect(screen.queryByText('Imported: import complete')).not.toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
 })
 
@@ -2269,6 +2269,29 @@ test('an entry imported out of view hands focus to the next entry’s actions', 
   )
 })
 
+test.each([
+  ['a clean import passes by itself', 'import complete', false],
+  ['an import that left something behind stays', 'import complete; no subtitles', true],
+])('%s', async (_, message, stays) => {
+  stubHost({
+    '/api/v1/acquisitions/acq-1/import': json(queueRow({ message, state: 'imported' })),
+    '/api/v1/queue': json(queuePage([queueRow()])),
+  })
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
+    renderApp(<QueuePage onSearch={vi.fn()} search={acquisitionSearch} />, {
+      initialPath: '/queue',
+    })
+    await user.click(await screen.findByRole('button', { name: 'Import Babylon 5 — S01E01' }))
+    expect(await screen.findByText(`Imported: ${message}`)).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(TOAST_MS * 2))
+    expect(screen.queryByText(`Imported: ${message}`) !== null).toBe(stays)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('an import still running when History opens has its outcome waiting on Downloads', async () => {
   // The Activity section holds Downloads' notices, so a write that
   // settles while another tab is open is not lost with the unmounted page.
@@ -2298,14 +2321,16 @@ test('an import still running when History opens has its outcome waiting on Down
     expect(sent(requests, 'POST', '/api/v1/acquisitions/acq-1/import')).toHaveLength(1),
   )
   await user.click(within(tabs).getByRole('link', { name: 'History' }))
-  await waitFor(() => expect(screen.queryByTestId('queue-notices')).toBeNull())
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /^Import / })).not.toBeInTheDocument(),
+  )
   expect(screen.queryByText('Nothing is downloading.')).toBeNull()
 
   finish()
   await waitFor(() => expect(sent(requests, 'GET', '/api/v1/queue').length).toBeGreaterThan(0))
   await user.click(within(tabs).getByRole('link', { name: 'Downloads' }))
-  const notices = await screen.findByTestId('queue-notices')
-  expect(within(notices).getByRole('status')).toHaveTextContent(
+  const outcome = await screen.findByText('Imported: import complete')
+  expect(outcome.closest('[role="status"]')).toHaveTextContent(
     'Babylon 5 — S01E01Imported: import complete',
   )
 })
@@ -2949,7 +2974,7 @@ test('a queue action that fails carries the host reason and can be dismissed', a
   expect(alert).toHaveTextContent('The retry did not run')
   expect(alert).toHaveTextContent('unknown acquisition')
   await expectNoAccessibilityViolations(container)
-  await userEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Dismiss/ }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 

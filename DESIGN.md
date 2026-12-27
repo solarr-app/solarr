@@ -570,6 +570,12 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   stack (`WriteState` `floating`), because the toolbar is far from any fixed place in the
   list and goes away with the selection. A clean receipt passes after five seconds; one
   that names a failure stays until dismissed and scrolls when long.
+- Say what a write did where the person can see it from the control they pressed:
+  a row's or title's action floats all of it, since the row may be gone by then; a
+  settings save floats its progress and *Saved*, and keeps a refusal beside the form
+  (`errorInPlace`); a dialog keeps its own in its footer; and a result that was asked
+  for (a test, a preview, an import report) stays in the page. A clean
+  answer never moves the page under the person who pressed.
 - While a Library selection exists, a click anywhere on a poster card, list row
   or table row (phone cards included) toggles it instead of opening the title
   (UX walkthrough finding R09):

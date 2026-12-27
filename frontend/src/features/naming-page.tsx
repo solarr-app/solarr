@@ -244,8 +244,13 @@ function SchemeEditor({ number, scheme }: Readonly<{ number: number; scheme: Nam
         <WriteState
           error={save.error}
           failedTitle={t('naming.save.failed')}
+          errorInPlace
+          floating
           isPending={save.isPending}
-          onDismiss={() => save.reset()}
+          onDismiss={() => {
+            save.reset()
+            setSavedNow(false)
+          }}
           outcome={savedNow ? t('naming.saved') : null}
           subject={t('naming.save.subject')}
         />

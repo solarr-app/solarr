@@ -95,6 +95,8 @@ function StalledForm({ settings }: Readonly<{ settings: StalledDownloads }>) {
       <WriteState
         error={save.error}
         failedTitle={t('stalledDownloads.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('stalledDownloads.saved') : null}

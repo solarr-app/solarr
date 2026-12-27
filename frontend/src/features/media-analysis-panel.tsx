@@ -79,6 +79,8 @@ function MediaAnalysisForm({ settings }: Readonly<{ settings: MediaAnalysis }>) 
       <WriteState
         error={save.error}
         failedTitle={t('mediaAnalysis.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('mediaAnalysis.saved') : null}

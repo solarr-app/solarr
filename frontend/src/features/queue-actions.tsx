@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 
 import { useImportAcquisition, useRemoveAcquisition, useRetryAcquisition } from '../api/mutations'
 import { importWaits, type BlockResult, type QueueRow } from '../api/reads'
-import { BlockReceipt, BlockRelease } from './block-release'
+import { blockNeedsReading, BlockReceipt, BlockRelease } from './block-release'
 import { SeedingNote, SeedingWarning } from './seeding-warning'
 import { ReleaseSearchDialog } from './release-candidates'
 import { WriteState } from './write-state'
@@ -42,7 +42,7 @@ export function queueSubject(t: Translate, row: QueueRow): string {
  * An import moves its entry out of the default view on the next poll, and a
  * removal deletes it; a result rendered inside the row vanished with it
  * The page keeps one notice per entry and write, named by
- * title, until it is dismissed.
+ * title, and floats it until it passes or is dismissed.
  */
 export type QueueNotice = {
   /** The acquisition and the write, so a repeat replaces its earlier notice. */
@@ -51,6 +51,8 @@ export type QueueNotice = {
   failedTitle: string
   error: unknown
   outcome: ReactNode
+  /** The outcome names something that did not happen. */
+  needsReading: boolean
 }
 
 export type QueueActionsProps = {
@@ -89,31 +91,56 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
     failedTitle: string,
     settled: Promise<T>,
     outcome: (value: T) => ReactNode,
+    needsReading: (value: T) => boolean,
   ): void {
     const key = `${row.id}:${write}`
     settled.then(
-      (value) => onNotice({ error: null, failedTitle, key, outcome: outcome(value), title }),
-      (error: unknown) => onNotice({ error, failedTitle, key, outcome: null, title }),
+      (value) =>
+        onNotice({
+          error: null,
+          failedTitle,
+          key,
+          needsReading: needsReading(value),
+          outcome: outcome(value),
+          title,
+        }),
+      (error: unknown) =>
+        onNotice({ error, failedTitle, key, needsReading: true, outcome: null, title }),
     )
   }
 
   function runImportNow(): void {
-    report('import', t('queue.import.failed'), runImport.mutateAsync(row.id), (imported) => (
-      <p className="text-body text-fg">
-        {t('queue.import.outcome', {
-          message: imported.message,
-          state: stateLabel(t, imported.state),
-        })}
-      </p>
-    ))
+    report(
+      'import',
+      t('queue.import.failed'),
+      runImport.mutateAsync(row.id),
+      (imported) => (
+        <p className="text-body text-fg">
+          {t('queue.import.outcome', {
+            message: imported.message,
+            state: stateLabel(t, imported.state),
+          })}
+        </p>
+      ),
+      (imported) =>
+        // An import that placed its video can still have left something behind, said
+        // only in the host's message after this one.
+        imported.state !== 'imported' || imported.message !== 'import complete',
+    )
   }
 
   function retryNow(): void {
-    report('retry', t('queue.retry.failed'), retry.mutateAsync(row.id), (retried) => (
-      <p className="text-body text-fg">
-        {t('queue.retry.outcome', { state: stateLabel(t, retried.state) })}
-      </p>
-    ))
+    report(
+      'retry',
+      t('queue.retry.failed'),
+      retry.mutateAsync(row.id),
+      (retried) => (
+        <p className="text-body text-fg">
+          {t('queue.retry.outcome', { state: stateLabel(t, retried.state) })}
+        </p>
+      ),
+      (retried) => retried.state === 'failed',
+    )
   }
 
   function removeNow(): void {
@@ -135,6 +162,7 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
           )}
         </div>
       ),
+      (removed) => removed.detached.length > 0,
     )
   }
 
@@ -265,6 +293,7 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
               error,
               failedTitle: t('block.failed'),
               key: `${row.id}:block`,
+              needsReading: result === null || blockNeedsReading(result),
               outcome: result === null ? null : <BlockReceipt result={result} />,
               title,
             })
@@ -278,6 +307,7 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
       <WriteState
         error={null}
         failedTitle={t('queue.import.failed')}
+        floating
         isPending={runImport.isPending}
         onDismiss={() => runImport.reset()}
         subject={t('queue.import.subject')}
@@ -285,6 +315,7 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
       <WriteState
         error={null}
         failedTitle={t('queue.retry.failed')}
+        floating
         isPending={retry.isPending}
         onDismiss={() => retry.reset()}
         subject={t('queue.retry.subject')}
@@ -292,6 +323,7 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
       <WriteState
         error={null}
         failedTitle={t('queue.remove.failed')}
+        floating
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
         subject={t('queue.remove.subject')}
@@ -445,16 +477,9 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
         error={blockOutcome?.error ?? null}
         failedTitle={t('block.failed')}
         floating
-        isPending={blocking}
-        needsReading={
-          blockOutcome?.result?.outcomes.some(
-            (outcome) =>
-              outcome.error !== null ||
-              outcome.removalError !== null ||
-              outcome.searchError !== null ||
-              outcome.detached.length > 0,
-          ) ?? false
-        }
+        // Blocking says itself that it is under way.
+        isPending={false}
+        needsReading={blockOutcome?.result != null && blockNeedsReading(blockOutcome.result)}
         onDismiss={() => setBlockOutcome(null)}
         outcome={
           blockOutcome?.result === undefined || blockOutcome.result === null ? null : (
