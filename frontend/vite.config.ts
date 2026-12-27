@@ -2,6 +2,8 @@ import { availableParallelism } from 'node:os'
 
 import { defineConfig, lazyPlugins } from 'vite-plus'
 
+import { compressAssets } from './compress-assets'
+
 const webBasePath = process.env.SOLARR_WEB_BASE_PATH ?? '/'
 
 export default defineConfig({
@@ -75,6 +77,7 @@ export default defineConfig({
           },
         }),
         viteReact(),
+        compressAssets(),
       ]
     }) ?? [],
   server: {

@@ -23,5 +23,5 @@
     "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom/vitest"],
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "vite.config.ts", "vitest.setup.ts"]
+  "include": ["src", "vite.config.ts", "compress-assets.ts", "vitest.setup.ts"]
 }
