@@ -30,6 +30,7 @@ class ReleaseCandidateResponse:
             grabbable (bool):
             id (str):
             indexer (str):
+            indexer_name (str):
             info_url (None | str):
             languages (list[str]):
             matched_formats (list[str]):
@@ -50,6 +51,7 @@ class ReleaseCandidateResponse:
     grabbable: bool
     id: str
     indexer: str
+    indexer_name: str
     info_url: None | str
     languages: list[str]
     matched_formats: list[str]
@@ -80,6 +82,8 @@ class ReleaseCandidateResponse:
         id = self.id
 
         indexer = self.indexer
+
+        indexer_name = self.indexer_name
 
         info_url: None | str
         info_url = self.info_url
@@ -128,6 +132,7 @@ class ReleaseCandidateResponse:
                 "grabbable": grabbable,
                 "id": id,
                 "indexer": indexer,
+                "indexer_name": indexer_name,
                 "info_url": info_url,
                 "languages": languages,
                 "matched_formats": matched_formats,
@@ -176,6 +181,8 @@ class ReleaseCandidateResponse:
         id = d.pop("id")
 
         indexer = d.pop("indexer")
+
+        indexer_name = d.pop("indexer_name")
 
         def _parse_info_url(data: object) -> None | str:
             if data is None:
@@ -247,6 +254,7 @@ class ReleaseCandidateResponse:
             grabbable=grabbable,
             id=id,
             indexer=indexer,
+            indexer_name=indexer_name,
             info_url=info_url,
             languages=languages,
             matched_formats=matched_formats,

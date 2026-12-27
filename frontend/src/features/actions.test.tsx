@@ -196,7 +196,8 @@ const acceptedRelease = {
   format_score: 50,
   grabbable: true,
   id: 'cand-accepted',
-  indexer: 'controlled',
+  indexer: 'sonarr:indexer:23',
+  indexer_name: 'Controlled indexer',
   info_url: null,
   matched_formats: ['hevc'],
   protocol: 'torrent',
@@ -215,7 +216,8 @@ const refusedRelease = {
   format_score: 0,
   grabbable: true,
   id: 'cand-cam',
-  indexer: 'controlled',
+  indexer: 'sonarr:indexer:23',
+  indexer_name: 'Controlled indexer',
   info_url: null,
   matched_formats: [],
   protocol: 'torrent',
@@ -234,7 +236,8 @@ const unpickableRelease = {
   format_score: 0,
   grabbable: false,
   id: 'cand-decoy',
-  indexer: 'controlled',
+  indexer: 'sonarr:indexer:23',
+  indexer_name: 'Controlled indexer',
   info_url: null,
   matched_formats: [],
   protocol: 'torrent',
@@ -1553,6 +1556,8 @@ test('the manual search shows every verdict and grabs the release a person picks
   expect(screen.getByText('3 releases')).toBeInTheDocument()
   expect(within(table).getAllByRole('row')).toHaveLength(3)
   expect(table).toHaveTextContent('Accepted')
+  expect(table).toHaveTextContent('Controlled indexer')
+  expect(table).not.toHaveTextContent('sonarr:indexer:23')
   // A refusal is said in a word or two, with the host's own reason on demand.
   expect(table).toHaveTextContent('Quality not in the profile')
   await userEvent.click(
@@ -1654,6 +1659,8 @@ test('releases are compared by column, and the refused ones can be hidden', asyn
     ...acceptedRelease,
     format_score: 0,
     id: 'cand-older',
+    indexer: 'radarr:indexer:7',
+    indexer_name: 'Mirror',
     matched_formats: [],
     published: new Date(Date.now() - 400 * 86_400_000).toISOString(),
     quality: 'bluray-1080p',
@@ -1714,6 +1721,12 @@ test('releases are compared by column, and the refused ones can be hidden', asyn
     'aria-sort',
     'ascending',
   )
+
+  // The filter knows an indexer by the name its rows show.
+  const filter = screen.getByRole('textbox', { name: /Filter releases/ })
+  await userEvent.type(filter, 'mirror')
+  expect(order()).toEqual([bluray])
+  await userEvent.clear(filter)
 
   await userEvent.click(screen.getByRole('checkbox', { name: 'Hide 1 refused' }))
   expect(order()).toEqual([web, bluray])

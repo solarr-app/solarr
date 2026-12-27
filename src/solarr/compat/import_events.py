@@ -9,6 +9,7 @@ from typing import Protocol, cast
 
 from solarr.download_clients import DownloadClientService
 from solarr.events import EventBus, ImportCompleted
+from solarr.indexers import IndexerService
 from solarr.profiles import CustomFormatService
 from solarr.storage import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_plugin_api import (
@@ -35,6 +36,7 @@ __all__ = ["CompatImportEvents"]
 class ImportReads(LibraryReads, Protocol):
     formats: CustomFormatService
     download_clients: DownloadClientService
+    indexers: IndexerService
 
 
 class Resolve(Protocol):
@@ -118,7 +120,11 @@ class CompatImportEvents:
             subject,
             items,
             file,
-            NotificationRelease(release.title, record.indexer, release.size or file.size),
+            NotificationRelease(
+                release.title,
+                reads.indexers.display_name(record.indexer),
+                release.size or file.size,
+            ),
             NotificationDownload(
                 client.name,
                 release.protocol.capitalize(),

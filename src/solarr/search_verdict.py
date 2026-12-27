@@ -9,7 +9,7 @@ an indexer problem.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from solarr.acquisition_judging import Assessment, Graded
 from solarr.log_text import counted
@@ -39,14 +39,14 @@ _LAST_RESORT: Mapping[RejectionCategory, int] = {
 }
 
 
-def unavailable_text(assessment: Assessment) -> str:
-    """The indexers that gave no answer, each with the end of its back-off."""
+def unavailable_text(assessment: Assessment, indexer_name: Callable[[str], str]) -> str:
+    """The indexers that gave no answer, by name, each with the end of its back-off."""
 
     until = dict(assessment.backed_off)
     return ", ".join(
-        f"{key} (backed off until {until[key].isoformat(timespec='seconds')})"
+        f"{indexer_name(key)} (backed off until {until[key].isoformat(timespec='seconds')})"
         if key in until
-        else key
+        else indexer_name(key)
         for key in assessment.unavailable
     )
 
@@ -64,10 +64,12 @@ def search_failure(assessment: Assessment) -> SearchFailure:
     return SearchFailure.NO_CANDIDATES
 
 
-def failure_message(assessment: Assessment, failure: SearchFailure) -> str:
+def failure_message(
+    assessment: Assessment, failure: SearchFailure, indexer_name: Callable[[str], str]
+) -> str:
     if failure is SearchFailure.INDEXERS_UNAVAILABLE:
         # Here the indexers are the reason, so they are named (ADR-0059).
-        return f"all eligible indexers unavailable: {unavailable_text(assessment)}"
+        return f"all eligible indexers unavailable: {unavailable_text(assessment, indexer_name)}"
     if failure is SearchFailure.NO_ELIGIBLE_INDEXERS:
         message = "no eligible indexers for target tags"
     elif failure is SearchFailure.NOTHING_ACCEPTED:

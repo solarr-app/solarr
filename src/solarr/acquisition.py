@@ -464,7 +464,9 @@ class AcquisitionService:
             AcquisitionState.FAILED,
             assessment.query,
             # ``_transfer`` words the outcome of a chosen release.
-            failure_message(assessment, failure) if not accepted else "",
+            failure_message(assessment, failure, self._indexers.display_name)
+            if not accepted
+            else "",
             profile=assessment.policy.profile.key,
             rejections=tuple(
                 _rejection(entry) for entry in assessment.graded if entry.grade is None
@@ -505,7 +507,7 @@ class AcquisitionService:
                 logger.debug(
                     "indexers unavailable for %s: %s",
                     assessment.query,
-                    unavailable_text(assessment),
+                    unavailable_text(assessment, self._indexers.display_name),
                 )
             # At the debug level, why each release lost, as upstream's debug
             # log says it (ADR-0049).

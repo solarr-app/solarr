@@ -25,6 +25,7 @@ class BlocklistEntryResponse:
             created (str):
             id (str):
             indexer (None | str):
+            indexer_name (None | str):
             info_hash (None | str):
             item_labels (list[str]):
             item_summary (str):
@@ -44,6 +45,7 @@ class BlocklistEntryResponse:
     created: str
     id: str
     indexer: None | str
+    indexer_name: None | str
     info_hash: None | str
     item_labels: list[str]
     item_summary: str
@@ -69,6 +71,9 @@ class BlocklistEntryResponse:
 
         indexer: None | str
         indexer = self.indexer
+
+        indexer_name: None | str
+        indexer_name = self.indexer_name
 
         info_hash: None | str
         info_hash = self.info_hash
@@ -108,6 +113,7 @@ class BlocklistEntryResponse:
                 "created": created,
                 "id": id,
                 "indexer": indexer,
+                "indexer_name": indexer_name,
                 "info_hash": info_hash,
                 "item_labels": item_labels,
                 "item_summary": item_summary,
@@ -147,6 +153,13 @@ class BlocklistEntryResponse:
             return cast(None | str, data)
 
         indexer = _parse_indexer(d.pop("indexer"))
+
+        def _parse_indexer_name(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        indexer_name = _parse_indexer_name(d.pop("indexer_name"))
 
         def _parse_info_hash(data: object) -> None | str:
             if data is None:
@@ -199,6 +212,7 @@ class BlocklistEntryResponse:
             created=created,
             id=id,
             indexer=indexer,
+            indexer_name=indexer_name,
             info_hash=info_hash,
             item_labels=item_labels,
             item_summary=item_summary,

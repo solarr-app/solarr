@@ -814,6 +814,8 @@ class BlocklistEntryResponse(BaseModel):
     release_title: str
     protocol: str
     indexer: str | None
+    #: The indexer's configured name, to show; its key once it is removed.
+    indexer_name: str | None
     size: int | None
     info_hash: str | None
     quality: str | None
@@ -1137,6 +1139,8 @@ class ReleaseCandidateResponse(BaseModel):
     seeders: int | None
     protocol: str
     indexer: str
+    #: The indexer's configured name, to show; its key once it is removed.
+    indexer_name: str
     accepted: bool
     grabbable: bool
     reason: str

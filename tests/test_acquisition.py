@@ -914,7 +914,7 @@ def test_a_search_every_indexer_failed_names_the_indexers_that_did_not_answer(
     record = pipeline.service.start(LibraryTarget("movie", "blade-runner"), ("default",))
 
     assert record.state == "failed"
-    assert record.message == "all eligible indexers unavailable: controlled, flaky"
+    assert record.message == "all eligible indexers unavailable: Controlled, Flaky"
     assert pipeline.service.candidates(LibraryTarget("movie", "blade-runner"), ("default",)) == ()
 
 
@@ -1778,7 +1778,7 @@ def test_an_automatic_search_that_grabbed_nothing_logs_why(
     assert [entry.getMessage() for entry in outcomes] == [
         (
             "automatic search for Blade Runner 1982: 0 releases from 0 of 2 indexers, "
-            "0 accepted; nothing grabbed: all eligible indexers unavailable: controlled, flaky"
+            "0 accepted; nothing grabbed: all eligible indexers unavailable: Controlled, Flaky"
         )
     ]
 

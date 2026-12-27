@@ -629,6 +629,10 @@ export type BlocklistEntryResponse = {
      */
     indexer: string | null;
     /**
+     * Indexer Name
+     */
+    indexer_name: string | null;
+    /**
      * Info Hash
      */
     info_hash: string | null;
@@ -5084,6 +5088,10 @@ export type ReleaseCandidateResponse = {
      * Indexer
      */
     indexer: string;
+    /**
+     * Indexer Name
+     */
+    indexer_name: string;
     /**
      * Info Url
      */
