@@ -392,6 +392,9 @@ class QualityProfileRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     profile_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    domain: Mapped[str] = mapped_column(
+        String, nullable=False, default="video", server_default=text("'video'")
+    )
     # NULL means any language, which is not the same as a profile that requires
     # the parser's own "unknown" language.
     language: Mapped[str | None] = mapped_column(String)

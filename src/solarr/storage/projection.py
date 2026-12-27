@@ -31,6 +31,7 @@ from solarr.compat.vocabulary import (
     MOVIE,
     MOVIE_FILE,
     QUALITY_PROFILE_PROJECTIONS,
+    QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN,
     ROOT_FOLDER_BY_CONTENT,
     ROOT_FOLDER_PROJECTIONS,
     SERIES,
@@ -304,13 +305,13 @@ def move_custom_format_id(session: Session, surface: str, from_key: str, to_key:
             session.flush()
 
 
-def project_quality_profile(session: Session, profile_key: str) -> None:
-    """Project one quality profile onto both surfaces.
+def project_quality_profile(session: Session, profile_key: str, *, domain: str = "video") -> None:
+    """Project one quality profile onto the surfaces mapped to its domain.
 
-    See :data:`~solarr.compat.vocabulary.QUALITY_PROFILE_PROJECTIONS`.
+    See :data:`~solarr.compat.vocabulary.QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN`.
     """
 
-    for projection in QUALITY_PROFILE_PROJECTIONS:
+    for projection in QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN.get(domain, ()):
         allocate_remote_id(session, projection, profile_key)
 
 

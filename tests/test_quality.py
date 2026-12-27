@@ -286,3 +286,110 @@ def test_a_stored_default_profile_overrides_the_built_in_one(tmp_path: Path) -> 
 
     assert effective.name == "House rules"
     assert effective.definition_ids == {"sdtv"}
+
+
+def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
+    from solarr.library import BulkTargetEditService, LibraryDetailService
+    from solarr.quality import VIDEO_DOMAIN, QualityCatalog
+    from solarr.storage import ItemMonitoringStore, TargetDetailStore
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    writes = WriteCoordinator()
+    try:
+        video_registry = QualityRegistry()
+        audio_defs = (
+            QualityDefinition("unknown", "Unknown", domain="audiobook"),
+            QualityDefinition("m4b-128", "M4B 128kbps", domain="audiobook"),
+        )
+        audio_registry = QualityRegistry(audio_defs, domain="audiobook")
+        audio_default = QualityProfile(
+            None,
+            "audiobook-default",
+            "Audiobook Any",
+            (QualityGroup(("m4b-128",)),),
+            domain="audiobook",
+        )
+        catalog = QualityCatalog(
+            {
+                VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE),
+                "audiobook": (audio_registry, audio_default),
+            }
+        )
+        domains = {"movie": VIDEO_DOMAIN, "tv": VIDEO_DOMAIN, "audiobook": "audiobook"}
+        profiles = QualityProfileService(
+            video_registry,
+            QualityProfileStore(engine),
+            writes,
+            catalog=catalog,
+            domain_for=lambda owner: domains[owner],
+        )
+        profiles.add(
+            QualityProfile(
+                None,
+                "audio-hq",
+                "Audio HQ",
+                (QualityGroup(("m4b-128",)),),
+                domain="audiobook",
+            )
+        )
+
+        with pytest.raises(ValueError, match="domain"):
+            profiles.assign(LibraryTarget("movie", "k1"), "audio-hq")
+
+        details = LibraryDetailService(
+            TargetDetailStore(engine), ItemMonitoringStore(engine), writes
+        )
+        bulk = BulkTargetEditService(details, profiles, lambda _t: True, writes)
+        with pytest.raises(ValueError, match="domain"):
+            bulk.apply((LibraryTarget("movie", "k1"),), profile="audio-hq")
+    finally:
+        engine.dispose()
+
+
+def test_effective_uses_per_domain_default_profile(tmp_path: Path) -> None:
+    from solarr.quality import VIDEO_DOMAIN, QualityCatalog
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        video_registry = QualityRegistry()
+        audio_defs = (
+            QualityDefinition("unknown", "Unknown", domain="audiobook"),
+            QualityDefinition("m4b-128", "M4B 128kbps", domain="audiobook"),
+        )
+        audio_registry = QualityRegistry(audio_defs, domain="audiobook")
+        audio_default = QualityProfile(
+            None,
+            "audiobook-default",
+            "Audiobook Any",
+            (QualityGroup(("m4b-128",)),),
+            domain="audiobook",
+        )
+        catalog = QualityCatalog(
+            {
+                VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE),
+                "audiobook": (audio_registry, audio_default),
+            }
+        )
+        domains = {"movie": VIDEO_DOMAIN, "audiobook": "audiobook"}
+        profiles = QualityProfileService(
+            video_registry,
+            QualityProfileStore(engine),
+            WriteCoordinator(),
+            catalog=catalog,
+            domain_for=lambda owner: domains[owner],
+        )
+        book = LibraryTarget("audiobook", "dune")
+        movie = LibraryTarget("movie", "blade-runner")
+
+        assert profiles.effective(book) == audio_default
+        assert profiles.effective(movie) == DEFAULT_PROFILE
+        assert profiles.effective_profiles((book, movie)) == {
+            book: audio_default,
+            movie: DEFAULT_PROFILE,
+        }
+    finally:
+        engine.dispose()

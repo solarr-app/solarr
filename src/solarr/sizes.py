@@ -95,25 +95,33 @@ def _bytes_per_minute(rate: float) -> int:
 SIZE_STEP = 200 * MEGABYTE
 
 
-def size_rank(preferred: float | None, size: int | None, runtime: int | None) -> int:
+def size_rank(
+    preferred: float | None,
+    size: int | None,
+    runtime: int | None,
+    *,
+    step: int = SIZE_STEP,
+) -> int:
     """How well a release's size suits its quality; higher ranks first.
 
     Upstream's ``DownloadDecisionComparer.CompareSize``, the last tie-break
     between releases the rest of the decision considers equal. With a
     preferred size and a known runtime the release closest to
     ``preferred × runtime`` wins; with no preference, or no runtime, the
-    larger release wins. Either way the bytes are truncated toward zero to a
-    200 MB step first (upstream's ``Round(200.Megabytes())``), so releases
-    within one step tie. A preference of 0 is still a preference, for the
-    smallest release, as upstream's ``HasValue`` reads it; an unknown size
+    larger release wins. Either way the bytes are truncated toward zero to
+    ``step`` first (upstream's ``Round(200.Megabytes())`` for video), so
+    releases within one step tie. A preference of 0 is still a preference, for
+    the smallest release, as upstream's ``HasValue`` reads it; an unknown size
     counts as 0, as upstream's ``Release.Size`` does.
     """
 
+    if step <= 0:
+        raise ValueError(f"size step must be positive: {step}")
     released = size or 0
     if preferred is None or runtime is None or runtime <= 0:
-        return released // SIZE_STEP * SIZE_STEP
+        return released // step * step
     target = _bytes_per_minute(preferred) * runtime
-    return -(abs(released - target) // SIZE_STEP * SIZE_STEP)
+    return -(abs(released - target) // step * step)
 
 
 def _rate(value: float) -> str:

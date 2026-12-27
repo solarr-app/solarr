@@ -947,3 +947,15 @@ def test_selection_without_a_preference_takes_the_largest(start: Start) -> None:
     listed = [row["title"].rsplit("-", 1)[1] for row in _candidates(client, target, items)]
 
     assert listed == ["SIZE2", "SIZE1", "SIZE0"]
+
+
+def test_size_rank_respects_custom_domain_step() -> None:
+    small = 250 * MEGABYTE
+    large = 320 * MEGABYTE
+
+    # Under the default 200 MB step, both truncate to 200 MB and tie.
+    assert size_rank(None, small, None) == size_rank(None, large, None)
+    # With a 10 MB step (e.g. an audio domain), they distinguish cleanly.
+    assert size_rank(None, large, None, step=10 * MEGABYTE) > size_rank(
+        None, small, None, step=10 * MEGABYTE
+    )

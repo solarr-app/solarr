@@ -813,6 +813,15 @@ class BulkTargetEditService:
             raise ValueError("bulk edit names a target twice")
 
         def run() -> tuple[BulkEditOutcome, ...]:
+            if profile is not None:
+                try:
+                    stored_profile = self._profiles.get(profile)
+                except LookupError:
+                    stored_profile = None
+                if stored_profile is not None:
+                    for target in targets:
+                        if self._owned(target):
+                            self._profiles.validate_domain(target, stored_profile)
             outcomes: list[BulkEditOutcome] = []
             for target in targets:
                 outcomes.append(self._one(target, monitored, profile, unassign_profile))

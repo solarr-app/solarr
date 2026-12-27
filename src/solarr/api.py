@@ -116,7 +116,7 @@ from solarr.preferences import InterfacePreferenceService
 from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.provider_status import ProviderStatusService
 from solarr.provisioning import IndexerProvisioning
-from solarr.quality import QualityRegistry
+from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog, QualityRegistry
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.reserved_paths import everything_under
@@ -465,6 +465,7 @@ def create_app(
                 CustomFormatStore(engine), writes, lambda: media_types.owners
             )
             registry = QualityRegistry()
+            quality_catalog = QualityCatalog({VIDEO_DOMAIN: (registry, DEFAULT_PROFILE)})
             quality_sizes = QualitySizeService(
                 QualitySizeStore(engine), writes, size_tables(registry)
             )
@@ -474,6 +475,8 @@ def create_app(
                 writes,
                 formats,
                 target_metadata,
+                catalog=quality_catalog,
+                domain_for=lambda owner: media_types.domain_for(owner),
                 reader_for=lambda owner: media_types.reader_for(owner),
             )
             indexers = IndexerService(

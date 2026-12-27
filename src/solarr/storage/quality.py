@@ -56,7 +56,7 @@ class QualityProfileStore:
             if existing is not None:
                 raise FileExistsError(f"quality profile already exists: {profile.key!r}")
             stored = self._insert(session, profile)
-            project_quality_profile(session, profile.key)
+            project_quality_profile(session, profile.key, domain=profile.domain)
             return stored
 
     def replace(self, profile: QualityProfile) -> QualityProfile:
@@ -103,7 +103,7 @@ class QualityProfileStore:
             )
             session.flush()
             stored = self._write(session, row, profile)
-            project_quality_profile(session, profile.key)
+            project_quality_profile(session, profile.key, domain=profile.domain)
             return stored
 
     def remove(self, key: str) -> None:
@@ -234,6 +234,7 @@ class QualityProfileStore:
         """
 
         row.name = profile.name
+        row.domain = profile.domain
         row.language = profile.language.value if profile.language is not None else None
         row.min_format_score = profile.min_format_score
         row.cutoff = profile.cutoff
@@ -269,6 +270,7 @@ class QualityProfileStore:
             profile.cutoff_format_score,
             profile.upgrade_allowed,
             profile.min_upgrade_format_score,
+            profile.domain,
         )
 
     @staticmethod
@@ -319,6 +321,7 @@ class QualityProfileStore:
                 row.cutoff_format_score,
                 row.upgrade_allowed,
                 row.min_upgrade_format_score,
+                row.domain,
             )
             for row in rows
         )

@@ -13,7 +13,13 @@ from solarr.decision import DecisionPolicy
 from solarr.formats import CustomFormat, original_language
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget, ReleaseReader, VideoReleaseReader
-from solarr.quality import DEFAULT_PROFILE, QualityProfile, QualityRegistry
+from solarr.quality import (
+    DEFAULT_PROFILE,
+    VIDEO_DOMAIN,
+    QualityCatalog,
+    QualityProfile,
+    QualityRegistry,
+)
 from solarr.sizes import SizeLimit
 from solarr.storage import (
     CustomFormatStore,
@@ -425,16 +431,22 @@ class QualityProfileService:
         formats: CustomFormatService | None = None,
         metadata: TargetMetadataStore | None = None,
         *,
+        catalog: QualityCatalog | None = None,
+        domain_for: Callable[[str], str] | None = None,
         reader_for: Callable[[str], ReleaseReader] | None = None,
     ) -> None:
         """``metadata`` states each target's original language; without it no
         target's is known."""
 
         self._registry = registry
+        self._catalog = catalog
         self._store = store
         self._writes = writes
         self._formats = formats
         self._metadata = metadata
+        self._domain_for: Callable[[str], str] = (
+            (lambda _owner: VIDEO_DOMAIN) if domain_for is None else domain_for
+        )
         default_reader = VideoReleaseReader(registry)
         self._reader_for: Callable[[str], ReleaseReader] = (
             (lambda _owner: default_reader) if reader_for is None else reader_for
@@ -444,10 +456,36 @@ class QualityProfileService:
     def registry(self) -> QualityRegistry:
         return self._registry
 
+    def registry_for(self, domain: str) -> QualityRegistry:
+        """The quality registry for ``domain``."""
+
+        if self._catalog is not None:
+            return self._catalog.registry(domain)
+        if domain == self._registry.domain:
+            return self._registry
+        raise LookupError(f"unknown quality domain: {domain!r}")
+
+    def _default_profile(self, domain: str) -> QualityProfile:
+        if self._catalog is not None:
+            return self._catalog.default_profile(domain)
+        if domain == DEFAULT_PROFILE.domain:
+            return DEFAULT_PROFILE
+        raise LookupError(f"unknown quality domain: {domain!r}")
+
+    def validate_domain(self, target: LibraryTarget, profile: QualityProfile) -> None:
+        """Refuse assigning ``profile`` to ``target`` when their quality domains differ."""
+
+        expected = self._domain_for(target.owner)
+        if profile.domain != expected:
+            raise ValueError(
+                f"quality profile {profile.key!r} belongs to domain {profile.domain!r}, "
+                f"not {expected!r}"
+            )
+
     def add(self, profile: QualityProfile, *, distinct_name: bool = False) -> QualityProfile:
         """Store a new profile; ``distinct_name`` as :meth:`CustomFormatService.add`."""
 
-        self._registry.validate(profile.definition_ids)
+        self.registry_for(profile.domain).validate(profile.definition_ids)
 
         def write() -> QualityProfile:
             stored = self._store.list()
@@ -460,12 +498,16 @@ class QualityProfileService:
     def replace(self, profile: QualityProfile, *, distinct_name: bool = False) -> QualityProfile:
         """Rewrite a profile; ``distinct_name`` as :meth:`CustomFormatService.replace`."""
 
-        self._registry.validate(profile.definition_ids)
+        self.registry_for(profile.domain).validate(profile.definition_ids)
 
         def write() -> QualityProfile:
-            if distinct_name and comparable_name(
-                self._store.get(profile.key).name
-            ) != comparable_name(profile.name):
+            held = self._store.get(profile.key)
+            if held.domain != profile.domain:
+                raise ValueError(
+                    f"quality profile {profile.key!r} belongs to domain {held.domain!r}, "
+                    f"not {profile.domain!r}"
+                )
+            if distinct_name and comparable_name(held.name) != comparable_name(profile.name):
                 _refuse_taken_name("quality profile", profile, self._store.list())
             return self._store.replace(profile)
 
@@ -481,7 +523,12 @@ class QualityProfileService:
         return self._store.list()
 
     def assign(self, target: LibraryTarget, profile_key: str) -> None:
-        self._writes.run(lambda: self._store.assign(target, profile_key))
+        def write() -> None:
+            profile = self._store.get(profile_key)
+            self.validate_domain(target, profile)
+            self._store.assign(target, profile_key)
+
+        self._writes.run(write)
 
     def unassign(self, target: LibraryTarget) -> None:
         self._writes.run(lambda: self._store.unassign(target))
@@ -492,18 +539,22 @@ class QualityProfileService:
     def effective(self, target: LibraryTarget) -> QualityProfile:
         """The profile a target selects releases with.
 
-        An unassigned target uses the stored profile under the default key when
-        one exists, so a deployment can redefine the default without touching
-        every target, and the built-in default otherwise.
+        An unassigned target uses the stored profile under its domain's default
+        key when one exists in that domain, so a deployment can redefine the
+        default without touching every target, and the domain's built-in
+        default otherwise.
         """
 
-        key = self._store.assignment(target) or DEFAULT_PROFILE.key
+        assigned = self._store.assignment(target)
+        if assigned is not None:
+            return self._store.get(assigned)
+        domain = self._domain_for(target.owner)
+        default_profile = self._default_profile(domain)
         try:
-            return self._store.get(key)
+            stored = self._store.get(default_profile.key)
         except LookupError:
-            if key != DEFAULT_PROFILE.key:
-                raise
-            return DEFAULT_PROFILE
+            return default_profile
+        return stored if stored.domain == domain else default_profile
 
     def policy(self, target: LibraryTarget) -> DecisionPolicy:
         """The decision policy for one target, over the formats defined now.
@@ -514,8 +565,9 @@ class QualityProfileService:
 
         formats = self._formats.list() if self._formats is not None else ()
         judged = tuple(item for item in formats if item.applies_to(target.owner))
+        domain = self._domain_for(target.owner)
         return DecisionPolicy(
-            self._registry,
+            self.registry_for(domain),
             self.effective(target),
             judged,
             cache(partial(self.original_language, target)),
@@ -542,12 +594,14 @@ class QualityProfileService:
         # Only the formats judging a target's kind decide for it.
         by_kind: dict[str, tuple[CustomFormat, ...]] = {}
         readers: dict[str, ReleaseReader] = {}
+        registries: dict[str, QualityRegistry] = {}
         for target in profiles:
             if target.owner not in by_kind:
                 by_kind[target.owner] = tuple(
                     item for item in formats if item.applies_to(target.owner)
                 )
                 readers[target.owner] = self._reader_for(target.owner)
+                registries[target.owner] = self.registry_for(self._domain_for(target.owner))
         # Read once, and only if some judged name states no language.
         summaries = cache(lambda: {} if self._metadata is None else self._metadata.summaries())
 
@@ -557,7 +611,7 @@ class QualityProfileService:
 
         return {
             target: DecisionPolicy(
-                self._registry,
+                registries[target.owner],
                 profile,
                 by_kind[target.owner],
                 partial(language, target),
@@ -579,13 +633,19 @@ class QualityProfileService:
         profiles = {profile.key: profile for profile in self._store.list()}
         effective: dict[LibraryTarget, QualityProfile] = {}
         for target in targets:
-            key = assignments.get(target, DEFAULT_PROFILE.key)
-            profile = profiles.get(key)
-            if profile is None:
-                if key != DEFAULT_PROFILE.key:
-                    raise LookupError(f"unknown quality profile: {key!r}")
-                profile = DEFAULT_PROFILE
-            effective[target] = profile
+            assigned = assignments.get(target)
+            if assigned is not None:
+                profile = profiles.get(assigned)
+                if profile is None:
+                    raise LookupError(f"unknown quality profile: {assigned!r}")
+                effective[target] = profile
+                continue
+            domain = self._domain_for(target.owner)
+            default_profile = self._default_profile(domain)
+            stored = profiles.get(default_profile.key)
+            effective[target] = (
+                stored if stored is not None and stored.domain == domain else default_profile
+            )
         return effective
 
 

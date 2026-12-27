@@ -1048,3 +1048,36 @@ def test_reordering_a_shared_formats_conditions_forks_nothing(client: TestClient
 
     assert written.status_code == 202, written.text
     assert [row["media_kinds"] for row in _get(client, "/api/v1/custom-formats")] == [[]]
+
+
+def test_non_video_quality_profile_does_not_project_to_sonarr_or_radarr(
+    client: TestClient, database: Path
+) -> None:
+    from solarr.quality import QualityGroup, QualityProfile
+    from solarr.storage import QualityProfileStore
+
+    _profile(client, "video-hd", [["webdl-1080p"]])
+
+    engine = create_library_engine(database)
+    try:
+        stored = QualityProfileStore(engine).add(
+            QualityProfile(
+                None,
+                "audio-hq",
+                "Audio HQ",
+                (QualityGroup(("m4b-128",)),),
+                domain="audiobook",
+            )
+        )
+        assert stored.domain == "audiobook"
+        assert QualityProfileStore(engine).get("audio-hq").domain == "audiobook"
+    finally:
+        engine.dispose()
+
+    projected = _projection_rows(database, "qualityprofile")
+    assert all(row[2] != "audio-hq" for row in projected)
+    assert any(row[2] == "video-hd" for row in projected)
+
+    for surface in ("sonarr", "radarr"):
+        listed = _get(client, f"/{surface}/api/v3/qualityprofile")
+        assert [row["name"] for row in listed] == ["Video-Hd"]

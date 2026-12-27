@@ -26,7 +26,7 @@ from starlette.routing import Route
 
 from solarr.formats import CustomFormat
 from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
+from solarr.quality import VIDEO_DOMAIN, QualityGroup, QualityProfile, QualityRegistry
 from solarr.storage import CompatResourceStore
 
 from .custom_formats import RESOURCE as CUSTOM_FORMAT
@@ -139,6 +139,8 @@ def collection(surface: str, profiles: QualityProfileSurface) -> list[dict[str, 
     registry = profiles.profiles.registry
     rows: list[tuple[int, dict[str, Any]]] = []
     for profile in profiles.profiles.list():
+        if profile.domain != VIDEO_DOMAIN:
+            continue
         remote_id = profiles.compat_ids.remote_id(surface, RESOURCE, profile.key)
         if remote_id is None:
             continue
@@ -327,6 +329,8 @@ def _write(
     if key is None:
         return None
     existing = profiles.profiles.get(key)
+    if existing.domain != VIDEO_DOMAIN:
+        return None
     registry = profiles.profiles.registry
     formats = _formats(surface, profiles)
     scores, order = _submitted_scores(surface, profiles, payload, existing)
@@ -342,6 +346,7 @@ def _write(
         _integer(payload, CUTOFF_FORMAT_SCORE, existing.cutoff_format_score),
         payload.get(UPGRADE_ALLOWED) is True,
         _integer(payload, MIN_UPGRADE_FORMAT_SCORE, existing.min_upgrade_format_score),
+        existing.domain,
     )
     try:
         stored = profiles.profiles.replace(wanted)
