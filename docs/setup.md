@@ -108,9 +108,28 @@ problem.
 | "Permission denied" on import | Solarr's user (uid 1000 in Docker) cannot write to the title's folder |
 | A search finds nothing, or only rejected releases | Search by hand from the title's page: every release is listed with the reason it was refused |
 | An indexer is never asked | It failed repeatedly and is being left alone for a while; Status shows until when |
+| Several indexers from Prowlarr fail at once | The cause is probably in Prowlarr. See [below](#prowlarr-indexers-fail-together) |
 | Saving fails with "invalid request origin" | Behind a proxy, `SOLARR_PUBLIC_ORIGIN` must be [the address in your browser](installation.md#behind-a-reverse-proxy) |
 | Pages do not update by themselves | The proxy holds back [live updates](proxy-streaming.md) |
 | Nobody can sign in | Stop Solarr and [set a new password](cli.md#accounts) with `--database` |
 
 When reporting a problem, include the version from System → Status, and remove API keys
 and private addresses from any log.
+
+### Prowlarr indexers fail together
+
+Solarr searches these indexers through Prowlarr, not on their own sites. When several
+fail at once, open one in Prowlarr and press **Test**. If it fails there, the fix is
+there too. "Blocked by CloudFlare Protection" means Prowlarr needs a working
+[FlareSolverr proxy](https://wiki.servarr.com/prowlarr/settings#indexer-proxies), which is
+set up in Prowlarr, not in Solarr. If you already have one, check that it is running: when
+it stops, every indexer that uses it fails.
+
+Once **Test** passes in Prowlarr, edit the same indexer in Solarr, under Settings →
+Indexers, and press **Test** to end Solarr's back-off early. An indexer synced for both movies and
+series is listed twice; test both. Keep to that order: a pass in Solarr alone proves
+little, because Prowlarr can answer it without asking the site.
+
+If an indexer works in Prowlarr but times out in Solarr, raise **Timeout** on its entries in
+Solarr. The default is 10 seconds and the most is 30; the first request through
+FlareSolverr often needs more than 10.
