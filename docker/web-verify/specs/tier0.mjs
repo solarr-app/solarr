@@ -163,6 +163,13 @@ export async function pendingChrome(page, routes, base, delayMs = 4000, requireR
 }
 
 /**
+ * A section's own toggle: the first one in a heading. Its rows ("Details for
+ * S01E02") and its actions carry `aria-expanded` too, and say nothing about
+ * whether the section is open.
+ */
+const SECTION_TOGGLE = 'h3 button[aria-expanded]'
+
+/**
  * L7: a target renders bounded output whatever its size.
  *
  * The audit measured 4743 px and 173 checkboxes at 1440×900 on a four-series
@@ -172,15 +179,17 @@ export async function pendingChrome(page, routes, base, delayMs = 4000, requireR
  */
 /** Everything a target page costs, as the page itself reports it. */
 async function measure(page) {
-  return page.evaluate(() => {
+  return page.evaluate((sectionToggle) => {
     // Section toggles only. Appearance controls (Preferences, sign-in) are React Aria
     // menu triggers, and a closed one carries aria-expanded="false" too — a
     // document-wide count would report "a section is collapsed" on a movie,
     // which has no sections at all.
     const sections = [...document.querySelectorAll('[data-testid^="target-group-"]')]
-    const closed = sections.filter(
-      (section) => section.querySelector('[aria-expanded=false]') !== null,
-    )
+    const closed = sections.filter((section) => {
+      const toggle = section.querySelector(sectionToggle)
+      if (toggle === null) throw new Error(`${section.dataset.testid} has no toggle in its heading`)
+      return toggle.getAttribute('aria-expanded') === 'false'
+    })
     return {
       checkboxes: document.querySelectorAll('input[type=checkbox]').length,
       closed: closed.length,
@@ -195,7 +204,7 @@ async function measure(page) {
       ),
       sections: sections.length,
     }
-  })
+  }, SECTION_TOGGLE)
 }
 
 export async function boundedTarget(page, route, base, items, ceiling) {
@@ -334,7 +343,7 @@ async function expectClosed(toggle) {
  * at all, and a target whose sections are all closed already needs no help.
  */
 async function collapseOneSection(page) {
-  const toggles = page.locator('[data-testid^="target-group-"] [aria-expanded]')
+  const toggles = page.locator(`[data-testid^="target-group-"] ${SECTION_TOGGLE}`)
   for (let index = 0; index < (await toggles.count()); index += 1) {
     const toggle = toggles.nth(index)
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') continue

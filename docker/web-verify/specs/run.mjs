@@ -162,10 +162,20 @@ async function hostWords() {
     addValues(target.metadata)
     // What ffprobe read from each file (ADR-0070): codecs, track languages
     // ("eng") and titles are the file's words, shown beside translated labels.
-    addValues(await native(`/library/${row.owner}/${row.key}/media`))
+    const files = await native(`/library/${row.owner}/${row.key}/media`)
+    addValues(files)
+    // A track's language code is shown as the platform's name for it ("English"),
+    // like the month names below.
+    for (const { media } of files) {
+      for (const { language } of [...(media?.audio ?? []), ...(media?.subtitles ?? [])]) {
+        if (language) add(new Intl.DisplayNames(['en'], { type: 'language' }).of(language))
+      }
+    }
     for (const item of target.items ?? []) {
       add(item.key)
       add(item.label)
+      // The episode's own title, shown beside its label.
+      add(item.name)
       // Why the host still wants a better file for this item, in its words.
       add(item.wanted_reason)
     }
