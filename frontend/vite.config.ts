@@ -2,6 +2,8 @@ import { availableParallelism } from 'node:os'
 
 import { defineConfig, lazyPlugins } from 'vite-plus'
 
+import { compressAssets } from './compress-assets'
+
 const webBasePath = process.env.SOLARR_WEB_BASE_PATH ?? '/'
 
 export default defineConfig({
@@ -78,6 +80,7 @@ export default defineConfig({
         // title in a long list by about a quarter for 1% more JavaScript. Compiling
         // everything adds 31% and makes nothing else measurably faster.
         viteReact({ compiler: { sources: ['src/features/library-page'] } }),
+        compressAssets(),
       ]
     }) ?? [],
   server: {
