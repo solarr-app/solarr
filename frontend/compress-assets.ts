@@ -6,7 +6,7 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import type { Plugin } from 'vite'
 
 const brotli = promisify(brotliCompress)
-const deflate = promisify(gzip)
+const gzipped = promisify(gzip)
 
 /**
  * Write a `.br` and a `.gz` copy beside every file under `assets/`, which the
@@ -35,7 +35,7 @@ export function compressAssets(): Plugin {
               const source = await readFile(file)
               const [br, gz] = await Promise.all([
                 brotli(source, { params: { [constants.BROTLI_PARAM_SIZE_HINT]: source.length } }),
-                deflate(source, { level: constants.Z_BEST_COMPRESSION }),
+                gzipped(source, { level: constants.Z_BEST_COMPRESSION }),
               ])
               await Promise.all([writeFile(`${file}.br`, br), writeFile(`${file}.gz`, gz)])
             }),

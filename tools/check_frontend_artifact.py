@@ -15,17 +15,21 @@ def problem(client: Path) -> str | None:
 
     if not (client / "index.html").is_file():
         return "frontend build did not produce src/solarr/web/client/index.html"
-    files = {path for path in (client / "assets").rglob("*") if path.is_file()}
-    assets = sorted(path for path in files if path.suffix not in {".br", ".gz"})
+    assets = sorted(
+        path
+        for path in (client / "assets").rglob("*")
+        if path.is_file() and path.suffix not in {".br", ".gz"}
+    )
     if not assets:
         return "frontend build did not produce any client assets"
     for asset in assets:
-        for suffix in (".br", ".gz"):
-            if Path(f"{asset}{suffix}") not in files:
-                return f"frontend build did not produce {asset.name}{suffix}"
+        brotli, gzipped = (asset.with_name(asset.name + suffix) for suffix in (".br", ".gz"))
+        for copy in (brotli, gzipped):
+            if not copy.is_file():
+                return f"frontend build did not produce {copy.name}"
         # The standard library cannot read Brotli; the same build step writes both.
-        if gzip.decompress(Path(f"{asset}.gz").read_bytes()) != asset.read_bytes():
-            return f"{asset.name}.gz does not hold {asset.name}"
+        if gzip.decompress(gzipped.read_bytes()) != asset.read_bytes():
+            return f"{gzipped.name} does not hold {asset.name}"
     return None
 
 

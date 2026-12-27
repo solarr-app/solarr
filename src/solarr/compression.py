@@ -11,7 +11,7 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from solarr.compat.kernel import on_compat_surface
+from solarr.compat.kernel import negotiates_encoding
 
 #: Below about this size the answer fits one packet either way.
 MINIMUM_SIZE = 1024
@@ -29,25 +29,15 @@ def coding_quality(scope: Scope, coding: str) -> float:
     practice cannot decode it, so it counts as not saying.
     """
 
-    wildcard = 0.0
+    weights: dict[str, str] = {}
     for entry in ",".join(Headers(scope=scope).getlist("accept-encoding")).split(","):
-        name, *parameters = (part.strip().lower() for part in entry.split(";"))
-        if name == coding:
-            return _weight(parameters)
-        if name == "*":
-            wildcard = _weight(parameters)
-    return wildcard
-
-
-def _weight(parameters: list[str]) -> float:
-    for parameter in parameters:
-        name, _, value = parameter.partition("=")
-        if name.strip() == "q":
-            try:
-                return float(value)
-            except ValueError:
-                return 0.0
-    return 1.0
+        name, _, weight = (part.strip() for part in entry.lower().partition(";"))
+        weights.setdefault(name, weight)
+    weight = weights.get(coding, weights.get("*", "q=0"))
+    try:
+        return float(weight.removeprefix("q=")) if weight else 1.0
+    except ValueError:
+        return 0.0
 
 
 def _vary_on_encoding(headers: MutableHeaders) -> None:
@@ -69,7 +59,7 @@ class PrecompressedFiles(StaticFiles):
     @override
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await self._compressed(path, scope) or await super().get_response(path, scope)
-        _vary_on_encoding(response.headers)
+        response.headers["Vary"] = "Accept-Encoding"
         return response
 
     async def _compressed(self, path: str, scope: Scope) -> Response | None:
@@ -82,9 +72,8 @@ class PrecompressedFiles(StaticFiles):
         for _, coding, suffix in sorted(wanted, key=lambda choice: -choice[0]):
             try:
                 response = await super().get_response(path + suffix, scope)
-            except HTTPException as error:
-                if error.status_code != 404:
-                    raise
+            except HTTPException:
+                # The plain file answers instead, or refuses for itself.
                 continue
             if response.status_code != 304:
                 response.headers["Content-Encoding"] = coding
@@ -102,8 +91,7 @@ class ResponseCompression:
     - names ``Accept-Encoding`` in ``Vary`` once, also on a 304;
     - weakens the ETag of a body it compressed and withdraws ``Accept-Ranges``,
       which both describe the uncompressed bytes;
-    - leaves a compatibility answer without ``Vary`` alone. Upstream's error
-      pipeline sits outside its compression, so those answers never negotiate.
+    - leaves alone an answer that does not negotiate its encoding.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -114,32 +102,25 @@ class ResponseCompression:
             await self.app(scope, receive, send)
             return
 
-        compat = on_compat_surface(scope)
-        encoded_by_app = False
-        left_alone = False
+        async def app(scope: Scope, receive: Receive, compress: Send) -> None:
+            onward = compress
 
-        async def app(scope: Scope, receive: Receive, send: Send) -> None:
-            async def before_compression(message: Message) -> None:
-                nonlocal encoded_by_app, left_alone
+            async def route(message: Message) -> None:
+                nonlocal onward
                 if message["type"] == "http.response.start":
-                    headers = MutableHeaders(scope=message)
-                    encoded_by_app = "content-encoding" in headers
-                    left_alone = compat and not encoded_by_app and "vary" not in headers
-                    if left_alone:
-                        # The responder skips a body that states its encoding.
-                        headers["Content-Encoding"] = "identity"
-                await send(message)
+                    headers = Headers(raw=message["headers"])
+                    if "content-encoding" in headers or not negotiates_encoding(scope, headers):
+                        onward = send
+                await onward(message)
 
-            await self.app(scope, receive, before_compression)
+            await self.app(scope, receive, route)
 
-        async def after_compression(message: Message) -> None:
+        async def send_compressed(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                if left_alone:
-                    del headers["Content-Encoding"]
-                elif "vary" in headers or (message["status"] == 304 and not compat):
+                if "vary" in headers or message["status"] == 304:
                     _vary_on_encoding(headers)
-                if "content-encoding" in headers and not encoded_by_app:
+                if "content-encoding" in headers:
                     del headers["Accept-Ranges"]
                     etag = headers.get("etag")
                     if etag is not None and not etag.startswith("W/"):
@@ -151,4 +132,4 @@ class ResponseCompression:
             if coding_quality(scope, "gzip") > 0
             else IdentityResponder(app, MINIMUM_SIZE)
         )
-        await responder(scope, receive, after_compression)
+        await responder(scope, receive, send_compressed)

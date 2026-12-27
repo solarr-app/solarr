@@ -65,14 +65,9 @@ class CustomBuildHook(BuildHookInterface):
         client = repository / "src" / "solarr" / "web" / "client"
         index = client / "index.html"
         # Run as a script: Hatch loads this file alone, without tools/ to import from.
-        checked = subprocess.run(
-            (sys.executable, repository / "tools" / "check_frontend_artifact.py"),
-            check=False,
-            stdout=subprocess.PIPE,
-            text=True,
+        subprocess.run(
+            (sys.executable, repository / "tools" / "check_frontend_artifact.py"), check=True
         )
-        if checked.returncode != 0:
-            raise RuntimeError(checked.stdout.strip() or "the frontend output check failed")
         canonical, replacements = _ROUTE_TIMESTAMP.subn(b',u:0,s:"success"', index.read_bytes())
         if replacements != 1:
             msg = "frontend index does not contain exactly one TanStack route timestamp"

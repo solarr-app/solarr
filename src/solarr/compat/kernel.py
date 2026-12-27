@@ -21,6 +21,7 @@ import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, cast
 
+from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -392,6 +393,18 @@ def on_compat_surface(scope: Scope) -> bool:
     """Whether a request's path belongs to a compatibility surface."""
 
     return _routed_path(scope)[1].startswith(_SURFACE_PREFIXES)
+
+
+def negotiates_encoding(scope: Scope, answered: Headers) -> bool:
+    """Whether an answer may be compressed (ADR-0086).
+
+    Upstream says so with ``Vary``. Its ``Startup.cs`` registers
+    ``UseExceptionHandler`` before ``UseResponseCompression``, so the error
+    pipeline's answers bypass compression and carry none. A native answer
+    always may.
+    """
+
+    return "vary" in answered or not on_compat_surface(scope)
 
 
 class NormalizedPaths:
