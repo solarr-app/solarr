@@ -2741,6 +2741,32 @@ test('clearing a selection writes once per entry and reports every outcome', asy
   await expectNoAccessibilityViolations(container)
 })
 
+test('a queue selection clears once its removal starts, and the receipt still names it', async () => {
+  let answer: (response: Response) => void = () => undefined
+  stubHost({
+    '/api/v1/acquisitions/acq-1': () => new Promise<Response>((resolve) => (answer = resolve)),
+    '/api/v1/queue': json(queuePage([queueRow()])),
+  })
+  renderApp(<QueuePage onSearch={vi.fn()} search={acquisitionSearch} />, { initialPath: '/queue' })
+
+  await userEvent.click(
+    await screen.findByRole('checkbox', { name: 'Select every entry on this page' }),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Remove them' }))
+  await userEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove them' }),
+  )
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole('checkbox', { name: 'Select every entry on this page' }),
+    ).not.toBeChecked(),
+  )
+  answer(Response.json({ detail: 'unknown acquisition' }, { status: 404 }))
+  expect(await screen.findByText('0 of 1 entries were removed.')).toBeInTheDocument()
+  expect(screen.getByText('Babylon 5 — S01E01: unknown acquisition')).toBeInTheDocument()
+})
+
 test('the reachable selection toolbar keeps focus and clears without an inactive action', async () => {
   stubHost({
     '/api/v1/queue': json(
