@@ -4,7 +4,7 @@
 
 **Goal:** Deliver the zero-regression core prerequisites for audiobooks—ADRs 0089–0090, complete internal `MediaTypeRegistry`, `Release.categories`, opaque `ReleaseReader` seam with domain-partitioned RSS/manual-import resolution, internal domain-scoped quality registries/profiles with compat isolation, and explicit `CustomFormat.media_kinds` scoping including the web UI—while keeping all existing Movie/TV and Sonarr/Radarr behavior intact.
 
-**Architecture:** Introduce an internal `MediaTypeRegistry` (`src/solarr/media/registry.py`) carrying every per-owner capability (module builder, naming, discovery binding, refresh, removal, availability write, manual import) so `api.py`, `cli.py`, and `LibraryStore` stop listing movie and TV by hand. Decouple parsing and decision grading from `solarr_parser.ParsedRelease` behind a per-owner `ReleaseReader`, carry `Release.categories` through Newznab/Torznab so RSS partitions by **media domain** (`video` vs. `audiobook`, asking every type on unknown/custom categories so anime movies in `5070` and movies in custom categories never break), and scope quality registries, profiles, and custom formats by domain/media kind so non-video configuration never leaks into `/sonarr/api/v3` or `/radarr/api/v3`.
+**Architecture:** Introduce an internal `MediaTypeRegistry` (`src/solarr/media_types.py`, top-level to avoid circular imports with `solarr.media`) carrying every per-owner capability (module builder, naming, discovery binding, refresh, removal, availability write, manual import) so `api.py`, `cli.py`, and `LibraryStore` stop listing movie and TV by hand. Decouple parsing and decision grading from `solarr_parser.ParsedRelease` behind a per-owner `ReleaseReader`, carry `Release.categories` through Newznab/Torznab so RSS partitions by **media domain** derived from each domain's modules' `feed_categories` (ignoring co-occurring unknown categories when a known one is present, and asking every type only when no category is known), and scope quality registries, profiles, and custom formats by domain/media kind so non-video configuration never leaks into `/sonarr/api/v3` or `/radarr/api/v3`.
 
 **Tech Stack:** Python 3.12, FastAPI, SQLAlchemy/SQLite + Alembic, Pydantic, pytest, ty, Ruff; React 19, TypeScript, Vitest; `solarr-plugin-api`, `solarr-parser`, `solarr-sdk-python`, `solarr-cli`.
 
@@ -24,7 +24,7 @@
 
 ## Review Focus
 
-1. A movie posted in anime (`5070`), a custom/unknown category (`8010`), or with no categories (`()`) still resolves to `MovieModule` and is grabbed—while adding an audiobook titled *Dune* never suppresses a *Dune* movie RSS grab or lets an audiobook release claim the movie (Task 4).
+1. A movie posted in anime (`5070`), a purely unknown/custom category (`8010`), or with no categories (`()`) still resolves to `MovieModule` and is grabbed—while an audiobook tagged `(3000, 3030)` or `(3030, 100013)` resolves **only** to the audiobook domain and never reaches `MovieModule` or suppresses a *Dune* movie grab (Task 4).
 2. A Newznab/Torznab release with multiple `<category>` / `<newznab:attr name="category">` tags (including malformed non-integer labels) preserves all valid integer IDs without failing the feed read (Task 2).
 3. An existing database with empty `custom_formats.media_kinds = ""` migrates cleanly to `"movie,tv"`, does **not** show a misleading `"Only Movies and TV"` badge in `frontend/src/features/formats-page.tsx` when it covers all known kinds, and a compat delete on Sonarr/Radarr preserves any non-video kind on a shared format (Task 6).
 4. Creating or editing a profile in a non-`"video"` domain allocates zero `compat_resource_ids` rows on `sonarr` or `radarr`, and assigning a non-`"video"` profile to a movie/TV target (direct or bulk edit) is refused with `ValueError` / 422 (Task 5).
@@ -37,7 +37,7 @@
 | `docs/adr/0089-audiobook-media-model-and-first-party-types.md` (new) | Recording/edition identity & first-party `MediaTypeRegistry` decision |
 | `docs/adr/0090-media-reader-seam-and-quality-domains.md` (new) | Opaque `ReleaseReader`, domain RSS category partitioning, quality domains & format scope |
 | `docs/adr/README.md`, `PLAN.md` | ADR index entries, scope note |
-| `src/solarr/media/registry.py` (new) | Complete `MediaTypeDescriptor` and `MediaTypeRegistry` |
+| `src/solarr/media_types.py` (new) | Complete `MediaTypeDescriptor` and `MediaTypeRegistry` (top-level to avoid `solarr.media` circular imports) |
 | `src/solarr/media/reader.py` (new) | `ReleaseReader`, `ReleaseReading`, `VideoReleaseReader` |
 | `src/solarr/media/{claims,coordinator,__init__}.py` | Generic `MediaClaim` / `ClaimCoordinator` over opaque readings & domain category partitioning |
 | `src/solarr/storage/database.py` | Adapter registration in `LibraryStore` (ADR-0016) |
@@ -84,8 +84,7 @@
 ### Task 1: Complete internal `MediaTypeRegistry` and `LibraryStore` adapter registry (behavior-neutral)
 
 **Files:**
-- Create: `src/solarr/media/registry.py`
-- Modify: `src/solarr/media/__init__.py`
+- Create: `src/solarr/media_types.py`
 - Modify: `src/solarr/storage/database.py`
 - Modify: `src/solarr/api.py:95-105,217,468,555-625,670-685,825-840,975-995,1030-1045`
 - Modify: `src/solarr/cli.py:285-310`
@@ -93,7 +92,7 @@
 - Create test: `tests/test_media_registry.py`
 
 **Interfaces:**
-- Produces in `src/solarr/media/registry.py`:
+- Produces in `src/solarr/media_types.py`:
   ```python
   @dataclass(frozen=True, slots=True)
   class MediaTypeDescriptor:
@@ -105,7 +104,7 @@
       metadata_kind: MetadataKind
       build_module: Callable[[str | None], AcquirableModule]
       discovery: KindBinding
-      remove_target: Callable[[LibraryTarget], bool]
+      remove_target: Callable[[LibraryTarget], None]
       refresh_target: Callable[..., RefreshOutcome]
       availability_write: Callable[[LibraryTarget, str], None] | None = None
 
@@ -119,7 +118,7 @@
       def domain_for(self, owner: str) -> str: ...
       def naming_schemes(self) -> Mapping[str, NamingScheme]: ...
       def discovery_bindings(self) -> Mapping[MetadataKind, KindBinding]: ...
-      def removers(self) -> Mapping[str, Callable[[LibraryTarget], bool]]: ...
+      def removers(self) -> Mapping[str, Callable[[LibraryTarget], None]]: ...
       def refreshers(self) -> Mapping[str, Callable[..., RefreshOutcome]]: ...
       def availability_writes(self) -> Mapping[str, Callable[[LibraryTarget, str], None]]: ...
       def module_for(self, owner: str, key: str | None = None) -> AcquirableModule | None: ...
@@ -133,12 +132,14 @@
   - `test_registry_exposes_all_host_composition_maps`: constructing a registry with movie + tv descriptors returns `owners == ("movie", "tv")`, `domain_for("movie") == "video"`, `naming_schemes()`, `discovery_bindings()`, `removers()`, `refreshers()`, and `availability_writes()` containing only `"movie"`.
   - `test_registry_module_for_passes_target_key_to_builder`: `module_for("movie", key="k1")` invokes the movie builder with `"k1"`; `module_for("unknown")` returns `None`.
   - `test_library_store_loads_registered_owner_module_without_kind_branch`: `store.module("movie", naming)` returns `MovieModule`, `store.module("tv", naming)` returns `TvModule`, and `store.module("unknown", naming)` raises `LookupError`.
+  - `test_importing_discovery_and_media_types_has_no_circular_import`: importing `solarr.discovery`, `solarr.library_writes`, and `solarr.media_types` in a fresh subprocess succeeds cleanly.
 
 - [ ] **Step 2: Run test to verify it fails**
   Run: `uv run pytest -n0 tests/test_media_registry.py -v`
-  Expected: FAIL (`ModuleNotFoundError: No module named 'solarr.media.registry'`)
+  Expected: FAIL (`ModuleNotFoundError: No module named 'solarr.media_types'`)
 
-- [ ] **Step 3: Implement `MediaTypeDescriptor` and `MediaTypeRegistry` in `src/solarr/media/registry.py`, register adapters in `LibraryStore`, and wire every composition map in `src/solarr/api.py` and `src/solarr/cli.py`**
+- [ ] **Step 3: Implement `MediaTypeDescriptor` and `MediaTypeRegistry` in `src/solarr/media_types.py`, register adapters in `LibraryStore`, and wire every composition map in `src/solarr/api.py` and `src/solarr/cli.py`**
+  - Keep `solarr.media` free of imports from `solarr.discovery` or `solarr.library_writes`.
   - Replace all six hardcoded `{"movie": ..., "tv": ...}` / `(movie_module, tv_module)` composition blocks in `src/solarr/api.py` (naming, module builders, discovery `KindBinding`s, `remove_movie`/`remove_tv`, `refresh_movie`/`refresh_series`, `manual_import` modules, and `availability_writes`) with lookups on the single `MediaTypeRegistry` instance.
   - Keep `MEDIA_KINDS` in `src/solarr/api.py` derived from the built-in registry (`("movie", "tv")`) so existing callers stay unchanged.
 
@@ -147,12 +148,12 @@
   Expected: PASS
 
 - [ ] **Step 5: Run typecheck & lint**
-  Run: `uv run ty check && uv run ruff check src/solarr/media/ src/solarr/api.py src/solarr/storage/database.py tests/test_media_registry.py`
+  Run: `uv run ty check && uv run ruff check src/solarr/media_types.py src/solarr/api.py src/solarr/storage/database.py tests/test_media_registry.py`
   Expected: PASS
 
 - [ ] **Step 6: Commit**
   ```bash
-  git add src/solarr/media/ src/solarr/storage/database.py src/solarr/api.py src/solarr/cli.py tests/test_media_registry.py tests/test_architecture.py
+  git add src/solarr/media_types.py src/solarr/storage/database.py src/solarr/api.py src/solarr/cli.py tests/test_media_registry.py tests/test_architecture.py
   git commit -m "refactor(media): centralize host composition in internal MediaTypeRegistry"
   ```
 
@@ -205,7 +206,7 @@
 - Create: `src/solarr/media/reader.py`
 - Modify: `src/solarr/media/claims.py`
 - Modify: `src/solarr/media/coordinator.py`
-- Modify: `src/solarr/media/registry.py` (add `reader: ReleaseReader` to `MediaTypeDescriptor`)
+- Modify: `src/solarr/media_types.py` (add `reader: ReleaseReader` to `MediaTypeDescriptor`)
 - Modify: `src/solarr/media/__init__.py`
 - Modify: `src/solarr/decision.py`
 - Modify: `src/solarr/formats.py`
@@ -284,27 +285,28 @@
 
 **Interfaces:**
 - Produces in `src/solarr/media/coordinator.py`:
-  - `DOMAIN_CATEGORIES: Mapping[str, tuple[int, ...]]` mapping `"video"` → `(2000, 5000)` (covering `2000–2999` and `5000–5999`, including anime `5070`) and `"audiobook"` → `(3030,)`.
   - `ClaimCoordinator.resolve(release_value: str, *, scope: tuple[LibraryTarget, ...] = (), categories: tuple[int, ...] = ()) -> frozenset[MediaClaim]`
+  - **Domain category derivation (no duplicate category table):** derive each domain's category set directly from the union of `module.feed_categories` across modules sharing `reader.domain` (so `MovieModule` `(2000,)` + `TvModule` `(5000,)` give domain `"video"` → `(2000, 5000)`, while an audiobook module with `feed_categories=(3030,)` gives domain `"audiobook"` → `(3030,)`).
   - **Domain partitioning rule (critical):**
     1. When `scope` is non-empty, evaluate only `scope`.
-    2. Otherwise, map each category in `categories` to known domains (`cat == spec` for non-thousand sub-categories like `3030`, or `cat // 1000 * 1000 == spec` for thousand-family bases like `2000`, `5000`).
-    3. If `categories` maps to one or more known domains **and** contains no unknown/unmapped categories, evaluate only modules belonging to those matched domains (so `5070` maps to `"video"` and asks **both** `MovieModule` and `TvModule`, never dropping anime movies!).
-    4. If `categories` is empty **or** contains an unknown/custom category (e.g. `8010`, `100000`), ask **every** registered module and rely on each domain's `ReleaseReader` to ignore foreign-domain release names.
+    2. Otherwise, match each category in `categories` against every domain's derived `feed_categories` (`cat == spec` for non-thousand sub-categories like `3030`, or `cat // 1000 * 1000 == spec` for thousand-family bases like `2000`, `5000`).
+    3. **If one or more categories match known domain(s):** evaluate **only** modules belonging to those matched domain(s), **ignoring** any co-occurring unknown or custom categories (so `(3000, 3030)` and `(3030, 100013)` match `"audiobook"` only, and `(5070,)` matches `"video"` — asking both `MovieModule` and `TvModule`).
+    4. **Only when NO category in `categories` matches any known domain** (e.g. `categories=()` or `categories=(8010,)`): ask **every** registered module and rely on each domain's `ReleaseReader` to ignore foreign-domain release names.
 
 - [ ] **Step 1: Write failing regression tests in `tests/test_rss_sync.py` (movies + anime + custom categories + "Dune" matrix)**
-  Using a real `MovieModule` holding `Dune (2021)` and `Your Name (2016)`, plus a synthetic `audiobook` module (`domain="audiobook"`) holding `Dune`:
+  Using a real `MovieModule` holding `Dune (2021)` and `Your Name (2016)`, plus a synthetic `audiobook` module (`domain="audiobook"`, `feed_categories=(3030,)`) holding `Dune`:
   - `test_rss_anime_category_still_matches_movie`: `Your.Name.2016.1080p.BluRay.x264-GRP` with `categories=(5070,)` resolves to the movie target and is grabbed.
   - `test_rss_unknown_or_custom_category_still_matches_movie`: `Dune.2021.1080p.BluRay.x264-GRP` with `categories=(8010,)` and with `categories=()` resolves **only** to the movie target and is grabbed even with an audiobook `Dune` registered (because the audiobook reader ignores video scene releases).
   - `test_rss_movie_grab_not_suppressed_by_same_title_audiobook`: `Dune.2021.1080p.BluRay.x264-GRP` with `categories=(2040,)` resolves only to the movie target and is grabbed.
-  - `test_rss_audiobook_release_does_not_claim_same_title_movie`: `Dune 2021 Audiobook M4B` with `categories=(3030,)` resolves only to the audiobook target and never claims the movie.
+  - `test_rss_audiobook_with_parent_or_custom_category_never_claims_movie`: `Dune 2021 Audiobook M4B` with `categories=(3030,)`, `categories=(3000, 3030)`, and `categories=(3030, 100013)` resolves **only** to the audiobook target and never claims the movie.
   - `test_rss_same_domain_ambiguity_still_skips`: two movies with colliding titles in `categories=(2000,)` still skip (`len(targets) != 1`).
 
 - [ ] **Step 2: Run tests to verify they fail**
-  Run: `uv run pytest -n0 tests/test_rss_sync.py -k "anime_category or custom_category or same_title_audiobook or same_title_movie" -v`
+  Run: `uv run pytest -n0 tests/test_rss_sync.py -k "anime_category or custom_category or same_title_audiobook or parent_or_custom_category" -v`
   Expected: FAIL (`unexpected keyword argument 'categories'` or movie suppressed)
 
 - [ ] **Step 3: Implement domain category partitioning in `ClaimCoordinator.resolve`, `RssSync._groups`, and reader-aware candidate matching in `manual_import.py`**
+  - Derive domain categories from registered modules' `feed_categories` (grouped by `reader.domain`).
   - Pass `categories=release.categories` from `RssSync._groups` into `coordinator.resolve(...)`.
   - In `manual_import.py`: ensure `_candidates` resolves paths only against modules whose reader produces readings for the path.
 
@@ -313,7 +315,7 @@
   Expected: PASS
 
 - [ ] **Step 5: Mutation check on RSS category guard**
-  In a scratch copy (per `docs/development.md`, "Prove a test catches its bug"), test two mutants: (a) ignore `categories` in `ClaimCoordinator.resolve`, and (b) restrict `"movie"` to `2000` only. Confirm mutant (a) fails `test_rss_audiobook_release_does_not_claim_same_title_movie` and mutant (b) fails `test_rss_anime_category_still_matches_movie` and `test_rss_unknown_or_custom_category_still_matches_movie`.
+  In a scratch copy (per `docs/development.md`, "Prove a test catches its bug"), test three mutants: (a) ignore `categories` in `ClaimCoordinator.resolve`, (b) restrict `"movie"` to `2000` only, and (c) fall back to all domains whenever *any* unknown category is present alongside a known one. Confirm (a) and (c) fail `test_rss_audiobook_with_parent_or_custom_category_never_claims_movie`, and (b) fails `test_rss_anime_category_still_matches_movie` and `test_rss_unknown_or_custom_category_still_matches_movie`.
 
 - [ ] **Step 6: Commit**
   ```bash
@@ -429,7 +431,8 @@
   - Update `CustomFormatStore.add` / `replace` / `fork` to pass `item.media_kinds` into `project_custom_format`.
   - Update the two legacy empty-scope assertions in `tests/test_compat_quality_surface.py` and `tests/test_importers.py` to expect `["movie", "tv"]` / `frozenset({"movie", "tv"})`.
   - Update `frontend/src/features/formats-page.tsx` (`FormatList`, `blankDraft`, `judgesBeyond`, `FormatTransfer`) so covering all known kinds renders without `"Only ..."`, and creating/importing sends explicit kinds.
-  - Regenerate OpenAPI, Python SDK, and TypeScript client:
+  - Export OpenAPI first, then regenerate Python SDK and TypeScript client:
+    - `uv run python tools/export_native_openapi.py`
     - `uv run python tools/generate_python_sdk.py`
     - `pnpm --filter @solarr/frontend generate:api`
 

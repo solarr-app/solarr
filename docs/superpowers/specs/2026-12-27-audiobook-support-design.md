@@ -107,10 +107,13 @@ Move `VIDEO_SUFFIXES` and per-file video matching behind a media-owned
   **Audiobookshelf's** canonical directory layout, including narrator in the
   folder name when known so two recordings of the same book never collide on
   disk:
-  - In a series: `{Author}/{Series}/{Series Position:00} - {Book Title} {{Narrator}}`
-    (omitting `{{Narrator}}` when empty, using ABS's documented `{Narrator}`
+  - In a series: `{Author}/{Series}/{Series Position:00} - {Book Title}` +
+    optional narrator segment formatted in braces (`{Narrator}`) **only when
+    narrator is non-empty** (note: literal `{{Narrator}}` escapes braces and
+    `{{{Narrator}}}` leaves empty `{}` when unknown, so Plan 3 adds
+    non-empty-only wrapper support in `_naming.py` for ABS's `{Narrator}`
     folder convention).
-  - Standalone: `{Author}/{Book Title} {{Narrator}}`.
+  - Standalone: `{Author}/{Book Title}` + optional narrator segment.
   *(Note: Jellyfin's Books library does not document series nesting or native
   multi-file audiobook grouping; single-file `.m4b` or third-party clients like
   Plappa/Volume are required there, so ABS is the layout target.)*
@@ -126,11 +129,15 @@ Keep `packages/parser/` (`solarr-parser`) pure and strictly video-focused.
 - Add optional `categories: tuple[int, ...] = ()` to `solarr_plugin_api.Release`
   and populate it from Newznab/Torznab items.
 - Partition RSS and manual-import candidate resolution by **media domain**
-  (`video` categories `2000–2999`, `5000–5999` including anime `5070` vs.
-  `audiobook` category `3030`) rather than strict per-owner sub-ranges—so anime
-  movies in `5070` still match `MovieModule`. When a release has empty or
-  unrecognized/custom categories (e.g. `8010`), ask **every** registered media
-  type and rely on each domain's `ReleaseReader` to ignore foreign releases.
+  derived directly from each domain's registered modules' `feed_categories`
+  (`video`: `2000–2999`, `5000–5999` including anime `5070`; `audiobook`:
+  `3030`) rather than strict per-owner sub-ranges—so anime movies in `5070`
+  still match `MovieModule`. When **any** category on a release matches a known
+  domain, ignore co-occurring unknown/custom categories (e.g., `3000, 3030` or
+  `3030, 100013` → `"audiobook"` only). Only when **no** category matches any
+  known domain (empty `()` or purely custom e.g. `8010`), ask **every**
+  registered media type and rely on each domain's `ReleaseReader` to ignore
+  foreign releases.
 - Keep existing Sonarr/Radarr-provisioned indexers opted out of audiobook
   category `3030`; request `3030` in feeds only when configured/needed so video
   feeds are not diluted.
@@ -211,12 +218,15 @@ handling is live *before* audiobook targets can be added or swept for search:
    with synthetic multi-file fixtures before any audiobook target exists.
 3. **Plan 3 — Catalog-Only Audiobooks & Manual Import:**
    `solarr-plugin-api` metadata additions, built-in Audible catalog provider,
-   book + edition schema/module, ABS-compatible default naming (with narrator
-   disambiguation), native API/CLI/SDK (exposing profile `domain` now that two
-   domains exist), Add & Library browse UI, and manual import of single `.m4b`
-   and multi-file MP3 directories. **Product milestone:** discover a recording,
-   import a single `.m4b` or 40-file MP3 folder, survive restart, and have
-   Audiobookshelf recognize it cleanly.
+   book + edition schema/module, ABS-compatible default naming (with
+   non-empty-only `{Narrator}` wrapper formatting), an explicit
+   search/acquisition opt-out on `MediaTypeDescriptor` so the missing-item
+   sweep and RSS sync skip audiobooks until Plan 4 adds matching rules, native
+   API/CLI/SDK (exposing profile `domain` now that two domains exist), Add &
+   Library browse UI, and manual import of single `.m4b` and multi-file MP3
+   directories. **Product milestone:** discover a recording, import a single
+   `.m4b` or 40-file MP3 folder, survive restart, and have Audiobookshelf
+   recognize it cleanly.
 4. **Plan 4 — Audiobook Acquisition, Notifications & Audiobookshelf:**
    Audiobook release parser, edition matching policy + import-time runtime/tag
    verification, probe-based regrading, indexer `3030` search + RSS, automatic
