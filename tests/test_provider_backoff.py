@@ -428,8 +428,8 @@ def test_every_eligible_indexer_backed_off_is_an_outage(tmp_path: Path) -> None:
     assert record.state is AcquisitionState.FAILED
     assert record.message == (
         "all eligible indexers unavailable: "
-        "controlled (backed off until 2026-10-01T13:01:00+00:00), "
-        "flaky (backed off until 2026-10-01T13:01:00+00:00)"
+        "Controlled (backed off until 2026-10-01T13:01:00+00:00), "
+        "Flaky (backed off until 2026-10-01T13:01:00+00:00)"
     )
     assert backoff.get("controlled").escalation_level == 1
 
@@ -465,7 +465,7 @@ def test_a_refused_search_counts_the_backed_off_indexers_and_the_debug_log_names
     assert record.message == ("1 release found, none accepted; 1 of 2 indexers unavailable")
     assert (
         "indexers unavailable for Blade Runner 1982: "
-        "flaky (backed off until 2026-10-01T13:01:00+00:00)"
+        "Flaky (backed off until 2026-10-01T13:01:00+00:00)"
     ) in [entry.getMessage() for entry in caplog.records if entry.levelno == logging.DEBUG]
 
 

@@ -198,6 +198,9 @@ def test_a_season_pack_is_searched_and_grabbed_with_cli_calls_only(host: Host) -
     assert host.json("acquisition", "list") == []  # Asking records nothing.
     pack = next(row for row in listed if row["grabbable"])
     assert "download_url" not in pack
+    # People read the name they gave the indexer, not its key.
+    table = host.cli("release", "search", *scope, "--output", "text")
+    assert "Controlled indexer" in table.stdout, table.stderr
     dispatched: list[DownloadRequest] = []
 
     def observe(call: ScriptedCall) -> object:

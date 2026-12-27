@@ -604,7 +604,9 @@ def change_event_payload(event: ChangeEvent) -> dict[str, object]:
     }
 
 
-def release_candidate_payload(candidate: ReleaseCandidate) -> dict[str, object]:
+def release_candidate_payload(
+    candidate: ReleaseCandidate, indexer_name: Callable[[str], str]
+) -> dict[str, object]:
     """One judged release, as a manual search lists it.
 
     Carries an opaque server-held ``id`` instead of ``download_url`` so a manual
@@ -620,6 +622,7 @@ def release_candidate_payload(candidate: ReleaseCandidate) -> dict[str, object]:
         "seeders": release.seeders,
         "protocol": release.protocol,
         "indexer": candidate.indexer,
+        "indexer_name": indexer_name(candidate.indexer),
         "accepted": candidate.accepted,
         "grabbable": candidate.grabbable,
         "reason": candidate.reason,
@@ -635,7 +638,9 @@ def release_candidate_payload(candidate: ReleaseCandidate) -> dict[str, object]:
 
 
 def blocklist_entry_payload(
-    entry: BlocklistEntry, named: TargetPresentation | None
+    entry: BlocklistEntry,
+    named: TargetPresentation | None,
+    indexer_name: Callable[[str], str],
 ) -> dict[str, object]:
     """One refused release, named by its module while the target exists."""
 
@@ -652,6 +657,7 @@ def blocklist_entry_payload(
         "release_title": release.title,
         "protocol": release.protocol,
         "indexer": release.indexer,
+        "indexer_name": None if release.indexer is None else indexer_name(release.indexer),
         "size": release.size,
         "info_hash": release.info_hash,
         "quality": entry.quality,
@@ -662,7 +668,9 @@ def blocklist_entry_payload(
 
 
 def block_outcome_payload(
-    outcome: BlockOutcome, named: TargetPresentation | None
+    outcome: BlockOutcome,
+    named: TargetPresentation | None,
+    indexer_name: Callable[[str], str],
 ) -> dict[str, object]:
     """What blocking one acquisition did, including what it could not do."""
 
@@ -671,7 +679,11 @@ def block_outcome_payload(
         "acquisition": outcome.acquisition_id,
         "blocked": outcome.entry is not None,
         "created": outcome.created,
-        "entry": None if outcome.entry is None else blocklist_entry_payload(outcome.entry, named),
+        "entry": (
+            None
+            if outcome.entry is None
+            else blocklist_entry_payload(outcome.entry, named, indexer_name)
+        ),
         "error": outcome.error or None,
         "removed": removal is not None,
         "deleted_data": removal is not None and removal.deleted_data,

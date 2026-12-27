@@ -523,7 +523,8 @@ export type ReleaseCandidateRow = {
   size: number | null
   seeders: number | null
   protocol: string
-  indexer: string
+  /** The indexer's configured name; its key once it is removed. */
+  indexerName: string
   accepted: boolean
   grabbable: boolean
   reason: string
@@ -559,7 +560,8 @@ export type BlocklistRow = {
   itemSummary: string
   releaseTitle: string
   protocol: string
-  indexer: string | null
+  /** The indexer's configured name; its key once it is removed. */
+  indexerName: string | null
   size: number | null
   quality: string | null
   reason: string
@@ -1072,7 +1074,7 @@ export function toReleaseCandidate(row: ReleaseCandidateResponse): ReleaseCandid
     formatScore: row.format_score,
     grabbable: row.grabbable,
     id: row.id,
-    indexer: row.indexer,
+    indexerName: row.indexer_name,
     infoUrl: row.info_url,
     matchedFormats: row.matched_formats,
     protocol: row.protocol,
@@ -1093,7 +1095,7 @@ export function toBlocklistRow(row: BlocklistEntryResponse): BlocklistRow {
     acquisition: row.acquisition,
     created: row.created,
     id: row.id,
-    indexer: row.indexer,
+    indexerName: row.indexer_name,
     itemSummary: row.item_summary,
     items: row.items,
     key: row.key,

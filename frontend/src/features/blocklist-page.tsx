@@ -240,8 +240,8 @@ function Rows({ chosen, onChosen, onPage, page, size }: Readonly<RowsProps>) {
                     <FactLine className="min-w-40 max-w-64">
                       {row.quality === null ? null : <Fact>{qualityName(row.quality)}</Fact>}
                       <Fact>{row.protocol}</Fact>
-                      {row.indexer === null ? null : (
-                        <Fact className="[overflow-wrap:anywhere]">{row.indexer}</Fact>
+                      {row.indexerName === null ? null : (
+                        <Fact className="[overflow-wrap:anywhere]">{row.indexerName}</Fact>
                       )}
                       {row.size === null ? null : (
                         <Fact className="font-mono">{formatFileSize(row.size)}</Fact>

@@ -241,7 +241,7 @@ function ReleaseCandidates({
             if (needle === '') return true
             return (
               candidate.title.toLowerCase().includes(needle) ||
-              candidate.indexer.toLowerCase().includes(needle) ||
+              candidate.indexerName.toLowerCase().includes(needle) ||
               qualityName(candidate.quality).toLowerCase().includes(needle) ||
               candidate.matchedFormats.some((format) => format.toLowerCase().includes(needle))
             )
@@ -500,7 +500,9 @@ function PagedReleases({
             ) : (
               <ReleaseVerdict row={row} />
             )}
-            <span className="min-w-0 break-words text-body-sm text-fg-muted">{row.indexer}</span>
+            <span className="min-w-0 break-words text-body-sm text-fg-muted">
+              {row.indexerName}
+            </span>
             {row.matchedFormats.map((format) => (
               <span
                 className="rounded-xs border border-border/70 bg-surface-raised/85 px-1.5 py-0.5 text-label text-fg-secondary"

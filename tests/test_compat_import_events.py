@@ -151,6 +151,8 @@ def test_notification_uses_neutral_values_and_surface_ids(
     assert payload.file.source_path == "/downloads/Movie.2026.1080p-GROUP.mkv"
     assert payload.application_url == ""
     assert payload.download.client == "Client"
+    # Upstream reports the indexer's name, never this host's key for it.
+    assert payload.release.indexer == "Controlled indexer"
     assert payload.download.client_type == "Torrent"
     assert payload.is_upgrade is True
     assert [(item.id, item.name) for item in payload.custom_formats] == [

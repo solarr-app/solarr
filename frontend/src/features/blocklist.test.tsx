@@ -84,7 +84,8 @@ function entry(extra: Readonly<Record<string, unknown>> = {}) {
     acquisition: 'acq-1',
     created: '2026-09-25T10:00:00Z',
     id: '7',
-    indexer: 'controlled',
+    indexer: 'sonarr:indexer:23',
+    indexer_name: 'Controlled indexer',
     info_hash: null,
     item_labels: ['S01E01'],
     item_summary: 'S01E01',
@@ -408,7 +409,8 @@ test('the blocklist states identity, reason and date and unblocks what is chosen
   expect(rows).toHaveTextContent(RELEASE)
   expect(rows).toHaveTextContent('fake release')
   expect(rows).toHaveTextContent('Babylon 5')
-  expect(rows).toHaveTextContent('controlled')
+  expect(rows).toHaveTextContent('Controlled indexer')
+  expect(rows).not.toHaveTextContent('sonarr:indexer:23')
   expect(within(rows).getAllByRole('time')[0]).toHaveAttribute('datetime', '2026-09-25T10:00:00Z')
   await expectNoAccessibilityViolations(container)
 

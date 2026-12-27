@@ -274,6 +274,7 @@ def test_block_only_records_identity_and_never_touches_the_client_or_disk(
     assert entry["release_title"] == grabbed["release"]["title"]
     assert entry["reason"] == "fake release"
     assert entry["indexer"] == "indexer"
+    assert entry["indexer_name"] == "Controlled indexer"
     assert entry["size"] == grabbed["release"]["size"]
     assert entry["acquisition"] == grabbed["id"]
     assert entry["title"] and entry["created"]
@@ -775,7 +776,16 @@ def test_duplicate_blocks_and_duplicate_indexer_results_share_one_entry(
     # The same file from both indexers: one entry refuses both answers.
     blocked = [row for row in listed if row["blocklist_id"] == first["entry"]["id"]]
     assert sorted(row["indexer"] for row in blocked) == ["indexer", "mirror"]
+    assert {row["indexer"]: row["indexer_name"] for row in blocked} == {
+        "indexer": "Controlled indexer",
+        "mirror": "Mirror",
+    }
     assert not any(row["accepted"] for row in listed)
+
+    # A removed indexer has no name left, so the entry keeps its key.
+    removed = client.delete("/api/v1/indexers/indexer", headers=HEADERS)
+    assert removed.status_code == 200, removed.text
+    assert _entries(client)["items"][0]["indexer_name"] == "indexer"
 
 
 def test_block_and_search_is_scoped_to_the_blocked_items(client: TestClient) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cache
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -340,7 +341,9 @@ def build_router() -> APIRouter:
             candidates = host.acquisitions.candidates(parse_target(target), tuple(items))
         except (LookupError, TypeError, ValueError) as error:
             raise problem(error) from None
-        return [release_candidate_payload(candidate) for candidate in candidates]
+        # One lookup per indexer: a search lists many releases of each.
+        indexer_name = cache(host.indexers.display_name)
+        return [release_candidate_payload(candidate, indexer_name) for candidate in candidates]
 
     @router.post(
         "/api/v1/releases/grab",
