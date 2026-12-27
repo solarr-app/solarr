@@ -2035,41 +2035,34 @@ async function unfoldLibraryFilters(page) {
 }
 
 async function cutoffFilter(page) {
-  await page.goto(`${stack.solarr}/library?missingOnly=true&page=3`, {
+  // Links may ask for both; choosing in the control asks for one or neither.
+  await page.goto(`${stack.solarr}/library?missingOnly=true&cutoffUnmet=true&page=3`, {
     waitUntil: 'domcontentloaded',
   })
   await unfoldLibraryFilters(page)
-  const missing = page.getByRole('checkbox', { name: 'Missing monitored items only' })
-  const cutoff = page.getByRole('checkbox', { name: 'Existing files below cutoff only' })
-  await missing.waitFor()
-  if (!await missing.isChecked() || await cutoff.isChecked()) {
-    throw new Error('library filter URL state did not reach the controls')
+  const both = page.getByRole('button', { name: /^Missing and below cutoff/ })
+  await both.waitFor()
+  const choose = async (current, option) => {
+    await page.getByRole('button', { name: current }).focus()
+    await page.keyboard.press('Enter')
+    const choice = page.getByRole('option', { name: option, exact: true })
+    await choice.focus()
+    await page.keyboard.press('Enter')
   }
-
-  await cutoff.focus()
-  await page.keyboard.press('Space')
+  await choose(/^Missing and below cutoff/, 'Below cutoff')
   await page.waitForURL((url) => {
     const pageNumber = url.searchParams.get('page')
     return url.searchParams.get('cutoffUnmet') === 'true' &&
-      url.searchParams.get('missingOnly') === 'true' &&
+      url.searchParams.get('missingOnly') === 'false' &&
       (pageNumber === null || pageNumber === '1')
   }, { timeout: 10_000 })
-  if (!await cutoff.isChecked()) throw new Error('cutoff filter did not become selected')
-
-  await page.getByText('Existing files below cutoff only', { exact: true }).click({
-    timeout: 10_000,
-  })
-  await page.waitForURL((url) => {
-    return url.searchParams.get('cutoffUnmet') === 'false'
-  }, { timeout: 10_000 })
-  if (await cutoff.isChecked()) throw new Error('cutoff filter did not clear')
+  await choose(/^Below cutoff/, 'Any files')
+  await page.waitForURL((url) => url.searchParams.get('cutoffUnmet') === 'false', { timeout: 10_000 })
+  await page.getByRole('button', { name: /^Any files/ }).waitFor()
   await page.goBack()
-  await page.waitForURL((url) => url.searchParams.get('cutoffUnmet') === 'true', {
-    timeout: 10_000,
-  })
-  if (!await cutoff.isChecked() || !await missing.isChecked()) {
-    throw new Error('Back did not restore the composed library filters')
-  }
+  await page.getByRole('button', { name: /^Below cutoff/ }).waitFor()
+  await page.goBack()
+  await both.waitFor()
   return { url: page.url() }
 }
 

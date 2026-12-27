@@ -1920,6 +1920,11 @@ msgstr "Any event"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.files.any"
+msgstr "Any files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.state.any"
 msgstr "Any state"
 
@@ -2167,6 +2172,11 @@ msgstr "Base URL"
 #: src/i18n/message-manifest.ts
 msgid "organization.destination"
 msgstr "Becomes"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.files.cutoff"
+msgstr "Below cutoff"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3765,11 +3775,6 @@ msgstr "Existing download reused"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.cutoffUnmet"
-msgstr "Existing files below cutoff only"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "shell.expandSidebar"
 msgstr "Expand sidebar"
 
@@ -3932,6 +3937,11 @@ msgstr "File imported or upgraded"
 #: src/i18n/message-manifest.ts
 msgid "parse.input.path"
 msgstr "File path"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.files"
+msgstr "Files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5165,18 +5175,23 @@ msgstr "Missing"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.files.both"
+msgstr "Missing and below cutoff"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.monitoring.preset.missing"
 msgstr "Missing existing items"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.order.field.missing"
-msgstr "missing items"
+msgid "library.files.missing"
+msgstr "Missing files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.missingOnly"
-msgstr "Missing monitored items only"
+msgid "library.order.field.missing"
+msgstr "missing items"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

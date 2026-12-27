@@ -66,7 +66,7 @@ export function FilterBar({
   collapsible?: { activeCount: number }
   /** The fields that ask the question: search and the facet selects. */
   children?: ReactNode
-  /** On/off refinements, drawn as one line of chips under the fields. */
+  /** Refinements on one line under the fields: on/off chips, or selects without a visible caption. */
   chips?: ReactNode
   /**
    * How and where the answer is drawn — order, layout, columns, the calendar
@@ -261,6 +261,45 @@ export function MonitoredFilter({ onChange, value }: MonitoredFilterProps) {
       onChange={(next) => onChange(next === ANY ? undefined : next === 'yes')}
       options={options}
       value={value === undefined ? ANY : value ? 'yes' : 'no'}
+    />
+  )
+}
+
+type FilesScope = { missingOnly: boolean; cutoffUnmet: boolean }
+
+export type FilesFilterProps = FilesScope & {
+  onChange: (scope: FilesScope) => void
+}
+
+/**
+ * What a title's files leave to be done: some missing, or some below the cutoff.
+ *
+ * The choices name the question, so the caption is for assistive technology only.
+ */
+export function FilesFilter({ cutoffUnmet, missingOnly, onChange }: FilesFilterProps) {
+  const t = useTranslate()
+  const options: SelectOption<string>[] = [
+    { id: ANY, label: t('library.files.any') },
+    { id: 'missing', label: t('library.files.missing') },
+    { id: 'cutoff', label: t('library.files.cutoff') },
+  ]
+  // A link can still ask for both, which is not worth a choice of its own; it
+  // is offered while in force, so the control never disagrees with the list.
+  if (missingOnly && cutoffUnmet) options.push({ id: 'both', label: t('library.files.both') })
+  return (
+    <Select
+      className="min-w-40"
+      isActive={missingOnly || cutoffUnmet}
+      label={t('library.files')}
+      labelHidden
+      onChange={(next) =>
+        onChange({
+          cutoffUnmet: next === 'cutoff' || next === 'both',
+          missingOnly: next === 'missing' || next === 'both',
+        })
+      }
+      options={options}
+      value={missingOnly ? (cutoffUnmet ? 'both' : 'missing') : cutoffUnmet ? 'cutoff' : ANY}
     />
   )
 }

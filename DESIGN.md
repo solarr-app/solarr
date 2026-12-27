@@ -497,7 +497,8 @@ UX walkthrough finding R11), owned by `SolarrMark` in
 - Filter toolbars follow the Sonarr/Radarr baseline: one bar above the list,
   questions on the leading edge and presentation on the trailing edge. Row one
   holds search and facet selects, aligned on their control edge. Row two holds
-  on/off refinements as chips (checkbox semantics) at the start. Order, layout
+  on/off refinements as chips (checkbox semantics) at the start; occasional ones
+  (Library's files and tags) are a select or button there instead. Order, layout
   and column controls go at the end of that row. Without chips, they share row one;
   a lone toggle may also join row one beside its facet.
   A facet away from its "any" value draws in the accent, so active filters

@@ -407,10 +407,8 @@ test('a viewer is not invited to add, and selects nothing in a library it cannot
   )
   expect(await screen.findByText('Arrival')).toBeInTheDocument()
   // The filters stay; the selection that feeds bulk edits does not.
-  expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
-    'Missing monitored items only',
-    'Existing files below cutoff only',
-  ])
+  expect(screen.getByRole('button', { name: /Any files/ })).toBeVisible()
+  expect(screen.queryByRole('checkbox')).toBeNull()
   await expectNoAccessibilityViolations(container)
 })
 
@@ -1139,15 +1137,15 @@ test('missing-only URL state queries the host and can be cleared', async () => {
   }
   renderApp(<FilteredLibrary />)
   await screen.findByText('Arrival')
-  const checkbox = screen.getByRole('checkbox', { name: 'Missing monitored items only' })
-  expect(checkbox).toBeChecked()
+  const files = screen.getByRole('button', { name: /Missing files/ })
   expect(
     paths.some(
       (path) => new URL(path, location.origin).searchParams.get('missing_only') === 'true',
     ),
   ).toBe(true)
-  await user.click(checkbox)
-  expect(onSearch).toHaveBeenLastCalledWith({ missingOnly: false })
+  await user.click(files)
+  await user.click(screen.getByRole('option', { name: 'Any files' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false, missingOnly: false })
 
   await waitFor(() =>
     expect(
@@ -1156,12 +1154,13 @@ test('missing-only URL state queries the host and can be cleared', async () => {
       ),
     ).toBe(true),
   )
-  expect(checkbox).not.toBeChecked()
-  await user.click(checkbox)
-  expect(onSearch).toHaveBeenLastCalledWith({ missingOnly: true })
+  expect(files).toHaveAccessibleName(/Any files/)
+  await user.click(files)
+  await user.click(screen.getByRole('option', { name: 'Missing files' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false, missingOnly: true })
 })
 
-test('cutoff URL state composes with missing-only and clears', async () => {
+test('a link asking for missing and below cutoff is named, and either choice replaces it', async () => {
   const { paths } = stubHost({ '/api/v1/library': library })
   const user = userEvent.setup()
   const onSearch = vi.fn()
@@ -1184,8 +1183,7 @@ test('cutoff URL state composes with missing-only and clears', async () => {
 
   renderApp(<FilteredLibrary />)
   await screen.findByText('Arrival')
-  const cutoff = screen.getByRole('checkbox', { name: 'Existing files below cutoff only' })
-  expect(cutoff).toBeChecked()
+  const files = screen.getByRole('button', { name: /Missing and below cutoff/ })
   expect(
     paths.some((path) => {
       const query = new URL(path, location.origin).searchParams
@@ -1193,16 +1191,23 @@ test('cutoff URL state composes with missing-only and clears', async () => {
     }),
   ).toBe(true)
 
-  await user.click(cutoff)
-  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false })
+  await user.click(files)
+  await user.click(screen.getByRole('option', { name: 'Below cutoff' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: true, missingOnly: false })
   await waitFor(() =>
     expect(
-      paths.some(
-        (path) => new URL(path, location.origin).searchParams.get('cutoff_unmet') === 'false',
-      ),
+      paths.some((path) => {
+        const query = new URL(path, location.origin).searchParams
+        return query.get('cutoff_unmet') === 'true' && query.get('missing_only') === 'false'
+      }),
     ).toBe(true),
   )
-  expect(cutoff).not.toBeChecked()
+  await user.click(files)
+  expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([
+    'Any files',
+    'Missing files',
+    'Below cutoff',
+  ])
 })
 
 test('a phone reaches the titles first, with the folded filters counted on their control', async () => {
@@ -1221,7 +1226,7 @@ test('a phone reaches the titles first, with the folded filters counted on their
   // Search stays in reach; the facets, chips and view controls are folded.
   expect(screen.getByRole('searchbox', { name: 'Search titles' })).toBeVisible()
   expect(screen.queryByRole('button', { name: /Media type/ })).not.toBeInTheDocument()
-  expect(screen.queryByRole('checkbox', { name: 'Missing monitored items only' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Missing files/ })).toBeNull()
   expect(screen.queryByRole('radiogroup', { name: 'Layout' })).toBeNull()
   // Two narrowing filters are in force, and the control says so.
   const toggle = screen.getByRole('button', { name: /Filters/ })
@@ -1241,7 +1246,7 @@ test('a phone reaches the titles first, with the folded filters counted on their
 
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('button', { name: /Media type/ })).toBeVisible()
-  expect(screen.getByRole('checkbox', { name: 'Missing monitored items only' })).toBeChecked()
+  expect(screen.getByRole('button', { name: /Missing files/ })).toBeVisible()
   expect(screen.getByRole('radiogroup', { name: 'Layout' })).toBeInTheDocument()
 })
 

@@ -5211,9 +5211,19 @@ export const messageDescriptors = {
   'table.sort.ascending': defineMessage({ id: 'table.sort.ascending', message: 'Ascending' }),
   'table.sort.descending': defineMessage({ id: 'table.sort.descending', message: 'Descending' }),
   'table.sort.none': defineMessage({ id: 'table.sort.none', message: 'Not sorted' }),
-  'library.missingOnly': defineMessage({
-    id: 'library.missingOnly',
-    message: 'Missing monitored items only',
+  'library.files': defineMessage({ id: 'library.files', message: 'Files' }),
+  'library.files.any': defineMessage({ id: 'library.files.any', message: 'Any files' }),
+  'library.files.missing': defineMessage({
+    id: 'library.files.missing',
+    message: 'Missing files',
+  }),
+  'library.files.cutoff': defineMessage({
+    id: 'library.files.cutoff',
+    message: 'Below cutoff',
+  }),
+  'library.files.both': defineMessage({
+    id: 'library.files.both',
+    message: 'Missing and below cutoff',
   }),
   'providers.events.title': defineMessage({
     id: 'providers.events.title',
@@ -5230,10 +5240,6 @@ export const messageDescriptors = {
   'providers.events.imported': defineMessage({
     id: 'providers.events.imported',
     message: 'File imported or upgraded',
-  }),
-  'library.cutoffUnmet': defineMessage({
-    id: 'library.cutoffUnmet',
-    message: 'Existing files below cutoff only',
   }),
   'settings.section.qualitySizes': defineMessage({
     id: 'settings.section.qualitySizes',

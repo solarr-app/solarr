@@ -20,6 +20,7 @@ import { TagFilter } from './tag-filter'
 import {
   FilterBar,
   FilterCollapsible,
+  FilesFilter,
   KindFilter,
   MonitoredFilter,
   SortFilter,
@@ -132,17 +133,10 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
         }}
         chips={
           <>
-            <Checkbox
-              isSelected={search.missingOnly ?? false}
-              label={t('library.missingOnly')}
-              onChange={(missingOnly) => update({ missingOnly })}
-              variant="chip"
-            />
-            <Checkbox
-              isSelected={search.cutoffUnmet ?? false}
-              label={t('library.cutoffUnmet')}
-              onChange={(cutoffUnmet) => update({ cutoffUnmet })}
-              variant="chip"
+            <FilesFilter
+              cutoffUnmet={search.cutoffUnmet ?? false}
+              missingOnly={search.missingOnly ?? false}
+              onChange={update}
             />
             <TagFilter
               onChange={(tagIds) => update({ tagIds })}

@@ -33,7 +33,7 @@ seeded `/library/tv/bounded-series` with titles, accessibility, layout and keybo
 | `accessibility` | No serious/critical axe findings on selected routes at the chosen viewport |
 | `layout` | Selected routes have no document overflow or serious/critical axe findings at 390px |
 | `alignment` | Add search, Format tester/editor and Provider editor controls align or stack without overlap when help text wraps; Library search keeps Apply beside its input; tab reaches the next control |
-| `cutoff-filter` | Library cutoff and missing-only URL state composes, drops a stale `page`, clears, and restores through Back navigation |
+| `cutoff-filter` | A Library link for missing and below cutoff is named by the files filter; a keyboard choice replaces it, drops a stale `page`, clears, and restores through Back navigation |
 | `keyboard` | The root-folder form can be reached and submitted using the keyboard, using a temporary directory; this always checks that form, regardless of selected routes |
 | `loading` | Selected data routes issue real delayed API requests and retain navigation, heading and content; a route with no request fails as unexercised |
 | `monitoring` | The all-missing 160-item target hides equivalent Missing; keyboard saves None and All, selected state survives reload, success toast expires, and removal cancellation restores focus |
