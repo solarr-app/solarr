@@ -17,7 +17,7 @@ import logging
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import Event, Lock
 from uuid import uuid4
@@ -27,6 +27,11 @@ from solarr.log_text import counted, strip_urls
 from solarr.media import LibraryTarget
 
 logger = logging.getLogger(__name__)
+
+
+#: A finished removal stays at least this long, however many follow it: whoever
+#: follows one that disappears can only take it for ended by a restart.
+_KEEP_FINISHED_FOR = timedelta(hours=1)
 
 
 class RemovalTitleState(StrEnum):
@@ -72,9 +77,16 @@ class _Stopped(Exception):
 class LibraryRemovalRunner:
     """Runs removals one after another and answers where each one stands."""
 
-    def __init__(self, removals: TargetRemovalService, *, keep_finished: int = 20) -> None:
+    def __init__(
+        self,
+        removals: TargetRemovalService,
+        *,
+        keep_finished: int = 20,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
         self._removals = removals
         self._keep_finished = keep_finished
+        self._clock = clock
         self._lock = Lock()
         #: By id, oldest first.
         self._known: dict[str, LibraryRemoval] = {}
@@ -92,7 +104,7 @@ class LibraryRemovalRunner:
             raise ValueError("a removal names a target twice")
         removal = LibraryRemoval(
             uuid4().hex,
-            datetime.now(UTC),
+            self._clock(),
             delete_files,
             tuple(RemovalTitle(target, self._removals.title_of(target)) for target in targets),
         )
@@ -111,7 +123,7 @@ class LibraryRemovalRunner:
         return removal
 
     def list(self) -> tuple[LibraryRemoval, ...]:
-        """Every removal still running and the newest finished ones, oldest first."""
+        """Every removal still running and the recently finished ones, oldest first."""
 
         with self._lock:
             return tuple(self._known.values())
@@ -136,7 +148,11 @@ class LibraryRemovalRunner:
         except _Stopped:
             logger.warning("removal %s stopped by shutdown; what is left stays", removal.id)
             return
-        ended = self._change(removal.id, lambda known: replace(known, ended=_after(known)))
+        # Never before its start, should the clock have stepped back since.
+        ended = self._change(
+            removal.id,
+            lambda known: replace(known, ended=max(self._clock(), known.created)),
+        )
         logger.info(
             "removal %s finished: %d removed, %d failed",
             removal.id,
@@ -208,13 +224,9 @@ class LibraryRemovalRunner:
         with self._lock:
             changed = change(self._known[removal_id])
             self._known[removal_id] = changed
-            finished = [known.id for known in self._known.values() if known.ended is not None]
+            finished = [known for known in self._known.values() if known.ended is not None]
+            recent = self._clock() - _KEEP_FINISHED_FOR
             for surplus in finished[: max(0, len(finished) - self._keep_finished)]:
-                del self._known[surplus]
+                if surplus.ended is not None and surplus.ended < recent:
+                    del self._known[surplus.id]
             return changed
-
-
-def _after(removal: LibraryRemoval) -> datetime:
-    """Now, or the start if the clock stepped back since."""
-
-    return max(datetime.now(UTC), removal.created)

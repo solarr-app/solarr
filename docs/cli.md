@@ -123,7 +123,8 @@ uv run solarr removal list                                # running and recent o
 ```
 
 `removal show` exits 1 naming any title that could not be removed. A host restart ends a
-running removal and forgets it; start it again for the titles still in the library.
+running removal and forgets it; start it again for the titles still in the library. A title
+whose files were partly deleted by then is unmonitored, so they are not downloaded again.
 
 `item-file forget TARGET/ITEM` makes one item missing again, so a search can replace a
 broken file. The file stays on disk unless you add `--delete-file`:

@@ -13,10 +13,12 @@ import logging
 import os
 import stat
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 from time import sleep
 from typing import Literal
 
@@ -403,6 +405,25 @@ class TargetRemovalService:
         self._owners = dict(owners or {})
         self._events = events
         self._title_of = title_of
+        self._removing_lock = Lock()
+        #: Titles whose files are being deleted; one twice if two callers ask for it.
+        self._removing: list[LibraryTarget] = []
+
+    def removing(self) -> tuple[LibraryTarget, ...]:
+        """Titles whose files are being deleted now, some before their records."""
+
+        with self._removing_lock:
+            return tuple(self._removing)
+
+    @contextmanager
+    def _marked_removing(self, target: LibraryTarget) -> Generator[None]:
+        with self._removing_lock:
+            self._removing.append(target)
+        try:
+            yield
+        finally:
+            with self._removing_lock:
+                self._removing.remove(target)
 
     def title_of(self, target: LibraryTarget) -> str:
         """What a target is called; empty when nothing can name it."""
@@ -445,8 +466,22 @@ class TargetRemovalService:
         so a title with hundreds of them does not hold every other write.
         ``on_file`` is told before the first file and after each of those,
         outside the write; what it raises stops the removal there, with the
-        title and its records kept.
+        title and its records kept, and the title unmonitored if a file is gone.
         """
+
+        if not delete_files:
+            return self._remove(target, remove, delete_files=False, on_file=on_file)
+        with self._marked_removing(target):
+            return self._remove(target, remove, delete_files=True, on_file=on_file)
+
+    def _remove(
+        self,
+        target: LibraryTarget,
+        remove: Callable[[LibraryTarget], None],
+        *,
+        delete_files: bool,
+        on_file: FileProgress | None,
+    ) -> TargetRemovalOutcome:
 
         # Named before the write: once removed, nothing can say what it was.
         title = self.title_of(target)
@@ -557,14 +592,37 @@ class TargetRemovalService:
         The last goes with the title in the pass that follows, so a title with
         one file leaves no gap for an import to land in. Every record stays:
         one forgotten here would make its item look missing, and an automatic
-        search could download it again before the title is gone. What fails is
-        left to that pass too, which tries it again and reports it. Returns the
-        item and path of each file unlinked.
+        search could download it again before the title is gone. The missing-file
+        scan leaves a title in :meth:`removing` alone for the same reason. Once
+        stopped midway it is no longer there, so it is unmonitored instead. What
+        fails is left to that pass too, which tries it again and reports it.
+        Returns the item and path of each file unlinked.
         """
+
+        unlinked: set[tuple[str, str]] = set()
+        try:
+            self._unlink_all_but_last(target, on_file, unlinked)
+        except Exception:
+            if unlinked:
+                logger.info(
+                    "removal of %s/%s stopped with %s deleted; the title is no longer monitored",
+                    target.owner,
+                    target.key,
+                    counted(len(unlinked), "file"),
+                )
+                self._details.set_monitoring(target, monitored=False)
+            raise
+        return frozenset(unlinked)
+
+    def _unlink_all_but_last(
+        self,
+        target: LibraryTarget,
+        on_file: FileProgress | None,
+        unlinked: set[tuple[str, str]],
+    ) -> None:
 
         recorded = self._item_files.list(target)
         report = on_file or (lambda _done, _total: None)
-        unlinked: set[tuple[str, str]] = set()
         report(0, len(recorded))
         for done, item_file in enumerate(recorded[:-1], start=1):
 
@@ -580,7 +638,6 @@ class TargetRemovalService:
                 unlinked.add((item_file.item_key, item_file.path))
             report(done, len(recorded))
             sleep(_BETWEEN_FILES_SECONDS)
-        return frozenset(unlinked)
 
     def _delete_target_files(self, target: LibraryTarget) -> tuple[FileRemovalOutcome, ...]:
         outcomes: list[FileRemovalOutcome] = []

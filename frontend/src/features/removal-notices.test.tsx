@@ -243,3 +243,22 @@ test('a finish refreshes what named the titles and forgets the removed ones', as
   expect(queryClient.getQueryState(['target', 'tv', 'show'])).toBeUndefined()
   expect(queryClient.getQueryState(['target', 'tv', 'kept'])?.isInvalidated).toBe(true)
 })
+
+test('the removal the host works on is the one said to run, whichever was seen first', async () => {
+  const host = stubHost([])
+  mount()
+  await waitFor(() => expect(host.asked()).toBe(1))
+
+  // Started elsewhere, and not read here before this tab starts its own.
+  const elsewhere = {
+    ...removal('r1', 'running', [removalTitle('movie/film', 'A Film', { state: 'removing' })]),
+    created: '2026-12-27T11:59:00+00:00',
+  }
+  const own = removal('r2', 'running', [removalTitle('tv/show', 'B Show')])
+  host.startAnswers(own)
+  host.answer([elsewhere, own])
+  await userEvent.click(screen.getByRole('button', { name: 'Start' }))
+
+  expect(await screen.findByText('Removing A Film')).toBeInTheDocument()
+  expect(screen.getByText('Waiting to remove B Show')).toBeInTheDocument()
+})

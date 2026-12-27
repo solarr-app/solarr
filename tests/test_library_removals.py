@@ -6,6 +6,7 @@ import logging
 import os
 from collections.abc import Callable
 from contextlib import suppress
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -14,12 +15,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
+from solarr.library import LibraryDetailService
 from solarr.library_removals import (
     LibraryRemoval,
     LibraryRemovalRunner,
     RemovalTitleState,
 )
 from solarr.media import LibraryTarget
+from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
+from solarr.storage import (
+    HostSettingsStore,
+    ItemMonitoringStore,
+    RootFolderStore,
+    TargetDetailStore,
+    create_library_engine,
+)
 from solarr.upgrades import ItemFileService
 
 from .test_library_file_removal import HEADERS, MOVIE, SERIES, _file, _service
@@ -49,6 +59,53 @@ def _episodes(tmp_path: Path, files: ItemFileService) -> tuple[Path, Path]:
         path.write_bytes(b"episode")
         files.record(_file(SERIES, f"s01e0{number}", path))
     return paths[0], paths[1]
+
+
+def _monitored(tmp_path: Path, target: LibraryTarget) -> bool:
+    details = TargetDetailStore(create_library_engine(tmp_path / "library.db")).get(target)
+    assert details is not None
+    return details.monitored
+
+
+def test_a_missing_file_scan_leaves_a_title_being_removed_alone(tmp_path: Path) -> None:
+    removals, _library, files, writes = _service(tmp_path)
+    first, _second = _episodes(tmp_path, files)
+    engine = create_library_engine(tmp_path / "library.db")
+    scan = MissingFileScan(
+        files,
+        LibraryDetailService(TargetDetailStore(engine), ItemMonitoringStore(engine), writes),
+        RootFolderStore(engine).get,
+        tuple,
+        removals.removing,
+        lambda _target: None,
+        UnmonitorDeletedSettings(HostSettingsStore(engine)),
+        writes,
+    )
+    between: list[tuple[bool, str | None, int]] = []
+
+    def on_file(done: int, _total: int) -> None:
+        if done == 1:
+            skipped = scan.scan(SERIES).skipped
+            between.append((first.exists(), skipped, len(files.list(SERIES))))
+
+    assert removals.remove_owned(SERIES, delete_files=True, on_file=on_file).removed is True
+    # Forgotten here, the episode would be wanted and downloaded again.
+    assert between == [(False, "its files are being removed", 2)]
+    assert removals.removing() == ()
+
+
+def test_a_removal_stopped_before_its_first_file_changes_nothing(tmp_path: Path) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    first, _second = _episodes(tmp_path, files)
+
+    def stop(_done: int, _total: int) -> None:
+        raise RuntimeError("stopped")
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        removals.remove_owned(SERIES, delete_files=True, on_file=stop)
+    assert first.exists()
+    assert _monitored(tmp_path, SERIES) is True
+    assert removals.removing() == ()
 
 
 def test_start_answers_while_the_host_is_busy_writing(tmp_path: Path) -> None:
@@ -176,6 +233,9 @@ def test_shutdown_stops_at_the_next_file(tmp_path: Path, monkeypatch: pytest.Mon
     assert (first.exists(), second.exists()) == (False, True)
     assert library.tv_record(SERIES).title == "Show"
     assert library.movie_record(MOVIE).title == "Film"
+    # Its deleted episode will read as missing, and must not be downloaded again.
+    assert _monitored(tmp_path, SERIES) is False
+    assert _monitored(tmp_path, MOVIE) is True
     stopped = runner.get(removal.id)
     assert stopped.ended is None
     assert stopped.titles[1].state is PENDING
@@ -195,11 +255,17 @@ def test_empty_and_repeated_targets_are_refused(tmp_path: Path) -> None:
 
 def test_only_the_newest_finished_removals_are_kept(tmp_path: Path) -> None:
     removals, _library, _files, writes = _service(tmp_path)
-    runner = LibraryRemovalRunner(removals, keep_finished=2)
+    now = datetime(2026, 12, 27, 12, tzinfo=UTC)
+    runner = LibraryRemovalRunner(removals, keep_finished=2, clock=lambda: now)
     ids: list[str] = []
     for number in range(3):
         removal = runner.start((LibraryTarget("movie", f"gone-{number}"),))
         ids.append(_finished(runner, removal).id)
+    # Whoever follows a recent one can still read how it ended.
+    assert [removal.id for removal in runner.list()] == ids
+    now += timedelta(hours=1, seconds=1)
+    ids.append(_finished(runner, runner.start((LibraryTarget("movie", "later"),))).id)
+    ids = ids[1:]
     assert [removal.id for removal in runner.list()] == ids[1:]
 
     holding, release = Event(), Event()

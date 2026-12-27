@@ -85,6 +85,7 @@ class MissingFileScan:
         details: Details,
         root_folder: Callable[[str], RootFolder],
         organizing: Callable[[], Iterable[LibraryTarget]],
+        removing: Callable[[], Iterable[LibraryTarget]],
         module_for: Callable[[LibraryTarget], object | None],
         settings: UnmonitorDeletedSettings,
         writes: WriteCoordinator,
@@ -93,6 +94,7 @@ class MissingFileScan:
         self._details = details
         self._root_folder = root_folder
         self._organizing = organizing
+        self._removing = removing
         self._module_for = module_for
         self._settings = settings
         self._writes = writes
@@ -113,12 +115,23 @@ class MissingFileScan:
         unavailable = _unavailable(root)
         if unavailable is not None:
             return ScanOutcome(skipped=unavailable)
-        if target in set(self._organizing()):
-            # A rename in flight moves files before it repaths their records.
-            return ScanOutcome(skipped="its files are being organized")
+        busy = self._busy(target)
+        if busy is not None:
+            return ScanOutcome(skipped=busy)
         # Resolved before the host write: a module may load the target's record.
         module = self._module_for(target) if self._settings.enabled() else None
         return self._writes.run(lambda: self._forget(target, recorded, root, module))
+
+    def _busy(self, target: LibraryTarget) -> str | None:
+        """Why this title's records may name files that are not there just now."""
+
+        # A rename in flight moves files before it repaths their records.
+        if target in set(self._organizing()):
+            return "its files are being organized"
+        # A removal deletes files before it forgets their records (ADR-0088).
+        if target in set(self._removing()):
+            return "its files are being removed"
+        return None
 
     def _forget(
         self,
@@ -134,9 +147,10 @@ class MissingFileScan:
         unavailable = _unavailable(root)
         if unavailable is not None:
             return ScanOutcome(skipped=unavailable)
-        if target in set(self._organizing()):
-            # File organization may have started while waiting for the write lock.
-            return ScanOutcome(skipped="its files are being organized")
+        # Either may have started while waiting for the write lock.
+        busy = self._busy(target)
+        if busy is not None:
+            return ScanOutcome(skipped=busy)
         forgotten: list[str] = []
         for item_file in recorded:
             current = self._files.get(target, item_file.item_key)

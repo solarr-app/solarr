@@ -39,6 +39,8 @@ export type RemovalTitle = {
 
 export type LibraryRemoval = {
   id: string
+  /** ISO time; the host takes removals in this order. */
+  created: string
   running: boolean
   removed: number
   failed: number
@@ -47,6 +49,7 @@ export type LibraryRemoval = {
 
 function toRemoval(row: LibraryRemovalResponse): LibraryRemoval {
   return {
+    created: row.created,
     failed: row.failed,
     id: row.id,
     removed: row.removed,

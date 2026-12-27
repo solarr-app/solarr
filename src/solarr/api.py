@@ -824,6 +824,7 @@ def create_app(
                 details,
                 root_folders.get,
                 lambda: tuple(operation.target for operation in organization_journal.active()),
+                removal.removing,
                 lambda target: next(iter(target_modules(target)), None),
                 unmonitor_deleted_settings,
                 writes,

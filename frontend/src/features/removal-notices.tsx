@@ -45,14 +45,14 @@ export function RemovalNotices() {
       known.set(id, next)
       if (next.stopped || !next.removal.running) refreshAfterRemoval(queryClient, next.removal)
     }
-    setShown([...known.values()])
+    setShown(inHostOrder(known))
   }, [data, dataUpdatedAt, queryClient, started])
 
   if (shown.length === 0) return null
   const dismiss = (id: string) => {
     dismissed.current.add(id)
     followed.current.delete(id)
-    setShown([...followed.current.values()])
+    setShown(inHostOrder(followed.current))
   }
   const first = shown.find((one) => one.removal.running && !one.stopped)
   return (
@@ -71,6 +71,14 @@ export function RemovalNotices() {
       )}
     </ToastStack>
   )
+}
+
+/**
+ * In the order the host takes them, of which only the first is being worked on:
+ * one started here is known before those another tab started earlier.
+ */
+function inHostOrder(followed: ReadonlyMap<string, Followed>): readonly Followed[] {
+  return [...followed.values()].sort((a, b) => a.removal.created.localeCompare(b.removal.created))
 }
 
 function name(t: Translate, title: RemovalTitle | undefined): string {

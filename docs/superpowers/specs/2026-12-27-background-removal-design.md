@@ -75,13 +75,15 @@ With `delete_files`, `TargetRemovalService.remove` works in two passes:
 
 ADR-0045's result is preserved: a title with a failed file stays, with that file's
 record. A file unlinked in the first pass is reported as `deleted`. Interrupted midway,
-the title and its records remain, and removing it again finishes the job.
+the title and its records remain, and removing it again finishes the job. The
+missing-file scan skips a title being removed, and a title left half deleted is
+unmonitored, so that nothing downloads it again.
 
 ### Running it
 
 `LibraryRemovalRunner` owns one worker thread, so removals run in order. An unexpected
 error fails that title and is logged; the rest continue. Shutdown stops at the next
-file. The last 20 finished removals are kept.
+file. The last 20 finished removals are kept, and any that finished within the hour.
 
 State lives **in memory**. `JobService` stores jobs in the database, but it marks
 interrupted jobs failed rather than resuming them, so storage would add only a record,
