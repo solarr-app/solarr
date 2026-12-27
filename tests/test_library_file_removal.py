@@ -10,6 +10,7 @@ from threading import Event, Thread
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, event
 
 import solarr.library
 from solarr.api import create_app
@@ -517,6 +518,51 @@ def _recorded_series(tmp_path: Path, files: ItemFileService) -> tuple[Path, Path
     files.record(_file(SERIES, "s01e01", first))
     files.record(_file(SERIES, "s01e02", second))
     return first, second
+
+
+def test_the_final_write_commits_once_however_many_files_are_gone(tmp_path: Path) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    show = tmp_path / "media" / "Show"
+    for number in range(1, 7):
+        path = show / f"episode-{number}.mkv"
+        path.write_bytes(b"episode")
+        files.record(_file(SERIES, f"s01e0{number}", path))
+    commits = 0
+
+    def committed(_connection: object) -> None:
+        nonlocal commits
+        commits += 1
+
+    def on_file(done: int, total: int) -> None:
+        nonlocal commits
+        if done == total - 1:
+            commits = 0
+
+    event.listen(Engine, "commit", committed)
+    try:
+        outcome = removals.remove_owned(SERIES, delete_files=True, on_file=on_file)
+    finally:
+        event.remove(Engine, "commit", committed)
+
+    assert outcome.removed is True
+    # Each commit rebuilds the title's summary while every other write waits.
+    assert commits == 1
+
+
+def test_a_title_kept_by_an_error_after_its_files_went_is_unmonitored(tmp_path: Path) -> None:
+    def explode(_target: LibraryTarget) -> None:
+        raise RuntimeError("boom")
+
+    removals, library, files, _writes = _service(tmp_path, {"tv": explode})
+    first, second = _recorded_series(tmp_path, files)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        removals.remove_owned(SERIES, delete_files=True)
+
+    assert (first.exists(), second.exists()) == (False, False)
+    assert library.tv_record(SERIES).title == "Show"
+    details = TargetDetailStore(create_library_engine(tmp_path / "library.db")).get(SERIES)
+    assert details is not None and details.monitored is False
 
 
 def test_another_write_lands_between_two_files_of_one_title(tmp_path: Path) -> None:

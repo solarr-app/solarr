@@ -13,10 +13,11 @@ import logging
 import os
 import stat
 import tempfile
-from collections.abc import Callable, Generator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from threading import Lock
 from time import sleep
@@ -25,6 +26,7 @@ from typing import Literal
 from sqlalchemy import Engine, select
 
 from solarr.events import EventBus, TargetMonitoringChanged, TargetRemoved
+from solarr.files import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.log_text import counted
 from solarr.managed_paths import open_directory_no_follow
@@ -469,31 +471,12 @@ class TargetRemovalService:
         title and its records kept, and the title unmonitored if a file is gone.
         """
 
-        if not delete_files:
-            return self._remove(target, remove, delete_files=False, on_file=on_file)
-        with self._marked_removing(target):
-            return self._remove(target, remove, delete_files=True, on_file=on_file)
-
-    def _remove(
-        self,
-        target: LibraryTarget,
-        remove: Callable[[LibraryTarget], None],
-        *,
-        delete_files: bool,
-        on_file: FileProgress | None,
-    ) -> TargetRemovalOutcome:
-
         # Named before the write: once removed, nothing can say what it was.
         title = self.title_of(target)
-        unlinked = self._unlink_target_files(target, on_file) if delete_files else frozenset()
+        unlinked: set[tuple[str, str]] = set()
 
         def run() -> TargetRemovalOutcome:
-            outcomes = tuple(
-                replace(outcome, status="deleted")
-                if outcome.status == "already_missing" and (outcome.item, outcome.path) in unlinked
-                else outcome
-                for outcome in (self._delete_target_files(target) if delete_files else ())
-            )
+            outcomes = self._delete_target_files(target, unlinked) if delete_files else ()
             failures = tuple(outcome for outcome in outcomes if outcome.status == "failed")
             if failures:
                 return TargetRemovalOutcome(
@@ -508,10 +491,39 @@ class TargetRemovalService:
             self._details.forget_target(target)
             return TargetRemovalOutcome(target, True, outcomes)
 
-        outcome = self._writes.run(run)
+        with self._marked_removing(target) if delete_files else nullcontext():
+            try:
+                if delete_files:
+                    self._unlink_all_but_last(target, unlinked, on_file)
+                outcome = self._writes.run(run)
+            except Exception:
+                if unlinked:
+                    self._stop_monitoring(target, len(unlinked))
+                raise
         if outcome.removed and self._events is not None:
             self._events.publish(TargetRemoved(target, title))
         return outcome
+
+    def _stop_monitoring(self, target: LibraryTarget, deleted: int) -> None:
+        """Keep what a stopped removal deleted from being downloaded again.
+
+        Its records name files that are gone, and the missing-file scan forgets
+        them once the title is no longer in :meth:`removing`.
+        """
+
+        def run() -> None:
+            # Another caller may have removed the title meanwhile.
+            if self._details.get(target) is None:
+                return
+            self._details.set_monitoring(target, monitored=False)
+            logger.info(
+                "removal of %s/%s stopped with %s deleted; the title is no longer monitored",
+                target.owner,
+                target.key,
+                counted(deleted, "file"),
+            )
+
+        self._writes.run(run)
 
     def remove_many(
         self, targets: Sequence[LibraryTarget], *, delete_files: bool = False
@@ -584,71 +596,71 @@ class TargetRemovalService:
                 problems.append(f"subtitle file {subtitle} was not removed: {error}")
         return problems
 
-    def _unlink_target_files(
-        self, target: LibraryTarget, on_file: FileProgress | None
-    ) -> frozenset[tuple[str, str]]:
+    def _unlink_all_but_last(
+        self,
+        target: LibraryTarget,
+        unlinked: set[tuple[str, str]],
+        on_file: FileProgress | None,
+    ) -> None:
         """Unlink all but the last of a title's files, one host write at a time.
 
         The last goes with the title in the pass that follows, so a title with
         one file leaves no gap for an import to land in. Every record stays:
         one forgotten here would make its item look missing, and an automatic
         search could download it again before the title is gone. The missing-file
-        scan leaves a title in :meth:`removing` alone for the same reason. Once
-        stopped midway it is no longer there, so it is unmonitored instead. What
+        scan leaves a title in :meth:`removing` alone for the same reason. What
         fails is left to that pass too, which tries it again and reports it.
-        Returns the item and path of each file unlinked.
+        Adds the item and path of each file to ``unlinked`` as it goes, which
+        says what is gone if this stops midway.
         """
-
-        unlinked: set[tuple[str, str]] = set()
-        try:
-            self._unlink_all_but_last(target, on_file, unlinked)
-        except Exception:
-            if unlinked:
-                logger.info(
-                    "removal of %s/%s stopped with %s deleted; the title is no longer monitored",
-                    target.owner,
-                    target.key,
-                    counted(len(unlinked), "file"),
-                )
-                self._details.set_monitoring(target, monitored=False)
-            raise
-        return frozenset(unlinked)
-
-    def _unlink_all_but_last(
-        self,
-        target: LibraryTarget,
-        on_file: FileProgress | None,
-        unlinked: set[tuple[str, str]],
-    ) -> None:
 
         recorded = self._item_files.list(target)
         report = on_file or (lambda _done, _total: None)
         report(0, len(recorded))
         for done, item_file in enumerate(recorded[:-1], start=1):
-
-            def unlink(item: str = item_file.item_key, path: str = item_file.path) -> bool:
-                # An import may have replaced it since the list was read.
-                current = self._item_files.get(target, item)
-                if current is None or current.path != path:
-                    return False
-                outcome = self._delete_file(target, item, path, allow_target_siblings=True)
-                return outcome.status == "deleted"
-
-            if self._writes.run(unlink):
+            if self._writes.run(partial(self._unlink_recorded, target, item_file)):
                 unlinked.add((item_file.item_key, item_file.path))
             report(done, len(recorded))
             sleep(_BETWEEN_FILES_SECONDS)
 
-    def _delete_target_files(self, target: LibraryTarget) -> tuple[FileRemovalOutcome, ...]:
+    def _unlink_recorded(self, target: LibraryTarget, item_file: ItemFile) -> bool:
+        """Unlink one file unless an import replaced it since it was listed."""
+
+        item, path = item_file.item_key, item_file.path
+        current = self._item_files.get(target, item)
+        if current is None or current.path != path:
+            return False
+        outcome = self._delete_file(target, item, path, allow_target_siblings=True)
+        return outcome.status == "deleted"
+
+    def _delete_target_files(
+        self, target: LibraryTarget, unlinked: set[tuple[str, str]]
+    ) -> tuple[FileRemovalOutcome, ...]:
+        """Delete what is left of a title's files, inside its final host write.
+
+        Records are forgotten one by one only when a file failed and the title
+        stays; otherwise they go with it. A record forgotten before the next
+        unlink is a commit of its own, which rebuilds the title's summary, and
+        every other write waits for all of them.
+        """
+
         outcomes: list[FileRemovalOutcome] = []
+        handled: set[str] = set()
         for item_file in self._item_files.list(target):
+            item, path = item_file.item_key, item_file.path
             outcome = self._delete_file(
-                target, item_file.item_key, item_file.path, allow_target_siblings=True
+                target, item, path, allow_target_siblings=True, handled=handled
             )
             if outcome.status != "failed":
-                self._item_files.forget(target, item_file.item_key)
-                outcome = replace(outcome, record_removed=True)
+                handled.add(item)
+                status = "deleted" if (item, path) in unlinked else outcome.status
+                outcome = replace(outcome, status=status, record_removed=True)
+            if outcome.status == "deleted":
+                unlinked.add((item, path))
             outcomes.append(outcome)
+        if len(handled) < len(outcomes):
+            for item in handled:
+                self._item_files.forget(target, item)
         return tuple(outcomes)
 
     def _delete_file(
@@ -658,12 +670,16 @@ class TargetRemovalService:
         recorded: str,
         *,
         allow_target_siblings: bool,
+        handled: Collection[str] = (),
     ) -> FileRemovalOutcome:
+        """``handled`` items of the title no longer count as naming the file."""
+
         try:
             references = tuple(
                 existing
                 for existing in self._item_files.at_path(recorded)
-                if existing.target != target or existing.item_key != item
+                if existing.target != target
+                or (existing.item_key != item and existing.item_key not in handled)
             )
             if any(reference.target != target for reference in references) or (
                 references and not allow_target_siblings

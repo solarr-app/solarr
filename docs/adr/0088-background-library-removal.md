@@ -29,10 +29,10 @@ time once a minute, so reads could wait with it.
    make the item look missing, and an automatic search could download it again before the
    title is gone. The missing-file scan ([ADR-0078](0078-files-deleted-outside-solarr.md))
    would forget them for the same reason, so it leaves a title being removed alone. A
-   removal that stops midway leaves the title and its records, and removing it again
-   finishes the job. If a file is gone by then, the title is unmonitored: the scan will
-   report that file missing, and nothing may download it again. The outcome reports
-   `deleted` for a file either pass unlinked.
+   removal that stops midway, or fails with an error in the second pass, leaves the title
+   and its records, and removing it again finishes the job. If a file is gone by then, the
+   title is unmonitored: the scan will report that file missing, and nothing may download
+   it again. The outcome reports `deleted` for a file either pass unlinked.
 3. **The host runs removals in the background.** `POST /api/v1/library-removals` answers
    202 at once; one worker takes removals in order. An unexpected error fails that title,
    is logged, and the rest continue. Shutdown stops at the next file.
@@ -40,8 +40,8 @@ time once a minute, so reads could wait with it.
    that finished within the hour, so that whoever follows one can read how it ended.
    `JobService` does not resume interrupted jobs, so storing a removal would add only a
    record of it. It would also make starting one wait for the write lock, behind the
-   removal already running.
-   After a restart the removal is unknown, and a client that followed it says it stopped.
+   removal already running. After a restart the removal is unknown, and a client that
+   followed it says it stopped.
 5. **Progress names only failed files.** A client polls it, and a series can have hundreds.
 6. **The earlier routes stay.** `POST /api/v1/library/remove` and
    `DELETE /api/v1/library/{owner}/{key}` still answer with the final outcome and use the
@@ -60,6 +60,8 @@ time once a minute, so reads could wait with it.
 
 - Another write waits for at most one file, plus the second pass. That pass finds the files
   gone but still looks up each one, so it grows with their number (about a second for 600).
+  It commits once: records go with the title, and one by one only when the title stays,
+  because each commit rebuilds the title's summary (14 seconds for 600).
 - Between the passes, records name files that no longer exist, as they do when a file is
   deleted outside Solarr ([ADR-0078](0078-files-deleted-outside-solarr.md)).
 - A restart loses the report of a running removal, not the state of the library. A crash
