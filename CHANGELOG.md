@@ -5,6 +5,17 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.5.1] - 2026-12-27
+
+### Changed
+
+- The web UI loads faster. Solarr now compresses what it sends, and the main script no
+  longer includes a test language that only reviewers use. Together they cut that
+  script's download to less than a quarter of its former size.
+- Large library answers to apps such as Overseerr and Bazarr are compressed too. Clients
+  that do not ask for compression get the same content as before.
+- Selecting titles in a long library list responds faster.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
