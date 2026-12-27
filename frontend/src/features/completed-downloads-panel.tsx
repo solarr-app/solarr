@@ -72,6 +72,8 @@ function CompletedForm({ settings }: Readonly<{ settings: CompletedDownloads }>)
       <WriteState
         error={save.error}
         failedTitle={t('completedDownloads.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('completedDownloads.saved') : null}

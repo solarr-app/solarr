@@ -356,7 +356,9 @@ function ProviderActions({
       />
       <WriteState
         error={removal.error}
+        about={instanceSubject(t, instance)}
         failedTitle={t('providers.remove.failed')}
+        floating
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
         subject={t('providers.remove.subject')}

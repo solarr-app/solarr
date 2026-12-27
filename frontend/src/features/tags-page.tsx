@@ -235,7 +235,9 @@ function TagActions({
         // The host refuses a tag still in use, counting what uses it; the page
         // says those counts and what to do.
         error={referencedRefusal(t, remove.error)}
+        about={name}
         failedTitle={t('tags.remove.failed')}
+        floating
         isPending={remove.isPending}
         onDismiss={() => remove.reset()}
         subject={t('tags.remove.subject')}

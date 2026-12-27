@@ -10,7 +10,6 @@ import type { LocaleTag } from '../i18n/locales'
 import { useQualityName } from './quality-name'
 import { usePermission } from '../shell/permissions'
 import {
-  Button,
   Checkbox,
   DataTable,
   Disclosure,
@@ -138,7 +137,12 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
 
   return (
     <>
-      <FileRemovalOutcome onDismiss={() => setFileRemoval(null)} outcome={fileRemoval} />
+      <FileRemovalOutcome
+        key={fileRemoval?.item}
+        label={detail.items.find((one) => one.key === fileRemoval?.item)?.label}
+        onDismiss={() => setFileRemoval(null)}
+        outcome={fileRemoval}
+      />
 
       <Panel title={t('target.items.title')} tone={detail.missingCount > 0 ? 'attention' : 'ok'}>
         {detail.items.length === 0 ? (
@@ -199,21 +203,34 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
   )
 }
 
-/** What removing a file came to, kept above the row or section it was removed from. */
+/**
+ * What removing a file came to, held here because the row folds away with its file.
+ * Keyed by the item, so each answer is up for its own full time.
+ */
 function FileRemovalOutcome({
+  label,
   onDismiss,
   outcome,
-}: Readonly<{ onDismiss: () => void; outcome: FileRemovalResult | null }>) {
+}: Readonly<{
+  /** The item as its row names it. */
+  label: string | undefined
+  onDismiss: () => void
+  outcome: FileRemovalResult | null
+}>) {
   const t = useTranslate()
   return (
     <WriteState
       error={null}
-      failedTitle={t('target.file.remove.failed')}
+      about={label}
+      failedTitle={t('target.file.remove.failed', { item: label ?? '' })}
+      floating
+      needsReading={outcome?.status === 'failed'}
       isPending={false}
       onDismiss={onDismiss}
       outcome={
         outcome === null ? null : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <>
+            <p className="text-body-sm font-medium text-fg">{label}</p>
             <p
               className={
                 outcome.status === 'failed'
@@ -223,10 +240,7 @@ function FileRemovalOutcome({
             >
               {t(`target.file.remove.outcome.${outcome.status}`, { error: outcome.error ?? '' })}
             </p>
-            <Button onPress={onDismiss} variant="ghost">
-              {t('action.dismiss')}
-            </Button>
-          </div>
+          </>
         )
       }
       subject={t('target.file.remove.subject')}
@@ -257,7 +271,12 @@ export function TargetFile({
         onRetry={() => void operations.refetch()}
         operations={operations.data ?? []}
       />
-      <FileRemovalOutcome onDismiss={() => setRemoval(null)} outcome={removal} />
+      <FileRemovalOutcome
+        key={removal?.item}
+        label={item.label}
+        onDismiss={() => setRemoval(null)}
+        outcome={removal}
+      />
       <div className="text-body">
         <ItemState detail={detail} row={item} />
       </div>

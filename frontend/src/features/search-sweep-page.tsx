@@ -127,6 +127,8 @@ function SweepForm({ sweep }: Readonly<{ sweep: SearchSweep }>) {
       <WriteState
         error={save.error}
         failedTitle={t('searchSweep.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('searchSweep.saved') : null}
@@ -262,6 +264,8 @@ function RssForm({ sync }: Readonly<{ sync: RssSync }>) {
       <WriteState
         error={save.error}
         failedTitle={t('rssSync.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('rssSync.saved') : null}

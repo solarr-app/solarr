@@ -126,6 +126,8 @@ function AddFolder() {
           // The one conflict an add can meet is a folder already on the list.
           error={explainedRefusal(add.error, t('rootFolders.add.exists'))}
           failedTitle={t('rootFolders.add.failed')}
+          errorInPlace
+          floating
           isPending={add.isPending}
           onDismiss={() => add.reset()}
           outcome={
@@ -214,7 +216,9 @@ function Folders({
       )}
       <WriteState
         error={remove.error}
+        about={remove.variables}
         failedTitle={t('rootFolders.remove.failed')}
+        floating
         isPending={remove.isPending}
         onDismiss={() => remove.reset()}
         outcome={

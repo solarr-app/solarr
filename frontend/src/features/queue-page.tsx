@@ -23,7 +23,6 @@ import {
   type AcquisitionSearch,
 } from '../routing/state'
 import {
-  Button,
   Checkbox,
   DataTable,
   EmptyState,
@@ -93,42 +92,27 @@ export function QueuePage({ onSearch, search }: QueuePageProps) {
       >
         <StateFilter onChange={(state) => update({ state })} value={search.state} />
       </FilterBar>
-      {notices.length === 0 ? null : (
-        <div className="grid gap-2" data-testid="queue-notices">
-          {notices.map((item) => (
-            <div className="grid gap-1" key={item.key}>
-              <WriteState
-                error={item.error}
-                failedTitle={t('queue.notice.failed', {
-                  failed: item.failedTitle,
-                  title: item.title,
-                })}
-                isPending={false}
-                onDismiss={() => dismiss(item.key)}
-                outcome={
-                  item.outcome === null ? null : (
-                    <>
-                      <p className="text-body-sm font-medium text-fg">{item.title}</p>
-                      {item.outcome}
-                    </>
-                  )
-                }
-                subject={item.title}
-              />
-              {item.outcome === null ? null : (
-                <Button
-                  aria-label={t('queue.notice.dismiss', { title: item.title })}
-                  className="justify-self-start"
-                  onPress={() => dismiss(item.key)}
-                  variant="ghost"
-                >
-                  {t('action.dismiss')}
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {notices.map((item) => (
+        <WriteState
+          about={item.title}
+          error={item.error}
+          failedTitle={item.failedTitle}
+          floating
+          isPending={false}
+          key={`${item.key}:${item.turn}`}
+          needsReading={item.needsReading}
+          onDismiss={() => dismiss(item.key)}
+          outcome={
+            item.outcome === null ? null : (
+              <>
+                <p className="text-body-sm font-medium text-fg">{item.title}</p>
+                {item.outcome}
+              </>
+            )
+          }
+          subject={item.title}
+        />
+      ))}
       <div className="grid gap-3" ref={rowsRegion} {...held}>
         <ReadState
           data={query.data}

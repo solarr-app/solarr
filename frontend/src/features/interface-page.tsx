@@ -71,6 +71,8 @@ function StartPageChoice({ preferences }: Readonly<{ preferences: InterfacePrefe
       <WriteState
         error={save.error}
         failedTitle={t('interface.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('interface.saved') : null}
@@ -117,6 +119,8 @@ function FirstDayChoice({ preferences }: Readonly<{ preferences: InterfacePrefer
       <WriteState
         error={save.error}
         failedTitle={t('interface.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('interface.saved') : null}
@@ -220,6 +224,8 @@ function DateChoices({ preferences }: Readonly<{ preferences: InterfacePreferenc
       <WriteState
         error={save.error}
         failedTitle={t('interface.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('interface.saved') : null}
@@ -270,6 +276,8 @@ function NoticeChoices({ preferences }: Readonly<{ preferences: InterfacePrefere
       <WriteState
         error={save.error}
         failedTitle={t('interface.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('interface.saved') : null}

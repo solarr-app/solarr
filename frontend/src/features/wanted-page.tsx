@@ -483,7 +483,6 @@ function TitleSearch({
   statusUnavailable: boolean
 }>) {
   const t = useTranslate()
-  const failure = useFailureMessage()
   const search = useSearchWanted(wantedParts)
   const running = operations.some(
     (operation) => operation.target === row.target && searchOperationActive(operation),
@@ -505,11 +504,16 @@ function TitleSearch({
           <Icon className="size-4 shrink-0" name="search" />
         </Button>
       </Tooltip>
-      {refused === undefined ? null : (
-        <p className="max-w-56 text-body-sm text-status-critical" role="alert">
-          {failure(refused.error, t('wanted.selection.search.failed'))}
-        </p>
-      )}
+      {/* The button itself reads as pending. */}
+      <WriteState
+        about={row.title}
+        error={refused?.error ?? null}
+        failedTitle={t('wanted.selection.search.failed')}
+        floating
+        isPending={false}
+        onDismiss={() => search.reset()}
+        subject={t('wanted.selection.search.applying')}
+      />
     </div>
   )
 }

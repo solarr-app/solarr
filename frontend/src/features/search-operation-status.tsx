@@ -226,6 +226,8 @@ export function SearchOperationStatus({
 }: Readonly<SearchOperationStatusProps>) {
   const t = useTranslate()
   const cancel = useCancelSearchOperation()
+  // Named here: a refusal can outlive the row it was pressed in.
+  const [cancelling, setCancelling] = useState<string>()
   // Cancelling is a library write (ADR-0054); every role still reads progress.
   const canCancel = usePermission('library.manage')
   const anchor = useRef<HTMLDivElement>(null)
@@ -312,6 +314,7 @@ export function SearchOperationStatus({
               cancelTriggers={cancelTriggers}
               key={operation.id}
               onCancel={() => {
+                setCancelling(subjectOf(t, operation))
                 const trigger = cancelTriggers.current.get(operation.id)
                 cancel.mutate(operation.id, {
                   onSuccess: () => {
@@ -332,13 +335,6 @@ export function SearchOperationStatus({
             {t('searchOperation.more', { count: hidden.size })}
           </p>
         ) : null}
-        <WriteState
-          error={cancel.error}
-          failedTitle={t('searchOperation.cancel.failed')}
-          isPending={cancel.isPending}
-          onDismiss={() => cancel.reset()}
-          subject={t('searchOperation.cancel.subject')}
-        />
       </>
     )
     content = isInline ? (
@@ -399,6 +395,15 @@ export function SearchOperationStatus({
         ))}
       </div>
       {content}
+      <WriteState
+        about={cancelling}
+        error={cancel.error}
+        failedTitle={t('searchOperation.cancel.failed')}
+        floating
+        isPending={cancel.isPending}
+        onDismiss={() => cancel.reset()}
+        subject={t('searchOperation.cancel.subject')}
+      />
     </div>
   )
 }

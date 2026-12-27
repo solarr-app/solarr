@@ -68,6 +68,8 @@ function UnmonitorDeletedForm({ enabled: saved }: Readonly<{ enabled: boolean }>
       <WriteState
         error={save.error}
         failedTitle={t('unmonitorDeleted.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('unmonitorDeleted.saved') : null}

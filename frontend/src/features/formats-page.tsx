@@ -315,7 +315,9 @@ function FormatActions({
       />
       <WriteState
         error={removal.error}
+        about={row.name}
         failedTitle={t('formats.remove.failed')}
+        floating
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
         subject={t('formats.remove.subject')}

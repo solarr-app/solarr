@@ -121,6 +121,8 @@ function SeasonPacksForm({ settings }: Readonly<{ settings: SeasonPacks }>) {
       <WriteState
         error={save.error}
         failedTitle={t('seasonPacks.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('seasonPacks.saved') : null}

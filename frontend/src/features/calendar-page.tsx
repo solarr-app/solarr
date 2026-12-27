@@ -627,7 +627,9 @@ function CalendarSearchAction({
       {search.error === null ? null : (
         <WriteState
           error={search.error}
+          about={subject}
           failedTitle={t('target.search.failed')}
+          floating
           isPending={false}
           onDismiss={() => search.reset()}
           subject={t('target.search.subject')}

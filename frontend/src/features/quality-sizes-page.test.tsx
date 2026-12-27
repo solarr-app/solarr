@@ -546,7 +546,7 @@ test('a reset blocks saving while it is out, and a refused one keeps the held ed
   expect(slider(movie, 'Minimum', 'WEBDL-1080p')).toBeDisabled()
 
   refuse()
-  expect(await within(movie).findByText('The limit was not reset')).toBeInTheDocument()
+  expect(await screen.findByText('The limit was not reset: WEBDL-1080p')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
   expect(writes(requests)).toHaveLength(1)
   expect(within(movie).getByText('9.03 MB/min')).toBeInTheDocument()

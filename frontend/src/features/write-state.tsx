@@ -16,10 +16,18 @@ export type WriteStateProps = {
   onDismiss: () => void
   /**
    * Draw at the foot of the viewport instead of in place, for a write whose
-   * control is not where its answer would be: a selection toolbar follows the
-   * reader down a list, and goes away once the write empties the selection.
+   * control is not where its answer would be. A selection toolbar follows the
+   * reader down a list and goes away with the selection, and a row goes with
+   * what it was asked to remove.
    */
   floating?: boolean
+  /** Keep a floating write's refusal beside its form, where it can be corrected. */
+  errorInPlace?: boolean
+  /**
+   * What a floating message is about, such as a row's title: away from its row,
+   * neither "it was not removed" nor its Dismiss would say which one.
+   */
+  about?: string | undefined
   /** A floating outcome that names something that went wrong stays until dismissed. */
   needsReading?: boolean
 }
@@ -35,7 +43,9 @@ export type WriteStateProps = {
  * clean `floating` receipt passes by itself.
  */
 export function WriteState({
+  about,
   error,
+  errorInPlace = false,
   failedTitle,
   floating = false,
   isPending,
@@ -46,8 +56,8 @@ export function WriteState({
 }: WriteStateProps) {
   const t = useTranslate()
   const failure = useFailureMessage()
-  if (floating) {
-    const failed = error !== null && error !== undefined
+  const failed = error !== null && error !== undefined
+  if (floating && !(errorInPlace && failed && !isPending)) {
     if (!isPending && !failed && (outcome === undefined || outcome === null)) return null
     return (
       <ToastStack>
@@ -56,8 +66,15 @@ export function WriteState({
         ) : (
           <ToastCard
             isAlert={failed}
+            dismissLabel={about && t('queue.notice.dismiss', { title: about })}
             detail={failed ? failure(error, t('state.error.title')) : undefined}
-            message={failed ? failedTitle : outcome}
+            message={
+              !failed
+                ? outcome
+                : about === undefined
+                  ? failedTitle
+                  : t('queue.notice.failed', { failed: failedTitle, title: about })
+            }
             onDismiss={onDismiss}
             persistent={failed || needsReading}
             tone={failed || needsReading ? 'critical' : 'neutral'}
@@ -68,7 +85,7 @@ export function WriteState({
   }
   // Drawn at once: a person who just pressed the control is waiting for it.
   if (isPending) return <PendingState delayMs={0} subject={subject} />
-  if (error !== null && error !== undefined) {
+  if (failed) {
     return (
       <ErrorState
         description={failure(error, t('state.error.title'))}

@@ -671,7 +671,9 @@ function QualityRow({ row, view }: Readonly<{ row: QualitySizeRow; view: RowView
         <div className="col-span-full">
           <WriteState
             error={resetting.error}
+            about={quality}
             failedTitle={t('qualitySizes.reset.failed')}
+            floating
             isPending={resetting.isPending}
             onDismiss={() => resetting.reset()}
             subject={t('qualitySizes.reset.subject')}

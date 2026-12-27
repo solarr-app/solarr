@@ -173,7 +173,7 @@ test('RSS sync shows its last pass and saves its own two values', async () => {
   await user.type(interval, '30')
   await user.click(within(feeds).getByRole('button', { name: 'Save RSS sync' }))
 
-  expect(await within(feeds).findByText('RSS sync settings saved.')).toBeInTheDocument()
+  expect(await screen.findByText('RSS sync settings saved.')).toBeInTheDocument()
   expect(requests.filter((request) => request.method === 'PUT')).toEqual([
     {
       body: { enabled: false, interval_minutes: 30 },

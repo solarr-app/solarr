@@ -63,3 +63,17 @@ test('every toast stacks in one host instead of covering another', () => {
   expect(host).toContainElement(receipt!)
   expect(host).toContainElement(notice!)
 })
+
+test('Dismiss by keyboard hands focus back to where it came from', async () => {
+  const user = userEvent.setup()
+  render(
+    <>
+      <button autoFocus>Remove</button>
+      <ToastCard message="It was not removed." onDismiss={() => undefined} persistent />
+    </>,
+  )
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('button', { name: 'Remove' })).toHaveFocus()
+})

@@ -84,6 +84,8 @@ function ExtraFilesForm({ settings }: Readonly<{ settings: ExtraFiles }>) {
       <WriteState
         error={save.error}
         failedTitle={t('extraFiles.save.failed')}
+        errorInPlace
+        floating
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         outcome={save.isSuccess ? t('extraFiles.saved') : null}

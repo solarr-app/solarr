@@ -205,6 +205,7 @@ function RoleControl({
       <WriteState
         error={explainedRefusal(update.error, t('users.lastAdmin'))}
         failedTitle={t('users.role.failed', { username: user.username })}
+        floating
         isPending={update.isPending}
         onDismiss={() => update.reset()}
         subject={t('users.role.subject')}
@@ -267,7 +268,9 @@ function UserActions({
       </ConfirmAction>
       <WriteState
         error={explainedRefusal(removal.error, t('users.lastAdmin'))}
+        about={user.username}
         failedTitle={t('users.remove.failed')}
+        floating
         isPending={removal.isPending}
         onDismiss={() => removal.reset()}
         subject={t('users.remove.subject')}

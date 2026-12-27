@@ -206,12 +206,20 @@ export function BlockRelease({
       </ModalDialog>
       <WriteState
         error={onOutcome === undefined ? block.error : null}
+        about={subjects.length === 1 ? subjects[0]?.label : undefined}
         failedTitle={t('block.failed')}
+        floating
+        needsReading={block.data !== undefined && blockNeedsReading(block.data)}
         isPending={block.isPending}
         onDismiss={() => block.reset()}
         outcome={
           block.data === undefined || onOutcome !== undefined ? null : (
-            <BlockReceipt result={block.data} />
+            <>
+              {subjects.length === 1 ? (
+                <p className="text-body-sm font-medium break-all text-fg">{subjects[0]?.label}</p>
+              ) : null}
+              <BlockReceipt result={block.data} />
+            </>
           )
         }
         subject={t('block.subject')}
@@ -231,6 +239,17 @@ function SeedingCaution({ subjects }: Readonly<{ subjects: readonly BlockSubject
     <SeedingWarning acquisitionId={only.id} failed={only.state === 'failed'} />
   ) : (
     <SeedingNote />
+  )
+}
+
+/** Whether a receipt names a step that did not happen, so it must not pass unread. */
+export function blockNeedsReading(result: BlockResult): boolean {
+  return result.outcomes.some(
+    (outcome) =>
+      outcome.error !== null ||
+      outcome.removalError !== null ||
+      outcome.searchError !== null ||
+      outcome.detached.length > 0,
   )
 }
 

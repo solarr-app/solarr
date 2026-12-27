@@ -96,6 +96,7 @@ export function TitleSearch({ detail }: Readonly<{ detail: TargetDetail }>) {
         <WriteState
           error={search.error}
           failedTitle={t('target.search.failed')}
+          floating
           isPending={false}
           onDismiss={() => search.reset()}
           subject={t('target.search.subject')}
