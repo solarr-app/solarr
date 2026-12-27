@@ -203,13 +203,9 @@ class ClaimCoordinator:
             for module in self._modules
             if not allowed_domains or module.reader.domain in allowed_domains
         ]
-        readings_by_module = [(module, domain_readings(module.reader)[0]) for module in eligible]
-        if any(neutral for _, neutral in readings_by_module):
-            readings_by_module = [
-                (module, neutral) for module, neutral in readings_by_module if neutral
-            ]
         evaluations: list[TargetEvaluation] = []
-        for module, neutral in readings_by_module:
+        for module in eligible:
+            neutral = domain_readings(module.reader)[0]
             proposed = module.possible_targets(release_value, neutral)
             if len(set(proposed)) != len(proposed):
                 raise ValueError(f"module {module.owner!r} proposed duplicate targets")

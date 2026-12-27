@@ -45,6 +45,8 @@ calls through an opaque per-owner `ReleaseReader` protocol (`ReleaseReader` /
 `ReleaseReading`). `tv` and `movie` share one cached `VideoReleaseReader` so
 existing video parsing behavior and caching are unchanged, while non-video
 media types supply their own reader without touching `solarr-parser`.
+(`manual_import._title_reading` remains video-scoped until Plan 2/3 adds
+media-owned content classification and audiobook manual import.)
 
 ### 2. Carry `Release.categories` and partition RSS/manual import by media domain
 

@@ -519,5 +519,8 @@ def _positive_integer(value: str | None) -> int | None:
     stripped = value.strip()
     if not (stripped.isascii() and stripped.isdigit()):
         return None
-    parsed = int(stripped)
+    try:
+        parsed = int(stripped)
+    except ValueError:
+        return None
     return parsed if parsed > 0 else None

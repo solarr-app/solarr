@@ -303,3 +303,31 @@ def test_newznab_extracts_categories_from_attrs_and_category_elements() -> None:
 
     assert len(releases) == 1
     assert releases[0].categories == (2040, 2000)
+
+
+def test_newznab_ignores_oversized_category_ids() -> None:
+    oversized = "9" * 5000
+    payload = (
+        '<?xml version="1.0"?>'
+        '<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">'
+        "<channel><item>"
+        "<title>Movie.Title.2024.1080p-GRP</title>"
+        "<link>http://example.invalid/download/1</link>"
+        f'<newznab:attr name="category" value="{oversized}"/>'
+        '<newznab:attr name="category" value="2040"/>'
+        "</item></channel></rss>"
+    ).encode()
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="torrent")
+        releases = adapter.recent(FeedRequest((2000,)), 5.0)
+
+    assert len(releases) == 1
+    assert releases[0].categories == (2040,)

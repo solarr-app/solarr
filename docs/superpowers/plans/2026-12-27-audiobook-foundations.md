@@ -108,6 +108,7 @@
       refresh_target: Callable[..., RefreshOutcome]
       availability_write: Callable[[LibraryTarget, str], None] | None = None
 
+
   class MediaTypeRegistry:
       def __init__(self, descriptors: Sequence[MediaTypeDescriptor]) -> None: ...
       @property
@@ -221,6 +222,7 @@
   @dataclass(frozen=True, slots=True)
   class ReleaseReading:
       """Media-agnostic decision & naming facts extracted from one opaque reading."""
+
       release_title: str
       quality_definition_id: str | None
       revision: Revision
@@ -230,6 +232,7 @@
       #: Opaque module-private payload (e.g. ParsedRelease for video modules).
       detail: object
 
+
   class ReleaseReader(Protocol):
       @property
       def domain(self) -> str: ...
@@ -237,12 +240,16 @@
       def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]: ...
       def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]: ...
       def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]: ...
-      def parse_with_context(self, release_value: str, context: object) -> tuple[ReleaseReading, ...]: ...
+      def parse_with_context(
+          self, release_value: str, context: object
+      ) -> tuple[ReleaseReading, ...]: ...
       def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]: ...
       def release_group(self, title: str) -> str | None: ...
 
+
   class VideoReleaseReader:
       """Shared cached ReleaseReader for movie and tv, backed by solarr-parser."""
+
       ...
   ```
 - Consumes: `QualityRegistry` (to map video `(source, resolution, modifier)` → `quality_definition_id` inside `VideoReleaseReader`).

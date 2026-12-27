@@ -367,3 +367,61 @@ def test_quality_profile_service_injects_owner_reader_into_policy_and_policies(
         assert resolved[movie_target].reader is video_reader
     finally:
         engine.dispose()
+
+
+class _PermissiveNonVideoReader:
+    """Second-domain reader that returns a neutral reading for any filename."""
+
+    @property
+    def domain(self) -> str:
+        return "audiobook"
+
+    def parse_title(self, title: str) -> ReleaseReading | None:
+        return ReleaseReading(
+            release_title=title,
+            quality_definition_id="m4b-128",
+            revision=Revision(),
+            languages=(),
+            release_group=None,
+            edition=None,
+            detail=_SyntheticBookDetail(author="Unknown", title=title, codec="m4b"),
+        )
+
+    def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+        reading = self.parse_title(release_value)
+        return () if reading is None else (reading,)
+
+    def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
+        return self.parse_candidates(Path(path).name)
+
+    def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+        del release_value
+        return ()
+
+    def parse_with_context(self, release_value: str, context: object) -> tuple[ReleaseReading, ...]:
+        del context
+        return self.parse_candidates(release_value)
+
+    def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]:
+        del context
+        return self.parse_path_candidates(path)
+
+    def release_group(self, title: str) -> str | None:
+        del title
+        return None
+
+
+def test_resolve_path_movie_match_not_hidden_by_permissive_other_domain_reader() -> None:
+    from solarr.media import MovieEdition, MovieModule, MovieRecord
+
+    target = LibraryTarget("movie", "dune-2021")
+    edition = MovieEdition(MediaItem(target, "theatrical"), is_default=True)
+    movies = MovieModule("movie", (MovieRecord(target, "Dune", (), 2021, (edition,)),))
+    permissive = _SyntheticAudiobookModule(_PermissiveNonVideoReader())
+    coordinator = ClaimCoordinator((movies, permissive))
+
+    claims = coordinator.resolve_path("Dune.mkv")
+
+    assert len(claims) == 1
+    (claim,) = claims
+    assert claim.target == target

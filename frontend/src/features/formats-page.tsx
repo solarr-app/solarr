@@ -228,8 +228,10 @@ function FormatEntry({
           {/* Only the exception is marked: "Enabled" on every format said
             nothing a reader needed. */}
           {row.enabled ? null : <Badge>{t('formats.disabled')}</Badge>}
-          {/* Covering every known kind is the default, so only a narrower scope is marked. */}
-          {coversAllKinds(row.mediaKinds, knownKinds) ? null : (
+          {/* Covering every known kind is the default, so only a narrower scope is marked.
+            Hide the badge while the host's media kinds have not loaded so formats are not
+            falsely marked as restricted. */}
+          {knownKinds.length === 0 || coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
                 kinds: formatList(row.mediaKinds.map((kind) => mediaKindLabel(t, kind))),
@@ -1168,8 +1170,7 @@ function nameTaken(draft: FormatDraft, formats: readonly CustomFormatRow[]): boo
   const wanted = comparableName(draft.name)
   const own = draft.existing ? formats.find((row) => row.key === draft.key) : undefined
   const widened =
-    own !== undefined &&
-    !draft.mediaKinds.every((kind) => own.mediaKinds.includes(kind))
+    own !== undefined && !draft.mediaKinds.every((kind) => own.mediaKinds.includes(kind))
   if (own !== undefined && !widened && comparableName(own.name) === wanted) return false
   return formats.some(
     (row) =>

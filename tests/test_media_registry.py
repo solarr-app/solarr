@@ -97,6 +97,11 @@ def test_registry_rejects_duplicate_or_blank_owners() -> None:
         MediaTypeRegistry((_descriptor(""),))
 
 
+def test_registry_rejects_quality_domain_reader_domain_mismatch() -> None:
+    with pytest.raises(ValueError, match="quality_domain"):
+        MediaTypeRegistry((_descriptor("movie", quality_domain="audiobook"),))
+
+
 def test_registry_exposes_all_host_composition_maps() -> None:
     movie = _descriptor(
         "movie",

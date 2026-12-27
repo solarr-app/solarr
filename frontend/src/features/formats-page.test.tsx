@@ -729,7 +729,13 @@ test('a live test can ask only for the formats one media kind is judged by', asy
 
 test('an import for one media kind stores new formats for it and splits a shared one', async () => {
   const seriesLq = { ...movieLq, id: 6, key: 'lq-2', media_kinds: ['tv'] }
-  const sharedRemux = { ...movieLq, id: 8, key: 'remux', media_kinds: ['movie', 'tv'], name: 'Remux' }
+  const sharedRemux = {
+    ...movieLq,
+    id: 8,
+    key: 'remux',
+    media_kinds: ['movie', 'tv'],
+    name: 'Remux',
+  }
   const translated = (key: string, name: string, conflict: boolean) => ({
     conflict,
     enabled: true,
@@ -1309,4 +1315,32 @@ test('a format covering all known kinds omits the only-restriction badge', async
       kinds: source.formatList([label('mediaKind.movie'), label('mediaKind.tv')]),
     }),
   )
+})
+
+test('formats hide the only-restriction badge while media-kinds is pending or fails', async () => {
+  const allVideo = { ...hdBloat, key: 'all-video', media_kinds: ['movie', 'tv'], name: 'All Video' }
+  const onlyText = label('formats.mediaKinds.only', {
+    kinds: source.formatList([label('mediaKind.movie'), label('mediaKind.tv')]),
+  })
+
+  stubHost({
+    '/api/v1/custom-formats': json([allVideo]),
+    '/api/v1/media-kinds': () => new Promise<Response>(() => {}),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+
+  const pendingRender = renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+  const pendingRow = await screen.findByTestId('format-all-video')
+  expect(pendingRow).not.toHaveTextContent(onlyText)
+  pendingRender.unmount()
+
+  stubHost({
+    '/api/v1/custom-formats': json([allVideo]),
+    '/api/v1/media-kinds': () => Promise.reject(new Error('network down')),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+  const failedRow = await screen.findByTestId('format-all-video')
+  expect(failedRow).not.toHaveTextContent(onlyText)
 })

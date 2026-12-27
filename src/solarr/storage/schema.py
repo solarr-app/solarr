@@ -462,8 +462,8 @@ class CustomFormatRow(Base):
     # Carried for a syncing client that sets it; nothing reads it until this
     # host has a naming configuration (ADR-0028 Decisions 11 and 12).
     include_when_renaming: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # The media kinds the format judges, sorted and comma-joined; empty is
-    # every kind.
+    # The media kinds the format judges, sorted and comma-joined. Migration
+    # 0060 backfilled legacy empty values ("") to "movie,tv" (ADR-0090).
     media_kinds: Mapped[str] = mapped_column(String, nullable=False, default="", server_default="")
 
 

@@ -58,6 +58,11 @@ class MediaTypeRegistry:
                 raise ValueError("media type owner must be a non-empty trimmed string")
             if owner in by_owner:
                 raise ValueError(f"duplicate media type owner: {owner!r}")
+            if descriptor.quality_domain != descriptor.reader.domain:
+                raise ValueError(
+                    f"media type {owner!r} quality_domain {descriptor.quality_domain!r} "
+                    f"does not match reader domain {descriptor.reader.domain!r}"
+                )
             by_owner[owner] = descriptor
             ordered.append(descriptor)
         self._descriptors = tuple(ordered)

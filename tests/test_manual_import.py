@@ -1065,7 +1065,7 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
     class _AudiobookStub:
         def __init__(self) -> None:
             self._reader = _CountingAudiobookReader()
-            self.possible_targets_calls: list[str] = []
+            self.claims_calls: list[TargetEvaluation] = []
 
         @property
         def owner(self) -> str:
@@ -1085,8 +1085,8 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
         def possible_targets(
             self, release_value: str, neutral: tuple[ReleaseReading, ...]
         ) -> tuple[LibraryTarget, ...]:
-            del neutral
-            self.possible_targets_calls.append(release_value)
+            if not neutral:
+                return ()
             return (dune_book,) if "dune" in release_value.casefold() else ()
 
         def parser_context(self, target: LibraryTarget) -> object:
@@ -1100,6 +1100,7 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
         def claims(
             self, evaluation: TargetEvaluation, interpretations: tuple[ReleaseReading, ...]
         ) -> frozenset[MediaClaim]:
+            self.claims_calls.append(evaluation)
             return frozenset(
                 MediaClaim(evaluation.target, reading, (MediaItem(dune_book, "default"),))
                 for reading in interpretations
@@ -1138,7 +1139,7 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
     )
 
     assert [candidate.target for candidate in candidates] == [dune_movie]
-    assert audiobook_module.possible_targets_calls == []
+    assert audiobook_module.claims_calls == []
     # Each view is parsed once per domain (no redundant pre-parse pass).
     assert audiobook_module._reader.path_calls == ["Dune.2021.1080p.BluRay.x264-GRP.mkv"]
 
