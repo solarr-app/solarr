@@ -257,13 +257,15 @@ export async function responsiveGeometry(page) {
 
     await open(page, `${stack.solarr}/add`)
     await page.getByLabel('Title').fill('Blade Runner')
-    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    // Inside `main`: on a phone the top bar's search control has the same name.
+    await page.locator('main').getByRole('button', { name: 'Search', exact: true }).click()
     const candidate = page.locator('[data-testid="add-candidates"] > li').first()
     await candidate.waitFor({ state: 'visible', timeout: 60_000 })
     const candidatePoster = await requiredBox(candidate.locator('[data-poster]'), 'add result poster')
     const candidateTitle = await requiredBox(candidate.getByText(/Blade Runner/).first(), 'add result title')
+    // The journeys already added this title, so its action opens it instead.
     const candidateAction = await requiredBox(
-      candidate.getByRole('button', { name: /Add Blade Runner/ }),
+      candidate.getByRole('link', { name: /^Open Blade Runner/ }),
       'add result action',
     )
     if (
@@ -487,8 +489,49 @@ async function withinRouteDeadline(route, body) {
   }
 }
 
+/**
+ * Open a route and wait until it has nothing left to read.
+ *
+ * `open` returns on a page's first content: its rows or a second read may still
+ * be on the way, and an audit taken then passes text it never saw. The change feed never ends, so it
+ * is the one request not waited for.
+ */
+const QUIET_MS = 500
+const SETTLE_DEADLINE_MS = 60_000
+
+async function openSettled(page, url) {
+  const active = new Set()
+  let changed = Date.now()
+  const started = (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/events') return
+    active.add(request)
+    changed = Date.now()
+  }
+  const ended = (request) => {
+    if (active.delete(request)) changed = Date.now()
+  }
+  page.on('request', started)
+  page.on('requestfinished', ended)
+  page.on('requestfailed', ended)
+  try {
+    await open(page, url)
+    const deadline = Date.now() + SETTLE_DEADLINE_MS
+    while (active.size > 0 || Date.now() - changed < QUIET_MS) {
+      if (Date.now() > deadline) {
+        const urls = [...active].map((request) => request.url())
+        throw new Error(`${url} was still reading after ${SETTLE_DEADLINE_MS}ms: ${urls.join(', ')}`)
+      }
+      await page.waitForTimeout(50)
+    }
+  } finally {
+    page.off('request', started)
+    page.off('requestfinished', ended)
+    page.off('requestfailed', ended)
+  }
+}
+
 async function auditRoute(page, route, known) {
-  await open(page, `${stack.solarr}${route}?locale=en-XA`)
+  await openSettled(page, `${stack.solarr}${route}?locale=en-XA`)
   if ((await page.locator('html').getAttribute('lang')) !== 'en-XA') {
     throw new Error(`${route} did not apply the requested pseudo-locale`)
   }
