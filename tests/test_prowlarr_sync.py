@@ -12,9 +12,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator, Mapping
+from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from threading import Event
+from typing import Any, cast, override
 
 import pytest
 from fastapi.testclient import TestClient
@@ -459,6 +461,137 @@ def test_compatibility_indexer_update_preserves_native_tag_scope(
     assert created.status_code == 201
     assert updated.status_code == 202
     assert native.json()["tag_ids"] == [tag_id]
+
+
+def _configure(client: TestClient, key: str, **values: str) -> None:
+    """Edit an indexer's settings as Settings → Indexers does, keeping the rest."""
+
+    saved = client.get(f"/api/v1/indexers/{key}", headers=HEADERS).json()
+    edited = client.put(
+        f"/api/v1/indexers/{key}",
+        headers=HEADERS,
+        json={
+            "key": key,
+            "name": saved["name"],
+            "plugin_id": saved["plugin_id"],
+            "config_schema_version": saved["config_schema_version"],
+            "configuration": {
+                name: value
+                for name, value in {**saved["configuration"], **values}.items()
+                if name != "api_key"
+            },
+            "retain_secret_fields": ["api_key"],
+        },
+    )
+    assert edited.status_code == 200, edited.text
+
+
+def _configuration(client: TestClient, key: str) -> dict[str, str]:
+    answer = client.get(f"/api/v1/indexers/{key}", headers=HEADERS)
+    return cast("dict[str, str]", answer.json()["configuration"])
+
+
+def test_a_recorded_sync_update_keeps_the_timeout_set_in_solarr(
+    tmp_path: Path, reachable_indexer: str
+) -> None:
+    """Prowlarr sends no timeout, so its update must not reset one."""
+
+    surfaces = ("sonarr", "radarr")
+    keys = [f"{surface}:indexer:{remote_id}" for surface in surfaces for remote_id in (1, 2)]
+    with TestClient(create_app(tmp_path / "library.db", API_KEY)) as client:
+        for exchange in _scenario("sync_create"):
+            _send(client, exchange, reachable_indexer)
+        synced = {key: _configuration(client, key) for key in keys}
+        for key in keys:
+            # Prowlarr does send the path, so that edit is still undone.
+            _configure(client, key, timeout="30", api_path="/edited")
+        for exchange in _scenario("sync_update"):
+            _assert_matches(exchange, _send(client, exchange, reachable_indexer), reachable_indexer)
+        # The recording renames only the Torznab indexer; rename Newznab alike.
+        for surface in surfaces:
+            path = f"/{surface}/api/v3/indexer/1"
+            document = client.get(path, headers=HEADERS).json()
+            renamed = client.put(path, headers=HEADERS, json={**document, "name": "renamed"})
+            assert renamed.status_code == 202, renamed.text
+        updated = {key: _configuration(client, key) for key in keys}
+
+    assert updated == {key: {**synced[key], "timeout": "30"} for key in keys}
+
+
+def test_a_sync_update_still_defaults_a_field_prowlarr_could_have_sent(
+    tmp_path: Path, reachable_indexer: str
+) -> None:
+    definition = {
+        "id": 0,
+        "enableRss": True,
+        "name": "partial (Prowlarr)",
+        "implementation": "Torznab",
+        "configContract": "TorznabSettings",
+        "fields": [
+            {"name": "baseUrl", "value": reachable_indexer},
+            {"name": "apiKey", "value": "prowlarr-key"},
+            {"name": "minimumSeeders", "value": 5},
+            {"name": "categories", "value": [5030]},
+        ],
+    }
+    malformed = [
+        *definition["fields"][:2],
+        {"name": "minimumSeeders"},
+        {"name": "categories", "value": ["5030"]},
+    ]
+    with TestClient(create_app(tmp_path / "library.db", API_KEY)) as client:
+        client.post("/sonarr/api/v3/indexer", headers=HEADERS, json=definition)
+        before = _configuration(client, "sonarr:indexer:1")
+        updated = client.put(
+            "/sonarr/api/v3/indexer/1",
+            headers=HEADERS,
+            json={**definition, "id": 1, "fields": malformed},
+        )
+        after = _configuration(client, "sonarr:indexer:1")
+
+    assert updated.status_code == 202
+    assert (before["minimum_seeders"], before["tv_categories"]) == ("5", "5030")
+    assert "minimum_seeders" not in after
+    assert "tv_categories" not in after
+
+
+def test_a_sync_update_tests_the_connection_with_the_kept_timeout(tmp_path: Path) -> None:
+    release = Event()
+
+    class Slow(_CapsHandler):
+        @override
+        def do_GET(self) -> None:
+            if self.path.startswith("/slow"):
+                release.wait(3)
+            with suppress(OSError):
+                super().do_GET()
+
+    with serve(Slow) as url, TestClient(create_app(tmp_path / "library.db", API_KEY)) as client:
+        definition = {
+            "id": 0,
+            "enableRss": True,
+            "name": "slow (Prowlarr)",
+            "implementation": "Newznab",
+            "configContract": "NewznabSettings",
+            "fields": [
+                {"name": "baseUrl", "value": url},
+                {"name": "apiKey", "value": "prowlarr-key"},
+            ],
+        }
+        slow = {
+            **definition,
+            "id": 1,
+            "fields": [{"name": "baseUrl", "value": f"{url}/slow"}, definition["fields"][1]],
+        }
+        client.post("/sonarr/api/v3/indexer", headers=HEADERS, json=definition)
+        _configure(client, "sonarr:indexer:1", timeout="1")
+        # The answer takes longer than the kept timeout but less than the default.
+        refused = client.put("/sonarr/api/v3/indexer/1", headers=HEADERS, json=slow)
+        release.set()
+        # The same update passes once the indexer answers in time.
+        accepted = client.put("/sonarr/api/v3/indexer/1", headers=HEADERS, json=slow)
+
+    assert (refused.status_code, accepted.status_code) == (400, 202)
 
 
 def test_indexer_schema_asset_still_equals_the_capture() -> None:

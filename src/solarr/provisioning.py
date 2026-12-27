@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
@@ -44,6 +44,9 @@ class IndexerRequest:
     configuration: Mapping[str, str]
     document: str
     enabled: bool = True
+    # Configuration fields the upstream definition has no way to state. An
+    # update keeps their stored values instead of resetting them.
+    inexpressible: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +152,13 @@ class IndexerProvisioning:
             return resource, self._indexers.get(resource.instance_key).instance
 
         base_resource, base_instance = self._writes.run(snapshot)
+        # Merged before the probe, so it tests the configuration that is stored.
+        kept = {
+            field: value
+            for field, value in base_instance.configuration.items()
+            if field in request.inexpressible
+        }
+        request = replace(request, configuration={**kept, **request.configuration})
         if validate:
             self.test(request.plugin_id, request.configuration)
 

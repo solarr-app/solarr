@@ -36,7 +36,9 @@ check it. That is unrelated to Solarr's own version.
 Under Settings → Apps, add a **Sonarr** and a **Radarr** application with the addresses
 above. *Prowlarr Server* must be an address Solarr can reach, since Solarr searches
 through it. After **Sync App Indexers** the indexers appear under Settings → Indexers.
-Change them in Prowlarr, or the next sync undoes the edit.
+Change them in Prowlarr, or the next sync undoes the edit. The timeout and tags are the
+exceptions: set those in Solarr, and a sync keeps them. Prowlarr's own *Query Timeout* is
+how long it waits for the tracker, and is not synced.
 
 ## Overseerr
 
