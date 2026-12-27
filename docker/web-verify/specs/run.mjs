@@ -736,8 +736,11 @@ async function keepsPlace(page, name, toolbar, row, empty) {
 
 /** A press where the control already is: `click()` may scroll the page to it first. */
 async function pressInPlace(page, control) {
-  // Phone actions stay above the list, so there the reader goes back up to them.
-  if (viewport.width < STICKY_SELECTION_MIN_WIDTH) await control.scrollIntoViewIfNeeded()
+  // Phone actions stay above the list, so there the reader goes back up to them, clear
+  // of a message at the foot of the screen.
+  if (viewport.width < STICKY_SELECTION_MIN_WIDTH) {
+    await control.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  }
   // A dialog on its way out still covers the page.
   await control.evaluate(async (node) => {
     const reachable = () => {
