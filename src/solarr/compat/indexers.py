@@ -56,7 +56,8 @@ ENABLE_FLAGS = ("enableRss", "enableAutomaticSearch", "enableInteractiveSearch")
 NAME_PROPERTY = "Name"
 NO_CATEGORIES = "none"
 # Settings of the built-in adapters that no upstream field states, so they can
-# only be set in Solarr. A field upstream has but did not send, or sent
+# only be set in Solarr. Prowlarr's own query timeout bounds its requests to the
+# tracker and is never synced. A field upstream has but did not send, or sent
 # malformed, does not belong here: it falls back to the adapter's default.
 INEXPRESSIBLE = frozenset({"timeout"})
 # Each surface's category fields by the search kind configuration field they

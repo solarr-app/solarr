@@ -494,7 +494,7 @@ def _configuration(client: TestClient, key: str) -> dict[str, str]:
 def test_a_recorded_sync_update_keeps_the_timeout_set_in_solarr(
     tmp_path: Path, reachable_indexer: str
 ) -> None:
-    """Prowlarr has no timeout to send, so its update must not reset one."""
+    """Prowlarr sends no timeout, so its update must not reset one."""
 
     surfaces = ("sonarr", "radarr")
     keys = [f"{surface}:indexer:{remote_id}" for surface in surfaces for remote_id in (1, 2)]
