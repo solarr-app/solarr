@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from time import monotonic, sleep
@@ -31,27 +32,23 @@ BUILTINS = {
 }
 
 
-def _record(
-    channel: ScriptedPluginChannel, method: str, *, fail: frozenset[str] = frozenset()
-) -> dict[str, float]:
-    """The limit each instance's ``method`` call was given; ``fail`` ones then time out."""
+def _record(channel: ScriptedPluginChannel, method: str) -> dict[str, float]:
+    """The limit each instance's ``method`` call was given."""
 
     limits: dict[str, float] = {}
 
     def recorded(call: ScriptedCall) -> object:
         limits[call.generation.instance] = call.timeout
-        if call.generation.instance in fail:
-            raise TimeoutError("plugin call deadline exceeded")
         return call.proceed()
 
     channel.scripts[("*", method)] = recorded
     return limits
 
 
-def _pipeline_indexer(key: str, timeout: str | None) -> PluginInstance:
-    configuration = {"endpoint": f"http://{key}.invalid"}
-    if timeout is not None:
-        configuration["timeout"] = timeout
+def _pipeline_indexer(key: str, timeout: str, *, catalog: str = "") -> PluginInstance:
+    configuration = {"endpoint": f"http://{key}.invalid", "timeout": timeout}
+    if catalog:
+        configuration["catalog"] = catalog
     return PluginInstance(None, key, key.title(), "example.pipeline.indexer", 1, configuration)
 
 
@@ -67,10 +64,6 @@ def builtins(tmp_path: Path) -> tuple[IndexerService, ScriptedPluginChannel]:
         channel=channel,
     )
     return service, channel
-
-
-def _answered(_call: ScriptedCall) -> object:
-    return ProbeResult(True, "indexer responded")
 
 
 @pytest.mark.parametrize("plugin_id", BUILTINS)
@@ -89,7 +82,7 @@ def test_a_connection_test_waits_the_longer_of_its_limit_and_the_indexers_timeou
 
     def probed(call: ScriptedCall) -> object:
         limits.append(call.timeout)
-        return _answered(call)
+        return ProbeResult(True, "indexer responded")
 
     channel.scripts[("*", "probe")] = probed
     configuration = {"url": "http://indexer.invalid", "api_key": "secret"}
@@ -152,8 +145,9 @@ def test_the_search_deadline_still_cuts_a_longer_timeout_without_blaming_the_ind
     tmp_path: Path, remaining: float, limit: float, level: int
 ) -> None:
     pipeline, backoff = _backed_off_pipeline(tmp_path, Clock(STARTED + timedelta(hours=1)))
-    pipeline.indexers.add(_pipeline_indexer("patient", "90"))
-    limits = _record(pipeline.channel, "search", fail=frozenset({"patient"}))
+    # Its every search times out.
+    pipeline.indexers.add(_pipeline_indexer("patient", "90", catalog="broken"))
+    limits = _record(pipeline.channel, "search")
 
     pipeline.service.run_automatic(FILM, ("default",), operation_guard=lambda: remaining)
 
@@ -163,15 +157,9 @@ def test_the_search_deadline_still_cuts_a_longer_timeout_without_blaming_the_ind
 
 def test_a_feed_read_gives_only_the_indexer_with_a_longer_timeout_longer(tmp_path: Path) -> None:
     host = build(tmp_path, {"plain": "", "patient": ""})
+    patient = host.indexers.get("patient").instance
     host.indexers.replace(
-        PluginInstance(
-            host.indexers.get("patient").instance.id,
-            "patient",
-            "Patient",
-            "example.pipeline.feed",
-            1,
-            {"endpoint": "http://patient.invalid", "timeout": "75"},
-        )
+        replace(patient, configuration={**patient.configuration, "timeout": "75"})
     )
     limits = _record(host.channel, "recent")
 

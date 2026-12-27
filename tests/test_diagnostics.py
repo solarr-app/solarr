@@ -88,8 +88,8 @@ class FakeProviders:
     def probe(self, key: str) -> ProbeResult:
         return self.probes[key]()
 
-    def answer_timeout(self, key: str) -> float:
-        return self.answer_timeouts.get(key, 0.0)
+    def answer_limit(self, key: str, usual: float) -> float:
+        return max(usual, self.answer_timeouts.get(key, 0.0))
 
     def secret_values(self) -> tuple[str, ...]:
         return (SECRET,)

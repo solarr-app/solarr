@@ -182,8 +182,7 @@ class IndexerService(PluginInstanceService[Indexer]):
             self._backoff.forget(key)
 
     def search(self, key: str, query: IndexerQuery) -> tuple[Release, ...]:
-        limit = max(self._channel.limits.call, self.answer_timeout(key))
-        return self.search_with_timeout(key, query, limit)
+        return self.search_with_timeout(key, query, self._channel.limits.call)
 
     def search_with_timeout(
         self, key: str, query: IndexerQuery, timeout: float

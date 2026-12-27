@@ -58,9 +58,7 @@ logger = logging.getLogger("solarr.acquisition")
 # calls now use persistent instance workers, and up to four searches plus an
 # RSS pass can run side by side. One host-wide slot pool caps their concurrent
 # calls: eight keeps a 19-indexer search to three waves of at most 30 s, well
-# inside the five-minute operation deadline. Were all 19 given the longest
-# timeout, 90 s, three waves would take 270 s, still inside it; a search that
-# also waits on others' calls can reach the deadline, which then ends it.
+# inside the five-minute operation deadline. ADR-0067 weighs longer timeouts.
 INDEXER_FAN_OUT = 8
 
 #: How long one indexer may take over a search's queries, unless its own
@@ -408,7 +406,7 @@ class ReleaseJudge:
         def ask(indexer_key: str) -> tuple[bool, list[Release]]:
             """One indexer's queries in order under its own budget."""
 
-            limit = max(SEARCH_LIMIT, self._indexers.answer_timeout(indexer_key))
+            limit = self._indexers.answer_limit(indexer_key, SEARCH_LIMIT)
             deadline = self._clock() + limit
             seen: set[tuple[str, str]] = set()
             found: list[Release] = []

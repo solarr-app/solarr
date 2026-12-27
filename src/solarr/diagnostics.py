@@ -647,7 +647,7 @@ class ProviderSource(Protocol):
 
     def probe(self, key: str) -> ProbeResult: ...
 
-    def answer_timeout(self, key: str) -> float: ...
+    def answer_limit(self, key: str, usual: float) -> float: ...
 
     def secret_values(self) -> tuple[str, ...]: ...
 
@@ -763,11 +763,12 @@ def _run_plans(
 
     Each check has a hard deadline measured from its batch's start. A check
     that misses it is recorded as timed out and its thread is abandoned: it is a
-    daemon, and the answer it may still produce is simply never read. An
-    answer that came late, while a check with a longer deadline was waited
-    on, is timed out all the same.
+    daemon, and the answer it may still produce is simply never read. The
+    shortest deadlines go first, so no check is waited on past its own, and
+    slow ones share a batch.
     """
 
+    plans = sorted(plans, key=lambda plan: plan.timeout)
     results: list[CheckResult] = []
     for start in range(0, len(plans), CHECK_CONCURRENCY):
         batch = plans[start : start + CHECK_CONCURRENCY]
@@ -785,8 +786,6 @@ def _run_plans(
         for plan, answer in zip(batch, answers, strict=True):
             try:
                 outcome, elapsed = answer.get(timeout=max(0.0, began + plan.timeout - monotonic()))
-                if elapsed >= plan.timeout:
-                    raise Empty
             except Empty:
                 outcome = (
                     CheckStatus.ERROR,
@@ -1170,8 +1169,7 @@ class DiagnosticsService:
                     _Plan(
                         identity,
                         lambda source=source, key=key: _probe_outcome(source, key),
-                        # A connection given a longer timeout has that long here too.
-                        max(self._provider_timeout, source.answer_timeout(key)),
+                        source.answer_limit(key, self._provider_timeout),
                         "provider-timeout",
                     )
                 )

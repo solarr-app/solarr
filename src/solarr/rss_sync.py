@@ -66,7 +66,7 @@ class FeedSources(Protocol):
         self, key: str, request: FeedRequest, timeout: float
     ) -> tuple[Release, ...]: ...
 
-    def answer_timeout(self, key: str) -> float: ...
+    def answer_limit(self, key: str, usual: float) -> float: ...
 
     def display_name(self, key: str) -> str: ...
 
@@ -271,7 +271,7 @@ class RssSync:
                 stopped.set()
                 return None
             try:
-                limit = max(FEED_DEADLINE, self._indexers.answer_timeout(key))
+                limit = self._indexers.answer_limit(key, FEED_DEADLINE)
                 recent = self._indexers.recent_with_timeout(key, request, limit)
             except PluginStarting:
                 return None
