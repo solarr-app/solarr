@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from threading import Event, Thread
@@ -50,7 +51,7 @@ def _file(target: LibraryTarget, item: str, path: Path) -> ItemFile:
 
 
 def _service(
-    tmp_path: Path,
+    tmp_path: Path, owners: dict[str, Callable[[LibraryTarget], None]] | None = None
 ) -> tuple[TargetRemovalService, LibraryStore, ItemFileService, WriteCoordinator]:
     database = tmp_path / "library.db"
     migrate(database)
@@ -101,7 +102,7 @@ def _service(
             details,
             roots,
             writes,
-            {"movie": library.remove_movie, "tv": library.remove_tv},
+            {"movie": library.remove_movie, "tv": library.remove_tv} | (owners or {}),
         ),
         library,
         files,

@@ -1,0 +1,220 @@
+"""Library removals that run in the background and can be followed (ADR-0088).
+
+Deleting a long series' files takes longer than a browser or a proxy waits for
+an answer, so a removal is started and then followed. One worker takes them in
+order: each title is a sequence of host writes, and two at once would only wait
+for each other.
+
+They live in memory. A restart ends the work itself, and what it left is in the
+library to be removed again; a stored copy would say no more than that, and
+storing one would make starting a removal wait for the write the removal before
+it holds.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import Event, Lock
+from uuid import uuid4
+
+from solarr.library import FileRemovalOutcome, TargetRemovalService
+from solarr.log_text import counted, strip_urls
+from solarr.media import LibraryTarget
+
+logger = logging.getLogger(__name__)
+
+
+class RemovalTitleState(StrEnum):
+    PENDING = "pending"
+    REMOVING = "removing"
+    REMOVED = "removed"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class RemovalTitle:
+    """One title of a removal: where it stands, and what could not be deleted."""
+
+    target: LibraryTarget
+    #: Read when the removal started: nothing can name the title afterwards.
+    title: str
+    state: RemovalTitleState = RemovalTitleState.PENDING
+    files_done: int = 0
+    #: Zero until its files are counted, and when they are to stay on disk.
+    files_total: int = 0
+    failed_files: tuple[FileRemovalOutcome, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryRemoval:
+    """One removal as it stood when it was read."""
+
+    id: str
+    created: datetime
+    delete_files: bool
+    titles: tuple[RemovalTitle, ...]
+    ended: datetime | None = None
+
+    def count(self, state: RemovalTitleState) -> int:
+        return sum(title.state is state for title in self.titles)
+
+
+class _Stopped(Exception):
+    """The host is shutting down: leave the rest of this removal undone."""
+
+
+class LibraryRemovalRunner:
+    """Runs removals one after another and answers where each one stands."""
+
+    def __init__(self, removals: TargetRemovalService, *, keep_finished: int = 20) -> None:
+        self._removals = removals
+        self._keep_finished = keep_finished
+        self._lock = Lock()
+        #: By id, oldest first.
+        self._known: dict[str, LibraryRemoval] = {}
+        self._closing = Event()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="solarr-removal")
+
+    def start(
+        self, targets: Sequence[LibraryTarget], *, delete_files: bool = False
+    ) -> LibraryRemoval:
+        """Queue a removal and answer it at once, before any of its work."""
+
+        if not targets:
+            raise ValueError("a removal needs at least one target")
+        if len(set(targets)) != len(targets):
+            raise ValueError("a removal names a target twice")
+        removal = LibraryRemoval(
+            uuid4().hex,
+            datetime.now(UTC),
+            delete_files,
+            tuple(RemovalTitle(target, self._removals.title_of(target)) for target in targets),
+        )
+        with self._lock:
+            if self._closing.is_set():
+                raise RuntimeError("the host is shutting down")
+            self._known[removal.id] = removal
+            self._executor.submit(self._run, removal)
+        return removal
+
+    def get(self, removal_id: str) -> LibraryRemoval:
+        with self._lock:
+            removal = self._known.get(removal_id)
+        if removal is None:
+            raise LookupError(f"unknown removal: {removal_id!r}")
+        return removal
+
+    def list(self) -> tuple[LibraryRemoval, ...]:
+        """Every removal still running and the newest finished ones, oldest first."""
+
+        with self._lock:
+            return tuple(self._known.values())
+
+    def shutdown(self) -> None:
+        """Refuse new removals, and stop the running one at its next file."""
+
+        with self._lock:
+            self._closing.set()
+        self._executor.shutdown(wait=True, cancel_futures=True)
+
+    def _run(self, removal: LibraryRemoval) -> None:
+        logger.info(
+            "removal %s started: %s, files %s",
+            removal.id,
+            counted(len(removal.titles), "title"),
+            "deleted" if removal.delete_files else "kept",
+        )
+        try:
+            for index, title in enumerate(removal.titles):
+                self._remove(removal, index, title.target)
+        except _Stopped:
+            logger.warning("removal %s stopped by shutdown; what is left stays", removal.id)
+            return
+        ended = self._change(removal.id, lambda known: replace(known, ended=_after(known)))
+        logger.info(
+            "removal %s finished: %d removed, %d failed",
+            removal.id,
+            ended.count(RemovalTitleState.REMOVED),
+            ended.count(RemovalTitleState.FAILED),
+        )
+
+    def _remove(self, removal: LibraryRemoval, index: int, target: LibraryTarget) -> None:
+        def update(change: Callable[[RemovalTitle], RemovalTitle]) -> None:
+            self._change(
+                removal.id,
+                lambda known: replace(
+                    known,
+                    titles=tuple(
+                        change(title) if position == index else title
+                        for position, title in enumerate(known.titles)
+                    ),
+                ),
+            )
+
+        def on_file(done: int, total: int) -> None:
+            self._stop_if_closing()
+            update(lambda title: replace(title, files_done=done, files_total=total))
+
+        def fail(error: str, failed: tuple[FileRemovalOutcome, ...] = ()) -> None:
+            update(
+                lambda title: replace(
+                    title, state=RemovalTitleState.FAILED, error=error, failed_files=failed
+                )
+            )
+
+        self._stop_if_closing()
+        update(lambda title: replace(title, state=RemovalTitleState.REMOVING))
+        subject = f"{target.owner}/{target.key}"
+        try:
+            outcome = self._removals.remove_owned(
+                target, delete_files=removal.delete_files, on_file=on_file
+            )
+        except _Stopped:
+            raise
+        except (LookupError, OSError, ValueError) as error:
+            logger.warning("removal %s: %s was not removed: %s", removal.id, subject, error)
+            fail(str(error))
+        except Exception as error:
+            # A host bug or a storage failure: this title failed, the others may not.
+            logger.exception("removal %s: %s failed unexpectedly", removal.id, subject)
+            fail(f"{type(error).__name__}: {strip_urls(str(error))}")
+        else:
+            if outcome.removed:
+                update(lambda title: replace(title, state=RemovalTitleState.REMOVED))
+                return
+            failed = tuple(file for file in outcome.files if file.status == "failed")
+            logger.warning(
+                "removal %s: %s was not removed: %s%s",
+                removal.id,
+                subject,
+                outcome.error,
+                "".join(f"; {file.path}: {file.error}" for file in failed),
+            )
+            fail(outcome.error or "", failed)
+
+    def _stop_if_closing(self) -> None:
+        if self._closing.is_set():
+            raise _Stopped
+
+    def _change(
+        self, removal_id: str, change: Callable[[LibraryRemoval], LibraryRemoval]
+    ) -> LibraryRemoval:
+        with self._lock:
+            changed = change(self._known[removal_id])
+            self._known[removal_id] = changed
+            finished = [known.id for known in self._known.values() if known.ended is not None]
+            for surplus in finished[: max(0, len(finished) - self._keep_finished)]:
+                del self._known[surplus]
+            return changed
+
+
+def _after(removal: LibraryRemoval) -> datetime:
+    """Now, or the start if the clock stepped back since."""
+
+    return max(datetime.now(UTC), removal.created)
