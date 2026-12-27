@@ -97,6 +97,24 @@ and catalog refresh need the same "run every N, survive restart" shape.
    `ReleaseFetchError`; every other failed add still stops the pass. An add
    the client never answered (`uncertain`) counts for its own item and also
    stops the pass, so a hung client does not spend every item's backoff.
+   *Amended 2026-12-27 (issue #67):* a search whose chosen release cannot be
+   fetched tries its next acceptable release, best first, until one starts,
+   as upstream's `ProcessDownloadDecisions` does. `RELEASE_NOT_FETCHED` means
+   the links of all it tried failed.
+   - Only a failed link moves on. A client that refuses or never answers ends
+     the search as before, and counts against no release.
+   - Nothing is remembered about a release. The next search tries the best one
+     first again, so an HTTP 429 or a timeout never rules it out. Blocklisting
+     would; a timed skip needs stored state and an expiry to get right, and
+     still costs the item one search.
+   - Downloads from one host are 2 seconds apart within a search, as in
+     upstream's `DownloadService`. Another release is tried only while the
+     operation has time for a whole add, so the known outcome is recorded
+     instead of an uncertain one.
+   - Each next release is judged again first, since a person may have grabbed
+     the items meanwhile, and is skipped when no client takes its protocol.
+   - The releases that could not be fetched are listed with the acquisition's
+     refused releases, each with its reason.
 9. **Logging**: each pass logs one INFO line under `solarr.search_sweep`
    naming items searched, grabbed, answered with no releases, answered only with
    refused ones, without an eligible indexer, skipped and still due. The

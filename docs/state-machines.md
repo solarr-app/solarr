@@ -139,7 +139,7 @@ ADR-0044, ADR-0071.
 | State | Stored as |
 | --- | --- |
 | failed: no release (the search chose nothing) | `state = failed`, `release IS NULL`, `search_failure` |
-| failed: release not fetched (its download link failed) | `state = failed`, `release` set, `search_failure = release_not_fetched` |
+| failed: release not fetched (the download link of every release tried failed; `release` is the best) | `state = failed`, `release` set, `search_failure = release_not_fetched` |
 | failed: client or import refused | `state = failed`, `release` set, `search_failure IS NULL` |
 | grabbed, bound | `state = grabbed`, `handle` set, an `active_transfers` row (PK client+handle) |
 | grabbed, legacy unbound | the same without the binding row; adopted by `resolve_or_add` |

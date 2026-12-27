@@ -185,7 +185,10 @@ Messages stay English for people and may be reworded freely.
   is ever classified by it. *Amended 2026-12-25:* a chosen release whose own
   download link failed stores `release_not_fetched`, so the sweep can tell it
   from a client that refused the add, which still stores none (ADR-0055
-  decision 8).
+  decision 8). *Amended 2026-12-27:* it is stored only when the link of every
+  release the search tried failed; the record's release is then the best of
+  them. One dispatch covers all of a search's tries, so a cancellation after
+  the first is still answered as finishing (decision 3).
 
 ## Amendment: one phase table (2026-11-07)
 

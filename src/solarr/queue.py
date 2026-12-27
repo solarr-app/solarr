@@ -89,7 +89,7 @@ class RejectionCategory(StrEnum):
     BLOCKLISTED = "blocklisted"
     #: What it covers is already downloading.
     DOWNLOADING = "downloading"
-    #: Recorded before categories existed.
+    #: Its download link failed, or it was recorded before categories existed.
     OTHER = "other"
 
 
@@ -138,7 +138,7 @@ class SearchFailure(StrEnum):
     NOTHING_ACCEPTED = "nothing_accepted"
     #: No indexer returned a release at all.
     NO_CANDIDATES = "no_candidates"
-    #: A release was chosen and its own download link failed; the client is not at fault.
+    #: The download link of every release tried failed; the client is not at fault.
     RELEASE_NOT_FETCHED = "release_not_fetched"
 
 
