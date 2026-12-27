@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from time import sleep
 from typing import Literal
 
 from sqlalchemy import Engine, select
@@ -351,6 +352,14 @@ class FileRemovalOutcome:
     error: str | None = None
 
 
+#: Told how many of a title's recorded files were handled, and of how many.
+FileProgress = Callable[[int, int], None]
+
+#: How long a removal leaves the host write free between two files. The lock is
+#: not fair: taken again at once, a write waiting for it could wait for them all.
+_BETWEEN_FILES_SECONDS = 0.005
+
+
 @dataclass(frozen=True, slots=True)
 class TargetRemovalOutcome:
     """One target's result, including physical work a caller may need to retry."""
@@ -395,8 +404,17 @@ class TargetRemovalService:
         self._events = events
         self._title_of = title_of
 
+    def title_of(self, target: LibraryTarget) -> str:
+        """What a target is called; empty when nothing can name it."""
+
+        return (self._title_of(target) if self._title_of is not None else None) or ""
+
     def remove_owned(
-        self, target: LibraryTarget, *, delete_files: bool = False
+        self,
+        target: LibraryTarget,
+        *,
+        delete_files: bool = False,
+        on_file: FileProgress | None = None,
     ) -> TargetRemovalOutcome:
         """Remove a target addressed by nothing but its owner and key.
 
@@ -411,7 +429,7 @@ class TargetRemovalService:
         drop = self._owners.get(target.owner)
         if drop is None:
             raise LookupError(f"no media module owns targets of kind {target.owner!r}")
-        return self.remove(target, drop, delete_files=delete_files)
+        return self.remove(target, drop, delete_files=delete_files, on_file=on_file)
 
     def remove(
         self,
@@ -419,14 +437,28 @@ class TargetRemovalService:
         remove: Callable[[LibraryTarget], None],
         *,
         delete_files: bool = False,
+        on_file: FileProgress | None = None,
     ) -> TargetRemovalOutcome:
-        """Remove a library record and every host-owned fact keyed on its target."""
+        """Remove a library record and every host-owned fact keyed on its target.
+
+        All but its last file go first, each in its own host write (ADR-0088),
+        so a title with hundreds of them does not hold every other write.
+        ``on_file`` is told before the first file and after each of those,
+        outside the write; what it raises stops the removal there, with the
+        title and its records kept.
+        """
 
         # Named before the write: once removed, nothing can say what it was.
-        title = (self._title_of(target) if self._title_of is not None else None) or ""
+        title = self.title_of(target)
+        unlinked = self._unlink_target_files(target, on_file) if delete_files else frozenset()
 
         def run() -> TargetRemovalOutcome:
-            outcomes = self._delete_target_files(target) if delete_files else ()
+            outcomes = tuple(
+                replace(outcome, status="deleted")
+                if outcome.status == "already_missing" and (outcome.item, outcome.path) in unlinked
+                else outcome
+                for outcome in (self._delete_target_files(target) if delete_files else ())
+            )
             failures = tuple(outcome for outcome in outcomes if outcome.status == "failed")
             if failures:
                 return TargetRemovalOutcome(
@@ -516,6 +548,39 @@ class TargetRemovalService:
                 logger.warning("subtitle file %s was not removed: %s", subtitle, error)
                 problems.append(f"subtitle file {subtitle} was not removed: {error}")
         return problems
+
+    def _unlink_target_files(
+        self, target: LibraryTarget, on_file: FileProgress | None
+    ) -> frozenset[tuple[str, str]]:
+        """Unlink all but the last of a title's files, one host write at a time.
+
+        The last goes with the title in the pass that follows, so a title with
+        one file leaves no gap for an import to land in. Every record stays:
+        one forgotten here would make its item look missing, and an automatic
+        search could download it again before the title is gone. What fails is
+        left to that pass too, which tries it again and reports it. Returns the
+        item and path of each file unlinked.
+        """
+
+        recorded = self._item_files.list(target)
+        report = on_file or (lambda _done, _total: None)
+        unlinked: set[tuple[str, str]] = set()
+        report(0, len(recorded))
+        for done, item_file in enumerate(recorded[:-1], start=1):
+
+            def unlink(item: str = item_file.item_key, path: str = item_file.path) -> bool:
+                # An import may have replaced it since the list was read.
+                current = self._item_files.get(target, item)
+                if current is None or current.path != path:
+                    return False
+                outcome = self._delete_file(target, item, path, allow_target_siblings=True)
+                return outcome.status == "deleted"
+
+            if self._writes.run(unlink):
+                unlinked.add((item_file.item_key, item_file.path))
+            report(done, len(recorded))
+            sleep(_BETWEEN_FILES_SECONDS)
+        return frozenset(unlinked)
 
     def _delete_target_files(self, target: LibraryTarget) -> tuple[FileRemovalOutcome, ...]:
         outcomes: list[FileRemovalOutcome] = []

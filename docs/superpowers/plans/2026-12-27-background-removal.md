@@ -78,7 +78,11 @@
 
 ```python
 class RemovalTitleState(StrEnum):
-    PENDING = "pending"; REMOVING = "removing"; REMOVED = "removed"; FAILED = "failed"
+    PENDING = "pending"
+    REMOVING = "removing"
+    REMOVED = "removed"
+    FAILED = "failed"
+
 
 @dataclass(frozen=True, slots=True)
 class RemovalTitle:
@@ -90,19 +94,23 @@ class RemovalTitle:
     failed_files: tuple[FileRemovalOutcome, ...] = ()
     error: str | None = None
 
+
 @dataclass(frozen=True, slots=True)
 class LibraryRemoval:
-    id: str                 # uuid4().hex, unique across restarts
+    id: str  # uuid4().hex, unique across restarts
     created: datetime
     delete_files: bool
     titles: tuple[RemovalTitle, ...]
     ended: datetime | None = None
 
+
 class LibraryRemovalRunner:
     def __init__(self, removals: TargetRemovalService, *, keep_finished: int = 20) -> None: ...
-    def start(self, targets: Sequence[LibraryTarget], *, delete_files: bool = False) -> LibraryRemoval: ...
-    def get(self, removal_id: str) -> LibraryRemoval: ...   # LookupError when unknown
-    def list(self) -> tuple[LibraryRemoval, ...]: ...       # oldest first
+    def start(
+        self, targets: Sequence[LibraryTarget], *, delete_files: bool = False
+    ) -> LibraryRemoval: ...
+    def get(self, removal_id: str) -> LibraryRemoval: ...  # LookupError when unknown
+    def list(self) -> tuple[LibraryRemoval, ...]: ...  # oldest first
     def shutdown(self) -> None: ...
 ```
 

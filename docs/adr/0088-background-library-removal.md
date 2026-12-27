@@ -19,11 +19,12 @@ time once a minute, so reads could wait with it.
 
 ## Decision
 
-1. **A title's files are deleted in two passes.** Each recorded file is first unlinked in
-   its own host write, with a short pause between files so a waiting write gets the lock.
-   Then the removal of ADR-0045 runs unchanged in one write: files already gone count as
-   missing, a file imported meanwhile is deleted, a file that failed is tried once more,
-   and only then does the title go.
+1. **A title's files are deleted in two passes.** All but the last recorded file are first
+   unlinked, each in its own host write, with a short pause between files so a waiting
+   write gets the lock. Then the removal of ADR-0045 runs unchanged in one write: files
+   already gone count as missing, the last file and any imported meanwhile are deleted, a
+   file that failed is tried once more, and only then does the title go. A title with one
+   file therefore goes in one write, with no gap for an import to land in.
 2. **File records stay until the second pass.** Forgetting each record with its file would
    make the item look missing, and an automatic search could download it again before the
    title is gone. A removal that stops midway leaves the title and its records, and

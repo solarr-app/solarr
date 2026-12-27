@@ -65,8 +65,8 @@ proxy, and the host still stalls.
 
 With `delete_files`, `TargetRemovalService.remove` works in two passes:
 
-1. **Unlink pass.** Each recorded file is unlinked in its own write, with a 5 ms pause
-   between files so waiting writes get the lock. File *records stay*. Forgetting them
+1. **Unlink pass.** All but the last file are unlinked, each in its own write, with a 5 ms
+   pause between files so waiting writes get the lock. File *records stay*. Forgetting them
    here would make episodes look missing, and an automatic search could download them
    again in the middle of the deletion.
 2. **Final pass.** Today's code, unchanged, in one write. Files already gone count as
