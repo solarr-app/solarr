@@ -672,6 +672,25 @@ def test_the_health_check_says_when_failing_indexers_share_the_application_that_
     assert SYNC_KEY not in health.text
 
 
+def test_every_indexer_failing_behind_one_prowlarr_is_an_error_with_the_same_hint(
+    tmp_path: Path,
+) -> None:
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with TestClient(app) as client:
+        runtime: Runtime = app.state.runtime
+        for number, name in enumerate(("One", "Two"), start=1):
+            key = _sync(client, "sonarr", name, f"{PROWLARR}/{number}/")
+            runtime.indexers.record_failure(key)
+        health = client.get("/api/v1/diagnostics/health", headers={"X-Api-Key": "api-secret"})
+
+    check = next(c for c in health.json()["checks"] if c["id"] == "host:indexer-status")
+    assert (check["status"], check["message"], check["guidance"]) == (
+        "error",
+        "All indexers are unavailable due to failures",
+        "indexers-shared-source",
+    )
+
+
 def test_indexers_entered_by_hand_are_not_taken_for_synced_ones(tmp_path: Path) -> None:
     headers = {"X-Api-Key": "api-secret"}
     app = create_app(tmp_path / "library.db", "api-secret")

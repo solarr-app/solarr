@@ -107,10 +107,10 @@ Sonarr `develop` @ `cab419a` (Radarr shares the code):
    address before their Prowlarr number, and the series and movie entries of one
    indexer share the whole address, so they count once. The guidance does not name a
    challenge solver as the cause: Prowlarr answers a search with the same `429`,
-   "Indexer is disabled till … due to recent failures", whatever failed
-   (`NewznabController.cs`, read 2026-12-27). `GET /api/v1/indexer-status` lists
-   each indexer with a non-zero level: key, name, whether it is skipped now, level,
-   initial and most recent failure, and `disabled_until`.
+   "Indexer is disabled till … due to recent failures", whether a solver or the site
+   failed (`NewznabController.cs`, read 2026-12-27). `GET /api/v1/indexer-status`
+   lists each indexer with a non-zero level: key, name, whether it is skipped now,
+   level, initial and most recent failure, and `disabled_until`.
 6. **Log.** One warning when an indexer starts failing (`indexer 'X' is
    failing and is skipped until …`) and one info line when it answers again;
    escalations and each skip are debug lines. The per-call failure warning
