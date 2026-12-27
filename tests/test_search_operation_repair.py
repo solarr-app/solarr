@@ -69,11 +69,12 @@ class _Grabs:
         *,
         authorize_dispatch: Callable[[], None],
         operation_guard: Callable[[], float],
+        retry_time: Callable[[], float],
         late_dispatch: Callable[[AcquisitionRecord, PurePosixPath | None], None],
         quiet: bool = False,
         candidates: object = None,
     ) -> AutomaticResult:
-        del category, late_dispatch, quiet, candidates
+        del category, retry_time, late_dispatch, quiet, candidates
         self.calls += 1
         self.entered.set()
         assert self.release.wait(30)

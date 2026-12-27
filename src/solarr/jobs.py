@@ -211,6 +211,12 @@ class JobService:
                     raise
                 delay = min(delay * 2, _RETRY_CEILING)
 
+    @property
+    def closing(self) -> bool:
+        """Whether shutdown began: work in flight should start nothing further."""
+
+        return self._closing.is_set()
+
     def shutdown(self, *, wait: bool = True) -> None:
         self._closing.set()
         with self._lifecycle:

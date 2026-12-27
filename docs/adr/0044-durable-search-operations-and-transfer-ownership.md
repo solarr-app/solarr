@@ -188,7 +188,8 @@ Messages stay English for people and may be reworded freely.
   decision 8). *Amended 2026-12-27:* it is stored only when the link of every
   release the search tried failed; the record's release is then the best of
   them. One dispatch covers all of a search's tries, so a cancellation after
-  the first is still answered as finishing (decision 3).
+  the first is still answered as finishing (decision 3), but it starts no
+  further release, and neither does a search the host's shutdown waits for.
 
 ## Amendment: one phase table (2026-11-07)
 

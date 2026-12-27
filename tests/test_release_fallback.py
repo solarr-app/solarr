@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from solarr.acquisition import MAX_FAILED_LINKS
+from solarr.host import WriteCoordinator
+from solarr.jobs import JobService
 from solarr.media import LibraryTarget
 from solarr.plugin_channel import ScriptedCall
 from solarr.queue import (
@@ -20,6 +23,8 @@ from solarr.queue import (
     RejectionCategory,
     SearchFailure,
 )
+from solarr.search_operations import SearchOperationCoordinator
+from solarr.storage import JobStore, SearchOperationStore, create_library_engine
 from solarr_plugin_api import DownloadHandle, DownloadRequest, Release, ReleaseFetchError
 from tests.test_acquisition import Pipeline, Seams, _build_pipeline
 from tests.test_search_outcomes import _only, _operations
@@ -39,8 +44,14 @@ def _offer(pipeline: Pipeline, *releases: Release) -> None:
     pipeline.channel.scripts[("*", "search")] = lambda _call: releases
 
 
-def _answer(pipeline: Pipeline, failures: Mapping[str, Exception]) -> list[str]:
-    """Fail the adds of these titles and take every other; the titles asked for."""
+def _answer(
+    pipeline: Pipeline,
+    failures: Mapping[str, Exception],
+    *,
+    meanwhile: Callable[[], object] = lambda: None,
+) -> list[str]:
+    """Fail the adds of these titles, after ``meanwhile``, and take every other;
+    the titles asked for."""
 
     asked: list[str] = []
 
@@ -50,6 +61,7 @@ def _answer(pipeline: Pipeline, failures: Mapping[str, Exception]) -> list[str]:
         title = request.release.title
         asked.append(title)
         if title in failures:
+            meanwhile()
             raise failures[title]
         return DownloadHandle(f"handle-{title}")
 
@@ -187,7 +199,7 @@ def test_no_further_release_is_tried_without_time_for_a_whole_add(tmp_path: Path
     asked = _answer(pipeline, {BEST: _dead()})
 
     record = pipeline.service.run_automatic(
-        FILM, ("default",), operation_guard=lambda: 300.0 if not asked else 5.0
+        FILM, ("default",), operation_guard=lambda: 300.0, retry_time=lambda: 5.0
     ).record
 
     assert asked == [BEST]
@@ -198,21 +210,12 @@ def test_no_further_release_is_tried_without_time_for_a_whole_add(tmp_path: Path
 def test_items_grabbed_by_hand_meanwhile_are_not_grabbed_again(tmp_path: Path) -> None:
     pipeline = _build_pipeline(tmp_path)
     _offer(pipeline, _release(BEST), _release(NEXT))
-    asked: list[str] = []
     by_hand: list[AcquisitionRecord] = []
 
-    def add(call: ScriptedCall) -> object:
-        request = call.arguments[0]
-        assert isinstance(request, DownloadRequest)
-        asked.append(request.release.title)
-        if request.release.title == BEST:
-            by_hand.append(
-                pipeline.service.grab(FILM, ("default",), _release(BY_HAND), "controlled")
-            )
-            raise _dead()
-        return DownloadHandle(f"handle-{request.release.title}")
+    def grab() -> None:
+        by_hand.append(pipeline.service.grab(FILM, ("default",), _release(BY_HAND), "controlled"))
 
-    pipeline.channel.scripts[("*", "add")] = add
+    asked = _answer(pipeline, {BEST: _dead()}, meanwhile=grab)
 
     record = pipeline.service.start(FILM, ("default",))
 
@@ -227,8 +230,7 @@ def test_items_grabbed_by_hand_meanwhile_are_not_grabbed_again(tmp_path: Path) -
 @pytest.mark.parametrize(("host", "waits"), [("indexer.test", [2.0]), ("other.test", [])])
 def test_downloads_from_one_host_are_spaced(tmp_path: Path, host: str, waits: list[float]) -> None:
     paused: list[float] = []
-    pause: Callable[[float], None] = paused.append
-    pipeline = _build_pipeline(tmp_path, seams=Seams(pause=pause))
+    pipeline = _build_pipeline(tmp_path, seams=Seams(pause=paused.append))
     _offer(pipeline, _release(BEST), _release(NEXT, host=host))
     _answer(pipeline, {BEST: _dead()})
 
@@ -236,3 +238,92 @@ def test_downloads_from_one_host_are_spaced(tmp_path: Path, host: str, waits: li
 
     assert _title(record) == NEXT
     assert paused == waits
+
+
+def test_a_grab_by_hand_during_the_wait_between_links_is_seen(tmp_path: Path) -> None:
+    by_hand: list[AcquisitionRecord] = []
+
+    def grab(_seconds: float) -> None:
+        by_hand.append(pipeline.service.grab(FILM, ("default",), _release(BY_HAND), "controlled"))
+
+    pipeline = _build_pipeline(tmp_path, seams=Seams(pause=grab))
+    _offer(pipeline, _release(BEST), _release(NEXT))
+    asked = _answer(pipeline, {BEST: _dead()})
+
+    pipeline.service.start(FILM, ("default",))
+
+    assert asked == [BEST, BY_HAND]
+    assert [live.id for live in pipeline.service.live()] == [by_hand[0].id]
+
+
+def test_a_search_cancelled_between_links_starts_no_download(tmp_path: Path) -> None:
+    cancelling: list[bool] = []
+
+    def cancel(_seconds: float) -> None:
+        cancelling.append(store.cancel(_only(store).id)[1])
+
+    pipeline = _build_pipeline(tmp_path, seams=Seams(pause=cancel))
+    _offer(pipeline, _release(BEST), _release(NEXT))
+    asked = _answer(pipeline, {BEST: _dead()})
+
+    with _operations(tmp_path, pipeline) as store:
+        record = pipeline.service.start(FILM, ("default",))
+        operation = _only(store)
+
+    assert cancelling == [True]
+    assert asked == [BEST]
+    assert record.search_failure is SearchFailure.RELEASE_NOT_FETCHED
+    assert operation.outcome == "failed"
+
+
+def test_shutdown_waits_for_the_link_in_flight_and_no_further_one(tmp_path: Path) -> None:
+    pipeline = _build_pipeline(tmp_path)
+    _offer(pipeline, _release(BEST), _release(NEXT))
+    engine = create_library_engine(tmp_path / "library.db")
+    jobs = JobService(JobStore(engine), WriteCoordinator())
+    store = SearchOperationStore(engine)
+
+    # Shutdown begins while the first link is being read.
+    asked = _answer(pipeline, {BEST: _dead()}, meanwhile=lambda: jobs.shutdown(wait=False))
+    with SearchOperationCoordinator(store, jobs, pipeline.service):
+        record = pipeline.service.start(FILM, ("default",))
+
+    assert asked == [BEST]
+    assert record.search_failure is SearchFailure.RELEASE_NOT_FETCHED
+
+
+def test_an_indexer_whose_links_keep_failing_is_asked_no_further(tmp_path: Path) -> None:
+    pipeline = _build_pipeline(tmp_path, extra_indexers=[("other", "scripted")])
+    limited = [f"Blade.Runner.1982.1080p.BluRay.x264-DEAD{n}" for n in range(9)]
+
+    def search(call: ScriptedCall) -> object:
+        if call.generation.instance == "other":
+            return (_release(LAST, host="other.test"),)
+        return tuple(_release(title) for title in limited)
+
+    pipeline.channel.scripts[("*", "search")] = search
+    asked = _answer(pipeline, {title: _dead("HTTP 429") for title in limited})
+
+    record = pipeline.service.start(FILM, ("default",))
+
+    assert len(asked) == MAX_FAILED_LINKS + 1
+    assert _title(record) == LAST
+    assert record.state is AcquisitionState.GRABBED
+
+
+def test_releases_refused_after_a_failed_link_cost_one_wait_between_them(tmp_path: Path) -> None:
+    paused: list[float] = []
+    pipeline = _build_pipeline(tmp_path, seams=Seams(pause=paused.append))
+    _offer(pipeline, _release(BEST), _release(NEXT), _release(LAST))
+    _answer(
+        pipeline,
+        {BEST: _dead()},
+        meanwhile=lambda: pipeline.service.grab(
+            FILM, ("default",), _release(BY_HAND), "controlled"
+        ),
+    )
+
+    record = pipeline.service.start(FILM, ("default",))
+
+    assert [lost.title for lost in record.rejections] == [NEXT, LAST]
+    assert len(paused) == 1
