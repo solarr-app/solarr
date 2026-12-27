@@ -5,6 +5,32 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.7.0] - 2026-12-27
+
+### Added
+
+- When more than one indexer synced from the same Prowlarr is failing, **System → Status**
+  suggests checking Prowlarr first. It links to a new
+  [troubleshooting guide](docs/setup.md#prowlarr-indexers-fail-together) for indexers that
+  fail together, such as behind Cloudflare.
+
+### Changed
+
+- A Newznab or Torznab indexer's timeout can be up to 90 seconds; before, 30 was the most.
+  This helps an indexer that needs longer to answer, such as one Prowlarr reaches through
+  FlareSolverr. Searches, RSS sync, connection tests and the health check wait that long
+  for it. The default stays 10, and other indexers keep their limits. A timeout you had
+  already set above 30 now takes effect.
+- Plugin authors can mark a setting as the connection's timeout, so that Solarr waits up
+  to 90 seconds for it ([guide](docs/plugins.md#rules)).
+
+### Fixed
+
+- When a release's download link fails, an automatic search now tries the next acceptable
+  release instead of choosing the same one every time. The release that failed is listed
+  under the download's refused releases, and later searches can still choose it.
+- A Prowlarr sync no longer resets the timeout set on an indexer in Solarr to 10 seconds.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
