@@ -16,7 +16,6 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request, status
 from sqlalchemy import Engine, text
 from starlette.responses import JSONResponse, PlainTextResponse, Response
-from starlette.staticfiles import StaticFiles
 
 from solarr import __version__
 from solarr.accounts import AccountService, InitialAdmin, generate_setup_code
@@ -59,6 +58,7 @@ from solarr.compat.tags import routes as compat_tag_routes
 from solarr.compat.writes import routes as compat_write_routes
 from solarr.compat.writes import status_caches
 from solarr.completed_downloads import CompletedDownloads, CompletedDownloadSettings
+from solarr.compression import PrecompressedFiles, ResponseCompression
 from solarr.default_sources import offer_default_metadata_sources
 from solarr.diagnostics import (
     DiagnosticLog,
@@ -302,7 +302,7 @@ def _install_frontend(app: FastAPI, frontend_root: Path | None) -> None:
     if assets.is_dir():
         # A concrete mount makes an absent fingerprinted asset a real 404 even
         # when a browser navigation advertises that it accepts HTML.
-        app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
+        app.mount("/assets", PrecompressedFiles(directory=assets), name="frontend-assets")
         # The mount does not match a path holding a line break.
         app.add_route(everything_under("/assets"), _missing_asset, include_in_schema=False)
     # FastAPI's frontend router is lower priority than normal routes. The
@@ -1197,6 +1197,8 @@ def create_app(
         SecurityHeaders,
         csp=content_security_policy(index_html if index_html.is_file() else None),
     )
+    # Outside every layer that sets a header it reads, inside the body limit.
+    app.add_middleware(ResponseCompression)
     # Outermost, so no other layer buffers a body before it is counted.
     app.add_middleware(BodyLimit)
 

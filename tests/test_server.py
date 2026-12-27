@@ -263,7 +263,7 @@ def test_real_server_preserves_proxy_compatibility_and_streaming_protocols(
     def first_invalidation() -> tuple[dict[str, str], dict[str, object]]:
         request = Request(
             f"{server}/api/v1/events",
-            headers={"X-Api-Key": "server-secret"},
+            headers={"X-Api-Key": "server-secret", "Accept-Encoding": "gzip"},
         )
         with urlopen(request, timeout=5) as response:
             headers = {name.lower(): value for name, value in response.headers.items()}
@@ -353,6 +353,7 @@ def test_real_server_preserves_proxy_compatibility_and_streaming_protocols(
     assert created_status == 200
     assert stream_headers["content-type"].startswith("text/event-stream")
     assert stream_headers["x-accel-buffering"] == "no"
+    assert "content-encoding" not in stream_headers
     assert notice["scope"] == "library"
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
@@ -63,9 +64,15 @@ class CustomBuildHook(BuildHookInterface):
 
         client = repository / "src" / "solarr" / "web" / "client"
         index = client / "index.html"
-        if not index.is_file():
-            msg = "frontend build did not produce src/solarr/web/client/index.html"
-            raise RuntimeError(msg)
+        # Run as a script: Hatch loads this file alone, without tools/ to import from.
+        checked = subprocess.run(
+            (sys.executable, repository / "tools" / "check_frontend_artifact.py"),
+            check=False,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        if checked.returncode != 0:
+            raise RuntimeError(checked.stdout.strip() or "the frontend output check failed")
         canonical, replacements = _ROUTE_TIMESTAMP.subn(b',u:0,s:"success"', index.read_bytes())
         if replacements != 1:
             msg = "frontend index does not contain exactly one TanStack route timestamp"
@@ -74,7 +81,4 @@ class CustomBuildHook(BuildHookInterface):
             canonical, os.environ.get("SOLARR_WEB_BASE_PATH", "")
         )
         index.write_bytes(canonical)
-        if not any((client / "assets").glob("*")):
-            msg = "frontend build did not produce any client assets"
-            raise RuntimeError(msg)
         _require_compiled_prefix(client, os.environ.get("SOLARR_WEB_BASE_PATH", ""))

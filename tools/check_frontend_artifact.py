@@ -2,18 +2,38 @@
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
+
+
+def problem(client: Path) -> str | None:
+    """What a build left out of ``client``, or ``None`` when it is complete.
+
+    The host serves an asset without its compressed copies as before, only
+    larger, so nothing else would notice that they are missing (ADR-0086).
+    """
+
+    if not (client / "index.html").is_file():
+        return "frontend build did not produce src/solarr/web/client/index.html"
+    files = {path for path in (client / "assets").rglob("*") if path.is_file()}
+    assets = sorted(path for path in files if path.suffix not in {".br", ".gz"})
+    if not assets:
+        return "frontend build did not produce any client assets"
+    for asset in assets:
+        for suffix in (".br", ".gz"):
+            if Path(f"{asset}{suffix}") not in files:
+                return f"frontend build did not produce {asset.name}{suffix}"
+        # The standard library cannot read Brotli; the same build step writes both.
+        if gzip.decompress(Path(f"{asset}.gz").read_bytes()) != asset.read_bytes():
+            return f"{asset.name}.gz does not hold {asset.name}"
+    return None
 
 
 def main() -> int:
     repository = Path(__file__).resolve().parents[1]
-    client = repository / "src" / "solarr" / "web" / "client"
-    index = client / "index.html"
-    if not index.is_file():
-        print("frontend build did not produce src/solarr/web/client/index.html")
-        return 1
-    if not any((client / "assets").glob("*")):
-        print("frontend build did not produce any client assets")
+    found = problem(repository / "src" / "solarr" / "web" / "client")
+    if found is not None:
+        print(found)
         return 1
     return 0
 
