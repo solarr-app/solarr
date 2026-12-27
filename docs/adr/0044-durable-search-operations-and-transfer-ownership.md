@@ -89,7 +89,10 @@ external delivery.
    concurrent search and RSS pass (ADR-0057). An indexer's 30 s budget,
    shared by its queries and capped by the operation's remaining time, starts
    once it holds a slot; while it waits, the operation guard still ends the
-   wait at cancellation or the deadline. Fan-out threads are private to the
+   wait at cancellation or the deadline. (An indexer given a longer timeout has
+   that long instead of 30 s:
+   [ADR-0067](0067-out-of-process-plugin-execution.md), amended 2026-12-27.)
+   Fan-out threads are private to the
    search, never the search job pool. Answers keep the indexers' configured
    order, so judging and its tie-breaks do not depend on who replied first.
    A cancellation or deadline seen by any indexer call ends the search at

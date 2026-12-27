@@ -111,7 +111,13 @@ class PluginInstanceService[AdapterT: Probeable]:
         try:
             result = cast(
                 ProbeResult,
-                self._channel.call(generation, "probe", timeout=self._channel.limits.probe),
+                self._channel.call(
+                    generation,
+                    "probe",
+                    timeout=max(
+                        self._channel.limits.probe, self._stated_timeout(plugin_id, normalized)
+                    ),
+                ),
             )
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
             reason = self._describe(plugin_id, normalized, error)
@@ -132,7 +138,8 @@ class PluginInstanceService[AdapterT: Probeable]:
 
         instance = self._store.get(key)
         try:
-            result = cast(ProbeResult, self._call(key, "probe", timeout=self._channel.limits.probe))
+            limit = max(self._channel.limits.probe, self.answer_timeout(key))
+            result = cast(ProbeResult, self._call(key, "probe", timeout=limit))
         except PluginStarting:
             raise
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
@@ -142,6 +149,33 @@ class PluginInstanceService[AdapterT: Probeable]:
             result.ok,
             self._registry.redact_text(instance.plugin_id, instance.configuration, result.message),
         )
+
+    def answer_timeout(self, key: str) -> float:
+        """How long the instance's own settings let its service take to answer.
+
+        In seconds, at most ``ChannelLimits.answer``; 0 when its plugin marks no
+        such field. A caller takes the longer of this and its own limit, so only
+        an instance given a longer timeout is waited on for longer.
+        """
+
+        try:
+            instance = self._store.get(key)
+            return self._stated_timeout(instance.plugin_id, instance.configuration)
+        except Exception:  # noqa: BLE001 -- without an answer the caller's own limit stands
+            return 0.0
+
+    def _stated_timeout(self, plugin_id: str, configuration: Mapping[str, str]) -> float:
+        for field in self._registry.manifest(plugin_id).configuration:
+            if not field.answer_timeout:
+                continue
+            try:
+                seconds = float(configuration.get(field.name, field.default or ""))
+            except ValueError:
+                continue
+            # False for NaN too.
+            if seconds > 0:
+                return min(seconds, self._channel.limits.answer)
+        return 0.0
 
     def display_name(self, key: str) -> str:
         """The instance's configured name, or its key once it is gone."""

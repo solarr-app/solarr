@@ -51,7 +51,7 @@ INTERVAL_SETTING = "rss_sync.interval_minutes"
 DEFAULT_INTERVAL_MINUTES = 15
 INTERVAL_MINUTES_RANGE = (10, 120)
 
-#: How long one indexer's feed may take to answer.
+#: How long one indexer's feed may take to answer, unless its own timeout is longer.
 FEED_DEADLINE = 30.0
 
 _FEED = frozenset({"rss"})
@@ -65,6 +65,8 @@ class FeedSources(Protocol):
     def recent_with_timeout(
         self, key: str, request: FeedRequest, timeout: float
     ) -> tuple[Release, ...]: ...
+
+    def answer_timeout(self, key: str) -> float: ...
 
     def display_name(self, key: str) -> str: ...
 
@@ -269,7 +271,8 @@ class RssSync:
                 stopped.set()
                 return None
             try:
-                recent = self._indexers.recent_with_timeout(key, request, FEED_DEADLINE)
+                limit = max(FEED_DEADLINE, self._indexers.answer_timeout(key))
+                recent = self._indexers.recent_with_timeout(key, request, limit)
             except PluginStarting:
                 return None
             except PluginUnavailable as error:

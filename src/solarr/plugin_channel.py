@@ -74,6 +74,8 @@ class ChannelLimits:
     probe: float = 15.0
     call: float = 30.0
     snapshot: float = 120.0
+    #: The most a connection's own answer timeout may raise a limit to.
+    answer: float = 90.0
     grace: float = 10.0
     shutdown: float = 2.0
     backoff: float = 1.0

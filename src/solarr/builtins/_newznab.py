@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 #: Bound Newznab/Torznab XML responses so a hostile or broken indexer cannot exhaust memory.
 _MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+#: The longest configurable timeout: a challenge solver behind the indexer may
+#: take 60 seconds by default before the indexer itself answers.
+_MAX_TIMEOUT = 90.0
 
 
 class NewznabIndexer:
@@ -39,7 +42,7 @@ class NewznabIndexer:
         # Newznab-shaped feeds are conventionally served under /api, but the
         # path is per-indexer configuration, not a constant.
         self._api_path = "/" + configuration.get("api_path", "/api").strip("/")
-        self._timeout = min(float(configuration.get("timeout", "10")), 30.0)
+        self._timeout = min(float(configuration.get("timeout", "10")), _MAX_TIMEOUT)
         self._protocol = protocol
         # Upstream's IndexerDefaults.MINIMUM_SEEDERS for a torrent indexer; a
         # usenet release has no seeders to require.

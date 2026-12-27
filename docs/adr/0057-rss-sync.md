@@ -49,7 +49,7 @@ Sonarr `develop` @ `cab419a`, Radarr `develop` @ `2c205ed`:
    `rss_sync.interval_minutes` (default 15, 10–120). Sonarr's default; one
    Solarr host serves both kinds.
    1. Read every enabled, running RSS-capable indexer, each under a 30 s
-      deadline, asking for the union of every media module's
+      deadline (longer for one given a longer timeout, ADR-0067), asking for the union of every media module's
       `feed_categories` (the Newznab category families its releases are
       posted under; the module states them, so core names no kind). A
       failing indexer is a WARNING; the pass continues.
