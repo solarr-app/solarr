@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Protocol, runtime_checkable
 
 from .claims import (
     LibraryTarget,
@@ -16,6 +17,25 @@ from .reader import ReleaseReader, ReleaseReading, TitleInheritingReader
 
 NeutralReader = Callable[[ReleaseReader, str], tuple[ReleaseReading, ...]]
 ContextReader = Callable[[ReleaseReader, str, object], tuple[ReleaseReading, ...]]
+
+
+@runtime_checkable
+class _CategorizedModule(Protocol):
+    @property
+    def feed_categories(self) -> tuple[int, ...]: ...
+
+
+def _category_matches(category: int, spec: int) -> bool:
+    """Whether a release's Newznab ``category`` belongs to a module's ``spec``.
+
+    Thousand-family bases (e.g. ``2000``, ``5000``) cover every sub-category in
+    that thousand (``2040``, ``5070``); specific sub-categories (e.g. ``3030``)
+    match only themselves.
+    """
+
+    if spec > 0 and spec % 1000 == 0:
+        return (category // 1000) * 1000 == spec
+    return category == spec
 
 
 def _no_fallback(_reader: ReleaseReader, _release_value: str) -> tuple[ReleaseReading, ...]:
@@ -37,6 +57,7 @@ class ClaimCoordinator:
 
     def __init__(self, modules: tuple[MediaTypeModule, ...]) -> None:
         registry: dict[str, MediaTypeModule] = {}
+        domain_categories: dict[str, set[int]] = {}
         for module in modules:
             owner = module.owner
             if not owner.strip():
@@ -44,14 +65,22 @@ class ClaimCoordinator:
             if owner in registry:
                 raise ValueError(f"duplicate module owner: {owner!r}")
             registry[owner] = module
+            if isinstance(module, _CategorizedModule):
+                domain_categories.setdefault(module.reader.domain, set()).update(
+                    module.feed_categories
+                )
         self._modules = modules
         self._registry = registry
+        self._domain_categories: dict[str, frozenset[int]] = {
+            domain: frozenset(categories) for domain, categories in domain_categories.items()
+        }
 
     def resolve(
         self,
         release_value: str,
         *,
         scope: tuple[LibraryTarget, ...] = (),
+        categories: tuple[int, ...] = (),
     ) -> frozenset[MediaClaim]:
         return self._resolve(
             release_value,
@@ -59,6 +88,7 @@ class ClaimCoordinator:
             lambda reader, value: reader.parse_candidates(value),
             lambda reader, value, context: reader.parse_with_context(value, context),
             lambda reader, value: reader.fallback_candidates(value),
+            allowed_domains=() if scope else self._matched_domains(categories),
         )
 
     def resolve_path(
@@ -87,6 +117,22 @@ class ClaimCoordinator:
             _no_fallback,
         )
 
+    def _matched_domains(self, categories: tuple[int, ...]) -> frozenset[str]:
+        """Domains whose derived ``feed_categories`` match at least one category.
+
+        Unknown or custom categories co-occurring with a known domain category
+        are ignored. Returns an empty set only when no category matches any
+        known domain, in which case every registered module is evaluated.
+        """
+
+        if not categories:
+            return frozenset()
+        return frozenset(
+            domain
+            for domain, specs in self._domain_categories.items()
+            if any(_category_matches(category, spec) for category in categories for spec in specs)
+        )
+
     def _resolve(
         self,
         release_value: str,
@@ -94,6 +140,8 @@ class ClaimCoordinator:
         neutral_reader: NeutralReader,
         context_reader: ContextReader,
         fallback_reader: NeutralReader,
+        *,
+        allowed_domains: frozenset[str] | tuple[str, ...] = (),
     ) -> frozenset[MediaClaim]:
         """``fallback_reader`` reads what no candidate reading covers, and only
         then: a release name nothing parses may still name a whole season by
@@ -116,7 +164,7 @@ class ClaimCoordinator:
                 fallback_by_domain[domain] = fallback
             return neutral_by_domain[domain], fallback_by_domain[domain]
 
-        evaluations = self._evaluations(release_value, domain_readings, scope)
+        evaluations = self._evaluations(release_value, domain_readings, scope, allowed_domains)
         accepted: set[MediaClaim] = set()
 
         for evaluation in evaluations:
@@ -139,6 +187,7 @@ class ClaimCoordinator:
             [ReleaseReader], tuple[tuple[ReleaseReading, ...], tuple[ReleaseReading, ...]]
         ],
         scope: tuple[LibraryTarget, ...],
+        allowed_domains: frozenset[str] | tuple[str, ...] = (),
     ) -> tuple[TargetEvaluation, ...]:
         if scope:
             unique_targets = tuple(dict.fromkeys(scope))
@@ -151,6 +200,8 @@ class ClaimCoordinator:
 
         evaluations: list[TargetEvaluation] = []
         for module in self._modules:
+            if allowed_domains and module.reader.domain not in allowed_domains:
+                continue
             neutral, _ = domain_readings(module.reader)
             proposed = module.possible_targets(release_value, neutral)
             if len(set(proposed)) != len(proposed):

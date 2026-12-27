@@ -983,3 +983,217 @@ def test_a_reviewed_import_reads_a_file_once_and_never_under_the_write(
     assert outcome["results"][0]["status"] == "imported", outcome
     assert outcome["results"][0]["destination"].endswith("Blade Runner (1982).mkv")
     assert calls.read_text().splitlines() == ["read"]
+
+
+def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path(
+    tmp_path: Path,
+) -> None:
+    """A foreign-domain module whose reader ignores video paths is never asked to claim them."""
+
+    from solarr.manual_import import ImportableModule, ManualImportService
+    from solarr.media import (
+        ClaimCoordinator,
+        ItemPresentation,
+        LibraryTarget,
+        MediaClaim,
+        MediaItem,
+        MovieEdition,
+        MovieModule,
+        MovieRecord,
+        ReleaseReader,
+        ReleaseReading,
+        TargetEvaluation,
+        TargetPresentation,
+    )
+    from solarr_parser import Revision
+
+    dune_movie = LibraryTarget("movie", "dune-2021")
+    dune_book = LibraryTarget("audiobook", "dune")
+    movie_module = MovieModule(
+        "movie",
+        (
+            MovieRecord(
+                dune_movie,
+                "Dune",
+                (),
+                2021,
+                (MovieEdition(MediaItem(dune_movie, "default"), is_default=True),),
+            ),
+        ),
+    )
+
+    class _CountingAudiobookReader:
+        def __init__(self) -> None:
+            self.path_calls: list[str] = []
+
+        @property
+        def domain(self) -> str:
+            return "audiobook"
+
+        def parse_title(self, title: str) -> ReleaseReading | None:
+            del title
+            return None
+
+        def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+            del release_value
+            return ()
+
+        def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
+            self.path_calls.append(path)
+            if path.casefold().endswith(".m4b"):
+                return (ReleaseReading(path, "unknown", Revision(), (), None, None, path),)
+            return ()
+
+        def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+            del release_value
+            return ()
+
+        def parse_with_context(
+            self, release_value: str, context: object
+        ) -> tuple[ReleaseReading, ...]:
+            del release_value, context
+            return ()
+
+        def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]:
+            del context
+            return self.parse_path_candidates(path)
+
+        def release_group(self, title: str) -> str | None:
+            del title
+            return None
+
+    class _AudiobookStub:
+        def __init__(self) -> None:
+            self._reader = _CountingAudiobookReader()
+            self.possible_targets_calls: list[str] = []
+
+        @property
+        def owner(self) -> str:
+            return "audiobook"
+
+        @property
+        def reader(self) -> ReleaseReader:
+            return self._reader
+
+        @property
+        def feed_categories(self) -> tuple[int, ...]:
+            return (3030,)
+
+        def targets(self) -> tuple[LibraryTarget, ...]:
+            return (dune_book,)
+
+        def possible_targets(
+            self, release_value: str, neutral: tuple[ReleaseReading, ...]
+        ) -> tuple[LibraryTarget, ...]:
+            del neutral
+            self.possible_targets_calls.append(release_value)
+            return (dune_book,) if "dune" in release_value.casefold() else ()
+
+        def parser_context(self, target: LibraryTarget) -> object:
+            del target
+            return "Dune"
+
+        def expand(self, target: LibraryTarget) -> tuple[MediaItem, ...]:
+            del target
+            return (MediaItem(dune_book, "default"),)
+
+        def claims(
+            self, evaluation: TargetEvaluation, interpretations: tuple[ReleaseReading, ...]
+        ) -> frozenset[MediaClaim]:
+            return frozenset(
+                MediaClaim(evaluation.target, reading, (MediaItem(dune_book, "default"),))
+                for reading in interpretations
+            )
+
+        def select(
+            self, target: LibraryTarget, claims: frozenset[MediaClaim]
+        ) -> tuple[MediaClaim, ...]:
+            del target
+            return tuple(claims)
+
+        def presentation(self, target: LibraryTarget) -> TargetPresentation:
+            del target
+            item = MediaItem(dune_book, "default")
+            return TargetPresentation(
+                dune_book,
+                "audiobook",
+                "Dune",
+                "dune",
+                None,
+                (ItemPresentation(item, "Dune", (0,)),),
+            )
+
+        def presentations(self) -> tuple[TargetPresentation, ...]:
+            return (self.presentation(dune_book),)
+
+    audiobook_module = _AudiobookStub()
+    modules: dict[str, ImportableModule] = {
+        "movie": cast(ImportableModule, movie_module),
+        "audiobook": cast(ImportableModule, audiobook_module),
+    }
+    coordinator = ClaimCoordinator(tuple(modules.values()))
+
+    candidates = ManualImportService._candidates(
+        coordinator, modules, tmp_path, "Dune.2021.1080p.BluRay.x264-GRP.mkv"
+    )
+
+    assert [candidate.target for candidate in candidates] == [dune_movie]
+    assert audiobook_module.possible_targets_calls == []
+
+
+def test_folder_claims_parses_each_folder_once_per_domain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Movie and TV share the 'video' reader domain, so a folder is parsed once, not twice."""
+
+    from solarr.manual_import import ImportableModule, _folder_claims
+    from solarr.media import (
+        DEFAULT_VIDEO_READER,
+        ClaimCoordinator,
+        EpisodeRecord,
+        LibraryTarget,
+        MediaItem,
+        MovieEdition,
+        MovieModule,
+        MovieRecord,
+        TvModule,
+        TvRecord,
+    )
+
+    show = LibraryTarget("tv", "show-name")
+    film = LibraryTarget("movie", "other-film")
+    tv_module = TvModule(
+        "tv",
+        (TvRecord(show, "Show Name", (), (EpisodeRecord(MediaItem(show, "s01e02"), 1, 2),)),),
+    )
+    movie_module = MovieModule(
+        "movie",
+        (
+            MovieRecord(
+                film,
+                "Other Film",
+                (),
+                2020,
+                (MovieEdition(MediaItem(film, "default"), is_default=True),),
+            ),
+        ),
+    )
+    modules: dict[str, ImportableModule] = {
+        "movie": cast(ImportableModule, movie_module),
+        "tv": cast(ImportableModule, tv_module),
+    }
+    coordinator = ClaimCoordinator(tuple(modules.values()))
+
+    parsed_folders: list[str] = []
+    original = DEFAULT_VIDEO_READER.parse_candidates
+
+    def counting(release_value: str) -> tuple[Any, ...]:
+        parsed_folders.append(release_value)
+        return original(release_value)
+
+    monkeypatch.setattr(DEFAULT_VIDEO_READER, "parse_candidates", counting)
+
+    claims = _folder_claims(coordinator, modules, tmp_path, "Show Name/Season 01/02.mkv")
+
+    assert {claim.target for claim in claims} == {show}
+    assert parsed_folders.count("Show Name") == 1

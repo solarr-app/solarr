@@ -43,6 +43,7 @@ from solarr.media import (
     MediaClaim,
     MediaItem,
     PresentableModule,
+    ReleaseReading,
     TargetPresentation,
     item_summary,
     states_media,
@@ -416,13 +417,18 @@ class ManualImportService:
         root: Path,
         relative: str,
     ) -> tuple[MatchCandidate, ...]:
+        views = _views(root, relative)
+        active = _modules_for_path(modules, views)
+        path_coordinator = (
+            coordinator if len(active) == len(modules) else ClaimCoordinator(tuple(active.values()))
+        )
         claims: frozenset[MediaClaim] = frozenset()
-        for view in _views(root, relative):
-            claims = coordinator.resolve_path(view)
+        for view in views:
+            claims = path_coordinator.resolve_path(view)
             if claims:
                 break
         if not claims:
-            claims = _folder_claims(coordinator, modules, root, relative)
+            claims = _folder_claims(path_coordinator, active, root, relative)
         targets: dict[LibraryTarget, set[MediaClaim]] = {}
         for claim in claims:
             targets.setdefault(claim.target, set()).add(claim)
@@ -889,6 +895,30 @@ def _views(root: Path, relative: str) -> tuple[str, ...]:
     return (PurePosixPath(relative).name, f"{root.name}/{relative}")
 
 
+def _modules_for_path(
+    modules: dict[str, ImportableModule], views: Sequence[str]
+) -> dict[str, ImportableModule]:
+    """Modules whose reader produces at least one reading for ``views``.
+
+    Each reader domain is parsed once across ``views``. When no domain produces
+    neutral readings (for instance a bare title filename that requires
+    target-local context), every module remains eligible.
+    """
+
+    readable_domains: dict[str, bool] = {}
+    for module in modules.values():
+        domain = module.reader.domain
+        if domain not in readable_domains:
+            readable_domains[domain] = any(
+                module.reader.parse_path_candidates(view) for view in views
+            )
+    if not any(readable_domains.values()):
+        return modules
+    return {
+        owner: module for owner, module in modules.items() if readable_domains[module.reader.domain]
+    }
+
+
 def _folder_claims(
     coordinator: ClaimCoordinator,
     modules: dict[str, ImportableModule],
@@ -908,10 +938,11 @@ def _folder_claims(
     path = PurePosixPath(relative)
     folders = (root.name, *path.parts[:-1])
     for index, folder in enumerate(folders):
-        neutral_by_domain = {
-            module.reader.domain: module.reader.parse_candidates(folder)
-            for module in modules.values()
-        }
+        neutral_by_domain: dict[str, tuple[ReleaseReading, ...]] = {}
+        for module in modules.values():
+            domain = module.reader.domain
+            if domain not in neutral_by_domain:
+                neutral_by_domain[domain] = module.reader.parse_candidates(folder)
         scope = tuple(
             target
             for module in modules.values()
@@ -923,10 +954,18 @@ def _folder_claims(
         claims = coordinator.resolve_path(scoped_path, scope=scope)
         scoped_targets = set(scope)
         claimed_targets = {claim.target for claim in claims}
-        if len(scoped_targets) > 1 and len(claimed_targets) == 1:
-            # The folder title itself is ambiguous. Do not guess the one target
-            # whose catalogue happens to fit this file's numbering.
-            return frozenset()
+        if len(claimed_targets) == 1:
+            (claimed_target,) = claimed_targets
+            claimed_domain = modules[claimed_target.owner].reader.domain
+            same_domain_scoped = {
+                target
+                for target in scoped_targets
+                if modules[target.owner].reader.domain == claimed_domain
+            }
+            if len(same_domain_scoped) > 1:
+                # The folder title itself is ambiguous. Do not guess the one target
+                # whose catalogue happens to fit this file's numbering.
+                return frozenset()
         # A path parser can read both the individual file and its enclosing
         # season folder. Manual import is deciding what this file contains, so
         # retain the narrowest valid reading per target before its module ranks

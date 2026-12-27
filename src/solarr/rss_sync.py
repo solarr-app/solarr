@@ -345,7 +345,7 @@ class RssSync:
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
         for release, source in releases:
             try:
-                claims = coordinator.resolve(release.title)
+                claims = coordinator.resolve(release.title, categories=release.categories)
                 targets = {claim.target for claim in claims}
                 if len(targets) != 1:
                     # Nothing in the library, or more than one target: not ours to guess.
