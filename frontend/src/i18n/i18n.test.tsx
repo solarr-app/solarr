@@ -1,8 +1,12 @@
-import { expect, test } from 'vite-plus/test'
+import { beforeAll, expect, test } from 'vite-plus/test'
 
 import { english, messageKeys } from './catalog'
+import { loadCatalog } from './catalog-loader'
 import { createI18n } from './i18n-context'
-import { detectLocale, pseudoCatalog, pseudoLocale, sourceLocale } from './locales'
+import { detectLocale, pseudoLocale, sourceLocale } from './locales'
+import { pseudoCatalog } from '../test/pseudo'
+
+beforeAll(() => loadCatalog(pseudoLocale))
 
 test('every source string has a pseudo-localized counterpart', () => {
   for (const key of messageKeys) {
@@ -28,6 +32,14 @@ test('the requested locale comes from the URL first and the browser second', () 
   expect(detectLocale('?locale=klingon')).toBe(sourceLocale)
   expect(detectLocale('', ['en-XA', 'en-GB'])).toBe(pseudoLocale)
   expect(detectLocale('?locale=en', ['en-XA'])).toBe(sourceLocale)
+})
+
+test('the sign-in page takes the locale of the link it interrupted', () => {
+  const signIn = (target: string) => `?redirect=${encodeURIComponent(target)}`
+  expect(detectLocale(signIn('/library?tagIds=%5B%5D&locale=en-XA#top'))).toBe(pseudoLocale)
+  expect(detectLocale(signIn('/library?locale=en'), ['en-XA'])).toBe(sourceLocale)
+  expect(detectLocale(signIn('/library'), ['en-XA'])).toBe(pseudoLocale)
+  expect(detectLocale(signIn('/library'))).toBe(sourceLocale)
 })
 
 test('Lingui compiles ICU plurals before feature pages depend on them', () => {

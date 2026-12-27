@@ -1,8 +1,11 @@
-import { expect, test } from 'vite-plus/test'
+import { beforeAll, expect, test } from 'vite-plus/test'
 
+import { loadCatalog } from './catalog-loader'
 import { fieldLabel } from './host-words'
 import { createI18n } from './i18n-context'
 import { pseudoLocale, sourceLocale } from './locales'
+
+beforeAll(() => loadCatalog(pseudoLocale))
 
 const { t } = createI18n(sourceLocale)
 

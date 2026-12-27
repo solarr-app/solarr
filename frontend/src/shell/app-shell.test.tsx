@@ -1,13 +1,14 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Link } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 
 import { wideLayoutQuery } from '../design/use-media-query'
 import type { MessageKey } from '../i18n/catalog'
-import { pseudoCatalog } from '../i18n/locales'
+import { loadCatalog } from '../i18n/catalog-loader'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
+import { pseudoCatalog } from '../test/pseudo'
 import { renderApp, sessionFor } from '../test/render'
 import { Route as PreferencesRoute } from '../routes/preferences.lazy'
 import { Route as SettingsRoute } from '../routes/settings'
@@ -15,6 +16,8 @@ import { AppShell, SignInFrame } from './app-shell'
 import { PageActions, usePageTabTitle } from './page-title'
 import { navigationSections, permittedSections } from './navigation'
 import { sidebarStorageKey } from './sidebar-preference'
+
+beforeAll(() => loadCatalog('en-XA'))
 
 const fullModel = navigationSections({ includeComponentStates: true })
 

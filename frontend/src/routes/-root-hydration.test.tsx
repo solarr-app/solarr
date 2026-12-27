@@ -2,9 +2,10 @@ import { act } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { hydrateRoot, type Root as ReactRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 
-import { pseudoCatalog } from '../i18n/locales'
+import { loadCatalog } from '../i18n/catalog-loader'
+import { pseudoCatalog } from '../test/pseudo'
 import { Route } from './__root'
 
 // Keep the real root document, locale provider and hydration boundary. Router
@@ -45,6 +46,9 @@ vi.mock('../shell/app-shell', async () => {
 
 const Root = Route.options.component
 if (Root === undefined) throw new Error('the root route has no document component')
+
+// As the client entry does before it hydrates.
+beforeAll(() => loadCatalog('en-XA'))
 
 afterEach(() => {
   window.history.replaceState({}, '', '/')
