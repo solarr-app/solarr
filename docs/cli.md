@@ -46,7 +46,7 @@ state and then the settled entry.
 | --- | --- | --- |
 | Host | `serve` | `--database` only; it is the host |
 | Library | `movie`, `series`, `root-folder` | host or `--database` |
-| Library | `metadata`, `library`, `media-kind`, `tag`, `item-file`, `manual-import`, `file-organization`, `cleanup` | host only |
+| Library | `metadata`, `library`, `removal`, `media-kind`, `tag`, `item-file`, `manual-import`, `file-organization`, `cleanup` | host only |
 | Library | `catalog` (episode catalog repair) | `--database` only, host stopped |
 | Acquisition | `acquisition`, `upgrade`, `cutoff-unmet`, `release`, `search`, `queue`, `blocklist`, `download-transfer`, `wanted`, `wanted-titles`, `history`, `calendar`, `overview` | host only |
 | Diagnostics | `health`, `status`, `updates`, `logs`, `diagnostics`, `indexer-status` | host only |
@@ -112,6 +112,19 @@ uv run solarr library remove TARGET                 # files stay without --delet
 `TARGET` is the `target` that `library add` and `library list` print, as `OWNER/KEY`.
 `bulk-edit` and `bulk-remove` try every title, print each outcome and exit 1 naming any
 they did not reach.
+
+`library remove` and `bulk-remove` wait for the last file, which can take longer than the
+command does for a long series. `removal start` answers at once and the host works on:
+
+```bash
+uv run solarr removal start TARGET OTHER --delete-files   # prints its id
+uv run solarr removal show ID                             # state, and each title's outcome
+uv run solarr removal list                                # running and recent ones
+```
+
+`removal show` exits 1 naming any title that could not be removed. A host restart ends a
+running removal and forgets it; start it again for the titles still in the library. A title
+whose files were partly deleted by then is unmonitored, so they are not downloaded again.
 
 `item-file forget TARGET/ITEM` makes one item missing again, so a search can replace a
 broken file. The file stays on disk unless you add `--delete-file`:

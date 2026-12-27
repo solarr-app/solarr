@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from threading import Event, Thread
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, event
 
 import solarr.library
 from solarr.api import create_app
@@ -50,7 +52,7 @@ def _file(target: LibraryTarget, item: str, path: Path) -> ItemFile:
 
 
 def _service(
-    tmp_path: Path,
+    tmp_path: Path, owners: dict[str, Callable[[LibraryTarget], None]] | None = None
 ) -> tuple[TargetRemovalService, LibraryStore, ItemFileService, WriteCoordinator]:
     database = tmp_path / "library.db"
     migrate(database)
@@ -101,7 +103,7 @@ def _service(
             details,
             roots,
             writes,
-            {"movie": library.remove_movie, "tv": library.remove_tv},
+            {"movie": library.remove_movie, "tv": library.remove_tv} | (owners or {}),
         ),
         library,
         files,
@@ -491,7 +493,7 @@ def test_target_removal_uses_path_lookup_instead_of_listing_the_whole_library(
     outcome = removal.remove_owned(SERIES, delete_files=True)
     assert outcome.removed is True and outcome.error is None
     assert full_scans == 0
-    assert path_lookups == [str(first), str(second)]
+    assert set(path_lookups) == {str(first), str(second)}
     assert not first.exists() and not second.exists() and film.exists()
 
 
@@ -506,3 +508,131 @@ def test_remove_superseded_refuses_a_path_that_is_still_recorded(tmp_path: Path)
     with pytest.raises(ValueError, match="still recorded"):
         removal.remove_superseded(MOVIE, str(media))
     assert media.exists()
+
+
+def _recorded_series(tmp_path: Path, files: ItemFileService) -> tuple[Path, Path]:
+    show = tmp_path / "media" / "Show"
+    first, second = show / "episode-1.mkv", show / "episode-2.mkv"
+    first.write_bytes(b"one")
+    second.write_bytes(b"two")
+    files.record(_file(SERIES, "s01e01", first))
+    files.record(_file(SERIES, "s01e02", second))
+    return first, second
+
+
+def test_the_final_write_commits_once_however_many_files_are_gone(tmp_path: Path) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    show = tmp_path / "media" / "Show"
+    for number in range(1, 7):
+        path = show / f"episode-{number}.mkv"
+        path.write_bytes(b"episode")
+        files.record(_file(SERIES, f"s01e0{number}", path))
+    commits = 0
+
+    def committed(_connection: object) -> None:
+        nonlocal commits
+        commits += 1
+
+    def on_file(done: int, total: int) -> None:
+        nonlocal commits
+        if done == total - 1:
+            commits = 0
+
+    event.listen(Engine, "commit", committed)
+    try:
+        outcome = removals.remove_owned(SERIES, delete_files=True, on_file=on_file)
+    finally:
+        event.remove(Engine, "commit", committed)
+
+    assert outcome.removed is True
+    # Each commit rebuilds the title's summary while every other write waits.
+    assert commits == 1
+
+
+def test_a_title_kept_by_an_error_after_its_files_went_is_unmonitored(tmp_path: Path) -> None:
+    def explode(_target: LibraryTarget) -> None:
+        raise RuntimeError("boom")
+
+    removals, library, files, _writes = _service(tmp_path, {"tv": explode})
+    first, second = _recorded_series(tmp_path, files)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        removals.remove_owned(SERIES, delete_files=True)
+
+    assert (first.exists(), second.exists()) == (False, False)
+    assert library.tv_record(SERIES).title == "Show"
+    details = TargetDetailStore(create_library_engine(tmp_path / "library.db")).get(SERIES)
+    assert details is not None and details.monitored is False
+
+
+def test_another_write_lands_between_two_files_of_one_title(tmp_path: Path) -> None:
+    removals, _library, files, writes = _service(tmp_path)
+    first, second = _recorded_series(tmp_path, files)
+    seen: list[tuple[bool, bool, bool]] = []
+
+    def on_file(done: int, _total: int) -> None:
+        if done != 1:
+            return
+        landed = Event()
+        Thread(target=lambda: writes.run(landed.set), daemon=True).start()
+        seen.append((landed.wait(5), first.exists(), second.exists()))
+
+    outcome = removals.remove_owned(SERIES, delete_files=True, on_file=on_file)
+
+    assert seen == [(True, False, True)]
+    assert outcome.removed is True
+
+
+def test_records_stay_until_every_file_of_a_title_is_gone(tmp_path: Path) -> None:
+    # An item without its record reads as missing, and would be searched for.
+    removals, _library, files, _writes = _service(tmp_path)
+    first, _second = _recorded_series(tmp_path, files)
+    progress: list[tuple[int, int, int, bool]] = []
+
+    def on_file(done: int, total: int) -> None:
+        progress.append((done, total, len(files.list(SERIES)), first.exists()))
+
+    outcome = removals.remove_owned(SERIES, delete_files=True, on_file=on_file)
+
+    assert progress == [(0, 2, 2, True), (1, 2, 2, False)]
+    assert [file.status for file in outcome.files] == ["deleted", "deleted"]
+    assert files.list(SERIES) == ()
+
+
+def test_a_file_imported_while_its_title_is_deleted_goes_too(tmp_path: Path) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    _first, second = _recorded_series(tmp_path, files)
+    imported = tmp_path / "media" / "Show" / "episode-1-upgrade.mkv"
+
+    def on_file(done: int, _total: int) -> None:
+        if done == 1:
+            imported.write_bytes(b"better")
+            files.record(_file(SERIES, "s01e01", imported))
+
+    outcome = removals.remove_owned(SERIES, delete_files=True, on_file=on_file)
+
+    assert outcome.removed is True
+    assert imported.exists() is False
+    assert {(file.path, file.status) for file in outcome.files} == {
+        (str(imported), "deleted"),
+        (str(second), "deleted"),
+    }
+
+
+def test_a_removal_stopped_between_files_can_be_finished_later(tmp_path: Path) -> None:
+    removals, library, files, _writes = _service(tmp_path)
+    first, second = _recorded_series(tmp_path, files)
+
+    def stop(done: int, _total: int) -> None:
+        if done == 1:
+            raise RuntimeError("stopping")
+
+    with pytest.raises(RuntimeError, match="stopping"):
+        removals.remove_owned(SERIES, delete_files=True, on_file=stop)
+
+    assert (first.exists(), second.exists()) == (False, True)
+    assert library.tv_record(SERIES).title == "Show"
+    assert len(files.list(SERIES)) == 2
+
+    assert removals.remove_owned(SERIES, delete_files=True).removed is True
+    assert second.exists() is False

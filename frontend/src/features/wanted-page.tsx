@@ -131,8 +131,7 @@ function WantedTitles({
   const [reads, setReads] = useState<ReadonlyMap<string, PageRead>>(new Map())
   const readKey = JSON.stringify(wanted.queryKey)
   if (query.data !== undefined && reads.get(readKey)?.at !== query.dataUpdatedAt) {
-    // A selection outlives the action and paging (Sonarr's Missing keeps it
-    // and drops only rows its fresh list no longer has). A selected title is
+    // A selection outlives paging, until its searches start. A selected title is
     // dropped only when a newer read of the same page and filters no longer
     // lists it: the host no longer reports it as wanted there (imported,
     // unmonitored). Titles chosen on other pages or of another kind have no
@@ -169,6 +168,9 @@ function WantedTitles({
       {canManage ? (
         <WantedActions
           onClear={() => setSelected([])}
+          onStarted={(targets) =>
+            setSelected((current) => current.filter((row) => !targets.includes(row.target)))
+          }
           scope={scope}
           selection={selected}
           statusUnavailable={statusPending || operations.isError}
@@ -521,6 +523,8 @@ function TitleSearch({
 type WantedActionsProps = {
   selection: readonly WantedTitle[]
   onClear: () => void
+  /** The titles whose searches started, and so are no longer waiting for an action. */
+  onStarted: (targets: readonly string[]) => void
   scope: WantedScope
   statusUnavailable: boolean
 }
@@ -528,6 +532,7 @@ type WantedActionsProps = {
 /** Search missing files and allowed upgrades for exactly the selected titles. */
 function WantedActions({
   onClear,
+  onStarted,
   scope,
   selection,
   statusUnavailable,
@@ -592,9 +597,18 @@ function WantedActions({
                 onPress={() => {
                   search.mutate(
                     { scope, titles: selection },
-                    // Keep the selection for review; another run still needs
-                    // two deliberate presses.
-                    { onSuccess: () => setReview(false) },
+                    // Sonarr's Missing keeps the whole selection. Here only a
+                    // refused title stays selected, ready to be tried again.
+                    {
+                      onSuccess: (outcomes) => {
+                        setReview(false)
+                        onStarted(
+                          outcomes.flatMap((outcome) =>
+                            outcome.error === null ? [outcome.target] : [],
+                          ),
+                        )
+                      },
+                    },
                   )
                 }}
                 variant="primary"

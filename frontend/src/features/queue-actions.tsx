@@ -388,6 +388,8 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
     setOutcomes(null)
     setBlockOutcome(null)
     setRunning(true)
+    // The run holds its own rows, so the reader can choose the next ones now.
+    onClear()
     const results: Removal[] = []
     for (const row of rows) {
       try {

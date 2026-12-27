@@ -16,6 +16,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "root-folder",
         "metadata",
         "library",
+        "removal",
         "media-kind",
         "tag",
         "item-file",

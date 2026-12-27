@@ -1203,6 +1203,40 @@ class BulkRemovalResponse(BaseModel):
     outcomes: list[TargetRemovalOutcomeResponse]
 
 
+class LibraryRemovalTitleResponse(BaseModel):
+    """Where one title of a background removal stands.
+
+    ``files_done`` of ``files_total`` were handled while its files are deleted.
+    ``failed_files`` names only those that could not be: a removal is polled,
+    and a series can have hundreds.
+    """
+
+    target: str
+    owner: str
+    key: str
+    title: str
+    #: ``solarr.library_removals.RemovalTitleState``'s values.
+    state: Literal["pending", "removing", "removed", "failed"]
+    files_done: int
+    files_total: int
+    failed_files: list[FileRemovalOutcomeResponse]
+    error: str | None
+
+
+class LibraryRemovalResponse(BaseModel):
+    """One library removal running in the background, or finished (ADR-0088)."""
+
+    id: str
+    state: Literal["running", "finished"]
+    created: str
+    ended: str | None
+    delete_files: bool
+    total: int
+    removed: int
+    failed: int
+    titles: list[LibraryRemovalTitleResponse]
+
+
 class HeldTargetResponse(BaseModel):
     """The library title a discovery hit already is."""
 

@@ -86,6 +86,7 @@ from solarr.library import (
     TargetMonitoringService,
     TargetRemovalService,
 )
+from solarr.library_removals import LibraryRemovalRunner
 from solarr.library_writes import LibraryWriteService, episode_monitoring
 from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
@@ -127,6 +128,7 @@ from solarr.routes import (
     file_organization,
     item_files,
     library,
+    library_removals,
     manual_import,
     metadata,
     naming,
@@ -428,6 +430,7 @@ def create_app(
         media_analysis: MediaAnalysisService | None = None
         jobs: JobService | None = None
         search_operations: SearchOperationCoordinator | None = None
+        removal_runner: LibraryRemovalRunner | None = None
         acquisition_monitor: AcquisitionMonitor | None = None
         notifiers: NotifierService | None = None
         stop_plugin_startups: list[Callable[[], None]] = []
@@ -675,6 +678,7 @@ def create_app(
                 events,
                 target_title,
             )
+            removal_runner = LibraryRemovalRunner(removal)
             blocklist_store = BlocklistStore(engine)
             extra_file_settings = ExtraFileSettings(HostSettingsStore(engine))
             season_pack_settings = SeasonPackSettings(HostSettingsStore(engine))
@@ -820,6 +824,7 @@ def create_app(
                 details,
                 root_folders.get,
                 lambda: tuple(operation.target for operation in organization_journal.active()),
+                removal.removing,
                 lambda target: next(iter(target_modules(target)), None),
                 unmonitor_deleted_settings,
                 writes,
@@ -955,6 +960,7 @@ def create_app(
                 acquisition_monitor,
                 jobs,
                 search_operations,
+                removal_runner,
                 blocklist,
                 reads,
                 # Existence is asked of the read model rather than of a store:
@@ -1071,6 +1077,8 @@ def create_app(
                 acquisition_monitor.shutdown()
             for statuses in queue_statuses.values():
                 statuses.close()
+            if removal_runner is not None:
+                removal_runner.shutdown()
             if jobs is not None:
                 jobs.shutdown()
             if scheduler is not None:
@@ -1141,6 +1149,7 @@ def create_app(
     app.include_router(file_organization.build_router())
     app.include_router(item_files.build_router())
     app.include_router(library.build_router())
+    app.include_router(library_removals.build_router())
     app.include_router(manual_import.build_router())
     app.include_router(metadata.build_router())
     app.include_router(naming.build_router())

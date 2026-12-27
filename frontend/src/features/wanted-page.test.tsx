@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { useState } from 'react'
@@ -194,8 +195,9 @@ test('a selection is reviewed, then each series is searched by season and each f
     { items: ['s01e01', 's01e02'], target: series },
     { items: ['cut'], target: movie },
   ])
-  // Kept, so what was asked for can be looked at.
-  expect(screen.getByText('2 titles selected')).toBeInTheDocument()
+  // Every search started, so nothing is left to choose.
+  expect(screen.queryByText('2 titles selected')).not.toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select Babylon 5' })).not.toBeChecked()
 })
 
 test('a refused title is named with the host reason, and the rest are still asked', async () => {
@@ -214,6 +216,9 @@ test('a refused title is named with the host reason, and the rest are still aske
 
   expect(await screen.findByText('1 search started for 2 titles.')).toBeInTheDocument()
   expect(screen.getByText('Babylon 5: no indexer is configured for tv')).toBeInTheDocument()
+  // Only the refused title is left selected, to be tried again.
+  expect(screen.getByText('1 title selected')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select Babylon 5' })).toBeChecked()
   // The refusal is the series' own: its other season would be refused alike.
   expect(await asked(requests)).toEqual([
     { items: ['s02e01'], target: series },
@@ -345,7 +350,7 @@ test('a selection keeps titles on other pages and drops only ones a fresh read o
     '/api/v1/wanted': json(paged(episodes)),
     '/api/v1/wanted-titles': (_request, url) => {
       if (url.searchParams.get('page') === '2') return Response.json(paged([other], 2, 2))
-      // After the search, the film was imported and two episodes are left.
+      // Then the film was imported, and two episodes are left.
       const items = imported
         ? [{ ...titles.items[0]!, missing: 2 }]
         : [titles.items[0]!, titles.items[1]!]
@@ -361,7 +366,8 @@ test('a selection keeps titles on other pages and drops only ones a fresh read o
       />
     )
   }
-  renderApp(<Harness />)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  renderApp(<Harness />, { queryClient })
 
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Babylon 5' }))
   await userEvent.click(screen.getByRole('checkbox', { name: 'Select Arrival' }))
@@ -374,9 +380,7 @@ test('a selection keeps titles on other pages and drops only ones a fresh read o
   expect(screen.getByText('3 titles selected')).toBeInTheDocument()
 
   imported = true
-  await userEvent.click(within(panel()).getByRole('button', { name: 'Search selected' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Search 3 titles' }))
-  expect(await screen.findByText(/searches started for 3 titles/)).toBeInTheDocument()
+  await act(() => queryClient.invalidateQueries({ queryKey: ['wanted'] }))
 
   // The refetched page one no longer lists the film, so only it leaves.
   await waitFor(() =>

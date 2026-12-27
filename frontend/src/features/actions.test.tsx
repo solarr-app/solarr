@@ -10,6 +10,7 @@ import type { SearchOperationResponse } from '../api/generated/types.gen'
 import { toSearchOperation, toTargetDetail } from '../api/reads'
 import { loadCatalog } from '../i18n/catalog-loader'
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { removal, removalTitle } from '../test/removal'
 import { renderApp, sessionFor } from '../test/render'
 import { ActivitySection } from './activity-nav'
 import { QueuePage } from './queue-page'
@@ -2013,19 +2014,15 @@ test('chosen items are monitored and have their files removed from the selection
   expect(screen.queryByText('1 file removed.')).not.toBeInTheDocument()
 })
 
+const REMOVALS_PATH = '/api/v1/library-removals'
+
 test('target removal can be cancelled, then confirms once and leaves the page', async () => {
   const { requests } = stubHost({
-    [TARGET_PATH]: (request) =>
-      request.method === 'DELETE'
-        ? Response.json({
-            error: null,
-            files: [],
-            key: 'babylon-5',
-            owner: 'tv',
-            removed: true,
-            target: 'tv/babylon-5',
-          })
-        : Response.json(detail()),
+    [REMOVALS_PATH]: () =>
+      Response.json(removal('one', 'running', [removalTitle('tv/babylon-5', 'Babylon 5')]), {
+        status: 202,
+      }),
+    [TARGET_PATH]: json(detail()),
   })
 
   renderApp(
@@ -2046,7 +2043,7 @@ test('target removal can be cancelled, then confirms once and leaves the page', 
   await userEvent.click(deleteFiles)
   await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(sent(requests, 'DELETE', TARGET_PATH)).toHaveLength(0)
+  expect(sent(requests, 'POST', REMOVALS_PATH)).toHaveLength(0)
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'More actions for Babylon 5' })).toHaveFocus(),
   )
@@ -2058,11 +2055,33 @@ test('target removal can be cancelled, then confirms once and leaves the page', 
   ).not.toBeChecked()
   await userEvent.click(within(question).getByRole('button', { name: 'Remove it' }))
 
-  await waitFor(() => expect(sent(requests, 'DELETE', TARGET_PATH)).toHaveLength(1))
-  expect(
-    new URL(sent(requests, 'DELETE', TARGET_PATH)[0]?.url ?? '').searchParams.get('delete_files'),
-  ).toBe('false')
+  await waitFor(() => expect(sent(requests, 'POST', REMOVALS_PATH)).toHaveLength(1))
+  expect(await sent(requests, 'POST', REMOVALS_PATH)[0]?.json()).toEqual({
+    delete_files: false,
+    targets: ['tv/babylon-5'],
+  })
+  // Before it ends: the reader is not kept on a page whose subject is going.
   await waitFor(() => expect(screen.getByTestId('route-path').textContent).toBe('/library'))
+})
+
+test('a title whose removal could not start stays open and says why', async () => {
+  stubHost({
+    [REMOVALS_PATH]: json({ detail: 'the host is shutting down' }, 503),
+    [TARGET_PATH]: json(detail()),
+  })
+  renderApp(
+    <>
+      <TargetPage itemKey="babylon-5" owner="tv" />
+      <RoutePath />
+    </>,
+    { initialPath: '/library/tv/babylon-5' },
+  )
+
+  await chooseRowAction('Babylon 5', 'Remove')
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove it' }))
+
+  expect(await screen.findByText('the host is shutting down')).toBeInTheDocument()
+  expect(screen.getByTestId('route-path').textContent).toBe('/library/tv/babylon-5')
 })
 
 const REFRESH_PATH = '/api/v1/library/tv/babylon-5/refresh'
@@ -2720,6 +2739,32 @@ test('clearing a selection writes once per entry and reports every outcome', asy
     ),
   ).toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
+})
+
+test('a queue selection clears once its removal starts, and the receipt still names it', async () => {
+  let answer: (response: Response) => void = () => undefined
+  stubHost({
+    '/api/v1/acquisitions/acq-1': () => new Promise<Response>((resolve) => (answer = resolve)),
+    '/api/v1/queue': json(queuePage([queueRow()])),
+  })
+  renderApp(<QueuePage onSearch={vi.fn()} search={acquisitionSearch} />, { initialPath: '/queue' })
+
+  await userEvent.click(
+    await screen.findByRole('checkbox', { name: 'Select every entry on this page' }),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Remove them' }))
+  await userEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove them' }),
+  )
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole('checkbox', { name: 'Select every entry on this page' }),
+    ).not.toBeChecked(),
+  )
+  answer(Response.json({ detail: 'unknown acquisition' }, { status: 404 }))
+  expect(await screen.findByText('0 of 1 entries were removed.')).toBeInTheDocument()
+  expect(screen.getByText('Babylon 5 — S01E01: unknown acquisition')).toBeInTheDocument()
 })
 
 test('the reachable selection toolbar keeps focus and clears without an inactive action', async () => {

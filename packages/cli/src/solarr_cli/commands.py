@@ -127,7 +127,7 @@ def _failed_titles(result: object) -> str | None:
     if not isinstance(result, dict):
         return None
     fields = cast(dict[str, object], result)
-    outcomes = fields.get("outcomes", [fields])
+    outcomes = fields.get("outcomes", fields.get("titles", [fields]))
     if not isinstance(outcomes, list):
         return None
     said = [
@@ -421,8 +421,13 @@ _ACQUISITION = Argument(
     "acquisition_id", "path", "the queue entry, as acquisition list shows it", metavar="ID"
 )
 _OPERATION = Argument("operation_id", "path", "the operation search start printed", metavar="ID")
+_REMOVAL = Argument("removal_id", "path", "the removal start printed", metavar="ID")
 _TITLE_HELP = "the title, such as movie/blade-runner or tv/show-name, as library list shows it"
 _TITLE = Argument("target", "target", _TITLE_HELP, metavar="OWNER/KEY")
+_TITLES_TO_REMOVE = (
+    Argument("targets", "body", _TITLE_HELP, metavar="OWNER/KEY", repeat=True),
+    Argument("--delete-files", "body", "also delete their managed files", flag=True),
+)
 _ITEM = Argument("item", "item", "the item, such as tv/show-name/s01e02", metavar="OWNER/KEY/ITEM")
 _TAG = Argument("tag_id", "path", "the tag, as tag list shows it", metavar="ID", integer=True)
 _MEDIA_KIND_HELP = "the media kind: movie or series, not tv"
@@ -1068,13 +1073,43 @@ COMMANDS = (
         "/api/v1/library/remove",
         "remove many titles; their files stay unless --delete-files. Exits 1 and names any "
         "not removed",
-        (
-            Argument("targets", "body", _TITLE_HELP, metavar="OWNER/KEY", repeat=True),
-            Argument("--delete-files", "body", "also delete their managed files", flag=True),
-        ),
+        _TITLES_TO_REMOVE,
         wait=PLUGIN_WAIT_SECONDS,
         failure=_failed_titles,
         model=BulkRemovalBody,
+    ),
+    HttpCommand(
+        ("removal", "start"),
+        "POST",
+        "/api/v1/library-removals",
+        "remove titles in the background; their files stay unless --delete-files. Prints the "
+        "removal to follow",
+        _TITLES_TO_REMOVE,
+        model=BulkRemovalBody,
+    ),
+    HttpCommand(
+        ("removal", "show"),
+        "GET",
+        "/api/v1/library-removals/{removal_id}",
+        "how far one removal is. Exits 1 and names any title that could not be removed",
+        (_REMOVAL,),
+        failure=_failed_titles,
+    ),
+    HttpCommand(
+        ("removal", "list"),
+        "GET",
+        "/api/v1/library-removals",
+        "removals still running and the newest finished ones since the host started",
+        columns=Columns(
+            (
+                Column("ID", "id"),
+                Column("STATE", "state"),
+                Column("STARTED", "created", instant),
+                Column("TITLES", "total"),
+                Column("REMOVED", "removed"),
+                Column("FAILED", "failed"),
+            ),
+        ),
     ),
     HttpCommand(
         ("series", "aliases"),
@@ -1726,6 +1761,7 @@ _GROUP_HELP = {
     "metadata": "find titles the host's providers know",
     "item-file": "inspect and forget present item files",
     "library": "work with titles of any media kind",
+    "removal": "remove titles in the background and follow it",
     "tag": "manage tags",
     "media-kind": "the media kinds this host runs",
     "quality-size": "manage size limits per quality",

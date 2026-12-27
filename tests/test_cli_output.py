@@ -199,6 +199,7 @@ def test_the_commands_people_read_most_have_chosen_columns() -> None:
     assert chosen == {
         "queue",
         "library list",
+        "removal list",
         "release search",
         "history",
         "wanted",

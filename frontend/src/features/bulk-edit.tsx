@@ -3,7 +3,8 @@ import { useState } from 'react'
 
 import { qualityProfilesQuery } from '../api/queries'
 import type { LibraryRow } from '../api/reads'
-import { useBulkEdit, useBulkRemoveTargets, type BulkEditInput } from '../api/mutations'
+import { useBulkEdit, type BulkEditInput } from '../api/mutations'
+import { useStartRemoval } from '../api/removals'
 import { WriteState } from './write-state'
 import { useTranslate } from '../i18n/i18n-context'
 import {
@@ -33,18 +34,19 @@ import {
 export type BulkEditPanelProps = {
   selection: readonly LibraryRow[]
   onClear: () => void
-  onRemoved: (targets: readonly string[]) => void
+  /** A removal of these titles runs on the host: nothing is left to choose. */
+  onStarted: (targets: readonly string[]) => void
 }
 
 type Monitoring = 'unchanged' | 'on' | 'off'
 /** `default` clears the assignment; the host reads that as "inherit". */
 type ProfileChoice = 'unchanged' | 'default' | (string & {})
 
-export function BulkEditPanel({ onClear, onRemoved, selection }: BulkEditPanelProps) {
+export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelProps) {
   const t = useTranslate()
   const profiles = useQuery(qualityProfilesQuery())
   const edit = useBulkEdit()
-  const removal = useBulkRemoveTargets()
+  const removal = useStartRemoval()
   const [monitoring, setMonitoring] = useState<Monitoring>('unchanged')
   const [profile, setProfile] = useState<ProfileChoice>('unchanged')
   const [reviewing, setReviewing] = useState(false)
@@ -100,22 +102,12 @@ export function BulkEditPanel({ onClear, onRemoved, selection }: BulkEditPanelPr
               onOpenChange={(open) => {
                 if (open) setDeleteFiles(false)
               }}
-              onConfirm={() =>
-                removal.mutate(
-                  {
-                    deleteFiles,
-                    targets: selection.map((row) => ({ target: row.target, title: row.title })),
-                  },
-                  {
-                    onSuccess: (result) =>
-                      onRemoved(
-                        result.outcomes
-                          .filter((outcome) => outcome.removed)
-                          .map((outcome) => outcome.target),
-                      ),
-                  },
-                )
-              }
+              onConfirm={() => {
+                const targets = selection.map((row) => row.target)
+                // The host answers once it has the removal, not once it is
+                // done; `RemovalNotices` follows it from there.
+                removal.mutate({ deleteFiles, targets }, { onSuccess: () => onStarted(targets) })
+              }}
               question={t('library.selection.remove.question', { count: selection.length })}
               tone="critical"
             >
@@ -275,42 +267,7 @@ export function BulkEditPanel({ onClear, onRemoved, selection }: BulkEditPanelPr
         failedTitle={t('library.selection.remove.failed')}
         floating
         isPending={removal.isPending}
-        needsReading={(removal.data?.failed ?? 0) > 0}
         onDismiss={() => removal.reset()}
-        outcome={
-          removal.data === undefined ? null : (
-            <div className="grid gap-1">
-              <p>
-                {t('library.selection.remove.outcome', {
-                  removed: removal.data.removed,
-                  total: removal.data.removed + removal.data.failed,
-                })}
-              </p>
-              {removal.data.outcomes
-                .filter((outcome) => !outcome.removed)
-                .map((outcome) => (
-                  <div className="grid gap-0.5" key={outcome.target}>
-                    <p className="text-body-sm text-status-critical">
-                      {t('library.selection.outcome.failed', {
-                        error: outcome.error ?? '',
-                        title: outcome.title || t('queue.unknownTitle'),
-                      })}
-                    </p>
-                    {outcome.files
-                      .filter((file) => file.status === 'failed')
-                      .map((file) => (
-                        <p className="text-body-sm text-status-critical" key={file.item}>
-                          {t('target.remove.file.failed', {
-                            error: file.error ?? '',
-                            path: file.path,
-                          })}
-                        </p>
-                      ))}
-                  </div>
-                ))}
-            </div>
-          )
-        }
         subject={t('library.selection.remove.subject')}
       />
     </>

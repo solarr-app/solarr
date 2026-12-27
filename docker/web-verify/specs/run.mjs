@@ -447,7 +447,6 @@ async function selectionLayout(page) {
   await firstPosterBox.focus()
   await page.keyboard.press('Space')
   const libraryToolbar = page.getByRole('region', { name: 'Edit the selected titles' })
-  await libraryToolbar.getByText(/Click titles to add or remove them/).waitFor()
   await settleSelection(libraryToolbar)
   const boxCursor = await posters.nth(1).locator('label').evaluate((node) => getComputedStyle(node).cursor)
   if (boxCursor !== 'pointer') throw new Error(`a selecting card's box shows the ${boxCursor} cursor`)
@@ -456,7 +455,7 @@ async function selectionLayout(page) {
   if (!await secondBox.isChecked()) throw new Error('poster click did not toggle the selection')
   await page.screenshot({ path: `${outDirectory}/library-poster-selection.png`, animations: 'disabled' })
   await libraryToolbar.getByRole('button', { name: 'Clear the selection' }).click()
-  await settleSelection(libraryToolbar)
+  await settleSelection(libraryToolbar, { active: false })
   await posters.nth(1).locator('[data-poster]').click()
   await page.waitForURL(/\/library\/[^/]+\/[^/]+/)
 
@@ -504,7 +503,7 @@ async function selectionLayout(page) {
   await toolbar.getByRole('button', { name: 'Clear the selection' }).focus()
   await page.keyboard.press('Enter')
   if (!await toolbar.evaluate((node) => node === document.activeElement)) throw new Error('clearing selection lost keyboard focus')
-  await settleSelection(toolbar)
+  await settleSelection(toolbar, { active: false })
   const cleared = await toolbar.boundingBox()
   if (!cleared || cleared.height > 1 || await toolbar.getByRole('button').count()) throw new Error('Wanted did not return to an empty toolbar')
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Wanted actions overflow')
@@ -725,7 +724,7 @@ async function keepsPlace(page, name, toolbar, row, empty) {
   const before = await row.boundingBox()
   const bar = await toolbar.boundingBox()
   await empty()
-  await settleSelection(toolbar)
+  await settleSelection(toolbar, { active: false })
   const after = await row.boundingBox()
   // The toolbar and the gap under it leave the page's flow.
   if (!before || !after || !bar || Math.abs(after.y - before.y) > bar.height + 32) {
@@ -754,7 +753,9 @@ async function pressInPlace(page, control) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
 }
 
-async function settleSelection(toolbar) {
+/** Wait until the selection actions are open (or put away) and hold still, to be measured or pressed. */
+async function settleSelection(toolbar, { active = true } = {}) {
+  await toolbar.locator(`> [aria-hidden="${!active}"]`).waitFor({ state: 'attached' })
   await toolbar.evaluate(async (node) => {
     await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished))
   })
@@ -1622,7 +1623,9 @@ async function libraryRemoval(page) {
   const requests = []
   const fileRequests = []
   const titleRequests = []
-  let removalAttempt = 0
+  // Removals as the host keeps them. While held, the first one stays part-way.
+  const removals = []
+  let held = true
   let detailFile = true
   let detailExists = true
   const detail = () => ({
@@ -1684,80 +1687,64 @@ async function libraryRemoval(page) {
         })
         return
       }
-      if (request.method() === 'DELETE') {
-        const deleteFiles = url.searchParams.get('delete_files') === 'true'
-        titleRequests.push(deleteFiles)
-        if (deleteFiles) {
-          await route.fulfill({
-            contentType: 'application/json',
-            body: JSON.stringify({
-              error: '1 managed file could not be deleted',
-              files: [{
-                error: 'controlled detail refusal',
-                item: 's01e01',
-                path: '/media/detail-show/s01e01.mkv',
-                record_removed: false,
-                removed: false,
-                status: 'failed',
-              }],
-              key: 'detail-show',
-              owner: 'tv',
-              removed: false,
-              target: 'tv/detail-show',
-            }),
-          })
-        } else {
-          detailExists = false
-          await route.fulfill({
-            contentType: 'application/json',
-            body: JSON.stringify({
-              error: null,
-              files: [],
-              key: 'detail-show',
-              owner: 'tv',
-              removed: true,
-              target: 'tv/detail-show',
-            }),
-          })
-        }
-        return
-      }
     }
-    if (url.pathname !== '/api/v1/library/remove' || request.method() !== 'POST') {
-      await route.fallback()
+    await route.fallback()
+  })
+  /** What the host answers once a removal is over. */
+  function finish(removal) {
+    for (const [index, title] of removal.titles.entries()) {
+      const detail = title.target === 'tv/detail-show'
+      const refusal = detail
+        ? removal.delete_files ? { path: '/media/detail-show/s01e01.mkv', error: 'controlled detail refusal' } : null
+        : removal === removals[0] && index === removal.titles.length - 1
+          ? { path: `/media/${title.key}.mkv`, error: 'read-only library mount' }
+          : null
+      title.state = refusal ? 'failed' : 'removed'
+      title.error = refusal ? '1 managed file could not be deleted' : null
+      title.failed_files = refusal
+        ? [{ ...refusal, item: 'default', record_removed: false, removed: false, status: 'failed' }]
+        : []
+      if (refusal) continue
+      if (detail) detailExists = false
+      rows = rows.filter((row) => row.target !== title.target)
+    }
+    removal.state = 'finished'
+    removal.ended = '2026-12-27T12:01:00Z'
+    removal.removed = removal.titles.filter((title) => title.state === 'removed').length
+    removal.failed = removal.total - removal.removed
+  }
+  await page.route('**/api/v1/library-removals', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON()
+      requests.push(body)
+      if (body.targets.includes('tv/detail-show')) titleRequests.push(body.delete_files)
+      const removal = {
+        created: '2026-12-27T12:00:00Z',
+        delete_files: body.delete_files,
+        ended: null,
+        failed: 0,
+        id: `removal-${removals.length + 1}`,
+        removed: 0,
+        state: 'running',
+        titles: body.targets.map((target) => {
+          const [owner, key] = target.split('/')
+          const title = target === 'tv/detail-show' ? 'Detail Show' : rows.find((row) => row.target === target)?.title
+          return { error: null, failed_files: [], files_done: 0, files_total: 0, key, owner, state: 'pending', target, title }
+        }),
+        total: body.targets.length,
+      }
+      removals.push(removal)
+      await route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify(removal) })
       return
     }
-    const body = request.postDataJSON()
-    requests.push(body)
-    removalAttempt += 1
-    const outcomes = body.targets.map((target, index) => {
-      const row = rows.find((candidate) => candidate.target === target)
-      const fails = removalAttempt === 1 && index === body.targets.length - 1
-      if (!fails) rows = rows.filter((candidate) => candidate.target !== target)
-      return {
-        error: fails ? 'controlled filesystem refusal' : null,
-        files: fails ? [{
-          error: 'read-only library mount',
-          item: 'default',
-          path: `/media/${row?.key ?? 'unknown'}.mkv`,
-          record_removed: false,
-          removed: false,
-          status: 'failed',
-        }] : [],
-        key: row?.key ?? target.split('/').at(-1),
-        owner: 'movie',
-        removed: !fails,
-        target,
-      }
-    })
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        failed: outcomes.filter((outcome) => !outcome.removed).length,
-        outcomes,
-        removed: outcomes.filter((outcome) => outcome.removed).length,
-      }),
-    })
+    if (held) {
+      const [first] = removals[0]?.titles ?? []
+      if (first) Object.assign(first, { files_done: 40, files_total: 160, state: 'removing' })
+    } else {
+      for (const removal of removals) if (removal.state === 'running') finish(removal)
+    }
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(removals) })
   })
   await page.route('**/api/v1/item-files/tv/detail-show/s01e01**', async (route) => {
     const url = new URL(route.request().url())
@@ -1832,10 +1819,58 @@ async function libraryRemoval(page) {
   await dialog.getByRole('checkbox', { name: 'Also delete files from disk' }).focus()
   await page.keyboard.press('Space')
   await dialog.getByRole('button', { name: 'Remove 2 titles' }).click()
+  // The host is still deleting: the notice follows it, the selection is free
+  // again, and what is being removed cannot be chosen twice.
+  await page.getByText('Removing 1 of 2 titles').waitFor()
+  await page.getByText('Library title 1: 40 of 160 files deleted').waitFor()
+  await toolbar.getByText('2 titles selected').waitFor({ state: 'detached' })
+  await settleSelection(toolbar, { active: false })
+  const emptied = await toolbar.boundingBox()
+  if (!emptied || emptied.height > 1) {
+    throw new Error(`the selection bar outlived the start of the removal: ${JSON.stringify(emptied)}`)
+  }
+  await page.getByText('Removing…', { exact: true }).first().waitFor()
+  await page.screenshot({ path: `${outDirectory}/library-removal-started.png` })
+  if (!await first.isDisabled() || !await last.isDisabled()) {
+    throw new Error('titles being removed can still be selected')
+  }
+  const next = page.getByRole('checkbox', { name: 'Select Library title 5', exact: true })
+  await next.focus()
+  await page.keyboard.press('Space')
+  await toolbar.getByText('1 title selected').waitFor()
+  await settleSelection(toolbar)
+  await page.screenshot({ path: `${outDirectory}/library-removal-running.png`, animations: 'disabled' })
+  await toolbar.getByRole('button', { name: 'Remove selected' }).focus()
+  await page.keyboard.press('Enter')
+  dialog = page.getByRole('dialog', { name: 'Remove this title from the library?' })
+  await dialog.getByRole('button', { name: 'Remove the title' }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByText('Waiting to remove Library title 5').waitFor()
+  if (JSON.stringify(requests.map((body) => body.targets)) !==
+      JSON.stringify([['movie/title-1', 'movie/title-24'], ['movie/title-5']])) {
+    throw new Error(`the second removal was not its own: ${JSON.stringify(requests)}`)
+  }
+  // It goes on without the page that started it, and the next one finds it.
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByText('Removing 1 of 2 titles').waitFor()
+  await page.getByText('Waiting to remove Library title 5').waitFor()
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) {
+    throw new Error('the removal notices introduced horizontal overflow')
+  }
+  await page.screenshot({ path: `${outDirectory}/library-removal-reloaded.png`, animations: 'disabled' })
+  held = false
   await page.getByText('1 of 2 titles were removed.').waitFor()
   // A failed file is named by its path, not the internal item id.
   await page.getByText('/media/title-24.mkv: read-only library mount').waitFor()
+  await page.getByText('Library title 5 was removed.').waitFor()
+  await page.getByText('Library title 5 was removed.').waitFor({ state: 'detached' })
+  await first.waitFor({ state: 'detached' })
+  // What failed can be chosen and tried again.
+  await last.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await last.focus()
+  await page.keyboard.press('Space')
   await toolbar.getByText('1 title selected').waitFor()
+  await settleSelection(toolbar)
 
   const middle = page.getByRole('checkbox', { name: 'Select Library title 15', exact: true })
   const middleRow = page.locator('li, tr').filter({ has: middle })
@@ -1858,13 +1893,16 @@ async function libraryRemoval(page) {
     await dialog.getByRole('button', { name: 'Remove the title' }).click()
     await last.waitFor({ state: 'detached' })
     // The receipt is in view from down here, and can be put away.
-    const receipt = page.getByText('1 of 1 titles were removed.')
+    const receipt = page.getByText('Library title 24 was removed.')
     await receipt.waitFor()
     const box = await receipt.boundingBox()
     if (!box || box.y < 0 || box.y + box.height > viewport.height) throw new Error(`the removal receipt is out of view: ${JSON.stringify(box)}`)
     await page.screenshot({ path: `${outDirectory}/library-removal-receipt.png`, animations: 'disabled' })
-    await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+    // The newest is last; the first attempt's failure waits to be put away itself.
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).last().click()
     await receipt.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+    await page.getByText('1 of 2 titles were removed.').waitFor({ state: 'detached' })
   })
   if (requests.at(-1)?.targets?.length !== 1 || requests.at(-1).targets[0] !== 'movie/title-24') {
     throw new Error(`retry included successful titles: ${JSON.stringify(requests.at(-1))}`)
@@ -1872,10 +1910,12 @@ async function libraryRemoval(page) {
 
   await middle.focus()
   await page.keyboard.press('Space')
+  await settleSelection(toolbar)
   const clearPlace = await keepsPlace(page, 'clearing the selection', toolbar, middleRow, () =>
     pressInPlace(page, toolbar.getByRole('button', { name: 'Clear the selection' })))
 
   await page.getByText('Select every title shown', { exact: true }).click()
+  await settleSelection(toolbar)
   await toolbar.getByRole('button', { name: 'Remove selected' }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: /Remove \d+ titles/ }).click()
@@ -1934,7 +1974,11 @@ async function libraryRemoval(page) {
   await titleDelete.focus()
   await page.keyboard.press('Space')
   await dialog.getByRole('button', { name: 'Remove it' }).click()
+  // The library shows the way it goes; the title is still there to try again.
+  await page.waitForURL((url) => url.pathname === '/library')
+  await page.getByText('Detail Show was not removed.').waitFor()
   await page.getByText('/media/detail-show/s01e01.mkv: controlled detail refusal').waitFor()
+  await open(page, `${stack.solarr}/library/tv/detail-show`)
   await removeTitle()
   dialog = page.getByRole('dialog', { name: 'Remove Detail Show from the library?' })
   if (await dialog.getByRole('checkbox', { name: 'Also delete files from disk' }).isChecked()) {
@@ -1942,6 +1986,7 @@ async function libraryRemoval(page) {
   }
   await dialog.getByRole('button', { name: 'Remove it' }).click()
   await page.waitForURL((url) => url.pathname === '/library')
+  await page.getByText('Detail Show was removed.').waitFor()
   if (JSON.stringify(titleRequests) !== JSON.stringify([true, false])) {
     throw new Error(`detail removal modes were not explicit: ${JSON.stringify(titleRequests)}`)
   }

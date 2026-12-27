@@ -520,6 +520,11 @@ msgstr "{count, plural, one {Unblock # release? Automatic search may choose it a
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "removals.waiting"
+msgstr "{count, plural, one {Waiting to remove # title} other {Waiting to remove # titles}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.toggle.active"
 msgstr "{count} active"
 
@@ -577,6 +582,11 @@ msgstr "{date}: {count, plural, one {# dated release} other {# dated releases}}"
 #: src/i18n/message-manifest.ts
 msgid "system.host.uptime.days"
 msgstr "{days, plural, one {# day} other {# days}}, {hours, plural, one {# hour} other {# hours}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "removals.files"
+msgstr "{done} of {total} files deleted"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -990,6 +1000,11 @@ msgstr "{title} was added. Reading the folder again…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "removals.failed.one"
+msgstr "{title} was not removed."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "queue.removed.withData"
 msgstr "{title} was removed and its downloaded data deleted."
 
@@ -997,6 +1012,16 @@ msgstr "{title} was removed and its downloaded data deleted."
 #: src/i18n/message-manifest.ts
 msgid "queue.removed"
 msgstr "{title} was removed from the queue."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "removals.removed.one"
+msgstr "{title} was removed."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "removals.files.of"
+msgstr "{title}: {done} of {total} files deleted"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7265,8 +7290,23 @@ msgstr "Removed titles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "removals.running"
+msgstr "Removing {current} of {total} titles"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "removals.running.one"
+msgstr "Removing {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.remove.subject"
 msgstr "Removing unused downloads"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "removals.removing"
+msgstr "Removing…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9655,6 +9695,11 @@ msgstr "the removal"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "removals.stopped"
+msgstr "The removal stopped because Solarr restarted. Titles still in your library were not removed."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "queue.selection.subject"
 msgstr "the removals"
 
@@ -10597,6 +10642,11 @@ msgstr "Viewing recorded"
 #: src/i18n/message-manifest.ts
 msgid "organization.state.queued"
 msgstr "Waiting to organize"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "removals.waiting.one"
+msgstr "Waiting to remove {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

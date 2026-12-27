@@ -14,6 +14,7 @@ import { targetPosterUrl } from '../api/artwork'
 import { BUILT_IN_LIBRARY_LAYOUT, useInterfacePreferences } from '../api/preferences'
 import { libraryInfiniteQuery, tagsQuery } from '../api/queries'
 import type { LibraryRow } from '../api/reads'
+import { libraryRemovalsQuery, titlesBeingRemoved } from '../api/removals'
 import { BulkEditPanel } from './bulk-edit'
 import { TagChoices } from './tag-choices'
 import {
@@ -105,6 +106,17 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
   const anchor = useRef<string | null>(null)
   // Selection exists for the bulk edit, which is a library write (ADR-0054).
   const canManage = usePermission('library.manage')
+  // Only the titles: a file more deleted, every second, draws no row again.
+  const removals = useQuery({
+    ...libraryRemovalsQuery(),
+    enabled: canManage,
+    select: titlesBeingRemoved,
+  })
+  const removing = new Set(removals.data)
+  // Dropped rather than hidden: it would come back once the removal is over,
+  // naming a title that is gone.
+  if (selected.some((row) => removing.has(row.target)))
+    setSelected(selected.filter((row) => !removing.has(row.target)))
 
   return (
     <Panel title={t('library.title')} titleHidden>
@@ -219,10 +231,13 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
             anchor.current = null
             setSelected([])
           }}
-          onRemoved={(targets) => {
-            const removed = new Set(targets)
-            if (anchor.current !== null && removed.has(anchor.current)) anchor.current = null
-            setSelected((current) => current.filter((row) => !removed.has(row.target)))
+          onStarted={(targets) => {
+            // Also what the rule above drops, unless the removal is over before
+            // this page draws it running.
+            const started = new Set(targets)
+            if (anchor.current !== null && started.has(anchor.current)) anchor.current = null
+            // Only those: a title chosen while the start was on its way stays.
+            setSelected((current) => current.filter((row) => !started.has(row.target)))
           }}
           selection={selected}
         />
@@ -269,6 +284,7 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
             items={distinctRows(loaded.pages.flatMap((page) => page.items))}
             // The newest answer's count: the library may have changed since page one.
             total={loaded.pages.at(-1)?.total ?? 0}
+            removing={removing}
             selected={selected}
             view={view}
           />
@@ -370,6 +386,8 @@ type RowsProps = {
   /** A new order is a new question for the whole library, never a page reshuffle. */
   onOrder: (search: Pick<LibrarySearch, 'descending' | 'sort'>) => void
   selected: readonly LibraryRow[]
+  /** Titles a removal is still working through, which take no selection. */
+  removing: ReadonlySet<string>
   /** Null for a role with no bulk edit to select for. */
   onSelect: ((selection: readonly LibraryRow[]) => void) | null
   /** Whether the empty library may offer the add. */
@@ -386,6 +404,7 @@ function Rows({
   more,
   onOrder,
   onSelect,
+  removing,
   resolved,
   selected,
   sort,
@@ -401,7 +420,8 @@ function Rows({
     return filtered ? <EmptyState title={t('library.empty')} /> : <EmptyLibrary />
   }
   const chosen = new Set(selected.map((row) => row.target))
-  const allShown = items.every((row) => chosen.has(row.target))
+  const selectable = items.filter((row) => !removing.has(row.target))
+  const allShown = selectable.length > 0 && selectable.every((row) => chosen.has(row.target))
   const select =
     onSelect === null
       ? null
@@ -433,6 +453,7 @@ function Rows({
       : (row: LibraryRow, event: MouseEvent<HTMLElement>) => {
           const target = event.target as Element
           if (target.closest('a[href]') !== null) return
+          if (removing.has(row.target)) return
           // A drag that selected text is reading, not choosing.
           if (globalThis.getSelection()?.isCollapsed === false) return
           const add = !chosen.has(row.target)
@@ -441,7 +462,9 @@ function Rows({
             event.preventDefault()
             event.stopPropagation()
             const to = items.findIndex((one) => one.target === row.target)
-            const range = items.slice(Math.min(from, to), Math.max(from, to) + 1)
+            const range = items
+              .slice(Math.min(from, to), Math.max(from, to) + 1)
+              .filter((one) => !removing.has(one.target))
             const inRange = new Set(range.map((one) => one.target))
             anchor.current = row.target
             onSelect(
@@ -496,7 +519,7 @@ function Rows({
               const others = selected.filter((row) => !shown.has(row.target))
               // Everything shown is no single title to range from.
               anchor.current = null
-              onSelect(select ? [...others, ...items] : others)
+              onSelect(select ? [...others, ...selectable] : others)
             }}
           />
         )}
@@ -511,6 +534,7 @@ function Rows({
               onOpen={() => open(row)}
               onPick={pick === null ? null : (event) => pick(row, event)}
               onSelect={select === null ? null : (add) => select(row, add)}
+              removing={removing.has(row.target)}
               row={row}
               selected={chosen.has(row.target)}
             />
@@ -520,7 +544,16 @@ function Rows({
       {view === 'table' ? (
         <DataTable
           caption={t('library.table.caption')}
-          columns={tableColumns(t, resolved.tableColumns, sortable, chosen, select, open, boxHint)}
+          columns={tableColumns(
+            t,
+            resolved.tableColumns,
+            sortable,
+            chosen,
+            removing,
+            select,
+            open,
+            boxHint,
+          )}
           data-testid="library-targets-table"
           isRowSelected={(row) => chosen.has(row.target)}
           onRowClick={pick ?? undefined}
@@ -549,6 +582,7 @@ function Rows({
               onOpen={() => open(row)}
               onPick={pick === null ? null : (event) => pick(row, event)}
               onSelect={select === null ? null : (add) => select(row, add)}
+              removing={removing.has(row.target)}
               row={row}
               selected={chosen.has(row.target)}
             />
@@ -657,6 +691,7 @@ function tableColumns(
   fields: readonly LibraryField[],
   sortable: ReadonlyMap<string, LibraryField>,
   chosen: ReadonlySet<string>,
+  removing: ReadonlySet<string>,
   select: ((row: LibraryRow, add: boolean) => void) | null,
   open: (row: LibraryRow) => void,
   describedBy: string,
@@ -666,6 +701,7 @@ function tableColumns(
       cell: (row) => (
         <Checkbox
           aria-describedby={describedBy}
+          isDisabled={removing.has(row.target)}
           isSelected={chosen.has(row.target)}
           label={t('library.selection.select', { title: row.title })}
           labelHidden
@@ -679,7 +715,12 @@ function tableColumns(
       role: 'selection',
     },
     {
-      cell: (row) => <TargetLink row={row} />,
+      cell: (row) => (
+        <span className="inline-flex flex-wrap items-baseline gap-x-2">
+          <TargetLink row={row} />
+          {removing.has(row.target) ? <Removing /> : null}
+        </span>
+      ),
       header: t('library.column.title'),
       id: 'title',
       mobilePriority: 'primary',
@@ -708,6 +749,12 @@ const posterGrid: Readonly<Record<ResolvedViews['posterSize'], string>> = {
   large: 'grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(var(--spacing-poster-card-lg),1fr))]',
   medium: 'grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(var(--spacing-poster-card-md),1fr))]',
   small: 'grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(var(--spacing-poster-card-sm),1fr))]',
+}
+
+/** Said on a title a background removal has not finished with. */
+function Removing() {
+  const t = useTranslate()
+  return <span className="text-body-sm text-status-attention">{t('removals.removing')}</span>
 }
 
 function TargetLink({ row }: Readonly<{ row: LibraryRow }>) {
@@ -799,6 +846,8 @@ type LibraryItemProps = {
   /** The facts under the title, in the reader's order. */
   facts: readonly LibraryField[]
   selected: boolean
+  /** A removal is still working through it: it can be read, not selected. */
+  removing: boolean
   /** Null where the reader's role has nothing to select for. */
   onSelect: ((selected: boolean) => void) | null
   /** A click on the card while a selection exists; null when clicks navigate. */
@@ -837,6 +886,7 @@ function LibraryItem({
   onOpen,
   onPick,
   onSelect,
+  removing,
   row,
   selected,
 }: Readonly<LibraryItemProps>) {
@@ -859,6 +909,7 @@ function LibraryItem({
       {onSelect === null ? null : (
         <Checkbox
           aria-describedby={describedBy}
+          isDisabled={removing}
           isSelected={selected}
           className="max-sm:row-span-2"
           label={t('library.selection.select', { title: row.title })}
@@ -867,7 +918,7 @@ function LibraryItem({
           onKeyDown={openOnEnter(onOpen)}
         />
       )}
-      <div className="max-sm:row-span-2">
+      <div className={removing ? 'opacity-50 max-sm:row-span-2' : 'max-sm:row-span-2'}>
         <TargetArtLink row={row} selecting={onPick !== null}>
           <Poster
             alt={row.title}
@@ -880,6 +931,7 @@ function LibraryItem({
         <div className="flex flex-wrap items-baseline gap-2">
           <TargetLink row={row} />
           <YearLabel row={row} />
+          {removing ? <Removing /> : null}
         </div>
         <RowFacts facts={facts} row={row} />
       </div>
@@ -914,6 +966,7 @@ function PosterCard({
   onOpen,
   onPick,
   onSelect,
+  removing,
   row,
   selected,
 }: Readonly<LibraryItemProps>) {
@@ -935,7 +988,12 @@ function PosterCard({
         <TargetArtLink row={row} selecting={onPick !== null}>
           <Poster
             alt={row.title}
-            className="rounded-none border-0 shadow-none transition-transform duration-[var(--solarr-duration-slow)] ease-standard group-hover/card:scale-[1.03]"
+            className={[
+              'rounded-none border-0 shadow-none transition-transform duration-[var(--solarr-duration-slow)] ease-standard group-hover/card:scale-[1.03]',
+              removing ? 'opacity-50' : '',
+            ]
+              .join(' ')
+              .trimEnd()}
             src={row.poster ? targetPosterUrl(row.owner, row.key) : null}
             size="fill"
           />
@@ -944,6 +1002,7 @@ function PosterCard({
           <Checkbox
             aria-describedby={describedBy}
             className="absolute start-2 top-2 rounded-sm bg-surface-raised/90 shadow-raised backdrop-blur-xs"
+            isDisabled={removing}
             isSelected={selected}
             label={t('library.selection.select', { title: row.title })}
             labelHidden
@@ -963,6 +1022,7 @@ function PosterCard({
         </span>
       </div>
       <div className="grid min-w-0 content-start justify-items-start gap-2 px-3 pb-3">
+        {removing ? <Removing /> : null}
         <RowFacts facts={facts} row={row} withYear />
         {/* Watched is what a title in the library is: only the exception is said. */}
         {row.monitored ? null : <MonitoredPill row={row} />}

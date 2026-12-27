@@ -1,9 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
+import type { LibraryRemovalResponse } from '../api/generated/types.gen'
+import { REMOVAL_POLL_MS } from '../api/removals'
 import type { LibrarySearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { removal, removalTitle } from '../test/removal'
 import { renderApp } from '../test/render'
 import { LibraryPage } from './library-page'
 
@@ -98,6 +102,7 @@ const profiles = [
 ]
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -297,146 +302,174 @@ test('selecting a row does not push the list down the screen', async () => {
   expect(toolbar.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test('bulk removal names titles, resets disk deletion, and sends the explicit choice', async () => {
+const REMOVALS = '/api/v1/library-removals'
+const FILM = 'movie/movie:v1:W1sidG1kYiIsIjc4Il1d'
+const SHOW = 'tv/series:v1:W1sidHZkYiIsIjgxMTg5Il1d'
+
+/** A host that runs what it is asked to remove until the test says it ended. */
+function stubRemovals(answerStart?: Handler) {
+  const known: LibraryRemovalResponse[] = []
+  const names: Readonly<Record<string, string>> = { [FILM]: 'Blade Runner', [SHOW]: 'Show Name' }
   const { requests } = stubHost({
     '/api/v1/library': json(library),
-    '/api/v1/library/remove': json({
-      failed: 0,
-      outcomes: [
-        {
-          error: null,
-          files: [],
-          key: 'movie:v1:W1sidG1kYiIsIjc4Il1d',
-          owner: 'movie',
-          removed: true,
-          target: 'movie/movie:v1:W1sidG1kYiIsIjc4Il1d',
-        },
-        {
-          error: null,
-          files: [],
-          key: 'series:v1:W1sidHZkYiIsIjgxMTg5Il1d',
-          owner: 'tv',
-          removed: true,
-          target: 'tv/series:v1:W1sidHZkYiIsIjgxMTg5Il1d',
-        },
-      ],
-      removed: 2,
-    }),
     '/api/v1/quality-profiles': json(profiles),
+    [REMOVALS]: async (request, url) => {
+      if (request.method === 'GET') return Response.json(known)
+      if (answerStart !== undefined) return answerStart(request, url)
+      const body = (await request.json()) as { targets: string[] }
+      const started = removal(
+        String(known.length),
+        'running',
+        body.targets.map((target) => removalTitle(target, names[target] ?? '')),
+      )
+      known.push(started)
+      return Response.json(started, { status: 202 })
+    },
   })
+  return { known, requests }
+}
+
+async function confirmRemoval(confirm: string): Promise<void> {
+  await userEvent.click(within(panel()).getByRole('button', { name: 'Remove selected' }))
+  await userEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', { name: confirm }),
+  )
+}
+
+test('bulk removal names titles, resets disk deletion, and clears the selection once started', async () => {
+  const { requests } = stubRemovals()
   const { container } = renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
 
   await selectEverything()
   await userEvent.click(within(panel()).getByRole('button', { name: 'Remove selected' }))
-  let dialog = await screen.findByRole('dialog')
+  const dialog = await screen.findByRole('dialog')
   expect(dialog).toHaveTextContent('Remove these 2 titles from the library?')
   expect(dialog).toHaveTextContent('Blade Runner')
   expect(dialog).toHaveTextContent('Show Name')
-  const deleteFiles = within(dialog).getByRole('checkbox', {
-    name: 'Also delete files from disk',
-  })
+  const deleteFiles = within(dialog).getByRole('checkbox', { name: 'Also delete files from disk' })
   expect(deleteFiles).not.toBeChecked()
   await userEvent.click(deleteFiles)
   await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
   await userEvent.click(within(panel()).getByRole('button', { name: 'Remove selected' }))
-  dialog = await screen.findByRole('dialog')
   expect(
-    within(dialog).getByRole('checkbox', { name: 'Also delete files from disk' }),
+    within(await screen.findByRole('dialog')).getByRole('checkbox', {
+      name: 'Also delete files from disk',
+    }),
   ).not.toBeChecked()
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove 2 titles' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove 2 titles' }))
 
-  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/library/remove')).toHaveLength(1))
-  expect(await sent(requests, 'POST', '/api/v1/library/remove')[0]?.json()).toEqual({
+  await waitFor(() => expect(sent(requests, 'POST', REMOVALS)).toHaveLength(1))
+  expect(await sent(requests, 'POST', REMOVALS)[0]?.json()).toEqual({
     delete_files: false,
-    targets: ['movie/movie:v1:W1sidG1kYiIsIjc4Il1d', 'tv/series:v1:W1sidHZkYiIsIjgxMTg5Il1d'],
+    targets: [FILM, SHOW],
   })
-  expect(await screen.findByText('2 of 2 titles were removed.')).toBeInTheDocument()
+  // The removal still runs; the selection was for starting it.
+  await waitFor(() => expect(screen.queryByText('2 titles selected')).not.toBeInTheDocument())
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
 })
 
-test('a partial removal keeps only failed titles selected for an exact retry', async () => {
-  let attempt = 0
-  const { requests } = stubHost({
-    '/api/v1/library': json(library),
-    '/api/v1/library/remove': async () => {
-      attempt += 1
-      return Response.json(
-        attempt === 1
-          ? {
-              failed: 1,
-              outcomes: [
-                {
-                  error: null,
-                  files: [],
-                  key: 'series:v1:W1sidHZkYiIsIjgxMTg5Il1d',
-                  owner: 'tv',
-                  removed: true,
-                  target: 'tv/series:v1:W1sidHZkYiIsIjgxMTg5Il1d',
-                },
-                {
-                  error: '1 managed file could not be deleted',
-                  files: [
-                    {
-                      error: 'read-only library mount',
-                      item: 'item:v1:W1sidG1kYiIsIjMyOTg2NSJdXQ',
-                      path: '/movies/blade-runner.mkv',
-                      record_removed: false,
-                      removed: false,
-                      status: 'failed',
-                    },
-                  ],
-                  key: 'movie:v1:W1sidG1kYiIsIjc4Il1d',
-                  owner: 'movie',
-                  removed: false,
-                  target: 'movie/movie:v1:W1sidG1kYiIsIjc4Il1d',
-                },
-              ],
-              removed: 1,
-            }
-          : {
-              failed: 0,
-              outcomes: [
-                {
-                  error: null,
-                  files: [],
-                  key: 'movie:v1:W1sidG1kYiIsIjc4Il1d',
-                  owner: 'movie',
-                  removed: true,
-                  target: 'movie/movie:v1:W1sidG1kYiIsIjc4Il1d',
-                },
-              ],
-              removed: 1,
-            },
-      )
-    },
-    '/api/v1/quality-profiles': json(profiles),
+test('another title can be removed while the first removal runs', async () => {
+  const { requests } = stubRemovals()
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Blade Runner' }))
+  await confirmRemoval('Remove the title')
+  await waitFor(() =>
+    expect(screen.getByRole('checkbox', { name: 'Select Blade Runner' })).toBeDisabled(),
+  )
+
+  // Selecting everything leaves out what is already on its way out.
+  await selectEverything()
+  expect(await screen.findByText('1 title selected')).toBeInTheDocument()
+  await confirmRemoval('Remove the title')
+
+  await waitFor(() => expect(sent(requests, 'POST', REMOVALS)).toHaveLength(2))
+  expect(await sent(requests, 'POST', REMOVALS)[1]?.json()).toEqual({
+    delete_files: false,
+    targets: [SHOW],
   })
+})
+
+test('a title chosen while a removal is being started stays selected', async () => {
+  let answer: (response: Response) => void = () => undefined
+  stubRemovals(() => new Promise<Response>((resolve) => (answer = resolve)))
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Blade Runner' }))
+  await confirmRemoval('Remove the title')
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Show Name' }))
+  expect(await screen.findByText('2 titles selected')).toBeInTheDocument()
+  answer(
+    Response.json(removal('one', 'running', [removalTitle(FILM, 'Blade Runner')]), { status: 202 }),
+  )
+
+  expect(await screen.findByText('1 title selected')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select Show Name' })).toBeChecked()
+})
+
+test('a selected title removed from elsewhere leaves the selection for good', async () => {
+  const { known } = stubRemovals()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />, { queryClient })
+  const reread = () => act(() => queryClient.invalidateQueries({ queryKey: ['library-removals'] }))
+
+  await selectEverything()
+  expect(await screen.findByText('2 titles selected')).toBeInTheDocument()
+  known.push(removal('one', 'running', [removalTitle(SHOW, 'Show Name')]))
+  await reread()
+  expect(await screen.findByText('1 title selected')).toBeInTheDocument()
+
+  known[0] = removal('one', 'finished', [removalTitle(SHOW, 'Show Name', { state: 'removed' })])
+  await reread()
+  await waitFor(() => expect(screen.queryByText('Removing…')).not.toBeInTheDocument())
+  expect(screen.getByText('1 title selected')).toBeInTheDocument()
+})
+
+test('a removal the host refuses to start keeps the selection and says why', async () => {
+  stubRemovals(json({ detail: 'the host is shutting down' }, 503))
   renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
 
   await selectEverything()
-  await userEvent.click(within(panel()).getByRole('button', { name: 'Remove selected' }))
-  let dialog = await screen.findByRole('dialog')
-  await userEvent.click(
-    within(dialog).getByRole('checkbox', { name: 'Also delete files from disk' }),
-  )
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove 2 titles' }))
+  await confirmRemoval('Remove 2 titles')
 
-  expect(await screen.findByText('1 of 2 titles were removed.')).toBeInTheDocument()
-  expect(screen.getByText('Blade Runner: 1 managed file could not be deleted')).toBeInTheDocument()
-  expect(screen.getByText('/movies/blade-runner.mkv: read-only library mount')).toBeInTheDocument()
-  expect(screen.getByText('1 title selected')).toBeInTheDocument()
-  expect(screen.getByRole('checkbox', { name: 'Select Show Name' })).not.toBeChecked()
-
-  await userEvent.click(within(panel()).getByRole('button', { name: 'Remove selected' }))
-  dialog = await screen.findByRole('dialog')
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove the title' }))
-  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/library/remove')).toHaveLength(2))
-  expect(await sent(requests, 'POST', '/api/v1/library/remove')[1]?.json()).toEqual({
-    delete_files: false,
-    targets: ['movie/movie:v1:W1sidG1kYiIsIjc4Il1d'],
-  })
+  expect(await screen.findByText('the host is shutting down')).toBeInTheDocument()
+  expect(screen.getByText('2 titles selected')).toBeInTheDocument()
+  expect(within(panel()).getByRole('button', { name: 'Remove selected' })).toBeEnabled()
 })
+
+test.each(['list', 'poster', 'table'] as const)(
+  'in the %s view a title being removed says so and is left alone until it fails',
+  async (view) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { known } = stubRemovals()
+    known.push(removal('one', 'running', [removalTitle(SHOW, 'Show Name', { state: 'removing' })]))
+    renderApp(<LibraryPage onSearch={() => {}} search={{ ...librarySearch, view }} />)
+
+    const removing = await screen.findByText('Removing…')
+    const box = screen.getByRole('checkbox', { name: 'Select Show Name' })
+    expect(box).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Select Blade Runner' })).toBeEnabled()
+
+    // Neither a click nor a range takes it in once something is selected.
+    await user.click(screen.getByRole('checkbox', { name: 'Select Blade Runner' }))
+    expect(await screen.findByText('1 title selected')).toBeInTheDocument()
+    await user.click(removing)
+    await user.keyboard('{Shift>}')
+    await user.click(removing)
+    await user.keyboard('{/Shift}')
+    expect(screen.getByText('1 title selected')).toBeInTheDocument()
+
+    known[0] = removal('one', 'finished', [
+      removalTitle(SHOW, 'Show Name', { error: 'refused', state: 'failed' }),
+    ])
+    await vi.advanceTimersByTimeAsync(REMOVAL_POLL_MS)
+    await waitFor(() => expect(screen.queryByText('Removing…')).not.toBeInTheDocument())
+    expect(screen.getByRole('checkbox', { name: 'Select Show Name' })).toBeEnabled()
+  },
+)
 
 test('an in-flight bulk edit blocks dismissal, surfaces errors after close, and resets on reopen', async () => {
   let answer: (response: Response) => void = () => undefined
