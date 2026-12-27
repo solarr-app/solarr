@@ -288,9 +288,9 @@ def _quality_profile(arguments: argparse.Namespace) -> QualityProfile:
 def _media_kinds() -> tuple[str, ...]:
     """The kinds a running host would list, without composing one."""
 
-    from solarr.api import MEDIA_KINDS
+    from solarr.media_types import BUILTIN_OWNERS
 
-    return MEDIA_KINDS
+    return BUILTIN_OWNERS
 
 
 def _custom_format(

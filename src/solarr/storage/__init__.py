@@ -10,7 +10,7 @@ from .activity import ActivityCursor, ActivityKind, ActivityRow, ActivityStore
 from .blocklist import BlocklistStore
 from .cleanup import CleanupStore
 from .compat import CompatibilityIndexer, CompatibilityIndexerStore
-from .database import LibraryStore, create_library_engine, migrate
+from .database import LibraryStore, OwnerStorageAdapter, create_library_engine, migrate
 from .details import (
     ItemMonitoring,
     ItemMonitoringStore,
@@ -91,6 +91,7 @@ __all__ = [
     "MediaInfoReading",
     "MediaInfoStore",
     "NativeTag",
+    "OwnerStorageAdapter",
     "PluginInstance",
     "PluginInstanceStore",
     "ProviderStatus",

@@ -1,0 +1,105 @@
+"""Internal host registry of built-in media types (ADR-0089).
+
+Lives outside ``solarr.media`` so host composition descriptors can bind
+``solarr.discovery`` and ``solarr.library_writes`` without creating an import
+cycle back into the pure media-claim package.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+
+from solarr.acquisition_contract import AcquirableModule
+from solarr.discovery import KindBinding
+from solarr.library_writes import RefreshOutcome
+from solarr.media import LibraryTarget, NamingScheme
+from solarr_plugin_api import MetadataKind
+
+__all__ = [
+    "BUILTIN_OWNERS",
+    "MediaTypeDescriptor",
+    "MediaTypeRegistry",
+]
+
+#: The built-in media owners this host composes. Offline commands that never
+#: instantiate a full host registry read the same tuple.
+BUILTIN_OWNERS: tuple[str, ...] = ("movie", "tv")
+
+
+@dataclass(frozen=True, slots=True)
+class MediaTypeDescriptor:
+    """Host composition bindings for one built-in media type."""
+
+    owner: str
+    presentation_kind: str
+    quality_domain: str
+    naming: NamingScheme
+    feed_categories: tuple[int, ...]
+    metadata_kind: MetadataKind
+    build_module: Callable[[str | None], AcquirableModule]
+    discovery: KindBinding
+    remove_target: Callable[[LibraryTarget], None]
+    refresh_target: Callable[..., RefreshOutcome]
+    availability_write: Callable[[LibraryTarget, str], None] | None = None
+
+
+class MediaTypeRegistry:
+    """Immutable lookup table of all media-type composition bindings."""
+
+    def __init__(self, descriptors: Sequence[MediaTypeDescriptor]) -> None:
+        by_owner: dict[str, MediaTypeDescriptor] = {}
+        ordered: list[MediaTypeDescriptor] = []
+        for descriptor in descriptors:
+            owner = descriptor.owner
+            if not owner or not owner.strip() or owner.strip() != owner:
+                raise ValueError("media type owner must be a non-empty trimmed string")
+            if owner in by_owner:
+                raise ValueError(f"duplicate media type owner: {owner!r}")
+            by_owner[owner] = descriptor
+            ordered.append(descriptor)
+        self._descriptors = tuple(ordered)
+        self._by_owner = by_owner
+
+    @property
+    def owners(self) -> tuple[str, ...]:
+        return tuple(descriptor.owner for descriptor in self._descriptors)
+
+    @property
+    def descriptors(self) -> tuple[MediaTypeDescriptor, ...]:
+        return self._descriptors
+
+    def get(self, owner: str) -> MediaTypeDescriptor:
+        try:
+            return self._by_owner[owner]
+        except KeyError as exc:
+            raise LookupError(f"unknown media type owner: {owner!r}") from exc
+
+    def domain_for(self, owner: str) -> str:
+        return self.get(owner).quality_domain
+
+    def naming_schemes(self) -> Mapping[str, NamingScheme]:
+        return {descriptor.owner: descriptor.naming for descriptor in self._descriptors}
+
+    def discovery_bindings(self) -> Mapping[MetadataKind, KindBinding]:
+        return {descriptor.metadata_kind: descriptor.discovery for descriptor in self._descriptors}
+
+    def removers(self) -> Mapping[str, Callable[[LibraryTarget], None]]:
+        return {descriptor.owner: descriptor.remove_target for descriptor in self._descriptors}
+
+    def refreshers(self) -> Mapping[str, Callable[..., RefreshOutcome]]:
+        return {descriptor.owner: descriptor.refresh_target for descriptor in self._descriptors}
+
+    def availability_writes(self) -> Mapping[str, Callable[[LibraryTarget, str], None]]:
+        return {
+            descriptor.owner: descriptor.availability_write
+            for descriptor in self._descriptors
+            if descriptor.availability_write is not None
+        }
+
+    def module_for(self, owner: str, key: str | None = None) -> AcquirableModule | None:
+        descriptor = self._by_owner.get(owner)
+        return None if descriptor is None else descriptor.build_module(key)
+
+    def modules(self) -> tuple[AcquirableModule, ...]:
+        return tuple(descriptor.build_module(None) for descriptor in self._descriptors)

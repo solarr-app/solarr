@@ -13,6 +13,7 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
 
+from solarr.acquisition_contract import AcquirableModule
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -121,6 +122,18 @@ class _Record(Protocol):
     def target(self) -> LibraryTarget: ...
 
 
+class OwnerStorageAdapter(Protocol):
+    """Build one owner's media module from a store's persisted records."""
+
+    def __call__(
+        self,
+        owner: str,
+        naming: Mapping[str, str] | None = None,
+        *,
+        key: str | None = None,
+    ) -> AcquirableModule: ...
+
+
 #: Each record with its target's row id: the owner's every record, or the keys'.
 type _ReadRows[RecordT] = Callable[[Session, Collection[str] | None], list[tuple[int, RecordT]]]
 
@@ -158,6 +171,27 @@ class LibraryStore:
         self._records: dict[tuple[str, str], _HeldRecords[object]] = {}
         self._whole_locks: dict[tuple[str, str], Lock] = {}
         self._whole_lock = Lock()
+        self._adapters: dict[str, OwnerStorageAdapter] = {}
+        self.register_adapter("movie", self._build_movie_module)
+        self.register_adapter("tv", self._build_tv_module)
+
+    def register_adapter(self, owner: str, adapter: OwnerStorageAdapter) -> None:
+        """Register the storage adapter that loads ``owner``'s media module."""
+
+        normalized = owner.strip()
+        if not normalized or normalized != owner:
+            raise ValueError("owner must be a non-empty trimmed string")
+        self._adapters[owner] = adapter
+
+    def module(
+        self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
+    ) -> AcquirableModule:
+        """Load the registered media module for ``owner``."""
+
+        adapter = self._adapters.get(owner)
+        if adapter is None:
+            raise LookupError(f"no storage adapter registered for owner {owner!r}")
+        return adapter(owner, naming, key=key)
 
     def close(self) -> None:
         self._engine.dispose()
@@ -520,6 +554,11 @@ class LibraryStore:
         title bindings until a release is matched.
         """
 
+        return self._build_movie_module(owner, naming, key=key)
+
+    def _build_movie_module(
+        self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
+    ) -> MovieModule:
         if key is not None:
             return MovieModule(owner, self._movie_records(owner, key), naming, index_titles=False)
         return self._whole_module(
@@ -674,6 +713,11 @@ class LibraryStore:
         title bindings until a release is matched.
         """
 
+        return self._build_tv_module(owner, naming, key=key)
+
+    def _build_tv_module(
+        self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
+    ) -> TvModule:
         if key is not None:
             return TvModule(owner, self._tv_records(owner, key), naming, index_titles=False)
         return self._whole_module(
