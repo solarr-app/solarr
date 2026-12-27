@@ -64,6 +64,25 @@ def test_frontend_never_turns_missing_api_or_asset_paths_into_html(tmp_path: Pat
     assert docs.status_code == 404
 
 
+@pytest.mark.parametrize("tail", ["x%0A", "x%0Ay", "%0A"])
+@pytest.mark.parametrize("namespace", ["/api", "/sonarr", "/radarr", "/assets"])
+def test_a_line_break_does_not_leave_a_reserved_namespace(
+    tmp_path: Path, namespace: str, tail: str
+) -> None:
+    app = create_app(
+        tmp_path / "library.db",
+        "api-secret",
+        frontend_root=_frontend(tmp_path / "frontend"),
+    )
+
+    with TestClient(app) as client:
+        response = client.get(f"{namespace}/{tail}", headers={"Accept": "text/html"})
+
+    assert response.status_code == 404
+    assert "text/html" not in response.headers.get("content-type", "")
+    assert "immutable" not in response.headers.get("cache-control", "")
+
+
 def test_security_headers_protect_web_client_and_skip_compat(tmp_path: Path) -> None:
     """Set nosniff, X-Frame-Options, and CSP with inline script hashes."""
 

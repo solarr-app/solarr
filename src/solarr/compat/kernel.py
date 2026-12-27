@@ -26,6 +26,8 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from solarr.reserved_paths import everything_under
+
 # The upstream versions the compatibility surfaces emulate, independent of
 # Solarr's own product version.
 EMULATED_VERSIONS: Mapping[str, str] = {
@@ -430,7 +432,7 @@ def unrouted(surface: str) -> Route:
         return bare(surface, 404)
 
     return Route(
-        f"/{surface}/{{unmatched:path}}",
+        everything_under(f"/{surface}"),
         endpoint,
         methods=list(
             BODY_METHODS

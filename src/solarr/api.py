@@ -115,6 +115,7 @@ from solarr.provisioning import IndexerProvisioning
 from solarr.quality import QualityRegistry
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
+from solarr.reserved_paths import everything_under
 from solarr.routes import (
     accounts,
     acquisitions,
@@ -285,6 +286,10 @@ async def _unhandled(request: Request, error: Exception) -> Response:
     return PlainTextResponse("Internal Server Error", status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def _missing_asset(_request: Request) -> Response:
+    raise HTTPException(status.HTTP_404_NOT_FOUND)
+
+
 def _install_frontend(app: FastAPI, frontend_root: Path | None) -> None:
     root = frontend_root or Path(__file__).with_name("web") / "client"
     index = root / "index.html"
@@ -298,6 +303,8 @@ def _install_frontend(app: FastAPI, frontend_root: Path | None) -> None:
         # A concrete mount makes an absent fingerprinted asset a real 404 even
         # when a browser navigation advertises that it accepts HTML.
         app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
+        # The mount does not match a path holding a line break.
+        app.add_route(everything_under("/assets"), _missing_asset, include_in_schema=False)
     # FastAPI's frontend router is lower priority than normal routes. The
     # explicit native catch-all and asset mount above reserve their namespaces.
     app.frontend("/", directory=root, fallback="index.html", check_dir=True)
@@ -1177,7 +1184,7 @@ def create_app(
     # FastAPI's frontend fallback is content-negotiated, so reserve the native
     # namespace explicitly: an HTML navigation typo under /api must remain an
     # API 404 rather than returning the application shell.
-    @app.api_route("/api/{unrouted:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route(everything_under("/api"), methods=["GET", "HEAD"], include_in_schema=False)
     def unrouted_native(unrouted: str) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no native route for {unrouted!r}")
 

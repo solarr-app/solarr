@@ -2,21 +2,18 @@ packages:
   - frontend
 
 overrides:
-  # Hey API pulls older cross-spawn and semver through @hey-api/shared.
+  # Hey API pins older cross-spawn and semver through @hey-api/shared, short of the
+  # command-injection and ReDoS fixes.
   'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
+  'semver@>=7.0.0 <7.8.6': 7.8.6
   # Hey API pins 4.2.0; keep both build-tool paths past the YAML CPU advisories.
   'js-yaml@>=4.0.0 <4.3.2': 4.3.2
-  # Lingui's Babel macro chain and Hey API pull older semver ranges past the ReDoS advisory.
-  'semver@>=6.0.0 <6.3.2': 6.3.2
-  'semver@>=7.0.0 <7.8.6': 7.8.6
-  # TanStack Router's serializer, past two script-injection advisories.
-  'seroval@>=1.5.5 <1.6.11': 1.6.11
   vite@*: 'catalog:'
   vitest@*: 'catalog:'
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vitest: 5.1.2
-  vite-plus: 1.11.0
+  vite-plus: 1.12.0
 peerDependencyRules:
   allowAny:
     - vite
