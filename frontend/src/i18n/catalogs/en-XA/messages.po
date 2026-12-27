@@ -3995,6 +3995,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.tags.find"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.description"
 msgstr ""
 
@@ -4006,11 +4011,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.setup.description"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "filter.searchHint"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5806,6 +5806,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.empty"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.none"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -8955,17 +8960,27 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.tags"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.tags"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.tags"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "settings.group.host.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.count"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.one"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10211,6 +10226,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.candidates"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.tags.title"
 msgstr ""
 
 #. js-lingui-explicit-id

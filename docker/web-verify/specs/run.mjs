@@ -398,6 +398,10 @@ async function runScale(page) {
 /** Focused checks on a synthetic host owned by tools/ui_verify.py. */
 /** Geometry and keyboard behavior for Library filters and Wanted actions. */
 async function selectionLayout(page) {
+  // Many tags must not grow the filters: they stay behind one button.
+  const tags = Array.from({ length: 30 }, (_, index) => ({ id: 9000 + index, label: `layout-tag-${index + 1}` }))
+  const tagsRead = (url) => url.pathname === '/api/v1/tags'
+  await page.route(tagsRead, (route) => route.fulfill({ json: tags }))
   await open(page, `${stack.solarr}/library`)
   const filters = page.getByTestId('library-filter-fields')
   await filters.waitFor()
@@ -437,6 +441,24 @@ async function selectionLayout(page) {
   }
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('library filters overflow')
   await page.screenshot({ path: `${outDirectory}/library-filters.png`, animations: 'disabled' })
+  const tagButton = page.getByRole('button', { name: 'Tags', exact: true })
+  await tagButton.waitFor()
+  const bar = await page.getByRole('group', { name: 'Filters' }).boundingBox()
+  // Two rows of controls; the chips once took four with this many tags.
+  if (viewportName === 'desktop' && (!bar || bar.height > 140)) throw new Error(`library filters grew to ${bar?.height}px`)
+  await tagButton.click()
+  const tagPanel = page.getByTestId('library-tags')
+  await tagPanel.getByRole('searchbox', { name: 'Find a tag' }).waitFor()
+  const panel = await tagPanel.boundingBox()
+  if (!panel || panel.x < 0 || panel.y < 0 || panel.x + panel.width > viewport.width || panel.y + panel.height > viewport.height) {
+    throw new Error(`the tag list leaves the viewport: ${JSON.stringify(panel)}`)
+  }
+  const clear = await tagPanel.getByRole('button', { name: 'Clear tag filter' }).boundingBox()
+  if (!clear || clear.y + clear.height > panel.y + panel.height) throw new Error('a long tag list hides its Clear button')
+  await page.screenshot({ path: `${outDirectory}/library-tag-filter.png`, animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await tagPanel.waitFor({ state: 'hidden' })
+  await page.unroute(tagsRead)
 
   // With a title selected, a click on another poster toggles it rather
   // than opening it; clearing the selection gives the art its link back.
@@ -2095,6 +2117,9 @@ async function nativeTags(page) {
   if (filtered.total !== 1 || filtered.items.length !== 1 || filtered.items[0].key !== 'bounded-series') {
     throw new Error(`tag filter did not return only its assigned target: ${JSON.stringify(filtered)}`)
   }
+  const tagButton = page.getByRole('button', { name: /^Tags/ })
+  await page.getByRole('button', { name: 'Tags: Browser scope' }).focus()
+  await page.keyboard.press('Enter')
   const filter = page.getByRole('checkbox', { name: 'Browser scope' })
   await filter.waitFor()
   if (!await filter.isChecked()) throw new Error('tag filter URL state did not reach the control')
@@ -2107,6 +2132,14 @@ async function nativeTags(page) {
   await page.goBack()
   await page.waitForURL((url) => tagIdsFrom(url).includes(tag.id))
   if (!await filter.isChecked()) throw new Error('Back did not restore the tag filter')
+  await page.getByRole('button', { name: 'Clear tag filter' }).focus()
+  await page.keyboard.press('Enter')
+  await page.waitForURL((url) => !tagIdsFrom(url).includes(tag.id))
+  await page.keyboard.press('Escape')
+  await filter.waitFor({ state: 'hidden' })
+  if (!await tagButton.evaluate((node) => node === document.activeElement)) {
+    throw new Error('Escape did not return focus to the Tags button')
+  }
 
   await open(page, `${stack.solarr}/settings/tags`)
   // Actions name the tag by its label alone; Delete is a row-menu item.
@@ -2138,16 +2171,14 @@ async function measureSearchAction(page) {
   const bounds = await page.evaluate(() => {
     const form = document.querySelector('main form:has(input[type="search"])')
     const input = form?.querySelector('input[type="search"]')
-    const hint = form?.querySelector('[slot="description"]')
     const button = form?.querySelector('button[type="submit"]')
-    if (!input || !hint || !button) throw new Error('library search controls are missing')
+    if (!input || !button) throw new Error('library search controls are missing')
     return {
       input: input.getBoundingClientRect().toJSON(),
-      hint: hint.getBoundingClientRect().toJSON(),
       button: button.getBoundingClientRect().toJSON(),
     }
   })
-  if (Math.abs(bounds.button.top - bounds.input.top) > 1 || bounds.hint.top < bounds.input.bottom - 1 || bounds.button.left < bounds.input.right - 1 || bounds.button.right > viewport.width + 1) {
+  if (Math.abs(bounds.button.top - bounds.input.top) > 1 || bounds.button.left < bounds.input.right - 1 || bounds.button.right > viewport.width + 1) {
     throw new Error(`library search action overlaps its field: ${JSON.stringify(bounds)}`)
   }
   await page.locator('main form:has(input[type="search"]) input[type="search"]').focus()

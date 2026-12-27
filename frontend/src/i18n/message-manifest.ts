@@ -765,10 +765,6 @@ export const messageDescriptors = {
   'state.failed': defineMessage({ id: 'state.failed', message: 'Failed' }),
   'filter.label': defineMessage({ id: 'filter.label', message: 'Filters' }),
   'filter.search': defineMessage({ id: 'filter.search', message: 'Search titles' }),
-  'filter.searchHint': defineMessage({
-    id: 'filter.searchHint',
-    message: 'Finds titles with this in their name.',
-  }),
   'filter.apply': defineMessage({ id: 'filter.apply', message: 'Search' }),
   'filter.kind': defineMessage({ id: 'filter.kind', message: 'Media type' }),
   'filter.kind.any': defineMessage({ id: 'filter.kind.any', message: 'All media' }),
@@ -5563,7 +5559,21 @@ export const messageDescriptors = {
     message:
       'This tag is still on {indexers, plural, one {# indexer} other {# indexers}}. Remove it from them first, then delete it.',
   }),
-  'library.tags': defineMessage({ id: 'library.tags', message: 'Tags (match any)' }),
+  'library.tags': defineMessage({ id: 'library.tags', message: 'Tags' }),
+  'library.tags.one': defineMessage({ id: 'library.tags.one', message: 'Tags: {label}' }),
+  'library.tags.count': defineMessage({
+    id: 'library.tags.count',
+    message: 'Tags: {count} selected',
+  }),
+  'library.tags.title': defineMessage({
+    id: 'library.tags.title',
+    message: 'Titles with any of these tags',
+  }),
+  'library.tags.find': defineMessage({ id: 'library.tags.find', message: 'Find a tag' }),
+  'library.tags.none': defineMessage({
+    id: 'library.tags.none',
+    message: 'No tag has this in its name.',
+  }),
   'library.tags.clear': defineMessage({ id: 'library.tags.clear', message: 'Clear tag filter' }),
   'target.tags': defineMessage({ id: 'target.tags', message: 'Tags' }),
   'target.tags.empty': defineMessage({

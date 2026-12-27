@@ -16,7 +16,7 @@ import { libraryInfiniteQuery, tagsQuery } from '../api/queries'
 import type { LibraryRow } from '../api/reads'
 import { libraryRemovalsQuery, titlesBeingRemoved } from '../api/removals'
 import { BulkEditPanel } from './bulk-edit'
-import { TagChoices } from './tag-choices'
+import { TagFilter } from './tag-filter'
 import {
   FilterBar,
   FilterCollapsible,
@@ -144,34 +144,11 @@ export function LibraryPage({ onSearch, search }: LibraryPageProps) {
               onChange={(cutoffUnmet) => update({ cutoffUnmet })}
               variant="chip"
             />
-            <ReadState
-              data={tags.data}
-              error={tags.error}
-              isPending={tags.isPending}
-              onRetry={() => void tags.refetch()}
-              subject={t('tags.pending')}
-            >
-              {(known) =>
-                known.length === 0 ? null : (
-                  <fieldset className="flex min-w-0 flex-wrap items-center gap-2 border-border sm:border-s sm:ps-3">
-                    <legend className="float-start me-1 text-label text-fg-secondary">
-                      {t('library.tags')}
-                    </legend>
-                    <TagChoices
-                      onChange={(tagIds) => update({ tagIds })}
-                      selected={search.tagIds ?? []}
-                      tags={known}
-                      variant="chip"
-                    />
-                  </fieldset>
-                )
-              }
-            </ReadState>
-            {(search.tagIds ?? []).length === 0 ? null : (
-              <Button onPress={() => update({ tagIds: [] })} variant="ghost">
-                {t('library.tags.clear')}
-              </Button>
-            )}
+            <TagFilter
+              onChange={(tagIds) => update({ tagIds })}
+              selected={search.tagIds ?? []}
+              tags={tags}
+            />
           </>
         }
         view={
@@ -334,7 +311,6 @@ function SearchForm({
           </Button>
         }
         className="min-w-0"
-        description={t('filter.searchHint')}
         label={t('filter.search')}
         onChange={setDraft}
         type="search"

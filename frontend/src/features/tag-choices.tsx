@@ -14,21 +14,25 @@ export function tagChoiceLabels(tags: readonly TagRow[]): ReadonlyMap<number, st
 
 export function TagChoices({
   disabled = false,
+  labels: given,
   onChange,
   selected,
   tags,
-  variant = 'box',
+  layout = 'wrap',
 }: Readonly<{
   disabled?: boolean
-  variant?: 'box' | 'chip'
+  /** Names worked out from every tag, where `tags` is only some of them. */
+  labels?: ReadonlyMap<number, string>
+  /** `column` puts one tag on a line, for a list read downwards. */
+  layout?: 'wrap' | 'column'
   onChange: (ids: readonly number[]) => void
   selected: readonly number[]
   tags: readonly TagRow[]
 }>) {
   const chosen = new Set(selected)
-  const labels = tagChoiceLabels(tags)
+  const labels = given ?? tagChoiceLabels(tags)
   return (
-    <div className={variant === 'chip' ? 'contents' : 'flex flex-wrap gap-x-4 gap-y-2'}>
+    <div className={layout === 'column' ? 'grid gap-y-2' : 'flex flex-wrap gap-x-4 gap-y-2'}>
       {tags.map((tag) => (
         <Checkbox
           isDisabled={disabled}
@@ -38,7 +42,6 @@ export function TagChoices({
           onChange={(include) =>
             onChange(include ? [...selected, tag.id] : selected.filter((id) => id !== tag.id))
           }
-          variant={variant}
         />
       ))}
     </div>
