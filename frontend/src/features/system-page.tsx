@@ -50,6 +50,7 @@ import { FilterBar } from './filters'
 import { ReadState } from './read-state'
 import { SectionNav } from './section-nav'
 import { providerSectionRoutes } from './settings-sections'
+import { UpdatesPanel } from './updates-panel'
 
 export type SystemEventsPageProps = {
   search: SystemSearch
@@ -75,13 +76,15 @@ export function SystemNav() {
  * Is every part of this host working, how full is it, and what is it.
  *
  * Health comes first because it is the answer; Sonarr's Status page has the
- * same order (health, disk space, about). Every value is the host's own
+ * same order (health, disk space, about). Updates, a page of its own there,
+ * follow health. Every value is the host's own
  * redacted answer (ADR-0049).
  */
 export function SystemStatusPage() {
   return (
     <div className="grid gap-4">
       <HealthPanel />
+      <UpdatesPanel />
       <DiskSpacePanel />
       <HostPanel />
       <CreditsPanel />

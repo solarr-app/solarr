@@ -49,7 +49,7 @@ state and then the settled entry.
 | Library | `metadata`, `library`, `media-kind`, `tag`, `item-file`, `manual-import`, `file-organization`, `cleanup` | host only |
 | Library | `catalog` (episode catalog repair) | `--database` only, host stopped |
 | Acquisition | `acquisition`, `upgrade`, `cutoff-unmet`, `release`, `search`, `queue`, `blocklist`, `download-transfer`, `wanted`, `wanted-titles`, `history`, `calendar`, `overview` | host only |
-| Diagnostics | `health`, `status`, `logs`, `diagnostics`, `indexer-status` | host only |
+| Diagnostics | `health`, `status`, `updates`, `logs`, `diagnostics`, `indexer-status` | host only |
 | Configuration | `quality-profile`, `custom-format` (`test`, `translate`, `import` and `export` are host only) | host or `--database` |
 | Configuration | `indexer`, `download-client`, `metadata-provider`, `notifier`, `media-server`, `plugin` (the list), `quality-size`, `naming`, `settings` | host only |
 | Configuration | `plugin add`, `installed`, `update`, `rollback`, `remove`, `check` ([managed plugins](#managed-plugins)) | local, where Solarr runs; neither accepted |
@@ -164,6 +164,7 @@ and stores nothing.
 
 ```bash
 uv run solarr status                          # version, data directory, disk space
+uv run solarr updates                         # newer releases; -o json holds their notes
 uv run solarr health                          # the latest result of every check
 uv run solarr logs --level warning
 uv run solarr queue --state grabbed --state failed --current
@@ -301,7 +302,7 @@ the output says what it lost.
 ## Settings
 
 `settings rss-sync`, `search-sweep`, `stalled-downloads`, `completed-downloads`,
-`unmonitor-deleted`, `scene-numbering`, `extra-files`, `season-packs` and `media-analysis` each read a document, and `settings set-NAME` saves it whole:
+`unmonitor-deleted`, `scene-numbering`, `extra-files`, `season-packs`, `update-check` and `media-analysis` each read a document, and `settings set-NAME` saves it whole:
 
 ```bash
 uv run solarr settings set-rss-sync --enabled --interval-minutes 30

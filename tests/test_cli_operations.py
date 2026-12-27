@@ -1524,6 +1524,17 @@ def test_a_setting_is_saved_whole_and_read_back(
     assert host.cli("settings", f"set-{name}").returncode == 2
 
 
+def test_updates_are_read_and_the_check_is_turned_off(host: Host) -> None:
+    updates = host.json("updates")
+    assert updates["current_version"] == __version__
+    # The test host's release list is empty, which is a failed check.
+    assert (updates["status"], updates["failed"]) == ("unknown", True)
+
+    assert host.json("settings", "update-check") == {"enabled": True}
+    assert host.json("settings", "set-update-check", "--no-enabled") == {"enabled": False}
+    assert host.json("updates")["status"] == "off"
+
+
 def test_health_runs_and_logging_is_read_set_and_printed(host: Host) -> None:
     assert "checks" in host.json("diagnostics", "run-health")
 

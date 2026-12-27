@@ -205,6 +205,7 @@ def test_the_commands_people_read_most_have_chosen_columns() -> None:
         "blocklist list",
         "health",
         "logs",
+        "updates",
     }
     assert all(
         re.fullmatch(r"[A-Z]+", c.header) for k in COMMANDS if k.columns for c in k.columns.columns

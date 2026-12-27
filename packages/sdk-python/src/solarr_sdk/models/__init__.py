@@ -264,6 +264,7 @@ from .release_candidate_response import ReleaseCandidateResponse
 from .release_candidate_response_category_type_0 import (
     ReleaseCandidateResponseCategoryType0,
 )
+from .release_response import ReleaseResponse
 from .remove_transfers_body import RemoveTransfersBody
 from .removed_acquisition_response import RemovedAcquisitionResponse
 from .removed_item_file_response import RemovedItemFileResponse
@@ -356,6 +357,10 @@ from .unmonitor_deleted_body import UnmonitorDeletedBody
 from .unmonitor_deleted_response import UnmonitorDeletedResponse
 from .unused_transfer_response import UnusedTransferResponse
 from .unused_transfers_response import UnusedTransfersResponse
+from .update_check_body import UpdateCheckBody
+from .update_check_settings_response import UpdateCheckSettingsResponse
+from .update_report_response import UpdateReportResponse
+from .update_report_response_status import UpdateReportResponseStatus
 from .user_body import UserBody
 from .user_body_role import UserBodyRole
 from .user_response import UserResponse
@@ -613,6 +618,7 @@ __all__ = (
     "RejectedReleaseResponseCategory",
     "ReleaseCandidateResponse",
     "ReleaseCandidateResponseCategoryType0",
+    "ReleaseResponse",
     "RemovedAcquisitionResponse",
     "RemovedItemFileResponse",
     "RemovedItemFileResponseStatus",
@@ -701,6 +707,10 @@ __all__ = (
     "UnmonitorDeletedResponse",
     "UnusedTransferResponse",
     "UnusedTransfersResponse",
+    "UpdateCheckBody",
+    "UpdateCheckSettingsResponse",
+    "UpdateReportResponse",
+    "UpdateReportResponseStatus",
     "UserBody",
     "UserBodyRole",
     "UserResponse",

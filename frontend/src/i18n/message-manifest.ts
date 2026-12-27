@@ -1397,6 +1397,57 @@ export const messageDescriptors = {
     id: 'page.system.parse.title',
     message: 'Parse a release',
   }),
+  'updates.title': defineMessage({ id: 'updates.title', message: 'Updates' }),
+  'updates.pending': defineMessage({ id: 'updates.pending', message: 'the release check' }),
+  'updates.available': defineMessage({ id: 'updates.available', message: 'Update available' }),
+  'updates.current': defineMessage({ id: 'updates.current', message: 'Up to date' }),
+  'updates.running': defineMessage({ id: 'updates.running', message: 'Running {version}' }),
+  'updates.development': defineMessage({
+    id: 'updates.development',
+    message: 'Development build',
+  }),
+  'updates.latest': defineMessage({ id: 'updates.latest', message: 'Latest release {version}' }),
+  'updates.released': defineMessage({ id: 'updates.released', message: 'Released {date}' }),
+  'updates.unknownVersion': defineMessage({
+    id: 'updates.unknownVersion',
+    message: 'This build does not know its version, so it cannot be compared.',
+  }),
+  'updates.failed': defineMessage({
+    id: 'updates.failed',
+    message: "Couldn't check for updates.",
+  }),
+  'updates.failedSince': defineMessage({
+    id: 'updates.failedSince',
+    message: "Couldn't check for updates. Last checked {time}.",
+  }),
+  'updates.off': defineMessage({ id: 'updates.off', message: 'Update checks are off.' }),
+  'updates.links': defineMessage({ id: 'updates.links', message: 'Solarr project' }),
+  'updates.link.upgrade': defineMessage({
+    id: 'updates.link.upgrade',
+    message: 'How to upgrade',
+  }),
+  'updates.link.source': defineMessage({ id: 'updates.link.source', message: 'Source code' }),
+  'updates.link.releases': defineMessage({
+    id: 'updates.link.releases',
+    message: 'All releases',
+  }),
+  'updates.notes': defineMessage({ id: 'updates.notes', message: "What's new" }),
+  'updates.notes.count': defineMessage({
+    id: 'updates.notes.count',
+    message: '{count, plural, one {# release} other {# releases}}',
+  }),
+  'updates.notes.empty': defineMessage({
+    id: 'updates.notes.empty',
+    message: 'This release has no notes.',
+  }),
+  'updates.check': defineMessage({
+    id: 'updates.check',
+    message: 'Check GitHub for new releases',
+  }),
+  'updates.checkFailed': defineMessage({
+    id: 'updates.checkFailed',
+    message: 'The setting was not saved',
+  }),
   'system.credits.description': defineMessage({
     id: 'system.credits.description',
     message: 'The services that supply titles, episodes and artwork.',

@@ -49,6 +49,7 @@ from solarr_sdk.models import (
     TagBody,
     UnblockReleasesBody,
     UnmonitorDeletedBody,
+    UpdateCheckBody,
 )
 
 from solarr_cli.bodies import scene_number, title_alias
@@ -744,6 +745,20 @@ COMMANDS = (
         "GET",
         "/api/v1/diagnostics/status",
         "the host's version, start time, data directory and disk space",
+    ),
+    HttpCommand(
+        ("updates",),
+        "GET",
+        "/api/v1/diagnostics/updates",
+        "this version and each newer release; --output json adds their notes",
+        columns=Columns(
+            (
+                Column("RELEASE", "version"),
+                Column("PUBLISHED", "published_at", instant),
+                Column("NOTES", "url"),
+            ),
+            rows="releases",
+        ),
     ),
     HttpCommand(
         ("logs",),
@@ -1632,6 +1647,12 @@ COMMANDS = (
         "whether TV series add and refresh fetch scene numbering from TheXEM",
         _ENABLED,
         model=SceneNumberingBody,
+    ),
+    *_settings(
+        "update-check",
+        "whether the host asks GitHub for newer releases when updates are read",
+        _ENABLED,
+        model=UpdateCheckBody,
     ),
     *_settings(
         "media-analysis",

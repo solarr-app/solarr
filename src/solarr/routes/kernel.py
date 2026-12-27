@@ -82,6 +82,7 @@ from solarr.storage import (
 )
 from solarr.subtitle_files import ExtraFileSettings
 from solarr.unused_transfers import UnusedTransfers
+from solarr.update_check import UpdateChecker, UpdateCheckSettings
 from solarr.upgrades import ItemFileService, UpgradeService
 
 SESSION_COOKIE = "solarr_session"
@@ -172,6 +173,8 @@ class Runtime:
     completed_download_settings: CompletedDownloadSettings
     unmonitor_deleted_settings: UnmonitorDeletedSettings
     scene_numbering_settings: SceneNumberingSettings
+    update_check_settings: UpdateCheckSettings
+    update_checker: UpdateChecker
     unused_transfers: UnusedTransfers
     extra_file_settings: ExtraFileSettings
     season_pack_settings: SeasonPackSettings

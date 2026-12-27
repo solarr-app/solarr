@@ -38,6 +38,7 @@ import solarr.builtins._tvdb_shared
 import solarr.routes
 import solarr.scene_numbering
 import solarr.storage.database
+import solarr.update_check
 from solarr.media import ItemPresentation, LibraryTarget, MediaItem, TargetPresentation
 from solarr.media_info import FFPROBE_ENVIRONMENT
 from solarr.plugin_channel import ScriptedPluginChannel
@@ -61,6 +62,12 @@ def _offline_urlopen_thexem(url: str) -> bytes:
     if host in {"127.0.0.1", "localhost", "::1"}:
         return _real_urlopen_thexem(url)
     return b'{"result":"success","data":[]}'
+
+
+def _offline_github_releases() -> bytes:
+    """Keep tests from reaching the real GitHub."""
+
+    return b"[]"
 
 
 def _migrate_from_template(path: Path) -> None:
@@ -102,6 +109,7 @@ def _bind_everywhere(original: object, replacement: object) -> None:
 # Before any test module imports it, so ``from ... import migrate`` binds this one.
 _bind_everywhere(_real_migrate, _migrate_from_template)
 _bind_everywhere(_real_urlopen_thexem, _offline_urlopen_thexem)
+_bind_everywhere(solarr.update_check.fetch_github_releases, _offline_github_releases)
 
 
 def _holds_state(function: object, seen: set[int]) -> bool:

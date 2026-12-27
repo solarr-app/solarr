@@ -39,7 +39,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "calendar",
         "overview",
     ),
-    "Diagnostics": ("health", "status", "logs", "diagnostics", "indexer-status"),
+    "Diagnostics": ("health", "status", "updates", "logs", "diagnostics", "indexer-status"),
     "Configuration": (
         "quality-profile",
         "custom-format",

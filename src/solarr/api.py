@@ -188,6 +188,7 @@ from solarr.storage.naming import NamingSettingsStore
 from solarr.storage.preferences import InterfacePreferenceStore
 from solarr.subtitle_files import ExtraFileSettings
 from solarr.unused_transfers import UnusedTransfers
+from solarr.update_check import UpdateChecker, UpdateCheckSettings, fetch_github_releases
 from solarr.upgrades import ItemFileService, UpgradeService
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
@@ -337,6 +338,7 @@ def create_app(
     frontend_root: Path | None = None,
     artwork_fetch: Fetch = urlopen_artwork,
     scene_numbering_fetch: XemFetch | None = None,
+    update_fetch: Callable[[], bytes] | None = None,
     public_origin: str | None = None,
     health_check_interval: float | None = None,
     log_directory: Path | None = None,
@@ -448,6 +450,11 @@ def create_app(
             scene_numbering_client = TheXemClient(
                 scene_numbering_settings,
                 fetch=urlopen_thexem if scene_numbering_fetch is None else scene_numbering_fetch,
+            )
+            update_check_settings = UpdateCheckSettings(HostSettingsStore(engine))
+            update_checker = UpdateChecker(
+                update_check_settings,
+                fetch=fetch_github_releases if update_fetch is None else update_fetch,
             )
             library_writes = LibraryWriteService(
                 engine, writes, events, scene_numbers=scene_numbering_client
@@ -1012,6 +1019,8 @@ def create_app(
                 completed_download_settings=completed_download_settings,
                 unmonitor_deleted_settings=unmonitor_deleted_settings,
                 scene_numbering_settings=scene_numbering_settings,
+                update_check_settings=update_check_settings,
+                update_checker=update_checker,
                 unused_transfers=UnusedTransfers(
                     download_clients, acquisition_removal, acquisition_removal
                 ),
