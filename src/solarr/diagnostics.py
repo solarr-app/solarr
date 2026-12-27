@@ -689,21 +689,27 @@ def _folder_outcome(path: str) -> Outcome:
     return _space_outcome(folder, guidance="storage-space", error_below=None)
 
 
-def _indexer_backoff_outcome(enabled: int, backed_off: Sequence[str]) -> Outcome:
-    """Upstream's ``IndexerStatusCheck``: an error when every indexer is backed off."""
+def _indexer_backoff_outcome(
+    enabled: int, backed_off: Sequence[str], shared_source: bool
+) -> Outcome:
+    """Upstream's ``IndexerStatusCheck``: an error when every indexer is backed off.
+
+    The message stays upstream's; a source several of them share is guidance.
+    """
 
     if not backed_off:
         return CheckStatus.OK, "No indexer is backed off after failures", None
+    guidance = "indexers-shared-source" if shared_source else "provider-unreachable"
     if len(backed_off) >= enabled:
         return (
             CheckStatus.ERROR,
             "All indexers are unavailable due to failures",
-            "provider-unreachable",
+            guidance,
         )
     return (
         CheckStatus.WARNING,
         f"Indexers unavailable due to failures: {', '.join(backed_off)}",
-        "provider-unreachable",
+        guidance,
     )
 
 
@@ -896,7 +902,7 @@ class DiagnosticsService:
         provider_timeout: float = PROVIDER_CHECK_TIMEOUT,
         local_timeout: float = LOCAL_CHECK_TIMEOUT,
         stale_after: timedelta = DEFAULT_STALE_AFTER,
-        indexer_backoff: Callable[[], tuple[int, tuple[str, ...]]] | None = None,
+        indexer_backoff: Callable[[], tuple[int, tuple[str, ...], bool]] | None = None,
         file_analysis: Callable[[], tuple[bool, str | None]] | None = None,
         stuck_imports: Callable[[], Sequence[tuple[str, str]]] | None = None,
     ) -> None:

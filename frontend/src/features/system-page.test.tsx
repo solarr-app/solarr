@@ -177,6 +177,38 @@ const entry = {
   time: '2026-09-25T10:00:00Z',
 }
 
+test('failing indexers from one Prowlarr suggest checking it first, with a link to the steps', async () => {
+  const message = 'Indexers unavailable due to failures: One, Two'
+  const availability = {
+    component: 'Indexer availability',
+    id: 'host:indexer-status',
+    message,
+    status: 'warning',
+  }
+  let guidance = 'indexers-shared-source'
+  stubHost({
+    'GET /api/v1/diagnostics/health': () =>
+      Response.json(report({ checks: [check({ ...availability, guidance })] })),
+  })
+  const shared = renderApp(<SystemStatusPage />)
+
+  const problems = within(await screen.findByTestId('health-problems'))
+  expect(problems.getByText(message)).toBeInTheDocument()
+  expect(problems.getByText(/comes from the same Prowlarr, so check it first/)).toBeInTheDocument()
+  expect(problems.getByRole('link', { name: 'What to check in Prowlarr' })).toHaveAttribute(
+    'href',
+    'https://github.com/solarr-app/solarr/blob/main/docs/setup.md#prowlarr-indexers-fail-together',
+  )
+  shared.unmount()
+
+  // Unrelated indexers keep the ordinary advice.
+  guidance = 'provider-unreachable'
+  renderApp(<SystemStatusPage />)
+  const unrelated = within(await screen.findByTestId('health-problems'))
+  expect(unrelated.getByText(/Check the provider’s address, credentials/)).toBeInTheDocument()
+  expect(unrelated.queryByText(/Prowlarr/)).not.toBeInTheDocument()
+})
+
 test('problems come first with recovery guidance, and stale or unknown are not healthy', async () => {
   stubHost({
     'GET /api/v1/diagnostics/entries': () => Response.json(entries([entry])),
