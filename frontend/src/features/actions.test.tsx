@@ -2,12 +2,13 @@ import { QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 import { useState } from 'react'
 
 import type { AcquisitionSearch } from '../routing/state'
 import type { SearchOperationResponse } from '../api/generated/types.gen'
 import { toSearchOperation, toTargetDetail } from '../api/reads'
+import { loadCatalog } from '../i18n/catalog-loader'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { renderApp, sessionFor } from '../test/render'
 import { ActivitySection } from './activity-nav'
@@ -15,6 +16,8 @@ import { QueuePage } from './queue-page'
 import { SearchOperationStatus } from './search-operation-status'
 import { AcquisitionActions } from './target-actions'
 import { TargetPage } from './target-page'
+
+beforeAll(() => loadCatalog('en-XA'))
 
 /**
  * Route-level coverage of the Phase 3.3 daily actions and recovery.

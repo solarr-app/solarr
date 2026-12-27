@@ -58,6 +58,15 @@ first hydration, so the static shell cannot hydrate against a different
 catalog. Future real locales may load as separate catalog chunks when they
 exist; this decision does not add speculative empty locales.
 
+Amended 2026-12-27: `en-XA` is such a chunk. It had been in the main file,
+208 kB of the 1,353 kB that every visitor downloaded. `frontend/src/client.tsx`
+imports the detected locale's catalog before it hydrates, so the prerendered
+frame stands until the catalog is here. That frame's one label, the menu button,
+is English; navigation and pages are never drawn in English first. If the catalog
+cannot be fetched the page is in English, `lang` included, until a reload.
+`tools/check_frontend_artifact.py` fails a build whose main file or pages
+bring it along again.
+
 ## Workflow and rollback
 
 1. Add or change a descriptor in `message-manifest.ts`.
@@ -84,7 +93,7 @@ preference format changed.
 - Message parameter names are validated by Lingui compilation, but the retained
   dynamic `t(key, values)` adapter cannot type each key's individual values.
 - Lingui adds runtime and build dependencies and increases the current main
-  client bundle; route/locale chunking remains Phase 3.2/3.5 optimization work.
+  client bundle by its runtime and the English catalog.
 
 ## Rejected alternatives
 

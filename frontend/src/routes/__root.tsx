@@ -16,6 +16,7 @@ import { isSignedIn, sessionQuery } from '../api/queries'
 import { appearanceBootstrapScript } from '../design/appearance'
 import { AppearanceProvider } from '../design/appearance-context'
 import type { MessageKey } from '../i18n/catalog'
+import { loadedLocale } from '../i18n/catalog-loader'
 import { I18nProvider, useTranslate } from '../i18n/i18n-context'
 import { detectLocale, sourceLocale, type LocaleTag } from '../i18n/locales'
 import type { RouterContext } from '../router'
@@ -89,7 +90,9 @@ function Root() {
   // locale after hydration so both the document and navigation initially agree.
   const hydrated = useHydrated()
   const locale = hydrated
-    ? detectLocale(globalThis.location?.search ?? '', globalThis.navigator?.languages ?? [])
+    ? loadedLocale(
+        detectLocale(globalThis.location?.search ?? '', globalThis.navigator?.languages ?? []),
+      )
     : sourceLocale
   // The reader's date and clock styles, once the session is read.
   const session = useSessionState()

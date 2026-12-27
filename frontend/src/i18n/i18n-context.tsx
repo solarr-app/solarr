@@ -11,8 +11,9 @@ import {
 } from 'react'
 
 import { english, type MessageKey } from './catalog'
+import { catalogFor } from './catalog-loader'
 import { formatDate, noDateDisplay, type DateDisplay, type DateFormatOptions } from './dates'
-import { catalogFor, detectLocale, formattingLocale, sourceLocale, type LocaleTag } from './locales'
+import { formattingLocale, sourceLocale, type LocaleTag } from './locales'
 
 export type MessageValues = Readonly<Record<string, string | number>>
 
@@ -68,15 +69,13 @@ export function I18nProvider({
   children,
   dates = noDateDisplay,
   locale,
-}: Readonly<{ children: ReactNode; dates?: DateDisplay | undefined; locale?: LocaleTag }>) {
-  const detected =
-    locale ?? detectLocale(globalThis.location?.search ?? '', globalThis.navigator?.languages ?? [])
+}: Readonly<{ children: ReactNode; dates?: DateDisplay | undefined; locale: LocaleTag }>) {
   const { dateStyle, hourCycle, longDateStyle, relativeDates } = dates
   const today = useToday()
   const value = useMemo(
-    () => createI18n(detected, { dateStyle, hourCycle, longDateStyle, relativeDates }),
+    () => createI18n(locale, { dateStyle, hourCycle, longDateStyle, relativeDates }),
     // A new day redraws every date, so a tab left open does not keep "Today".
-    [detected, dateStyle, hourCycle, longDateStyle, relativeDates, today],
+    [locale, dateStyle, hourCycle, longDateStyle, relativeDates, today],
   )
   return (
     <LinguiProvider i18n={value.lingui}>

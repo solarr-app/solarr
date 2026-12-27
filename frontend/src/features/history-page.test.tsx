@@ -1,11 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 
 import type { AcquisitionSearch } from '../routing/state'
+import { loadCatalog } from '../i18n/catalog-loader'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { renderApp } from '../test/render'
 import { HistoryPage } from './history-page'
+
+beforeAll(() => loadCatalog('en-XA'))
 
 /**
  * The dated log, and the ways a recorded time can be absent.

@@ -35,11 +35,15 @@ export async function open(page, url) {
       if (main === null) return false
       const text = main.innerText.trim()
       if (text.length === 0) return false
-      // Strip the pseudo-locale's combining accents when identifying Loading.
+      // The shell draws the heading before the route's own chunk arrives.
+      if (text === main.querySelector('h1')?.innerText.trim()) return false
+      // Strip the pseudo-locale's accents when identifying Loading and the session
+      // splash; its p is a letter of its own, which normalizing leaves alone.
       // Other live regions (such as the host's online status) remain present.
-      const pending = [...main.querySelectorAll('[role="status"]')].some((node) =>
-        /\bLoading\b/iu.test((node.textContent ?? '').normalize('NFKD').replace(/\p{M}/gu, '')),
-      )
+      const pending = [...main.querySelectorAll('[role="status"]')].some((node) => {
+        const text = (node.textContent ?? '').normalize('NFKD').replace(/\p{M}/gu, '').replaceAll('ƥ', 'p')
+        return /\bLoading\b/iu.test(text) || /\bOpening Solarr\b/iu.test(text)
+      })
       if (pending) return false
       return main.querySelectorAll('*').length >= 3
     },
@@ -488,9 +492,8 @@ async function withinRouteDeadline(route, body) {
 /**
  * Open a route and wait until it has nothing left to read.
  *
- * `open` returns on a page's first content, which can be its heading alone: the
- * route's own chunk, its rows or a second read may still be on the way, and an
- * audit taken then passes text it never saw. The change feed never ends, so it
+ * `open` returns on a page's first content: its rows or a second read may still
+ * be on the way, and an audit taken then passes text it never saw. The change feed never ends, so it
  * is the one request not waited for.
  */
 const QUIET_MS = 500

@@ -1,11 +1,12 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Dialog, DialogTrigger, Modal } from 'react-aria-components'
-import { expect, test, vi } from 'vite-plus/test'
+import { beforeAll, expect, test, vi } from 'vite-plus/test'
 
 import { reducedMotionQuery, storageKey } from '../design/appearance'
 import { AppearanceProvider } from '../design/appearance-context'
 import { english } from '../i18n/catalog'
+import { loadCatalog } from '../i18n/catalog-loader'
 import { createI18n, I18nProvider } from '../i18n/i18n-context'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
@@ -20,6 +21,8 @@ import { SelectionToolbar } from './selection-toolbar'
 import { EmptyState, ErrorState, LOADER_DELAY_MS, PendingSkeleton, PendingState } from './states'
 import { DataTable, narrowDataQuery, wideDataQuery } from './table'
 import { StatusPill, statusToneLabelKey, statusTones } from './status'
+
+beforeAll(() => loadCatalog('en-XA'))
 
 /** A release name is the longest unbroken token the interface has to survive. */
 const longToken =
