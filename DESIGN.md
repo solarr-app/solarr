@@ -566,7 +566,11 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   bulk actions below the shell header while the list scrolls. Expand and fade
   the controls over 200 ms; disable the transition for reduced motion. Preserve keyboard
   focus when selection changes, and the reader's place in the list when it clears:
-  nothing scrolls the page. A bulk action's progress and receipt float in the toast
+  nothing scrolls the page. A selection clears once its work has started, so the next
+  one can be made at once; a title whose work was refused stays selected, ready to be
+  tried again. Titles being removed say so, are dimmed and cannot be selected.
+  A removal runs on the host, so its progress and receipt follow the reader across
+  pages and reloads (`RemovalNotices`). Any other bulk action's float in the toast
   stack (`WriteState` `floating`), because the toolbar is far from any fixed place in the
   list and goes away with the selection. A clean receipt passes after five seconds; one
   that names a failure stays until dismissed and scrolls when long.

@@ -67,6 +67,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "Library title 1",
         "Library title 15",
         "Library title 24",
+        "Library title 5",
         "Queue title 1",
         "Queue title 3",
         "Queue title 20",
