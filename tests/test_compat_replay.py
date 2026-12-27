@@ -470,7 +470,9 @@ def pending_reason(exchange: Exchange) -> str | None:
     return None
 
 
-def send(client: TestClient, exchange: Exchange) -> tuple[int, Mapping[str, str], Any]:
+def send(
+    client: TestClient, exchange: Exchange, encoding: str = "identity"
+) -> tuple[int, Mapping[str, str], Any]:
     """Replay one request, keeping the authentication mechanism it was recorded with."""
 
     # The recorder never keeps a credential's value, so a rejected key and an
@@ -480,6 +482,8 @@ def send(client: TestClient, exchange: Exchange) -> tuple[int, Mapping[str, str]
     key = WRONG_KEY if exchange.scenario == AUTHENTICATION and exchange.status == 401 else API_KEY
     url = exchange.url.replace(REDACTED, key)
     headers = {"X-Api-Key": key} if "x-api-key" in exchange.request_headers else {}
+    # Never the client's own default: it would silently decode what it was sent.
+    headers["Accept-Encoding"] = encoding
     answer = client.request(
         exchange.method, url, headers=headers, json=exchange.body, follow_redirects=False
     )
@@ -543,15 +547,20 @@ def _collection(client: TestClient, path: str) -> list[dict[str, Any]]:
     return body
 
 
+@pytest.mark.parametrize("encoding", ["identity", "gzip"])
 def test_recorded_ecosystem_traffic_replays_against_the_compat_surfaces(
-    client: TestClient,
+    client: TestClient, encoding: str
 ) -> None:
+    """Upstream was recorded answering ``identity``; compressing changes nothing else."""
+
+    encodings: set[str | None] = set()
     stale: list[str] = []
     failures: list[str] = []
     seen: dict[str, list[tuple[Exchange, Delta]]] = {}
 
     for exchange in load(SCENARIOS):
-        status, headers, body = send(client, exchange)
+        status, headers, body = send(client, exchange, encoding)
+        encodings.add(headers.get("content-encoding"))
         deltas = compare(exchange, status, headers, body)
         if exchange.method == "POST" and exchange.path == "/api/v3/customformat":
             stored = _collection(client, f"/{exchange.surface}/api/v3/customformat")
@@ -569,6 +578,7 @@ def test_recorded_ecosystem_traffic_replays_against_the_compat_surfaces(
 
     stale_tolerances = unused(seen, TOLERANCES)
 
+    assert encodings == ({None, "gzip"} if encoding == "gzip" else {None})
     assert not stale, "\n".join(stale)
     assert not failures, "undeclared differences from recorded upstream:\n" + "\n".join(failures)
     assert not stale_tolerances, "tolerances nothing needs any more: " + ", ".join(

@@ -128,8 +128,14 @@ def test_the_change_feed_requires_the_same_credential_every_other_read_does(
     assert asyncio.run(run()) == [401, 401]
 
 
-def test_a_write_reaches_a_reader_holding_the_stream_open(tmp_path: Path) -> None:
-    """One monitoring edit, seen by a browser that never asked for it."""
+@pytest.mark.parametrize("accepted", [{}, {"Accept-Encoding": "gzip, deflate, br"}])
+def test_a_write_reaches_a_reader_holding_the_stream_open(
+    tmp_path: Path, accepted: dict[str, str]
+) -> None:
+    """One monitoring edit, seen by a browser that never asked for it.
+
+    Browsers always offer compression, which would hold notices back (ADR-0086).
+    """
 
     async def run() -> tuple[Message, list[dict[str, Any]]]:
         app = create_app(tmp_path / "solarr.db", API_KEY, frontend_root=tmp_path / "no-spa")
@@ -139,7 +145,7 @@ def test_a_write_reaches_a_reader_holding_the_stream_open(tmp_path: Path) -> Non
             def edit() -> None:
                 host.details.set_monitoring(TARGET, monitored=False)
 
-            return await _read_stream(app, HEADERS, wanted=4, provoke=edit)
+            return await _read_stream(app, HEADERS | accepted, wanted=4, provoke=edit)
 
     started, notices = asyncio.run(run())
 
@@ -149,6 +155,7 @@ def test_a_write_reaches_a_reader_holding_the_stream_open(tmp_path: Path) -> Non
     # A proxy that buffers this response makes the feed useless without making
     # it look broken, which is the failure worth stating at the transport.
     assert headers["x-accel-buffering"] == "no"
+    assert "content-encoding" not in headers
 
     # One edit, the four reads it made stale, and the target named only on the
     # notice that addresses a single target rather than a whole list.
