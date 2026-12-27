@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from functools import cache
 from typing import Annotated
 
@@ -10,13 +9,11 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from solarr import api_models as wire
-from solarr.media import LibraryTarget, TargetPresentation
 from solarr.native import block_outcome_payload, blocklist_entry_payload, page_payload
 from solarr.readmodel import DEFAULT_PAGE_SIZE, paged
 from solarr.routes.kernel import (
     LibraryManage,
     LibraryRead,
-    Runtime,
     RuntimeDep,
     parse_target,
     problem,
@@ -50,18 +47,6 @@ def build_router() -> APIRouter:
 
     # -- Release blocklist (ADR-0046) ---------------------------------------
 
-    def _blocklist_names(
-        host: Runtime,
-    ) -> Callable[[LibraryTarget], TargetPresentation | None]:
-        cache: dict[LibraryTarget, TargetPresentation | None] = {}
-
-        def names(target: LibraryTarget) -> TargetPresentation | None:
-            if target not in cache:
-                cache[target] = host.reads.named(target)
-            return cache[target]
-
-        return names
-
     @router.get(
         "/api/v1/blocklist",
         operation_id="listBlocklist",
@@ -78,7 +63,7 @@ def build_router() -> APIRouter:
 
         entries = host.blocklist.list(parse_target(target) if target else None)
         answer = paged(entries, page, page_size)
-        names = _blocklist_names(host)
+        names = cache(host.reads.named)
         indexer_name = cache(host.indexers.display_name)
         return page_payload(
             answer,
@@ -113,7 +98,7 @@ def build_router() -> APIRouter:
             )
         except ValueError as error:
             raise problem(error) from None
-        names = _blocklist_names(host)
+        names = cache(host.reads.named)
         indexer_name = cache(host.indexers.display_name)
         return {
             "blocked": sum(outcome.entry is not None for outcome in outcomes),
@@ -155,7 +140,7 @@ def build_router() -> APIRouter:
 
         removed = host.blocklist.unblock(tuple(body.ids))
         found = {entry.id for entry in removed}
-        names = _blocklist_names(host)
+        names = cache(host.reads.named)
         indexer_name = cache(host.indexers.display_name)
         return {
             "removed": [
