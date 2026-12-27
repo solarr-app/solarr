@@ -50,6 +50,7 @@ from .availability import Availability
 from .claims import LibraryTarget, MediaClaim, MediaItem, MonitoringChange, TargetEvaluation
 from .cleanup import CleanupDescriptor, CleanupItem
 from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
+from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "movie"
@@ -162,6 +163,7 @@ class MovieModule:
         naming: Mapping[str, str] | None = None,
         *,
         index_titles: bool = True,
+        reader: ReleaseReader = DEFAULT_VIDEO_READER,
     ) -> None:
         """``index_titles=False`` defers the title bindings to first matching use.
 
@@ -175,6 +177,7 @@ class MovieModule:
         if not owner.strip():
             raise ValueError("module owner must be non-blank")
         self._owner = owner
+        self._reader = reader
         # Configured naming (ADR-0050); absent means the defaults, which are
         # the names this module rendered before naming was configurable.
         self._naming = resolve_values(NAMING.fields, naming)
@@ -192,13 +195,17 @@ class MovieModule:
         return self._owner
 
     @property
+    def reader(self) -> ReleaseReader:
+        return self._reader
+
+    @property
     def feed_categories(self) -> tuple[int, ...]:
         """The Newznab Movies family; a parent category includes its children."""
 
         return (2000,)
 
     def possible_targets(
-        self, release_value: str, neutral: tuple[ParsedRelease, ...]
+        self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:
         if self._index is None:
             # Built on first use: a module loaded for one acquisition never
@@ -207,7 +214,10 @@ class MovieModule:
             self._index = BindingIndex(
                 (state.record.target, bindings[key]) for key, state in self._states.items()
             )
-        return self._index.named(release_value, neutral)
+        parsed = tuple(
+            reading.detail for reading in neutral if isinstance(reading.detail, ParsedRelease)
+        )
+        return self._index.named(release_value, parsed)
 
     def _bindings(self) -> dict[str, dict[str, int | None]]:
         """Every target's normalized title bindings, by target key, built once."""
@@ -362,14 +372,20 @@ class MovieModule:
     def claims(
         self,
         evaluation: TargetEvaluation,
-        interpretations: tuple[ParsedRelease, ...],
+        interpretations: tuple[ReleaseReading, ...],
     ) -> frozenset[MediaClaim]:
         state = self._state(evaluation.target)
         record = state.record
         bindings = self._bindings()[record.target.key]
-        named = view_names_target(interpretations, frozenset(bindings))
+        pairs = tuple(
+            (reading, reading.detail)
+            for reading in interpretations
+            if isinstance(reading.detail, ParsedRelease)
+        )
+        parsed_view = tuple(parsed for _, parsed in pairs)
+        named = view_names_target(parsed_view, frozenset(bindings))
         claims: set[MediaClaim] = set()
-        for interpretation in interpretations:
+        for reading, interpretation in pairs:
             identity, _ = interpretation_scope(
                 evaluation,
                 interpretation,
@@ -398,7 +414,7 @@ class MovieModule:
                 continue
             item = self._movie_item(state, interpretation)
             if item is not None:
-                claims.add(MediaClaim(record.target, interpretation, (item,)))
+                claims.add(MediaClaim(record.target, reading, (item,)))
         return frozenset(claims)
 
     def select(

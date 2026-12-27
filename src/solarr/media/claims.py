@@ -7,7 +7,9 @@ from datetime import date
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
-from solarr_parser import ParsedRelease, TitleContext
+from solarr_parser import ParsedRelease
+
+from .reader import ReleaseReader, ReleaseReading
 
 
 def _require_non_blank(value: str, field: str) -> None:
@@ -54,8 +56,18 @@ class MediaClaim:
     """Ephemeral, target-local evidence that a release covers some items."""
 
     target: LibraryTarget
-    interpretation: ParsedRelease
+    reading: ReleaseReading
     items: tuple[MediaItem, ...]
+
+    @property
+    def interpretation(self) -> ParsedRelease:
+        """Typed video-module accessor over ``reading.detail``."""
+
+        if not isinstance(self.reading.detail, ParsedRelease):
+            raise TypeError(
+                f"claim reading detail is {type(self.reading.detail).__name__}, not ParsedRelease"
+            )
+        return self.reading.detail
 
 
 class MediaTypeModule(Protocol):
@@ -64,24 +76,27 @@ class MediaTypeModule(Protocol):
     @property
     def owner(self) -> str: ...
 
+    @property
+    def reader(self) -> ReleaseReader: ...
+
     def possible_targets(
         self,
         release_value: str,
-        neutral: tuple[ParsedRelease, ...],
+        neutral: tuple[ReleaseReading, ...],
     ) -> tuple[LibraryTarget, ...]: ...
 
     def targets(self) -> tuple[LibraryTarget, ...]:
         """Every target this module owns, so core can sweep without naming kinds."""
         ...
 
-    def parser_context(self, target: LibraryTarget) -> TitleContext: ...
+    def parser_context(self, target: LibraryTarget) -> object: ...
 
     def expand(self, target: LibraryTarget) -> tuple[MediaItem, ...]: ...
 
     def claims(
         self,
         evaluation: TargetEvaluation,
-        interpretations: tuple[ParsedRelease, ...],
+        interpretations: tuple[ReleaseReading, ...],
     ) -> frozenset[MediaClaim]: ...
 
     def select(
@@ -193,7 +208,7 @@ class ImportScopedModule(Protocol):
         """
         ...
 
-    def restates_grab(self, own: MediaClaim, grabbed: ParsedRelease) -> bool:
+    def restates_grab(self, own: MediaClaim, grabbed: ReleaseReading) -> bool:
         """Whether ``own``, the reading of a transfer's only video, is the
         ``grabbed`` release's numbering spelled another way, so the video is
         that release's file."""

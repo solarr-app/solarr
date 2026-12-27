@@ -23,14 +23,20 @@ from solarr.availability import AvailabilityGate
 from solarr.decision import feed_since, revision_bar, revision_key
 from solarr.diagnostics import SettingValues
 from solarr.log_text import counted, strip_urls
-from solarr.media import Availability, ClaimCoordinator, ClaimScopedModule, LibraryTarget
+from solarr.media import (
+    Availability,
+    ClaimCoordinator,
+    ClaimScopedModule,
+    LibraryTarget,
+    ReleaseReader,
+    ReleaseReading,
+)
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.season_packs import PackUpgradeMode, PackUpgradeRule
 from solarr.upgrades import UpgradeCandidate
-from solarr_parser import ParsedRelease
 from solarr_plugin_api import FeedRequest, Release
 
 __all__ = [
@@ -365,7 +371,7 @@ class RssSync:
                 else all
             )
             if not enough(
-                _may_revise(wanted[target, key], preferred[0].interpretation, oldest)
+                _may_revise(wanted[target, key], preferred[0].reading, oldest, module.reader)
                 for key in item_keys
             ):
                 # Only a proper or repack may replace one of these files, and
@@ -405,7 +411,9 @@ class RssSync:
         }
 
 
-def _may_revise(candidate: UpgradeCandidate, release: ParsedRelease, oldest: datetime) -> bool:
+def _may_revise(
+    candidate: UpgradeCandidate, reading: ReleaseReading, oldest: datetime, reader: ReleaseReader
+) -> bool:
     """Whether a release could be a proper or repack the gate takes for this item.
 
     Only a revision-only candidate is checked, and only by what needs no
@@ -417,8 +425,8 @@ def _may_revise(candidate: UpgradeCandidate, release: ParsedRelease, oldest: dat
     if not candidate.revision_only or present is None:
         return True
     return (
-        revision_key(release.quality.revision) > revision_key(present.revision)
-        and revision_bar(release, present, oldest) is None
+        revision_key(reading.revision) > revision_key(present.revision)
+        and revision_bar(reading, present, oldest, reader=reader) is None
     )
 
 

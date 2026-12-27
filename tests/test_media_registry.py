@@ -14,7 +14,14 @@ import pytest
 from solarr.acquisition_contract import AcquirableModule
 from solarr.discovery import KindBinding, MetadataAdd
 from solarr.library_writes import RefreshOutcome
-from solarr.media import MOVIE_NAMING, TV_NAMING, LibraryTarget, MovieModule, TvModule
+from solarr.media import (
+    DEFAULT_VIDEO_READER,
+    MOVIE_NAMING,
+    TV_NAMING,
+    LibraryTarget,
+    MovieModule,
+    TvModule,
+)
 from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry
 from solarr.storage import LibraryStore, migrate
 from solarr_plugin_api import MetadataKind, MetadataResult
@@ -66,6 +73,7 @@ def _descriptor(
         owner=owner,
         presentation_kind=presentation_kind,
         quality_domain=quality_domain,
+        reader=DEFAULT_VIDEO_READER,
         naming=naming,
         feed_categories=feed_categories,
         metadata_kind=metadata_kind,

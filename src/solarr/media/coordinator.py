@@ -1,17 +1,8 @@
-"""Media-agnostic coordination of parser evidence and target-local claims."""
+"""Media-agnostic coordination of opaque release readings and target-local claims."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
-
-from solarr_parser import (
-    ParsedRelease,
-    TitleContext,
-    parse_candidates,
-    parse_path_candidates,
-    parse_season_title,
-)
 
 from .claims import (
     LibraryTarget,
@@ -21,18 +12,24 @@ from .claims import (
     TargetEvaluation,
     TargetProvenance,
 )
+from .reader import ReleaseReader, ReleaseReading, TitleInheritingReader
 
-Parser = Callable[[str], tuple[ParsedRelease, ...]]
-ContextParser = Callable[[str, TitleContext], tuple[ParsedRelease, ...]]
-
-
-def _season_title(release_value: str) -> tuple[ParsedRelease, ...]:
-    release = parse_season_title(release_value)
-    return () if release is None else (release,)
+NeutralReader = Callable[[ReleaseReader, str], tuple[ReleaseReading, ...]]
+ContextReader = Callable[[ReleaseReader, str, object], tuple[ReleaseReading, ...]]
 
 
-def _no_fallback(_release_value: str) -> tuple[ParsedRelease, ...]:
+def _no_fallback(_reader: ReleaseReader, _release_value: str) -> tuple[ReleaseReading, ...]:
     return ()
+
+
+def _with_grabbed(
+    reader: ReleaseReader,
+    readings: tuple[ReleaseReading, ...],
+    grabbed: ReleaseReading | None,
+) -> tuple[ReleaseReading, ...]:
+    if grabbed is None or not isinstance(reader, TitleInheritingReader):
+        return readings
+    return reader.inherit_title(readings, grabbed)
 
 
 class ClaimCoordinator:
@@ -59,9 +56,9 @@ class ClaimCoordinator:
         return self._resolve(
             release_value,
             scope,
-            lambda value: parse_candidates(value),
-            lambda value, context: parse_candidates(value, context=context),
-            _season_title,
+            lambda reader, value: reader.parse_candidates(value),
+            lambda reader, value, context: reader.parse_with_context(value, context),
+            lambda reader, value: reader.fallback_candidates(value),
         )
 
     def resolve_path(
@@ -69,7 +66,7 @@ class ClaimCoordinator:
         path: str,
         *,
         scope: tuple[LibraryTarget, ...] = (),
-        grabbed: ParsedRelease | None = None,
+        grabbed: ReleaseReading | None = None,
     ) -> frozenset[MediaClaim]:
         """The claims a file's path reads as.
 
@@ -78,21 +75,15 @@ class ClaimCoordinator:
         its seasons its own way.
         """
 
-        def titled(readings: tuple[ParsedRelease, ...]) -> tuple[ParsedRelease, ...]:
-            if grabbed is None:
-                return readings
-            return tuple(
-                reading
-                if reading.title or reading.all_titles
-                else replace(reading, title=grabbed.title, all_titles=grabbed.all_titles)
-                for reading in readings
-            )
-
         return self._resolve(
             path,
             scope,
-            lambda value: titled(parse_path_candidates(value)),
-            lambda value, context: titled(parse_path_candidates(value, context=context)),
+            lambda reader, value: _with_grabbed(
+                reader, reader.parse_path_candidates(value), grabbed
+            ),
+            lambda reader, value, context: _with_grabbed(
+                reader, reader.parse_path_with_context(value, context), grabbed
+            ),
             _no_fallback,
         )
 
@@ -100,28 +91,40 @@ class ClaimCoordinator:
         self,
         release_value: str,
         scope: tuple[LibraryTarget, ...],
-        neutral_parser: Parser,
-        context_parser: ContextParser,
-        fallback_parser: Parser,
+        neutral_reader: NeutralReader,
+        context_reader: ContextReader,
+        fallback_reader: NeutralReader,
     ) -> frozenset[MediaClaim]:
-        """``fallback_parser`` reads what no candidate reading covers, and only
+        """``fallback_reader`` reads what no candidate reading covers, and only
         then: a release name nothing parses may still name a whole season by
         that season's own title, as upstream's download decisions fall back
         to ``ParseSeasonTitle``. A path never does, so its fallback reads
-        nothing. The fallback reading joins every target's view beside the
-        target's own readings; which season it is, if any, is the module's
-        to decide from its titles."""
+        nothing. Neutral and fallback readings are cached once per reader
+        domain so modules sharing a domain (e.g. movie and tv) parse once."""
 
-        neutral = neutral_parser(release_value)
-        fallback = () if neutral else fallback_parser(release_value)
-        neutral = neutral or fallback
-        evaluations = self._evaluations(release_value, neutral, scope)
+        neutral_by_domain: dict[str, tuple[ReleaseReading, ...]] = {}
+        fallback_by_domain: dict[str, tuple[ReleaseReading, ...]] = {}
+
+        def domain_readings(
+            reader: ReleaseReader,
+        ) -> tuple[tuple[ReleaseReading, ...], tuple[ReleaseReading, ...]]:
+            domain = reader.domain
+            if domain not in neutral_by_domain:
+                neutral = neutral_reader(reader, release_value)
+                fallback = () if neutral else fallback_reader(reader, release_value)
+                neutral_by_domain[domain] = neutral or fallback
+                fallback_by_domain[domain] = fallback
+            return neutral_by_domain[domain], fallback_by_domain[domain]
+
+        evaluations = self._evaluations(release_value, domain_readings, scope)
         accepted: set[MediaClaim] = set()
 
         for evaluation in evaluations:
             module = self._registry[evaluation.target.owner]
+            reader = module.reader
+            _, fallback = domain_readings(reader)
             context = module.parser_context(evaluation.target)
-            interpretations = context_parser(release_value, context) + fallback
+            interpretations = context_reader(reader, release_value, context) + fallback
             expansion = module.expand(evaluation.target)
             proposed = module.claims(evaluation, interpretations)
             self._validate_claims(evaluation, interpretations, expansion, proposed)
@@ -132,7 +135,9 @@ class ClaimCoordinator:
     def _evaluations(
         self,
         release_value: str,
-        neutral: tuple[ParsedRelease, ...],
+        domain_readings: Callable[
+            [ReleaseReader], tuple[tuple[ReleaseReading, ...], tuple[ReleaseReading, ...]]
+        ],
         scope: tuple[LibraryTarget, ...],
     ) -> tuple[TargetEvaluation, ...]:
         if scope:
@@ -146,6 +151,7 @@ class ClaimCoordinator:
 
         evaluations: list[TargetEvaluation] = []
         for module in self._modules:
+            neutral, _ = domain_readings(module.reader)
             proposed = module.possible_targets(release_value, neutral)
             if len(set(proposed)) != len(proposed):
                 raise ValueError(f"module {module.owner!r} proposed duplicate targets")
@@ -158,24 +164,24 @@ class ClaimCoordinator:
     @staticmethod
     def _validate_claims(
         evaluation: TargetEvaluation,
-        interpretations: tuple[ParsedRelease, ...],
+        interpretations: tuple[ReleaseReading, ...],
         expansion: tuple[MediaItem, ...],
         claims: frozenset[MediaClaim],
     ) -> None:
         expansion_set = set(expansion)
         interpretation_set = set(interpretations)
-        claimed_interpretations: set[ParsedRelease] = set()
+        claimed_readings: set[ReleaseReading] = set()
 
         for claim in claims:
             if claim.target != evaluation.target:
                 raise ValueError("module returned a claim for another target")
-            if claim.interpretation not in interpretation_set:
+            if claim.reading not in interpretation_set:
                 raise ValueError("claim interpretation is outside the target-local parser view")
-            if claim.interpretation in claimed_interpretations:
+            if claim.reading in claimed_readings:
                 raise ValueError(
                     "one target evaluation produced multiple claims for one interpretation"
                 )
-            claimed_interpretations.add(claim.interpretation)
+            claimed_readings.add(claim.reading)
             if not claim.items:
                 raise ValueError("claim items must be non-empty")
             if len(set(claim.items)) != len(claim.items):

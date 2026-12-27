@@ -92,6 +92,7 @@ from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
 from solarr.manual_import import ImportableModule, ManualImportService
 from solarr.media import (
+    DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
     TV_NAMING,
     EpisodeChoice,
@@ -560,6 +561,7 @@ def create_app(
                         owner="movie",
                         presentation_kind="movie",
                         quality_domain="video",
+                        reader=DEFAULT_VIDEO_READER,
                         naming=MOVIE_NAMING,
                         feed_categories=(2000,),
                         metadata_kind=MetadataKind.MOVIE,
@@ -585,6 +587,7 @@ def create_app(
                         owner="tv",
                         presentation_kind="series",
                         quality_domain="video",
+                        reader=DEFAULT_VIDEO_READER,
                         naming=TV_NAMING,
                         feed_categories=(5000,),
                         metadata_kind=MetadataKind.SERIES,

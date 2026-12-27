@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from solarr.acquisition_contract import AcquirableModule
 from solarr.discovery import KindBinding
 from solarr.library_writes import RefreshOutcome
-from solarr.media import LibraryTarget, NamingScheme
+from solarr.media import LibraryTarget, NamingScheme, ReleaseReader
 from solarr_plugin_api import MetadataKind
 
 __all__ = [
@@ -34,6 +34,7 @@ class MediaTypeDescriptor:
     owner: str
     presentation_kind: str
     quality_domain: str
+    reader: ReleaseReader
     naming: NamingScheme
     feed_categories: tuple[int, ...]
     metadata_kind: MetadataKind
@@ -77,6 +78,9 @@ class MediaTypeRegistry:
 
     def domain_for(self, owner: str) -> str:
         return self.get(owner).quality_domain
+
+    def reader_for(self, owner: str) -> ReleaseReader:
+        return self.get(owner).reader
 
     def naming_schemes(self) -> Mapping[str, NamingScheme]:
         return {descriptor.owner: descriptor.naming for descriptor in self._descriptors}

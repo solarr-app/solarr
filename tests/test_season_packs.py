@@ -174,7 +174,12 @@ def replace_aliases(record: TvRecord) -> TvRecord:
 
 
 def _claim(module: TvModule, title: str) -> MediaClaim:
-    claims = module.claims(TargetEvaluation(SHOW, TargetProvenance.SCOPED), (_parsed(title),))
+    from solarr.media import DEFAULT_VIDEO_READER
+
+    claims = module.claims(
+        TargetEvaluation(SHOW, TargetProvenance.SCOPED),
+        (DEFAULT_VIDEO_READER.wrap(_parsed(title)),),
+    )
     return module.select(SHOW, claims)[0]
 
 

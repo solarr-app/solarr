@@ -20,6 +20,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import ClassVar, Protocol
 
+from solarr.media.reader import DEFAULT_VIDEO_READER, ReleaseReading
 from solarr_parser import Language, Modifier, ParsedRelease, Resolution, Source
 
 __all__ = [
@@ -65,21 +66,44 @@ class SpecificationKind(StrEnum):
     SUBTITLE_LANGUAGE = "subtitle-language"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class ReleaseContext:
     """What a specification may look at.
 
-    A parsed interpretation plus the facts the parse cannot carry. Not a
-    :class:`~solarr_plugin_api.Release`: a stored file has the same
-    attributes and no release behind it, which is what lets the upgrade loop
-    grade what is already on disk with this same policy.
+    An opaque :class:`~solarr.media.ReleaseReading` plus the facts the parse
+    cannot carry. Not a :class:`~solarr_plugin_api.Release`: a stored file has
+    the same attributes and no release behind it, which is what lets the
+    upgrade loop grade what is already on disk with this same policy.
     """
 
-    interpretation: ParsedRelease
+    reading: ReleaseReading
     size: int | None = None
     #: The original language of the title the release is judged for; None when
     #: there is no such title or its language is not known.
     original_language: Language | None = None
+
+    def __init__(
+        self,
+        reading: ReleaseReading | ParsedRelease,
+        size: int | None = None,
+        original_language: Language | None = None,
+    ) -> None:
+        resolved = (
+            reading if isinstance(reading, ReleaseReading) else DEFAULT_VIDEO_READER.wrap(reading)
+        )
+        object.__setattr__(self, "reading", resolved)
+        object.__setattr__(self, "size", size)
+        object.__setattr__(self, "original_language", original_language)
+
+    @property
+    def interpretation(self) -> ParsedRelease:
+        """Typed video-module accessor over ``reading.detail``."""
+
+        if not isinstance(self.reading.detail, ParsedRelease):
+            raise TypeError(
+                f"release reading detail is {type(self.reading.detail).__name__}, not ParsedRelease"
+            )
+        return self.reading.detail
 
     @property
     def languages(self) -> tuple[Language, ...]:
@@ -90,15 +114,15 @@ class ReleaseContext:
         it is in only when that is not the obvious one.
         """
 
-        if self.original_language is None or names_language(self.interpretation):
-            return self.interpretation.languages
+        if self.original_language is None or names_language(self.reading):
+            return self.reading.languages
         return (self.original_language,)
 
 
-def names_language(interpretation: ParsedRelease) -> bool:
+def names_language(reading: ReleaseReading | ParsedRelease) -> bool:
     """Whether a release name states any audio language."""
 
-    return any(language is not Language.UNKNOWN for language in interpretation.languages)
+    return any(language is not Language.UNKNOWN for language in reading.languages)
 
 
 def original_language(stated: str) -> Language | None:
@@ -199,7 +223,7 @@ class ReleaseTitleSpecification:
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
         return (
-            _pattern(self.pattern, "release title").search(context.interpretation.release_title)
+            _pattern(self.pattern, "release title").search(context.reading.release_title)
             is not None
         )
 
@@ -220,7 +244,7 @@ class ReleaseGroupSpecification:
         return {"pattern": self.pattern}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        group = context.interpretation.release_group
+        group = context.reading.release_group
         # An unattributed release does not match any group pattern, not even
         # one that would match the empty string.
         if group is None:
@@ -244,7 +268,7 @@ class EditionSpecification:
         return {"pattern": self.pattern}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        edition = context.interpretation.edition
+        edition = context.reading.edition
         if edition is None:
             return False
         return _pattern(self.pattern, "edition").search(edition) is not None
@@ -296,7 +320,9 @@ class SubtitleLanguageSpecification:
         }
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        named = context.interpretation.subtitle_languages
+        if not isinstance(context.reading.detail, ParsedRelease):
+            return False
+        named = context.reading.detail.subtitle_languages
         if not self.others_only:
             return self.language in named
         return bool(named) and self.language not in named and Language.UNKNOWN not in named
@@ -315,7 +341,9 @@ class SourceSpecification:
         return {"source": self.source.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return context.interpretation.quality.source is self.source
+        if not isinstance(context.reading.detail, ParsedRelease):
+            return False
+        return context.reading.detail.quality.source is self.source
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,7 +359,9 @@ class ResolutionSpecification:
         return {"resolution": str(int(self.resolution))}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return context.interpretation.quality.resolution is self.resolution
+        if not isinstance(context.reading.detail, ParsedRelease):
+            return False
+        return context.reading.detail.quality.resolution is self.resolution
 
 
 @dataclass(frozen=True, slots=True)
@@ -347,7 +377,9 @@ class QualityModifierSpecification:
         return {"modifier": self.modifier.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return context.interpretation.quality.modifier is self.modifier
+        if not isinstance(context.reading.detail, ParsedRelease):
+            return False
+        return context.reading.detail.quality.modifier is self.modifier
 
 
 @dataclass(frozen=True, slots=True)

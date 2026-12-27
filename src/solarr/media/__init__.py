@@ -41,6 +41,7 @@ from .presentation import (
     sort_key,
     unreleased,
 )
+from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, VideoReleaseReader
 from .tv import NAMING as TV_NAMING
 from .tv import (
     EpisodeChoice,
@@ -56,6 +57,7 @@ from .tv import (
 )
 
 __all__ = [
+    "DEFAULT_VIDEO_READER",
     "MOVIE_NAMING",
     "TV_NAMING",
     "Availability",
@@ -87,6 +89,8 @@ __all__ = [
     "NamingField",
     "NamingScheme",
     "PresentableModule",
+    "ReleaseReader",
+    "ReleaseReading",
     "SceneNumber",
     "SceneNumberSource",
     "TargetEvaluation",
@@ -97,6 +101,7 @@ __all__ = [
     "TokenRule",
     "TvModule",
     "TvRecord",
+    "VideoReleaseReader",
     "WantedExclusions",
     "WantedScopedModule",
     "alias_key",

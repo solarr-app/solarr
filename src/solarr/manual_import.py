@@ -908,11 +908,14 @@ def _folder_claims(
     path = PurePosixPath(relative)
     folders = (root.name, *path.parts[:-1])
     for index, folder in enumerate(folders):
-        neutral = parse_candidates(folder)
+        neutral_by_domain = {
+            module.reader.domain: module.reader.parse_candidates(folder)
+            for module in modules.values()
+        }
         scope = tuple(
             target
             for module in modules.values()
-            for target in module.possible_targets(folder, neutral)
+            for target in module.possible_targets(folder, neutral_by_domain[module.reader.domain])
         )
         if not scope:
             continue
