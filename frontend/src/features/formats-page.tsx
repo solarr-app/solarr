@@ -351,7 +351,7 @@ type FormatDraft = {
   existing: boolean
   includeWhenRenaming: boolean
   key: string
-  /** The media kinds it judges; empty is every kind. */
+  /** The media kinds it judges. */
   mediaKinds: readonly string[]
   name: string
   nextId: number
@@ -538,10 +538,9 @@ function FormatEditor({
  * Which media kinds' releases the format judges.
  *
  * The kinds are the host's list, never this client's: a later media module is
- * one more box here. Every box ticked is stored as "every kind", so a format
- * nobody narrowed also judges a kind added after it. The last ticked box
- * cannot be cleared, because a format judging nothing is a removal. A host
- * running one kind has nothing to choose, so the field is not shown.
+ * one more box here. The last ticked box cannot be cleared, because a format
+ * judging nothing is a removal. A host running one kind has nothing to choose,
+ * so the field is not shown.
  */
 function MediaKindsField({
   isDisabled,
@@ -1170,10 +1169,7 @@ function nameTaken(draft: FormatDraft, formats: readonly CustomFormatRow[]): boo
   const own = draft.existing ? formats.find((row) => row.key === draft.key) : undefined
   const widened =
     own !== undefined &&
-    own.mediaKinds.length > 0 &&
-    !(
-      draft.mediaKinds.length > 0 && draft.mediaKinds.every((kind) => own.mediaKinds.includes(kind))
-    )
+    !draft.mediaKinds.every((kind) => own.mediaKinds.includes(kind))
   if (own !== undefined && !widened && comparableName(own.name) === wanted) return false
   return formats.some(
     (row) =>
@@ -1185,7 +1181,6 @@ function nameTaken(draft: FormatDraft, formats: readonly CustomFormatRow[]): boo
 
 /** Whether a scope covers every media kind the host runs. */
 function coversAllKinds(mediaKinds: readonly string[], knownKinds: readonly string[]): boolean {
-  if (mediaKinds.length === 0) return true
   return knownKinds.length > 0 && knownKinds.every((kind) => mediaKinds.includes(kind))
 }
 
@@ -1198,13 +1193,13 @@ function judgesBeyond(
   chosen: readonly string[],
   knownKinds: readonly string[],
 ): boolean {
-  if (row === undefined || coversAllKinds(chosen, knownKinds)) return false
-  return row.mediaKinds.length === 0 || row.mediaKinds.some((kind) => !chosen.includes(kind))
+  if (row === undefined || chosen.length === 0 || coversAllKinds(chosen, knownKinds)) return false
+  return row.mediaKinds.some((kind) => !chosen.includes(kind))
 }
 
-/** Whether two scopes share a kind; an empty scope is every kind. */
+/** Whether two scopes share a kind. */
 function overlaps(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === 0 || right.length === 0 || left.some((kind) => right.includes(kind))
+  return left.some((kind) => right.includes(kind))
 }
 
 function toDraft(row: CustomFormatRow): FormatDraft {

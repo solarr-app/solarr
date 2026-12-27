@@ -116,7 +116,7 @@ from solarr.preferences import InterfacePreferenceService
 from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.provider_status import ProviderStatusService
 from solarr.provisioning import IndexerProvisioning
-from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog, QualityRegistry
+from solarr.quality import VIDEO_DOMAIN, QualityCatalog, QualityRegistry
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.reserved_paths import everything_under
@@ -465,7 +465,7 @@ def create_app(
                 CustomFormatStore(engine), writes, lambda: media_types.owners
             )
             registry = QualityRegistry()
-            quality_catalog = QualityCatalog({VIDEO_DOMAIN: (registry, DEFAULT_PROFILE)})
+            quality_catalog = QualityCatalog.default(registry)
             quality_sizes = QualitySizeService(
                 QualitySizeStore(engine), writes, size_tables(registry)
             )
@@ -476,7 +476,6 @@ def create_app(
                 formats,
                 target_metadata,
                 catalog=quality_catalog,
-                domain_for=lambda owner: media_types.domain_for(owner),
                 reader_for=lambda owner: media_types.reader_for(owner),
             )
             indexers = IndexerService(
@@ -571,7 +570,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="movie",
                         presentation_kind="movie",
-                        quality_domain="video",
+                        quality_domain=VIDEO_DOMAIN,
                         reader=DEFAULT_VIDEO_READER,
                         naming=MOVIE_NAMING,
                         feed_categories=(2000,),
@@ -597,7 +596,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="tv",
                         presentation_kind="series",
-                        quality_domain="video",
+                        quality_domain=VIDEO_DOMAIN,
                         reader=DEFAULT_VIDEO_READER,
                         naming=TV_NAMING,
                         feed_categories=(5000,),
@@ -879,6 +878,10 @@ def create_app(
                 monitoring_store,
                 item_files,
                 target_metadata,
+                default_profiles={
+                    descriptor.owner: quality_catalog.default_profile(descriptor.quality_domain)
+                    for descriptor in media_types.descriptors
+                },
             )
             writes.on_before_commit(library_summaries.sync_in_transaction)
             reads = LibraryReadModel(

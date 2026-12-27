@@ -147,6 +147,7 @@ class Specification(Protocol):
     """One test over a release, optionally negated and optionally required."""
 
     kind: ClassVar[SpecificationKind]
+    video_only: ClassVar[bool]
 
     @property
     def negate(self) -> bool:
@@ -180,18 +181,8 @@ class Specification(Protocol):
         ...
 
 
-_VIDEO_SPEC_KINDS: frozenset[SpecificationKind] = frozenset(
-    {
-        SpecificationKind.SOURCE,
-        SpecificationKind.RESOLUTION,
-        SpecificationKind.QUALITY_MODIFIER,
-        SpecificationKind.SUBTITLE_LANGUAGE,
-    }
-)
-
-
 def _matches(specification: Specification, context: ReleaseContext) -> bool:
-    if specification.kind in _VIDEO_SPEC_KINDS and video_detail(context.reading) is None:
+    if specification.video_only and video_detail(context.reading) is None:
         return False
     return specification.satisfied_by(context) != specification.negate
 
@@ -228,6 +219,7 @@ class ReleaseTitleSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.RELEASE_TITLE
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         _pattern(self.pattern, "release title")
@@ -250,6 +242,7 @@ class ReleaseGroupSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.RELEASE_GROUP
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         _pattern(self.pattern, "release group")
@@ -274,6 +267,7 @@ class EditionSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.EDITION
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         _pattern(self.pattern, "edition")
@@ -296,6 +290,7 @@ class LanguageSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.LANGUAGE
+    video_only: ClassVar[bool] = False
 
     def parameters(self) -> Mapping[str, str]:
         return {"language": self.language.value}
@@ -326,6 +321,7 @@ class SubtitleLanguageSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.SUBTITLE_LANGUAGE
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {
@@ -351,6 +347,7 @@ class SourceSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.SOURCE
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {"source": self.source.value}
@@ -368,6 +365,7 @@ class ResolutionSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.RESOLUTION
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {"resolution": str(int(self.resolution))}
@@ -385,6 +383,7 @@ class QualityModifierSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.QUALITY_MODIFIER
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {"modifier": self.modifier.value}
@@ -403,6 +402,7 @@ class SizeSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.SIZE
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         if self.minimum < 0:

@@ -39,6 +39,7 @@ from solarr.compat.vocabulary import (
     CompatProjection,
     validated,
 )
+from solarr.quality import VIDEO_DOMAIN
 from solarr.transaction import store_session
 
 from .schema import CompatResourceRow
@@ -267,7 +268,7 @@ def project_custom_format(
     session: Session,
     format_key: str,
     *,
-    media_kinds: frozenset[str] = frozenset({"movie", "tv"}),
+    media_kinds: frozenset[str],
 ) -> None:
     """Project one custom format onto the surfaces whose media kind it judges.
 
@@ -315,7 +316,9 @@ def move_custom_format_id(session: Session, surface: str, from_key: str, to_key:
             session.flush()
 
 
-def project_quality_profile(session: Session, profile_key: str, *, domain: str = "video") -> None:
+def project_quality_profile(
+    session: Session, profile_key: str, *, domain: str = VIDEO_DOMAIN
+) -> None:
     """Project one quality profile onto the surfaces mapped to its domain.
 
     See :data:`~solarr.compat.vocabulary.QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN`.

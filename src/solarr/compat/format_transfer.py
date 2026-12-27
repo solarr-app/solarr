@@ -236,10 +236,9 @@ def translate_documents(
     one question two ways — free here, refused at the write — for the ordinary
     case of a file that lists a name twice.
 
-    ``media_kinds`` are the media kinds the formats will judge, every kind when
-    empty. Only a stored format judging one of them can be landed on; a
-    same-named format of another kind is left alone and the document takes a
-    key of its own beside it.
+    ``media_kinds`` are the media kinds the formats will judge. Only a stored
+    format judging one of them can be landed on; a same-named format of another
+    kind is left alone and the document takes a key of its own beside it.
     """
 
     if surface not in SURFACES:
@@ -340,9 +339,9 @@ def import_documents(
     same guide name shipped by both applications — and nothing in either
     document tells them apart. So neither is guessed at.
 
-    A new format judges ``media_kinds`` (every kind when empty), so one
-    application's guide can be imported for its own kind beside the other's;
-    a replaced one keeps the kinds it had.
+    A new format judges ``media_kinds``, so one application's guide can be
+    imported for its own kind beside the other's; a replaced one keeps the
+    kinds it had.
     """
 
     resolved_kinds = media_kinds or DEFAULT_VIDEO_KINDS
@@ -384,7 +383,7 @@ def import_documents(
         # Replacing a format that other kinds judge too would rewrite theirs:
         # the scoped kinds get their own copy instead, scores and all, and the
         # original keeps judging the rest.
-        judged = formats.judged_kinds(landed) if landed is not None else frozenset()
+        judged = landed.media_kinds if landed is not None else frozenset()
         try:
             if landed is not None and judged - resolved_kinds:
                 item = formats.fork(

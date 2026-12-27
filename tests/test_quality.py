@@ -288,6 +288,43 @@ def test_a_stored_default_profile_overrides_the_built_in_one(tmp_path: Path) -> 
     assert effective.definition_ids == {"sdtv"}
 
 
+class _DomainReader:
+    """Minimal ReleaseReader stub carrying only a domain for service routing tests."""
+
+    def __init__(self, domain: str) -> None:
+        self._domain = domain
+
+    @property
+    def domain(self) -> str:
+        return self._domain
+
+    def parse_title(self, title: str) -> None:
+        del title
+
+    def parse_candidates(self, release_value: str) -> tuple[()]:
+        del release_value
+        return ()
+
+    def parse_path_candidates(self, path: str) -> tuple[()]:
+        del path
+        return ()
+
+    def fallback_candidates(self, release_value: str) -> tuple[()]:
+        del release_value
+        return ()
+
+    def parse_with_context(self, release_value: str, context: object) -> tuple[()]:
+        del release_value, context
+        return ()
+
+    def parse_path_with_context(self, path: str, context: object) -> tuple[()]:
+        del path, context
+        return ()
+
+    def release_group(self, title: str) -> None:
+        del title
+
+
 def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
     from solarr.library import BulkTargetEditService, LibraryDetailService
     from solarr.quality import VIDEO_DOMAIN, QualityCatalog
@@ -317,13 +354,17 @@ def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
                 "audiobook": (audio_registry, audio_default),
             }
         )
-        domains = {"movie": VIDEO_DOMAIN, "tv": VIDEO_DOMAIN, "audiobook": "audiobook"}
+        readers = {
+            "movie": _DomainReader(VIDEO_DOMAIN),
+            "tv": _DomainReader(VIDEO_DOMAIN),
+            "audiobook": _DomainReader("audiobook"),
+        }
         profiles = QualityProfileService(
             video_registry,
             QualityProfileStore(engine),
             writes,
             catalog=catalog,
-            domain_for=lambda owner: domains[owner],
+            reader_for=lambda owner: readers[owner],
         )
         profiles.add(
             QualityProfile(
@@ -374,13 +415,16 @@ def test_effective_uses_per_domain_default_profile(tmp_path: Path) -> None:
                 "audiobook": (audio_registry, audio_default),
             }
         )
-        domains = {"movie": VIDEO_DOMAIN, "audiobook": "audiobook"}
+        readers = {
+            "movie": _DomainReader(VIDEO_DOMAIN),
+            "audiobook": _DomainReader("audiobook"),
+        }
         profiles = QualityProfileService(
             video_registry,
             QualityProfileStore(engine),
             WriteCoordinator(),
             catalog=catalog,
-            domain_for=lambda owner: domains[owner],
+            reader_for=lambda owner: readers[owner],
         )
         book = LibraryTarget("audiobook", "dune")
         movie = LibraryTarget("movie", "blade-runner")

@@ -315,22 +315,45 @@ def test_quality_profile_service_injects_owner_reader_into_policy_and_policies(
 ) -> None:
     from solarr.host import WriteCoordinator
     from solarr.profiles import QualityProfileService
+    from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
     from solarr.storage import QualityProfileStore, create_library_engine, migrate
 
     database = tmp_path / "profiles.db"
     migrate(database)
     engine = create_library_engine(database)
     try:
+        video_registry = QualityRegistry()
+        audio_registry = QualityRegistry(
+            (
+                QualityDefinition("unknown", "Unknown", domain="audiobook"),
+                QualityDefinition("m4b-128", "M4B 128kbps", domain="audiobook"),
+            ),
+            domain="audiobook",
+        )
+        audio_default = QualityProfile(
+            None,
+            "audiobook-default",
+            "Audiobook Any",
+            (QualityGroup(("m4b-128",)),),
+            domain="audiobook",
+        )
+        catalog = QualityCatalog(
+            {
+                VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE),
+                "audiobook": (audio_registry, audio_default),
+            }
+        )
         audio_reader = _SyntheticAudiobookReader()
-        video_reader = VideoReleaseReader(QualityRegistry())
+        video_reader = VideoReleaseReader(video_registry)
         readers: dict[str, ReleaseReader] = {
             "audiobook": audio_reader,
             "movie": video_reader,
         }
         service = QualityProfileService(
-            QualityRegistry(),
+            video_registry,
             QualityProfileStore(engine),
             WriteCoordinator(),
+            catalog=catalog,
             reader_for=lambda owner: readers[owner],
         )
         book_target = LibraryTarget("audiobook", "frank-herbert-dune")

@@ -142,20 +142,36 @@ class QualityProfileStore:
             rows = session.scalars(select(QualityProfileRow).order_by(QualityProfileRow.id)).all()
             return self._values(session, rows)
 
-    def assign(self, target: LibraryTarget, profile_key: str) -> None:
+    def assign(
+        self,
+        target: LibraryTarget,
+        profile_key: str,
+        *,
+        expected_domain: str | None = None,
+    ) -> None:
         with store_session(self._engine) as session, session.begin():
-            self._assign(session, target, profile_key)
+            self._assign(session, target, profile_key, expected_domain=expected_domain)
 
-    def _assign(self, session: Session, target: LibraryTarget, profile_key: str) -> None:
+    def _assign(
+        self,
+        session: Session,
+        target: LibraryTarget,
+        profile_key: str,
+        *,
+        expected_domain: str | None = None,
+    ) -> None:
         """Assign a profile using a transaction owned by the caller."""
 
-        if (
-            session.scalar(
-                select(QualityProfileRow.id).where(QualityProfileRow.profile_key == profile_key)
-            )
-            is None
-        ):
+        domain = session.scalar(
+            select(QualityProfileRow.domain).where(QualityProfileRow.profile_key == profile_key)
+        )
+        if domain is None:
             raise LookupError(f"unknown quality profile: {profile_key!r}")
+        if expected_domain is not None and domain != expected_domain:
+            raise ValueError(
+                f"quality profile {profile_key!r} belongs to domain {domain!r}, "
+                f"not {expected_domain!r}"
+            )
         row = session.scalar(select(TargetQualityProfileRow).where(*self._match(target)))
         if row is None:
             session.add(

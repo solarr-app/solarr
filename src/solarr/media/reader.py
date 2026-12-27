@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Protocol, runtime_checkable
 
-from solarr.quality import QualityRegistry
+from solarr.quality import VIDEO_DOMAIN, QualityRegistry
 from solarr_parser import (
     Language,
     ParsedRelease,
@@ -84,7 +84,7 @@ class VideoReleaseReader:
 
     @property
     def domain(self) -> str:
-        return "video"
+        return VIDEO_DOMAIN
 
     def wrap(self, parsed: ParsedRelease) -> ReleaseReading:
         matched = self._registry.match(parsed.quality)

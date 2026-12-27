@@ -73,7 +73,7 @@ const hdBloat = {
   id: 1,
   include_when_renaming: true,
   key: 'hd-bloat',
-  media_kinds: [],
+  media_kinds: ['movie', 'tv'],
   name: 'HD Bloat',
   specifications: [
     {
@@ -98,7 +98,7 @@ const remux = {
   id: 2,
   include_when_renaming: false,
   key: 'remux',
-  media_kinds: [],
+  media_kinds: ['movie', 'tv'],
   name: 'Remux',
   specifications: [],
 }
@@ -729,7 +729,7 @@ test('a live test can ask only for the formats one media kind is judged by', asy
 
 test('an import for one media kind stores new formats for it and splits a shared one', async () => {
   const seriesLq = { ...movieLq, id: 6, key: 'lq-2', media_kinds: ['tv'] }
-  const sharedRemux = { ...movieLq, id: 8, key: 'remux', media_kinds: [], name: 'Remux' }
+  const sharedRemux = { ...movieLq, id: 8, key: 'remux', media_kinds: ['movie', 'tv'], name: 'Remux' }
   const translated = (key: string, name: string, conflict: boolean) => ({
     conflict,
     enabled: true,

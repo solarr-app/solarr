@@ -384,6 +384,13 @@ class QualityCatalog:
             self._registries[domain] = registry
             self._defaults[domain] = default_profile
 
+    @classmethod
+    def default(cls, registry: QualityRegistry | None = None) -> QualityCatalog:
+        """Catalog containing the default built-in quality domains."""
+
+        video_registry = QualityRegistry() if registry is None else registry
+        return cls({VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE)})
+
     @property
     def domains(self) -> tuple[str, ...]:
         return tuple(self._registries)

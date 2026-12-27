@@ -819,9 +819,20 @@ class BulkTargetEditService:
                 except LookupError:
                     stored_profile = None
                 if stored_profile is not None:
+                    checked_owners: set[str] = set()
                     for target in targets:
-                        if self._owned(target):
+                        if target.owner in checked_owners:
+                            continue
+                        try:
                             self._profiles.validate_domain(target, stored_profile)
+                        except LookupError:
+                            checked_owners.add(target.owner)
+                            continue
+                        except ValueError:
+                            if self._owned(target):
+                                raise
+                            continue
+                        checked_owners.add(target.owner)
             outcomes: list[BulkEditOutcome] = []
             for target in targets:
                 outcomes.append(self._one(target, monitored, profile, unassign_profile))

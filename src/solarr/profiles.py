@@ -15,7 +15,6 @@ from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget, ReleaseReader, VideoReleaseReader
 from solarr.quality import (
     DEFAULT_PROFILE,
-    VIDEO_DOMAIN,
     QualityCatalog,
     QualityProfile,
     QualityRegistry,
@@ -59,7 +58,7 @@ class CustomFormatService:
     """Transport-independent custom-format lifecycle.
 
     ``kinds`` answers the media kinds the host runs, the owners of its media
-    modules. A format names the kinds it judges, or none for all of them; a name only has to be
+    modules. A format names the kinds it judges; a name only has to be
     distinct among formats judging a common
     kind, since no release is ever judged by both.
     """
@@ -78,11 +77,6 @@ class CustomFormatService:
         """The media kinds a format can be scoped to, in a stable order."""
 
         return tuple(sorted(self._kinds()))
-
-    def judged_kinds(self, item: CustomFormat) -> frozenset[str]:
-        """The kinds ``item`` judges."""
-
-        return item.media_kinds
 
     def add(
         self, item: CustomFormat, *, distinct_name: bool = False, exact_name: bool = False
@@ -165,7 +159,7 @@ class CustomFormatService:
 
         def write() -> CustomFormat:
             original = self._store.get(key)
-            judged = self.judged_kinds(original)
+            judged = original.media_kinds
             remaining = judged - kinds
             if not kinds or not kinds <= judged or not remaining:
                 raise ValueError(
@@ -191,7 +185,7 @@ class CustomFormatService:
 
         def write() -> None:
             original = self._store.get(key)
-            remaining = self.judged_kinds(original) - {kind}
+            remaining = original.media_kinds - {kind}
             if remaining:
                 self._store.narrow(key, remaining, addressed_on)
             else:
@@ -430,7 +424,6 @@ class QualityProfileService:
         metadata: TargetMetadataStore | None = None,
         *,
         catalog: QualityCatalog | None = None,
-        domain_for: Callable[[str], str] | None = None,
         reader_for: Callable[[str], ReleaseReader] | None = None,
     ) -> None:
         """``metadata`` states each target's original language; without it no
@@ -442,13 +435,13 @@ class QualityProfileService:
         self._writes = writes
         self._formats = formats
         self._metadata = metadata
-        self._domain_for: Callable[[str], str] = (
-            (lambda _owner: VIDEO_DOMAIN) if domain_for is None else domain_for
-        )
         default_reader = VideoReleaseReader(registry)
         self._reader_for: Callable[[str], ReleaseReader] = (
             (lambda _owner: default_reader) if reader_for is None else reader_for
         )
+
+    def _domain_for(self, owner: str) -> str:
+        return self._reader_for(owner).domain
 
     @property
     def registry(self) -> QualityRegistry:
@@ -521,12 +514,10 @@ class QualityProfileService:
         return self._store.list()
 
     def assign(self, target: LibraryTarget, profile_key: str) -> None:
-        def write() -> None:
-            profile = self._store.get(profile_key)
-            self.validate_domain(target, profile)
-            self._store.assign(target, profile_key)
-
-        self._writes.run(write)
+        expected_domain = self._domain_for(target.owner)
+        self._writes.run(
+            lambda: self._store.assign(target, profile_key, expected_domain=expected_domain)
+        )
 
     def unassign(self, target: LibraryTarget) -> None:
         self._writes.run(lambda: self._store.unassign(target))
@@ -546,13 +537,23 @@ class QualityProfileService:
         assigned = self._store.assignment(target)
         if assigned is not None:
             return self._store.get(assigned)
-        domain = self._domain_for(target.owner)
+        return self._effective_default(target.owner)
+
+    def _effective_default(
+        self,
+        owner: str,
+        stored_profiles: Mapping[str, QualityProfile] | None = None,
+    ) -> QualityProfile:
+        domain = self._domain_for(owner)
         default_profile = self._default_profile(domain)
-        try:
-            stored = self._store.get(default_profile.key)
-        except LookupError:
-            return default_profile
-        return stored if stored.domain == domain else default_profile
+        if stored_profiles is not None:
+            stored = stored_profiles.get(default_profile.key)
+        else:
+            try:
+                stored = self._store.get(default_profile.key)
+            except LookupError:
+                return default_profile
+        return stored if stored is not None and stored.domain == domain else default_profile
 
     def policy(self, target: LibraryTarget) -> DecisionPolicy:
         """The decision policy for one target, over the formats defined now.
@@ -638,12 +639,7 @@ class QualityProfileService:
                     raise LookupError(f"unknown quality profile: {assigned!r}")
                 effective[target] = profile
                 continue
-            domain = self._domain_for(target.owner)
-            default_profile = self._default_profile(domain)
-            stored = profiles.get(default_profile.key)
-            effective[target] = (
-                stored if stored is not None and stored.domain == domain else default_profile
-            )
+            effective[target] = self._effective_default(target.owner, profiles)
         return effective
 
 
