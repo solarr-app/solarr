@@ -21,6 +21,7 @@ from solarr.compat.format_transfer import (
     translate_documents,
 )
 from solarr.formats import (
+    DEFAULT_VIDEO_KINDS,
     CustomFormat,
     ReleaseContext,
     SpecificationKind,
@@ -200,9 +201,8 @@ class FormatBody(BaseModel):
     enabled: bool = True
     include_when_renaming: bool = False
     #: The media kinds (``GET /api/v1/media-kinds``) whose releases the format
-    #: judges; empty is every kind. Left out, a new format judges
-    #: every kind and an updated one keeps the kinds it had, so a client that
-    #: predates kinds cannot widen a format it never meant to touch.
+    #: judges. Left out or empty on create, defaults to the video kinds
+    #: (``movie``, ``tv``); left out on update, keeps the kinds it had.
     media_kinds: list[str] | None = None
 
 
@@ -246,8 +246,9 @@ class FormatImportBody(BaseModel):
     surface: str
     documents: list[dict[str, Any]]
     replace: bool = False
-    #: The media kinds a new format judges, every kind when empty; a guide
-    #: written for one application is usually imported for its kind alone.
+    #: The media kinds a new format judges; omitted or empty defaults to the
+    #: video kinds (``movie``, ``tv``). A guide written for one application is
+    #: usually imported for its kind alone.
     media_kinds: list[str] = Field(default_factory=list)
 
 
@@ -378,9 +379,13 @@ def _known_kinds(host: Runtime, kinds: Sequence[str]) -> frozenset[str]:
     return frozenset(kinds)
 
 
-def _format(body: FormatBody, key: str, kept: frozenset[str] = frozenset()) -> CustomFormat:
+def _format(body: FormatBody, key: str, kept: frozenset[str] = DEFAULT_VIDEO_KINDS) -> CustomFormat:
     """The format ``body`` describes; ``kept`` is its scope when the body states none."""
 
+    if body.media_kinds is None:
+        kinds = kept or DEFAULT_VIDEO_KINDS
+    else:
+        kinds = frozenset(body.media_kinds) or DEFAULT_VIDEO_KINDS
     return CustomFormat(
         None,
         key,
@@ -397,7 +402,7 @@ def _format(body: FormatBody, key: str, kept: frozenset[str] = frozenset()) -> C
         ),
         body.enabled,
         body.include_when_renaming,
-        kept if body.media_kinds is None else frozenset(body.media_kinds),
+        kinds,
     )
 
 
@@ -680,7 +685,10 @@ def build_router() -> APIRouter:
 
         try:
             report = translate_documents(
-                host.formats, body.surface, body.documents, _known_kinds(host, body.media_kinds)
+                host.formats,
+                body.surface,
+                body.documents,
+                _known_kinds(host, body.media_kinds) or DEFAULT_VIDEO_KINDS,
             )
         except ValueError as error:
             raise problem(error) from None
@@ -713,7 +721,7 @@ def build_router() -> APIRouter:
                 body.surface,
                 body.documents,
                 replace=body.replace,
-                media_kinds=_known_kinds(host, body.media_kinds),
+                media_kinds=_known_kinds(host, body.media_kinds) or DEFAULT_VIDEO_KINDS,
             )
         except ValueError as error:
             raise problem(error) from None

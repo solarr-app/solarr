@@ -80,9 +80,9 @@ class CustomFormatService:
         return tuple(sorted(self._kinds()))
 
     def judged_kinds(self, item: CustomFormat) -> frozenset[str]:
-        """The kinds ``item`` judges, its empty "all" spelled out."""
+        """The kinds ``item`` judges."""
 
-        return item.media_kinds or frozenset(self._kinds())
+        return item.media_kinds
 
     def add(
         self, item: CustomFormat, *, distinct_name: bool = False, exact_name: bool = False
@@ -131,9 +131,7 @@ class CustomFormatService:
             self._refuse_unknown_kinds(item)
             held = self._store.get(item.key)
             # A wider scope can meet a format of the same name too.
-            widened = bool(held.media_kinds) and not (
-                item.media_kinds and item.media_kinds <= held.media_kinds
-            )
+            widened = not (item.media_kinds <= held.media_kinds)
             renamed = widened or comparable_name(held.name) != comparable_name(item.name)
             stored = [other for other in self._store.list() if other.overlaps(item)]
             if distinct_name and renamed:

@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as with_fields
 from typing import Any, cast
 
-from solarr.formats import CustomFormat, Specification
+from solarr.formats import DEFAULT_VIDEO_KINDS, CustomFormat, Specification
 from solarr.profiles import CustomFormatService, comparable_name, name_slug
 
 from .kernel import SURFACES
@@ -214,7 +214,7 @@ def translate_documents(
     formats: CustomFormatService,
     surface: str,
     documents: Sequence[Mapping[str, object]],
-    media_kinds: frozenset[str] = frozenset(),
+    media_kinds: frozenset[str] = DEFAULT_VIDEO_KINDS,
 ) -> FormatTranslation:
     """What these documents would become. Writes nothing.
 
@@ -244,13 +244,10 @@ def translate_documents(
 
     if surface not in SURFACES:
         raise ValueError(f"unknown surface: {surface!r}")
+    resolved_kinds = media_kinds or DEFAULT_VIDEO_KINDS
     stored = formats.list()
     taken = {item.key for item in stored}
-    sharing = {
-        item.key
-        for item in stored
-        if not media_kinds or not item.media_kinds or item.media_kinds & media_kinds
-    }
+    sharing = {item.key for item in stored if item.media_kinds & resolved_kinds}
     # A document names the format it describes, so a stored format of the same
     # name is the one it lands on, whatever key that format was given: one
     # renamed since, or keyed before accents were transliterated. Matching by
@@ -322,7 +319,7 @@ def import_documents(
     documents: Sequence[Mapping[str, object]],
     *,
     replace: bool = False,
-    media_kinds: frozenset[str] = frozenset(),
+    media_kinds: frozenset[str] = DEFAULT_VIDEO_KINDS,
 ) -> FormatImport:
     """Translate and store in one call, reporting on every document.
 
@@ -348,7 +345,8 @@ def import_documents(
     a replaced one keeps the kinds it had.
     """
 
-    projected = translate_documents(formats, surface, documents, media_kinds)
+    resolved_kinds = media_kinds or DEFAULT_VIDEO_KINDS
+    projected = translate_documents(formats, surface, documents, resolved_kinds)
     held = {item.key: item for item in formats.list()}
     taken = set(held)
     outcomes: list[ImportedFormat] = []
@@ -381,17 +379,17 @@ def import_documents(
             candidate.specifications,
             enabled=candidate.enabled,
             include_when_renaming=candidate.include_when_renaming,
-            media_kinds=landed.media_kinds if landed is not None else media_kinds,
+            media_kinds=landed.media_kinds if landed is not None else resolved_kinds,
         )
         # Replacing a format that other kinds judge too would rewrite theirs:
         # the scoped kinds get their own copy instead, scores and all, and the
         # original keeps judging the rest.
         judged = formats.judged_kinds(landed) if landed is not None else frozenset()
         try:
-            if landed is not None and media_kinds and judged - media_kinds:
+            if landed is not None and judged - resolved_kinds:
                 item = formats.fork(
                     landed.key,
-                    judged & media_kinds,
+                    judged & resolved_kinds,
                     with_fields(item, key=_beside(candidate.key, taken)),
                 )
             elif conflict:

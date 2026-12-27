@@ -67,6 +67,7 @@ import {
 export function FormatsPage() {
   const t = useTranslate()
   const formats = useQuery(customFormatsQuery())
+  const knownKinds = useQuery(mediaKindsQuery()).data ?? []
   const [draft, setDraft] = useState<FormatDraft | null>(null)
   // What the last save stored, announced on the page rather than inside the
   // editor: the editor closes on success, and a confirmation that leaves with
@@ -90,7 +91,7 @@ export function FormatsPage() {
         <Panel
           actions={
             canManage ? (
-              <Button onPress={() => open(blankDraft())} variant="primary">
+              <Button onPress={() => open(blankDraft(knownKinds))} variant="primary">
                 {t('formats.create')}
               </Button>
             ) : undefined
@@ -108,6 +109,7 @@ export function FormatsPage() {
             {(rows) => (
               <FormatList
                 canManage={canManage}
+                knownKinds={knownKinds}
                 onEdit={open}
                 onSelect={(key, isSelected) => setSelected(toggle(selected, key, isSelected))}
                 rows={rows}
@@ -126,6 +128,7 @@ export function FormatsPage() {
         <FormatEditor
           draft={draft}
           formats={formats.data ?? []}
+          knownKinds={knownKinds}
           onChange={setDraft}
           onDone={() => setDraft(null)}
           onSaved={(name) => {
@@ -147,12 +150,14 @@ export function FormatsPage() {
 
 function FormatList({
   canManage,
+  knownKinds,
   onEdit,
   onSelect,
   rows,
   selected,
 }: Readonly<{
   canManage: boolean
+  knownKinds: readonly string[]
   onEdit: (draft: FormatDraft) => void
   onSelect: (key: string, isSelected: boolean) => void
   rows: readonly CustomFormatRow[]
@@ -173,6 +178,7 @@ function FormatList({
             canManage={canManage}
             isSelected={selected.has(row.key)}
             key={row.key}
+            knownKinds={knownKinds}
             onEdit={onEdit}
             onSelect={onSelect}
             row={row}
@@ -195,12 +201,14 @@ function FormatList({
 function FormatEntry({
   canManage,
   isSelected,
+  knownKinds,
   onEdit,
   onSelect,
   row,
 }: Readonly<{
   canManage: boolean
   isSelected: boolean
+  knownKinds: readonly string[]
   onEdit: (draft: FormatDraft) => void
   onSelect: (key: string, isSelected: boolean) => void
   row: CustomFormatRow
@@ -220,8 +228,8 @@ function FormatEntry({
           {/* Only the exception is marked: "Enabled" on every format said
             nothing a reader needed. */}
           {row.enabled ? null : <Badge>{t('formats.disabled')}</Badge>}
-          {/* Every kind is the default, so only a narrower scope is marked. */}
-          {row.mediaKinds.length === 0 ? null : (
+          {/* Covering every known kind is the default, so only a narrower scope is marked. */}
+          {coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
                 kinds: formatList(row.mediaKinds.map((kind) => mediaKindLabel(t, kind))),
@@ -368,6 +376,7 @@ type FormatDraft = {
 function FormatEditor({
   draft,
   formats,
+  knownKinds,
   onChange,
   onDone,
   onSaved,
@@ -375,6 +384,7 @@ function FormatEditor({
   draft: FormatDraft
   /** Every stored format, so a name already in use is refused at the field. */
   formats: readonly CustomFormatRow[]
+  knownKinds: readonly string[]
   onChange: (draft: FormatDraft) => void
   onDone: () => void
   onSaved: (name: string) => void
@@ -418,7 +428,7 @@ function FormatEditor({
             setRefused((count) => count + 1)
             return
           }
-          save.mutate(toInput(draft), { onSuccess: (row) => onSaved(row.name) })
+          save.mutate(toInput(draft, knownKinds), { onSuccess: (row) => onSaved(row.name) })
         }}
       >
         <div className="grid items-start gap-3 sm:grid-cols-2">
@@ -562,7 +572,7 @@ function MediaKindsField({
                 const chosen = kinds.filter((entry) =>
                   entry === kind ? next : ticked.includes(entry),
                 )
-                onChange(chosen.length === kinds.length ? [] : chosen)
+                onChange(chosen)
               }}
             />
           )
@@ -1100,14 +1110,14 @@ function mediaKindOptions(
   ]
 }
 
-function blankDraft(): FormatDraft {
+function blankDraft(knownKinds: readonly string[] = []): FormatDraft {
   return {
     clonedFrom: null,
     enabled: true,
     existing: false,
     includeWhenRenaming: false,
     key: '',
-    mediaKinds: [],
+    mediaKinds: [...knownKinds],
     name: '',
     nextId: 0,
     specifications: [],
@@ -1173,12 +1183,22 @@ function nameTaken(draft: FormatDraft, formats: readonly CustomFormatRow[]): boo
   )
 }
 
+/** Whether a scope covers every media kind the host runs. */
+function coversAllKinds(mediaKinds: readonly string[], knownKinds: readonly string[]): boolean {
+  if (mediaKinds.length === 0) return true
+  return knownKinds.length > 0 && knownKinds.every((kind) => mediaKinds.includes(kind))
+}
+
 /**
  * Whether a stored format judges a kind outside a chosen, narrower scope.
- * Every kind is no narrower than anything, so an empty choice never is.
+ * Covering every known kind is no narrower than anything, so it never is.
  */
-function judgesBeyond(row: CustomFormatRow | undefined, chosen: readonly string[]): boolean {
-  if (row === undefined || chosen.length === 0) return false
+function judgesBeyond(
+  row: CustomFormatRow | undefined,
+  chosen: readonly string[],
+  knownKinds: readonly string[],
+): boolean {
+  if (row === undefined || coversAllKinds(chosen, knownKinds)) return false
   return row.mediaKinds.length === 0 || row.mediaKinds.some((kind) => !chosen.includes(kind))
 }
 
@@ -1208,13 +1228,13 @@ function toDraft(row: CustomFormatRow): FormatDraft {
   }
 }
 
-function toInput(draft: FormatDraft) {
+function toInput(draft: FormatDraft, knownKinds: readonly string[] = []) {
   return {
     enabled: draft.enabled,
     existing: draft.existing,
     includeWhenRenaming: draft.includeWhenRenaming,
     key: draft.key.trim(),
-    mediaKinds: draft.mediaKinds,
+    mediaKinds: draft.mediaKinds.length > 0 ? draft.mediaKinds : knownKinds,
     name: draft.name,
     specifications: draft.specifications.map((specification) => ({
       kind: specification.kind,
@@ -1362,8 +1382,8 @@ function FormatImport({
   const [report, setReport] = useState<readonly ImportOutcome[] | null>(null)
   const ready = text.trim().length > 0
   // A guide written for one application is usually imported for its kind, so
-  // the same names can stand beside the other's.
-  const mediaKinds = mediaKind.length > 0 ? [mediaKind] : []
+  // the same names can stand beside the other's; "Every kind" sends all known kinds.
+  const mediaKinds = mediaKind.length > 0 ? [mediaKind] : [...kinds]
 
   const run = async () => {
     setFailure(null)
@@ -1431,7 +1451,12 @@ function FormatImport({
       return { ...base, reason: '', refusal: 'nothing-expressible' }
     }
     const landed = rows.find((row) => row.key === format.key)
-    if (replace && format.conflict && document !== undefined && judgesBeyond(landed, mediaKinds)) {
+    if (
+      replace &&
+      format.conflict &&
+      document !== undefined &&
+      judgesBeyond(landed, mediaKinds, kinds)
+    ) {
       // Rewriting it would change what the other kinds judge too. Only the
       // host can give the chosen kinds their own copy in one write.
       try {

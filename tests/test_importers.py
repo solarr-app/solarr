@@ -1926,8 +1926,8 @@ def test_reimporting_a_format_every_kind_judges_gives_the_source_its_own_copy(
     sonarr, _radarr = _shared_named_sources(tmp_path)
     host.importer.run(SONARR, sonarr)
     (imported,) = host.formats.list()
-    # As migration 0050 leaves every earlier format.
-    host.formats.replace(replace(imported, media_kinds=frozenset()))
+    # As migration 0060 leaves every earlier format.
+    host.formats.replace(replace(imported, media_kinds=frozenset({"movie", "tv"})))
     scored = host.profiles.get("any")
     assert scored.format_scores == {imported.key: 10}
 
@@ -1971,11 +1971,11 @@ def test_a_format_that_cannot_be_forked_is_noted_and_the_import_goes_on(
     sonarr, _radarr = _shared_named_sources(tmp_path)
     host.importer.run(SONARR, sonarr)
     (imported,) = host.formats.list()
-    host.formats.replace(replace(imported, media_kinds=frozenset()))
+    host.formats.replace(replace(imported, media_kinds=frozenset({"movie", "tv"})))
     host.formats.add(replace(imported, id=None, key="by-hand", media_kinds=frozenset({"tv"})))
 
     report = host.importer.run(SONARR, sonarr)
 
-    assert host.formats.get(imported.key).media_kinds == frozenset()
+    assert host.formats.get(imported.key).media_kinds == frozenset({"movie", "tv"})
     assert [note.source_id for note in report.notes if "left as it was" in note.detail] == [1]
     assert host.profiles.get("any") is not None

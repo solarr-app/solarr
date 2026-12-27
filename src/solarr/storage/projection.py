@@ -35,6 +35,7 @@ from solarr.compat.vocabulary import (
     ROOT_FOLDER_BY_CONTENT,
     ROOT_FOLDER_PROJECTIONS,
     SERIES,
+    SURFACE_KINDS,
     CompatProjection,
     validated,
 )
@@ -262,17 +263,26 @@ def retire_root_folder(session: Session, folder_key: str) -> None:
         retire_remote_id(session, projection, folder_key)
 
 
-def project_custom_format(session: Session, format_key: str) -> None:
-    """Project one custom format onto both surfaces.
+def project_custom_format(
+    session: Session,
+    format_key: str,
+    *,
+    media_kinds: frozenset[str] = frozenset({"movie", "tv"}),
+) -> None:
+    """Project one custom format onto the surfaces whose media kind it judges.
 
-    See :data:`~solarr.compat.vocabulary.CUSTOM_FORMAT_PROJECTIONS`. Allocated
-    on the write path for the same reason a profile's id is: a profile read
-    names every format by id, so a stored format with no projection would make
-    every profile answer a score for a format the client cannot resolve.
+    See :data:`~solarr.compat.vocabulary.CUSTOM_FORMAT_PROJECTIONS` and
+    :data:`~solarr.compat.vocabulary.SURFACE_KINDS`. Allocated on the write
+    path for the same reason a profile's id is: a profile read names every
+    format by id, so a stored format with no projection would make every
+    profile answer a score for a format the client cannot resolve. A format
+    whose ``media_kinds`` does not include a surface's kind allocates no id on
+    that surface.
     """
 
     for projection in CUSTOM_FORMAT_PROJECTIONS:
-        allocate_remote_id(session, projection, format_key)
+        if SURFACE_KINDS.get(projection.surface) in media_kinds:
+            allocate_remote_id(session, projection, format_key)
 
 
 def retire_custom_format(session: Session, format_key: str) -> None:

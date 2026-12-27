@@ -63,7 +63,7 @@ class CustomFormatStore:
             if existing is not None:
                 raise FileExistsError(f"custom format already exists: {item.key!r}")
             stored = self._insert(session, item)
-            project_custom_format(session, item.key)
+            project_custom_format(session, item.key, media_kinds=item.media_kinds)
             return stored
 
     def replace(self, item: CustomFormat) -> CustomFormat:
@@ -99,7 +99,7 @@ class CustomFormatStore:
             )
             session.flush()
             stored = self._write(session, row, item)
-            project_custom_format(session, item.key)
+            project_custom_format(session, item.key, media_kinds=item.media_kinds)
             return stored
 
     def fork(
@@ -138,7 +138,7 @@ class CustomFormatStore:
             )
             if addressed_on is not None:
                 move_custom_format_id(session, addressed_on, key, item.key)
-            project_custom_format(session, item.key)
+            project_custom_format(session, item.key, media_kinds=item.media_kinds)
             return stored
 
     def narrow(self, key: str, remaining: frozenset[str], addressed_on: str) -> None:

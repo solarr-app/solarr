@@ -693,7 +693,7 @@ def test_removing_a_custom_format_retires_its_ids_on_both_surfaces(
     """
 
     for name in ("First", "Second"):
-        _title_format(client, name)
+        _native_format(client, name)
 
     removed = client.delete("/api/v1/custom-formats/first", headers=AUTH)
     assert removed.status_code == 200, removed.text
@@ -970,7 +970,7 @@ def test_an_unlabeled_native_condition_is_listed_under_a_name_upstream_accepts(
 
     assert written.status_code == 202, written.text
     (native,) = _get(client, "/api/v1/custom-formats")
-    assert native["media_kinds"] == []
+    assert native["media_kinds"] == ["movie", "tv"]
     assert native["specifications"][0]["label"] == ""
 
 
@@ -1047,7 +1047,9 @@ def test_reordering_a_shared_formats_conditions_forks_nothing(client: TestClient
     )
 
     assert written.status_code == 202, written.text
-    assert [row["media_kinds"] for row in _get(client, "/api/v1/custom-formats")] == [[]]
+    assert [row["media_kinds"] for row in _get(client, "/api/v1/custom-formats")] == [
+        ["movie", "tv"]
+    ]
 
 
 def test_non_video_quality_profile_does_not_project_to_sonarr_or_radarr(

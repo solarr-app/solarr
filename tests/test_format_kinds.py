@@ -8,6 +8,7 @@ distinct among the formats sharing a kind with it.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,20 +16,30 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import solarr.storage.database
 from solarr.api import create_app
 from solarr.decision import DecisionPolicy
-from solarr.formats import CustomFormat, SpecificationKind, specification
+from solarr.formats import (
+    CustomFormat,
+    ReleaseContext,
+    SourceSpecification,
+    SpecificationKind,
+    evaluate,
+    specification,
+)
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
+from solarr.media.reader import ReleaseReading
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
 from solarr.storage import (
+    CompatResourceStore,
     CustomFormatStore,
     QualityProfileStore,
     create_library_engine,
     migrate,
 )
-from solarr_parser import Revision
+from solarr_parser import Language, Revision, Source
 
 HEADERS = {"X-Api-Key": "api-secret"}
 
@@ -275,3 +286,134 @@ def test_a_scoped_replace_of_a_format_every_kind_shares_forks_it(client: TestCli
     }
     scores = client.get("/api/v1/quality-profiles/web", headers=HEADERS).json()["format_scores"]
     assert scores == {shared: -50, outcome["key"]: -50}
+
+
+def _migrate_to(database: Path, revision: str) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config()
+    config.set_main_option(
+        "script_location", str(Path(solarr.storage.database.__file__).with_name("migrations"))
+    )
+    config.set_main_option("sqlalchemy.url", f"sqlite+pysqlite:///{database.resolve()}")
+    command.upgrade(config, revision)
+
+
+def test_migration_0060_converts_empty_format_media_kinds_to_movie_and_tv(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0059_plugin_configuration_history")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO custom_formats (id, format_key, name, enabled, include_when_renaming,"
+            " media_kinds) VALUES (1, 'legacy-x265', 'Legacy x265', 1, 0, '')"
+        )
+        connection.execute(
+            "INSERT INTO custom_format_specifications (format_id, kind, parameters_json, negate,"
+            " required, label, position) VALUES (1, 'release-title', '{\"pattern\": \"x265\"}',"
+            " 0, 0, '', 0)"
+        )
+
+    migrate(database)
+
+    engine = create_library_engine(database)
+    try:
+        stored = CustomFormatStore(engine).get("legacy-x265")
+    finally:
+        engine.dispose()
+    assert stored.media_kinds == frozenset({"movie", "tv"})
+    assert stored.applies_to("movie") is True
+    assert stored.applies_to("tv") is True
+    assert stored.applies_to("audiobook") is False
+
+
+def test_custom_format_rejects_empty_media_kinds() -> None:
+    spec = specification(SpecificationKind.RELEASE_TITLE, {"pattern": "x265"})
+    with pytest.raises(ValueError, match="media kind"):
+        CustomFormat(None, "k", "Name", (spec,), media_kinds=frozenset())
+
+
+def test_audiobook_only_custom_format_does_not_project_to_compat_surfaces(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    with TestClient(create_app(database, "api-secret")) as started:
+        engine = create_library_engine(database)
+        try:
+            spec = specification(SpecificationKind.RELEASE_TITLE, {"pattern": "Unabridged"})
+            CustomFormatStore(engine).add(
+                CustomFormat(
+                    None,
+                    "unabridged",
+                    "Unabridged",
+                    (spec,),
+                    media_kinds=frozenset({"audiobook"}),
+                )
+            )
+            compat_ids = CompatResourceStore(engine)
+            assert compat_ids.remote_id("sonarr", "customformat", "unabridged") is None
+            assert compat_ids.remote_id("radarr", "customformat", "unabridged") is None
+        finally:
+            engine.dispose()
+
+        assert started.get("/sonarr/api/v3/customformat", headers=HEADERS).json() == []
+        assert started.get("/radarr/api/v3/customformat", headers=HEADERS).json() == []
+
+
+def test_compat_delete_on_radarr_preserves_audiobook_scope_if_shared(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    with TestClient(create_app(database, "api-secret")) as started:
+        engine = create_library_engine(database)
+        try:
+            spec = specification(SpecificationKind.RELEASE_TITLE, {"pattern": "Atmos"})
+            CustomFormatStore(engine).add(
+                CustomFormat(
+                    None,
+                    "shared-audio",
+                    "Shared Audio",
+                    (spec,),
+                    media_kinds=frozenset({"movie", "audiobook"}),
+                )
+            )
+            compat_ids = CompatResourceStore(engine)
+            radarr_id = compat_ids.remote_id("radarr", "customformat", "shared-audio")
+            assert radarr_id is not None
+            assert compat_ids.remote_id("sonarr", "customformat", "shared-audio") is None
+
+            deleted = started.delete(f"/radarr/api/v3/customformat/{radarr_id}", headers=HEADERS)
+            assert deleted.status_code == 200, deleted.text
+
+            remaining = CustomFormatStore(engine).get("shared-audio")
+            assert remaining.media_kinds == frozenset({"audiobook"})
+            assert compat_ids.remote_id("radarr", "customformat", "shared-audio") is None
+        finally:
+            engine.dispose()
+
+
+def test_video_negated_specification_returns_false_for_non_video_reading() -> None:
+    non_video_reading = ReleaseReading(
+        release_title="Dune - Frank Herbert [M4B 128kbps]",
+        quality_definition_id="m4b-128",
+        revision=Revision(),
+        languages=(Language.ENGLISH,),
+        release_group=None,
+        edition=None,
+        detail=object(),
+    )
+    context = ReleaseContext(non_video_reading)
+    spec = SourceSpecification(Source.BLURAY, negate=True)
+    fmt = CustomFormat(
+        None,
+        "not-bluray",
+        "Not BluRay",
+        (spec,),
+        media_kinds=frozenset({"audiobook"}),
+    )
+
+    assert fmt.matches(context) is False
+    (verdict,) = evaluate((fmt,), context)
+    assert verdict.matched is False
+    assert verdict.specifications[0].matched is False

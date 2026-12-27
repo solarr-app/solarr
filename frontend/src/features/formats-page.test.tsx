@@ -1286,3 +1286,27 @@ test('deleting a format keeps focus inside the formats panel', async () => {
     )
   })
 })
+
+test('a format covering all known kinds omits the only-restriction badge', async () => {
+  const allVideo = { ...hdBloat, key: 'all-video', media_kinds: ['movie', 'tv'], name: 'All Video' }
+  const moviesOnly = { ...movieLq, key: 'movies-only', media_kinds: ['movie'], name: 'Movies Only' }
+  stubHost({
+    '/api/v1/custom-formats': json([allVideo, moviesOnly]),
+    '/api/v1/media-kinds': bothKinds,
+    '/api/v1/quality-profiles': json(profiles),
+  })
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  const allVideoRow = await screen.findByTestId('format-all-video')
+  const moviesOnlyRow = await screen.findByTestId('format-movies-only')
+
+  expect(moviesOnlyRow).toHaveTextContent(
+    label('formats.mediaKinds.only', { kinds: label('mediaKind.movie') }),
+  )
+  expect(allVideoRow).not.toHaveTextContent(
+    label('formats.mediaKinds.only', {
+      kinds: source.formatList([label('mediaKind.movie'), label('mediaKind.tv')]),
+    }),
+  )
+})

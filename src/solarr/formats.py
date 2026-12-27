@@ -29,6 +29,7 @@ from solarr.media.reader import (
 from solarr_parser import Language, Modifier, ParsedRelease, Resolution, Source
 
 __all__ = [
+    "DEFAULT_VIDEO_KINDS",
     "CustomFormat",
     "EditionSpecification",
     "FormatVerdict",
@@ -179,7 +180,19 @@ class Specification(Protocol):
         ...
 
 
+_VIDEO_SPEC_KINDS: frozenset[SpecificationKind] = frozenset(
+    {
+        SpecificationKind.SOURCE,
+        SpecificationKind.RESOLUTION,
+        SpecificationKind.QUALITY_MODIFIER,
+        SpecificationKind.SUBTITLE_LANGUAGE,
+    }
+)
+
+
 def _matches(specification: Specification, context: ReleaseContext) -> bool:
+    if specification.kind in _VIDEO_SPEC_KINDS and video_detail(context.reading) is None:
+        return False
     return specification.satisfied_by(context) != specification.negate
 
 
@@ -497,6 +510,9 @@ _PARAMETERS: Mapping[SpecificationKind, frozenset[str]] = {
 }
 
 
+DEFAULT_VIDEO_KINDS: frozenset[str] = frozenset({"movie", "tv"})
+
+
 @dataclass(frozen=True, slots=True)
 class CustomFormat:
     """A named test over releases, scored per profile."""
@@ -509,9 +525,10 @@ class CustomFormat:
     # Whether ``{Custom Formats}`` in a file name lists this format when it
     # matches the file's release (ADR-0050 Decision 9), as upstream's flag.
     include_when_renaming: bool = False
-    #: The media kinds (target owners) whose releases the format judges. Empty
-    #: is every kind, one a later media module adds included.
-    media_kinds: frozenset[str] = frozenset()
+    #: The media kinds (target owners) whose releases the format judges.
+    #: Must be explicit and non-empty so new media kinds (e.g. audiobooks)
+    #: never silently inherit video rules.
+    media_kinds: frozenset[str] = DEFAULT_VIDEO_KINDS
 
     def __post_init__(self) -> None:
         for value, label in ((self.key, "format key"), (self.name, "format name")):
@@ -519,22 +536,20 @@ class CustomFormat:
                 raise ValueError(f"custom {label} must be non-blank")
         if not self.specifications:
             raise ValueError(f"custom format {self.key!r} has no specification")
+        if not self.media_kinds:
+            raise ValueError(f"custom format {self.key!r} must specify at least one media kind")
         if any(not kind.strip() or "," in kind for kind in self.media_kinds):
             raise ValueError(f"custom format {self.key!r} names a malformed media kind")
 
     def applies_to(self, kind: str) -> bool:
         """Whether releases for targets of ``kind`` are judged by this format."""
 
-        return not self.media_kinds or kind in self.media_kinds
+        return kind in self.media_kinds
 
     def overlaps(self, other: CustomFormat) -> bool:
         """Whether some media kind is judged by both formats."""
 
-        return (
-            not self.media_kinds
-            or not other.media_kinds
-            or bool(self.media_kinds & other.media_kinds)
-        )
+        return bool(self.media_kinds & other.media_kinds)
 
     def matches(self, context: ReleaseContext) -> bool:
         """Whether every kind is satisfied, alternatives within a kind OR'd.
