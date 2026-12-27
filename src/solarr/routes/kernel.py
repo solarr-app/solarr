@@ -53,6 +53,7 @@ from solarr.library import (
     TargetMonitoringService,
     TargetRemovalService,
 )
+from solarr.library_removals import LibraryRemovalRunner
 from solarr.library_writes import LibraryWriteService
 from solarr.manual_import import ManualImportService
 from solarr.media import LibraryTarget
@@ -147,6 +148,7 @@ class Runtime:
     acquisition_monitor: AcquisitionMonitor
     jobs: JobService
     search_operations: SearchOperationCoordinator
+    library_removals: LibraryRemovalRunner
     blocklist: BlocklistService
     reads: LibraryReadModel
     bulk_edits: BulkTargetEditService

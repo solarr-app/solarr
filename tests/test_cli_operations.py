@@ -951,6 +951,35 @@ def test_the_other_removal_forms_carry_the_same_choice(host: Host) -> None:
     assert not deleted.exists()
 
 
+def _followed(host: Host, removal: str) -> dict[str, Any]:
+    deadline = time.monotonic() + 30
+    while True:
+        answer = host.cli("removal", "show", removal)
+        shown = json.loads(answer.stdout)
+        if shown["state"] == "finished":
+            return {**shown, "code": answer.returncode, "said": answer.stderr}
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+
+
+def test_a_removal_is_started_and_followed_to_each_title_s_outcome(host: Host) -> None:
+    host.indexer()
+    movie, kept = _imported_file(host, "blade")
+    series, deleted = _imported_file(host, "breaking")
+
+    started = host.json("removal", "start", series, "movie/gone", "--delete-files")
+    assert (started["state"], started["total"], started["delete_files"]) == ("running", 2, True)
+    partly = _followed(host, started["id"])
+    assert (partly["removed"], partly["failed"], partly["code"]) == (1, 1, 1)
+    assert partly["said"].startswith("error: movie/gone: ")
+    assert not deleted.exists()
+
+    clean = _followed(host, host.json("removal", "start", movie)["id"])
+    assert (clean["removed"], clean["code"], clean["said"]) == (1, 0, "")
+    assert kept.is_file()
+    assert [row["id"] for row in host.json("removal", "list")] == [started["id"], clean["id"]]
+
+
 def _size_row(host: Host, kind: str, definition: str) -> dict[str, Any]:
     return next(
         row
@@ -1783,6 +1812,8 @@ def test_a_malformed_title_is_refused_before_any_request(host: Host, value: str)
         ("library", "refresh", MOVIE),
         ("library", "remove", MOVIE),
         ("library", "bulk-remove", MOVIE),
+        ("removal", "start", MOVIE),
+        ("removal", "list"),
         ("library", "clear-tags", MOVIE),
         ("tag", "list"),
         ("tag", "add", "x"),

@@ -161,6 +161,10 @@ from .library_preferences_response import LibraryPreferencesResponse
 from .library_preferences_response_default_layout_type_0 import (
     LibraryPreferencesResponseDefaultLayoutType0,
 )
+from .library_removal_response import LibraryRemovalResponse
+from .library_removal_response_state import LibraryRemovalResponseState
+from .library_removal_title_response import LibraryRemovalTitleResponse
+from .library_removal_title_response_state import LibraryRemovalTitleResponseState
 from .library_row_response import LibraryRowResponse
 from .library_views_options import LibraryViewsOptions
 from .library_views_response import LibraryViewsResponse
@@ -521,6 +525,10 @@ __all__ = (
     "LibraryPreferencesPatchDefaultLayoutType0",
     "LibraryPreferencesResponse",
     "LibraryPreferencesResponseDefaultLayoutType0",
+    "LibraryRemovalResponse",
+    "LibraryRemovalResponseState",
+    "LibraryRemovalTitleResponse",
+    "LibraryRemovalTitleResponseState",
     "LibraryRowResponse",
     "LibraryViewsOptions",
     "LibraryViewsResponse",

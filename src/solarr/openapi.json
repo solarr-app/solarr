@@ -5079,6 +5079,144 @@
         "title": "LibraryPreferencesResponse",
         "type": "object"
       },
+      "LibraryRemovalResponse": {
+        "description": "One library removal running in the background, or finished (ADR-0088).",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "string"
+          },
+          "delete_files": {
+            "title": "Delete Files",
+            "type": "boolean"
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "finished"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryRemovalTitleResponse"
+            },
+            "title": "Titles",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "created",
+          "ended",
+          "delete_files",
+          "total",
+          "removed",
+          "failed",
+          "titles"
+        ],
+        "title": "LibraryRemovalResponse",
+        "type": "object"
+      },
+      "LibraryRemovalTitleResponse": {
+        "description": "Where one title of a background removal stands.\n\n``files_done`` of ``files_total`` were handled while its files are deleted.\n``failed_files`` names only those that could not be: a removal is polled,\nand a series can have hundreds.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed_files": {
+            "items": {
+              "$ref": "#/components/schemas/FileRemovalOutcomeResponse"
+            },
+            "title": "Failed Files",
+            "type": "array"
+          },
+          "files_done": {
+            "title": "Files Done",
+            "type": "integer"
+          },
+          "files_total": {
+            "title": "Files Total",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "removing",
+              "removed",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "owner",
+          "key",
+          "title",
+          "state",
+          "files_done",
+          "files_total",
+          "failed_files",
+          "error"
+        ],
+        "title": "LibraryRemovalTitleResponse",
+        "type": "object"
+      },
       "LibraryRowResponse": {
         "description": "One combined-library row: identity, kind, monitoring and its counts.\n\n``kind`` is the media type's own presentation word, so a client facets on\nwhat the host said rather than on a list it hard-codes.",
         "properties": {
@@ -17752,6 +17890,236 @@
           }
         ],
         "summary": "Add Library Target"
+      }
+    },
+    "/api/v1/library-removals": {
+      "get": {
+        "description": "Removals still running and the newest finished ones since the host started.",
+        "operationId": "listLibraryRemovals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryRemovalResponse"
+                  },
+                  "title": "Response Listlibraryremovals",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "List Library Removals"
+      },
+      "post": {
+        "description": "Remove titles in the background; the answer is the removal to follow.",
+        "operationId": "startLibraryRemoval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRemovalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryRemovalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request conflicts with what the host holds."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Start Library Removal"
+      }
+    },
+    "/api/v1/library-removals/{removal_id}": {
+      "get": {
+        "operationId": "getLibraryRemoval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "removal_id",
+            "required": true,
+            "schema": {
+              "title": "Removal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryRemovalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Get Library Removal"
       }
     },
     "/api/v1/library/bulk-edit": {

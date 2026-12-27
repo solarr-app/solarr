@@ -3033,6 +3033,98 @@ export type LibraryPreferencesResponse = {
 };
 
 /**
+ * LibraryRemovalResponse
+ *
+ * One library removal running in the background, or finished (ADR-0088).
+ */
+export type LibraryRemovalResponse = {
+    /**
+     * Created
+     */
+    created: string;
+    /**
+     * Delete Files
+     */
+    delete_files: boolean;
+    /**
+     * Ended
+     */
+    ended: string | null;
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Removed
+     */
+    removed: number;
+    /**
+     * State
+     */
+    state: 'running' | 'finished';
+    /**
+     * Titles
+     */
+    titles: Array<LibraryRemovalTitleResponse>;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * LibraryRemovalTitleResponse
+ *
+ * Where one title of a background removal stands.
+ *
+ * ``files_done`` of ``files_total`` were handled while its files are deleted.
+ * ``failed_files`` names only those that could not be: a removal is polled,
+ * and a series can have hundreds.
+ */
+export type LibraryRemovalTitleResponse = {
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Failed Files
+     */
+    failed_files: Array<FileRemovalOutcomeResponse>;
+    /**
+     * Files Done
+     */
+    files_done: number;
+    /**
+     * Files Total
+     */
+    files_total: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Owner
+     */
+    owner: string;
+    /**
+     * State
+     */
+    state: 'pending' | 'removing' | 'removed' | 'failed';
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * LibraryRowResponse
  *
  * One combined-library row: identity, kind, monitoring and its counts.
@@ -10028,6 +10120,124 @@ export type AddLibraryTargetResponses = {
 };
 
 export type AddLibraryTargetResponse = AddLibraryTargetResponses[keyof AddLibraryTargetResponses];
+
+export type ListLibraryRemovalsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/library-removals';
+};
+
+export type ListLibraryRemovalsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ListLibraryRemovalsError = ListLibraryRemovalsErrors[keyof ListLibraryRemovalsErrors];
+
+export type ListLibraryRemovalsResponses = {
+    /**
+     * Response Listlibraryremovals
+     *
+     * Successful Response
+     */
+    200: Array<LibraryRemovalResponse>;
+};
+
+export type ListLibraryRemovalsResponse = ListLibraryRemovalsResponses[keyof ListLibraryRemovalsResponses];
+
+export type StartLibraryRemovalData = {
+    body: BulkRemovalBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/library-removals';
+};
+
+export type StartLibraryRemovalErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type StartLibraryRemovalError = StartLibraryRemovalErrors[keyof StartLibraryRemovalErrors];
+
+export type StartLibraryRemovalResponses = {
+    /**
+     * Successful Response
+     */
+    202: LibraryRemovalResponse;
+};
+
+export type StartLibraryRemovalResponse = StartLibraryRemovalResponses[keyof StartLibraryRemovalResponses];
+
+export type GetLibraryRemovalData = {
+    body?: never;
+    path: {
+        /**
+         * Removal Id
+         */
+        removal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/library-removals/{removal_id}';
+};
+
+export type GetLibraryRemovalErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetLibraryRemovalError = GetLibraryRemovalErrors[keyof GetLibraryRemovalErrors];
+
+export type GetLibraryRemovalResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryRemovalResponse;
+};
+
+export type GetLibraryRemovalResponse = GetLibraryRemovalResponses[keyof GetLibraryRemovalResponses];
 
 export type BulkEditTargetsData = {
     body: BulkEditBody;

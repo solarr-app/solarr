@@ -11,7 +11,9 @@ from threading import Event, Thread
 from time import monotonic, sleep
 
 import pytest
+from fastapi.testclient import TestClient
 
+from solarr.api import create_app
 from solarr.library_removals import (
     LibraryRemoval,
     LibraryRemovalRunner,
@@ -20,7 +22,7 @@ from solarr.library_removals import (
 from solarr.media import LibraryTarget
 from solarr.upgrades import ItemFileService
 
-from .test_library_file_removal import MOVIE, SERIES, _file, _service
+from .test_library_file_removal import HEADERS, MOVIE, SERIES, _file, _service
 
 PENDING, REMOVED, FAILED = (
     RemovalTitleState.PENDING,
@@ -238,3 +240,65 @@ def test_progress_counts_the_files_of_the_title_being_removed(
         1,
         2,
     )
+
+
+def test_the_native_api_starts_a_removal_and_follows_it(tmp_path: Path) -> None:
+    root = tmp_path / "media"
+    media = root / "Film" / "film.mkv"
+    media.parent.mkdir(parents=True)
+    media.write_bytes(b"movie")
+    app = create_app(tmp_path / "api.db", "api-secret")
+
+    with TestClient(app, headers=HEADERS) as client:
+        client.post("/api/v1/root-folders", json={"path": str(root)}).raise_for_status()
+        client.post(
+            "/api/v1/movies",
+            json={
+                "key": "film",
+                "title": "Film",
+                "details": {"path": str(media.parent), "root_folder": str(root)},
+                "editions": [{"key": "default", "is_default": True}],
+            },
+        ).raise_for_status()
+        app.state.runtime.item_files.record(_file(MOVIE, "default", media))
+
+        started = client.post(
+            "/api/v1/library-removals", json={"targets": ["movie/film"], "delete_files": True}
+        )
+        path = f"/api/v1/library-removals/{started.json()['id']}"
+        ended = _until(
+            lambda: client.get(path).json(), lambda current: current["state"] == "finished"
+        )
+        listed = client.get("/api/v1/library-removals").json()
+        unknown = client.get("/api/v1/library-removals/unknown")
+        empty = client.post("/api/v1/library-removals", json={"targets": []})
+
+    assert started.status_code == 202
+    assert started.json() | {"id": "", "created": ""} == {
+        "id": "",
+        "state": "running",
+        "created": "",
+        "ended": None,
+        "delete_files": True,
+        "total": 1,
+        "removed": 0,
+        "failed": 0,
+        "titles": [
+            {
+                "target": "movie/film",
+                "owner": "movie",
+                "key": "film",
+                "title": "Film",
+                "state": "pending",
+                "files_done": 0,
+                "files_total": 0,
+                "failed_files": [],
+                "error": None,
+            }
+        ],
+    }
+    assert (ended["removed"], ended["failed"], ended["titles"][0]["state"]) == (1, 0, "removed")
+    assert ended["ended"] is not None
+    assert listed == [ended]
+    assert media.exists() is False
+    assert (unknown.status_code, empty.status_code) == (404, 422)
