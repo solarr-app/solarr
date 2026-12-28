@@ -118,7 +118,7 @@ def settle(
             return unit(files, reason, undecided=not tagged)
     order = sorted(files, key=numbering.__getitem__)
 
-    if reason := _unmet_total(root, order, tags, numbering, alike=alike):
+    if reason := _unmet_total(root, order, tags, numbering, titles, alike=alike):
         return unit(order, reason)
     if len(files) > 1 and not _runtime_agrees(files, facts, runtime_minutes):
         # Numbered files of one name, kept apart, may be the books of a series.
@@ -338,7 +338,13 @@ def _totals(tags: Mapping[str, str], number: str) -> set[int]:
 
 
 def _unmet_total(
-    root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering, *, alike: bool
+    root: Path,
+    files: Sequence[Path],
+    tags: Tags,
+    numbering: Numbering,
+    titles: Sequence[str],
+    *,
+    alike: bool,
 ) -> str | None:
     """The first count of tracks, discs or parts the download states and lacks."""
 
@@ -361,11 +367,11 @@ def _unmet_total(
             if total not in held:
                 unit = "track" if total == 1 else "tracks"
                 return f"it states {total} {unit}, but has {len(files)}"
-    return _missing_part(root, files, tags, numbering)
+    return _missing_part(root, files, tags, numbering, titles)
 
 
 def _missing_part(
-    root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering
+    root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering, titles: Sequence[str]
 ) -> str | None:
     """The first ``n of N`` one source (see :func:`_called`) states and does
     not have whole."""
@@ -386,7 +392,8 @@ def _missing_part(
 
     # A count after "book" or "volume" is the series' where every file states
     # the same one; where it differs from file to file it numbers the parts.
-    series = ("book", "books", "bk", "vol", "volume")
+    # A word of the edition's own title, as in ``The Jungle Book``, says neither.
+    series = {"book", "books", "bk", "vol", "volume"}.difference(*map(name_words, titles))
     told: dict[tuple[str, int], dict[Path, set[tuple[str, int, int]]]] = {}
     for path, where, counted, number, total, _ in stated:
         if counted in series:

@@ -46,6 +46,7 @@ from solarr.import_proof import (
     no_strict_improvement,
     require_complete,
     require_unchanged,
+    require_undamaged,
     require_visible,
     unit_name,
 )
@@ -836,8 +837,9 @@ class ImportPlacement:
         if not isinstance(module, ImportVerifyingModule):
             return record, None
         require_visible(record, classifier_for(module), files)
+        require_undamaged(readings)
         items = tuple(item for item in module.expand(record.target) if item.key in record.item_keys)
-        named = named_quality(record, self._policy_for(record.target))
+        named = self._named_quality(record)
         proven, quality = check_download(record, module, items, files, readings, named)
         self._require_unread_replaces_nothing(record, proven)
         if quality is not None:
@@ -853,6 +855,12 @@ class ImportPlacement:
                 "the files could not be read, so nothing is replaced; check that ffprobe works",
             )
 
+    def _named_quality(self, record: AcquisitionRecord) -> str | None:
+        # The policy is the title's, which is asked only for a name to read.
+        if record.release is None:
+            return record.quality
+        return named_quality(record, self._policy_for(record.target))
+
     def _log_judgement(self, record: AcquisitionRecord, files: str | None, outcome: str) -> None:
         """One line on what a verified import made of its files."""
 
@@ -860,7 +868,7 @@ class ImportPlacement:
             logger.info(
                 "import of acquisition %s: its name says %s, the files are %s: %s",
                 record.id,
-                named_quality(record, self._policy_for(record.target)),
+                self._named_quality(record),
                 files or "not judged",
                 outcome,
             )
@@ -1234,7 +1242,9 @@ class ImportPlacement:
         if entry.phase == "unresolved":
             return self._unfinished(record.id, entry)
         self._note_incomplete(record.id, ())
-        if proven is not None and judged_again(record, proven, self._policy_for(record.target)):
+        if proven is not None and judged_again(
+            record, proven.guessed, self._policy_for(record.target)
+        ):
             self._log_judgement(record, record.quality, "imported")
         videos = [
             _Placed(Path(part.destination), Path(part.source), plan.item_keys)
@@ -1638,7 +1648,10 @@ class ImportPlacement:
             return {}
         policy = self._policy_for(record.target)
         revision = self._revision(record, policy)
-        regraded = judged_again(record, proven, policy)
+        # By the module, not by ``proven``: the journal's commit has none.
+        verified = isinstance(self._module_for(record.target.owner), ImportVerifyingModule)
+        guessed = proven is not None and proven.guessed
+        regraded = verified and judged_again(record, guessed, policy)
         if regraded and policy.profile.rank(record.quality) is None:
             reason = (
                 f"the files are {policy.name_of(record.quality)}, which profile "

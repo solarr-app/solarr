@@ -508,6 +508,19 @@ def test_a_part_number_in_the_editions_title_is_its_own(title: str, name: str) -
     assert _settle(book, files, facts).completeness is COMPLETE
 
 
+@pytest.mark.parametrize("runtime", [RUNTIME, None])
+@pytest.mark.parametrize("count", ["[1 of 2]", "(1 of 2)"])
+def test_a_series_word_in_the_editions_title_counts_no_series(
+    count: str, runtime: int | None
+) -> None:
+    book = _book(title="The Jungle Book", runtime=runtime)
+    files, facts = _download([f"The Jungle Book {count}.m4b"])
+
+    unit = _settle(book, files, facts)
+
+    assert (unit.completeness, unit.reason) == (AMBIGUOUS, "part 2 of 2 is missing")
+
+
 def test_abridged_in_the_editions_title_is_no_statement() -> None:
     book = _book(title="The Abridged History")
 

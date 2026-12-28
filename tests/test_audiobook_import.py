@@ -23,7 +23,8 @@ from solarr import acquisition_import, import_publication
 from solarr.api import create_app
 from solarr.download_clients import DownloadClientService
 from solarr.files import ItemFile, ItemFilePart, header_of
-from solarr.media import LibraryTarget
+from solarr.media import LibraryTarget, MediaItem
+from solarr.media.audiobook import AudiobookModule
 from solarr.media_analysis import MediaAnalysisService
 from solarr.media_info import AudioTrack, MediaFacts, UnreadableVideo
 from solarr.plugins import HostPlugins, discover_indexers
@@ -31,6 +32,8 @@ from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.routes.kernel import Runtime
 from solarr.storage import RootFolder
+from solarr.storage.schema import AcquisitionItemRow
+from solarr.transaction import store_session
 from solarr.unit_import import UnitImports, UnitPlan
 from solarr_plugin_api import (
     DownloadState,
@@ -799,6 +802,75 @@ def test_crash_points(
 
         _assert_imported(again, transfer)
         assert again.runtime.imports.units.open_entry(again.acquisition) is None
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_the_journal_commit_judges_a_regraded_grab_as_the_import_did(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch, restart: bool
+) -> None:
+    # An audiobook has one item. The module here has a second, with the
+    # present file, so the book's own is placed and the commit gives the
+    # second's refusal again.
+    expand = AudiobookModule.expand
+
+    def two_items(module: AudiobookModule, target: LibraryTarget) -> tuple[MediaItem, ...]:
+        (item,) = expand(module, target)
+        return item, replace(item, key="spare")
+
+    known = AudiobookModule._items_state
+
+    def known_but_spare(module: AudiobookModule, items: tuple[MediaItem, ...]) -> Any:
+        return known(module, tuple(item for item in items if item.key != "spare"))
+
+    layout = AudiobookModule.unit_layout
+
+    def one_item_layout(module: AudiobookModule, items: tuple[MediaItem, ...], *args: Any) -> Any:
+        return layout(module, items[:1], *args)
+
+    monkeypatch.setattr(AudiobookModule, "unit_layout", one_item_layout)
+    monkeypatch.setattr(AudiobookModule, "expand", two_items)
+    monkeypatch.setattr(AudiobookModule, "_items_state", known_but_spare)
+    replace(book, item="spare").present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    transfer.hold(CHAPTERS, _facts(bitrate=64_000))
+    with store_session(book.runtime.imports._store._engine) as session, session.begin():
+        session.add(
+            AcquisitionItemRow(acquisition_id=int(book.acquisition), item_key="spare", position=1)
+        )
+
+    if restart:
+
+        def stop(*_args: object) -> None:
+            raise Crash
+
+        with monkeypatch.context() as patched:
+            patched.setattr(UnitImports, "_commit_download", stop)
+            with pytest.raises(Crash):
+                book.run()
+        with _restarted(book) as again:
+            again.run()
+            done = again.record()
+    else:
+        done = book.run()
+
+    assert done.state is AcquisitionState.IMPORTED, done.message
+    assert "refused for 1 of 2 items" in done.message
+    assert "the files are" in done.message
+
+
+def test_a_damaged_download_of_a_removed_title_is_still_blocklisted(
+    book: Book, transfer: Transfer
+) -> None:
+    book.grab()
+    transfer.probe.facts["07.mp3"] = UnreadableVideo("no streams")
+    _long_settled(book, transfer)
+    removed = book.client.delete(f"/api/v1/library/audiobook/{book.target.key}", headers=HEADERS)
+    assert removed.status_code == 200, removed.text
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED, record.message
+    assert book.blocked() == [FLAC_A]
 
 
 @pytest.mark.parametrize("listed", ["none", "one-short"])

@@ -142,6 +142,18 @@ def require_visible(
         raise TransferNotVisible(unseen)
 
 
+def require_undamaged(readings: Readings) -> None:
+    """Refuse a transfer with a file that is no good.
+
+    Before anything is asked of the title, which may be gone, and before
+    completeness: an unread file may leave the order unknown, which only holds.
+    One still being written has not come this far.
+    """
+
+    for path, reason in readings.refused.items():
+        raise NothingToImport(f"{path.name}: {reason}")
+
+
 def check_download(
     record: AcquisitionRecord,
     module: ImportVerifyingModule,
@@ -150,13 +162,10 @@ def check_download(
     readings: Readings,
     named: str | None,
 ) -> tuple[Proven, str | None]:
-    """Settle and verify a visible download for ``items``: what was proven, and
-    the quality the files are when they say. ``named`` is the release name's."""
+    """Settle and verify a visible, undamaged download for ``items``: what was
+    proven, and the quality the files are when they say. ``named`` is the
+    release name's."""
 
-    for path, reason in readings.refused.items():
-        # Before completeness: an unread file may leave the order unknown,
-        # which only holds. One still being written has not come this far.
-        raise NothingToImport(f"{path.name}: {reason}")
     unit = module.settle_units(items, tuple(map(Path, files)), readings.media)
     if unit is None:
         raise NothingToImport("completed transfer contains no file to import")
@@ -202,14 +211,19 @@ def named_quality(record: AcquisitionRecord, policy: DecisionPolicy) -> str | No
     return None if reading is None else reading.quality_definition_id
 
 
-def judged_again(record: AcquisitionRecord, proven: Proven | None, policy: DecisionPolicy) -> bool:
-    """Whether an automatic grab's files are not what its name said, on more
-    than a guess, so it is weighed again."""
+def judged_again(record: AcquisitionRecord, guessed: bool, policy: DecisionPolicy) -> bool:
+    """Whether an automatic grab's verified files are not what its name said,
+    on more than a guess, so it is weighed again.
 
-    if proven is None or record.manual:
+    The journal's commit does not know ``guessed`` and passes False. A guessed
+    download has no file read, so it replaces nothing and is refused for no
+    item the commit would ask about.
+    """
+
+    if record.manual:
         return False
     named = named_quality(record, policy)
-    return record.quality != named and not (proven.guessed and named in (None, "unknown"))
+    return record.quality != named and not (guessed and named in (None, "unknown"))
 
 
 def no_strict_improvement(
