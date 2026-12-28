@@ -5823,6 +5823,10 @@ export type SearchAnswerResponse = {
      */
     candidates: Array<MetadataCandidateResponse>;
     /**
+     * Searched
+     */
+    searched: Array<string>;
+    /**
      * Term
      */
     term: string;

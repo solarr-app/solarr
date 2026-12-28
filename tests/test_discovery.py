@@ -136,6 +136,11 @@ def test_one_search_answers_across_every_media_kind(client: TestClient) -> None:
     # The controlled provider knows no audiobooks, and the answer says so.
     assert [row["kind"] for row in movie.json()["unavailable"]] == ["audiobook"]
     assert movie.json()["unavailable"][0]["no_source"] is True
+    # Which kinds were asked, so no results can be told from nobody to ask.
+    assert (unified.json()["searched"], narrowed.json()["searched"]) == (
+        ["movie", "series"],
+        ["movie"],
+    )
     # Narrowing to one kind is a real filter, not a hint.
     assert narrowed.json()["candidates"] == []
     assert unknown_kind.status_code == 404
@@ -172,6 +177,7 @@ def test_a_kind_without_a_configured_provider_is_named_rather_than_silently_empt
     assert [item["kind"] for item in body["unavailable"]] == ["audiobook", "movie", "series"]
     assert "no enabled metadata provider" in body["unavailable"][0]["reason"]
     assert [item["no_source"] for item in body["unavailable"]] == [True, True, True]
+    assert body["searched"] == []
 
 
 @pytest.mark.parametrize(

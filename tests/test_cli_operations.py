@@ -635,6 +635,14 @@ def test_titles_are_found_added_and_listed_with_cli_calls_only(host: Host) -> No
     only_movies = host.json("metadata", "search", "b", "--media-kind", "movie", "--limit", "1")
     assert [row["title"] for row in only_movies["candidates"]] == ["Blade Runner"]
 
+    # Audiobooks have no source here, which is not why nothing matched.
+    nothing = host.json("metadata", "search", "no such title")
+    assert (nothing["candidates"], nothing["searched"]) == ([], ["movie", "series"])
+    assert [row["kind"] for row in nothing["unavailable"]] == ["audiobook"]
+    asked = host.cli("metadata", "search", "no such title", "--media-kind", "audiobook")
+    assert asked.returncode == 1
+    assert json.loads(asked.stdout)["unavailable"][0]["reason"] in asked.stderr
+
     movie = _add_found(host, "blade", "--no-monitored")
     assert movie["created"] is True
     # A lost answer can be retried: the same title comes back, not a second one.
@@ -667,6 +675,12 @@ def test_titles_are_found_added_and_listed_with_cli_calls_only(host: Host) -> No
     assert [row["title"] for row in partly["candidates"]] == ["Blade Runner"]
     # The controlled provider knows no audiobooks either.
     assert [row["kind"] for row in partly["unavailable"]] == ["audiobook", "series"]
+    # A source that failed leaves "nothing matched" unsaid.
+    host.channel.scripts[("*", "search")] = refuse_series
+    failed = host.cli("metadata", "search", "no such title")
+    del host.channel.scripts[("*", "search")]
+    assert failed.returncode == 1
+    assert "the provider refused" in failed.stderr
 
     # With nobody to ask, no results would read as "nothing matched".
     host.api.delete("/api/v1/metadata-providers/controlled").raise_for_status()

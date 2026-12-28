@@ -9740,6 +9740,13 @@
             "title": "Candidates",
             "type": "array"
           },
+          "searched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Searched",
+            "type": "array"
+          },
           "term": {
             "title": "Term",
             "type": "string"
@@ -9755,7 +9762,8 @@
         "required": [
           "term",
           "candidates",
-          "unavailable"
+          "unavailable",
+          "searched"
         ],
         "title": "SearchAnswerResponse",
         "type": "object"

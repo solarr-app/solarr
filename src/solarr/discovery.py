@@ -122,6 +122,8 @@ class SearchAnswer:
     held: Mapping[MetadataCandidate, LibraryTarget]
     #: The unavailable kinds this host has no source for at all, rather than one that failed.
     without_source: frozenset[str] = frozenset()
+    #: The kinds that answered, so no candidates means nothing matched there.
+    searched: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +200,7 @@ class DiscoveryService:
             unavailable,
             {hit: held[hit] for hit in candidates if hit in held},
             frozenset(without_source),
+            tuple(sorted(kind.value for kind in requested if kind.value not in unavailable)),
         )
 
     def _held_candidates(

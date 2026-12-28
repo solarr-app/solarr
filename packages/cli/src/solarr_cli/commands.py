@@ -144,7 +144,10 @@ def _failed_titles(result: object) -> str | None:
 
 
 def _nothing_searched(result: object) -> str | None:
-    """No candidates because a kind could not be asked, which is not "nothing matched"."""
+    """No candidates because a kind could not be asked, which is not "nothing matched".
+
+    A kind with no source at all is no such failure where another was searched.
+    """
 
     if not isinstance(result, dict):
         return None
@@ -156,6 +159,7 @@ def _nothing_searched(result: object) -> str | None:
         cast(dict[str, object], entry).get("reason")
         for entry in cast(list[object], unavailable)
         if isinstance(entry, dict)
+        and not (fields.get("searched") and cast(dict[str, object], entry).get("no_source"))
     )
     return "; ".join(str(reason) for reason in reasons) or None
 

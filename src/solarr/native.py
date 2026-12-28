@@ -1113,6 +1113,7 @@ def search_answer_payload(answer: SearchAnswer) -> dict[str, object]:
             {"kind": kind, "reason": reason, "no_source": kind in answer.without_source}
             for kind, reason in sorted(answer.unavailable.items())
         ],
+        "searched": list(answer.searched),
     }
 
 

@@ -1322,6 +1322,8 @@ class SearchAnswerResponse(BaseModel):
     term: str
     candidates: list[MetadataCandidateResponse]
     unavailable: list[UnavailableKindResponse]
+    #: The kinds that answered.
+    searched: list[str]
 
 
 class AddedTargetResponse(BaseModel):
