@@ -1218,7 +1218,8 @@ function TargetSearch({
   })
   const rows = term.length === 0 ? [] : (search.data?.items ?? [])
   const options: readonly ComboBoxOption<string>[] = rows.map((row) => ({
-    description: row.target,
+    // The folder names what tells two recordings of one book apart; the key does not.
+    description: row.path?.split('/').filter(Boolean).at(-1) ?? row.target,
     id: row.target,
     label: titleWithYear(row.title, row.year),
   }))

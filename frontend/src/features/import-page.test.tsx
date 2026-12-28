@@ -708,6 +708,44 @@ test('a unit the host is unsure of says why and is matched with all its files', 
   })
 })
 
+test('two recordings of one book are told apart by their folders in the title search', async () => {
+  const recording = (key: string, narrator: string) => ({
+    ...libraryDune.items[0],
+    details: {
+      added: null,
+      monitored: true,
+      path: `/library/Frank Herbert/Dune {${narrator}}`,
+      root_folder: '/library',
+    },
+    key,
+    target: `audiobook/${key}`,
+  })
+  stubHost({
+    '/api/v1/library': json({
+      ...libraryDune,
+      items: [recording('a', 'Scott Brick'), recording('b', 'Full Cast')],
+      total: 2,
+    }),
+    '/api/v1/manual-import': json({
+      folder: FOLDER,
+      truncated: false,
+      files: [unit(['Dune/01.mp3', 'Dune/02.mp3'], { reason: UNSURE })],
+    }),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  await details(user, 'Dune/01.mp3')
+  await user.type(screen.getByLabelText('Find a library title'), 'Dune')
+
+  await screen.findAllByRole('option', { name: /Dune \(1965\)/ })
+  const options = screen.getAllByRole('option')
+  expect(options.map((option) => option.textContent)).toEqual([
+    'Dune (1965)Dune {Scott Brick}',
+    'Dune (1965)Dune {Full Cast}',
+  ])
+})
+
 test('loose files are ticked and matched together, in the natural order of their names', async () => {
   // As the host lists them: by path, where 10 comes before 2.
   const listed = ['Dune/Part 1.mp3', 'Dune/Part 10.mp3', 'Dune/Part 2.mp3']
