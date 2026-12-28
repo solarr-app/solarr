@@ -246,7 +246,7 @@ A module without it (film, series) imports as today.
 
 - [ ] **Step 1: Failing vitest cases:** the Add page offers "search on add" for an audiobook; a book's page offers search and the release list; a release list with no indexer for the kind shows the reason and a link to the indexer settings; a refused release can still be grabbed by hand and shows why it was refused.
 - [ ] **Step 2: Implement** and see them pass. Keep any gate that reads the flag; remove only text that says audiobooks cannot be searched for.
-- [ ] **Step 3: Browser check** `audiobooks`: add, search, see a refused sequel beside an accepted release, grab, at desktop and 390 px. Run `manual-import` and the release-list check for films too.
+- [ ] **Step 3: Browser check** `audiobooks`: add, search, see a refused sequel beside an accepted release, grab, at desktop and 390 px. Run `manual-import`, `hand-search` and `search-outcome` for films too.
 - [ ] **Step 4: Qualify 0065 and reads** on a private copy of `.omc/snapshots/latest/solarr.db`: only plugin instance configuration differs; integrity and foreign keys clean; `tools/bench_reads.py` bodies and statement counts equal the baseline; judging a 100-release feed is no slower for a library without audiobooks. Report counts and times only.
 - [ ] **Step 5:** `docs/connecting-apps.md` says how to turn on audiobooks for a synced indexer. Full checks, commit `feat(ui): search for audiobooks`, whole-branch review, open PR 4A.
 
@@ -312,7 +312,7 @@ A module without it (film, series) imports as today.
 **Files:** `docs/{setup,plugins,architecture}.md`, `docs/adr/0053-*.md` (note), `docs/changelog/audiobook-activity.md`, `docker/web-verify/specs/audiobooks.mjs`.
 
 - [ ] **Step 1:** Operator docs: connecting Audiobookshelf with an administrator's API key, and that a book without an ASIN or ISBN there is not matched.
-- [ ] **Step 2:** End-to-end check in the browser: configure an Audiobookshelf stub, scan, filter to audiobooks, open a candidate; desktop and 390 px. Run the `cleanup` check for films.
+- [ ] **Step 2:** End-to-end check in the browser: configure an Audiobookshelf stub, scan, filter to audiobooks, open a candidate; desktop and 390 px. Run `cleanup-review` for films.
 - [ ] **Step 3:** Snapshot qualification as in Task 6, plus a Jellyfin-shaped scan on the copy giving the same candidates as `main`.
 - [ ] **Step 4:** Full checks, whole-branch review, open PR 4B. Mark the spec's four plans as delivered.
 
