@@ -539,6 +539,12 @@ def test_grade_audio_facts_ranks_flac_m4b_aac_and_mp3_bitrates() -> None:
         < registry.rank(m4b_high)
         < registry.rank(flac)
     )
+    # The codec decides; a name only tells a book file from another AAC.
+    assert grade_audio_facts(facts("mp3", 64_000), Path("book.flac")) == "mp3-low"
+    assert grade_audio_facts(facts("mp3", 64_000), Path("book.m4b")) == "mp3-low"
+    assert grade_audio_facts(facts("aac", 128_000), Path("book.mp3")) == "aac-standard"
+    assert grade_audio_facts(facts("aac", 128_000), Path("book.m4a")) == "aac-standard"
+    assert grade_audio_facts(facts("aac", 128_000), Path("book.m4b")) == "m4b-high"
     # Missing probe falls back to container suffix, or unknown when unrecognized.
     assert grade_audio_facts(None, Path("book.flac")) == "flac"
     assert grade_audio_facts(None, Path("book.m4b")) == "m4b-standard"

@@ -244,6 +244,18 @@ def test_read_probe_extracts_bounded_audio_tags_and_from_stored_reads_legacy_rev
     assert MEDIA_INFO_REVISION == 2
 
 
+@pytest.mark.parametrize(
+    "tags",
+    [
+        {"tracktotal": "40", "disctotal": "2"},
+        {"TOTALTRACKS": "40", "TotalDiscs": "2"},
+        {"track_total": "40", "disc_total": "2"},
+    ],
+)
+def test_totals_are_read_by_the_probe(tags: dict[str, object]) -> None:
+    assert _tagged(tags) == (("track_total", "40"), ("disc_total", "2"))
+
+
 def test_tag_keys_match_in_any_case_and_the_container_wins_over_the_first_audio_stream() -> None:
     assert _tagged(
         {"ALBUM": "Container", "Title": " ", "ASIN": "B00X"},

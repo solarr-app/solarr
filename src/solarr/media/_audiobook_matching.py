@@ -190,6 +190,9 @@ class BookIndex:
                 found = {key for key in found if self.mismatch(key, name) is None}
         return tuple(key for key in self._books if key in found)
 
+    def has_asin(self, asin: str) -> bool:
+        return asin in self._asins
+
     def names(self, key: str, name: ReleaseName) -> bool:
         """Whether a release found for this book can be it: its title or ASIN."""
 

@@ -22,6 +22,7 @@ from .availability import Availability, AvailabilityGatedModule
 from .claims import (
     ClaimScopedModule,
     ImportScopedModule,
+    ImportVerifyingModule,
     LibraryTarget,
     LostFileModule,
     MediaClaim,
@@ -30,6 +31,7 @@ from .claims import (
     MonitoringChange,
     TargetEvaluation,
     TargetProvenance,
+    UnitVerdict,
     WantedExclusions,
     WantedScopedModule,
 )
@@ -109,6 +111,7 @@ __all__ = [
     "ImportLayout",
     "ImportScopedModule",
     "ImportUnit",
+    "ImportVerifyingModule",
     "ItemGroup",
     "ItemPresentation",
     "LibraryFactsModule",
@@ -142,6 +145,7 @@ __all__ = [
     "TvRecord",
     "UnitCompleteness",
     "UnitPart",
+    "UnitVerdict",
     "VideoContentClassifier",
     "VideoReleaseReader",
     "WantedExclusions",

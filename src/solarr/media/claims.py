@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
-from typing import Protocol, runtime_checkable
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from solarr_parser import ParsedRelease
 
 from .reader import ReleaseReader, ReleaseReading, require_video_detail
+
+if TYPE_CHECKING:
+    from solarr.media_info import MediaFacts
+
+    from .content import ImportUnit
 
 
 def _require_non_blank(value: str, field: str) -> None:
@@ -219,3 +226,31 @@ class WantedScopedModule(Protocol):
     """
 
     def wanted_exclusions(self, target: LibraryTarget, today: date) -> WantedExclusions: ...
+
+
+@dataclass(frozen=True, slots=True)
+class UnitVerdict:
+    """What the probe of a finished download says of one unit."""
+
+    quality: str | None = None  # what the files are; None keeps the release's
+    refusal: str | None = None  # why they are not the requested item's
+    unproven: str | None = None  # what could not be read, so nothing may be replaced
+
+
+@runtime_checkable
+class ImportVerifyingModule(Protocol):
+    """A module that checks a finished download before it replaces files."""
+
+    def settle_units(
+        self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
+    ) -> tuple[ImportUnit, ...]:
+        """The download's units, from its probed files; none when it holds no content."""
+        ...
+
+    def verify_unit(
+        self,
+        items: tuple[MediaItem, ...],
+        unit: ImportUnit,
+        facts: Mapping[Path, MediaFacts],
+        release_quality: str | None,
+    ) -> UnitVerdict: ...

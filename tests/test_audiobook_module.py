@@ -416,7 +416,7 @@ def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path:
     assert revision == Revision()
 
     fallback_mp3 = tmp_path / "01.mp3"
-    mp3_facts = MediaFacts("mp3", 60.0, None, (AudioTrack("mp3", bitrate=128_000),))
+    mp3_facts = MediaFacts("mp3", 60.0, None, (AudioTrack("aac", bitrate=128_000),))
     fallback_quality, _fallback_rev = module.grade_manual_unit(
         ImportUnit(
             (UnitPart(m4b, "primary", position=1), UnitPart(fallback_mp3, "primary", position=2)),

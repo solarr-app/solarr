@@ -332,13 +332,21 @@ def grade_audio_facts(facts: MediaFacts | None, path: Path) -> str:
         track = facts.audio[0]
         codec = track.codec.casefold()
         bitrate = track.bitrate
-        if codec in {"flac", "alac"} or suffix == ".flac":
+        # The codec decides, so a renamed file is what it holds; ``.m4b``
+        # still tells an AAC book file from ``.m4a``.
+        if codec in {"flac", "alac"}:
             return "flac"
+        if codec == "mp3":
+            return grade_audio_bitrate("mp3", bitrate)
         if suffix == ".m4b":
             return grade_audio_bitrate("m4b", bitrate)
-        if codec == "mp3" or suffix == ".mp3":
+        if codec in {"aac", "opus", "vorbis"}:
+            return "aac-standard"
+        if suffix == ".flac":
+            return "flac"
+        if suffix == ".mp3":
             return grade_audio_bitrate("mp3", bitrate)
-        if codec in {"aac", "opus", "vorbis"} or suffix in {".m4a", ".aac", ".opus", ".ogg"}:
+        if suffix in {".m4a", ".aac", ".opus", ".ogg"}:
             return "aac-standard"
         return "unknown"
     return {
