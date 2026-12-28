@@ -775,7 +775,6 @@ class ImportUnitJournalPartRow(Base):
     source: Mapped[str | None] = mapped_column(Text, nullable=True)
     staged: Mapped[str | None] = mapped_column(Text, nullable=True)
     role: Mapped[str | None] = mapped_column(String, nullable=True)
-    device: Mapped[int | None] = mapped_column(Integer, nullable=True)
     inode: Mapped[int | None] = mapped_column(Integer, nullable=True)
     size: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

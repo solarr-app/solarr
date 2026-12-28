@@ -57,7 +57,6 @@ def upgrade() -> None:
         sa.Column("source", sa.Text(), nullable=True),
         sa.Column("staged", sa.Text(), nullable=True),
         sa.Column("role", sa.String(), nullable=True),
-        sa.Column("device", sa.Integer(), nullable=True),
         sa.Column("inode", sa.Integer(), nullable=True),
         sa.Column("size", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(["journal_id"], [f"{_JOURNALS}.id"], ondelete="CASCADE"),

@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import stat
 import sys
 from pathlib import Path
 
-__all__ = ["copy_regular", "open_directory_no_follow", "unavailable_root"]
+__all__ = [
+    "copy_regular",
+    "fsync_where_supported",
+    "open_directory_no_follow",
+    "unavailable_root",
+]
 
 # Ancestors are only traversed, so they need search permission, not read. Shared
 # hosts commonly mark a parent such as `/home10` `--x` for other users; opening
@@ -40,6 +46,17 @@ def open_directory_no_follow(path: Path) -> int:
     except BaseException:
         os.close(descriptor)
         raise
+
+
+def fsync_where_supported(descriptor: int) -> None:
+    """``fsync``, passing where the filesystem cannot, as some network mounts
+    cannot for a folder. A failure to write is still raised."""
+
+    try:
+        os.fsync(descriptor)
+    except OSError as error:
+        if error.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EBADF):
+            raise
 
 
 def unavailable_root(root: Path) -> str | None:

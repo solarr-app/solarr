@@ -11,7 +11,6 @@ whole, never edited in place, so a crash never leaves half a key on disk.
 
 from __future__ import annotations
 
-import errno
 import logging
 import os
 import secrets
@@ -20,6 +19,8 @@ import tomllib
 from pathlib import Path
 from threading import Lock
 from typing import Literal
+
+from solarr.managed_paths import fsync_where_supported
 
 __all__ = ["CONFIG_FILE_NAME", "ApiKeySource", "HostApiKey", "generate_api_key"]
 
@@ -104,11 +105,7 @@ def _sync_directory(directory: Path) -> None:
     except OSError:
         return
     try:
-        os.fsync(descriptor)
-    except OSError as error:
-        # Directories on some network filesystems cannot be fsynced.
-        if error.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EBADF):
-            raise
+        fsync_where_supported(descriptor)
     finally:
         os.close(descriptor)
 

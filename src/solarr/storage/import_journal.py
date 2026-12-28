@@ -46,9 +46,12 @@ class ImportJournalConflictError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class PartIdentity:
-    """What tells one file from another during one publication; never an asset's ID."""
+    """What tells one file from another during one publication; never an asset's ID.
 
-    device: int
+    No device number: some filesystems give a new one at each mount, which is
+    when recovery runs, and files are compared under the names recorded.
+    """
+
     inode: int
     size: int
 
@@ -162,7 +165,6 @@ class ImportJournalStore:
                     superseded=True,
                     position=position,
                     path=old.path,
-                    device=None if old.identity is None else old.identity.device,
                     inode=None if old.identity is None else old.identity.inode,
                     size=None if old.identity is None else old.identity.size,
                 )
@@ -182,7 +184,6 @@ class ImportJournalStore:
             for part in session.scalars(self._parts(entry_id)):
                 if not part.superseded:
                     identity = identities[part.position]
-                    part.device = identity.device
                     part.inode = identity.inode
                     part.size = identity.size
             session.flush()
@@ -206,6 +207,15 @@ class ImportJournalStore:
                 )
             session.flush()
             return self._value(session, row)
+
+    def note_failure(self, entry_id: int, message: str) -> None:
+        """Keep why a ``publishing`` entry stopped; its next move clears it."""
+
+        with store_session(self._engine) as session, session.begin():
+            acquire_write_lock(session)
+            row = self._row(session, entry_id)
+            if row.phase == "publishing":
+                row.message = message
 
     def delete(self, entry_id: int) -> None:
         """Drop an ``unresolved`` entry whose download is being removed; touches no file."""
@@ -279,8 +289,8 @@ class ImportJournalStore:
         for part in session.scalars(cls._parts(row.id)):
             identity = (
                 None
-                if part.device is None or part.inode is None or part.size is None
-                else PartIdentity(part.device, part.inode, part.size)
+                if part.inode is None or part.size is None
+                else PartIdentity(part.inode, part.size)
             )
             if part.superseded:
                 superseded.append(SupersededPart(part.path, identity))

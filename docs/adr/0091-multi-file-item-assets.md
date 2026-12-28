@@ -159,19 +159,22 @@ one `.m4b` is a journaled unit; so is replacing one `.m4b` with 40 MP3s.
 The journal is a SQLite table written by `storage/import_journal.py`, created
 by migration `0062`. Each entry stores: the target, its item keys, the
 acquisition ID, the root path, and for every part its source path, staged path, destination
-path, role, position and, once staged, the filesystem identity (device, inode,
-size) of the staged file. It also stores each superseded managed part's path and the identity it had
-when the unit started. Identity is only compared during the operation. Closing an
-entry deletes its part rows and the identities with them. It is never an
-asset's ID (requirement 1 below).
+path, role, position and, once staged, the filesystem identity (inode, size) of
+the staged file. It also stores each superseded managed part's path and the
+identity it had when the unit started. The device number is left out: some
+filesystems (btrfs, NFS) give a new one after a restart, which is when recovery
+runs, and identity is compared only under recorded names. Identity is only
+compared during the operation. Closing an entry deletes its part rows and the
+identities with them. It is never an asset's ID (requirement 1 below).
 
 **Staging.** The entry, with every planned temporary and destination name, is
 committed before the first byte is written. Every part is then written under
 its Solarr-owned temporary name in its destination folder, so each publish is a
 same-filesystem `os.replace`. Identities are recorded once all parts are
 staged. Before the entry leaves `staging`, under `WriteCoordinator`, each
-destination must be either absent or a managed part that this unit replaces. A
-foreign file found here refuses the import, and the entry goes to
+destination must be absent, a managed part that this unit replaces, or already
+the staged file (a file imported onto itself, or a download already linked
+there), which counts as in place. A foreign file found here refuses the import, and the entry goes to
 `rolled_back`: nothing has been published. Recovery from `staging` deletes the
 recorded temporary names, half-written ones included, then goes to
 `rolled_back`. The names are unique to the entry, so nothing else can be there.
@@ -179,7 +182,9 @@ recorded temporary names, half-written ones included, then goes to
 **Publishing: forward only.** Once `publishing` is committed, no rollback is
 taken, even after a crash. `os.replace` can overwrite a name that another
 chapter needs (`01.mp3`), so the old bytes are gone. Recovery completes the
-remaining parts from the recorded staged files. The destination decides, checked in this order for each part:
+remaining parts from the recorded staged files. Every part is judged before any
+is touched, so an unresolved unit is left as it was found. The destination
+decides, checked in this order for each part:
 
 1. The destination has the staged file's identity: the part is in place. Unlink
    the staged name if it is still there, which happens when both names were one
@@ -190,7 +195,7 @@ remaining parts from the recorded staged files. The destination decides, checked
 3. Anything else, such as a foreign file at the destination or no staged file
    left: `unresolved`. Nothing is replaced or deleted.
 
-If the root folder is unavailable (`_unavailable(root)` reports it unmounted),
+If the root folder is unavailable (`unavailable_root(root)` reports it unmounted),
 recovery waits and changes nothing, in every open phase.
 
 **Retiring: one transaction.** The inventory update (`ItemFileStore.record` for
@@ -199,7 +204,9 @@ move to `retiring` commit in **one SQLite transaction**. No other commit comes
 between them. Only after that commit are the superseded managed parts unlinked.
 A superseded path is unlinked only if no current record names it and its
 identity still matches the one recorded. Any other superseded path is skipped:
-a reused `01.mp3` now belongs to the new set. The entry then moves to `done`
+a reused `01.mp3` now belongs to the new set. A superseded name that is the same
+file as a published one is kept too, since on a mount that aliases names
+unlinking it would delete the new file. The entry then moves to `done`
 either way. An unlink that fails is noted on the acquisition, as for a
 single-file upgrade today, and does not keep the entry open. Recovery in
 `retiring` does only this unlinking.
@@ -283,7 +290,7 @@ the table.
 ADR-0081 listed six requirements for any later split. Each one holds here:
 
 1. **No device or inode as identity.** Parts are identified by header and
-   position. Device and inode appear only in the journal, compared during one
+   position. Inodes appear only in the journal, compared during one
    operation and deleted when its entry closes. They are not an asset's ID.
 2. **Compat IDs kept, retired ones never reused.** Headers keep their IDs, and
    migration `0061` backfills one part per existing header without touching

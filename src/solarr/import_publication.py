@@ -22,7 +22,12 @@ from uuid import uuid4
 
 from solarr.host import WriteCoordinator
 from solarr.library_folders import make_folders
-from solarr.managed_paths import copy_regular, open_directory_no_follow, unavailable_root
+from solarr.managed_paths import (
+    copy_regular,
+    fsync_where_supported,
+    open_directory_no_follow,
+    unavailable_root,
+)
 from solarr.media import LibraryTarget, PartRole
 from solarr.storage import (
     ImportJournalStore,
@@ -51,7 +56,7 @@ logger = logging.getLogger(__name__)
 type CommitStep = Callable[[JournalEntry], None]
 
 #: Stands for a name that holds something other than a regular file.
-_NOT_A_FILE = PartIdentity(-1, -1, -1)
+_NOT_A_FILE = PartIdentity(-1, -1)
 
 
 class PublicationRefusedError(ValueError):
@@ -118,7 +123,11 @@ class ImportPublisher:
         if len({path_key(str(part.destination)) for part in parts}) != len(parts):
             raise PublicationRefusedError("two files of this import would take one name")
         for part in parts:
-            _below(part.destination, root)
+            # An otherwise empty root would look unmounted once it is taken away.
+            if len(_below(part.destination, root)) == 1:
+                raise PublicationRefusedError(
+                    f"{part.destination} is directly in the root folder, not in a title's folder"
+                )
 
         def run() -> JournalEntry:
             if not self._target_exists(target):
@@ -221,7 +230,7 @@ class ImportPublisher:
             commit_pending()
             return self._forward(current, commit)
 
-        published = self._writes.run(run)
+        published = self._run_noting_failure(entry, run)
         if refused:
             raise refused[0]
         return published
@@ -245,16 +254,26 @@ class ImportPublisher:
             if unavailable_root(root):
                 return Settlement(current)
             # On a mount that aliases names, an old name can be the new file's.
-            published = {_look(part.destination) for part in current.parts}
             removed: list[str] = []
             problems: list[str] = []
-            for old in current.superseded:
+            superseded = current.superseded
+            try:
+                published = {_look(part.destination) for part in current.parts}
+            except OSError as error:
+                # Without them no old name is known to be safe to unlink.
+                logger.warning("superseded files were not removed: %s", error)
+                problems.append(f"superseded files were not removed: {error}")
+                published, superseded = set[PartIdentity | None](), ()
+            for old in superseded:
                 if old.identity is None or self._files.targets_at(old.path):
                     continue
                 try:
                     found = _look(old.path)
                     if found != old.identity or found in published:
                         continue
+                    if os.path.islink(old.path):
+                        # As a single-file upgrade leaves it (ADR-0045).
+                        raise ValueError("it is a symbolic link")
                     _unlink(root, Path(old.path))
                     removed.append(old.path)
                 except (OSError, ValueError) as error:
@@ -284,8 +303,24 @@ class ImportPublisher:
                 return current
             return self._forward(current, commit)
 
-        current = self._writes.run(run)
+        current = self._run_noting_failure(entry, run)
         return self.retire(current) if current.phase == "retiring" else Settlement(current)
+
+    def _run_noting_failure(
+        self, entry: JournalEntry, operation: Callable[[], JournalEntry]
+    ) -> JournalEntry:
+        """``operation`` as one host write; an error that leaves the entry
+        ``publishing`` is kept as its message."""
+
+        try:
+            return self._writes.run(operation)
+        except Exception as error:
+            reason = str(error) or type(error).__name__
+            try:
+                self._writes.run(lambda: self._journal.note_failure(entry.id, reason))
+            except Exception:
+                logger.exception("could not note why an import is unfinished")
+            raise
 
     def _forward(self, entry: JournalEntry, commit: CommitStep) -> JournalEntry:
         """Publish what is left of a ``publishing`` or ``unresolved`` entry."""
@@ -445,13 +480,30 @@ def _folder(root: Path, folder: Path) -> Generator[int]:
 def _sync(root: Path, folders: Iterable[Path]) -> None:
     for folder in dict.fromkeys(folders):
         with _folder(root, folder) as descriptor:
-            os.fsync(descriptor)
+            fsync_where_supported(descriptor)
+
+
+def _refuse_linked_folders(root: Path, folder: Path) -> None:
+    """Refuse a link below ``root`` before anything is made through it."""
+
+    current = root
+    for name in _below(folder, root):
+        current /= name
+        try:
+            mode = os.lstat(current).st_mode
+        except FileNotFoundError:
+            return
+        if stat.S_ISLNK(mode):
+            raise PublicationRefusedError(
+                f"{current} is a symbolic link; a multi-file import does not write through one"
+            )
 
 
 def _make_folders(root: Path, folders: Iterable[Path]) -> None:
     for folder in folders:
+        _refuse_linked_folders(root, folder)
         made = make_folders(folder)
-        # Also checks the chain before anything is written into it.
+        # Checked again, opened as every later write opens it.
         with _folder(root, folder):
             pass
         _sync(root, (path.parent for path in made))
@@ -464,9 +516,10 @@ def _look(path: str | Path) -> PartIdentity | None:
         found = os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
         return None
-    if not stat.S_ISREG(found.st_mode):
+    # A link is its own file: replacing or unlinking it leaves its target.
+    if not (stat.S_ISREG(found.st_mode) or stat.S_ISLNK(found.st_mode)):
         return _NOT_A_FILE
-    return PartIdentity(found.st_dev, found.st_ino, found.st_size)
+    return PartIdentity(found.st_ino, found.st_size)
 
 
 def _stage(root: Path, source: Path, staged: Path) -> PartIdentity:
@@ -483,10 +536,10 @@ def _stage(root: Path, source: Path, staged: Path) -> PartIdentity:
             if not stat.S_ISREG(found.st_mode):
                 raise ValueError(f"not a regular file: {source}")
             # A linked download may not be on disk yet either.
-            os.fsync(descriptor)
+            fsync_where_supported(descriptor)
         finally:
             os.close(descriptor)
-    return PartIdentity(found.st_dev, found.st_ino, found.st_size)
+    return PartIdentity(found.st_ino, found.st_size)
 
 
 def _replace(root: Path, staged: Path, destination: Path) -> None:
@@ -495,15 +548,30 @@ def _replace(root: Path, staged: Path, destination: Path) -> None:
 
 
 def _unlink(root: Path, path: Path) -> None:
+    """Unlink one file. Raising means it is still there."""
+
     with _folder(root, path.parent) as folder:
         os.unlink(path.name, dir_fd=folder)
-        os.fsync(folder)
+        try:
+            fsync_where_supported(folder)
+        except OSError as error:
+            logger.warning("removal of %s may not be on disk yet: %s", path, error)
 
 
 def _discard(entry: JournalEntry) -> None:
-    """Delete an entry's temporary files, which nothing else can be named."""
+    """Delete an entry's temporary files, which nothing else can be named.
+
+    Every one is tried; the first failure is then raised.
+    """
 
     root = Path(entry.root_path)
+    failure: OSError | ValueError | None = None
     for part in entry.parts:
-        with suppress(FileNotFoundError):
+        try:
             _unlink(root, Path(part.staged))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as error:
+            failure = failure or error
+    if failure is not None:
+        raise failure

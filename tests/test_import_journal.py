@@ -10,6 +10,7 @@ import errno
 import os
 import shutil
 import sqlite3
+import stat
 from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -649,8 +650,24 @@ def test_a_refused_permission_while_publishing_waits_for_the_next_reconcile(
         host.publisher.publish(entry, library.commit(host))
 
     assert library.rows() == (["publishing"], 41)
-    library.recover()
+    (waiting,) = library.host().journal.open_entries()
+    assert waiting.message == "Permission denied"
+    _, entry = library.recover()
+    assert entry.message == ""
     library.assert_new()
+
+
+def test_a_reason_that_stops_recovery_is_kept_on_the_entry(tmp_path: Path) -> None:
+    library = _library(tmp_path, "1-to-40")
+    with pytest.MonkeyPatch.context() as patched, pytest.raises(Crash):
+        _before_first_replace(library, library.host(), patched)
+    assert library.host().journal.open_entries()[0].message == "", "a crash states no reason"
+
+    with pytest.MonkeyPatch.context() as patched, pytest.raises(PermissionError):
+        _crash_on(patched, os, "replace", 1, PermissionError("Permission denied"))
+        library.recover()
+
+    assert library.host().journal.open_entries()[0].message == "Permission denied"
 
 
 def test_a_failing_commit_step_commits_nothing_of_it(tmp_path: Path) -> None:
@@ -668,6 +685,7 @@ def test_a_failing_commit_step_commits_nothing_of_it(tmp_path: Path) -> None:
     assert library.recorded(host) == list(library.old)
     assert host.acquisitions.get(library.acquisition.id)[0].state is AcquisitionState.GRABBED
     assert library.rows() == (["publishing"], 41)
+    assert host.journal.get(entry.id).message == "the database refused"
 
 
 def test_the_records_the_acquisition_and_the_phase_commit_together(tmp_path: Path) -> None:
@@ -970,3 +988,220 @@ def test_an_old_name_that_is_the_published_file_is_kept(tmp_path: Path) -> None:
     assert settled.removed == ()
     assert old.samefile(new)
     assert library.recorded(library.host()) == ["Dune.m4b"]
+
+
+def _another_device(patched: pytest.MonkeyPatch) -> None:
+    """Every file reports a new device number, as some mounts do after a restart."""
+
+    def moved(real: Callable[..., os.stat_result]) -> Callable[..., os.stat_result]:
+        def look(*args: Any, **kwargs: Any) -> os.stat_result:
+            values = list(real(*args, **kwargs))
+            values[stat.ST_DEV] += 1000
+            return os.stat_result(values)
+
+        return look
+
+    patched.setattr(os, "lstat", moved(os.lstat))
+    patched.setattr(os, "fstat", moved(os.fstat))
+
+
+@pytest.mark.parametrize("boundary", ["before the first replace", "between unlinks"])
+def test_a_changed_device_number_does_not_stop_recovery(tmp_path: Path, boundary: str) -> None:
+    library = _library(tmp_path, "40-to-1")
+    with pytest.MonkeyPatch.context() as patched, pytest.raises(Crash):
+        CRASHES[boundary][0](library, library.host(), patched)
+
+    with pytest.MonkeyPatch.context() as patched:
+        _another_device(patched)
+        _, entry = library.recover()
+
+    assert entry.phase == "done"
+    library.assert_new()
+
+
+def _fsync_fails(patched: pytest.MonkeyPatch, error: int, *, folders: bool) -> None:
+    """``fsync`` fails on every folder, or on every file."""
+
+    real = os.fsync
+
+    def fsync(descriptor: int) -> None:
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode) is folders:
+            raise OSError(error, os.strerror(error))
+        real(descriptor)
+
+    patched.setattr(os, "fsync", fsync)
+
+
+def _nested_plan(library: Library) -> list[PlannedPart]:
+    """Into a folder that does not exist yet, so that one is made."""
+
+    return [
+        replace(part, destination=library.folder / "Disc 1" / part.destination.name)
+        for part in library.plan()
+    ]
+
+
+@pytest.mark.parametrize("error", [errno.EINVAL, errno.ENOTSUP, errno.EBADF])
+def test_folders_that_cannot_be_synced_do_not_stop_a_unit(tmp_path: Path, error: int) -> None:
+    library = _library(tmp_path, "40-to-40")
+    host = library.host()
+
+    with pytest.MonkeyPatch.context() as patched:
+        _fsync_fails(patched, error, folders=True)
+        entry = host.publisher.stage(library.begin(host, _nested_plan(library)))
+        entry = host.publisher.publish(entry, library.commit(host))
+        settled = host.publisher.retire(entry)
+
+    assert settled.entry.phase == "done"
+    assert settled.problems == ()
+    assert len(settled.removed) == 40
+    assert sorted(path.name for path in (library.folder / "Disc 1").iterdir()) == list(FORTY)
+
+
+@pytest.mark.parametrize("folders", [True, False], ids=["a folder", "a file"])
+def test_a_sync_that_really_fails_refuses_the_unit(tmp_path: Path, folders: bool) -> None:
+    library = _library(tmp_path, "1-to-40")
+    host = library.host()
+    entry = library.begin(host)
+
+    with pytest.MonkeyPatch.context() as patched, pytest.raises(OSError, match="Input/output"):
+        _fsync_fails(patched, errno.EIO, folders=folders)
+        host.publisher.stage(entry)
+
+    # For a folder the temporary files went too, though no removal could be synced.
+    library.assert_old()
+
+
+def test_every_temporary_file_is_tried_when_one_cannot_be_removed(tmp_path: Path) -> None:
+    library = _library(tmp_path, "1-to-40")
+    host = library.host()
+    entry = host.publisher.stage(library.begin(host))
+
+    with pytest.MonkeyPatch.context() as patched, pytest.raises(PermissionError):
+        _crash_on(patched, os, "unlink", 1, PermissionError("Permission denied"))
+        host.publisher.reconcile(entry, library.commit(host))
+
+    assert library.rows() == (["staging"], 41)
+    stuck = Path(entry.parts[0].staged).name
+    assert set(library.listing()) == {*library.old, *UNMANAGED, stuck}
+    library.recover()
+    library.assert_old()
+
+
+def test_an_unlink_that_worked_is_not_reported_when_its_sync_fails(tmp_path: Path) -> None:
+    library = _library(tmp_path, "40-to-1")
+    host = library.host()
+    entry = host.publisher.stage(library.begin(host))
+    entry = host.publisher.publish(entry, library.commit(host))
+
+    with pytest.MonkeyPatch.context() as patched:
+        _fsync_fails(patched, errno.EIO, folders=True)
+        settled = host.publisher.retire(entry)
+
+    assert settled.problems == ()
+    assert len(settled.removed) == 40
+    library.assert_new()
+
+
+def test_an_unreadable_destination_keeps_the_old_files_and_closes_the_entry(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path, "40-to-1")
+    host = library.host()
+    entry = host.publisher.stage(library.begin(host))
+    entry = host.publisher.publish(entry, library.commit(host))
+    real = os.lstat
+
+    def lstat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if str(path).endswith("Book.m4b"):
+            raise PermissionError("Permission denied")
+        return real(path, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(os, "lstat", lstat)
+        settled = host.publisher.retire(entry)
+
+    assert settled.entry.phase == "done"
+    assert settled.removed == ()
+    (problem,) = settled.problems
+    assert "Permission denied" in problem
+    assert library.listing() == {**library.old, **library.new, **UNMANAGED}
+
+
+def test_a_destination_directly_in_the_root_folder_is_refused(tmp_path: Path) -> None:
+    library = _library(tmp_path, "40-to-1")
+    plan = [PlannedPart(library.transfer / "Book.m4b", library.root / "Book.m4b")]
+
+    with pytest.raises(PublicationRefusedError, match="directly in the root folder"):
+        library.begin(library.host(), plan)
+
+    assert library.rows() == ([], 0)
+
+
+def test_a_symlinked_title_folder_gets_nothing_made_behind_it(tmp_path: Path) -> None:
+    library = Library(tmp_path, (), ONE)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (library.root / "Linked").symlink_to(outside, target_is_directory=True)
+    plan = [
+        PlannedPart(library.transfer / "Book.m4b", library.root / "Linked" / "Disc 1" / "a.m4b")
+    ]
+
+    with pytest.raises(PublicationRefusedError, match="symbolic link"):
+        library.begin(library.host(), plan)
+
+    assert list(outside.iterdir()) == []
+    assert library.rows() == ([], 0)
+
+
+def _linked_record(tmp_path: Path, name: str) -> tuple[Library, Path]:
+    """The one recorded file of the item is a link to a file elsewhere."""
+
+    library = Library(tmp_path, ONE, ())
+    elsewhere = tmp_path / "elsewhere.m4b"
+    elsewhere.write_bytes(b"the link's target")
+    (library.folder / "Book.m4b").unlink()
+    (library.folder / "Book.m4b").symlink_to(elsewhere)
+    (library.transfer / name).write_bytes(b"the new file")
+    return library, elsewhere
+
+
+def test_a_recorded_link_is_replaced_under_its_name_without_touching_its_target(
+    tmp_path: Path,
+) -> None:
+    library, elsewhere = _linked_record(tmp_path, "Book.m4b")
+    host = library.host()
+    plan = [PlannedPart(library.transfer / "Book.m4b", library.folder / "Book.m4b")]
+
+    entry = host.publisher.stage(library.begin(host, plan))
+    host.publisher.retire(host.publisher.publish(entry, library.commit(host)))
+
+    assert not (library.folder / "Book.m4b").is_symlink()
+    assert (library.folder / "Book.m4b").read_bytes() == b"the new file"
+    assert elsewhere.read_bytes() == b"the link's target"
+
+
+def test_a_recorded_link_under_another_name_is_kept_and_noted(tmp_path: Path) -> None:
+    library, elsewhere = _linked_record(tmp_path, "Dune.m4b")
+    host = library.host()
+    plan = [PlannedPart(library.transfer / "Dune.m4b", library.folder / "Dune.m4b")]
+
+    entry = host.publisher.stage(library.begin(host, plan))
+    settled = host.publisher.retire(host.publisher.publish(entry, library.commit(host)))
+
+    (problem,) = settled.problems
+    assert "symbolic link" in problem
+    assert (library.folder / "Book.m4b").is_symlink()
+    assert elsewhere.read_bytes() == b"the link's target"
+
+
+def test_a_link_nothing_records_is_never_replaced(tmp_path: Path) -> None:
+    library = _library(tmp_path, "1-to-40")
+    (library.folder / "17.mp3").symlink_to(library.folder / "cover.jpg")
+    host = library.host()
+    entry = host.publisher.stage(library.begin(host))
+
+    with pytest.raises(PublicationRefusedError, match="17.mp3"):
+        host.publisher.publish(entry, library.commit(host))
+
+    assert (library.folder / "17.mp3").is_symlink()

@@ -282,7 +282,8 @@ section 3's path.
 evidence it cannot match). `done` and `rolled_back` close an entry and delete
 its part rows; every other phase is open, `unresolved` included.
 `ImportJournalStore` refuses any other move, and a second open entry for one
-acquisition, item or path.
+acquisition, item or path. A file's identity here is its inode and size; the
+device number is left out, since some filesystems change it at a restart.
 
 **Invariants.**
 
@@ -293,7 +294,9 @@ acquisition, item or path.
   that commit.
 - M3. A superseded part is unlinked only if no current record names its path,
   its identity still matches and it is not the same file as a published one (a
-  mount that aliases names would delete the new file). Unmanaged files
+  mount that aliases names would delete the new file). A symbolic link there is
+  left and noted; one at a destination the unit reuses is replaced, its target
+  untouched. Unmanaged files
   (`cover.jpg`, `metadata.json`) are never touched, and no folder is removed.
 - M4. (wiring) Reconciliation runs at startup before
   `acquisition_monitor.start()`, and before an import attempt whose acquisition
@@ -308,20 +311,21 @@ acquisition, item or path.
 - M7. Every staged file and its folder are fsynced before the entry can enter
   `publishing`, a linked file too, since a fresh download may not be on disk
   yet. The destination folders are fsynced before the records name the new
-  files.
+  files. A filesystem that cannot fsync (some network mounts, for a folder)
+  is passed; a failed write is not.
 - M8. Destinations of one unit differ even ignoring case and Unicode form.
 - M9. The destination folders are made before the entry is committed, so a root
   folder holding an open entry is empty only when its drive is away.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
-| — | `begin`: a unit with more than one part, or replacing one | root present; no destination another item records | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
-| staging | a part cannot be staged, such as on a full disk | — | rolled_back | deletes its temporary names |
+| — | `begin`: a unit with more than one part, or replacing one | root present; every destination in a folder below it, reached through no link; none another item records | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
+| staging | a part cannot be staged, such as on a full disk | — | rolled_back | deletes its temporary names, trying every one; stays staging if one remains |
 | staging | `publish`: revalidation | all parts staged and their identities recorded; each destination absent, the staged file itself, or a superseded file no other item records | publishing | `WriteCoordinator` |
 | staging | revalidation or the caller's check refuses | — | rolled_back | nothing published; temporary names deleted |
 | publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent or a superseded part with its recorded identity | publishing (advance) | per part |
 | publishing | every part in place | — | retiring | one transaction (M2) |
-| retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry |
+| retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry; unlinks nothing if a published file cannot be read |
 | staging | recovery | — | rolled_back | deletes only its own recorded temporary names |
 | publishing | recovery finds no matching evidence for any part | a foreign file at a destination, or a missing or changed staged file with no matching destination | unresolved | every part is judged first, so nothing is replaced or deleted |
 | publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |
@@ -332,12 +336,12 @@ acquisition, item or path.
 
 An error other than a refusal once `publishing` has committed, such as a denied
 rename or a failing commit step, leaves the entry open for the next
-reconciliation.
+reconciliation, with the reason as its message until it moves on.
 
 **Reachable invalid states.** A media server that scans during `publishing` can
-see old and new files together. A device number that changes across a restart
-(some network and copy-on-write filesystems) leaves an interrupted entry
-`unresolved` with nothing deleted. A crash between making the destination
+see old and new files together. A filesystem that changes inode numbers across
+a remount (some FUSE filesystems) leaves an interrupted entry `unresolved` with
+nothing deleted. A crash between making the destination
 folders and committing the entry leaves them empty.
 
 ---
