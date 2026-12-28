@@ -1417,3 +1417,14 @@ def test_cli_quality_profile_audiobook_domain_round_trip(tmp_path: Path) -> None
         "bluray-1080p",
     )
     assert mismatched.returncode == 1
+
+
+def test_a_domain_default_profile_key_is_refused_for_another_domain(tmp_path: Path) -> None:
+    refused = _run(
+        tmp_path / "library.db",
+        *("quality-profile", "add", "default", "--name", "Audio"),
+        *("--domain", "audiobook", "--group", "flac"),
+    )
+
+    assert refused.returncode == 1
+    assert "quality profile key 'default' is reserved" in refused.stderr

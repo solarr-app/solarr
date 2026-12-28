@@ -529,8 +529,6 @@ def build_router() -> APIRouter:
             if body.key:
                 if body.key == DEFAULT_AUDIOBOOK_PROFILE_KEY:
                     raise ValueError(f"quality profile key {body.key!r} is reserved")
-                if body.key == DEFAULT_PROFILE_KEY and body.domain not in (None, VIDEO_DOMAIN):
-                    raise ValueError(f"quality profile key {body.key!r} is reserved")
                 return quality_profile_payload(
                     host.profiles.add(_profile(body, body.key), distinct_name=True)
                 )

@@ -482,9 +482,18 @@ class QualityProfileService:
             )
 
     def add(self, profile: QualityProfile, *, distinct_name: bool = False) -> QualityProfile:
-        """Store a new profile; ``distinct_name`` as :meth:`CustomFormatService.add`."""
+        """Store a new profile; ``distinct_name`` as :meth:`CustomFormatService.add`.
+
+        A domain's default key is refused for another domain: it would keep that
+        default from being redefined.
+        """
 
         self.registry_for(profile.domain).validate(profile.definition_ids)
+        if any(
+            domain != profile.domain and self._default_profile(domain).key == profile.key
+            for domain in self.domains
+        ):
+            raise ValueError(f"quality profile key {profile.key!r} is reserved")
 
         def write() -> QualityProfile:
             stored = self._store.list()
