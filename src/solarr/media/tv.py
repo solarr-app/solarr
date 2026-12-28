@@ -603,6 +603,10 @@ class TvModule(VideoContentClassifier):
 
         return (5000,)
 
+    @property
+    def feed_kinds(self) -> tuple[str, ...]:
+        return (SEARCH_KIND_TV, SEARCH_KIND_ANIME)
+
     def possible_targets(
         self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:

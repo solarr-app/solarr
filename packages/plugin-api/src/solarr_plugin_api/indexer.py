@@ -56,10 +56,16 @@ class IndexerQuery:
 
 @dataclass(frozen=True, slots=True)
 class FeedRequest:
-    """A request for an indexer's most recent releases, without a query."""
+    """A request for an indexer's most recent releases, without a query.
+
+    ``kind`` names the one search kind the feed is read for, such as
+    ``SEARCH_KIND_AUDIOBOOK``; blank for the video feed, which covers several
+    (additive, contract version 1).
+    """
 
     categories: tuple[int, ...] = ()
     limit: int = 100
+    kind: str = ""
 
     def __post_init__(self) -> None:
         if self.limit < 1:

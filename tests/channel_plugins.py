@@ -10,6 +10,7 @@ from time import sleep
 from solarr_plugin_api import (
     INDEXER_KIND,
     ConfigField,
+    FeedRequest,
     IndexerDefinition,
     IndexerFactory,
     MetadataIdentifier,
@@ -110,6 +111,10 @@ class UnscopedIndexer:
 
     def search(self, query: object) -> tuple[Release, ...]:
         return ()
+
+    def recent(self, request: FeedRequest, timeout: float) -> tuple[Release, ...]:
+        kind = getattr(request, "kind", "") or "video"
+        return (Release(kind, "https://example.invalid/1", protocol="torrent"),)
 
 
 class ScopedIndexer(UnscopedIndexer):

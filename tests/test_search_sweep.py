@@ -15,10 +15,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
+from solarr.acquisition_contract import AcquirableModule
 from solarr.api import create_app
 from solarr.files import ItemFile
 from solarr.jobs import JobState
-from solarr.media import LibraryTarget, MediaItem, MediaTypeModule
+from solarr.media import LibraryTarget, MediaItem
 from solarr.media.presentation import ItemPresentation, TargetPresentation
 from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
 from solarr.routes.kernel import Runtime
@@ -262,7 +263,7 @@ def make_sweep(
                 {t: items for t, items in dates.items() if t.owner == target.owner},
             ),
         )
-    modules = cast("tuple[MediaTypeModule, ...]", tuple(by_owner.values()))
+    modules = cast("tuple[AcquirableModule, ...]", tuple(by_owner.values()))
     sweep = SearchSweep(
         lambda: modules,
         unmet,

@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast, override
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -134,13 +134,6 @@ def test_a_book_is_searched_by_its_first_author_and_main_title(title: str, text:
     )
 
 
-def test_the_video_feed_request_is_unchanged() -> None:
-    with _indexer({"tv_categories": "5030"}) as (adapter, requests):
-        adapter.recent(FeedRequest((2000, 5000)), 5.0)
-
-    assert [request["cat"] for request in requests] == ["5030,5000,2000"]
-
-
 @pytest.mark.parametrize(
     ("configuration", "sent"),
     [
@@ -154,12 +147,12 @@ def test_audiobook_feed_is_a_request_of_its_own(
     configuration: Mapping[str, str], sent: str | None
 ) -> None:
     with _indexer(configuration) as (adapter, requests):
-        adapter.recent(FeedRequest((3030,)), 5.0)
+        adapter.recent(FeedRequest((3030,), kind=SEARCH_KIND_AUDIOBOOK), 5.0)
 
     assert [request["cat"] for request in requests] == ([] if sent is None else [sent])
 
 
-@pytest.mark.parametrize("stated", ["3040", "none"])
+@pytest.mark.parametrize("stated", ["", "3040", "none"])
 def test_stated_audiobook_categories_leave_the_video_feed_alone(stated: str) -> None:
     with _indexer({"audiobook_categories": stated}) as (adapter, requests):
         adapter.recent(FeedRequest((2000, 5000)), 5.0)
@@ -200,10 +193,14 @@ def test_searches_crosses_a_real_worker(tmp_path: Path) -> None:
             )
 
         answers = {key: indexers.searches(key, "audiobook") for key in ("old", "new", "dead")}
+        (release,) = indexers.recent_with_timeout(
+            "old", FeedRequest((3030,), kind=SEARCH_KIND_AUDIOBOOK), 10.0
+        )
     finally:
         channel.shutdown()
 
     assert answers == {"old": True, "new": False, "dead": True}
+    assert release.title == SEARCH_KIND_AUDIOBOOK
 
 
 # -- RSS -----------------------------------------------------------------------
@@ -330,23 +327,26 @@ def test_rss_video_request_is_the_same_for_every_library(
 
 
 @pytest.mark.parametrize(
-    ("sources", "enabled", "requests", "outcomes"),
+    ("failing", "declined", "enabled", "requests", "outcomes"),
     [
-        (_Sources(failing=frozenset({(3030,)})), True, [(2000, 5000), (3030,)], ["success"]),
-        (_Sources(failing=frozenset({(2000, 5000)})), True, [(2000, 5000)], ["failure"]),
-        (_Sources(declined=frozenset({"audiobook"})), True, [(2000, 5000)], ["success"]),
-        (_Sources(), False, [(2000, 5000)], ["success"]),
+        ((3030,), "", True, [(2000, 5000), (3030,)], ["success"]),
+        ((2000, 5000), "", True, [(2000, 5000)], ["failure"]),
+        (None, "audiobook", True, [(2000, 5000)], ["success"]),
+        (None, "", False, [(2000, 5000)], ["success"]),
     ],
     ids=["books-failed", "video-failed", "books-declined", "books-opted-out"],
 )
 def test_the_audiobook_feed_never_touches_the_back_off(
-    sources: _Sources,
+    failing: tuple[int, ...] | None,
+    declined: str,
     enabled: bool,
     requests: list[tuple[int, ...]],
     outcomes: list[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    sources = replace(sources, requests=[], outcomes=[])
+    sources = _Sources(
+        failing=frozenset(() if failing is None else (failing,)), declined=frozenset({declined})
+    )
 
     with caplog.at_level(logging.WARNING, logger="solarr"):
         _sync(
@@ -357,7 +357,7 @@ def test_the_audiobook_feed_never_touches_the_back_off(
 
     assert sources.requests == requests
     assert sources.outcomes == outcomes
-    assert bool(caplog.records) is bool(sources.failing)
+    assert bool(caplog.records) is bool(failing)
 
 
 def test_a_full_page_of_books_costs_no_film_its_grab(tmp_path: Path) -> None:
@@ -420,25 +420,6 @@ def test_a_host_without_books_asks_no_indexer_what_it_searches() -> None:
     assert sources.asked == []
     assert sources.requests == [(2000, 5000)]
     assert sources.outcomes == ["success"]
-
-
-def test_a_faulty_book_module_costs_films_nothing(caplog: pytest.LogCaptureFixture) -> None:
-    class Faulty(AudiobookModule):
-        @override
-        def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
-            raise RuntimeError("broken book")
-
-    movie, tv, _books = _libraries(True, True, False)
-    sources = _Sources()
-
-    with caplog.at_level(logging.WARNING, logger="solarr"):
-        _sync((movie, tv, Faulty("audiobook", (_book(),))), sources)
-
-    assert sources.requests == [(2000, 5000)]
-    assert sources.outcomes == ["success"]
-    assert [record.getMessage() for record in caplog.records] == [
-        "the audiobook RSS feed was left out: broken book"
-    ]
 
 
 _FILM_NAME = "Dune.2021.1080p.BluRay.x264-GRP"

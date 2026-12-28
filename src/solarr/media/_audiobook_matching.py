@@ -97,10 +97,10 @@ def _runs(words: Words, phrase: Words) -> list[Span]:
     return found
 
 
-def _person_runs(words: Words, person: str) -> list[Span]:
+def _person_runs(words: Words, person: Words) -> list[Span]:
     """Where a person is named: their words together, in any order."""
 
-    own = frozenset(name_words(person))
+    own = frozenset(person)
     wanted = _significant(own)
     found: list[Span] = []
     start = 0
@@ -113,11 +113,10 @@ def _person_runs(words: Words, person: str) -> list[Span]:
     return found
 
 
-def _fits(stated: str, known: str) -> bool:
-    """Whether ``stated`` can be a short form of ``known``: "S Brick", "Brick"."""
+def _fits(stated: str, own: Words) -> bool:
+    """Whether ``stated`` can be a short form of a name: "S Brick", "Brick"."""
 
     words, initials = name_parts(stated)
-    own = name_words(known)
     full = {word for word in words if word in own or (len(word) > 1 and word not in initials)}
     if not full or not full <= set(own):
         return False
@@ -139,7 +138,10 @@ class _Indexed:
     bindings: frozenset[Words]
     #: The bindings that leave a subtitle out, with what they leave out.
     short: dict[Words, str]
+    #: Each author's significant words.
     authors: frozenset[frozenset[str]]
+    author_words: tuple[Words, ...]
+    narrator_words: tuple[Words, ...]
 
 
 class BookIndex:
@@ -152,10 +154,15 @@ class BookIndex:
         for book in books:
             whole, short = _bindings(book.titles)
             bindings = whole | frozenset(short)
-            authors = frozenset(
-                words for name in book.authors if (words := _significant(name_words(name)))
+            author_words = tuple(map(name_words, book.authors))
+            self._books[book.key] = _Indexed(
+                book,
+                bindings,
+                short,
+                frozenset(significant for w in author_words if (significant := _significant(w))),
+                author_words,
+                tuple(map(name_words, book.narrators)),
             )
-            self._books[book.key] = _Indexed(book, bindings, short, authors)
             for binding in bindings:
                 self._titles.setdefault(binding[0], set()).add(book.key)
             for asin in book.asins:
@@ -167,17 +174,16 @@ class BookIndex:
         words = _name(name)
         by_asin = self._asins.get(name.asin or "", set())
         found = set(by_asin)
+        # How long the longest title of each book found by its title is.
+        lengths: dict[str, int] = {}
         for key in {key for word in words for key in self._titles.get(word, ())}:
-            if self._title_runs(key, words) and self._author_named(key, words):
+            if (runs := self._title_runs(key, words)) and self._author_named(key, words):
                 found.add(key)
+                lengths[key] = max(map(len, runs))
         if len(found) > 1:
             if by_asin:
                 found = set(by_asin)
             else:
-                lengths = {
-                    key: max(len(binding) for binding in self._title_runs(key, words))
-                    for key in found
-                }
                 longest = max(lengths.values())
                 found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
@@ -190,12 +196,13 @@ class BookIndex:
         return name.asin in self._books[key].book.asins or bool(self._title_runs(key, _name(name)))
 
     def mismatch(self, key: str, name: ReleaseName) -> str | None:
-        book = self._books[key].book
+        indexed = self._books[key]
+        book = indexed.book
         if name.asin in self._asins and name.asin not in book.asins:
             return "it states the ASIN of another recording"
         if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
             return "it is abridged" if name.abridged else "it is unabridged"
-        if name.narrators and book.narrators and not self._narrator_shared(book, name):
+        if name.narrators and book.narrators and not self._narrator_shared(indexed, name):
             return f"it is read by {', '.join(name.narrators)}"
         language = parse_languages(book.language)[0] if book.language else Language.UNKNOWN
         if name.languages and language is not Language.UNKNOWN and language not in name.languages:
@@ -209,8 +216,10 @@ class BookIndex:
         if not self._author_named(key, words):
             return "the name does not say who wrote it"
         titles = self._title_runs(key, words)
-        authors = [span for person in book.authors for span in _person_runs(words, person)]
-        narrators = [span for person in book.narrators for span in _person_runs(words, person)]
+        authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
+        narrators = [
+            span for person in indexed.narrator_words for span in _person_runs(words, person)
+        ]
         series = [span for phrase in _forms(book.series) for span in _runs(words, phrase)]
         title_spans = [span for spans in titles.values() for span in spans]
         covered = _positions(words, book.series_position)
@@ -263,8 +272,9 @@ class BookIndex:
     def _author_named(self, key: str, words: Words) -> bool:
         return any(author <= frozenset(words) for author in self._books[key].authors)
 
-    def _narrator_shared(self, book: Book, name: ReleaseName) -> bool:
-        if any(_fits(stated, known) for stated in name.narrators for known in book.narrators):
+    def _narrator_shared(self, indexed: _Indexed, name: ReleaseName) -> bool:
+        narrators = indexed.narrator_words
+        if any(_fits(stated, known) for stated in name.narrators for known in narrators):
             return True
         # Only the first of "read by A, B" is stated. An author named there is
         # more likely the byline than a second narrator.
@@ -273,10 +283,9 @@ class BookIndex:
             (end for _, end in _runs(words, ("read", "by")) + _runs(words, ("narrated", "by"))),
             None,
         )
-        authors = {_significant(name_words(person)) for person in book.authors}
         return after is not None and any(
-            _significant(name_words(person)) not in authors and _person_runs(words[after:], person)
-            for person in book.narrators
+            _significant(person) not in indexed.authors and _person_runs(words[after:], person)
+            for person in narrators
         )
 
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:

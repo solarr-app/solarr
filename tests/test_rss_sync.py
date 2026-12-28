@@ -1449,6 +1449,10 @@ class _SyntheticAudiobookModule:
     def feed_categories(self) -> tuple[int, ...]:
         return (3030,)
 
+    @property
+    def feed_kinds(self) -> tuple[str, ...]:
+        return ("audiobook",)
+
     def targets(self) -> tuple[LibraryTarget, ...]:
         return (self._target,)
 

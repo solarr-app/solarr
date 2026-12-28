@@ -223,8 +223,8 @@ def episode_monitoring(
 DEFAULT_AUDIOBOOK_EDITION_KEY = "default"
 
 
-def _movie_binding_aliases(result: MetadataResult) -> tuple[str, ...]:
-    """Return only aliases that add a distinct, indexable movie binding."""
+def _binding_aliases(result: MetadataResult) -> tuple[str, ...]:
+    """Return only aliases that add a distinct, indexable binding."""
 
     return distinct_aliases(result.title, (title.title for title in result.alternate_titles))
 
@@ -239,10 +239,6 @@ def _series_title_aliases(result: MetadataResult) -> tuple[TitleAlias, ...]:
 def _extract_audible_identity(result: MetadataResult) -> tuple[str | None, str | None]:
     _namespace_ids(result)
     return audible_identity(result)
-
-
-def _audiobook_aliases(result: MetadataResult) -> tuple[str, ...]:
-    return distinct_aliases(result.title, (title.title for title in result.alternate_titles))
 
 
 def _default_audiobook_edition(record: AudiobookRecord) -> AudiobookEdition:
@@ -409,7 +405,7 @@ class LibraryWriteService:
         record = MovieRecord(
             target,
             result.title,
-            _movie_binding_aliases(result),
+            _binding_aliases(result),
             result.year,
             (MovieEdition(MediaItem(target, item_key), is_default=True),),
             tmdb_id=_numeric_id(identifiers, "tmdb"),
@@ -536,7 +532,7 @@ class LibraryWriteService:
         record = AudiobookRecord(
             target,
             result.title,
-            _audiobook_aliases(result),
+            _binding_aliases(result),
             result.year,
             (default_edition,),
             author=", ".join(authors),
@@ -606,7 +602,7 @@ class LibraryWriteService:
                 # The old title stays an alias: releases already posted under
                 # it must still match.
                 aliases=distinct_aliases(
-                    result.title, (*_movie_binding_aliases(result), *record.aliases, record.title)
+                    result.title, (*_binding_aliases(result), *record.aliases, record.title)
                 ),
                 year=result.year if result.year is not None else record.year,
                 tmdb_id=_numeric_id(identifiers, "tmdb") or record.tmdb_id,
@@ -792,7 +788,7 @@ class LibraryWriteService:
             updated = replace(
                 record,
                 title=result.title,
-                aliases=_audiobook_aliases(result),
+                aliases=_binding_aliases(result),
                 year=result.year if result.year is not None else record.year,
                 editions=updated_editions,
                 author=", ".join(authors) if authors else record.author,

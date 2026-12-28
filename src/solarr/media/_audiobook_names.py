@@ -178,8 +178,7 @@ def _tokenize(text: str) -> list[_Token]:
 def name_words(text: str) -> tuple[str, ...]:
     """``text``'s words, split and folded as a release name's are."""
 
-    tokens = _tokenize(unicodedata.normalize("NFC", text))
-    return tuple(word for token in tokens if (word := normalize_title(token.raw)))
+    return name_parts(text)[0]
 
 
 def name_parts(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:

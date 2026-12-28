@@ -206,6 +206,10 @@ class MovieModule(VideoContentClassifier):
 
         return (2000,)
 
+    @property
+    def feed_kinds(self) -> tuple[str, ...]:
+        return (SEARCH_KIND_MOVIE,)
+
     def possible_targets(
         self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:

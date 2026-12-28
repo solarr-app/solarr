@@ -28,7 +28,6 @@ from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
 from solarr.acquisition_judging import (
     Assessment,
     Graded,
-    IneligibleIndexers,
     NoEligibleIndexers,
     ReleaseJudge,
 )
@@ -259,8 +258,8 @@ class AcquisitionService:
         """
 
         assessment = self._judging.assess(target, item_keys)
-        if not assessment.eligible:
-            raise NoEligibleIndexers(assessment.ineligible or IneligibleIndexers.TAGS)
+        if assessment.ineligible is not None:
+            raise NoEligibleIndexers(assessment.ineligible)
         downloading = {
             record.release.download_url: record.id
             for record in self._store.list(target, rejections=False)

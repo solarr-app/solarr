@@ -10,12 +10,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
+from solarr.acquisition_contract import AcquirableModule
 from solarr.api import create_app
 from solarr.availability import AvailabilityGate
 from solarr.media import (
     LibraryTarget,
     MediaItem,
-    MediaTypeModule,
     MinimumAvailability,
     MovieEdition,
     MovieModule,
@@ -211,7 +211,7 @@ def test_the_sweep_skips_a_movie_before_its_minimum_availability(engine: Engine)
         ready: metadata(theatrical_release=day(-10)),
     }
     # The sweep reads only the presentation side the fake implements.
-    modules = cast("tuple[MediaTypeModule, ...]", (shows, movies))
+    modules = cast("tuple[AcquirableModule, ...]", (shows, movies))
     sweep = SearchSweep(
         lambda: modules,
         unmet,

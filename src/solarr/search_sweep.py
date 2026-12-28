@@ -10,12 +10,13 @@ exhaust an indexer's API limit.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
+from solarr.acquisition_contract import AcquirableModule
 from solarr.availability import AvailabilityGate
 from solarr.diagnostics import SettingValues
 from solarr.log_text import counted, strip_urls
@@ -26,7 +27,6 @@ from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.storage import SearchSweepStore, SweepBackoff
 from solarr.upgrades import UpgradeCandidate
-from solarr_plugin_api import IndexerQuery
 
 __all__ = [
     "SEARCH_SWEEP_TASK",
@@ -86,11 +86,6 @@ class SweepIndexers(Protocol):
     def searches(self, key: str, kind: str) -> bool: ...
 
     def display_name(self, key: str) -> str: ...
-
-
-@runtime_checkable
-class _Searching(Protocol):
-    def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +149,7 @@ class SweepCandidate:
 class SearchSweep:
     def __init__(
         self,
-        modules: Callable[[], Sequence[MediaTypeModule]],
+        modules: Callable[[], Sequence[AcquirableModule]],
         upgrades: UnmetItems,
         acquisitions: SweepAcquisitions,
         store: SearchSweepStore,
@@ -348,7 +343,18 @@ class SearchSweep:
         unaired: set[tuple[LibraryTarget, str]] = set()
         in_flight: set[tuple[LibraryTarget, str]] = set()
         held: dict[tuple[LibraryTarget, str], Availability] = {}
-        declined, report_declined = self._declined(modules)
+        indexers = self._indexers
+        keys = (
+            ()
+            if indexers is None
+            else indexers.capable_selection(frozenset({"search"}), target_tag_ids=None)[0]
+        )
+
+        @cache
+        def served(kind: str) -> bool:
+            return indexers is not None and any(indexers.searches(key, kind) for key in keys)
+
+        left_out: set[str] = set()
         unserved = 0
         for unmet in self._upgrades.monitored_cutoff_unmet():
             if unmet.target.owner not in modules:
@@ -367,64 +373,41 @@ class SearchSweep:
                 in_flight.add(key)
             elif (verdict := self._held(unmet.target, modules, verdicts)) is not None:
                 held[key] = verdict
-            elif declined(unmet.target, unmet.item_key):
+            # A host without a search indexer searches as it always did.
+            elif keys and (kinds := self._unserved(modules[unmet.target.owner], unmet, served)):
+                left_out |= kinds
                 unserved += 1
             else:
                 candidates.append(SweepCandidate(unmet.target, unmet.item_key, dated))
-        report_declined()
-        return candidates, unaired, in_flight, held, unserved
-
-    def _declined(
-        self, modules: dict[str, MediaTypeModule]
-    ) -> tuple[Callable[[LibraryTarget, str], bool], Callable[[], None]]:
-        """Whether every enabled search indexer declines an item's kind, and
-        a report of the kinds so declined.
-
-        False without any: such a host searches as it always did.
-        """
-
-        indexers = self._indexers
-        keys: tuple[str, ...] = ()
         if indexers is not None:
-            keys = indexers.capable_selection(frozenset({"search"}), target_tag_ids=None)[0]
-
-        @cache
-        def kind_declined(kind: str) -> bool:
-            assert indexers is not None
-            return not any(indexers.searches(key, kind) for key in keys)
-
-        left_out: set[str] = set()
-
-        def report() -> None:
-            if indexers is None:
-                return
             for kind in sorted(left_out):
                 logger.info(
                     "no indexer searches for %s titles; declined by %s",
                     kind,
                     ", ".join(map(indexers.display_name, keys)),
                 )
+        return candidates, unaired, in_flight, held, unserved
 
-        def declined(target: LibraryTarget, item_key: str) -> bool:
-            module = modules[target.owner]
-            if not keys or not isinstance(module, _Searching):
-                return False
-            try:
-                queries = module.search_queries((MediaItem(target, item_key),))
-            except Exception as error:  # noqa: BLE001 -- one item never ends the pass
-                logger.warning("sweep could not tell what %s searches: %s", item_key, error)
-                return False
-            if not queries or not all(kind_declined(query.kind) for query in queries):
-                return False
-            left_out.update(query.kind for query in queries)
-            return True
+    def _unserved(
+        self,
+        module: AcquirableModule,
+        unmet: UpgradeCandidate,
+        served: Callable[[str], bool],
+    ) -> set[str]:
+        """The kinds an item is searched by, when no indexer serves any of them."""
 
-        return declined, report
+        try:
+            queries = module.search_queries((MediaItem(unmet.target, unmet.item_key),))
+        except Exception as error:  # noqa: BLE001 -- one item never ends the pass
+            logger.warning("sweep could not tell what %s searches: %s", unmet.item_key, error)
+            return set()
+        kinds = {query.kind for query in queries}
+        return set() if any(map(served, kinds)) else kinds
 
     def _held(
         self,
         target: LibraryTarget,
-        modules: dict[str, MediaTypeModule],
+        modules: Mapping[str, MediaTypeModule],
         known: dict[LibraryTarget, Availability | None],
     ) -> Availability | None:
         if self._availability is None:

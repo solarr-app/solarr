@@ -165,23 +165,15 @@ class Graded:
 
 
 class IneligibleIndexers(Enum):
-    """Why no indexer may be asked."""
+    """Why no indexer may be asked, in the words a person reads."""
 
-    TAGS = "tags"
-    KIND = "kind"
-
-
-INELIGIBLE_MESSAGES: Mapping[IneligibleIndexers, str] = {
-    IneligibleIndexers.TAGS: "no eligible indexers for target tags",
-    IneligibleIndexers.KIND: (
-        "no indexer searches for this kind of title; set its categories in Settings"
-    ),
-}
+    TAGS = "no eligible indexers for target tags"
+    KIND = "no indexer searches for this kind of title; set its categories in Settings"
 
 
 class NoEligibleIndexers(LookupError):
     def __init__(self, cause: IneligibleIndexers) -> None:
-        super().__init__(INELIGIBLE_MESSAGES[cause])
+        super().__init__(cause.value)
         self.cause = cause
 
 
@@ -193,15 +185,17 @@ class Assessment:
     items: tuple[MediaItem, ...]
     policy: DecisionPolicy
     query: str
-    eligible: bool
     searched: bool
     graded: tuple[Graded, ...]
     unavailable: tuple[str, ...] = ()
     provider_count: int = 0
     #: Unavailable indexers not asked because they are backed off (ADR-0059).
     backed_off: tuple[tuple[str, datetime], ...] = ()
-    #: Set when ``eligible`` is False.
     ineligible: IneligibleIndexers | None = None
+
+    @property
+    def eligible(self) -> bool:
+        return self.ineligible is None
 
 
 def _blocked_reason(entry: BlocklistEntry) -> str:
@@ -407,13 +401,11 @@ class ReleaseJudge:
                 frozenset(), target_tag_ids=frozenset(self._tag_ids_for(target))
             )
             offered = [(release, key) for release, key in supplied if key in admitted]
-            eligible_supply = bool(admitted) or not running
             return Assessment(
                 module,
                 items,
                 policy,
                 query,
-                eligible_supply,
                 bool(offered),
                 _ordered(
                     self.judge(target, module, items, policy, item_keys, offered, feed=True),
@@ -422,7 +414,7 @@ class ReleaseJudge:
                 ),
                 (),
                 len({key for _, key in offered}),
-                ineligible=None if eligible_supply else IneligibleIndexers.TAGS,
+                ineligible=None if admitted or not running else IneligibleIndexers.TAGS,
             )
         queries = module.search_queries(items)
         candidates: list[tuple[Release, str]] = []
@@ -431,9 +423,18 @@ class ReleaseJudge:
             frozenset({"search"}), target_tag_ids=frozenset(self._tag_ids_for(target))
         )
         kinds = {search_query.kind for search_query in queries}
-        serving = tuple(
-            key for key in eligible if any(self._indexers.searches(key, kind) for kind in kinds)
-        )
+
+        def serves(key: str) -> bool:
+            return any(self._indexers.searches(key, kind) for kind in kinds)
+
+        # Outside video, a declining indexer takes no part: it would answer
+        # without a request, clearing its back-off and hiding an outage.
+        # Video searches keep counting it, as they always have, and ask no
+        # further once one indexer serves them.
+        if module.reader.domain != VIDEO_DOMAIN:
+            serving = tuple(filter(serves, eligible))
+        else:
+            serving = eligible if any(map(serves, eligible)) else ()
         if eligible and not serving:
             logger.info(
                 "no indexer searches for %s titles; declined by %s",
@@ -446,15 +447,10 @@ class ReleaseJudge:
                 policy,
                 query,
                 False,
-                False,
                 (),
                 ineligible=IneligibleIndexers.KIND,
             )
-        # Outside video, a declining indexer takes no part: it would answer
-        # without a request, clearing its back-off and hiding an outage.
-        # Video searches keep counting it, as they always have.
-        if module.reader.domain != VIDEO_DOMAIN:
-            eligible = serving
+        eligible = serving
         # An indexer backed off after failures is not asked, as upstream's
         # enabled lists leave it out, but it still counts as eligible: when
         # every eligible indexer is backed off the search is an outage
@@ -554,7 +550,6 @@ class ReleaseJudge:
             items,
             policy,
             query,
-            bool(eligible) or not capable,
             bool(candidates),
             _ordered(graded, policy.profile, datetime.now(UTC)),
             tuple(unavailable),

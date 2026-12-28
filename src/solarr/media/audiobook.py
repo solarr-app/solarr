@@ -695,11 +695,15 @@ def _leaves_part_room(values: Mapping[str, str]) -> bool:
     return _byte_length(name) <= _FILE_BYTES
 
 
+def _default_edition(record: AudiobookRecord) -> AudiobookEdition:
+    return next(edition for edition in record.editions if edition.is_default)
+
+
 def _record_narrators(record: AudiobookRecord) -> tuple[str, ...]:
     """The default recording's narrators, one entry each."""
 
-    default = next((edition for edition in record.editions if edition.is_default), None)
-    if default is not None and default.narrators:
+    default = _default_edition(record)
+    if default.narrators:
         return default.narrators
     return (record.narrator,) if record.narrator.strip() else ()
 
@@ -719,7 +723,7 @@ def _release_date(record: AudiobookRecord, edition: AudiobookEdition) -> date | 
 
 def _matched_book(state: _AudiobookState) -> Book:
     record = state.record
-    default = next(edition for edition in record.editions if edition.is_default)
+    default = _default_edition(record)
     asins = (record.asin, *(edition.audible_asin for edition in record.editions))
     released = (record.release_date, _release_date(record, default))
     years = {found.year for found in released if found is not None}
@@ -835,6 +839,10 @@ class AudiobookModule:
         """Newznab Audio/Audiobook category."""
 
         return (3030,)
+
+    @property
+    def feed_kinds(self) -> tuple[str, ...]:
+        return (SEARCH_KIND_AUDIOBOOK,)
 
     def targets(self) -> tuple[LibraryTarget, ...]:
         return tuple(state.record.target for state in self._states.values())
@@ -981,8 +989,7 @@ class AudiobookModule:
         """A book dated after ``today`` waits; there is no other stage to choose."""
 
         record = self._state(target).record
-        default = next(edition for edition in record.editions if edition.is_default)
-        released = _release_date(record, default) or (
+        released = _release_date(record, _default_edition(record)) or (
             None if metadata is None else metadata.release_date
         )
         return Availability(

@@ -138,11 +138,11 @@ class NewznabIndexer:
         A kind left unconfigured contributes its Newznab family, so a kind
         configured ``none`` stays out of the feed; with every kind configured
         empty the feed is not read. An indexer with no categories configured
-        reads the request's own. A request for the audiobook category alone
-        reads the audiobook categories.
+        reads the request's own. The audiobook feed reads the audiobook
+        categories.
         """
 
-        if request.categories and set(request.categories) <= set(_AUDIOBOOK_DEFAULT):
+        if request.kind == SEARCH_KIND_AUDIOBOOK:
             return self._audiobook_categories
         if not self._categories:
             return request.categories

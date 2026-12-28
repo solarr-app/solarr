@@ -245,6 +245,16 @@ def _decode_identifier(value: object) -> MetadataIdentifier:
     return MetadataIdentifier(_str(item["namespace"], "namespace"), _str(item["value"], "value"))
 
 
+def _alternate_title_values(value: object) -> tuple[MetadataAlternateTitle, ...]:
+    return tuple(
+        MetadataAlternateTitle(
+            _str(item["title"], "alternate title"), _str(item["source"], "alternate source")
+        )
+        for entry in _list(value, "alternate_titles")
+        for item in [_object(entry, _ALT_TITLE_KEYS, "alternate title")]
+    )
+
+
 def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
     try:
         decoded: object = json.loads(raw)
@@ -272,13 +282,7 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
     if legacy:
         document = {**legacy, **document}
     value = _object(document, _RESULT_KEYS, "result")
-    alternate_titles = tuple(
-        MetadataAlternateTitle(
-            _str(item["title"], "alternate title"), _str(item["source"], "alternate source")
-        )
-        for entry in _list(value["alternate_titles"], "alternate_titles")
-        for item in [_object(entry, _ALT_TITLE_KEYS, "alternate title")]
-    )
+    alternate_titles = _alternate_title_values(value["alternate_titles"])
     images = tuple(
         MetadataImage(_str(item["kind"], "image kind"), _str(item["remote_url"], "image URL"))
         for entry in _list(value["images"], "images")
@@ -444,22 +448,32 @@ class _HeldDocuments:
 
 
 def alternate_titles(session: Session, owner: str, keys: Select[str]) -> dict[str, tuple[str, ...]]:
-    """The alternate titles recorded for an owner's targets under ``keys``."""
+    """The alternate titles recorded for an owner's targets under ``keys``.
 
+    Read inside SQLite: this runs on every load of the owner's library.
+    """
+
+    document = TargetMetadataRow.result_json
+    valid = func.json_valid(document) == 1
     found: dict[str, tuple[str, ...]] = {}
-    for key, raw in session.execute(
-        select(TargetMetadataRow.target_key, TargetMetadataRow.result_json).where(
-            TargetMetadataRow.owner == owner, TargetMetadataRow.target_key.in_(keys)
-        )
+    for key, shape, stated in session.execute(
+        select(
+            TargetMetadataRow.target_key,
+            case((valid, func.json_type(document))),
+            case((valid, func.json_extract(document, "$.alternate_titles"))),
+        ).where(TargetMetadataRow.owner == owner, TargetMetadataRow.target_key.in_(keys))
     ):
         try:
-            result = _deserialize(raw, with_episodes=False)
+            if shape != "object":
+                raise ValueError("invalid stored metadata JSON")
+            # A document recorded before the field was carried states none.
+            titles = _alternate_title_values([] if stated is None else json.loads(stated))
         except (TypeError, ValueError) as error:
             logger.info(
                 "metadata of %s/%s is unreadable, so it adds no alias: %s", owner, key, error
             )
             continue
-        found[key] = tuple(title.title for title in result.alternate_titles)
+        found[key] = tuple(title.title for title in titles)
     return found
 
 
