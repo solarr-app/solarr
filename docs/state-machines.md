@@ -6,8 +6,7 @@ stored, the invariants code relies on, the transitions that move it, and the
 invalid states the code can actually reach. Updated 2026-11-07 from a
 read-through of every machine below; artwork and the web
 client's lifecycles added 2026-11-28; the multi-part publication journal and
-the `incomplete` file state added 2026-12-28 as planned (ADR-0091, not yet
-implemented).
+the `incomplete` file state added 2026-12-28 (ADR-0091).
 
 **Keep it current.** A change that adds a state, a transition or a lock to one
 of these machines updates its section in the same commit. A newly found
@@ -168,6 +167,9 @@ ADR-0044, ADR-0071.
   never lists an imported or failed download.
 - A6. Every state change appends history. **Violated** by `store.remove`, which
   appends nothing.
+- A7. While an acquisition has an open journal entry (section 5a), the store
+  refuses to remove it or to move it out of grabbed, other than by the entry's
+  own commit (`ImportUnfinishedError`), and keeps it from being superseded.
 
 | From → to | Trigger | Side effects | Boundary |
 | --- | --- | --- | --- |
@@ -181,7 +183,8 @@ ADR-0044, ADR-0071.
 | any → removed | `remove` → `_remove` | client remove (or `_release_transfer` for imported), then `store.remove` | transfer lock (`queued_only` re-checks the state under it) |
 | block flow | `BlocklistService._block_one` | read, block, remove under the transfer lock; then search unless the transfer may be live | transfer lock for block and removal |
 | imported → unbound | `_release_transfer` | client delete with data; `unbind` for each sharing record | transfer lock |
-| grabbed → imported, multi-part unit (planned, ADR-0091) | journal reaches `retiring` | inventory update, acquisition state and journal phase commit together; superseded parts unlinked after, see section 5a | transfer + write lock, **one transaction** |
+| grabbed → imported, unit of several files or replacing one | `_publish_unit`: journal `begin` → `stage` → `publish` → `retire` | the records, the acquisition state and the journal phase commit together; superseded files unlinked after, see section 5a; `ImportCompleted` once, after that commit | transfer lock throughout; **one transaction** for the records |
+| grabbed → grabbed (held) | an open journal entry that cannot be finished, or one holding these items | `import_failures` says why; the client's status does not move it | transfer lock |
 
 **Reachable invalid states.**
 
@@ -268,14 +271,13 @@ the source's `(device, inode, size, mtime_ns)`.
 
 ## 5a. Multi-part publication journal (ADR-0091)
 
-**The import pipeline does not use it yet.** The journal
-(`storage/import_journal.py`, migration `0062`) and the publisher
-(`import_publication.py`) are built. Nothing in the running app opens an entry,
-reconciles one at startup or looks for one: M4, M5, the removal rows of the
-table and the recording of records and acquisition state (the publisher's
-commit step) wait for that wiring. It is used only for a unit with more than
-one part, or one that replaces a multi-part asset. A single-file import stays on
-section 3's path.
+The journal (`storage/import_journal.py`, migration `0062`), the publisher
+(`import_publication.py`) and their use by automatic imports
+(`unit_import.py`, `acquisition_import.py`). It is used only for a unit with
+more than one part, or one that replaces a multi-part asset. A single-file
+import replacing a single file stays on section 3's path. A release of several
+titles or items in which any unit needs the journal is held: an acquisition has
+one open entry.
 
 **States.** `phase`: `staging → publishing → retiring → done`, plus
 `rolled_back` (reachable only from `staging`) and `unresolved` (recovery found
@@ -298,13 +300,22 @@ device number is left out, since some filesystems change it at a restart.
   left and noted; one at a destination the unit reuses is replaced, its target
   untouched. Unmanaged files
   (`cover.jpg`, `metadata.json`) are never touched, and no folder is removed.
-- M4. (wiring) Reconciliation runs at startup before
-  `acquisition_monitor.start()`, and before an import attempt whose acquisition
-  has an open entry. While an entry is open, a missing-file scan skips its
-  title, Organize and library removal refuse it, and no other import starts for
-  its items.
-- M5. (wiring) The source and staged paths of an open entry are protected in
-  `acquisition_removal.py` and `unused_transfers.py`.
+- M4. Reconciliation runs at startup before `acquisition_monitor.start()`, and
+  in `import_completed`, under the transfer lock, before the client's status is
+  read into the acquisition. The monitor also retries entries left `retiring`
+  after their acquisition was imported. While an entry is open: a missing-file
+  scan skips its title; Organize (preview, apply, retry), library removal that
+  deletes files or one item's record, and moving the title to another folder
+  refuse it, saying why; stalled-download handling leaves its download alone;
+  no other import, manual or automatic, takes its items or names; and it does
+  not begin while the title's files are being organized or removed.
+- M5. The source and staged paths of an open entry count as library files for
+  unused downloads and transfer removal, and no transfer whose entry is open is
+  removed. Destination and superseded paths are protected only as far as a
+  record names them.
+- M10. A title is removed without its files in any open phase, under its
+  transfers' locks (refused while one is held): no file is touched and the
+  entry is deleted in the removal's transaction. The offline CLI refuses.
 - M6. Unlike file organization (O2), publication replaces names with
   `os.replace`, because one chapter may take another's name. The old bytes are
   gone once that happens, which is why nothing rolls back after `publishing`.
@@ -331,12 +342,21 @@ device number is left out, since some filesystems change it at a restart.
 | publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |
 | any open | recovery | root folder unavailable | unchanged (waits) | — |
 | unresolved | recovery | every part is accounted for again | publishing | — |
-| unresolved | (wiring) the acquisition is removed | — | entry deleted | every file and the transfer's data left in place |
-| staging / publishing / retiring | (wiring) the acquisition is removed | still open after reconciling | unchanged | removal refused |
+| unresolved | the acquisition is removed | — | entry deleted with the acquisition | every file and the transfer's data left in place, records unchanged; the answer's `left_behind` says what may be left in the folder (two releases, temporary files), `detached` that the client was not told when the data was asked to be deleted; the log has the paths |
+| any open | the title is removed without its files | no transfer of its imports is held (`409` otherwise) | entry deleted with the title | every file left in place, the paths logged |
+| staging / publishing / retiring | the acquisition is removed | reconciled first, under the transfer lock; refused if still open (`409`, compat queue and blocklist refuse before blocking) | closed, then removed; or unchanged | — |
 
 An error other than a refusal once `publishing` has committed, such as a denied
 rename or a failing commit step, leaves the entry open for the next
-reconciliation, with the reason as its message until it moves on.
+reconciliation, with the reason as its message until it moves on. A failing
+retirement keeps its reason the same way.
+
+`ImportCompleted` is published by the run that commits the records, once that
+commit is on disk. A process that dies between the two announces nothing, and
+recovery of a `retiring` entry does not announce it again: notifications for
+that import are lost rather than repeated, and the media analysis pass reads
+the files later. A finish by recovery imports no subtitles from the transfer,
+and subtitles of replaced files are removed only by the run that unlinks them.
 
 **Reachable invalid states.** A media server that scans during `publishing` can
 see old and new files together. A filesystem that changes inode numbers across
@@ -383,9 +403,8 @@ catalog refresh (ADR-0078).
 | incomplete | scan finds a part back | scan allowed | present (or still incomplete) | that part's flag cleared |
 
 A scan is allowed when the title has a root folder that is present and not
-empty, and no organization or removal names the title. An unfinished import
-(section 5a) will block it too once the pipeline uses the journal. The root
-folder and these operations are checked again, and each record and its parts
+empty, and no organization, removal or unfinished import (section 5a) names the
+title. The root folder and these operations are checked again, and each record and its parts
 read again, under the `WriteCoordinator` hold that writes.
 
 **Reachable invalid states.** Two records can rest flagged in every primary

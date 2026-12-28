@@ -1,6 +1,6 @@
 # ADR-0091: multi-file item assets, `incomplete` files and the publication journal
 
-- Status: accepted; not yet implemented (Plan 2 of the multi-file asset work)
+- Status: accepted; implemented for automatic import (no built-in media type yet has units of several files; organizing them is not yet supported)
 - Date: 2026-12-28
 - Scope: the file-record model (`item_files` header and `item_file_parts`), what
   an incomplete file means to each consumer, multi-part publication and its
@@ -152,9 +152,10 @@ one `.m4b` is a journaled unit; so is replacing one `.m4b` with 40 MP3s.
 - `unresolved`, a review state. It is entered when recovery finds evidence it
   cannot match. Nothing is deleted in that state. The entry is reported for a
   person, and its files stay protected from removal and unused-transfer cleanup
-  until resolved. There are two ways out. Reconciliation checks the evidence
+  until resolved. There are three ways out. Reconciliation checks the evidence
   again each time it runs, so moving a foreign file away lets publication
-  finish. Removing the acquisition deletes the entry (see "Other paths").
+  finish. Removing the acquisition deletes the entry, and so does removing the
+  title without its files (see "Other paths").
 
 The journal is a SQLite table written by `storage/import_journal.py`, created
 by migration `0062`. Each entry stores: the target, its item keys, the
@@ -223,7 +224,9 @@ root folder that was away at startup, is retried without a restart.
 **What the guarantee covers.** The journal makes Solarr's records and its
 recovery consistent with the disk. The inventory describes the old set until
 the `retiring` commit, and the new set only after every new part is in place.
-It never records a mixed set. A media server (Audiobookshelf, Jellyfin) that
+It never records a mixed set, unless a person drops an `unresolved` entry: the
+old records then stay, since they still own every path, over whatever had
+already been published. A media server (Audiobookshelf, Jellyfin) that
 scans during `publishing` can see a mixed folder. Solarr cannot prevent that,
 because the filesystem is not atomic across files. The journal bounds how long
 the mix lasts, and it does not hide it.
@@ -232,14 +235,27 @@ the mix lasts, and it does not hide it.
 
 - `acquisition_removal.py` and `unused_transfers.py` treat its source and
   staged paths as protected: they neither delete nor flag them.
-- Organize and library removal refuse the title, and the missing-file scan
-  skips it. The refusal says an import is unfinished. This covers a single
-  `.m4b` that 40 files are replacing, which Organize would otherwise rename.
+- Organize refuses the title, library removal refuses to delete its files or
+  one item's file, and the missing-file scan skips it. A refusal says why the
+  import is unfinished and, for `unresolved`, that removing the queue entry
+  gives up on it. This covers a single `.m4b` that 40 files are replacing,
+  which Organize would otherwise rename.
+- Removing the title **without** its files is allowed in every open phase, so a
+  root folder that is gone for good does not block a title forever. It touches
+  no file and drops the entry in the transaction that removes the title, after
+  which the acquisition is removed as usual. It holds the transfer's lock, and
+  is refused while the import is running. Only the running host holds those
+  locks, so the offline CLI refuses.
+- Automatic stalled-download handling leaves a download with an open entry
+  alone: giving up on an import is a person's decision.
 - Removing the acquisition reconciles the entry first, which rolls `staging`
   back. An entry still in `staging`, `publishing` or `retiring` afterwards, as
   while the root folder is away, refuses the removal. One that is `unresolved` is
   deleted, every file is left where it is, and the transfer's data is kept even
-  when its deletion was asked for; the answer says so.
+  when its deletion was asked for. The records stay as they were. The answer
+  says, where it applies, that the client was not told so as to keep the data
+  (`detached`), and that the title may now hold files of two releases or
+  temporary files in its folder (`left_behind`); the paths are logged.
 - Recovery that finds the target gone goes to `unresolved`. It never records
   files for a title that no longer exists.
 
