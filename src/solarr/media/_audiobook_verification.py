@@ -17,9 +17,7 @@ from solarr_parser import Language
 
 from ._audiobook_files import (
     ASIN_TAG_RE,
-    CHAPTER_NUMBER_RE,
     DISC_FOLDER_RE,
-    OF_RE,
     VOLUME_FOLDER_RE,
     chapter_name,
     collapse_book_folder,
@@ -31,18 +29,19 @@ from ._audiobook_files import (
     tag_int,
     words,
 )
-from ._audiobook_names import name_words
+from ._audiobook_names import ASIN_RE, name_words
 from .claims import UnitVerdict
 from .content import ImportUnit, UnitCompleteness, UnitPart, _relative_posix
 
 _SEVERAL_BOOKS = "it may hold more than one book"
 _ONE_PART = "this may be one part of the book"
 _NO_ORDER = "the files do not say what order they go in"
-#: What says a count is of a series' books, not of this book's parts.
-_SERIES = r"(?<![^\W_])(?:books?|bk|vol(?:ume)?)|#"
+#: What may say a count is of a series' books, not of this book's parts. An
+#: "audio book" is this one.
+_SERIES = r"(?<![^\W_])(?<!audio[ ._-])(?:books?|bk|vol(?:ume)?)"
 #: "1 of 2", with the word before it when that says what is counted.
 _OF_RE = re.compile(
-    rf"(?:({_SERIES}|(?<![^\W_])(?:disc|disk|cd|part|pt))[ ._#(\[-]*)?"
+    rf"(?:({_SERIES}|(?<![^\W_])(?:disc|disk|cd|part|pt))[ ._#(-]*)?"
     r"(?<!\d)(\d{1,3})[ ._-]*of[ ._-]*(\d{1,3})(?!\d)",
     re.IGNORECASE,
 )
@@ -97,9 +96,11 @@ def settle(
     names = {chapter_name(path)[0] for path in files}
     alike = len(names) == 1
     # A book file named unlike the files beside it is a book of its own.
-    # Brackets count here: they may hold the only title.
-    whole = {words(CHAPTER_NUMBER_RE.sub(" ", OF_RE.sub(" ", p.stem.casefold()))) for p in files}
-    if len(whole) > 1 and any(path.suffix.lower() == ".m4b" for path in files):
+    # Where no name is numbered, brackets may hold the only title.
+    apart = names
+    if not any(chapter_name(path)[1] for path in files):
+        apart = {words(path.stem.casefold()) for path in files}
+    if len(apart) > 1 and any(path.suffix.lower() == ".m4b" for path in files):
         return unit(files, _SEVERAL_BOOKS)
     if len(files) == 1 and _one_piece(root, files[0], tags[files[0]], titles):
         return unit(files, _ONE_PART)
@@ -354,28 +355,45 @@ def _missing_part(
     folders below the release, its own, the albums, the file names, and a
     lone file's title."""
 
-    #: ``(source, which count in it, what is counted, N)`` to each disc's numbers.
-    found: dict[tuple[str, int, str, int], dict[int, set[int]]] = {}
+    #: ``(path, (source, which count in it), word, number, total, disc)``.
+    stated: list[tuple[Path, tuple[str, int], str, int, int, int]] = []
 
-    def read(source: str, text: str, disc: int) -> None:
-        for place, (word, number, total) in enumerate(_OF_RE.findall(text)):
+    def read(path: Path, source: str, text: str, disc: int = 0) -> None:
+        # An identifier's letters and digits are no count.
+        for place, (word, number, total) in enumerate(_OF_RE.findall(ASIN_RE.sub(" ", text))):
             counted = word.casefold()
             counted = {"disk": "disc", "cd": "disc", "pt": "part"}.get(counted, counted)
-            series = counted in ("book", "books", "bk", "vol", "volume", "#")
-            if series or not 0 < int(number) <= int(total):
-                continue
-            discs = found.setdefault((source, place, counted, int(total)), {})
-            discs.setdefault(disc, set()).add(int(number))
+            stated.append((path, (source, place), counted, int(number), int(total), disc))
 
     for path in files:
         for folder in _relative_posix(root, path).parts[:-1]:
-            read("folder", folder, 0)
+            read(path, "folder", folder)
         for name in _folder_names(root):
-            read("release", name, 0)
-        read("album", tags[path].get("album", ""), 0)
-        read("file", path.stem, numbering[path][0])
+            read(path, "release", name)
+        read(path, "album", tags[path].get("album", ""))
+        read(path, "file", path.stem, numbering[path][0])
         if len(files) == 1:
-            read("title", tags[path].get("title", ""), 0)
+            read(path, "title", tags[path].get("title", ""))
+
+    # A count after "book" or "volume" is the series' where every file states
+    # the same one; where it differs from file to file it numbers the parts.
+    series = ("book", "books", "bk", "vol", "volume")
+    told: dict[tuple[str, int], dict[Path, set[tuple[str, int, int]]]] = {}
+    for path, where, counted, number, total, _ in stated:
+        if counted in series:
+            told.setdefault(where, {}).setdefault(path, set()).add((counted, number, total))
+    constant = {
+        where
+        for where, by_path in told.items()
+        if len(by_path) == len(files) and len(set(map(frozenset, by_path.values()))) == 1
+    }
+
+    #: ``(source, which count in it, what is counted, N)`` to each disc's numbers.
+    found: dict[tuple[tuple[str, int], str, int], dict[int, set[int]]] = {}
+    for _, where, counted, number, total, disc in stated:
+        if (counted in series and where in constant) or not 0 < number <= total:
+            continue
+        found.setdefault((where, counted, total), {}).setdefault(disc, set()).add(number)
     for (*_, total), discs in found.items():
         # Discs that share a number each count from 1; else they run on.
         every = set().union(*discs.values())

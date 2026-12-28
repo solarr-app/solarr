@@ -308,6 +308,29 @@ REFUSED |= {
 }
 
 
+#: A count after ``#`` or a title's "Book" that numbers the files themselves.
+COUNTED = {
+    "hash": "Dune #{:02} of 40.mp3",
+    "hash and underscores": "Dune_#{:02}_of_40.mp3",
+    "track": "Dune - Track #{:02} of 40.mp3",
+    "chapter": "Dune Chapter #{} of 40.mp3",
+    "a title ending in book": "The Jungle Book ({:02} of 40).mp3",
+}
+AUDIO_BOOK = ["01 - Dune.mp3", "02 - Dune.mp3"]
+MARKED = ["01 - Dune [Prologue].m4b", "02 - Dune [Arrakis].m4b"]
+IDENTIFIED = [f"Dune [{ASIN}] - {n:02}.m4b" for n in (1, 2)]
+
+REFUSED |= {
+    f"39 of 40 counted by {case}": (
+        [name.format(number) for number in range(1, 40)],
+        {},
+        "part 40 of 40 is missing",
+    )
+    for case, name in COUNTED.items()
+}
+REFUSED["one of a series by its hash"] = (["Dune #1 of 6.m4b"], {}, "part 2 of 6 is missing")
+
+
 @pytest.mark.parametrize("runtime", [RUNTIME, None])
 @pytest.mark.parametrize("case", REFUSED)
 def test_gap_duplicate_or_second_book_is_never_one_complete_book(
@@ -340,6 +363,8 @@ SIDES = ["1-01 Arrival.mp3", "1-02 Spice.mp3", "2-01 Muad'Dib.mp3"]
 #: Named apart or kept apart, so only the runtime or an album joins them.
 NEEDS_RUNTIME = {
     "Disc 1/Dune.m4b",
+    "01 - Dune [Prologue].m4b",
+    f"Dune [{ASIN}] - 02.m4b",
     "Dune 1.m4b",
     "Prologue.mp3",
     "00 - Opening Credits.mp3",
@@ -361,7 +386,21 @@ NEEDS_RUNTIME = {
         (["Dune Vol. 2 of 3.m4b"], {}, ["Dune Vol. 2 of 3.m4b"]),
         (["Dune Books 1 of 6.m4b"], {}, ["Dune Books 1 of 6.m4b"]),
         (["Dune Bk 1 of 6.m4b"], {}, ["Dune Bk 1 of 6.m4b"]),
-        (["Dune #1 of 6.m4b"], {}, ["Dune #1 of 6.m4b"]),
+        (
+            AUDIO_BOOK,
+            {n: {"album": f"Dune Audio Book ({i} of 2)"} for i, n in enumerate(AUDIO_BOOK, 1)},
+            AUDIO_BOOK,
+        ),
+        (MARKED, {}, MARKED),
+        (IDENTIFIED, {}, IDENTIFIED),
+        (IDENTIFIED[:1], {}, IDENTIFIED[:1]),
+        ([f"Dune_{ASIN}.m4b"], {}, [f"Dune_{ASIN}.m4b"]),
+        *(
+            (names, {}, names)
+            for names in (
+                [name.format(number) for number in range(1, 41)] for name in COUNTED.values()
+            )
+        ),
         (["Dune Book (1 of 6).m4b"], {}, ["Dune Book (1 of 6).m4b"]),
         (["Dune - Part 1.m4b"], {}, ["Dune - Part 1.m4b"]),
         (
