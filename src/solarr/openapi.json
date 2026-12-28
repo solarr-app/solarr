@@ -20885,7 +20885,7 @@
     },
     "/api/v1/metadata/search": {
       "get": {
-        "description": "One search across every media kind this host can add.\n\n``kind`` narrows the search; omitting it is the unified question, and\nthe answer names any kind that could not be searched rather than\nletting a missing provider read as \"nothing matched\".",
+        "description": "One search across the media kinds this host can add.\n\n``kind`` narrows the search; omitting it is the unified question, which\nleaves audiobooks out, and\nthe answer names any kind that could not be searched rather than\nletting a missing provider read as \"nothing matched\".",
         "operationId": "searchMetadata",
         "parameters": [
           {

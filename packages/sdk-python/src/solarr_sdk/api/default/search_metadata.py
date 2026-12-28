@@ -113,9 +113,10 @@ def sync_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | SearchAnswerResponse]:
     """Search Metadata
 
-     One search across every media kind this host can add.
+     One search across the media kinds this host can add.
 
-    ``kind`` narrows the search; omitting it is the unified question, and
+    ``kind`` narrows the search; omitting it is the unified question, which
+    leaves audiobooks out, and
     the answer names any kind that could not be searched rather than
     letting a missing provider read as "nothing matched".
 
@@ -154,9 +155,10 @@ def sync(
 ) -> HTTPValidationError | Problem | Problem | SearchAnswerResponse | None:
     """Search Metadata
 
-     One search across every media kind this host can add.
+     One search across the media kinds this host can add.
 
-    ``kind`` narrows the search; omitting it is the unified question, and
+    ``kind`` narrows the search; omitting it is the unified question, which
+    leaves audiobooks out, and
     the answer names any kind that could not be searched rather than
     letting a missing provider read as "nothing matched".
 
@@ -190,9 +192,10 @@ async def asyncio_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | SearchAnswerResponse]:
     """Search Metadata
 
-     One search across every media kind this host can add.
+     One search across the media kinds this host can add.
 
-    ``kind`` narrows the search; omitting it is the unified question, and
+    ``kind`` narrows the search; omitting it is the unified question, which
+    leaves audiobooks out, and
     the answer names any kind that could not be searched rather than
     letting a missing provider read as "nothing matched".
 
@@ -229,9 +232,10 @@ async def asyncio(
 ) -> HTTPValidationError | Problem | Problem | SearchAnswerResponse | None:
     """Search Metadata
 
-     One search across every media kind this host can add.
+     One search across the media kinds this host can add.
 
-    ``kind`` narrows the search; omitting it is the unified question, and
+    ``kind`` narrows the search; omitting it is the unified question, which
+    leaves audiobooks out, and
     the answer names any kind that could not be searched rather than
     letting a missing provider read as "nothing matched".
 

@@ -649,6 +649,8 @@ def create_app(
                                     naming.values("audiobook"), metadata
                                 )
                             ),
+                            # Until the web app can add a book.
+                            in_unfiltered_search=False,
                         ),
                         remove_target=library.remove_audiobook,
                         refresh_target=library_writes.refresh_audiobook,

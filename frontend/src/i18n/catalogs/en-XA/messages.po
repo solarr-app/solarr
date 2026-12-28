@@ -3740,11 +3740,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "formats.import.mediaKind.every"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "page.componentStates.intro"
 msgstr ""
 
@@ -5466,6 +5461,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.scheme.movie"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "formats.import.mediaKind.every"
 msgstr ""
 
 #. js-lingui-explicit-id

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
@@ -749,3 +750,97 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
         assert candidate["authors"] == ["Frank Herbert"]
         assert candidate["narrators"] == ["Scott Brick", "Orlagh Cassidy"]
         assert candidate["abridged"] is False
+
+
+screen_definition = MetadataProviderDefinition(
+    PluginManifest(
+        "tests.audiobook_host.screen",
+        1,
+        "1.0.0",
+        1,
+        frozenset({"probe", "lookup", "search", "movie", "series", "tmdb"}),
+        (),
+        kind=METADATA_PROVIDER_KIND,
+    ),
+    _CatalogMetadataProvider,
+)
+
+
+def _screen_plugins() -> HostPlugins:
+    plugins = _plugins()
+    return replace(
+        plugins,
+        metadata_providers=discover_metadata_providers(
+            tuple(
+                entry_point(
+                    name,
+                    f"tests.test_audiobook_host:{name}_definition",
+                    "solarr.metadata_providers",
+                )
+                for name in ("metadata", "screen")
+            )
+        ),
+    )
+
+
+@pytest.mark.parametrize("with_audible", [False, True])
+def test_a_search_naming_no_kind_leaves_audiobooks_out(tmp_path: Path, with_audible: bool) -> None:
+    global _METADATA_SEARCH_RESULTS
+    _reset_recordings()
+    database = tmp_path / "library.db"
+    _configure_providers(database, with_metadata=with_audible)
+    engine = create_library_engine(database)
+    try:
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND).add(
+            PluginInstance(None, "screen", "Screen", "tests.audiobook_host.screen", 1, {})
+        )
+    finally:
+        engine.dispose()
+    _METADATA_SEARCH_RESULTS = tuple(
+        MetadataCandidate(kind, MetadataIdentifier(namespace, value), "Dune", year=year)
+        for kind, namespace, value, year in (
+            (MetadataKind.MOVIE, "tmdb", "438631", 2021),
+            (MetadataKind.AUDIOBOOK, "audible", "com:B002V1OF70", 2007),
+        )
+    )
+    app = create_app(database, "api-secret", plugins=_screen_plugins())
+    with TestClient(app) as client:
+
+        def search(**params: str) -> dict[str, object]:
+            answer = client.get(
+                "/api/v1/metadata/search", headers=HEADERS, params={"query": "Dune", **params}
+            )
+            assert answer.status_code == 200, answer.text
+            return answer.json()
+
+        unfiltered = search()
+        assert unfiltered["unavailable"] == []
+        assert [hit["kind"] for hit in cast(list[dict[str, str]], unfiltered["candidates"])] == [
+            "movie"
+        ]
+
+        asked = search(kind="audiobook")
+        kinds = [hit["kind"] for hit in cast(list[dict[str, str]], asked["candidates"])]
+        reasons = cast(list[dict[str, str]], asked["unavailable"])
+        if with_audible:
+            assert (kinds, reasons) == (["audiobook"], [])
+        else:
+            assert kinds == []
+            assert [entry["kind"] for entry in reasons] == ["audiobook"]
+
+
+def test_the_default_video_key_cannot_be_taken_by_another_domain(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    with TestClient(create_app(database, "api-secret")) as client:
+        body = {
+            "key": "default",
+            "name": "Books",
+            "items": [{"qualities": ["m4b-high"]}],
+        }
+        refused = client.post(
+            "/api/v1/quality-profiles", headers=HEADERS, json={**body, "domain": "audiobook"}
+        )
+        assert refused.status_code == 422, refused.text
+        held = client.get("/api/v1/quality-profiles/default", headers=HEADERS)
+        assert held.status_code == 404 or held.json()["domain"] == "video"

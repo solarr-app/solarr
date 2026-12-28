@@ -133,9 +133,7 @@ def test_one_search_answers_across_every_media_kind(client: TestClient) -> None:
     assert movie.json()["candidates"][0]["id"] == "78"
     assert movie.json()["candidates"][0]["namespace"] == "tmdb"
     assert movie.json()["candidates"][0]["year"] == 1982
-    # The controlled provider covers movie and series; audiobook has no provider.
-    assert [item["kind"] for item in movie.json()["unavailable"]] == ["audiobook"]
-    assert "no enabled metadata provider" in movie.json()["unavailable"][0]["reason"]
+    assert movie.json()["unavailable"] == []
     # Narrowing to one kind is a real filter, not a hint.
     assert narrowed.json()["candidates"] == []
     assert unknown_kind.status_code == 404
@@ -167,9 +165,9 @@ def test_a_kind_without_a_configured_provider_is_named_rather_than_silently_empt
     assert answer.status_code == 200
     body = answer.json()
     assert body["candidates"] == []
-    # Every kind is reported here: the TMDB plugin is installed but no instance
-    # of it is configured, so no kind has a running searchable provider.
-    assert [item["kind"] for item in body["unavailable"]] == ["audiobook", "movie", "series"]
+    # Both kinds are reported here: the TMDB plugin is installed but no instance
+    # of it is configured, so neither kind has a running searchable provider.
+    assert [item["kind"] for item in body["unavailable"]] == ["movie", "series"]
     assert "no enabled metadata provider" in body["unavailable"][0]["reason"]
 
 

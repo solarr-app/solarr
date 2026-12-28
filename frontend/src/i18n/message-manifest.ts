@@ -4879,7 +4879,7 @@ export const messageDescriptors = {
   }),
   'formats.import.mediaKind.every': defineMessage({
     id: 'formats.import.mediaKind.every',
-    message: 'Every kind',
+    message: 'Movies and series',
   }),
   'formats.import.mediaKind.hint': defineMessage({
     id: 'formats.import.mediaKind.hint',

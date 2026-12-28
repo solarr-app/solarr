@@ -809,7 +809,8 @@ COMMANDS = (
         "GET",
         "/api/v1/metadata/search",
         "find titles to add, with the kind, namespace and id library add takes; "
-        "exits 1 if nothing matched because a kind could not be searched",
+        "exits 1 if nothing matched because a kind could not be searched; "
+        "audiobooks only with --media-kind audiobook",
         (
             Argument("query", "query", "what to search for", metavar="TERM"),
             Argument("--media-kind", "query", _MEDIA_KIND_HELP, wire="kind"),
