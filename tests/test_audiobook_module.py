@@ -630,6 +630,7 @@ def _groups(names: list[str]) -> list[tuple[list[str], UnitCompleteness]]:
     [
         ["01 - Dune.mp3", "02 - Dune.mp3"],
         ["01.mp3", "02.mp3"],
+        ["0001 - Dune.mp3", "0002 - Dune.mp3"],
         ["Dune - Chapter 1.mp3", "Dune - Chapter 2.mp3"],
         ["Dune (1 of 2).mp3", "Dune (2 of 2).mp3"],
         ["CD1/01 - The Desert.mp3", "CD2/01 - The Spice.mp3"],

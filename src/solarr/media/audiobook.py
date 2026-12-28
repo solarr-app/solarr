@@ -93,8 +93,9 @@ _ISBN_TAG_RE = re.compile(r"(?:isbn[-_ :]*)(97[89][\d-]{10,16}|\d[\d-]{8,12}[\dX
 _ISBN13_RE = re.compile(r"(?<!\d)(97[89]\d{10})(?!\d)")
 _ASIN_TAG_RE = re.compile(r"[A-Z0-9]{10}")
 _OF_RE = re.compile(r"(?<=\d)[ ._-]*of[ ._-]*(?=\d)")
-#: A chapter's or disc's number; four digits and more are a title or a year.
-_CHAPTER_NUMBER_RE = re.compile(r"(?<!\d)\d{1,3}(?!\d)")
+#: A chapter's or disc's number: up to three digits, or four padded with a zero.
+#: Other four digits, and more, are a title or a year.
+_CHAPTER_NUMBER_RE = re.compile(r"(?<!\d)(?:\d{1,3}|0\d{3})(?!\d)")
 _CHAPTER_WORD_RE = re.compile(r"(?<![^\W\d_])(?:track|chapter|ch|part|pt|disc|disk|cd)(?![^\W\d_])")
 
 
