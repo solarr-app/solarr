@@ -74,7 +74,7 @@ _TAGS = frozenset(
         "chapterized",
     }
 )
-_NOISE = frozenset({"by", "complete"})
+_NOISE = frozenset({"by"})
 # Explained anywhere but at the head of the title, where a library keeps them.
 _COMMON = frozenset({"a", "an", "the", "and", "of"})
 # Where a copy came from: explained only beside a technical word.
@@ -182,6 +182,17 @@ def name_words(text: str) -> tuple[str, ...]:
     return tuple(word for token in tokens if (word := normalize_title(token.raw)))
 
 
+def name_parts(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A person's name as words, and which of them were written as initials."""
+
+    tokens = _tokenize(unicodedata.normalize("NFC", text))
+    words = tuple((normalize_title(token.raw), token.initials) for token in tokens)
+    return (
+        tuple(word for word, _ in words if word),
+        tuple(word for word, initials in words if word and initials),
+    )
+
+
 def _beside(text: str, tokens: list[_Token], index: int) -> list[_Token]:
     """The words directly next to one: no bracket or dash between."""
 
@@ -194,6 +205,21 @@ def _beside(text: str, tokens: list[_Token], index: int) -> list[_Token]:
         and tokens[left].bracket == tokens[right].bracket
         and _ADJACENT_GAP_RE.fullmatch(text, tokens[left].end, tokens[right].start)
     ]
+
+
+def _completes_abridgement(text: str, tokens: list[_Token], index: int) -> bool:
+    """Whether "complete" stands beside "(un)abridged", "and" between or not."""
+
+    beside = _beside(text, tokens, index)
+    beside += [
+        further
+        for other in beside
+        if other.folded == "and"
+        for further in _beside(text, tokens, tokens.index(other))
+    ]
+    return any(
+        other.folded == "abridged" or _UNABRIDGED_RE.match(text, other.start) for other in beside
+    )
 
 
 def _language(token: _Token) -> Language | None:
@@ -296,7 +322,7 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     if (
         token.technical
         or _is_contextual(token)
-        or token.folded in _COMMON | _NOISE | _SOURCES | {"read", "narrated"}
+        or token.folded in _COMMON | _NOISE | _SOURCES | {"complete", "read", "narrated"}
         or any(character.isdigit() for character in token.raw)
     ):
         return True
@@ -398,6 +424,9 @@ def read_release_name(name: str) -> ReleaseName | None:
             or folded in _NOISE
             or any(start <= token.start and token.end <= end for start, end in identifiers)
         )
+    for index, token in enumerate(tokens):
+        if token.folded == "complete" and _completes_abridgement(text, tokens, index):
+            token.explained = True
     head = next((token for token in tokens if not token.explained), None)
     for token in tokens:
         if token.folded in _COMMON and token is not head:

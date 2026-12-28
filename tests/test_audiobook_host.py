@@ -26,6 +26,7 @@ from solarr.plugins import (
 from solarr.quality import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
 from solarr.routes.kernel import Runtime
 from solarr.storage import (
+    LibraryStore,
     PluginInstance,
     PluginInstanceStore,
     RootFolder,
@@ -865,16 +866,15 @@ def test_audible_subtitle_survives_add_refresh_and_restart(tmp_path: Path) -> No
         _METADATA_CATALOG[("audible", "com:B002V1OF70")] = result
         return result
 
-    def aliases(runtime: Runtime, target: LibraryTarget) -> tuple[str, ...]:
+    def assert_read(runtime: Runtime, target: LibraryTarget) -> None:
+        assert runtime.library.audiobook_record(target).aliases == ("Dune: The Desert Planet",)
         module = runtime.media_types.module_for("audiobook")
         assert module is not None
         name = "Frank Herbert - Dune: The Desert Planet [M4B]"
         claims = ClaimCoordinator((module,)).resolve(name, scope=(target,))
         assert isinstance(module, ClaimScopedModule)
         (claim,) = claims
-        refusal = module.claim_refusal(claim, frozenset(claim.items), NOW.date())
-        assert (refusal is None) is (runtime.library.audiobook_record(target).aliases != ())
-        return runtime.library.audiobook_record(target).aliases
+        assert module.claim_refusal(claim, frozenset(claim.items), NOW.date()) is None
 
     app = create_app(database, "api-secret", plugins=_plugins())
     with TestClient(app):
@@ -896,9 +896,28 @@ def test_audible_subtitle_survives_add_refresh_and_restart(tmp_path: Path) -> No
 
         answer("The Desert Planet")
         runtime.catalog_refresh.refresh(target)
-        assert aliases(runtime, target) == ("Dune: The Desert Planet",)
+        assert_read(runtime, target)
 
     restarted = create_app(database, "api-secret", plugins=_plugins())
     with TestClient(restarted):
         runtime = cast(Runtime, restarted.state.runtime)
-        assert aliases(runtime, target) == ("Dune: The Desert Planet",)
+        assert_read(runtime, target)
+
+
+def test_unreadable_metadata_costs_a_book_only_its_aliases(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _reset_recordings()
+    database = tmp_path / "library.db"
+    app = create_app(database, "api-secret", plugins=_plugins())
+    with TestClient(app):
+        _movie_target, target = _seed_dune_pair(app, tmp_path / "library")
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE target_metadata SET result_json = '{' WHERE owner = 'audiobook'")
+    engine = create_library_engine(database)
+    try:
+        with caplog.at_level("INFO", logger="solarr.storage.metadata"):
+            assert LibraryStore(engine=engine).audiobook_record(target).aliases == ()
+    finally:
+        engine.dispose()
+    assert target.key in caplog.text

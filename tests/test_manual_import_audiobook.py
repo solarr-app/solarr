@@ -1204,3 +1204,18 @@ def test_recording_in_place_holds_only_while_nothing_has_changed(
     assert result["status"] == "failed", result
     assert said in result["message"]
     assert book.recorded() == []
+
+
+@pytest.mark.parametrize(
+    "folder",
+    # The last states another ASIN above the book's folder, so only that folder names it.
+    ["Dune", "Dune (2007) {Scott Brick}", "Rips [B000000000]/new/Dune"],
+)
+def test_a_folder_naming_the_book_gives_its_bare_files_a_target(
+    host: Host, book: Book, folder: str
+) -> None:
+    host.write(f"{folder}/01.mp3", b"x")
+
+    [unit] = _scan(book.client, host.source)["files"]
+
+    assert [candidate["target"] for candidate in unit["candidates"]] == [book.name]

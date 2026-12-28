@@ -466,19 +466,26 @@ class AudiobookReleaseReader:
         pure = PurePosixPath(normalized)
         if pure.suffix.lower() not in AUDIO_SUFFIXES:
             return ()
+        return (self._path_reading(normalized),)
+
+    def parse_folder_candidates(self, folder: str) -> tuple[ReleaseReading, ...]:
+        """A folder names a book as a path does: its title needs no author beside it."""
+
+        return (self._path_reading(folder.replace("\\", "/")),)
+
+    @staticmethod
+    def _path_reading(normalized: str) -> ReleaseReading:
         asin, isbn = extract_identifiers(normalized)
-        unique, year = _path_candidates(pure)
+        unique, year = _path_candidates(PurePosixPath(normalized))
         detail = AudiobookReading(normalized, unique, year=year, asin=asin, isbn=isbn)
-        return (
-            ReleaseReading(
-                release_title=normalized,
-                quality_definition_id=None,
-                revision=Revision(),
-                languages=(),
-                release_group=None,
-                edition=None,
-                detail=detail,
-            ),
+        return ReleaseReading(
+            release_title=normalized,
+            quality_definition_id=None,
+            revision=Revision(),
+            languages=(),
+            release_group=None,
+            edition=None,
+            detail=detail,
         )
 
     def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:

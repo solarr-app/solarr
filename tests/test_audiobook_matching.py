@@ -132,6 +132,8 @@ def test_the_longest_title_wins_between_two_books() -> None:
         ("Dune: Books 1-6 by Frank Herbert", "books 6"),
         ("Dune Saga Books by Frank Herbert", "saga books"),
         ("Dune (Dune Chronicles, Book 2) by Frank Herbert", "book 2"),
+        ("Dune Complete by Frank Herbert", "complete"),
+        ("Frank Herbert - Dune Part 1", "part"),
     ],
 )
 def test_automatic_grab_needs_every_word_explained(name: str, left: str) -> None:
@@ -156,6 +158,69 @@ def test_a_series_name_alone_is_not_the_book_of_the_same_word() -> None:
     assert _refusal(_module(DUNE), "Frank Herbert - Dune Chronicles [M4B]") == (
         "the name does not give the title on its own"
     )
+
+
+@pytest.mark.parametrize("stated", ["S Brick", "Brick", "Scott M Brick"])
+def test_a_short_form_of_the_narrator_is_that_narrator(stated: str) -> None:
+    module = _module(DUNE, _book("second", narrator="Simon Vance"))
+    name = f"Dune by Frank Herbert read by {stated}"
+    full = _scoped(module, "Dune by Frank Herbert read by Scott Brick")
+    claim = _scoped(module, name)
+
+    assert full is not None
+    assert claim is not None
+    assert _mismatch(module, name) is None
+    assert _refusal(module, name) is None
+    assert module.claim_preference(claim) == module.claim_preference(full)
+    assert _discovered(module, name) == ["dune"]
+
+
+@pytest.mark.parametrize("stated", ["T Brick", "Scott Vance", "S Vance"])
+def test_another_initial_or_surname_is_another_narrator(stated: str) -> None:
+    name = f"Dune by Frank Herbert read by {stated}"
+
+    assert _mismatch(_module(DUNE), name) == f"it is read by {stated}"
+
+
+BUTLERIAN = _book(
+    "jihad",
+    "Dune: The Butlerian Jihad",
+    author="Brian Herbert",
+    aliases=("Legends of Dune: The Butlerian Jihad (Book One)",),
+)
+
+
+@pytest.mark.parametrize("name", ["Brian Herbert - Dune", "Brian Herbert - Legends of Dune [M4B]"])
+def test_a_title_prefix_alone_is_left_to_a_person(name: str) -> None:
+    module = _module(BUTLERIAN)
+
+    assert _discovered(module, name) == ["jihad"]
+    assert _refusal(module, name, "jihad") == "the name leaves out: the butlerian jihad"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Brian Herbert - Dune: The Butlerian Jihad",
+        "Brian Herbert - Legends of Dune - The Butlerian Jihad",
+    ],
+)
+def test_the_whole_title_is_accepted(name: str) -> None:
+    assert _refusal(_module(BUTLERIAN), name, "jihad") is None
+
+
+def test_a_title_before_its_bracket_is_whole() -> None:
+    module = _module(_book(title="Dune (Movie Tie-In)"))
+
+    assert _refusal(module, "Frank Herbert - Dune") is None
+
+
+def test_books_sharing_a_prefix_are_not_two_recordings() -> None:
+    heretics = _book("second", "Dune: Heretics")
+    module = _module(_book(title="Dune: Messiah"), heretics)
+
+    assert _refusal(module, "Frank Herbert - Dune") == "the name leaves out: messiah"
+    assert _refusal(module, "Frank Herbert - Dune: Messiah") is None
 
 
 def test_an_unknown_asin_is_refused() -> None:

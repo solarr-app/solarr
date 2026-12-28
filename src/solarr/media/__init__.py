@@ -61,7 +61,13 @@ from .presentation import (
     sort_key,
     unreleased,
 )
-from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, VideoReleaseReader
+from .reader import (
+    DEFAULT_VIDEO_READER,
+    FolderReader,
+    ReleaseReader,
+    ReleaseReading,
+    VideoReleaseReader,
+)
 from .tv import NAMING as TV_NAMING
 from .tv import (
     EpisodeChoice,
@@ -99,6 +105,7 @@ __all__ = [
     "EpisodeChoice",
     "EpisodeRecord",
     "FileFacts",
+    "FolderReader",
     "ImportLayout",
     "ImportScopedModule",
     "ImportUnit",

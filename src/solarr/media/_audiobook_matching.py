@@ -7,21 +7,19 @@ overrule.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from solarr_parser import Language, parse_languages
 
-from ._audiobook_names import ReleaseName, name_words
+from ._audiobook_names import ReleaseName, name_parts, name_words
 
 type Words = tuple[str, ...]
 #: Where a phrase stands in a name: the first word and the one past the last.
 type Span = tuple[int, int]
 
-_SUBTITLE_RE = re.compile(r"[:(]")
 #: Explained only beside the book's own series position.
-_VOLUME_WORDS = frozenset({"book", "vol", "volume", "part"})
+_VOLUME_WORDS = frozenset({"book", "vol", "volume"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,16 +44,29 @@ def _phrase(text: str) -> Words:
     return tuple(word for index, word in enumerate(name_words(text)) if not index or word != "and")
 
 
-def _bindings(title: str) -> set[Words]:
-    """The phrases that name a title: whole, before its subtitle, without "The"."""
+def _forms(text: str) -> set[Words]:
+    """``text`` as a name may hold it: with or without a leading "The"."""
 
-    found: set[Words] = set()
-    for text in (title, _SUBTITLE_RE.split(title, maxsplit=1)[0]):
-        if words := _phrase(text):
-            found.add(words)
-            if words[0] == "the" and len(words) > 1:
-                found.add(words[1:])
-    return found
+    words = _phrase(text)
+    return {words, _without_the(words)} if words else set()
+
+
+def _bindings(titles: Iterable[str]) -> tuple[frozenset[Words], dict[Words, str]]:
+    """The phrases that name a book by these titles.
+
+    First the whole ones: a title, or what stands before its bracket. Then what
+    only stands before a subtitle, with the words it leaves out.
+    """
+
+    whole: set[Words] = set()
+    short: dict[Words, str] = {}
+    for title in titles:
+        head = title.split("(", 1)[0]
+        whole |= _forms(title) | _forms(head)
+        start, _, subtitle = head.partition(":")
+        if left := " ".join(name_words(subtitle)):
+            short.update(dict.fromkeys(_forms(start), left))
+    return frozenset(whole), {words: left for words, left in short.items() if words not in whole}
 
 
 def _without_the(phrase: Words) -> Words:
@@ -102,10 +113,32 @@ def _person_runs(words: Words, person: str) -> list[Span]:
     return found
 
 
+def _fits(stated: str, known: str) -> bool:
+    """Whether ``stated`` can be a short form of ``known``: "S Brick", "Brick"."""
+
+    words, initials = name_parts(stated)
+    own = name_words(known)
+    full = {word for word in words if word in own or (len(word) > 1 and word not in initials)}
+    if not full or not full <= set(own):
+        return False
+    rest = [word for word in own if word not in full]
+    agree = True
+    for letter in (letter for word in words if word not in full for letter in word):
+        found = next((word for word in rest if word.startswith(letter)), None)
+        if found is None:
+            agree = False
+        else:
+            rest.remove(found)
+    # An initial the library does not know of contradicts nothing.
+    return agree or not rest
+
+
 @dataclass(frozen=True, slots=True)
 class _Indexed:
     book: Book
     bindings: frozenset[Words]
+    #: The bindings that leave a subtitle out, with what they leave out.
+    short: dict[Words, str]
     authors: frozenset[frozenset[str]]
 
 
@@ -117,11 +150,12 @@ class BookIndex:
         self._titles: dict[str, set[str]] = {}
         self._asins: dict[str, set[str]] = {}
         for book in books:
-            bindings = frozenset(found for title in book.titles for found in _bindings(title))
+            whole, short = _bindings(book.titles)
+            bindings = whole | frozenset(short)
             authors = frozenset(
                 words for name in book.authors if (words := _significant(name_words(name)))
             )
-            self._books[book.key] = _Indexed(book, bindings, authors)
+            self._books[book.key] = _Indexed(book, bindings, short, authors)
             for binding in bindings:
                 self._titles.setdefault(binding[0], set()).add(book.key)
             for asin in book.asins:
@@ -177,9 +211,7 @@ class BookIndex:
         titles = self._title_runs(key, words)
         authors = [span for person in book.authors for span in _person_runs(words, person)]
         narrators = [span for person in book.narrators for span in _person_runs(words, person)]
-        series = [
-            span for phrase in _bindings(book.series) if phrase for span in _runs(words, phrase)
-        ]
+        series = [span for phrase in _forms(book.series) for span in _runs(words, phrase)]
         title_spans = [span for spans in titles.values() for span in spans]
         covered = _positions(words, book.series_position)
         for start, end in (*title_spans, *authors, *narrators, *series):
@@ -196,11 +228,18 @@ class BookIndex:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
         others = (*authors, *narrators, *series)
-        if not any(
-            not any(a <= start and end <= b and b - a > end - start for a, b in others)
-            for start, end in title_spans
-        ):
+        alone = [
+            binding
+            for binding, spans in titles.items()
+            if any(
+                not any(a <= start and end <= b and b - a > end - start for a, b in others)
+                for start, end in spans
+            )
+        ]
+        if not alone:
             return "the name does not give the title on its own"
+        if all(binding in indexed.short for binding in alone):
+            return f"the name leaves out: {indexed.short[max(alone, key=len)]}"
         if name.asin is not None:
             return "the name states another ASIN"
         if self._namesake(key, name, titles):
@@ -225,8 +264,7 @@ class BookIndex:
         return any(author <= frozenset(words) for author in self._books[key].authors)
 
     def _narrator_shared(self, book: Book, name: ReleaseName) -> bool:
-        stated = {_significant(name_words(person)) for person in name.narrators}
-        if any(_significant(name_words(person)) in stated for person in book.narrators):
+        if any(_fits(stated, known) for stated in name.narrators for known in book.narrators):
             return True
         # Only the first of "read by A, B" is stated. An author named there is
         # more likely the byline than a second narrator.
@@ -244,13 +282,18 @@ class BookIndex:
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""
 
-        longest = max(map(len, titles), default=0)
-        wanted = {_without_the(binding) for binding in titles if len(binding) == longest}
-        authors = self._books[key].authors
+        indexed = self._books[key]
+        whole = [binding for binding in titles if binding not in indexed.short]
+        longest = max(map(len, whole), default=0)
+        wanted = {_without_the(binding) for binding in whole if len(binding) == longest}
         return any(
             other != key
-            and self._books[other].authors & authors
-            and wanted & {_without_the(binding) for binding in self._books[other].bindings}
+            and self._books[other].authors & indexed.authors
+            and wanted
+            & {
+                _without_the(binding)
+                for binding in self._books[other].bindings - self._books[other].short.keys()
+            }
             and self.mismatch(other, name) is None
             for phrase in wanted
             for other in self._titles.get(phrase[0], ())

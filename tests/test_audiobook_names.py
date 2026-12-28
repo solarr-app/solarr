@@ -122,12 +122,30 @@ def test_technical_words_are_explained(name: str, left: str) -> None:
 @pytest.mark.parametrize(
     ("name", "left"),
     [
-        ("Dune Complete Saga [M4B]", "dune saga"),
-        ("Dune Complete Books 1-6 [M4B]", "dune books 1 6"),
+        ("Dune Complete Saga [M4B]", "dune complete saga"),
+        ("Dune Complete Books 1-6 [M4B]", "dune complete books 1 6"),
+        ("Dune Complete [M4B]", "dune complete"),
+        ("Dune (Complete) [Unabridged]", "dune complete"),
+        ("Dune Complete - Unabridged", "dune complete"),
     ],
 )
 def test_complete_explains_nothing_beside_itself(name: str, left: str) -> None:
     assert _unexplained(name) == left
+
+
+@pytest.mark.parametrize(
+    "stated",
+    [
+        "Complete and Unabridged",
+        "Complete & Unabridged",
+        "Unabridged and Complete",
+        "Complete Unabridged",
+        "Complete.Un-Abridged",
+        "Complete and Abridged",
+    ],
+)
+def test_complete_beside_an_abridgement_word_is_explained(stated: str) -> None:
+    assert "complete" not in _unexplained(f"Dune {stated} [M4B]").split()
 
 
 @pytest.mark.parametrize("name", ["J.R.R. Tolkien", "J R R Tolkien", "JRR Tolkien"])
@@ -195,7 +213,13 @@ ENG, GER = (Language.ENGLISH,), (Language.GERMAN,)
         ("Dune read by Scott Brick ENG MP3", ("Scott Brick",), "dune", ENG, None),
         ("Dune.READ.BY.Scott.Brick.ENG.MP3-GRP", ("Scott Brick",), "dune", ENG, "GRP"),
         ("Dune.READ.BY.Scott.Brick.GERMAN.MP3", ("Scott Brick",), "dune", GER, None),
-        ("Dune narrated by Scott Brick Complete [M4B]", ("Scott Brick",), "dune", (), None),
+        (
+            "Dune narrated by Scott Brick Complete [M4B]",
+            ("Scott Brick",),
+            "dune complete",
+            (),
+            None,
+        ),
         ("Dune read by Scott Brick WEB MP3", ("Scott Brick",), "dune", (), None),
         ("Dune read by Scott Brick CD [M4B]", ("Scott Brick",), "dune cd", (), None),
         ("Dune narrated by Scott Brick The Messiah", ("Scott Brick",), "dune messiah", (), None),

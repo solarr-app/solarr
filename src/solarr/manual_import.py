@@ -42,6 +42,7 @@ from solarr.managed_paths import copy_regular, staged_name
 from solarr.media import (
     ClaimCoordinator,
     ContentClassifier,
+    FolderReader,
     ImportUnit,
     ItemGroup,
     LibraryTarget,
@@ -1689,7 +1690,12 @@ def _folder_claims(
         for module in modules.values():
             domain = module.reader.domain
             if domain not in neutral_by_domain:
-                neutral_by_domain[domain] = module.reader.parse_candidates(folder)
+                reader = module.reader
+                neutral_by_domain[domain] = (
+                    reader.parse_folder_candidates(folder)
+                    if isinstance(reader, FolderReader)
+                    else reader.parse_candidates(folder)
+                )
         scope = tuple(
             target
             for module in modules.values()

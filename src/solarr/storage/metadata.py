@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -29,6 +30,8 @@ from solarr_plugin_api import (
 from .generation import METADATA, read_generation
 from .schema import TargetMetadataRow
 from .snapshot import read_snapshot
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -451,7 +454,10 @@ def alternate_titles(session: Session, owner: str, keys: Select[str]) -> dict[st
     ):
         try:
             result = _deserialize(raw, with_episodes=False)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as error:
+            logger.info(
+                "metadata of %s/%s is unreadable, so it adds no alias: %s", owner, key, error
+            )
             continue
         found[key] = tuple(title.title for title in result.alternate_titles)
     return found
