@@ -162,6 +162,16 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
 
     bad_part = resolve_values(AUDIOBOOK_NAMING.fields, {"part_file": "{Book Title}"})
     assert "Part" in AUDIOBOOK_NAMING.problems(bad_part)["part_file"]
+    bad_disc_part = resolve_values(
+        AUDIOBOOK_NAMING.fields, {"part_file": "{Disc:00} - {Part:00} - {Book Title}"}
+    )
+    assert "unsupported token {Disc:00}" in AUDIOBOOK_NAMING.problems(bad_disc_part)["part_file"]
+    bad_disc_single = resolve_values(
+        AUDIOBOOK_NAMING.fields, {"single_file": "{Disc:00} - {Book Title}"}
+    )
+    assert (
+        "unsupported token {Disc:00}" in AUDIOBOOK_NAMING.problems(bad_disc_single)["single_file"]
+    )
 
     target = LibraryTarget("audiobook", "invalid")
     with pytest.raises(ValueError, match="at least one item"):

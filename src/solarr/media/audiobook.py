@@ -850,7 +850,6 @@ _FOLDER_TOKENS = (
 _FILE_TOKENS = (
     *_FOLDER_TOKENS,
     TokenRule("Part", numeric=True),
-    TokenRule("Disc", numeric=True),
 )
 
 _SAMPLE_TARGET = LibraryTarget("naming-sample", "audiobook")
