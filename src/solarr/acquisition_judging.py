@@ -245,13 +245,15 @@ def _mislabelled(
     named: str,
     name_of: Callable[[str], str],
 ) -> str | None:
-    """Why a release that was imported before is not what its name says."""
+    """Why a release imported before is not taken again: what it brought is not
+    what its name says, or was never recorded."""
 
     records, cleared = imports
-    for record in records:
-        if record.quality is not None and record.quality != named:
-            return f"already imported, and it was {name_of(record.quality)}, not {name_of(named)}"
-    return "already imported once" if cleared else None
+    for quality in (*(r.quality for r in records), *(e.quality for e in cleared)):
+        if quality is not None and quality != named:
+            refusal = f"already imported, and it was {name_of(quality)}"
+            return refusal if named == "unknown" else f"{refusal}, not {name_of(named)}"
+    return "already imported once" if any(e.quality is None for e in cleared) else None
 
 
 def _ordered(

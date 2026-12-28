@@ -80,17 +80,87 @@ def test_mislabelled_release_is_not_grabbed_again_after_an_upgrade(
     assert _refused(again.record) == refused
     assert dispatched == fetched
 
+    # A cleared entry keeps its quality, and is judged by it.
     book.runtime.acquisition_removal.remove(first.id)
 
-    assert _refused(book.grab(imports.FLAC_A)) == [
-        ("already imported once", RejectionCategory.NOT_UPGRADE)
-    ]
+    assert _refused(book.grab(imports.FLAC_A)) == refused
     assert dispatched == fetched
 
     book.runtime.item_files.forget(book.target, book.item)
 
     assert book.grab(imports.FLAC_A).state is AcquisitionState.GRABBED
     assert dispatched == [*fetched, imports.FLAC_A]
+
+
+def _imported(
+    book: imports.Book, title: str, quality: str | None, *, cleared: bool = False
+) -> None:
+    """An earlier import of ``title`` for the book, as the queue or history keeps it."""
+
+    release = Release(
+        title, f"http://earlier.invalid/{title}", size=700, seeders=10, protocol="torrent"
+    )
+    engine = create_library_engine(book.base / "library.db")
+    try:
+        store = AcquisitionStore(engine)
+        record = store.add(
+            AcquisitionRecord(
+                "",
+                book.target,
+                (book.item,),
+                AcquisitionState.IMPORTED,
+                "Dune",
+                "imported",
+                release=release,
+                quality=quality,
+            ),
+            None,
+        )
+        if cleared:
+            store.remove(record.id)
+    finally:
+        engine.dispose()
+
+
+def test_a_cleared_import_without_a_quality_refuses_by_its_title(
+    book: imports.Book, dispatched: list[str]
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    _imported(book, imports.FLAC_A, None, cleared=True)
+
+    assert _refused(book.grab(imports.FLAC_A)) == [
+        ("already imported once", RejectionCategory.NOT_UPGRADE)
+    ]
+    assert dispatched == []
+
+
+@pytest.mark.parametrize("cleared", [False, True])
+def test_an_import_that_was_what_its_name_said_is_not_refused(
+    book: imports.Book, dispatched: list[str], cleared: bool
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    _imported(book, imports.FLAC_A, "flac", cleared=cleared)
+
+    assert book.grab(imports.FLAC_A).state is AcquisitionState.GRABBED
+    assert dispatched == [imports.FLAC_A]
+
+
+@pytest.mark.parametrize("cleared", [False, True])
+def test_a_name_that_states_no_quality_is_not_quoted(
+    book: imports.Book, dispatched: list[str], cleared: bool
+) -> None:
+    book.runtime.profiles.replace(imports._profile("mp3-low", "unknown"))
+    book.present(("Dune.mp3",), "mp3-low")
+    unnamed = "Dune by Frank Herbert"
+    _imported(book, unnamed, "mp3-standard", cleared=cleared)
+
+    assert _refused(book.grab(unnamed)) == [
+        (
+            "already imported, and it was MP3 Standard (96-191 kbps)",
+            RejectionCategory.NOT_UPGRADE,
+        )
+    ]
+    assert dispatched == []
 
 
 def _add_film(book: imports.Book) -> tuple[LibraryTarget, str]:
