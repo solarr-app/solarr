@@ -282,7 +282,7 @@ def _manual_units(root: Path, files: Sequence[Path]) -> list[ImportUnit]:
         elif any(part.source.parent != folder for part in parts):
             unit = ImportUnit(parts, representative=first, folder=folder)
             loose = [part.source for part in parts if part.source.parent == folder]
-            if loose and not _one_book(folder, loose):
+            if loose and not _chapters_of_one_book(folder, loose):
                 unit = _unsure(unit, "files lie both here and in disc folders; name the book's")
             units.append(unit)
         else:
@@ -306,9 +306,16 @@ def _unsure(unit: ImportUnit, reason: str) -> ImportUnit:
     return replace(unit, completeness=UnitCompleteness.AMBIGUOUS, reason=reason)
 
 
-def _one_book(folder: Path, files: Sequence[Path]) -> bool:
+def _chapters_of_one_book(folder: Path, files: Sequence[Path]) -> bool:
+    """Whether files beside disc folders are chapters too; a lone one without a
+    number may be the whole book, or another."""
+
     units = _folder_units(folder, files)
-    return len(units) == 1 and units[0].completeness is UnitCompleteness.COMPLETE
+    return (
+        len(units) == 1
+        and units[0].completeness is UnitCompleteness.COMPLETE
+        and (len(files) > 1 or bool(_chapter_name(files[0])[1]))
+    )
 
 
 def _folder_units(folder: Path, files: Sequence[Path]) -> list[ImportUnit]:

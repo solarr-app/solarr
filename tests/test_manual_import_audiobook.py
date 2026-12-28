@@ -875,19 +875,39 @@ def test_a_theme_or_soundtrack_is_ignored_only_beside_a_video(
 
 
 @pytest.mark.parametrize(
-    "loose", [("Dune.mp3", "Emma.mp3"), ("Dune.mp3", "Dune 2.mp3")], ids=["two", "sequel"]
+    "loose",
+    [("Dune.mp3", "Emma.mp3"), ("Dune.mp3", "Dune 2.mp3"), ("Dune.mp3",)],
+    ids=["two", "sequel", "whole book"],
 )
 def test_other_names_beside_disc_folders_are_not_proposed(
-    host: Host, book: Book, loose: tuple[str, str]
+    host: Host, book: Book, loose: tuple[str, ...]
 ) -> None:
     for name in (*loose, "Part 1/x.mp3"):
         host.write(f"Dune/{name}", b"x")
 
     [unit] = _scan(book.client, host.source)["files"]
 
-    assert len(unit["parts"]) == 3
+    assert len(unit["parts"]) == len(loose) + 1
     assert unit["proposal"] is None
     assert unit["reason"]
+
+
+def test_a_numbered_introduction_beside_disc_folders_is_a_chapter(host: Host, book: Book) -> None:
+    host.write("Dune/00 - Introduction.mp3", b"x")
+    book.chapters(2, "Dune/CD1")
+
+    [unit] = _scan(book.client, host.source)["files"]
+
+    assert (len(unit["parts"]), unit["proposal"]["status"]) == (3, "ready")
+
+
+def test_a_video_above_the_scanned_folder_hides_nothing(host: Host, book: Book) -> None:
+    host.write("Film (2001).mkv", b"film")
+    host.write("soundtracks/Dune/01.mp3", b"x")
+
+    listed = _scan(book.client, host.source / "soundtracks")["files"]
+
+    assert len(listed) == 1
 
 
 def test_chapters_beside_disc_folders_stay_one_book(host: Host, book: Book) -> None:

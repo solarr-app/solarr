@@ -299,7 +299,7 @@ class _Tree:
         self._holding: dict[frozenset[str], dict[Path, ImportUnit]] = {}
 
     def ignored(self, classifier: ContentClassifier, source: Path) -> bool:
-        return _ignored(classifier, source, self._suffixes_in)
+        return _ignored(classifier, self.root, source, self._suffixes_in)
 
     def companion(self, classifier: ContentClassifier, source: Path) -> bool:
         """Whether ``source`` lies beside files its own only accompany: in its
@@ -330,9 +330,15 @@ class _Tree:
         return self._holding[suffixes].get(source)
 
 
-def _ignored(classifier: ContentClassifier, source: Path, suffixes_in: _Suffixes) -> bool:
+def _ignored(
+    classifier: ContentClassifier, root: Path, source: Path, suffixes_in: _Suffixes
+) -> bool:
+    """Whether a name and a video beside it, from the scanned folder down, make
+    ``source`` no title."""
+
     return any(
-        classifier.yields_to & suffixes_in(folder) for folder in classifier.ignored_beside(source)
+        folder.is_relative_to(root) and classifier.yields_to & suffixes_in(folder)
+        for folder in classifier.ignored_beside(source)
     )
 
 
@@ -604,7 +610,7 @@ class ManualImportService:
                             if entry.is_symlink() and entry.is_dir():
                                 unread[directory] = "a symbolic link, which is not imported"
                             continue
-                        if _ignored(classifier, Path(entry.path), suffixes_in):
+                        if _ignored(classifier, root, Path(entry.path), suffixes_in):
                             continue
                         if entry.is_symlink():
                             unread[directory] = "a symbolic link, which is not imported"

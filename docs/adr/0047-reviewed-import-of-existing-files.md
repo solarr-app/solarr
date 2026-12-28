@@ -195,7 +195,8 @@ choose it, and one that matches nothing is left out. Audio directly in a scanned
 folder that also holds a video is listed but not proposed. `theme.*`, and
 anything in a `theme-music`, `soundtrack`, `soundtracks` or `ost` folder, is not
 listed and cannot be imported where the folder holding the file, or holding that
-folder, also holds a video; elsewhere these are ordinary names. The 2 000 file
+folder, also holds a video; elsewhere, and for a video above the scanned folder,
+these are ordinary names. The 2 000 file
 cap counts each kind by itself and companions apart: a companion past it does
 not truncate the scan, but blocks the entry it may belong to.
 
@@ -211,7 +212,7 @@ folder belong together:
   every file);
 - chapters lying beside other files are one entry that is not proposed;
 - files lying both beside and in disc folders are one entry, not proposed unless
-  the loose ones are one book by these rules;
+  the loose ones are chapters of one book; a lone one must be numbered;
 - any other files stay apart and are not proposed;
 - `.m4b` files of one numbered name are listed apart and not proposed.
 
