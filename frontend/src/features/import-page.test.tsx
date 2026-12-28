@@ -331,8 +331,13 @@ test('an ambiguous file is corrected by keyboard, previewed by the host, then se
     folder: FOLDER,
   })
   expect(screen.getByRole('checkbox', { name: 'Import Heat.mkv' })).toBeChecked()
-  expect(screen.getByRole('button', { name: 'Import 3 files' })).toBeEnabled()
   expect(sent(requests, 'POST', '/api/v1/manual-import')).toHaveLength(0)
+
+  // It is listed first, but takes no title from a file the scan lists before it.
+  await user.click(screen.getByRole('button', { name: 'Import 3 files' }))
+  const [posted] = sent(requests, 'POST', '/api/v1/manual-import')
+  const body: { files: { path: string }[] } = await posted?.json()
+  expect(body.files.map((file) => file.path)).toEqual([heatPath, episodePath, 'Heat.mkv'])
 })
 
 test('a correction the host refuses says why and leaves the file unselected', async () => {

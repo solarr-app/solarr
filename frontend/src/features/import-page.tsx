@@ -367,10 +367,17 @@ function Review({
       ...Object.fromEntries(files.map((file) => [file.path, on])),
     }))
 
+  // The host imports in the order asked and the first file to reach an item
+  // keeps it: the order of the scan, not of the groups on screen, decides.
+  const scanOrder = () => {
+    const place = new Map(scan.files.flatMap(filesOf).map((path, index) => [path, index]))
+    return chosen.toSorted((a, b) => (place.get(a.path) ?? 0) - (place.get(b.path) ?? 0))
+  }
+
   const start = () =>
     run.mutate(
       {
-        files: chosen.flatMap((file) => {
+        files: scanOrder().flatMap((file) => {
           const choice = choices[file.path]
           return choice === undefined
             ? []
