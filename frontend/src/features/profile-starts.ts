@@ -46,6 +46,7 @@ export function startTerms(
   return {
     cutoff: groups.at(-1)?.[0] ?? null,
     cutoffFormatScore: 0,
+    domain: 'video',
     formatScores: {},
     groups,
     key: '',

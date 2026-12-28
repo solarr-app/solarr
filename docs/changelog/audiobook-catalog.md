@@ -2,7 +2,7 @@
 
 - Native API responses now expose `domain` on quality profiles and definitions (returning definitions across all registered domains), `presentation_kind`, `quality_domain`, and `acquisition_enabled` on `/api/v1/media-kinds`, and `authors`, `narrators`, and `abridged` on metadata search candidates.
 - Quality profile creation and updates accept `domain` (defaulting to `video` on create and preserving the stored domain on update, while refusing domain changes and the reserved `default-audiobook` key with HTTP 422), and the CLI exposes `--domain` on `solarr quality-profile add` and `update` for both HTTP and offline `--database` commands.
-- The `audiobook` media type is now registered on the host for library management and resolution while keeping automatic acquisition opt-out disabled.
+- The `audiobook` media type is now registered on the host for library management and resolution while keeping automatic acquisition disabled.
 
 ### Fixed
 

@@ -360,6 +360,11 @@ def _add_named[ItemT](
     return add(_free_key(name, taken(), fallback))
 
 
+def _validate_domain(host: Runtime, domain: str) -> None:
+    if domain not in host.profiles.domains:
+        raise ValueError(f"unknown quality domain: {domain!r}")
+
+
 def _profile(body: ProfileBody, key: str, *, default_domain: str = VIDEO_DOMAIN) -> QualityProfile:
     return QualityProfile(
         None,
@@ -520,6 +525,7 @@ def build_router() -> APIRouter:
     )
     def add_profile(body: ProfileBody, host: RuntimeDep) -> dict[str, object]:
         try:
+            _validate_domain(host, VIDEO_DOMAIN if body.domain is None else body.domain)
             if body.key:
                 if body.key == DEFAULT_AUDIOBOOK_PROFILE_KEY:
                     raise ValueError(f"quality profile key {body.key!r} is reserved")
@@ -570,6 +576,8 @@ def build_router() -> APIRouter:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "path and body keys differ")
         try:
             held = host.profiles.get(key)
+            if body.domain is not None:
+                _validate_domain(host, body.domain)
             return quality_profile_payload(
                 host.profiles.replace(
                     _profile(body, key, default_domain=held.domain), distinct_name=True

@@ -172,16 +172,6 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
         command.add_argument("key", help="its key")
         command.add_argument("--name", required=True, help="its display name")
         command.add_argument(
-            "--domain",
-            choices=QUALITY_DOMAINS,
-            default="video" if action == "add" else None,
-            help=(
-                "quality domain for this profile"
-                if action == "add"
-                else "quality domain for this profile; omit to keep the stored domain"
-            ),
-        )
-        command.add_argument(
             "--specification",
             action="append",
             required=True,

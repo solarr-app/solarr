@@ -76,6 +76,7 @@ async function bodyOf(request: Request | undefined): Promise<unknown> {
 
 const definitions = [
   {
+    domain: 'video',
     id: 'webdl-720p',
     modifier: 'none',
     name: 'WEBDL-720p',
@@ -83,6 +84,7 @@ const definitions = [
     source: 'webdl',
   },
   {
+    domain: 'video',
     id: 'webdl-1080p',
     modifier: 'none',
     name: 'WEBDL-1080p',
@@ -90,6 +92,7 @@ const definitions = [
     source: 'webdl',
   },
   {
+    domain: 'video',
     id: 'webrip-1080p',
     modifier: 'none',
     name: 'WEBRip-1080p',
@@ -97,6 +100,7 @@ const definitions = [
     source: 'webrip',
   },
   {
+    domain: 'video',
     id: 'hdtv-720p',
     modifier: 'none',
     name: 'HDTV-720p',
@@ -108,6 +112,7 @@ const definitions = [
 const profile = {
   cutoff: 'webdl-1080p',
   cutoff_format_score: 0,
+  domain: 'video',
   format_scores: { hevc: 120 },
   groups: [['webdl-720p'], ['webdl-1080p']],
   id: 1,
@@ -1468,4 +1473,77 @@ test('pressing Enter in Root Folders with a blank path sends no POST', async () 
   await user.type(path, '   {Enter}')
 
   expect(sent(requests, 'POST', '/api/v1/root-folders')).toHaveLength(0)
+})
+
+test('profiles page filters multi-domain definitions and avoids duplicate unknown keys', async () => {
+  const multiDomainDefinitions = [
+    {
+      domain: 'video',
+      id: 'unknown',
+      modifier: 'none',
+      name: 'Unknown',
+      resolutions: [360, 480],
+      source: 'unknown',
+    },
+    ...definitions,
+    {
+      domain: 'audiobook',
+      id: 'unknown',
+      modifier: 'none',
+      name: 'Unknown',
+      resolutions: [],
+      source: 'unknown',
+    },
+    {
+      domain: 'audiobook',
+      id: 'm4b-high',
+      modifier: 'none',
+      name: 'M4B High (128+ kbps)',
+      resolutions: [],
+      source: 'unknown',
+    },
+    {
+      domain: 'audiobook',
+      id: 'flac',
+      modifier: 'none',
+      name: 'FLAC Lossless',
+      resolutions: [],
+      source: 'unknown',
+    },
+  ]
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    stubHost({
+      '/api/v1/custom-formats': json([hevc]),
+      '/api/v1/quality-definitions': json(multiDomainDefinitions),
+      '/api/v1/quality-profiles': json([profile]),
+    })
+    const user = userEvent.setup()
+    renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+    await screen.findByText('Web')
+    await user.click(
+      screen.getByRole('button', {
+        name: /Qualities this host knows The fixed vocabulary profiles are built from/,
+      }),
+    )
+    const table = screen.getByRole('table', { name: 'Quality definitions' })
+    expect(within(table).getAllByText('Unknown')).toHaveLength(1)
+    expect(within(table).getByText('WEBDL-1080p')).toBeInTheDocument()
+    expect(within(table).queryByText('M4B High (128+ kbps)')).not.toBeInTheDocument()
+    expect(within(table).queryByText('FLAC Lossless')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Add a profile' }))
+    expect(screen.getAllByRole('checkbox', { name: 'Unknown' })).toHaveLength(1)
+    expect(screen.getByRole('checkbox', { name: 'WEBDL-1080p' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'M4B High (128+ kbps)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'FLAC Lossless' })).not.toBeInTheDocument()
+
+    const duplicateKeyWarnings = consoleError.mock.calls.filter((args) =>
+      args.some((arg) => typeof arg === 'string' && arg.includes('same key')),
+    )
+    expect(duplicateKeyWarnings).toEqual([])
+  } finally {
+    consoleError.mockRestore()
+  }
 })

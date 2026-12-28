@@ -681,6 +681,7 @@ export type RootFolderRow = {
 export type QualityProfileRow = {
   key: string
   name: string
+  domain: string
   /** Quality definition ids, grouped worst to best. */
   groups: readonly (readonly string[])[]
   language: string | null
@@ -696,6 +697,7 @@ export type QualityProfileRow = {
 export type QualityDefinitionRow = {
   id: string
   name: string
+  domain: string
   source: string
   /** Every resolution this definition covers, as pixel heights. */
   resolutions: readonly number[]
@@ -1227,6 +1229,7 @@ export function toQualityProfile(row: QualityProfileResponse): QualityProfileRow
   return {
     cutoff: row.cutoff,
     cutoffFormatScore: row.cutoff_format_score,
+    domain: row.domain,
     formatScores: { ...row.format_scores },
     groups: row.groups.map((group) => [...group]),
     key: row.key,
@@ -1240,6 +1243,7 @@ export function toQualityProfile(row: QualityProfileResponse): QualityProfileRow
 
 export function toQualityDefinition(row: QualityDefinitionResponse): QualityDefinitionRow {
   return {
+    domain: row.domain,
     id: row.id,
     modifier: row.modifier,
     name: row.name,

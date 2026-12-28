@@ -582,8 +582,10 @@ def test_quality_profiles_and_definitions_expose_and_preserve_domain(tmp_path: P
         definitions = client.get("/api/v1/quality-definitions", headers=HEADERS)
         assert definitions.status_code == 200, definitions.text
         def_rows = definitions.json()
-        assert [row["domain"] for row in def_rows[:1]] == ["video"]
-        assert {row["domain"] for row in def_rows} == {"video", "audiobook"}
+        domains = [row["domain"] for row in def_rows]
+        first_audio = domains.index("audiobook")
+        assert set(domains[:first_audio]) == {"video"}
+        assert set(domains[first_audio:]) == {"audiobook"}
         assert any(row["domain"] == "video" and row["id"] == "bluray-1080p" for row in def_rows)
         assert any(row["domain"] == "audiobook" and row["id"] == "m4b-high" for row in def_rows)
 
@@ -666,6 +668,29 @@ def test_quality_profiles_and_definitions_expose_and_preserve_domain(tmp_path: P
             },
         )
         assert video_to_audio.status_code == 422, video_to_audio.text
+
+        unknown_create = client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={
+                "key": "podcast-profile",
+                "name": "Podcast Profile",
+                "domain": "podcast",
+                "groups": [["mp3-standard"]],
+            },
+        )
+        assert unknown_create.status_code == 422, unknown_create.text
+
+        unknown_update = client.put(
+            "/api/v1/quality-profiles/audio-lossless",
+            headers=HEADERS,
+            json={
+                "name": "Audio Preferred",
+                "domain": "podcast",
+                "groups": [["m4b-high"]],
+            },
+        )
+        assert unknown_update.status_code == 422, unknown_update.text
 
 
 def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path) -> None:
