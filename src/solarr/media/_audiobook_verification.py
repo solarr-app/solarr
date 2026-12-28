@@ -17,7 +17,9 @@ from solarr_parser import Language
 
 from ._audiobook_files import (
     ASIN_TAG_RE,
+    CHAPTER_NUMBER_RE,
     DISC_FOLDER_RE,
+    OF_RE,
     VOLUME_FOLDER_RE,
     chapter_name,
     collapse_book_folder,
@@ -27,6 +29,7 @@ from ._audiobook_files import (
     normalize_asin,
     path_order,
     tag_int,
+    words,
 )
 from ._audiobook_names import name_words
 from .claims import UnitVerdict
@@ -35,9 +38,11 @@ from .content import ImportUnit, UnitCompleteness, UnitPart, _relative_posix
 _SEVERAL_BOOKS = "it may hold more than one book"
 _ONE_PART = "this may be one part of the book"
 _NO_ORDER = "the files do not say what order they go in"
+#: What says a count is of a series' books, not of this book's parts.
+_SERIES = r"(?<![^\W_])(?:books?|bk|vol(?:ume)?)|#"
 #: "1 of 2", with the word before it when that says what is counted.
 _OF_RE = re.compile(
-    r"(?:(?<![^\W_])(book|vol(?:ume)?|disc|disk|cd|part|pt)[ ._#-]*)?"
+    rf"(?:({_SERIES}|(?<![^\W_])(?:disc|disk|cd|part|pt))[ ._#(\[-]*)?"
     r"(?<!\d)(\d{1,3})[ ._-]*of[ ._-]*(\d{1,3})(?!\d)",
     re.IGNORECASE,
 )
@@ -45,6 +50,8 @@ _OF_RE = re.compile(
 _PIECE_RE = re.compile(r"(?<![^\W_])(?:disc|disk|cd|part|pt)[ ._#-]*(\d{1,3})(?!\d)", re.IGNORECASE)
 #: What tells one part of a book's album from another.
 _PART_NUMBER_RE = re.compile(
+    # A series' count is matched first, to be kept: its books are not parts.
+    rf"((?:{_SERIES})[ ._#(\[-]*\d+(?:\s*(?:of|/)\s*\d+)?)|"
     r"[(\[]\s*\d+\s*(?:of|/)\s*\d+\s*[)\]]"
     r"|(?<![^\W_])(?:disc|disk|cd|part|pt)[ ._#-]*\d+(?:\s*(?:of|/)\s*\d+)?(?![^\W_])",
     re.IGNORECASE,
@@ -90,7 +97,9 @@ def settle(
     names = {chapter_name(path)[0] for path in files}
     alike = len(names) == 1
     # A book file named unlike the files beside it is a book of its own.
-    if not alike and any(path.suffix.lower() == ".m4b" for path in files):
+    # Brackets count here: they may hold the only title.
+    whole = {words(CHAPTER_NUMBER_RE.sub(" ", OF_RE.sub(" ", p.stem.casefold()))) for p in files}
+    if len(whole) > 1 and any(path.suffix.lower() == ".m4b" for path in files):
         return unit(files, _SEVERAL_BOOKS)
     if len(files) == 1 and _one_piece(root, files[0], tags[files[0]], titles):
         return unit(files, _ONE_PART)
@@ -202,7 +211,7 @@ def _one_piece(root: Path, path: Path, tags: Mapping[str, str], titles: Sequence
 
 
 def _album(tags: Mapping[str, str]) -> tuple[str, ...]:
-    return name_words(_PART_NUMBER_RE.sub(" ", tags.get("album", "")))
+    return name_words(_PART_NUMBER_RE.sub(lambda found: found[1] or " ", tags.get("album", "")))
 
 
 def _shared_album(files: Sequence[Path], tags: Tags) -> bool:
@@ -342,18 +351,20 @@ def _missing_part(
     root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering
 ) -> str | None:
     """The first ``n of N`` one source states and does not have whole: the
-    folders below the release, its own, the albums, the file names."""
+    folders below the release, its own, the albums, the file names, and a
+    lone file's title."""
 
-    #: ``(source, what is counted, N)`` to each disc's numbers.
-    found: dict[tuple[str, str, int], dict[int, set[int]]] = {}
+    #: ``(source, which count in it, what is counted, N)`` to each disc's numbers.
+    found: dict[tuple[str, int, str, int], dict[int, set[int]]] = {}
 
     def read(source: str, text: str, disc: int) -> None:
-        for word, number, total in _OF_RE.findall(text):
+        for place, (word, number, total) in enumerate(_OF_RE.findall(text)):
             counted = word.casefold()
             counted = {"disk": "disc", "cd": "disc", "pt": "part"}.get(counted, counted)
-            if counted in ("book", "vol", "volume") or not 0 < int(number) <= int(total):
+            series = counted in ("book", "books", "bk", "vol", "volume", "#")
+            if series or not 0 < int(number) <= int(total):
                 continue
-            discs = found.setdefault((source, counted, int(total)), {})
+            discs = found.setdefault((source, place, counted, int(total)), {})
             discs.setdefault(disc, set()).add(int(number))
 
     for path in files:
@@ -363,7 +374,9 @@ def _missing_part(
             read("release", name, 0)
         read("album", tags[path].get("album", ""), 0)
         read("file", path.stem, numbering[path][0])
-    for (_, _, total), discs in found.items():
+        if len(files) == 1:
+            read("title", tags[path].get("title", ""), 0)
+    for (*_, total), discs in found.items():
         # Discs that share a number each count from 1; else they run on.
         every = set().union(*discs.values())
         runs_on = sum(map(len, discs.values())) == len(every)

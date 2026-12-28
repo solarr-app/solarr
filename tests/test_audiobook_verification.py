@@ -284,6 +284,30 @@ REFUSED |= {
 }
 
 
+HALF_OF_TWO = [f"Dune 1 of 2 - {n:02} of 02.mp3" for n in (1, 2)]
+ONE_OF_THREE = [f"Dune 1 of 3 - {n:02} of 03.mp3" for n in (1, 2, 3)]
+IN_A_DISC = [f"CD1/{name}" for name in HALF_OF_TWO]
+SAGA_BRACKETS = ["Saga [Dune].m4b", "Saga [Dune Messiah].m4b"]
+SERIES = ["01 - Dune.mp3", "02 - Dune.mp3"]
+
+REFUSED |= {
+    "half a book of two chapters": (HALF_OF_TWO, {}, "part 2 of 2 is missing"),
+    "a third of a book": (ONE_OF_THREE, {}, "part 2 of 3 is missing"),
+    "half a book in a disc folder": (IN_A_DISC, {}, "part 2 of 2 is missing"),
+    "books named in brackets": (SAGA_BRACKETS, _ordered(SAGA_BRACKETS, album="Saga"), MORE_BOOKS),
+    "half a book by its title tag": (
+        ["Dune.m4b"],
+        {"Dune.m4b": {"title": "Dune (Part 1 of 2)"}},
+        "part 2 of 2 is missing",
+    ),
+    "series albums": (
+        SERIES,
+        {name: {"album": f"Saga Book ({n} of 2)"} for n, name in enumerate(SERIES, 1)},
+        MORE_BOOKS,
+    ),
+}
+
+
 @pytest.mark.parametrize("runtime", [RUNTIME, None])
 @pytest.mark.parametrize("case", REFUSED)
 def test_gap_duplicate_or_second_book_is_never_one_complete_book(
@@ -335,6 +359,10 @@ NEEDS_RUNTIME = {
         (["Dune.Book.1.of.6.m4b"], {}, ["Dune.Book.1.of.6.m4b"]),
         (["Dune (Book #1 of 6).m4b"], {}, ["Dune (Book #1 of 6).m4b"]),
         (["Dune Vol. 2 of 3.m4b"], {}, ["Dune Vol. 2 of 3.m4b"]),
+        (["Dune Books 1 of 6.m4b"], {}, ["Dune Books 1 of 6.m4b"]),
+        (["Dune Bk 1 of 6.m4b"], {}, ["Dune Bk 1 of 6.m4b"]),
+        (["Dune #1 of 6.m4b"], {}, ["Dune #1 of 6.m4b"]),
+        (["Dune Book (1 of 6).m4b"], {}, ["Dune Book (1 of 6).m4b"]),
         (["Dune - Part 1.m4b"], {}, ["Dune - Part 1.m4b"]),
         (
             ["CD1/01 of 04.mp3", "CD1/02 of 04.mp3", "CD2/03 of 04.mp3", "CD2/04 of 04.mp3"],
