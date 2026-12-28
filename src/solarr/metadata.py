@@ -131,7 +131,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         return tuple(found)
 
     def resolve(self, request: MetadataLookup) -> MetadataResult | None:
-        """Resolve through the first configured provider declaring the exact capability set."""
+        """Resolve through configured providers in priority order declaring the exact capability set."""
 
         _key, result = self.resolve_with_provider(request)
         return result

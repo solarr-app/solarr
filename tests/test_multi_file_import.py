@@ -1657,60 +1657,66 @@ def test_pack_pre_stage_does_not_recopy_held_or_already_placed_files_across_thre
             "Pack.Show.S01E02.1080p.BluRay.x264-GRP.mkv": 4096,
         },
     )
-    journal = ImportJournalStore(create_library_engine(tmp_path / "library.db"))
-    # Hold E02's destination path under an unrelated target/item so the pack
-    # passes the whole-acquisition refuse_held check and enters _import_each.
-    module = pipeline.imports._module_for(SHOW.owner)
-    assert module is not None
-    expanded = {item.key: item for item in module.expand(SHOW)}
-    e02_items = (expanded["s01e02"],)
-    e02_facts = pipeline.imports.file_facts(SHOW, record.quality, record.release, 4096)
-    e02_layout = module.import_layout(e02_items, e02_facts)
-    e02_dest = pipeline.imports.import_destination(SHOW, e02_layout, ".mkv", item_keys=("s01e02",))
-    holding = journal.create(
-        LibraryTarget("tv", "other-show"),
-        ("s01e01",),
-        "other-acq",
-        str(pipeline.library_root),
-        (
-            JournalPart(
-                str(tmp_path / "other.mkv"),
-                str(e02_dest.with_name("other.solarr-import")),
-                str(e02_dest),
-                "primary",
-                0,
+    engine = create_library_engine(tmp_path / "library.db")
+    try:
+        journal = ImportJournalStore(engine)
+        # Hold E02's destination path under an unrelated target/item so the pack
+        # passes the whole-acquisition refuse_held check and enters _import_each.
+        module = pipeline.imports._module_for(SHOW.owner)
+        assert module is not None
+        expanded = {item.key: item for item in module.expand(SHOW)}
+        e02_items = (expanded["s01e02"],)
+        e02_facts = pipeline.imports.file_facts(SHOW, record.quality, record.release, 4096)
+        e02_layout = module.import_layout(e02_items, e02_facts)
+        e02_dest = pipeline.imports.import_destination(
+            SHOW, e02_layout, ".mkv", item_keys=("s01e02",)
+        )
+        holding = journal.create(
+            LibraryTarget("tv", "other-show"),
+            ("s01e01",),
+            "other-acq",
+            str(pipeline.library_root),
+            (
+                JournalPart(
+                    str(tmp_path / "other.mkv"),
+                    str(e02_dest.with_name("other.solarr-import")),
+                    str(e02_dest),
+                    "primary",
+                    0,
+                ),
             ),
-        ),
-        (),
-    )
+            (),
+        )
 
-    copied: list[str] = []
-    original_copy = acquisition_import._copy_regular
+        copied: list[str] = []
+        original_copy = acquisition_import._copy_regular
 
-    def cross_device(src: Path, dst: Path, *, follow_symlinks: bool = True) -> None:
-        del src, dst, follow_symlinks
-        raise OSError(errno.EXDEV, "Invalid cross-device link")
+        def cross_device(src: Path, dst: Path, *, follow_symlinks: bool = True) -> None:
+            del src, dst, follow_symlinks
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
 
-    def counting_copy(src: Path, staged: Path) -> None:
-        copied.append(src.name)
-        original_copy(src, staged)
+        def counting_copy(src: Path, staged: Path) -> None:
+            copied.append(src.name)
+            original_copy(src, staged)
 
-    monkeypatch.setattr(acquisition_import.os, "link", cross_device)
-    monkeypatch.setattr(acquisition_import, "_copy_regular", counting_copy)
+        monkeypatch.setattr(acquisition_import.os, "link", cross_device)
+        monkeypatch.setattr(acquisition_import, "_copy_regular", counting_copy)
 
-    for _ in range(3):
-        outcome = pipeline.imports.import_completed(record.id)
-        assert outcome.state is AcquisitionState.GRABBED
+        for _ in range(3):
+            outcome = pipeline.imports.import_completed(record.id)
+            assert outcome.state is AcquisitionState.GRABBED
 
-    # E01 copied exactly once on poll 1 and never re-copied on polls 2 or 3;
-    # held E02 was never copied across any of the three polls.
-    assert copied == ["Pack.Show.S01E01.1080p.BluRay.x264-GRP.mkv"]
+        # E01 copied exactly once on poll 1 and never re-copied on polls 2 or 3;
+        # held E02 was never copied across any of the three polls.
+        assert copied == ["Pack.Show.S01E01.1080p.BluRay.x264-GRP.mkv"]
 
-    # Positive control: once the holding entry is cleared, poll 4 copies E02 and finishes.
-    journal.advance(holding.id, "rolled_back")
-    finished = pipeline.imports.import_completed(record.id)
-    assert finished.state is AcquisitionState.IMPORTED
-    assert copied == [
-        "Pack.Show.S01E01.1080p.BluRay.x264-GRP.mkv",
-        "Pack.Show.S01E02.1080p.BluRay.x264-GRP.mkv",
-    ]
+        # Positive control: once the holding entry is cleared, poll 4 copies E02 and finishes.
+        journal.advance(holding.id, "rolled_back")
+        finished = pipeline.imports.import_completed(record.id)
+        assert finished.state is AcquisitionState.IMPORTED
+        assert copied == [
+            "Pack.Show.S01E01.1080p.BluRay.x264-GRP.mkv",
+            "Pack.Show.S01E02.1080p.BluRay.x264-GRP.mkv",
+        ]
+    finally:
+        engine.dispose()

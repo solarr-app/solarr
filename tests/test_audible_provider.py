@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from solarr.builtins._audible import AudibleMetadataProvider
+from solarr.builtins._audible import AudibleMetadataProvider, _rating
 from solarr.builtins.audible import definition
 from solarr.host import WriteCoordinator
 from solarr.metadata import MetadataProviderService
@@ -307,6 +307,20 @@ def test_audible_lookup_respects_region_prefix_and_ignores_non_audiobook_kinds(
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    "overall",
+    [
+        {"average_rating": float("nan"), "num_ratings": 10},
+        {"average_rating": float("inf"), "num_ratings": 10},
+        {"average_rating": float("-inf"), "num_ratings": 10},
+        {"display_average_rating": "NaN", "num_ratings": 10},
+        {"display_average_rating": "inf", "num_ratings": 10},
+    ],
+)
+def test_audible_rating_ignores_non_finite_scores(overall: dict[str, object]) -> None:
+    assert _rating({"overall_distribution": overall}) is None
 
 
 def test_audible_probe_reports_reachability(server_url: str) -> None:

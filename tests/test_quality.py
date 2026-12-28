@@ -523,5 +523,7 @@ def test_grade_audio_facts_ranks_flac_m4b_aac_and_mp3_bitrates() -> None:
     assert grade_audio_facts(None, Path("book.flac")) == "flac"
     assert grade_audio_facts(None, Path("book.m4b")) == "m4b-standard"
     assert grade_audio_facts(None, Path("book.m4a")) == "aac-standard"
+    assert grade_audio_facts(None, Path("book.opus")) == "aac-standard"
+    assert grade_audio_facts(None, Path("book.ogg")) == "aac-standard"
     assert grade_audio_facts(None, Path("book.mp3")) == "mp3-standard"
     assert grade_audio_facts(None, Path("book.bin")) == "unknown"

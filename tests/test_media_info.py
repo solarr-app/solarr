@@ -1269,6 +1269,20 @@ def test_read_probe_extracts_chapters_and_normalizes_m4b_asin_aliases() -> None:
     )
     assert dict(direct.tags)["asin"] == "B00DIRECT1"
 
+    canonical_over_alias = read_probe(
+        {
+            "format": {
+                "tags": {
+                    "audible_asin": "B00ALIAS11",
+                    "cdek": "B00CDEK222",
+                    "ASIN": "B00CANON33",
+                }
+            },
+            "streams": [_stream(0, "audio", codec_name="aac")],
+        }
+    )
+    assert dict(canonical_over_alias.tags)["asin"] == "B00CANON33"
+
     legacy = json.loads(facts.to_json())
     del legacy["chapters"]
     restored = MediaFacts.from_stored(json.dumps(legacy))
@@ -1276,7 +1290,10 @@ def test_read_probe_extracts_chapters_and_normalizes_m4b_asin_aliases() -> None:
     assert restored.chapters == 0
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg and ffprobe")
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+    reason="needs ffmpeg and ffprobe",
+)
 def test_ffprobe_reads_real_m4b_with_itunes_freeform_asin_atom_and_chapters(
     tmp_path: Path,
 ) -> None:

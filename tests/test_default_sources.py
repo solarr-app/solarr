@@ -137,9 +137,8 @@ def test_a_host_from_before_the_thetvdb_key_does_not_gain_the_source(
     assert _sources(database) == DEFAULTS
 
 
-def test_a_host_from_before_audible_does_not_gain_the_source(
-    tmp_path: Path, shared_tmdb_token: str
-) -> None:
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_host_from_before_audible_does_not_gain_the_source(tmp_path: Path) -> None:
     """Hosts whose default-sources marker is already set are left untouched."""
 
     database = tmp_path / "library.db"

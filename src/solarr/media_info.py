@@ -259,14 +259,23 @@ def _tag_value(value: object) -> str:
 
 
 def _kept_tags(*sections: Json) -> tuple[tuple[str, str], ...]:
-    """The listed tags; the first section to state one wins."""
+    """The listed tags; the first section to state one wins.
+
+    Within a section, a canonical tag name takes precedence over an alias.
+    """
 
     found: dict[str, str] = {}
     for section in sections:
+        aliases: list[tuple[str, object]] = []
         for key, value in _tags(section).items():
             raw = key.casefold()
-            name = _TAG_ALIASES.get(raw, raw)
-            if name in _TAG_NAMES and name not in found and (text := _tag_value(value)):
+            if raw in _TAG_NAMES:
+                if raw not in found and (text := _tag_value(value)):
+                    found[raw] = text
+            elif (name := _TAG_ALIASES.get(raw)) is not None:
+                aliases.append((name, value))
+        for name, value in aliases:
+            if name not in found and (text := _tag_value(value)):
                 found[name] = text
     return tuple((name, found[name]) for name in _TAG_NAMES if name in found)
 

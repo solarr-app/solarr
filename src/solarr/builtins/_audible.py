@@ -8,6 +8,7 @@ so a multi-region host can route lookups directly to the matching instance.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from datetime import date
@@ -262,7 +263,7 @@ def _rating(value: object) -> MetadataRating | None:
                 score = float(raw_display)
             except ValueError:
                 score = None
-    if score is None or score < 0:
+    if score is None or not math.isfinite(score) or score < 0:
         return None
     votes = max(0, integer_value(overall.get("num_ratings")) or 0)
     return MetadataRating("audible", round(min(10.0, score * 2.0), 4), votes)

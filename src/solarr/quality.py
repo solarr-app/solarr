@@ -340,6 +340,8 @@ def grade_audio_facts(facts: MediaFacts | None, path: Path) -> str:
         ".m4b": "m4b-standard",
         ".m4a": "aac-standard",
         ".aac": "aac-standard",
+        ".opus": "aac-standard",
+        ".ogg": "aac-standard",
         ".mp3": "mp3-standard",
     }.get(suffix, "unknown")
 

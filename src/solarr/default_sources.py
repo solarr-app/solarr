@@ -34,7 +34,7 @@ def offer_default_metadata_sources(
     """Give a new host TMDB, TheTVDB, TVmaze and Audible, so titles can be found at once.
 
     Offered once: the marker keeps a removed source removed, even on a host that
-    looks new again. A build with no shared TheTVDB key offers the other two. One
+    looks new again. A build with no shared TheTVDB key offers the other three. One
     with no shared TMDB token offers nothing: series sources alone would tick the
     setup checklist's metadata step on a host that cannot look up a movie. Call it
     before a configured first administrator is created. Returns whether it added
