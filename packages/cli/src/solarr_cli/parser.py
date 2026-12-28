@@ -190,7 +190,8 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
             metavar="KIND",
             help=(
                 "a media kind whose releases it judges (solarr media-kind list); repeat; "
-                "none means every kind"
+                "omitting it defaults to movie and TV on create and keeps the current kinds "
+                "on update"
             ),
         )
     _add_read_commands(format_actions)

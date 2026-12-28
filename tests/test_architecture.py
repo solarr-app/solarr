@@ -616,3 +616,21 @@ def test_the_emulated_versions_are_the_same_everywhere() -> None:
 
     assert verifier == dict(EMULATED_VERSIONS)
     assert DEFAULTS == dict(EMULATED_VERSIONS)
+
+
+def test_media_package_never_imports_host_composition_services() -> None:
+    """``solarr.media`` stays a pure seam free of discovery/write/registry cycles."""
+
+    forbidden = ("solarr.discovery", "solarr.library_writes", "solarr.media_types")
+    media_root = APPLICATION_ROOT / "media"
+    violations: dict[str, list[str]] = {}
+    for path in sorted(media_root.rglob("*.py")):
+        bad = [
+            f"line {line}: {name}"
+            for line, name in _names_imported_by(path)
+            if any(name == prefix or name.startswith(f"{prefix}.") for prefix in forbidden)
+        ]
+        if bad:
+            violations[_relative(path)] = bad
+
+    assert not violations

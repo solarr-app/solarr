@@ -43,6 +43,7 @@ from solarr.media import (
     MediaClaim,
     MediaItem,
     PresentableModule,
+    ReleaseReading,
     TargetPresentation,
     item_summary,
     states_media,
@@ -57,7 +58,7 @@ from solarr.subtitle_files import (
 )
 from solarr.transaction import commit_pending
 from solarr.upgrades import ItemFileService
-from solarr_parser import ParsedRelease, Revision, parse_candidates, parse_path_candidates
+from solarr_parser import Revision, parse_candidates, parse_path_candidates
 
 __all__ = [
     "ImportRequest",
@@ -416,8 +417,9 @@ class ManualImportService:
         root: Path,
         relative: str,
     ) -> tuple[MatchCandidate, ...]:
+        views = _views(root, relative)
         claims: frozenset[MediaClaim] = frozenset()
-        for view in _views(root, relative):
+        for view in views:
             claims = coordinator.resolve_path(view)
             if claims:
                 break
@@ -505,7 +507,7 @@ class ManualImportService:
         items = self._items(module, request)
         reading = self._reading(module, root, request)
         quality = self._quality(request.target, reading, source)
-        revision = reading.quality.revision if reading is not None else Revision()
+        revision = reading.revision if reading is not None else Revision()
         # The file is recorded with its own name as the release title, so it
         # is named from the same facts it will be graded on (ADR-0050 Decision 9).
         facts = self._policy_for(request.target).naming_facts(
@@ -605,7 +607,7 @@ class ManualImportService:
     @staticmethod
     def _reading(
         module: ImportableModule, root: Path, request: ImportRequest
-    ) -> ParsedRelease | None:
+    ) -> ReleaseReading | None:
         """The target's own reading of the path when it has one, else the neutral one."""
 
         coordinator = ClaimCoordinator((module,))
@@ -615,14 +617,14 @@ class ManualImportService:
                 request.target, coordinator.resolve_path(view, scope=(request.target,))
             )
             if selected:
-                return selected[0].interpretation
+                return selected[0].reading
         for view in views:
-            neutral = parse_path_candidates(view)
+            neutral = module.reader.parse_path_candidates(view)
             if neutral:
                 return neutral[0]
         return None
 
-    def _quality(self, target: LibraryTarget, reading: ParsedRelease | None, source: Path) -> str:
+    def _quality(self, target: LibraryTarget, reading: ReleaseReading | None, source: Path) -> str:
         if reading is None:
             return UNKNOWN_QUALITY
         size = source.stat(follow_symlinks=False).st_size
@@ -908,11 +910,15 @@ def _folder_claims(
     path = PurePosixPath(relative)
     folders = (root.name, *path.parts[:-1])
     for index, folder in enumerate(folders):
-        neutral = parse_candidates(folder)
+        neutral_by_domain: dict[str, tuple[ReleaseReading, ...]] = {}
+        for module in modules.values():
+            domain = module.reader.domain
+            if domain not in neutral_by_domain:
+                neutral_by_domain[domain] = module.reader.parse_candidates(folder)
         scope = tuple(
             target
             for module in modules.values()
-            for target in module.possible_targets(folder, neutral)
+            for target in module.possible_targets(folder, neutral_by_domain[module.reader.domain])
         )
         if not scope:
             continue
@@ -920,10 +926,18 @@ def _folder_claims(
         claims = coordinator.resolve_path(scoped_path, scope=scope)
         scoped_targets = set(scope)
         claimed_targets = {claim.target for claim in claims}
-        if len(scoped_targets) > 1 and len(claimed_targets) == 1:
-            # The folder title itself is ambiguous. Do not guess the one target
-            # whose catalogue happens to fit this file's numbering.
-            return frozenset()
+        if len(claimed_targets) == 1:
+            (claimed_target,) = claimed_targets
+            claimed_domain = modules[claimed_target.owner].reader.domain
+            same_domain_scoped = {
+                target
+                for target in scoped_targets
+                if modules[target.owner].reader.domain == claimed_domain
+            }
+            if len(same_domain_scoped) > 1:
+                # The folder title itself is ambiguous. Do not guess the one target
+                # whose catalogue happens to fit this file's numbering.
+                return frozenset()
         # A path parser can read both the individual file and its enclosing
         # season folder. Manual import is deciding what this file contains, so
         # retain the narrowest valid reading per target before its module ranks

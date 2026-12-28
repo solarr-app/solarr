@@ -93,7 +93,10 @@ absolute numbering, ordinal and season-title seasons and packs, and per-episode
 scene numbering (manual ADR-0077, plus automatic TheXEM population delivered in
 ADR-0080). Full AniDB mapping remains post-v1.
 
-Music/books modules, Nuitka distribution and a built-in indexer manager remain
+Audiobook support entered active post-v1 architectural work on 2026-12-27
+([ADR-0089](docs/adr/0089-audiobook-media-model-and-first-party-types.md),
+[ADR-0090](docs/adr/0090-media-reader-seam-and-quality-domains.md)). Music
+and ebook modules, Nuitka distribution and a built-in indexer manager remain
 post-v1 candidates. User accounts with built-in roles entered scope on
 2026-10-10 at the maintainer's request
 ([ADR-0054](docs/adr/0054-user-accounts-and-built-in-roles.md)). Prowlarr is the current

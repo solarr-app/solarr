@@ -744,7 +744,7 @@ export type CustomFormatRow = {
   name: string
   enabled: boolean
   includeWhenRenaming: boolean
-  /** The media kinds whose releases it judges; empty is every kind. */
+  /** The media kinds whose releases it judges. */
   mediaKinds: readonly string[]
   specifications: readonly SpecificationRow[]
 }

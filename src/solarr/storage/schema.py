@@ -392,6 +392,9 @@ class QualityProfileRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     profile_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    domain: Mapped[str] = mapped_column(
+        String, nullable=False, default="video", server_default=text("'video'")
+    )
     # NULL means any language, which is not the same as a profile that requires
     # the parser's own "unknown" language.
     language: Mapped[str | None] = mapped_column(String)
@@ -459,8 +462,8 @@ class CustomFormatRow(Base):
     # Carried for a syncing client that sets it; nothing reads it until this
     # host has a naming configuration (ADR-0028 Decisions 11 and 12).
     include_when_renaming: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # The media kinds the format judges, sorted and comma-joined; empty is
-    # every kind.
+    # The media kinds the format judges, sorted and comma-joined. Migration
+    # 0060 backfilled legacy empty values ("") to "movie,tv" (ADR-0090).
     media_kinds: Mapped[str] = mapped_column(String, nullable=False, default="", server_default="")
 
 

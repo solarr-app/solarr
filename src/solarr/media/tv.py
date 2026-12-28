@@ -78,6 +78,7 @@ from .presentation import (
     sort_key,
     unreleased,
 )
+from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
 
 LocatorT = TypeVar("LocatorT")
 
@@ -559,6 +560,7 @@ class TvModule:
         naming: Mapping[str, str] | None = None,
         *,
         index_titles: bool = True,
+        reader: ReleaseReader = DEFAULT_VIDEO_READER,
     ) -> None:
         """``index_titles=False`` defers the title bindings to first matching use.
 
@@ -572,6 +574,7 @@ class TvModule:
         if not owner.strip():
             raise ValueError("module owner must be non-blank")
         self._owner = owner
+        self._reader = reader
         # Configured naming (ADR-0050); absent means the defaults, which are
         # the names this module rendered before naming was configurable.
         self._naming = resolve_values(NAMING.fields, naming)
@@ -589,15 +592,22 @@ class TvModule:
         return self._owner
 
     @property
+    def reader(self) -> ReleaseReader:
+        return self._reader
+
+    @property
     def feed_categories(self) -> tuple[int, ...]:
         """The Newznab TV family; a parent category includes its children."""
 
         return (5000,)
 
     def possible_targets(
-        self, release_value: str, neutral: tuple[ParsedRelease, ...]
+        self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:
-        return self._bindings().named(release_value, neutral)
+        parsed = tuple(
+            detail for reading in neutral if (detail := video_detail(reading)) is not None
+        )
+        return self._bindings().named(release_value, parsed)
 
     def _bindings(self) -> BindingIndex:
         """Every target's title bindings, indexed on first use.
@@ -794,22 +804,28 @@ class TvModule:
     def claims(
         self,
         evaluation: TargetEvaluation,
-        interpretations: tuple[ParsedRelease, ...],
+        interpretations: tuple[ReleaseReading, ...],
     ) -> frozenset[MediaClaim]:
         state = self._state(evaluation.target)
         record = state.record
         bindings = self._titles()[record.target.key].bindings
-        named = view_names_target(interpretations, frozenset(bindings))
+        pairs = tuple(
+            (reading, detail)
+            for reading in interpretations
+            if (detail := video_detail(reading)) is not None
+        )
+        parsed_view = tuple(parsed for _, parsed in pairs)
+        named = view_names_target(parsed_view, frozenset(bindings))
         # Exact title first, as upstream's series lookup: when another reading
         # of the name states a longer library title (`Black Clover 2nd Season`
         # as a series, or an alias of another or of this series), a reading
         # titled by its prefix (`Black Clover`, season 2) does not claim it.
         stated = {
-            interpretation: release_title_keys(interpretation) for interpretation in interpretations
+            interpretation: release_title_keys(interpretation) for interpretation in parsed_view
         }
         bound_keys = self._bindings().keys
         claims: set[MediaClaim] = set()
-        for interpretation in interpretations:
+        for reading, interpretation in pairs:
             # The whole stated title before its parts, as upstream tries
             # `SeriesTitle` before `AllTitles`: `The Office (US)` bound by
             # another series is not claimed through its part `The Office`.
@@ -841,7 +857,7 @@ class TvModule:
             episodes, season_scope = scoped
             items = self._resolve_items(state, interpretation, episodes, season_scope)
             if items and self._within_season_scope(state, items, season_scope):
-                claims.add(MediaClaim(record.target, interpretation, items))
+                claims.add(MediaClaim(record.target, reading, items))
         return frozenset(claims)
 
     def select(
@@ -1102,7 +1118,7 @@ class TvModule:
                 )
         return None
 
-    def restates_grab(self, own: MediaClaim, grabbed: ParsedRelease) -> bool:
+    def restates_grab(self, own: MediaClaim, grabbed: ReleaseReading) -> bool:
         """``Show S02E11`` holding ``Show 2nd Season - 11`` (ADR-0061).
 
         Where that whole title is an alias of the series, no season is read
@@ -1110,8 +1126,11 @@ class TvModule:
         grabbed season, so a true absolute number keeps its own episode.
         """
 
+        parsed = video_detail(grabbed)
+        if parsed is None:
+            return False
         file = own.interpretation.episodes
-        release = grabbed.episodes
+        release = parsed.episodes
         return (
             file is not None
             and release is not None

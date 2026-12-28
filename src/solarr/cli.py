@@ -32,7 +32,7 @@ from solarr.compat.importers import (
     UpstreamImporter,
     report_payload,
 )
-from solarr.formats import CustomFormat
+from solarr.formats import DEFAULT_VIDEO_KINDS, CustomFormat
 from solarr.host import DatabaseLease, DatabaseOwnedError, WriteCoordinator
 from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
 from solarr.managed_plugins.commands import (
@@ -42,6 +42,7 @@ from solarr.managed_plugins.commands import (
 )
 from solarr.managed_plugins.records import plugins_root
 from solarr.media import (
+    DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
     TV_NAMING,
     ClaimCoordinator,
@@ -80,6 +81,7 @@ from solarr.native import (
 )
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import (
+    QualityCatalog,
     QualityProfile,
     QualityProfileInUseError,
     QualityRegistry,
@@ -288,13 +290,13 @@ def _quality_profile(arguments: argparse.Namespace) -> QualityProfile:
 def _media_kinds() -> tuple[str, ...]:
     """The kinds a running host would list, without composing one."""
 
-    from solarr.api import MEDIA_KINDS
+    from solarr.media_types import BUILTIN_OWNERS
 
-    return MEDIA_KINDS
+    return BUILTIN_OWNERS
 
 
 def _custom_format(
-    arguments: argparse.Namespace, kept: frozenset[str] = frozenset()
+    arguments: argparse.Namespace, kept: frozenset[str] = DEFAULT_VIDEO_KINDS
 ) -> CustomFormat:
     from solarr.routes.quality import FormatBody, _format
 
@@ -514,6 +516,20 @@ def _series_view(record: TvRecord, details: LibraryDetailService) -> dict[str, o
     return _series_json(record, details.get(record.target), details.monitored_items(record.target))
 
 
+def _quality_profiles(
+    engine: Engine, writes: WriteCoordinator, formats: CustomFormatService
+) -> QualityProfileService:
+    registry = QualityRegistry()
+    return QualityProfileService(
+        registry,
+        QualityProfileStore(engine),
+        writes,
+        formats,
+        catalog=QualityCatalog.default(registry),
+        reader_for=lambda _owner: DEFAULT_VIDEO_READER,
+    )
+
+
 def _execute_import(arguments: argparse.Namespace, engine: Engine, store: LibraryStore) -> object:
     """Run one upstream import, offline only.
 
@@ -529,7 +545,7 @@ def _execute_import(arguments: argparse.Namespace, engine: Engine, store: Librar
     formats = CustomFormatService(CustomFormatStore(engine), writes, _media_kinds)
     importer = UpstreamImporter(
         store,
-        QualityProfileService(QualityRegistry(), QualityProfileStore(engine), writes, formats),
+        _quality_profiles(engine, writes, formats),
         formats,
         ItemFileService(ItemFileStore(engine), writes),
         ImportMappingStore(engine),
@@ -806,12 +822,7 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
                     if kind == "custom-format"
                     else _execute_profile(
                         arguments,
-                        QualityProfileService(
-                            QualityRegistry(),
-                            QualityProfileStore(engine),
-                            writes,
-                            formats,
-                        ),
+                        _quality_profiles(engine, writes, formats),
                     )
                 )
             else:
@@ -819,9 +830,8 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
                 details = LibraryDetailService(
                     TargetDetailStore(engine), ItemMonitoringStore(engine), writes
                 )
-                profiles = QualityProfileService(
-                    QualityRegistry(),
-                    QualityProfileStore(engine),
+                profiles = _quality_profiles(
+                    engine,
                     writes,
                     CustomFormatService(CustomFormatStore(engine), writes, _media_kinds),
                 )

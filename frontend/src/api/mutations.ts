@@ -1249,7 +1249,7 @@ export type CustomFormatInput = {
   name: string
   enabled: boolean
   includeWhenRenaming: boolean
-  /** Empty judges every kind. */
+  /** Media kinds whose releases the format judges; empty defaults on create or keeps current kinds on update. */
   mediaKinds: readonly string[]
   specifications: readonly {
     kind: string
@@ -1355,7 +1355,7 @@ export type FormatTransferInput = {
 export type FormatTranslateInput = FormatTransferInput & {
   documents: readonly Readonly<Record<string, unknown>>[]
   replace: boolean
-  /** The kinds the formats will judge; empty is every kind. */
+  /** The kinds the formats will judge; empty defaults to movie and tv. */
   mediaKinds: readonly string[]
 }
 

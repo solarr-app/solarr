@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from solarr.media import (
+    DEFAULT_VIDEO_READER,
     ClaimCoordinator,
     EpisodeRecord,
     LibraryTarget,
@@ -14,6 +15,8 @@ from solarr.media import (
     MovieEdition,
     MovieModule,
     MovieRecord,
+    ReleaseReader,
+    ReleaseReading,
     TargetEvaluation,
     TargetProvenance,
     TitleAlias,
@@ -26,7 +29,6 @@ from solarr_parser import (
     ParsedRelease,
     TitleContext,
     normalize_title,
-    parse_candidates,
 )
 
 from .conftest import calls_of
@@ -48,8 +50,12 @@ class BrokenModule:
     def owner(self) -> str:
         return "broken"
 
+    @property
+    def reader(self) -> ReleaseReader:
+        return DEFAULT_VIDEO_READER
+
     def possible_targets(
-        self, release_value: str, neutral: tuple[ParsedRelease, ...]
+        self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:
         del release_value, neutral
         if self.violation == "duplicate-target":
@@ -69,7 +75,7 @@ class BrokenModule:
     def claims(
         self,
         evaluation: TargetEvaluation,
-        interpretations: tuple[ParsedRelease, ...],
+        interpretations: tuple[ReleaseReading, ...],
     ) -> frozenset[MediaClaim]:
         interpretation = interpretations[0]
         claim_target = evaluation.target
@@ -108,6 +114,10 @@ class FakeModule:
     def owner(self) -> str:
         return "test"
 
+    @property
+    def reader(self) -> ReleaseReader:
+        return DEFAULT_VIDEO_READER
+
     def __init__(self) -> None:
         self.target = target(self.owner, "shared-title")
         self.media_item = MediaItem(self.target, "only-item")
@@ -116,10 +126,17 @@ class FakeModule:
         return (self.target,)
 
     def possible_targets(
-        self, release_value: str, neutral: tuple[ParsedRelease, ...]
+        self, release_value: str, neutral: tuple[ReleaseReading, ...]
     ) -> tuple[LibraryTarget, ...]:
         del release_value
-        return (self.target,) if any(item.title == self.title for item in neutral) else ()
+        return (
+            (self.target,)
+            if any(
+                isinstance(item.detail, ParsedRelease) and item.detail.title == self.title
+                for item in neutral
+            )
+            else ()
+        )
 
     def parser_context(self, target: LibraryTarget) -> TitleContext:
         assert target == self.target
@@ -132,9 +149,16 @@ class FakeModule:
     def claims(
         self,
         evaluation: TargetEvaluation,
-        interpretations: tuple[ParsedRelease, ...],
+        interpretations: tuple[ReleaseReading, ...],
     ) -> frozenset[MediaClaim]:
-        match = next((item for item in interpretations if item.title == self.title), None)
+        match = next(
+            (
+                item
+                for item in interpretations
+                if isinstance(item.detail, ParsedRelease) and item.detail.title == self.title
+            ),
+            None,
+        )
         if match is None:
             return frozenset()
         return frozenset((MediaClaim(evaluation.target, match, (self.media_item,)),))
@@ -490,11 +514,11 @@ def test_movie_selection_prefers_a_named_edition_over_the_default() -> None:
     claims = ClaimCoordinator((module,)).resolve(
         "Blade.Runner.1982.Directors.Cut.1080p.BluRay-GROUP"
     )
-    interpretation = next(iter(claims)).interpretation
+    reading = next(iter(claims)).reading
     both = frozenset(
         (
-            MediaClaim(movie, interpretation, (theatrical.item,)),
-            MediaClaim(movie, interpretation, (directors.item,)),
+            MediaClaim(movie, reading, (theatrical.item,)),
+            MediaClaim(movie, reading, (directors.item,)),
         )
     )
 
@@ -513,9 +537,11 @@ def test_episodes_sharing_an_air_date_store_and_only_lose_that_dated_lookup() ->
     module = TvModule("tv", (TvRecord(series, "Breaking Bad", (), (*minisodes, finale)),))
     evaluation = TargetEvaluation(series, TargetProvenance.SCOPED)
     base = ParsedRelease("x", "Breaking Bad", "Breaking Bad", "breaking bad")
-    shared = replace(base, episodes=Episodes(air_date=date(2009, 2, 17)))
-    unique = replace(base, episodes=Episodes(air_date=date(2013, 9, 29)))
-    numbered = replace(base, episodes=Episodes(seasons=(0,), numbers=(2,)))
+    shared = DEFAULT_VIDEO_READER.wrap(replace(base, episodes=Episodes(air_date=date(2009, 2, 17))))
+    unique = DEFAULT_VIDEO_READER.wrap(replace(base, episodes=Episodes(air_date=date(2013, 9, 29))))
+    numbered = DEFAULT_VIDEO_READER.wrap(
+        replace(base, episodes=Episodes(seasons=(0,), numbers=(2,)))
+    )
 
     assert not module.claims(evaluation, (shared,))
     assert only_items(module.claims(evaluation, (unique,))) == {("s05e16",)}
@@ -531,8 +557,8 @@ def test_daily_part_still_separates_two_episodes_sharing_an_air_date() -> None:
     base = ParsedRelease("x", "Parts", "Parts", "parts")
 
     for part, key in ((1, "s20e01"), (2, "s20e02")):
-        interpretation = replace(
-            base, episodes=Episodes(air_date=date(2015, 9, 7), daily_part=part)
+        interpretation = DEFAULT_VIDEO_READER.wrap(
+            replace(base, episodes=Episodes(air_date=date(2015, 9, 7), daily_part=part))
         )
         assert only_items(module.claims(evaluation, (interpretation,))) == {(key,)}
 
@@ -557,9 +583,11 @@ def test_a_daily_release_dated_weeks_ahead_is_refused_as_a_misparse(
     show = episode(series, 2026, 1, air_date=aired)
     module = TvModule("tv", (TvRecord(series, "Late Show", (), (show,)),))
     evaluation = TargetEvaluation(series, TargetProvenance.SCOPED)
-    interpretation = replace(
-        ParsedRelease("x", "Late Show", "Late Show", "lateshow"),
-        episodes=Episodes(air_date=aired),
+    interpretation = DEFAULT_VIDEO_READER.wrap(
+        replace(
+            ParsedRelease("x", "Late Show", "Late Show", "lateshow"),
+            episodes=Episodes(air_date=aired),
+        )
     )
 
     (claim,) = module.claims(evaluation, (interpretation,))
@@ -636,10 +664,14 @@ def test_tv_rejects_partial_and_conflicting_numbering_resolution() -> None:
     module = TvModule("tv", (TvRecord(series, "Show", (), (first, second)),))
     evaluation = TargetEvaluation(series, TargetProvenance.SCOPED)
     base = ParsedRelease("x", "Show", "Show", "show")
-    partial = replace(base, episodes=Episodes(seasons=(1,), numbers=(1, 3)))
-    conflict = replace(
-        base,
-        episodes=Episodes(seasons=(1,), numbers=(1,), absolute_numbers=(11,)),
+    partial = DEFAULT_VIDEO_READER.wrap(
+        replace(base, episodes=Episodes(seasons=(1,), numbers=(1, 3)))
+    )
+    conflict = DEFAULT_VIDEO_READER.wrap(
+        replace(
+            base,
+            episodes=Episodes(seasons=(1,), numbers=(1,), absolute_numbers=(11,)),
+        )
     )
 
     assert not module.claims(evaluation, (partial,))
@@ -649,12 +681,14 @@ def test_tv_rejects_partial_and_conflicting_numbering_resolution() -> None:
 def test_scoped_identity_does_not_override_a_conflicting_title() -> None:
     series = target("tv", "show")
     module = TvModule("tv", (TvRecord(series, "Show", (), (episode(series, 1, 1),)),))
-    conflicting = ParsedRelease(
-        "Other.S01E01",
-        "Other",
-        "Other",
-        "other",
-        episodes=Episodes(seasons=(1,), numbers=(1,)),
+    conflicting = DEFAULT_VIDEO_READER.wrap(
+        ParsedRelease(
+            "Other.S01E01",
+            "Other",
+            "Other",
+            "other",
+            episodes=Episodes(seasons=(1,), numbers=(1,)),
+        )
     )
 
     claims = module.claims(
@@ -870,10 +904,14 @@ def test_movie_year_and_external_id_mismatches_veto_claims() -> None:
         imdb_id="456",
     )
 
-    assert module.claims(evaluation, (matching,))
-    assert not module.claims(evaluation, (replace(matching, year=2023),))
-    assert not module.claims(evaluation, (replace(matching, tmdb_id=999),))
-    assert not module.claims(evaluation, (replace(matching, imdb_id="999"),))
+    assert module.claims(evaluation, (DEFAULT_VIDEO_READER.wrap(matching),))
+    assert not module.claims(evaluation, (DEFAULT_VIDEO_READER.wrap(replace(matching, year=2023)),))
+    assert not module.claims(
+        evaluation, (DEFAULT_VIDEO_READER.wrap(replace(matching, tmdb_id=999)),)
+    )
+    assert not module.claims(
+        evaluation, (DEFAULT_VIDEO_READER.wrap(replace(matching, imdb_id="999")),)
+    )
 
 
 def test_modules_reject_foreign_and_unknown_targets() -> None:
@@ -973,7 +1011,10 @@ def test_discovery_looks_bindings_up_instead_of_testing_every_target(
         calls.clear()
         named = {
             release: tuple(
-                found.key for found in module.possible_targets(release, parse_candidates(release))
+                found.key
+                for found in module.possible_targets(
+                    release, DEFAULT_VIDEO_READER.parse_candidates(release)
+                )
             )
             for release in releases
         }
@@ -1057,7 +1098,7 @@ def test_the_binding_index_names_what_testing_each_target_names() -> None:
     }
 
     for release, targets in pinned.items():
-        neutral = parse_candidates(release)
+        neutral = DEFAULT_VIDEO_READER.parse_candidates(release)
         answered: list[str] = []
         for library, alone in libraries:
             named = library.possible_targets(release, neutral)

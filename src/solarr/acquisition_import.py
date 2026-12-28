@@ -45,6 +45,7 @@ from solarr.media import (
     MediaItem,
     MediaTypeModule,
     PresentableModule,
+    ReleaseReading,
     describe_items,
     presented_items,
 )
@@ -59,7 +60,7 @@ from solarr.subtitle_files import (
     place_subtitles,
 )
 from solarr.transaction import commit_pending
-from solarr_parser import ParsedRelease, Revision, parse, parse_path_candidates
+from solarr_parser import Revision
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, MetadataResult, Release
 
 # The pre-split name, which the diagnostic log shows as the component.
@@ -76,14 +77,14 @@ _UNREADABLE = "ffprobe finds no video in it, so the file is damaged or fake"
 
 def _grabbed_reading(
     coordinator: ClaimCoordinator, module: MediaTypeModule, record: AcquisitionRecord
-) -> ParsedRelease | None:
+) -> ReleaseReading | None:
     """How the grabbed release's name reads as its target, if it names it."""
 
     if record.release is None:
         return None
     claims = coordinator.resolve(record.release.title, scope=(record.target,))
     selected = module.select(record.target, claims)
-    return selected[0].interpretation if selected else None
+    return selected[0].reading if selected else None
 
 
 def _file_items(
@@ -92,7 +93,7 @@ def _file_items(
     target: LibraryTarget,
     root: Path | None,
     source: Path,
-    grabbed: ParsedRelease | None,
+    grabbed: ReleaseReading | None,
 ) -> tuple[MediaClaim | None, bool]:
     """The claim one video of a transfer reads as, by its module's reading of
     its path, and whether that reading came from its folders rather than its name.
@@ -107,7 +108,11 @@ def _file_items(
     """
 
     views = [(source.name, False)]
-    if not parse_path_candidates(source.name) and root is not None and source.is_relative_to(root):
+    if (
+        not module.reader.parse_path_candidates(source.name)
+        and root is not None
+        and source.is_relative_to(root)
+    ):
         views.append((f"{root.name}/{source.relative_to(root).as_posix()}", True))
     for view, from_folder in views:
         claims = coordinator.resolve_path(view, scope=(target,), grabbed=grabbed)
@@ -138,7 +143,7 @@ def _import_refusal(
 
 
 def _restates_grab(
-    module: MediaTypeModule, claim: MediaClaim, grabbed: ParsedRelease | None
+    module: MediaTypeModule, claim: MediaClaim, grabbed: ReleaseReading | None
 ) -> bool:
     return (
         grabbed is not None
@@ -1259,8 +1264,8 @@ class ImportPlacement:
         if record.quality is None or release is None:
             return {}
         policy = self._policy_for(record.target)
-        interpretation = parse(release.title)
-        revision = interpretation.quality.revision if interpretation is not None else Revision()
+        reading = policy.reader.parse_title(release.title)
+        revision = reading.revision if reading is not None else Revision()
         refused: dict[str, str] = {}
         for key in record.item_keys:
             present = self._files.get(record.target, key)
@@ -1377,9 +1382,10 @@ class ImportPlacement:
 
         if quality is None or release is None:
             return None
-        interpretation = parse(release.title)
-        revision = interpretation.quality.revision if interpretation is not None else Revision()
-        facts = self._policy_for(target).naming_facts(
+        policy = self._policy_for(target)
+        reading = policy.reader.parse_title(release.title)
+        revision = reading.revision if reading is not None else Revision()
+        facts = policy.naming_facts(
             quality, revision, release.title, release.size if size is None else size
         )
         return None if facts is None else replace(facts, media=media)
@@ -1397,8 +1403,8 @@ class ImportPlacement:
         release = record.release
         if record.quality is None or release is None:
             return
-        interpretation = parse(release.title)
-        revision = interpretation.quality.revision if interpretation is not None else Revision()
+        reading = self._policy_for(record.target).reader.parse_title(release.title)
+        revision = reading.revision if reading is not None else Revision()
         size = path.stat().st_size if path.is_file() else release.size
         for item_key in item_keys:
             self._files.record(

@@ -356,7 +356,7 @@ def _update(
         item.name for item in stored_formats if item.key != existing.key and item.applies_to(kind)
     )
     submitted = native_format(surface, payload, frozenset(), others)
-    shared = bool(surfaces.formats.judged_kinds(existing) - {kind})
+    shared = bool(existing.media_kinds - {kind})
     # A format's conditions are a set to upstream: every one is evaluated,
     # whatever its place, so a reordered list is no change to fork over.
     unchanged = (

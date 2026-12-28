@@ -21,7 +21,7 @@ from solarr.media import (
     TargetPresentation,
     WantedScopedModule,
 )
-from solarr.quality import DEFAULT_PROFILE
+from solarr.quality import DEFAULT_PROFILE, QualityProfile
 from solarr.transaction import acquire_write_lock, holds_uncommitted, store_session
 from solarr_plugin_api import MetadataResult
 
@@ -190,6 +190,7 @@ class LibrarySummaryStore:
         metadata: TargetMetadataStore,
         *,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
+        default_profiles: Mapping[str, QualityProfile] | None = None,
     ) -> None:
         self._engine = engine
         self._run_write = run_write
@@ -200,6 +201,9 @@ class LibrarySummaryStore:
         self._files = files
         self._metadata = metadata
         self._today = today
+        self._default_profiles: Mapping[str, QualityProfile] = (
+            {} if default_profiles is None else dict(default_profiles)
+        )
 
     def sync_in_transaction(self, today: date | None = None) -> None:
         """Catch up ``library_summaries`` inside the active write transaction.
@@ -424,11 +428,24 @@ class LibrarySummaryStore:
         qpa = TargetQualityProfileRow
 
         profile_rows = session.execute(
-            select(QualityProfileRow.profile_key, QualityProfileRow.name)
+            select(QualityProfileRow.profile_key, QualityProfileRow.name, QualityProfileRow.domain)
         ).all()
-        profile_names: dict[str, str] = {DEFAULT_PROFILE.key: DEFAULT_PROFILE.name}
-        for key, name in profile_rows:
+        profile_names: dict[str, str] = {}
+        profile_domains: dict[str, str] = {}
+        for key, name, domain in profile_rows:
             profile_names[key] = name
+            profile_domains[key] = domain
+
+        def resolved_default_name(default: QualityProfile) -> str:
+            if profile_domains.get(default.key) == default.domain:
+                return profile_names[default.key]
+            return default.name
+
+        fallback_default_name = resolved_default_name(DEFAULT_PROFILE)
+        default_names_by_owner = {
+            owner: resolved_default_name(default)
+            for owner, default in self._default_profiles.items()
+        }
 
         conditions: list[ColumnElement[bool]] = []
         if kind is not None:
@@ -457,6 +474,8 @@ class LibrarySummaryStore:
                 sort=sort,
                 descending=descending,
                 profile_names=profile_names,
+                default_names_by_owner=default_names_by_owner,
+                fallback_default_name=fallback_default_name,
             )
             total = len(matched_targets)
             last = max(1, ceil(total / size))
@@ -474,7 +493,13 @@ class LibrarySummaryStore:
                 return LibrarySummaryPage((), index, size, 0)
 
             offset = (index - 1) * size
-            order_columns = self._order_columns(sort, descending, profile_names)
+            order_columns = self._order_columns(
+                sort,
+                descending,
+                profile_names,
+                default_names_by_owner,
+                fallback_default_name,
+            )
             rows = [
                 (summary_row, detail_row, assigned_profile)
                 for summary_row, detail_row, assigned_profile in session.execute(
@@ -505,7 +530,6 @@ class LibrarySummaryStore:
             for owner, key, tag_id in tag_rows:
                 tags_by_target.setdefault(LibraryTarget(owner, key), []).append(tag_id)
 
-        default_name = profile_names[DEFAULT_PROFILE.key]
         items: list[LibrarySummaryRecord] = []
         for summary, detail_row, assigned_profile in rows:
             target = LibraryTarget(summary.owner, summary.target_key)
@@ -521,10 +545,11 @@ class LibrarySummaryStore:
                     detail_row.monitor_new_items is not False,
                 )
             )
+            owner_default_name = default_names_by_owner.get(summary.owner, fallback_default_name)
             profile = (
-                default_name
+                owner_default_name
                 if assigned_profile is None
-                else profile_names.get(assigned_profile, default_name)
+                else profile_names.get(assigned_profile, owner_default_name)
             )
             items.append(
                 LibrarySummaryRecord(
@@ -559,6 +584,8 @@ class LibrarySummaryStore:
         sort: str,
         descending: bool,
         profile_names: Mapping[str, str],
+        default_names_by_owner: Mapping[str, str],
+        fallback_default_name: str,
     ) -> list[LibraryTarget]:
         s = LibrarySummaryRow
         d = TargetDetailRow
@@ -586,7 +613,13 @@ class LibrarySummaryStore:
             scored.sort(key=lambda item: item[:6])
             return [item[6] for item in scored]
 
-        order_columns = self._order_columns(sort, descending, profile_names)
+        order_columns = self._order_columns(
+            sort,
+            descending,
+            profile_names,
+            default_names_by_owner,
+            fallback_default_name,
+        )
         ordered_rows = session.execute(
             select(s.owner, s.target_key, s.title, s.sort_title)
             .outerjoin(d, (d.owner == s.owner) & (d.target_key == s.target_key))
@@ -626,7 +659,11 @@ class LibrarySummaryStore:
 
     @staticmethod
     def _order_columns(
-        sort: str, descending: bool, profile_names: Mapping[str, str]
+        sort: str,
+        descending: bool,
+        profile_names: Mapping[str, str],
+        default_names_by_owner: Mapping[str, str],
+        fallback_default_name: str,
     ) -> tuple[ColumnElement[Any], ...]:
         s = LibrarySummaryRow
         d = TargetDetailRow
@@ -657,12 +694,24 @@ class LibrarySummaryStore:
         elif sort == "size":
             primary = s.size_bytes
         elif sort == "profile":
-            default_sort = _text_sort(profile_names[DEFAULT_PROFILE.key])
-            profile_key_expr = func.coalesce(qpa.profile_key, DEFAULT_PROFILE.key)
-            primary = case(
-                {key: _text_sort(name) for key, name in profile_names.items()},
-                value=profile_key_expr,
-                else_=default_sort,
+            fallback_sort = _text_sort(fallback_default_name)
+            owner_default_expr: Any = (
+                case(
+                    {owner: _text_sort(name) for owner, name in default_names_by_owner.items()},
+                    value=s.owner,
+                    else_=fallback_sort,
+                )
+                if default_names_by_owner
+                else fallback_sort
+            )
+            primary = (
+                case(
+                    {key: _text_sort(name) for key, name in profile_names.items()},
+                    value=qpa.profile_key,
+                    else_=owner_default_expr,
+                )
+                if profile_names
+                else owner_default_expr
             )
         elif sort == "status":
             primary = s.status_sort

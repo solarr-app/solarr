@@ -230,6 +230,31 @@ def test_external_definition_uses_process_transport(channel: ProcessPluginChanne
     assert result[0].title.startswith("Example")
 
 
+def test_release_categories_round_trip_across_plugin_channel(
+    channel: ProcessPluginChannel,
+) -> None:
+    from solarr.plugin_results import decode_result
+    from solarr_plugin_api import Release
+
+    generation = Generation("categories")
+    channel.activate(generation, factory, {}, "indexer")
+    result = channel.call(generation, "search", ("with_categories",), timeout=2)
+    assert isinstance(result, tuple) and len(result) == 1
+    assert isinstance(result[0], Release)
+    assert result[0].categories == (3030,)
+
+    legacy_json = (
+        '[{"title":"Legacy.Release","download_url":"https://example.invalid/dl",'
+        '"size":null,"info_url":null,"seeders":null,"protocol":"usenet",'
+        '"peers":null,"published":null}]'
+    )
+    decoded = decode_result("indexer", "search", legacy_json)
+    assert isinstance(decoded, tuple) and len(decoded) == 1
+    assert isinstance(decoded[0], Release)
+    assert decoded[0] == Release("Legacy.Release", "https://example.invalid/dl", protocol="usenet")
+    assert decoded[0].categories == ()
+
+
 def test_repeated_worker_exit_retains_failure_count_until_a_success(
     channel: ProcessPluginChannel,
 ) -> None:

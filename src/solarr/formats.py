@@ -20,9 +20,16 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import ClassVar, Protocol
 
+from solarr.media.reader import (
+    DEFAULT_VIDEO_READER,
+    ReleaseReading,
+    require_video_detail,
+    video_detail,
+)
 from solarr_parser import Language, Modifier, ParsedRelease, Resolution, Source
 
 __all__ = [
+    "DEFAULT_VIDEO_KINDS",
     "CustomFormat",
     "EditionSpecification",
     "FormatVerdict",
@@ -65,21 +72,40 @@ class SpecificationKind(StrEnum):
     SUBTITLE_LANGUAGE = "subtitle-language"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class ReleaseContext:
     """What a specification may look at.
 
-    A parsed interpretation plus the facts the parse cannot carry. Not a
-    :class:`~solarr_plugin_api.Release`: a stored file has the same
-    attributes and no release behind it, which is what lets the upgrade loop
-    grade what is already on disk with this same policy.
+    An opaque :class:`~solarr.media.ReleaseReading` plus the facts the parse
+    cannot carry. Not a :class:`~solarr_plugin_api.Release`: a stored file has
+    the same attributes and no release behind it, which is what lets the
+    upgrade loop grade what is already on disk with this same policy.
     """
 
-    interpretation: ParsedRelease
+    reading: ReleaseReading
     size: int | None = None
     #: The original language of the title the release is judged for; None when
     #: there is no such title or its language is not known.
     original_language: Language | None = None
+
+    def __init__(
+        self,
+        reading: ReleaseReading | ParsedRelease,
+        size: int | None = None,
+        original_language: Language | None = None,
+    ) -> None:
+        resolved = (
+            reading if isinstance(reading, ReleaseReading) else DEFAULT_VIDEO_READER.wrap(reading)
+        )
+        object.__setattr__(self, "reading", resolved)
+        object.__setattr__(self, "size", size)
+        object.__setattr__(self, "original_language", original_language)
+
+    @property
+    def interpretation(self) -> ParsedRelease:
+        """Typed video-module accessor over ``reading.detail``."""
+
+        return require_video_detail(self.reading)
 
     @property
     def languages(self) -> tuple[Language, ...]:
@@ -90,15 +116,15 @@ class ReleaseContext:
         it is in only when that is not the obvious one.
         """
 
-        if self.original_language is None or names_language(self.interpretation):
-            return self.interpretation.languages
+        if self.original_language is None or names_language(self.reading):
+            return self.reading.languages
         return (self.original_language,)
 
 
-def names_language(interpretation: ParsedRelease) -> bool:
+def names_language(reading: ReleaseReading | ParsedRelease) -> bool:
     """Whether a release name states any audio language."""
 
-    return any(language is not Language.UNKNOWN for language in interpretation.languages)
+    return any(language is not Language.UNKNOWN for language in reading.languages)
 
 
 def original_language(stated: str) -> Language | None:
@@ -121,6 +147,7 @@ class Specification(Protocol):
     """One test over a release, optionally negated and optionally required."""
 
     kind: ClassVar[SpecificationKind]
+    video_only: ClassVar[bool]
 
     @property
     def negate(self) -> bool:
@@ -155,6 +182,8 @@ class Specification(Protocol):
 
 
 def _matches(specification: Specification, context: ReleaseContext) -> bool:
+    if specification.video_only and video_detail(context.reading) is None:
+        return False
     return specification.satisfied_by(context) != specification.negate
 
 
@@ -190,6 +219,7 @@ class ReleaseTitleSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.RELEASE_TITLE
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         _pattern(self.pattern, "release title")
@@ -199,7 +229,7 @@ class ReleaseTitleSpecification:
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
         return (
-            _pattern(self.pattern, "release title").search(context.interpretation.release_title)
+            _pattern(self.pattern, "release title").search(context.reading.release_title)
             is not None
         )
 
@@ -212,6 +242,7 @@ class ReleaseGroupSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.RELEASE_GROUP
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         _pattern(self.pattern, "release group")
@@ -220,7 +251,7 @@ class ReleaseGroupSpecification:
         return {"pattern": self.pattern}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        group = context.interpretation.release_group
+        group = context.reading.release_group
         # An unattributed release does not match any group pattern, not even
         # one that would match the empty string.
         if group is None:
@@ -236,6 +267,7 @@ class EditionSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.EDITION
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         _pattern(self.pattern, "edition")
@@ -244,7 +276,7 @@ class EditionSpecification:
         return {"pattern": self.pattern}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        edition = context.interpretation.edition
+        edition = context.reading.edition
         if edition is None:
             return False
         return _pattern(self.pattern, "edition").search(edition) is not None
@@ -258,6 +290,7 @@ class LanguageSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.LANGUAGE
+    video_only: ClassVar[bool] = False
 
     def parameters(self) -> Mapping[str, str]:
         return {"language": self.language.value}
@@ -288,6 +321,7 @@ class SubtitleLanguageSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.SUBTITLE_LANGUAGE
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {
@@ -296,7 +330,10 @@ class SubtitleLanguageSpecification:
         }
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        named = context.interpretation.subtitle_languages
+        parsed = video_detail(context.reading)
+        if parsed is None:
+            return False
+        named = parsed.subtitle_languages
         if not self.others_only:
             return self.language in named
         return bool(named) and self.language not in named and Language.UNKNOWN not in named
@@ -310,12 +347,14 @@ class SourceSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.SOURCE
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {"source": self.source.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return context.interpretation.quality.source is self.source
+        parsed = video_detail(context.reading)
+        return parsed is not None and parsed.quality.source is self.source
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,12 +365,14 @@ class ResolutionSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.RESOLUTION
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {"resolution": str(int(self.resolution))}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return context.interpretation.quality.resolution is self.resolution
+        parsed = video_detail(context.reading)
+        return parsed is not None and parsed.quality.resolution is self.resolution
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,12 +383,14 @@ class QualityModifierSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.QUALITY_MODIFIER
+    video_only: ClassVar[bool] = True
 
     def parameters(self) -> Mapping[str, str]:
         return {"modifier": self.modifier.value}
 
     def satisfied_by(self, context: ReleaseContext) -> bool:
-        return context.interpretation.quality.modifier is self.modifier
+        parsed = video_detail(context.reading)
+        return parsed is not None and parsed.quality.modifier is self.modifier
 
 
 @dataclass(frozen=True, slots=True)
@@ -359,6 +402,7 @@ class SizeSpecification:
     label: str = ""
 
     kind: ClassVar[SpecificationKind] = SpecificationKind.SIZE
+    video_only: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         if self.minimum < 0:
@@ -466,6 +510,9 @@ _PARAMETERS: Mapping[SpecificationKind, frozenset[str]] = {
 }
 
 
+DEFAULT_VIDEO_KINDS: frozenset[str] = frozenset({"movie", "tv"})
+
+
 @dataclass(frozen=True, slots=True)
 class CustomFormat:
     """A named test over releases, scored per profile."""
@@ -478,9 +525,10 @@ class CustomFormat:
     # Whether ``{Custom Formats}`` in a file name lists this format when it
     # matches the file's release (ADR-0050 Decision 9), as upstream's flag.
     include_when_renaming: bool = False
-    #: The media kinds (target owners) whose releases the format judges. Empty
-    #: is every kind, one a later media module adds included.
-    media_kinds: frozenset[str] = frozenset()
+    #: The media kinds (target owners) whose releases the format judges.
+    #: Must be explicit and non-empty so new media kinds (e.g. audiobooks)
+    #: never silently inherit video rules.
+    media_kinds: frozenset[str] = DEFAULT_VIDEO_KINDS
 
     def __post_init__(self) -> None:
         for value, label in ((self.key, "format key"), (self.name, "format name")):
@@ -488,22 +536,20 @@ class CustomFormat:
                 raise ValueError(f"custom {label} must be non-blank")
         if not self.specifications:
             raise ValueError(f"custom format {self.key!r} has no specification")
+        if not self.media_kinds:
+            raise ValueError(f"custom format {self.key!r} must specify at least one media kind")
         if any(not kind.strip() or "," in kind for kind in self.media_kinds):
             raise ValueError(f"custom format {self.key!r} names a malformed media kind")
 
     def applies_to(self, kind: str) -> bool:
         """Whether releases for targets of ``kind`` are judged by this format."""
 
-        return not self.media_kinds or kind in self.media_kinds
+        return kind in self.media_kinds
 
     def overlaps(self, other: CustomFormat) -> bool:
         """Whether some media kind is judged by both formats."""
 
-        return (
-            not self.media_kinds
-            or not other.media_kinds
-            or bool(self.media_kinds & other.media_kinds)
-        )
+        return bool(self.media_kinds & other.media_kinds)
 
     def matches(self, context: ReleaseContext) -> bool:
         """Whether every kind is satisfied, alternatives within a kind OR'd.

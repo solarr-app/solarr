@@ -35,6 +35,8 @@ from solarr.media import (
     ClaimScopedModule,
     LibraryTarget,
     MediaItem,
+    ReleaseReader,
+    ReleaseReading,
     describe_items,
     presented_items,
 )
@@ -46,7 +48,7 @@ from solarr.release_order import age_rank, peer_rank, protocol_rank
 from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit, check_size, size_rank
 from solarr.storage import AcquisitionStore, ItemFileStore
-from solarr_parser import Revision, parse
+from solarr_parser import Revision
 from solarr_plugin_api import MetadataResult, Release
 
 # The pre-split name, which the diagnostic log shows as the component.
@@ -157,6 +159,8 @@ class Graded:
     category: RejectionCategory | None = None
     #: How well its size suits its quality's preferred size.
     size_rank: int = 0
+    #: Preferred release reading when a claim covered the target.
+    reading: ReleaseReading | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -531,7 +535,7 @@ class ReleaseJudge:
         runtime = cache(partial(self._runtime, target, module))
         limits = cache(partial(self._size_limits, target))
         records = cache(partial(self._store.list, target, rejections=False))
-        queued = cache(lambda: self._queued_files(target, records()))
+        queued = cache(lambda: self._queued_files(target, records(), module.reader))
         removed = cache(partial(self._store.removed_imports, target))
         pack_rule = cache(self._pack_rule)
         monitored = cache(partial(self._monitored_flags, target))
@@ -566,6 +570,7 @@ class ReleaseJudge:
             # requested item, as upstream's EpisodeRequestedSpecification, and
             # may cover more: a season pack for some of its episodes.
             preferred = selected[0]
+            reading = preferred.reading
             covered = tuple(preferred.items)
             mismatch = (
                 None
@@ -584,6 +589,7 @@ class ReleaseJudge:
                         mismatch,
                         False,
                         category=RejectionCategory.MISMATCH,
+                        reading=reading,
                     )
                 )
                 continue
@@ -598,7 +604,7 @@ class ReleaseJudge:
             )
             noun = None if scoped is None else scoped.claim_pack(preferred)
             pack = None if noun is None else PackScope(len(covered), noun, pack_rule())
-            context = ReleaseContext(preferred.interpretation, release.size)
+            context = ReleaseContext(preferred.reading, release.size)
             blocked = matching_entry(blocked_releases, release, indexer_key)
             shape = None if scoped is None else scoped.claim_refusal(preferred, wanted, today)
             beyond = self._beyond_request_bar(
@@ -679,6 +685,7 @@ class ReleaseJudge:
                         covered,
                         preference,
                         RejectionCategory.BLOCKLISTED,
+                        reading=reading,
                     )
                 )
                 continue
@@ -695,6 +702,7 @@ class ReleaseJudge:
                         items=covered,
                         preference=preference,
                         category=assessment.category,
+                        reading=reading,
                     )
                 )
                 continue
@@ -719,6 +727,7 @@ class ReleaseJudge:
                             items=covered,
                             preference=preference,
                             category=RejectionCategory.SIZE,
+                            reading=reading,
                         )
                     )
                     continue
@@ -740,6 +749,7 @@ class ReleaseJudge:
                         items=covered,
                         preference=preference,
                         category=RejectionCategory.SEEDERS,
+                        reading=reading,
                     )
                 )
                 continue
@@ -759,6 +769,7 @@ class ReleaseJudge:
                     size_rank=size_rank(
                         preferred, release.size, None if preferred is None else runtime(covered)
                     ),
+                    reading=reading,
                 )
             )
         return tuple(graded)
@@ -808,7 +819,7 @@ class ReleaseJudge:
 
     @staticmethod
     def _queued_files(
-        target: LibraryTarget, records: Sequence[AcquisitionRecord]
+        target: LibraryTarget, records: Sequence[AcquisitionRecord], reader: ReleaseReader
     ) -> Mapping[str, tuple[ItemFile | None, str]]:
         """Each item a live acquisition of the target is downloading: the file it
         brings (None when its quality is unknown), and the release's download link."""
@@ -822,8 +833,8 @@ class ReleaseJudge:
                 url = "" if release is None else release.download_url
                 queued.update((key, (None, url)) for key in record.item_keys)
                 continue
-            interpretation = parse(release.title)
-            revision = interpretation.quality.revision if interpretation is not None else Revision()
+            reading = reader.parse_title(release.title)
+            revision = reading.revision if reading is not None else Revision()
             for key in record.item_keys:
                 queued[key] = (
                     ItemFile(

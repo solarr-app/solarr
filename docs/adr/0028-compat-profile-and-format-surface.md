@@ -342,6 +342,8 @@ next amendment scopes formats by media kind instead.
 
 ## Amendment: custom formats scoped by media kind (2026-11-28)
 
+Amended by [ADR-0090](0090-media-reader-seam-and-quality-domains.md) Decision 4: `CustomFormat.media_kinds` now requires explicit media kinds rather than treating empty as every kind.
+
 Sonarr and Radarr each hold their own formats, and TRaSH's guides rely on
 that. Checked against TRaSH's JSON (Guides `1b0f1de`), 45 of the 204 names
 both guides define still differ once each surface's source numbers are

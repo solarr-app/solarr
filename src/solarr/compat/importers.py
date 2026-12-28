@@ -549,7 +549,7 @@ class UpstreamImporter:
             )
             if existing is None:
                 self._formats.add(item)
-            elif held is not None and self._formats.judged_kinds(held) - {kind}:
+            elif held is not None and held.media_kinds - {kind}:
                 # Imported before formats had kinds, so other kinds judge it
                 # too: this source's kind gets its own copy, scores and all,
                 # rather than taking the format from the others.

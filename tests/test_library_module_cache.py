@@ -261,7 +261,8 @@ def test_a_loaded_module_indexes_titles_only_when_a_release_is_matched(
 ) -> None:
     # Normalizing every title was most of a library load, and list reads never
     # match a release. Matching still finds the title once asked.
-    from solarr_parser import normalize_title, parse_candidates
+    from solarr.media import DEFAULT_VIDEO_READER
+    from solarr_parser import normalize_title
 
     store, _ = _store(tmp_path)
     normalized = calls_of(monkeypatch, normalize_title)
@@ -271,9 +272,13 @@ def test_a_loaded_module_indexes_titles_only_when_a_release_is_matched(
     assert not titles & set(normalized)
 
     release = "Heat.1995.1080p.BluRay.x264-GRP"
-    assert movies.possible_targets(release, parse_candidates(release)) == (MOVIE,)
+    assert movies.possible_targets(release, DEFAULT_VIDEO_READER.parse_candidates(release)) == (
+        MOVIE,
+    )
     release = "Show.S01E01.1080p.WEB-DL.x264-GRP"
-    assert series.possible_targets(release, parse_candidates(release)) == (SERIES,)
+    assert series.possible_targets(release, DEFAULT_VIDEO_READER.parse_candidates(release)) == (
+        SERIES,
+    )
     assert {("Heat",), ("Show",)} <= set(normalized)
 
 

@@ -1247,8 +1247,7 @@ export type CustomFormatImportResponse = {
  *
  * One named test over releases, scored per profile.
  *
- * ``media_kinds`` are the media kinds whose releases it judges; empty is every
- * kind.
+ * ``media_kinds`` are the explicit media kinds whose releases it judges.
  */
 export type CustomFormatResponse = {
     /**

@@ -286,3 +286,154 @@ def test_a_stored_default_profile_overrides_the_built_in_one(tmp_path: Path) -> 
 
     assert effective.name == "House rules"
     assert effective.definition_ids == {"sdtv"}
+
+
+class _DomainReader:
+    """Minimal ReleaseReader stub carrying only a domain for service routing tests."""
+
+    def __init__(self, domain: str) -> None:
+        self._domain = domain
+
+    @property
+    def domain(self) -> str:
+        return self._domain
+
+    def parse_title(self, title: str) -> None:
+        del title
+
+    def parse_candidates(self, release_value: str) -> tuple[()]:
+        del release_value
+        return ()
+
+    def parse_path_candidates(self, path: str) -> tuple[()]:
+        del path
+        return ()
+
+    def fallback_candidates(self, release_value: str) -> tuple[()]:
+        del release_value
+        return ()
+
+    def parse_with_context(self, release_value: str, context: object) -> tuple[()]:
+        del release_value, context
+        return ()
+
+    def parse_path_with_context(self, path: str, context: object) -> tuple[()]:
+        del path, context
+        return ()
+
+    def release_group(self, title: str) -> None:
+        del title
+
+
+def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
+    from solarr.library import BulkTargetEditService, LibraryDetailService
+    from solarr.quality import VIDEO_DOMAIN, QualityCatalog
+    from solarr.storage import ItemMonitoringStore, TargetDetailStore
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    writes = WriteCoordinator()
+    try:
+        video_registry = QualityRegistry()
+        audio_defs = (
+            QualityDefinition("unknown", "Unknown", domain="audiobook"),
+            QualityDefinition("m4b-128", "M4B 128kbps", domain="audiobook"),
+        )
+        audio_registry = QualityRegistry(audio_defs, domain="audiobook")
+        audio_default = QualityProfile(
+            None,
+            "audiobook-default",
+            "Audiobook Any",
+            (QualityGroup(("m4b-128",)),),
+            domain="audiobook",
+        )
+        catalog = QualityCatalog(
+            {
+                VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE),
+                "audiobook": (audio_registry, audio_default),
+            }
+        )
+        readers = {
+            "movie": _DomainReader(VIDEO_DOMAIN),
+            "tv": _DomainReader(VIDEO_DOMAIN),
+            "audiobook": _DomainReader("audiobook"),
+        }
+        profiles = QualityProfileService(
+            video_registry,
+            QualityProfileStore(engine),
+            writes,
+            catalog=catalog,
+            reader_for=lambda owner: readers[owner],
+        )
+        profiles.add(
+            QualityProfile(
+                None,
+                "audio-hq",
+                "Audio HQ",
+                (QualityGroup(("m4b-128",)),),
+                domain="audiobook",
+            )
+        )
+
+        with pytest.raises(ValueError, match="domain"):
+            profiles.assign(LibraryTarget("movie", "k1"), "audio-hq")
+
+        details = LibraryDetailService(
+            TargetDetailStore(engine), ItemMonitoringStore(engine), writes
+        )
+        bulk = BulkTargetEditService(details, profiles, lambda _t: True, writes)
+        with pytest.raises(ValueError, match="domain"):
+            bulk.apply((LibraryTarget("movie", "k1"),), profile="audio-hq")
+    finally:
+        engine.dispose()
+
+
+def test_effective_uses_per_domain_default_profile(tmp_path: Path) -> None:
+    from solarr.quality import VIDEO_DOMAIN, QualityCatalog
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        video_registry = QualityRegistry()
+        audio_defs = (
+            QualityDefinition("unknown", "Unknown", domain="audiobook"),
+            QualityDefinition("m4b-128", "M4B 128kbps", domain="audiobook"),
+        )
+        audio_registry = QualityRegistry(audio_defs, domain="audiobook")
+        audio_default = QualityProfile(
+            None,
+            "audiobook-default",
+            "Audiobook Any",
+            (QualityGroup(("m4b-128",)),),
+            domain="audiobook",
+        )
+        catalog = QualityCatalog(
+            {
+                VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE),
+                "audiobook": (audio_registry, audio_default),
+            }
+        )
+        readers = {
+            "movie": _DomainReader(VIDEO_DOMAIN),
+            "audiobook": _DomainReader("audiobook"),
+        }
+        profiles = QualityProfileService(
+            video_registry,
+            QualityProfileStore(engine),
+            WriteCoordinator(),
+            catalog=catalog,
+            reader_for=lambda owner: readers[owner],
+        )
+        book = LibraryTarget("audiobook", "dune")
+        movie = LibraryTarget("movie", "blade-runner")
+
+        assert profiles.effective(book) == audio_default
+        assert profiles.effective(movie) == DEFAULT_PROFILE
+        assert profiles.effective_profiles((book, movie)) == {
+            book: audio_default,
+            movie: DEFAULT_PROFILE,
+        }
+    finally:
+        engine.dispose()

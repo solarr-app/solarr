@@ -31,12 +31,15 @@ from solarr.compat.vocabulary import (
     MOVIE,
     MOVIE_FILE,
     QUALITY_PROFILE_PROJECTIONS,
+    QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN,
     ROOT_FOLDER_BY_CONTENT,
     ROOT_FOLDER_PROJECTIONS,
     SERIES,
+    SURFACE_KINDS,
     CompatProjection,
     validated,
 )
+from solarr.quality import VIDEO_DOMAIN
 from solarr.transaction import store_session
 
 from .schema import CompatResourceRow
@@ -261,17 +264,26 @@ def retire_root_folder(session: Session, folder_key: str) -> None:
         retire_remote_id(session, projection, folder_key)
 
 
-def project_custom_format(session: Session, format_key: str) -> None:
-    """Project one custom format onto both surfaces.
+def project_custom_format(
+    session: Session,
+    format_key: str,
+    *,
+    media_kinds: frozenset[str],
+) -> None:
+    """Project one custom format onto the surfaces whose media kind it judges.
 
-    See :data:`~solarr.compat.vocabulary.CUSTOM_FORMAT_PROJECTIONS`. Allocated
-    on the write path for the same reason a profile's id is: a profile read
-    names every format by id, so a stored format with no projection would make
-    every profile answer a score for a format the client cannot resolve.
+    See :data:`~solarr.compat.vocabulary.CUSTOM_FORMAT_PROJECTIONS` and
+    :data:`~solarr.compat.vocabulary.SURFACE_KINDS`. Allocated on the write
+    path for the same reason a profile's id is: a profile read names every
+    format by id, so a stored format with no projection would make every
+    profile answer a score for a format the client cannot resolve. A format
+    whose ``media_kinds`` does not include a surface's kind allocates no id on
+    that surface.
     """
 
     for projection in CUSTOM_FORMAT_PROJECTIONS:
-        allocate_remote_id(session, projection, format_key)
+        if SURFACE_KINDS.get(projection.surface) in media_kinds:
+            allocate_remote_id(session, projection, format_key)
 
 
 def retire_custom_format(session: Session, format_key: str) -> None:
@@ -304,13 +316,15 @@ def move_custom_format_id(session: Session, surface: str, from_key: str, to_key:
             session.flush()
 
 
-def project_quality_profile(session: Session, profile_key: str) -> None:
-    """Project one quality profile onto both surfaces.
+def project_quality_profile(
+    session: Session, profile_key: str, *, domain: str = VIDEO_DOMAIN
+) -> None:
+    """Project one quality profile onto the surfaces mapped to its domain.
 
-    See :data:`~solarr.compat.vocabulary.QUALITY_PROFILE_PROJECTIONS`.
+    See :data:`~solarr.compat.vocabulary.QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN`.
     """
 
-    for projection in QUALITY_PROFILE_PROJECTIONS:
+    for projection in QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN.get(domain, ()):
         allocate_remote_id(session, projection, profile_key)
 
 

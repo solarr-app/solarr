@@ -12,6 +12,7 @@ from solarr_plugin_api import (
     MetadataKind,
     MetadataResult,
     ProbeResult,
+    Release,
     ReleaseFetchError,
 )
 
@@ -67,6 +68,15 @@ class ControlledPlugin:
     def search(self, request: object) -> tuple[object, ...]:
         if request == "stall" or self.configuration.get("calls") == "stall":
             sleep(60)
+        if request == "with_categories":
+            return (
+                Release(
+                    "Audiobook.Title",
+                    "https://example.invalid/download/1",
+                    protocol="torrent",
+                    categories=(3030,),
+                ),
+            )
         return ()
 
     def notify(self, event: object) -> None:

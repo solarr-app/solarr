@@ -111,6 +111,12 @@ QUALITY_PROFILE_PROJECTIONS: tuple[CompatProjection, ...] = (
     CompatProjection("sonarr", "qualityprofile"),
 )
 
+# Only video profiles project onto Sonarr and Radarr; other quality domains
+# have no *arr surface and allocate no compat ids.
+QUALITY_PROFILE_PROJECTIONS_BY_DOMAIN: dict[str, tuple[CompatProjection, ...]] = {
+    "video": QUALITY_PROFILE_PROJECTIONS,
+}
+
 # The media kind each surface's application manages: series are Sonarr's and
 # movies Radarr's. A surface's size limits and custom formats are that kind's
 # (ADR-0048 Decision 3).

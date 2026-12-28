@@ -8,7 +8,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from importlib.metadata import entry_points
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from threading import Barrier, BrokenBarrierError, Event
 from typing import Any, ClassVar, cast
 from urllib.parse import parse_qs, urlparse
@@ -34,12 +34,17 @@ from solarr.jobs import JobService
 from solarr.library import LibraryDetailService
 from solarr.log_text import strip_urls
 from solarr.media import (
+    ClaimCoordinator,
     EpisodeRecord,
     LibraryTarget,
+    MediaClaim,
     MediaItem,
     MinimumAvailability,
     MovieEdition,
     MovieRecord,
+    ReleaseReader,
+    ReleaseReading,
+    TargetEvaluation,
     TvRecord,
 )
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
@@ -1361,3 +1366,386 @@ def test_a_pass_reads_every_feed_at_once_and_keeps_source_order(
     assert summary.startswith("read 6 releases from 6 of 6 indexers")
     # Equal releases: the first source in order wins the grab.
     assert host.grabbed() == [(SHOW, ("s01e02",), EPISODE_TWO, "feed-0")]
+
+
+DUNE_MOVIE = LibraryTarget("movie", "dune-2021")
+YOUR_NAME_MOVIE = LibraryTarget("movie", "your-name-2016")
+DUNE_AUDIOBOOK = LibraryTarget("audiobook", "dune")
+
+
+class _SyntheticAudiobookReader:
+    """Minimal audiobook ReleaseReader that ignores video scene releases."""
+
+    @property
+    def domain(self) -> str:
+        return "audiobook"
+
+    def _reading(self, value: str) -> tuple[ReleaseReading, ...]:
+        lowered = value.casefold()
+        if "audiobook" not in lowered and "m4b" not in lowered:
+            return ()
+        return (
+            ReleaseReading(
+                release_title=value,
+                quality_definition_id="unknown",
+                revision=Revision(),
+                languages=(),
+                release_group=None,
+                edition=None,
+                detail=value,
+            ),
+        )
+
+    def parse_title(self, title: str) -> ReleaseReading | None:
+        readings = self._reading(title)
+        return readings[0] if readings else None
+
+    def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+        return self._reading(release_value)
+
+    def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
+        return self._reading(path)
+
+    def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+        del release_value
+        return ()
+
+    def parse_with_context(self, release_value: str, context: object) -> tuple[ReleaseReading, ...]:
+        del context
+        return self._reading(release_value)
+
+    def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]:
+        del context
+        return self._reading(path)
+
+    def release_group(self, title: str) -> str | None:
+        del title
+        return None
+
+
+class _SyntheticAudiobookModule:
+    """Synthetic audiobook AcquirableModule holding Dune under category 3030."""
+
+    def __init__(self, target: LibraryTarget = DUNE_AUDIOBOOK, title: str = "Dune") -> None:
+        self._target = target
+        self._title = title
+        self._item = MediaItem(target, "default")
+        self._reader: ReleaseReader = _SyntheticAudiobookReader()
+
+    @property
+    def owner(self) -> str:
+        return self._target.owner
+
+    @property
+    def reader(self) -> ReleaseReader:
+        return self._reader
+
+    @property
+    def feed_categories(self) -> tuple[int, ...]:
+        return (3030,)
+
+    def targets(self) -> tuple[LibraryTarget, ...]:
+        return (self._target,)
+
+    def possible_targets(
+        self, release_value: str, neutral: tuple[ReleaseReading, ...]
+    ) -> tuple[LibraryTarget, ...]:
+        if neutral and self._title.casefold() in release_value.casefold():
+            return (self._target,)
+        return ()
+
+    def parser_context(self, target: LibraryTarget) -> object:
+        assert target == self._target
+        return self._title
+
+    def expand(self, target: LibraryTarget) -> tuple[MediaItem, ...]:
+        assert target == self._target
+        return (self._item,)
+
+    def claims(
+        self, evaluation: TargetEvaluation, interpretations: tuple[ReleaseReading, ...]
+    ) -> frozenset[MediaClaim]:
+        if evaluation.target != self._target:
+            return frozenset()
+        return frozenset(
+            MediaClaim(self._target, reading, (self._item,))
+            for reading in interpretations
+            if self._title.casefold() in reading.release_title.casefold()
+        )
+
+    def select(
+        self, target: LibraryTarget, claims: frozenset[MediaClaim]
+    ) -> tuple[MediaClaim, ...]:
+        del target
+        return tuple(claims)
+
+    def search_query(self, items: tuple[MediaItem, ...]) -> str:
+        del items
+        return self._title
+
+    def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
+        del items
+        return (IndexerQuery(self._title, self.feed_categories),)
+
+    def import_layout(self, items: tuple[MediaItem, ...], file: object = None) -> PurePosixPath:
+        del items, file
+        return PurePosixPath(f"{self._title}/{self._title}")
+
+    def runtime_minutes(
+        self, items: tuple[MediaItem, ...], metadata: MetadataResult | None
+    ) -> int | None:
+        del items, metadata
+        return None
+
+
+def _build_domain_host(
+    tmp_path: Path,
+    releases: tuple[Release, ...],
+    *,
+    colliding_movies: bool = False,
+) -> Host:
+    """Host with MovieModule (Dune 2021, Your Name 2016), TvModule, and audiobook Dune."""
+
+    channel = ScriptedPluginChannel()
+    channel.scripts[("*", "recent")] = lambda _call: releases
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    library = LibraryStore(engine=engine)
+    library.add_movie(
+        MovieRecord(
+            DUNE_MOVIE,
+            "Dune",
+            (),
+            2021,
+            (MovieEdition(MediaItem(DUNE_MOVIE, "default"), is_default=True),),
+        )
+    )
+    library.add_movie(
+        MovieRecord(
+            YOUR_NAME_MOVIE,
+            "Your Name",
+            (),
+            2016,
+            (MovieEdition(MediaItem(YOUR_NAME_MOVIE, "default"), is_default=True),),
+        )
+    )
+    if colliding_movies:
+        for key in ("heat-1986", "heat-1995"):
+            target = LibraryTarget("movie", key)
+            library.add_movie(
+                MovieRecord(
+                    target,
+                    "Heat",
+                    (),
+                    None,
+                    (MovieEdition(MediaItem(target, "default"), is_default=True),),
+                )
+            )
+    writes = WriteCoordinator()
+    indexers = IndexerService(
+        discover_indexers(
+            (entry_point("feed", "tests.fake_pipeline_plugins:feed_indexer_definition", "x"),)
+        ),
+        PluginInstanceStore(engine, kind=INDEXER_KIND),
+        writes,
+        channel=channel,
+    )
+    indexers.add(
+        PluginInstance(
+            None,
+            "feed",
+            "Feed",
+            "example.pipeline.feed",
+            1,
+            {"endpoint": "http://feed.invalid"},
+        )
+    )
+    clients = DownloadClientService(
+        discover_download_clients(
+            (
+                entry_point(
+                    "pipeline-client", "tests.fake_pipeline_plugins:download_client_definition", "x"
+                ),
+            )
+        ),
+        PluginInstanceStore(engine, kind=DOWNLOAD_CLIENT_KIND),
+        writes,
+        channel=channel,
+    )
+    clients.add(
+        PluginInstance(
+            None,
+            "client",
+            "Client",
+            "example.pipeline.client",
+            1,
+            {"directory": str(tmp_path / "downloads")},
+        )
+    )
+    modules: dict[str, AcquirableModule] = {
+        "movie": library.movie_module("movie"),
+        "tv": library.tv_module("tv"),
+        "audiobook": _SyntheticAudiobookModule(),
+    }
+    formats = CustomFormatService(CustomFormatStore(engine), writes)
+    profiles = QualityProfileService(
+        QualityRegistry(), QualityProfileStore(engine), writes, formats
+    )
+    files = ItemFileService(ItemFileStore(engine), writes)
+    details = LibraryDetailService(TargetDetailStore(engine), ItemMonitoringStore(engine), writes)
+    tags = TagStore(engine)
+    blocklist = BlocklistStore(engine)
+    acq_store = AcquisitionStore(engine)
+    item_files = ItemFileStore(engine)
+    lifecycle = TransferLifecycle()
+    imports = ImportPlacement(
+        module_for=modules.get,
+        policy_for=profiles.policy,
+        download_clients=clients,
+        store=acq_store,
+        writes=writes,
+        files=item_files,
+        events=None,
+        transfer_lifecycle=lifecycle,
+        library_root=tmp_path / "library",
+        path_for=lambda _target: None,
+        block_release=blocklist.block,
+    )
+    acquisitions = AcquisitionService(
+        judging=ReleaseJudge(
+            module_for=modules.get,
+            policy_for=profiles.policy,
+            indexers=indexers,
+            store=acq_store,
+            files=item_files,
+            tag_ids_for=tags.tag_ids,
+            blocklist_for=blocklist.for_target,
+        ),
+        file_facts=imports.file_facts,
+        indexers=indexers,
+        download_clients=clients,
+        store=acq_store,
+        writes=writes,
+        transfer_lifecycle=lifecycle,
+    )
+    upgrades = UpgradeService(
+        lambda: tuple(modules.values()), files, profiles, acquisitions, details
+    )
+    settings = RssSyncSettings(HostSettingsStore(engine))
+
+    def every_module() -> tuple[AcquirableModule, ...]:
+        return tuple(modules.values())
+
+    sync = RssSync(
+        every_module,
+        indexers,
+        upgrades,
+        acquisitions,
+        tags.tag_ids,
+        settings,
+    )
+    return Host(
+        sync,
+        acquisitions,
+        indexers,
+        details,
+        files,
+        tags,
+        settings,
+        formats,
+        profiles,
+        channel,
+        every_module,
+        upgrades,
+        imports,
+    )
+
+
+def test_rss_anime_category_still_matches_movie(tmp_path: Path) -> None:
+    title = "Your.Name.2016.1080p.BluRay.x264-GRP"
+    release = Release(
+        title, "http://feed.invalid/t/your-name.torrent", protocol="torrent", categories=(5070,)
+    )
+    host = _build_domain_host(tmp_path, (release,))
+
+    claims = ClaimCoordinator(host.modules()).resolve(title, categories=(5070,))
+    assert {claim.target for claim in claims} == {YOUR_NAME_MOVIE}
+
+    host.sync.run()
+
+    assert host.grabbed() == [(YOUR_NAME_MOVIE, ("default",), title, "feed")]
+
+
+@pytest.mark.parametrize("categories", [(8010,), ()])
+def test_rss_unknown_or_custom_category_still_matches_movie(
+    tmp_path: Path, categories: tuple[int, ...]
+) -> None:
+    title = "Dune.2021.1080p.BluRay.x264-GRP"
+    release = Release(
+        title, "http://feed.invalid/t/dune.torrent", protocol="torrent", categories=categories
+    )
+    host = _build_domain_host(tmp_path, (release,))
+
+    claims = ClaimCoordinator(host.modules()).resolve(title, categories=categories)
+    assert {claim.target for claim in claims} == {DUNE_MOVIE}
+
+    host.sync.run()
+
+    assert host.grabbed() == [(DUNE_MOVIE, ("default",), title, "feed")]
+
+
+def test_rss_movie_grab_not_suppressed_by_same_title_audiobook(tmp_path: Path) -> None:
+    title = "Dune.2021.1080p.BluRay.x264-GRP"
+    release = Release(
+        title, "http://feed.invalid/t/dune.torrent", protocol="torrent", categories=(2040,)
+    )
+    host = _build_domain_host(tmp_path, (release,))
+
+    claims = ClaimCoordinator(host.modules()).resolve(title, categories=(2040,))
+    assert {claim.target for claim in claims} == {DUNE_MOVIE}
+
+    host.sync.run()
+
+    assert host.grabbed() == [(DUNE_MOVIE, ("default",), title, "feed")]
+
+
+@pytest.mark.parametrize("categories", [(3030,), (3000, 3030), (3030, 100013)])
+def test_rss_audiobook_with_parent_or_custom_category_never_claims_movie(
+    tmp_path: Path, categories: tuple[int, ...]
+) -> None:
+    title = "Dune 2021 Audiobook M4B"
+    release = Release(
+        title, "http://feed.invalid/t/dune-ab.torrent", protocol="torrent", categories=categories
+    )
+    host = _build_domain_host(tmp_path, (release,))
+
+    claims = ClaimCoordinator(host.modules()).resolve(title, categories=categories)
+    assert {claim.target for claim in claims} == {DUNE_AUDIOBOOK}
+
+    modules = {module.owner: module for module in host.modules()}
+    groups, _held = host.sync._groups(modules, ((release, "feed"),))
+    assert list(groups) == [(DUNE_AUDIOBOOK, ("default",))]
+
+    host.sync.run()
+
+    assert all(target != DUNE_MOVIE for target, _items, _title, _indexer in host.grabbed())
+
+
+def test_rss_same_domain_ambiguity_still_skips(tmp_path: Path) -> None:
+    title = "Heat.1080p.BluRay.x264-GRP"
+    release = Release(
+        title, "http://feed.invalid/t/heat.torrent", protocol="torrent", categories=(2000,)
+    )
+    host = _build_domain_host(tmp_path, (release,), colliding_movies=True)
+
+    claims = ClaimCoordinator(host.modules()).resolve(title, categories=(2000,))
+    assert {claim.target for claim in claims} == {
+        LibraryTarget("movie", "heat-1986"),
+        LibraryTarget("movie", "heat-1995"),
+    }
+
+    summary = host.sync.run()
+
+    assert host.grabbed() == []
+    assert "0 of 0 matches judged" in summary

@@ -19,12 +19,17 @@ __all__ = [
     "DEFAULT_DEFINITIONS",
     "DEFAULT_PROFILE",
     "DEFAULT_PROFILE_KEY",
+    "VIDEO_DOMAIN",
+    "QualityCatalog",
     "QualityDefinition",
     "QualityGroup",
     "QualityProfile",
     "QualityProfileInUseError",
     "QualityRegistry",
 ]
+
+#: Quality domain shared by the built-in video media types (movies and TV).
+VIDEO_DOMAIN = "video"
 
 
 class QualityProfileInUseError(Exception):
@@ -56,18 +61,34 @@ _HD = (Resolution.UNKNOWN, Resolution.R720, Resolution.R1080, Resolution.R2160)
 
 @dataclass(frozen=True, slots=True)
 class QualityDefinition:
-    """One recognizable quality and the parsed combinations that are it."""
+    """One recognizable quality, scoped to a quality domain.
+
+    Video definitions also state the parsed ``(source, resolution, modifier)``
+    combinations that match them; non-video domains define pure
+    ``(id, name, domain=...)`` entries without importing video parser enums.
+    """
 
     id: str
     name: str
-    source: Source
-    resolutions: tuple[Resolution, ...]
+    source: Source | None = None
+    resolutions: tuple[Resolution, ...] = ()
     modifier: Modifier = Modifier.NONE
+    domain: str = VIDEO_DOMAIN
 
     def __post_init__(self) -> None:
-        for value, label in ((self.id, "definition id"), (self.name, "definition name")):
+        for value, label in (
+            (self.id, "definition id"),
+            (self.name, "definition name"),
+            (self.domain, "definition domain"),
+        ):
             if not value.strip():
                 raise ValueError(f"quality {label} must be non-blank")
+        if self.source is None:
+            if self.resolutions:
+                raise ValueError(
+                    f"quality definition {self.id!r} names resolutions without a source"
+                )
+            return
         if not self.resolutions:
             raise ValueError(f"quality definition {self.id!r} covers no resolution")
         if len(set(self.resolutions)) != len(self.resolutions):
@@ -75,6 +96,8 @@ class QualityDefinition:
 
     @property
     def combinations(self) -> tuple[tuple[Source, Resolution, Modifier], ...]:
+        if self.source is None:
+            return ()
         return tuple((self.source, resolution, self.modifier) for resolution in self.resolutions)
 
 
@@ -166,6 +189,7 @@ class QualityProfile:
     # default and says "any real improvement"; a larger value is how a user
     # stops the loop churning through releases that are barely better.
     min_upgrade_format_score: int = 1
+    domain: str = VIDEO_DOMAIN
 
     def __post_init__(self) -> None:
         if self.min_upgrade_format_score < 1:
@@ -173,7 +197,11 @@ class QualityProfile:
                 f"quality profile {self.key!r} requires a minimum upgrade score increase "
                 f"of at least 1; {self.min_upgrade_format_score} would accept a tie as better"
             )
-        for value, label in ((self.key, "profile key"), (self.name, "profile name")):
+        for value, label in (
+            (self.key, "profile key"),
+            (self.name, "profile name"),
+            (self.domain, "profile domain"),
+        ):
             if not value.strip():
                 raise ValueError(f"quality {label} must be non-blank")
         if not self.groups:
@@ -249,15 +277,29 @@ DEFAULT_PROFILE = QualityProfile(
 
 
 class QualityRegistry:
-    """The ordered quality definitions this host recognizes."""
+    """The ordered quality definitions one domain recognizes."""
 
-    def __init__(self, definitions: Sequence[QualityDefinition] = DEFAULT_DEFINITIONS) -> None:
+    def __init__(
+        self,
+        definitions: Sequence[QualityDefinition] = DEFAULT_DEFINITIONS,
+        *,
+        domain: str | None = None,
+    ) -> None:
         if not definitions:
             raise ValueError("a quality registry needs at least one definition")
         self._definitions = tuple(definitions)
+        resolved_domain = self._definitions[0].domain if domain is None else domain
+        if not resolved_domain.strip():
+            raise ValueError("quality domain must be non-blank")
+        self._domain = resolved_domain
         self._ranks: dict[str, int] = {}
         self._by_combination: dict[tuple[Source, Resolution, Modifier], QualityDefinition] = {}
         for rank, definition in enumerate(self._definitions):
+            if definition.domain != self._domain:
+                raise ValueError(
+                    f"quality definition {definition.id!r} belongs to domain "
+                    f"{definition.domain!r}, not {self._domain!r}"
+                )
             if definition.id in self._ranks:
                 raise ValueError(f"duplicate quality definition id: {definition.id!r}")
             self._ranks[definition.id] = rank
@@ -269,6 +311,10 @@ class QualityRegistry:
                         f"both claim {combination}"
                     )
                 self._by_combination[combination] = definition
+
+    @property
+    def domain(self) -> str:
+        return self._domain
 
     @property
     def definitions(self) -> tuple[QualityDefinition, ...]:
@@ -299,3 +345,64 @@ class QualityRegistry:
         )
         if unknown:
             raise LookupError(f"unknown quality definitions: {', '.join(unknown)}")
+
+
+class QualityCatalog:
+    """Per-domain quality registries and built-in default profiles.
+
+    Each domain owns its own :class:`QualityRegistry` and default
+    :class:`QualityProfile`, so definition ids (including ``"unknown"``) and
+    intrinsic rank order are scoped per domain rather than global.
+    """
+
+    def __init__(
+        self,
+        domains: Mapping[str, tuple[QualityRegistry, QualityProfile]] | None = None,
+    ) -> None:
+        entries = (
+            {VIDEO_DOMAIN: (QualityRegistry(), DEFAULT_PROFILE)}
+            if domains is None
+            else dict(domains)
+        )
+        if not entries:
+            raise ValueError("a quality catalog needs at least one domain")
+        self._registries: dict[str, QualityRegistry] = {}
+        self._defaults: dict[str, QualityProfile] = {}
+        for domain, (registry, default_profile) in entries.items():
+            if not domain.strip():
+                raise ValueError("quality domain must be non-blank")
+            if registry.domain != domain:
+                raise ValueError(
+                    f"quality registry domain {registry.domain!r} does not match {domain!r}"
+                )
+            if default_profile.domain != domain:
+                raise ValueError(
+                    f"default profile {default_profile.key!r} belongs to domain "
+                    f"{default_profile.domain!r}, not {domain!r}"
+                )
+            registry.validate(default_profile.definition_ids)
+            self._registries[domain] = registry
+            self._defaults[domain] = default_profile
+
+    @classmethod
+    def default(cls, registry: QualityRegistry | None = None) -> QualityCatalog:
+        """Catalog containing the default built-in quality domains."""
+
+        video_registry = QualityRegistry() if registry is None else registry
+        return cls({VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE)})
+
+    @property
+    def domains(self) -> tuple[str, ...]:
+        return tuple(self._registries)
+
+    def registry(self, domain: str) -> QualityRegistry:
+        try:
+            return self._registries[domain]
+        except KeyError as exc:
+            raise LookupError(f"unknown quality domain: {domain!r}") from exc
+
+    def default_profile(self, domain: str) -> QualityProfile:
+        try:
+            return self._defaults[domain]
+        except KeyError as exc:
+            raise LookupError(f"unknown quality domain: {domain!r}") from exc

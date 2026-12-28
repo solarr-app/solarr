@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from time import monotonic
-from typing import Protocol, cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -20,7 +19,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from solarr import __version__
 from solarr.accounts import AccountService, InitialAdmin, generate_setup_code
 from solarr.acquisition import AcquisitionService
-from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
+from solarr.acquisition_contract import TransferLifecycle
 from solarr.acquisition_import import ImportPlacement
 from solarr.acquisition_judging import ReleaseJudge
 from solarr.acquisition_monitor import AcquisitionMonitor, ClientReachability
@@ -74,7 +73,7 @@ from solarr.directory_listing import DirectoryBrowser
 from solarr.discovery import DiscoveryService, KindBinding
 from solarr.download_clients import DownloadClientService
 from solarr.events import EventBus, EventSubscription, ImportCompleted, ItemFileChanged
-from solarr.file_organization import FileOrganizationService, ManagedLocation, OrganizableModule
+from solarr.file_organization import FileOrganizationService, ManagedLocation
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
 from solarr.host import DatabaseLease, HostApiKey, WriteCoordinator
 from solarr.indexers import IndexerService
@@ -90,20 +89,24 @@ from solarr.library_removals import LibraryRemovalRunner
 from solarr.library_writes import LibraryWriteService, episode_monitoring
 from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
-from solarr.manual_import import ImportableModule, ManualImportService
+from solarr.manual_import import ManualImportService
 from solarr.media import (
+    DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
     TV_NAMING,
     EpisodeChoice,
     LibraryTarget,
     MinimumAvailability,
-    MovieModule,
-    PresentableModule,
-    TvModule,
 )
-from solarr.media.cleanup import CleanupDescriptor, CleanupModule
+from solarr.media.cleanup import CleanupDescriptor
 from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
 from solarr.media_servers import MediaServerService
+from solarr.media_types import (
+    BUILTIN_OWNERS,
+    HostMediaModule,
+    MediaTypeDescriptor,
+    MediaTypeRegistry,
+)
 from solarr.metadata import MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.naming import NamingService
@@ -113,7 +116,7 @@ from solarr.preferences import InterfacePreferenceService
 from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.provider_status import ProviderStatusService
 from solarr.provisioning import IndexerProvisioning
-from solarr.quality import QualityRegistry
+from solarr.quality import VIDEO_DOMAIN, QualityCatalog, QualityRegistry
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.reserved_paths import everything_under
@@ -211,10 +214,9 @@ def _answer_database(engine: Engine) -> None:
 logger = logging.getLogger(__name__)
 
 #: The owners this application composes a media module for, which are the
-#: media kinds a custom format can be scoped to. The host's owner
-#: registry is built from it, and an offline command that never builds the
-#: registry asks it the same question.
-MEDIA_KINDS: tuple[str, ...] = ("movie", "tv")
+#: media kinds a custom format can be scoped to. Derived from the built-in
+#: media type registry so offline commands and callers see the same tuple.
+MEDIA_KINDS: tuple[str, ...] = BUILTIN_OWNERS
 
 
 def _log_startup(database: Path, providers: Mapping[str, ProviderSource]) -> None:
@@ -311,12 +313,6 @@ def _install_frontend(app: FastAPI, frontend_root: Path | None) -> None:
     # FastAPI's frontend router is lower priority than normal routes. The
     # explicit native catch-all and asset mount above reserve their namespaces.
     app.frontend("/", directory=root, fallback="index.html", check_dir=True)
-
-
-class _ModuleBuilder(Protocol):
-    """Build an owner's media module: its whole library, or one target's record."""
-
-    def __call__(self, key: str | None = None) -> ImportableModule: ...
 
 
 def _host_plugins(root: Path | None) -> HostPlugins:
@@ -465,13 +461,22 @@ def create_app(
             target_metadata = TargetMetadataStore(engine)
             item_files = ItemFileStore(engine)
             tags = TagStore(engine)
-            formats = CustomFormatService(CustomFormatStore(engine), writes, lambda: MEDIA_KINDS)
+            formats = CustomFormatService(
+                CustomFormatStore(engine), writes, lambda: media_types.owners
+            )
             registry = QualityRegistry()
+            quality_catalog = QualityCatalog.default(registry)
             quality_sizes = QualitySizeService(
                 QualitySizeStore(engine), writes, size_tables(registry)
             )
             profiles = QualityProfileService(
-                registry, QualityProfileStore(engine), writes, formats, target_metadata
+                registry,
+                QualityProfileStore(engine),
+                writes,
+                formats,
+                target_metadata,
+                catalog=quality_catalog,
+                reader_for=lambda owner: media_types.reader_for(owner),
             )
             indexers = IndexerService(
                 installed.indexers,
@@ -555,78 +560,88 @@ def create_app(
                 log_settings = LogSettings(HostSettingsStore(engine), log_files)
             prepared_records.replay()
 
-            # Each owner's naming scheme is its module's (ADR-0050); the
-            # builders read the saved settings per call, so a save names the
-            # next import without a restart. The records are reread only once
-            # the catalog has changed.
+            # Single host registry of built-in media types (ADR-0089). Each
+            # descriptor supplies its naming scheme, module builder, discovery
+            # binding, removal/refresh hooks and optional availability write.
+            # Closures read ``naming`` per call so a save names the next import
+            # without a restart; records are reread only once the catalog changed.
+            media_types = MediaTypeRegistry(
+                (
+                    MediaTypeDescriptor(
+                        owner="movie",
+                        presentation_kind="movie",
+                        quality_domain=VIDEO_DOMAIN,
+                        reader=DEFAULT_VIDEO_READER,
+                        naming=MOVIE_NAMING,
+                        feed_categories=(2000,),
+                        metadata_kind=MetadataKind.MOVIE,
+                        build_module=lambda key=None: library.module(
+                            "movie", naming.values("movie"), key=key
+                        ),
+                        discovery=KindBinding(
+                            "movie",
+                            library_writes.add_movie,
+                            lambda metadata: naming.metadata_folder("movie", metadata),
+                            {
+                                stage.value: partial(
+                                    library_writes.add_movie, minimum_availability=stage
+                                )
+                                for stage in MinimumAvailability
+                            },
+                        ),
+                        remove_target=library.remove_movie,
+                        refresh_target=library_writes.refresh_movie,
+                        availability_write=library.set_minimum_availability,
+                    ),
+                    MediaTypeDescriptor(
+                        owner="tv",
+                        presentation_kind="series",
+                        quality_domain=VIDEO_DOMAIN,
+                        reader=DEFAULT_VIDEO_READER,
+                        naming=TV_NAMING,
+                        feed_categories=(5000,),
+                        metadata_kind=MetadataKind.SERIES,
+                        build_module=lambda key=None: library.module(
+                            "tv", naming.values("tv"), key=key
+                        ),
+                        discovery=KindBinding(
+                            "tv",
+                            library_writes.add_series,
+                            lambda metadata: naming.metadata_folder("tv", metadata),
+                            monitoring_choices={
+                                choice.value: partial(episode_monitoring, choice)
+                                for choice in EpisodeChoice
+                            },
+                        ),
+                        remove_target=library.remove_tv,
+                        refresh_target=library_writes.refresh_series,
+                    ),
+                )
+            )
             naming = NamingService(
-                {"movie": MOVIE_NAMING, "tv": TV_NAMING}, NamingSettingsStore(engine), writes
+                media_types.naming_schemes(), NamingSettingsStore(engine), writes
             )
-
-            def movie_module(key: str | None = None) -> MovieModule:
-                return library.movie_module("movie", naming.values("movie"), key=key)
-
-            def tv_module(key: str | None = None) -> TvModule:
-                return library.tv_module("tv", naming.values("tv"), key=key)
-
-            # The one owner registry. A builder given a key loads only that
-            # target's record, which is all a one-target read needs.
-            module_builders: dict[str, _ModuleBuilder] = dict(
-                zip(MEDIA_KINDS, (movie_module, tv_module), strict=True)
-            )
-            # The kinds this host can discover and add, each bound to the owner
-            # its targets are filed under and the write that commits them. Same
-            # shape as the builders above: adding a media type is one more
-            # entry, and nothing in `discovery.py` reads a kind.
             discovery = DiscoveryService(
                 metadata_providers,
                 root_folders,
-                {
-                    MetadataKind.MOVIE: KindBinding(
-                        "movie",
-                        library_writes.add_movie,
-                        lambda metadata: naming.metadata_folder("movie", metadata),
-                        {
-                            stage.value: partial(
-                                library_writes.add_movie, minimum_availability=stage
-                            )
-                            for stage in MinimumAvailability
-                        },
-                    ),
-                    MetadataKind.SERIES: KindBinding(
-                        "tv",
-                        library_writes.add_series,
-                        lambda metadata: naming.metadata_folder("tv", metadata),
-                        monitoring_choices={
-                            choice.value: partial(episode_monitoring, choice)
-                            for choice in EpisodeChoice
-                        },
-                    ),
-                },
+                media_types.discovery_bindings(),
                 library_writes.held,
             )
-            # The same two builders, read through the presentation seam. Read
-            # surfaces need words and orderings the acquisition contract does
-            # not carry, and neither protocol should grow the other's methods.
-            presentation_builders: tuple[Callable[[], PresentableModule], ...] = tuple(
-                module_builders.values()
-            )
 
-            def module_for(owner: str) -> AcquirableModule | None:
-                build = module_builders.get(owner)
+            def module_for(owner: str) -> HostMediaModule | None:
                 # Only the addressed owner's library is loaded per acquisition.
-                return build() if build is not None else None
+                return media_types.module_for(owner)
 
-            def modules() -> tuple[AcquirableModule, ...]:
+            def modules() -> tuple[HostMediaModule, ...]:
                 # Every owner's library as of now: the store reuses a module
                 # until a catalog write makes it stale.
-                return tuple(build() for build in module_builders.values())
+                return media_types.modules()
 
-            def target_modules(target: LibraryTarget) -> tuple[ImportableModule, ...]:
+            def target_modules(target: LibraryTarget) -> tuple[HostMediaModule, ...]:
                 # A question about one target loads that target's record only:
                 # a detail page that built the whole library took seconds.
-                build = module_builders.get(target.owner)
-                return () if build is None else (build(target.key),)
+                module = media_types.module_for(target.owner, target.key)
+                return () if module is None else (module,)
 
             def path_for(target: LibraryTarget) -> str | None:
                 """The folder this target's content is filed under, if recorded.
@@ -674,7 +689,7 @@ def create_app(
                 details,
                 root_folders,
                 writes,
-                {"movie": library.remove_movie, "tv": library.remove_tv},
+                media_types.removers(),
                 events,
                 target_title,
             )
@@ -830,11 +845,9 @@ def create_app(
                 writes,
             )
             catalog_refresh = CatalogRefreshService(
-                {"movie": library_writes.refresh_movie, "tv": library_writes.refresh_series},
+                media_types.refreshers(),
                 lambda: tuple(
-                    presentation
-                    for build in presentation_builders
-                    for presentation in build().presentations()
+                    presentation for module in modules() for presentation in module.presentations()
                 ),
                 metadata_providers,
                 target_metadata,
@@ -859,16 +872,20 @@ def create_app(
             library_summaries = LibrarySummaryStore(
                 engine,
                 writes.run,
-                lambda: tuple(build() for build in presentation_builders),
+                modules,
                 target_modules,
                 detail_store,
                 monitoring_store,
                 item_files,
                 target_metadata,
+                default_profiles={
+                    descriptor.owner: quality_catalog.default_profile(descriptor.quality_domain)
+                    for descriptor in media_types.descriptors
+                },
             )
             writes.on_before_commit(library_summaries.sync_in_transaction)
             reads = LibraryReadModel(
-                lambda: tuple(build() for build in presentation_builders),
+                modules,
                 details,
                 files,
                 profiles,
@@ -891,7 +908,7 @@ def create_app(
                 FileOrganizationStore(engine),
                 jobs,
                 writes,
-                lambda owner: cast(OrganizableModule | None, module_for(owner)),
+                module_for,
                 item_files.list,
                 organization_location,
                 lambda target, layout, suffix, item_keys: imports.import_destination(
@@ -904,10 +921,10 @@ def create_app(
             cleanup_store = CleanupStore(engine)
 
             def cleanup_descriptor(target: LibraryTarget) -> CleanupDescriptor | None:
-                build = module_builders.get(target.owner)
-                if build is None:
+                module = media_types.module_for(target.owner, target.key)
+                if module is None:
                     return None
-                descriptors = cast(CleanupModule, build(target.key)).cleanup_descriptors()
+                descriptors = module.cleanup_descriptors()
                 return descriptors[0] if descriptors else None
 
             cleanup = CleanupService(
@@ -916,7 +933,7 @@ def create_app(
                 writes,
                 media_servers.snapshot,
                 media_servers.identity,
-                lambda: tuple(cast(CleanupModule, build()) for build in module_builders.values()),
+                modules,
                 item_files.list,
                 inventory=CleanupInventory(
                     cleanup_store.inventory_revision,
@@ -932,7 +949,7 @@ def create_app(
                 details,
                 TargetMonitoringService(
                     engine,
-                    lambda: tuple(build() for build in presentation_builders),
+                    modules,
                     writes,
                     events,
                 ),
@@ -982,7 +999,7 @@ def create_app(
                 writes,
                 lease,
                 ManualImportService(
-                    lambda: tuple(build() for build in (movie_module, tv_module)),
+                    modules,
                     acquisitions,
                     imports,
                     profiles.policy,
@@ -1036,7 +1053,7 @@ def create_app(
                 catalog_refresh=catalog_refresh,
                 scheduler=scheduler,
                 activity=RecentActivity(ActivityStore(engine), reads.named),
-                availability_writes={"movie": library.set_minimum_availability},
+                availability_writes=media_types.availability_writes(),
                 events=events,
                 imports=imports,
                 acquisition_removal=acquisition_removal,

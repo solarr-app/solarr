@@ -43,7 +43,7 @@ from solarr.readmodel import (
 from solarr.search_operations import SearchOperation
 from solarr.storage import MediaInfoReading, RootFolder, StoredTargetMetadata, TargetDetails
 from solarr.upgrades import UpgradeCandidate
-from solarr_parser import ParsedRelease
+from solarr_parser import ParsedRelease, Source
 from solarr_plugin_api import MetadataCandidate, PluginManifest
 
 
@@ -304,7 +304,9 @@ def quality_definition_payload(definition: QualityDefinition) -> dict[str, objec
     return {
         "id": definition.id,
         "name": definition.name,
-        "source": definition.source.value,
+        "source": definition.source.value
+        if definition.source is not None
+        else Source.UNKNOWN.value,
         "resolutions": [int(resolution) for resolution in definition.resolutions],
         "modifier": definition.modifier.value,
     }

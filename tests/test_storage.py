@@ -603,3 +603,58 @@ def test_migration_0056_indexes_item_files_path(tmp_path: Path, real_migrations:
             "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'item_files'"
         ).fetchall()
     assert ("ix_item_files_path",) not in indexes
+
+
+def test_migration_0060_backfills_existing_profiles_to_video_domain(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    """0060 defaults existing quality profiles to 'video' without touching compat IDs."""
+
+    del real_migrations
+    from .conftest import downgrade_to
+
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0059_plugin_configuration_history")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO quality_profiles (id, profile_key, name, language, min_format_score,"
+            " cutoff, cutoff_format_score, upgrade_allowed, min_upgrade_format_score)"
+            " VALUES (1, 'hd', 'HD-1080p', NULL, 0, 'webdl-1080p', 0, 1, 1)"
+        )
+        connection.executemany(
+            "INSERT INTO compat_resource_ids (surface, resource, remote_id, native_key, retired)"
+            " VALUES (?, 'qualityprofile', 1, 'hd', 0)",
+            (("radarr",), ("sonarr",)),
+        )
+        connection.execute(
+            "INSERT INTO custom_formats (id, format_key, name, enabled, include_when_renaming,"
+            " media_kinds) VALUES (1, 'x265', 'x265', 1, 0, '')"
+        )
+
+    migrate(database)
+
+    with sqlite3.connect(database) as connection:
+        profiles = connection.execute(
+            "SELECT profile_key, domain FROM quality_profiles ORDER BY id"
+        ).fetchall()
+        compat_rows = connection.execute(
+            "SELECT surface, resource, remote_id, native_key, retired FROM compat_resource_ids"
+            " ORDER BY surface"
+        ).fetchall()
+        formats = connection.execute(
+            "SELECT format_key, media_kinds FROM custom_formats ORDER BY id"
+        ).fetchall()
+
+    assert profiles == [("hd", "video")]
+    assert compat_rows == [
+        ("radarr", "qualityprofile", 1, "hd", 0),
+        ("sonarr", "qualityprofile", 1, "hd", 0),
+    ]
+    assert formats == [("x265", "movie,tv")]
+
+    downgrade_to(database, "0059_plugin_configuration_history")
+    with sqlite3.connect(database) as connection:
+        columns = [
+            row[1] for row in connection.execute("PRAGMA table_info(quality_profiles)").fetchall()
+        ]
+    assert "domain" not in columns

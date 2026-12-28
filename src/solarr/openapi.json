@@ -2010,7 +2010,7 @@
         "type": "object"
       },
       "CustomFormatResponse": {
-        "description": "One named test over releases, scored per profile.\n\n``media_kinds`` are the media kinds whose releases it judges; empty is every\nkind.",
+        "description": "One named test over releases, scored per profile.\n\n``media_kinds`` are the explicit media kinds whose releases it judges.",
         "properties": {
           "enabled": {
             "title": "Enabled",

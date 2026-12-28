@@ -56,7 +56,7 @@ class QualityProfileStore:
             if existing is not None:
                 raise FileExistsError(f"quality profile already exists: {profile.key!r}")
             stored = self._insert(session, profile)
-            project_quality_profile(session, profile.key)
+            project_quality_profile(session, profile.key, domain=profile.domain)
             return stored
 
     def replace(self, profile: QualityProfile) -> QualityProfile:
@@ -103,7 +103,7 @@ class QualityProfileStore:
             )
             session.flush()
             stored = self._write(session, row, profile)
-            project_quality_profile(session, profile.key)
+            project_quality_profile(session, profile.key, domain=profile.domain)
             return stored
 
     def remove(self, key: str) -> None:
@@ -142,20 +142,36 @@ class QualityProfileStore:
             rows = session.scalars(select(QualityProfileRow).order_by(QualityProfileRow.id)).all()
             return self._values(session, rows)
 
-    def assign(self, target: LibraryTarget, profile_key: str) -> None:
+    def assign(
+        self,
+        target: LibraryTarget,
+        profile_key: str,
+        *,
+        expected_domain: str | None = None,
+    ) -> None:
         with store_session(self._engine) as session, session.begin():
-            self._assign(session, target, profile_key)
+            self._assign(session, target, profile_key, expected_domain=expected_domain)
 
-    def _assign(self, session: Session, target: LibraryTarget, profile_key: str) -> None:
+    def _assign(
+        self,
+        session: Session,
+        target: LibraryTarget,
+        profile_key: str,
+        *,
+        expected_domain: str | None = None,
+    ) -> None:
         """Assign a profile using a transaction owned by the caller."""
 
-        if (
-            session.scalar(
-                select(QualityProfileRow.id).where(QualityProfileRow.profile_key == profile_key)
-            )
-            is None
-        ):
+        domain = session.scalar(
+            select(QualityProfileRow.domain).where(QualityProfileRow.profile_key == profile_key)
+        )
+        if domain is None:
             raise LookupError(f"unknown quality profile: {profile_key!r}")
+        if expected_domain is not None and domain != expected_domain:
+            raise ValueError(
+                f"quality profile {profile_key!r} belongs to domain {domain!r}, "
+                f"not {expected_domain!r}"
+            )
         row = session.scalar(select(TargetQualityProfileRow).where(*self._match(target)))
         if row is None:
             session.add(
@@ -234,6 +250,7 @@ class QualityProfileStore:
         """
 
         row.name = profile.name
+        row.domain = profile.domain
         row.language = profile.language.value if profile.language is not None else None
         row.min_format_score = profile.min_format_score
         row.cutoff = profile.cutoff
@@ -269,6 +286,7 @@ class QualityProfileStore:
             profile.cutoff_format_score,
             profile.upgrade_allowed,
             profile.min_upgrade_format_score,
+            profile.domain,
         )
 
     @staticmethod
@@ -319,6 +337,7 @@ class QualityProfileStore:
                 row.cutoff_format_score,
                 row.upgrade_allowed,
                 row.min_upgrade_format_score,
+                row.domain,
             )
             for row in rows
         )

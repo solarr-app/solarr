@@ -14,10 +14,17 @@ from datetime import UTC, datetime, time, timedelta
 from solarr.files import ItemFile
 from solarr.formats import CustomFormat, ReleaseContext, format_score, names_language
 from solarr.media import FileFacts
+from solarr.media.reader import (
+    DEFAULT_VIDEO_READER,
+    ReleaseReader,
+    ReleaseReading,
+    VideoReleaseReader,
+    unmatched_quality_label,
+)
 from solarr.quality import QualityDefinition, QualityProfile, QualityRegistry
 from solarr.queue import RejectionCategory
 from solarr.season_packs import PackUpgradeRule
-from solarr_parser import Language, ParsedRelease, Revision, parse, parse_release_group
+from solarr_parser import Language, Revision
 
 __all__ = [
     "PROPER_FILE_AGE",
@@ -114,22 +121,29 @@ class DecisionPolicy:
         profile: QualityProfile,
         formats: tuple[CustomFormat, ...] = (),
         original_language: Callable[[], Language | None] = _no_language,
+        *,
+        reader: ReleaseReader | None = None,
     ) -> None:
         self._registry = registry
         self._profile = profile
         self._formats = formats
         self._original_language = original_language
+        self._reader: ReleaseReader = VideoReleaseReader(registry) if reader is None else reader
 
     def _judged(self, context: ReleaseContext) -> ReleaseContext:
         """The context as this policy's title is judged."""
 
-        if names_language(context.interpretation):
+        if names_language(context.reading):
             return context
         return replace(context, original_language=self._original_language())
 
     @property
     def profile(self) -> QualityProfile:
         return self._profile
+
+    @property
+    def reader(self) -> ReleaseReader:
+        return self._reader
 
     def grade_present(self, item_file: ItemFile) -> ReleaseGrade | None:
         """Grade what is on disk, or None if this profile no longer allows it.
@@ -156,13 +170,13 @@ class DecisionPolicy:
     def title_score(self, title: str | None, size: int | None) -> tuple[int, tuple[str, ...]]:
         """What the profile's custom formats make of a release name, and which matched."""
 
-        interpretation = parse(title) if title else None
-        if interpretation is None:
+        reading = self._reader.parse_title(title) if title else None
+        if reading is None:
             return 0, ()
         return format_score(
             self._formats,
             self._profile.format_scores,
-            self._judged(ReleaseContext(interpretation, size)),
+            self._judged(ReleaseContext(reading, size)),
         )
 
     def naming_facts(
@@ -181,22 +195,22 @@ class DecisionPolicy:
         except LookupError:
             return None
         title = release_title
-        interpretation = parse(title) if title else None
+        reading = self._reader.parse_title(title) if title else None
         formats: tuple[str, ...] = ()
-        if interpretation is not None:
-            context = self._judged(ReleaseContext(interpretation, size))
+        if reading is not None:
+            context = self._judged(ReleaseContext(reading, size))
             formats = tuple(
                 item.name
                 for item in self._formats
                 if item.enabled and item.include_when_renaming and item.matches(context)
             )
-        group = interpretation.release_group if interpretation is not None else None
+        group = reading.release_group if reading is not None else None
         return FileFacts(
             definition.name,
             version=revision.version,
             real=revision.real,
             release_title=title,
-            release_group=group or (parse_release_group(title) if title else None),
+            release_group=group or (self._reader.release_group(title) if title else None),
             custom_formats=formats,
         )
 
@@ -276,11 +290,17 @@ class DecisionPolicy:
 
         A manual grab overrules the gates but still has to file what it
         imported under a quality, so identification is separable from
-        judgement: the registry either recognizes the interpretation or it does
+        judgement: the registry either recognizes the reading or it does
         not, and that answer does not depend on the profile.
         """
 
-        return self._registry.match(context.interpretation.quality)
+        quality_id = context.reading.quality_definition_id
+        if quality_id is None:
+            return None
+        try:
+            return self._registry.get(quality_id)
+        except LookupError:
+            return None
 
     def _ranks_below(self, definition: QualityDefinition, group_rank: int) -> bool:
         """Whether a quality this profile does not list ranks below one of its groups.
@@ -318,14 +338,12 @@ class DecisionPolicy:
         """
 
         context = self._judged(context)
-        interpretation = context.interpretation
-        quality = interpretation.quality
-        definition = self._registry.match(quality)
+        reading = context.reading
+        definition = self.identify(context)
         if definition is None:
             return ReleaseAssessment(
                 None,
-                f"quality {quality.source.value}/{int(quality.resolution)}"
-                f"/{quality.modifier.value} matches no quality definition",
+                f"quality {unmatched_quality_label(reading)} matches no quality definition",
                 RejectionCategory.QUALITY,
             )
         rank = self._profile.rank(definition.id)
@@ -355,7 +373,7 @@ class DecisionPolicy:
                 f"{self._profile.min_format_score} profile {self._profile.name!r} requires",
                 RejectionCategory.FORMAT_SCORE,
             )
-        grade = ReleaseGrade(definition, rank, quality.revision, score, matched)
+        grade = ReleaseGrade(definition, rank, reading.revision, score, matched)
         presents = (
             () if present is None else (present,) if isinstance(present, ItemFile) else present
         )
@@ -363,7 +381,7 @@ class DecisionPolicy:
         distinct = {(item_file.path, item_file.quality): item_file for item_file in presents}
         refusals: dict[tuple[str, str], str] = {}
         for key, item_file in distinct.items():
-            refusal = self._upgrade_refusal(grade, item_file, interpretation, feed_since)
+            refusal = self._upgrade_refusal(grade, item_file, reading, feed_since)
             if refusal is None:
                 continue
             if pack is None:
@@ -384,7 +402,7 @@ class DecisionPolicy:
                 kept,
             )
         for item_file in distinct.values():
-            barred = self._pack_bar(grade, item_file, interpretation, feed_since)
+            barred = self._pack_bar(grade, item_file, reading, feed_since)
             if barred is not None:
                 return ReleaseAssessment(
                     None,
@@ -398,7 +416,7 @@ class DecisionPolicy:
         self,
         grade: ReleaseGrade,
         present: ItemFile,
-        interpretation: ParsedRelease,
+        reading: ReleaseReading,
         feed_since: datetime | None,
     ) -> str | None:
         """Why this release must not replace the present file, if it must not.
@@ -420,7 +438,7 @@ class DecisionPolicy:
             present_definition is not None and present_definition.id == grade.definition.id
         )
         if same_quality and revision_key(grade.revision) > revision_key(present.revision):
-            return self._revision_refusal(grade, present, interpretation, feed_since)
+            return self._revision_refusal(grade, present, reading, feed_since)
         # Upstream's UpgradeAllowedSpecification: a profile that allows no
         # upgrades replaces a present file only with a revision of its quality,
         # whatever that quality is.
@@ -499,7 +517,7 @@ class DecisionPolicy:
         self,
         grade: ReleaseGrade,
         present: ItemFile,
-        interpretation: ParsedRelease,
+        reading: ReleaseReading,
         feed_since: datetime | None,
     ) -> str | None:
         """Why one present file refuses a whole pack, however many it may keep.
@@ -512,7 +530,7 @@ class DecisionPolicy:
 
         same_quality = present.quality == grade.definition.id
         if same_quality and revision_key(grade.revision) > revision_key(present.revision):
-            return revision_bar(interpretation, present, feed_since)
+            return revision_bar(reading, present, feed_since, reader=self._reader)
         if self._profile.upgrade_allowed:
             return None
         current = self.grade_present(present)
@@ -531,7 +549,7 @@ class DecisionPolicy:
         self,
         grade: ReleaseGrade,
         present: ItemFile,
-        interpretation: ParsedRelease,
+        reading: ReleaseReading,
         feed_since: datetime | None,
     ) -> str | None:
         """Why a proper or repack of the present quality must not replace it.
@@ -544,7 +562,7 @@ class DecisionPolicy:
         never import is what loops.
         """
 
-        refusal = revision_bar(interpretation, present, feed_since)
+        refusal = revision_bar(reading, present, feed_since, reader=self._reader)
         if refusal is not None:
             return refusal
         name = grade.definition.name
@@ -582,7 +600,11 @@ class DecisionPolicy:
 
 
 def revision_bar(
-    interpretation: ParsedRelease, present: ItemFile, feed_since: datetime | None
+    reading: ReleaseReading,
+    present: ItemFile,
+    feed_since: datetime | None,
+    *,
+    reader: ReleaseReader | None = None,
 ) -> str | None:
     """Why a revision of the present file's quality must not replace it, by itself.
 
@@ -593,9 +615,10 @@ def revision_bar(
     unknown age is old. Needs no profile, so RSS sync asks it before judging.
     """
 
-    if interpretation.quality.revision.is_repack:
-        ours = (interpretation.release_group or "").strip()
-        parsed = parse(present.release_title) if present.release_title else None
+    if reading.revision.is_repack:
+        ours = (reading.release_group or "").strip()
+        active_reader = DEFAULT_VIDEO_READER if reader is None else reader
+        parsed = active_reader.parse_title(present.release_title) if present.release_title else None
         theirs = ((parsed.release_group if parsed is not None else None) or "").strip()
         if not theirs:
             return "the present file's release group is unknown, so no repack can match it"
