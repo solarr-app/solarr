@@ -3,21 +3,23 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import override
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, event
 
+import solarr.missing_files
 from solarr.api import create_app
 from solarr.catalog_refresh import CatalogRefreshService
 from solarr.events import EventBus, ItemFileChanged
-from solarr.files import ItemFile
+from solarr.files import ItemFile, ItemFilePart, PartRole, header_of
 from solarr.host import WriteCoordinator
 from solarr.library import LibraryDetailService
 from solarr.library_writes import LibraryWriteService, item_key_from_external_ids
@@ -90,6 +92,8 @@ class Host:
     service: CatalogRefreshService
     changed: list[ItemFileChanged]
     organizing: list[LibraryTarget]
+    importing: list[LibraryTarget]
+    scan: MissingFileScan
 
     def flags(self, target: LibraryTarget) -> dict[str, bool]:
         return {
@@ -104,6 +108,40 @@ class Host:
 
     def recorded(self, target: LibraryTarget) -> dict[str, str]:
         return {item_file.item_key: item_file.path for item_file in self.files.list(target)}
+
+    def add_parts(
+        self,
+        target: LibraryTarget,
+        item_key: str,
+        *names: str,
+        supplemental: tuple[str, ...] = (),
+    ) -> list[Path]:
+        """One item's file in several parts, the supplemental ones last."""
+
+        folder = self.media / target.key
+        folder.mkdir(parents=True, exist_ok=True)
+        roles: list[tuple[str, PartRole]] = [(name, "primary") for name in names]
+        roles += [(name, "supplemental") for name in supplemental]
+        paths = [folder / name for name, _role in roles]
+        for path in paths:
+            path.write_bytes(b"video")
+        parts = tuple(
+            ItemFilePart(str(path), role, 5, position)
+            for position, (path, (_name, role)) in enumerate(zip(paths, roles, strict=True))
+        )
+        header, size = header_of(parts)
+        self.files.record(
+            ItemFile(None, target, item_key, header, "hdtv-720p", size=size, parts=parts)
+        )
+        return paths
+
+    def held(self, target: LibraryTarget, item_key: str) -> ItemFile:
+        item_file = self.files.get(target, item_key)
+        assert item_file is not None
+        return item_file
+
+    def missing(self, target: LibraryTarget, item_key: str) -> list[bool]:
+        return [part.missing for part in self.held(target, item_key).all_parts]
 
     def add_file(self, target: LibraryTarget, item_key: str, name: str) -> Path:
         path = self.media / target.key / name
@@ -138,6 +176,7 @@ def _host(
     library = LibraryStore(engine=engine)
     settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
     organizing: list[LibraryTarget] = []
+    importing: list[LibraryTarget] = []
     roots = RootFolderStore(engine)
 
     def module_for(target: LibraryTarget) -> object:
@@ -154,6 +193,7 @@ def _host(
         module_for,
         settings,
         coordinator if writes_for is None else writes_for(media),
+        importing=lambda: tuple(importing),
     )
 
     def presentations() -> tuple[TargetPresentation, ...]:
@@ -170,7 +210,18 @@ def _host(
         clock=lambda: NOW,
         rescan=scan.scan,
     )
-    return Host(engine, media, writes, service_files, settings, service, changed, organizing)
+    return Host(
+        engine,
+        media,
+        writes,
+        service_files,
+        settings,
+        service,
+        changed,
+        organizing,
+        importing,
+        scan,
+    )
 
 
 def _series(host: Host) -> LibraryTarget:
@@ -338,6 +389,11 @@ class _ImportedMeanwhile:
     def record(self, item_file: ItemFile) -> ItemFile:
         return self._inner.record(item_file)
 
+    def mark_parts_missing(
+        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+    ) -> bool:
+        return self._inner.mark_parts_missing(target, item_key, missing_paths)
+
 
 def test_a_file_recorded_while_the_scan_ran_is_kept(tmp_path: Path) -> None:
     host = _host(tmp_path, _ImportedMeanwhile)
@@ -474,3 +530,289 @@ def test_organization_starting_while_the_scan_waits_skips_forgetting(tmp_path: P
     assert outcome.forgotten == ()
     assert set(host.recorded(show)) == {_key(1), _key(2)}
     assert host.flags(show)[_key(1)] is True
+
+
+def test_losing_one_part_marks_incomplete_without_forgetting_or_unmonitoring(
+    tmp_path: Path,
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, second, third = host.add_parts(show, _key(1), "1.mp3", "2.mp3", "3.mp3")
+    recorded = host.held(show, _key(1))
+    host.settings.set_enabled(True)
+    host.changed.clear()
+    first.unlink()
+
+    outcome = host.service.refresh_many([show])
+
+    held = host.held(show, _key(1))
+    assert outcome["forgotten"] == 0
+    assert held.incomplete
+    assert host.missing(show, _key(1)) == [True, False, False]
+    # The header keeps naming the first primary part, and the whole size.
+    assert (held.id, held.path, held.size) == (recorded.id, str(first), 15)
+    assert held.all_paths == (str(first), str(second), str(third))
+    assert host.flags(show)[_key(1)] is True
+    assert host.target_monitored(show)
+    assert host.changed == [ItemFileChanged(show, _key(1))]
+    # The cached whole-library read sees the flag too.
+    [listed] = [item_file for item_file in host.files.list() if item_file.target == show]
+    assert listed.incomplete
+
+
+def test_a_scan_that_finds_nothing_changed_writes_nothing(tmp_path: Path) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, _second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    first.unlink()
+    host.scan.scan(show)
+    host.changed.clear()
+    statements: list[str] = []
+
+    def executed(_connection: object, _cursor: object, statement: str, *_rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(host.engine, "before_cursor_execute", executed)
+
+    # Still incomplete: one read of the title's files, as for a title all there.
+    assert host.scan.scan(show).skipped is None
+
+    assert host.changed == []
+    assert [text for text in statements if text.startswith(("INSERT", "UPDATE", "DELETE"))] == []
+    assert not any("root_folders" in text for text in statements)
+
+
+def test_restored_part_clears_incomplete_even_when_no_files_are_currently_absent(
+    tmp_path: Path,
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    _first, second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    second.unlink()
+    host.scan.scan(show)
+    assert host.held(show, _key(1)).incomplete
+    second.write_bytes(b"video")
+    host.changed.clear()
+
+    host.scan.scan(show)
+
+    assert host.missing(show, _key(1)) == [False, False]
+    assert host.changed == [ItemFileChanged(show, _key(1))]
+
+
+def test_losing_all_primary_parts_forgets_record_and_applies_unmonitor_policy(
+    tmp_path: Path,
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, second, cover = host.add_parts(
+        show, _key(1), "1.mp3", "2.mp3", supplemental=("notes.pdf",)
+    )
+    host.add_file(show, _key(2), "e2.mkv")
+    host.settings.set_enabled(True)
+    first.unlink()
+    second.unlink()
+
+    outcome = host.service.refresh_many([show])
+
+    assert outcome["forgotten"] == 1
+    assert set(host.recorded(show)) == {_key(2)}
+    assert host.flags(show) == {_key(1): False, _key(2): True}
+    assert cover.read_bytes() == b"video"
+
+
+def test_a_supplemental_part_is_flagged_and_cleared_without_deciding_the_state(
+    tmp_path: Path,
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    _first, notes = host.add_parts(show, _key(1), "1.mp3", supplemental=("notes.pdf",))
+    host.settings.set_enabled(True)
+    notes.unlink()
+
+    host.scan.scan(show)
+
+    assert host.missing(show, _key(1)) == [False, True]
+    assert not host.held(show, _key(1)).incomplete
+    assert host.flags(show)[_key(1)] is True
+
+    notes.write_bytes(b"video")
+    host.scan.scan(show)
+
+    assert host.missing(show, _key(1)) == [False, False]
+
+
+def test_a_record_already_flagged_in_every_primary_part_is_still_forgotten(
+    tmp_path: Path,
+) -> None:
+    """A failed removal flags what it deleted and may keep only a companion."""
+
+    host = _host(tmp_path)
+    show = _series(host)
+    first, _notes = host.add_parts(show, _key(1), "1.mp3", supplemental=("notes.pdf",))
+    held = host.held(show, _key(1))
+    host.files.record(replace(held, parts=(replace(held.parts[0], missing=True), held.parts[1])))
+    first.unlink()
+
+    assert host.scan.scan(show).forgotten == (_key(1),)
+
+
+@pytest.mark.parametrize("state", ["missing", "empty"])
+def test_an_unmounted_root_folder_changes_no_flags(tmp_path: Path, state: str) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, _second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    first.unlink()
+    host.scan.scan(show)
+    shutil.rmtree(host.media)
+    if state == "empty":
+        host.media.mkdir()
+    host.changed.clear()
+
+    outcome = host.scan.scan(show)
+
+    assert outcome.skipped is not None
+    assert host.missing(show, _key(1)) == [True, False]
+    assert host.changed == []
+
+
+def test_a_part_the_disk_will_not_answer_for_keeps_its_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, _second, third = host.add_parts(show, _key(1), "1.mp3", "2.mp3", "3.mp3")
+    first.unlink()
+    host.scan.scan(show)
+    lstat = os.lstat
+
+    def refuse(path: str) -> os.stat_result:
+        if path == str(first):
+            raise PermissionError(path)
+        return lstat(path)
+
+    monkeypatch.setattr(solarr.missing_files.os, "lstat", refuse)
+    # Another part changes, so the record is written.
+    third.unlink()
+
+    host.scan.scan(show)
+
+    assert host.missing(show, _key(1)) == [True, False, True]
+
+
+def test_a_part_whose_real_folder_is_gone_outside_the_root_is_not_flagged(
+    tmp_path: Path,
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    share = tmp_path / "share" / "Show"
+    share.mkdir(parents=True)
+    (host.media / show.key).symlink_to(share)
+    host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    shutil.rmtree(share)
+
+    host.scan.scan(show)
+
+    assert host.missing(show, _key(1)) == [False, False]
+
+
+@pytest.mark.parametrize("returns", (True, False), ids=("returns", "vanishes"))
+def test_the_parts_are_looked_at_again_under_the_host_write(tmp_path: Path, returns: bool) -> None:
+    moves: list[Callable[[], object]] = []
+
+    class _MovedWhileWaiting(WriteCoordinator):
+        @override
+        def run[ResultT](self, operation: Callable[[], ResultT]) -> ResultT:
+            while moves:
+                moves.pop()()
+            return super().run(operation)
+
+    host = _host(tmp_path, writes_for=lambda _media: _MovedWhileWaiting())
+    show = _series(host)
+    first, second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    first.unlink()
+    if returns:
+        moves.append(lambda: first.write_bytes(b"video"))
+    else:
+        moves.append(second.unlink)
+    host.settings.set_enabled(True)
+    host.changed.clear()
+
+    outcome = host.scan.scan(show)
+
+    if returns:
+        assert host.missing(show, _key(1)) == [False, False]
+        assert host.changed == []
+        assert outcome.forgotten == ()
+    else:
+        assert outcome.forgotten == (_key(1),)
+
+
+def test_a_record_replaced_while_the_scan_waits_is_flagged_by_its_own_parts(
+    tmp_path: Path,
+) -> None:
+    replacing: list[Callable[[], object]] = []
+
+    class _ReplacedWhileWaiting(WriteCoordinator):
+        @override
+        def run[ResultT](self, operation: Callable[[], ResultT]) -> ResultT:
+            while replacing:
+                replacing.pop()()
+            return super().run(operation)
+
+    host = _host(tmp_path, writes_for=lambda _media: _ReplacedWhileWaiting())
+    show = _series(host)
+    first, _second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    first.unlink()
+
+    def upgrade() -> None:
+        _new, gone = host.add_parts(show, _key(1), "new1.mp3", "new2.mp3")
+        gone.unlink()
+
+    replacing.append(upgrade)
+
+    host.scan.scan(show)
+
+    assert host.missing(show, _key(1)) == [False, True]
+
+
+def test_active_import_journal_causes_missing_scan_to_skip_target(tmp_path: Path) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, _second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    host.add_file(show, _key(2), "e2.mkv").unlink()
+    first.unlink()
+    host.importing.append(show)
+
+    outcome = host.scan.scan(show)
+
+    assert outcome.skipped == "an import of it is unfinished"
+    assert set(host.recorded(show)) == {_key(1), _key(2)}
+    assert host.missing(show, _key(1)) == [False, False]
+
+    host.importing.clear()
+
+    assert host.scan.scan(show).forgotten == (_key(2),)
+    assert host.missing(show, _key(1)) == [True, False]
+
+
+def test_an_import_starting_while_the_scan_waits_skips_the_title(tmp_path: Path) -> None:
+    starting: list[Callable[[], object]] = []
+
+    class _ImportingWhileWaiting(WriteCoordinator):
+        @override
+        def run[ResultT](self, operation: Callable[[], ResultT]) -> ResultT:
+            while starting:
+                starting.pop()()
+            return super().run(operation)
+
+    host = _host(tmp_path, writes_for=lambda _media: _ImportingWhileWaiting())
+    show = _series(host)
+    first, _second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    first.unlink()
+    starting.append(lambda: host.importing.append(show))
+
+    outcome = host.scan.scan(show)
+
+    assert outcome.skipped == "an import of it is unfinished"
+    assert host.missing(show, _key(1)) == [False, False]

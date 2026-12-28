@@ -1,18 +1,20 @@
-"""Forgetting library files deleted outside Solarr (ADR-0078).
+"""Noticing library files deleted outside Solarr (ADR-0078, ADR-0091).
 
 After a title's catalog refresh, as upstream rescans after ``RefreshSeries``
 and ``RefreshMovie``, each recorded file of the title is looked for on disk;
-the record of one that is gone is forgotten, so the item reads as missing, and
-with *unmonitor deleted items* on its item stops being monitored, so it is not
-acquired again. A root folder that is missing or empty is taken for an
-unmounted drive and the title is not looked at, as upstream skips the scan.
+every part of each record. A record whose primary parts are all gone is
+forgotten, so the item reads as missing, and with *unmonitor deleted items* on
+its item stops being monitored, so it is not acquired again. Otherwise each
+part's ``missing`` flag is set or cleared, and the record stays. A root folder
+that is missing or empty is taken for an unmounted drive and the title is not
+looked at, as upstream skips the scan.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -57,6 +59,10 @@ class ItemFiles(Protocol):
 
     def forget(self, target: LibraryTarget, item_key: str) -> None: ...
 
+    def mark_parts_missing(
+        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+    ) -> bool: ...
+
 
 class Details(Protocol):
     def get(self, target: LibraryTarget) -> TargetDetails | None: ...
@@ -89,6 +95,7 @@ class MissingFileScan:
         module_for: Callable[[LibraryTarget], object | None],
         settings: UnmonitorDeletedSettings,
         writes: WriteCoordinator,
+        importing: Callable[[], Iterable[LibraryTarget]] = lambda: (),
     ) -> None:
         self._files = files
         self._details = details
@@ -98,12 +105,13 @@ class MissingFileScan:
         self._module_for = module_for
         self._settings = settings
         self._writes = writes
+        self._importing = importing
 
     def scan(self, target: LibraryTarget) -> ScanOutcome:
         recorded = tuple(self._files.list(target))
-        # Nothing else is read for a title whose files are all there, which is
+        # Nothing else is read for a title whose files are as recorded, which is
         # nearly every title on nearly every pass.
-        if not any(_absent(item_file.path) for item_file in recorded):
+        if not any(map(_outdated, recorded)):
             return ScanOutcome()
         details = self._details.get(target)
         if details is None or details.root_folder is None:
@@ -131,6 +139,9 @@ class MissingFileScan:
         # A removal deletes files before it forgets their records (ADR-0088).
         if target in set(self._removing()):
             return "its files are being removed"
+        # An unfinished publication has only some of its parts in place (ADR-0091).
+        if target in set(self._importing()):
+            return "an import of it is unfinished"
         return None
 
     def _forget(
@@ -156,16 +167,27 @@ class MissingFileScan:
             current = self._files.get(target, item_file.item_key)
             # Looked for again: an import or upgrade meanwhile recorded a
             # file that is there.
-            if current is None or not _gone(current.path, root):
+            if current is None:
                 continue
-            self._files.forget(target, item_file.item_key)
-            forgotten.append(item_file.item_key)
-            logger.info(
-                "file %s of %s/%s is no longer on disk; its record was removed",
-                current.path,
-                target.owner,
-                target.key,
-            )
+            missing = _missing_paths(current, root)
+            if all(part.path in missing for part in current.primary_parts):
+                self._files.forget(target, item_file.item_key)
+                forgotten.append(item_file.item_key)
+                logger.info(
+                    "file %s of %s/%s is no longer on disk; its record was removed",
+                    current.path,
+                    target.owner,
+                    target.key,
+                )
+            elif self._files.mark_parts_missing(target, item_file.item_key, missing):
+                logger.info(
+                    "%d of %d parts of %s of %s/%s are now flagged missing",
+                    len(missing),
+                    len(current.all_parts),
+                    current.path,
+                    target.owner,
+                    target.key,
+                )
         if forgotten and self._settings.enabled():
             change = _monitoring(module, target, frozenset(forgotten))
             self._details.set_monitoring(target, monitored=change.target, items=change.items)
@@ -194,20 +216,46 @@ def _unavailable(root: Path) -> str | None:
     return None
 
 
-def _absent(path: str) -> bool:
-    """Only a path the disk says is not there; any other error keeps the record."""
+def _absent(path: str) -> bool | None:
+    """Whether the disk says nothing is there; None when it will not say."""
 
     try:
         os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
         return True
     except OSError:
-        return False
+        return None
     return False
 
 
-def _gone(path: str, root: Path) -> bool:
-    """Absent, and on a drive known to be there.
+def _outdated(item_file: ItemFile) -> bool:
+    """Whether the disk may no longer match what the record says is missing."""
+
+    primaries_absent = True
+    for part in item_file.all_parts:
+        absent = _absent(part.path)
+        if absent is not None and absent != part.missing:
+            return True
+        if part.role == "primary" and not absent:
+            primaries_absent = False
+    # A record kept by a failed removal can already flag every primary part.
+    return primaries_absent
+
+
+def _missing_paths(item_file: ItemFile, root: Path) -> set[str]:
+    """The paths of the parts to flag; one the disk will not answer for keeps its flag."""
+
+    missing: set[str] = set()
+    for part in item_file.all_parts:
+        absent = _absent(part.path)
+        newly = absent and _on_mounted_drive(part.path, root)
+        if newly or (part.missing and absent is not False):
+            missing.add(part.path)
+    return missing
+
+
+def _on_mounted_drive(path: str, root: Path) -> bool:
+    """Whether an absent file is on a drive known to be there.
 
     The root folder's check covers what lies below it. A file whose real
     location is elsewhere (a symlinked title folder, a path set outside the
@@ -215,8 +263,6 @@ def _gone(path: str, root: Path) -> bool:
     share takes that folder with it.
     """
 
-    if not _absent(path):
-        return False
     real = Path(os.path.realpath(path))
     if real.is_relative_to(Path(os.path.realpath(root))):
         return True

@@ -228,6 +228,30 @@ class ItemFileStore:
             )
             return self._value(session, row)
 
+    def mark_parts_missing(
+        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+    ) -> bool:
+        """Flag the parts at ``missing_paths`` and clear every other part's flag.
+
+        Only a flag that differs is written, since any write makes readers read
+        the target again. The header keeps its path and size. Returns whether a
+        flag changed.
+        """
+
+        with store_session(self._engine) as session, session.begin():
+            row = session.scalar(select(ItemFileRow).where(*self._match(target, item_key)))
+            if row is None:
+                raise LookupError("no file is recorded for this item")
+            changed = False
+            for part in session.scalars(
+                select(ItemFilePartRow).where(ItemFilePartRow.item_file_id == row.id)
+            ):
+                missing = part.path in missing_paths
+                if part.missing != missing:
+                    part.missing = missing
+                    changed = True
+            return changed
+
     def forget(self, target: LibraryTarget, item_key: str) -> None:
         with store_session(self._engine) as session, session.begin():
             deleted = cast(

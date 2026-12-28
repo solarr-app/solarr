@@ -318,33 +318,50 @@ phase is open, `unresolved` included.
 
 ---
 
-## 5b. Item file presence: present, incomplete, missing (planned, ADR-0091)
+## 5b. Item file presence: present, incomplete, missing (ADR-0091)
 
-**Not implemented.** A file record (`item_files`) will hold its primary parts in
-`item_file_parts`, each with a `missing` flag. The presence state is read from
-those flags.
+A file record (`item_files`) holds its files in `item_file_parts`, each with a
+`missing` flag. The presence state is read from the primary parts' flags.
+`MissingFileScan` (`missing_files.py`) sets and clears them after a title's
+catalog refresh (ADR-0078).
 
 | State | Condition | Behaviour |
 | --- | --- | --- |
-| present | no primary part missing | — |
-| incomplete | some, not all, primary parts missing | counts as present for Wanted and RSS; stays monitored; the flag is shown in the API and UI |
-| missing | every primary part absent | not a resting state: the scan forgets the record and applies the unmonitor policy, as for a single file (ADR-0078) |
+| present | no primary part flagged missing | — |
+| incomplete | a primary part flagged missing | counts as present for Wanted and RSS; stays monitored; the native API reports `incomplete` and each part's `missing` |
+| missing | every primary part gone from disk | not a resting state: the scan forgets the record and applies the unmonitor policy, as for a single file (ADR-0078) |
 
 - P1. `ItemFile.incomplete` is true whenever any primary part is flagged
-  missing. A single-file record is never `incomplete`.
-- P2. A scan recomputes every part's `missing` flag, also when the cheap
-  "nothing changed" check would otherwise skip the title. A restored part clears
-  `incomplete` on the next scan.
-- P3. An `incomplete` item is never unmonitored. Automatic repair is deferred
+  missing. The scan never flags a single-file record: it forgets it or leaves it.
+- P2. A scan compares every part, supplemental ones too, with its flag, so a
+  restored part is noticed when no file is absent. A title whose records all
+  match the disk costs one read of its records and one `lstat` per part, and no
+  write.
+- P3. A supplemental part never decides the state. It is left on disk when its
+  record is forgotten.
+- P4. A part is gone only when `lstat` finds nothing and its drive is known to
+  be there (ADR-0078, Decision 4). Otherwise its flag is left as it was; a part
+  that `lstat` finds has its flag cleared.
+- P5. An `incomplete` item is never unmonitored. Automatic repair is deferred
   to Plan 4.
+- P6. A flag change writes only the flags, keeps the header's path and size, and
+  publishes `ItemFileChanged`.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
-| present | scan finds some primary parts absent | root present, title not busy | incomplete | missing flags written |
-| present / incomplete | scan finds every primary part absent | root present, title not busy | missing | record forgotten, unmonitor policy applied |
-| incomplete | scan finds a part back | root present, title not busy | present (or still incomplete) | that part's flag cleared |
+| present | scan finds some primary parts gone | scan allowed | incomplete | flags written under `WriteCoordinator` |
+| present | a file removal (ADR-0088) deletes some parts and fails on another | — | incomplete | deleted parts flagged; the record keeps every part |
+| present / incomplete | scan finds every primary part gone | scan allowed | missing | record forgotten, unmonitor policy applied, one `WriteCoordinator` hold |
+| incomplete | scan finds a part back | scan allowed | present (or still incomplete) | that part's flag cleared |
 
-**Reachable invalid states.** None yet: nothing is implemented.
+A scan is allowed when the title has a root folder that is present and not
+empty, and no organization, removal or unfinished import (section 5a) names the
+title. The root folder and these operations are checked again, and each record
+and its parts read again, under the `WriteCoordinator` hold that writes.
+
+**Reachable invalid states.** A record whose removal deleted every primary part
+and failed on a supplemental one is flagged in every primary part until the next
+scan forgets it.
 
 ---
 
