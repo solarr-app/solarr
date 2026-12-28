@@ -426,19 +426,18 @@ def test_two_mislabelled_releases_do_not_alternate(
     if present is None:
         assert first.state is AcquisitionState.IMPORTED
         assert book.blocked() == [FLAC_B]
-        held = book.listing()
-        # A once more is taken by the search, which knows names only, and is
-        # refused here: the two never take turns.
-        book.grab(FLAC_A)
-        transfer.hold(CHAPTERS, low)
-        assert book.run().state is AcquisitionState.FAILED
-        assert book.listing() == held
-        assert sorted(book.blocked()) == sorted([FLAC_A, FLAC_B])
     else:
         assert first.state is AcquisitionState.FAILED
         assert sorted(book.blocked()) == sorted([FLAC_A, FLAC_B])
         _assert_untouched(book)
-        assert dispatched == [FLAC_A, FLAC_B]
+    held = book.listing()
+
+    # A once more is not fetched: the book has it, or it is blocklisted.
+    third = book.grab(FLAC_A)
+
+    assert third.state is AcquisitionState.FAILED
+    assert dispatched == [FLAC_A, FLAC_B]
+    assert book.listing() == held
 
 
 def test_restart_after_the_quality_is_stored_judges_it_the_same(

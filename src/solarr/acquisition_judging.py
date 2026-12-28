@@ -34,6 +34,7 @@ from solarr.indexers import IndexerService
 from solarr.media import (
     ClaimCoordinator,
     ClaimScopedModule,
+    ImportVerifyingModule,
     LibraryTarget,
     MediaItem,
     ReleaseReader,
@@ -202,36 +203,55 @@ def _blocked_reason(entry: BlocklistEntry) -> str:
     return f"release is blocklisted since {entry.created.date().isoformat()}: {entry.reason}"
 
 
-def _imported_before(
+def _imports_of(
     records: Sequence[AcquisitionRecord],
     removed: Sequence[RemovedEntry],
     release: Release,
-    covered: tuple[MediaItem, ...],
-) -> bool:
-    """Whether an earlier acquisition of some of these items imported this release.
+    keys: set[str],
+) -> tuple[list[AcquisitionRecord], list[RemovedEntry]]:
+    """The earlier acquisitions of some of these items that imported this release:
+    the records, and the entries a person cleared from the queue.
 
     By name as well as by link: a link can carry a session's key, and another
-    indexer offers the same release under its own. An entry a person cleared
-    from the queue keeps only its name.
+    indexer offers the same release under its own. A cleared entry is matched
+    by name alone.
     """
 
-    keys = {item.key for item in covered}
     title = release.title.casefold()
-    return any(
-        record.state is AcquisitionState.IMPORTED
-        and record.release is not None
-        and (
-            record.release.title.casefold() == title
-            or record.release.download_url == release.download_url
-        )
-        and not keys.isdisjoint(record.item_keys)
-        for record in records
-    ) or any(
-        entry.release_title is not None
-        and entry.release_title.casefold() == title
-        and not keys.isdisjoint(entry.item_keys)
-        for entry in removed
+    return (
+        [
+            record
+            for record in records
+            if record.state is AcquisitionState.IMPORTED
+            and record.release is not None
+            and (
+                record.release.title.casefold() == title
+                or record.release.download_url == release.download_url
+            )
+            and not keys.isdisjoint(record.item_keys)
+        ],
+        [
+            entry
+            for entry in removed
+            if entry.release_title is not None
+            and entry.release_title.casefold() == title
+            and not keys.isdisjoint(entry.item_keys)
+        ],
     )
+
+
+def _mislabelled(
+    imports: tuple[Sequence[AcquisitionRecord], Sequence[RemovedEntry]],
+    named: str,
+    name_of: Callable[[str], str],
+) -> str | None:
+    """Why a release that was imported before is not what its name says."""
+
+    records, cleared = imports
+    for record in records:
+        if record.quality is not None and record.quality != named:
+            return f"already imported, and it was {name_of(record.quality)}, not {name_of(named)}"
+    return "already imported once" if cleared else None
 
 
 def _ordered(
@@ -675,11 +695,26 @@ class ReleaseJudge:
                 if refusal is not None
                 else policy.assess(context, present, feed_since=oldest, pack=pack)
             )
+            # A name that lied once would pass for an upgrade over what replaced
+            # the files it brought.
+            if (
+                assessment.grade is not None
+                and present
+                and isinstance(module, ImportVerifyingModule)
+            ):
+                held = {item_file.item_key for item_file in present}
+                lie = _mislabelled(
+                    _imports_of(records(), removed(), release, held),
+                    preferred.reading.quality_definition_id or "unknown",
+                    policy.name_of,
+                )
+                if lie is not None:
+                    assessment = ReleaseAssessment(None, lie, RejectionCategory.NOT_UPGRADE)
             if (
                 pack is not None
                 and assessment.grade is not None
                 and assessment.kept
-                and _imported_before(records(), removed(), release, covered)
+                and any(_imports_of(records(), removed(), release, {item.key for item in covered}))
             ):
                 # An episode this pack turned out not to hold is still missing,
                 # and would let the same pack through on every pass.
