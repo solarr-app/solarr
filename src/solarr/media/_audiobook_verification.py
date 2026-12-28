@@ -23,6 +23,7 @@ from ._audiobook_files import (
     collapse_book_folder,
     disc_numbers,
     folder_disc,
+    leading_int,
     normalize_asin,
     path_order,
     tag_int,
@@ -32,16 +33,20 @@ from .claims import UnitVerdict
 from .content import ImportUnit, UnitCompleteness, UnitPart, _relative_posix
 
 _SEVERAL_BOOKS = "it may hold more than one book"
+_ONE_PART = "this may be one part of the book"
 _NO_ORDER = "the files do not say what order they go in"
-#: "1 of 2", unless it counts books of a series.
+#: "1 of 2", with the word before it when that says what is counted.
 _OF_RE = re.compile(
-    r"(?<!book )(?<!volume )(?<!vol )(?<!vol\. )(?<!\d)(\d{1,3})[ ._-]*of[ ._-]*(\d{1,3})(?!\d)",
+    r"(?:(?<![^\W_])(book|vol(?:ume)?|disc|disk|cd|part|pt)[ ._#-]*)?"
+    r"(?<!\d)(\d{1,3})[ ._-]*of[ ._-]*(\d{1,3})(?!\d)",
     re.IGNORECASE,
 )
+#: "Part 2" or "CD2", as a name calls one piece of a book.
+_PIECE_RE = re.compile(r"(?<![^\W_])(?:disc|disk|cd|part|pt)[ ._#-]*(\d{1,3})(?!\d)", re.IGNORECASE)
 #: What tells one part of a book's album from another.
 _PART_NUMBER_RE = re.compile(
     r"[(\[]\s*\d+\s*(?:of|/)\s*\d+\s*[)\]]"
-    r"|(?<![^\W_])(?:disc|disk|cd|part|pt|vol(?:ume)?)[ ._#-]*\d+(?:\s*(?:of|/)\s*\d+)?(?![^\W_])",
+    r"|(?<![^\W_])(?:disc|disk|cd|part|pt)[ ._#-]*\d+(?:\s*(?:of|/)\s*\d+)?(?![^\W_])",
     re.IGNORECASE,
 )
 _UNABRIDGED_RE = re.compile(r"un[ ._-]?abridged", re.IGNORECASE)
@@ -56,6 +61,7 @@ def settle(
     groups: Sequence[ImportUnit],
     facts: Mapping[Path, MediaFacts],
     runtime_minutes: int | None,
+    titles: Sequence[str],
 ) -> ImportUnit:
     """The one unit a download's audio is, in order, or why it cannot be told.
 
@@ -83,6 +89,11 @@ def settle(
 
     names = {chapter_name(path)[0] for path in files}
     alike = len(names) == 1
+    # A book file named unlike the files beside it is a book of its own.
+    if not alike and any(path.suffix.lower() == ".m4b" for path in files):
+        return unit(files, _SEVERAL_BOOKS)
+    if len(files) == 1 and _one_piece(root, files[0], tags[files[0]], titles):
+        return unit(files, _ONE_PART)
     numbering: Numbering = {path: (0, 0) for path in files}
     tagged = False
     if len(files) > 1:
@@ -116,6 +127,7 @@ def verify(
     runtime_minutes: int | None,
     language: str,
     abridged: bool | None,
+    titles: Sequence[str],
     own_asins: frozenset[str],
     in_library: Callable[[str], bool],
 ) -> UnitVerdict:
@@ -132,7 +144,7 @@ def verify(
     refusal = (
         _other_recording(probed, seconds, runtime_minutes, own_asins, in_library)
         or _other_language(probed, language)
-        or (abridged is False and _says_abridged(probed) and "it is tagged abridged")
+        or (abridged is False and _says_abridged(probed, titles) and "it is tagged abridged")
         or (seconds is not None and _runtime_refusal(seconds, runtime_minutes))
         or None
     )
@@ -160,6 +172,33 @@ def _other_books(root: Path, files: Sequence[Path], tags: Tags) -> str | None:
     }
     albums = {words for path in files if (words := _album(tags[path]))}
     return _SEVERAL_BOOKS if max(len(folders), len(asins), len(albums)) > 1 else None
+
+
+def _folder_names(root: Path) -> list[str]:
+    """The release's own folder names: ``root``, and what holds it while it is
+    only a disc folder."""
+
+    names = [root.name]
+    while DISC_FOLDER_RE.fullmatch(root.name):
+        root = root.parent
+        names.append(root.name)
+    return names
+
+
+def _one_piece(root: Path, path: Path, tags: Mapping[str, str], titles: Sequence[str]) -> bool:
+    """Whether a lone file calls itself part 2 or later, which its title does not."""
+
+    own = {int(number) for title in titles for number in _PIECE_RE.findall(title)}
+    stated = [
+        path.stem,
+        *_relative_posix(root, path).parts[:-1],
+        *_folder_names(root),
+        tags.get("album", ""),
+        tags.get("title", ""),
+    ]
+    numbers = [int(number) for text in stated for number in _PIECE_RE.findall(text)]
+    numbers.append(tag_int(tags, "disc") or 0)
+    return any(number >= 2 and number not in own for number in numbers)
 
 
 def _album(tags: Mapping[str, str]) -> tuple[str, ...]:
@@ -212,9 +251,18 @@ def _name_numbering(
     if len(varying) == 2:
         discs = [found[varying[0]] for found in numbers]
     column = varying[-1] if varying else width - 1
-    return {
-        path: (disc, found[column]) for path, disc, found in zip(files, discs, numbers, strict=True)
-    }
+    keys = [(disc, found[column]) for disc, found in zip(discs, numbers, strict=True)]
+    # A first number that repeats may be the disc, or the book's own, before
+    # the chapter's.
+    if not plain and len(set(keys)) < len(keys) and all(len(found) > 1 for found in numbers):
+        first = [found[0] for found in numbers]
+        if len(set(first)) == 1 or (in_folders and first == discs):
+            second = [(disc, found[1]) for disc, found in zip(discs, numbers, strict=True)]
+        else:
+            second = [] if in_folders else [(found[0], found[1]) for found in numbers]
+        if len(set(second)) == len(files):
+            keys = second
+    return dict(zip(files, keys, strict=True))
 
 
 def _missing(numbers: Sequence[int]) -> int | None:
@@ -257,42 +305,71 @@ def _gap(numbering: Numbering) -> str | None:
     return f"chapter {running} is missing"
 
 
-def _total(tags: Mapping[str, str], number: str) -> int | None:
-    """The ``40`` of ``3/40``, or of the total's own tag."""
+def _totals(tags: Mapping[str, str], number: str) -> set[int]:
+    """Every ``40`` of ``3/40`` and of the total's own tag."""
 
-    _, _, stated = tags.get(number, "").partition("/")
-    return tag_int({"stated": stated}, "stated") or tag_int(tags, f"{number}_total")
+    _, _, after = tags.get(number, "").partition("/")
+    return {total for total in (leading_int(after), tag_int(tags, f"{number}_total")) if total}
 
 
 def _unmet_total(root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering) -> str | None:
     """The first count of tracks, discs or parts the download states and lacks."""
 
-    discs = len({disc for disc, _ in numbering.values()})
+    keys = list(numbering.values())
+    discs = len({disc for disc, _ in keys if disc}) or 1
+    runs_on = len({track for _, track in keys}) == len(keys)
+    # A track 0 named apart, such as opening credits, fills no chapter's place.
+    zero_counts = len({chapter_name(path)[0] for path in files}) == 1
     for path in files:
         stated = tags[path]
-        if (total := _total(stated, "disc")) and discs < total:
-            return f"it states {total} discs, but has {discs}"
-        if total := _total(stated, "track"):
-            disc = [key for key in numbering.values() if key[0] == numbering[path][0]]
-            # The total is of the disc or of the book, and may leave out a track 0.
-            held = {
-                count
-                for keys in (disc, list(numbering.values()))
-                for count in (len(keys), sum(track != 0 for _, track in keys))
-            }
+        if short := [total for total in _totals(stated, "disc") if discs < total]:
+            return f"it states {max(short)} discs, but has {discs}"
+        scopes = [[key for key in keys if key[0] == numbering[path][0]]]
+        # The total is of the disc, or of the book where the numbers run on.
+        if runs_on:
+            scopes.append(keys)
+        held = {sum(track != 0 for _, track in scope) for scope in scopes}
+        if zero_counts:
+            held |= {len(scope) for scope in scopes}
+        for total in sorted(_totals(stated, "track")):
             if total not in held:
-                tracks = "track" if total == 1 else "tracks"
-                return f"it states {total} {tracks}, but has {len(files)}"
-    named: dict[int, set[int]] = {}
+                unit = "track" if total == 1 else "tracks"
+                return f"it states {total} {unit}, but has {len(files)}"
+    return _missing_part(root, files, tags, numbering)
+
+
+def _missing_part(
+    root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering
+) -> str | None:
+    """The first ``n of N`` one source states and does not have whole: the
+    folders below the release, its own, the albums, the file names."""
+
+    #: ``(source, what is counted, N)`` to each disc's numbers.
+    found: dict[tuple[str, str, int], dict[int, set[int]]] = {}
+
+    def read(source: str, text: str, disc: int) -> None:
+        for word, number, total in _OF_RE.findall(text):
+            counted = word.casefold()
+            counted = {"disk": "disc", "cd": "disc", "pt": "part"}.get(counted, counted)
+            if counted in ("book", "vol", "volume") or not 0 < int(number) <= int(total):
+                continue
+            discs = found.setdefault((source, counted, int(total)), {})
+            discs.setdefault(disc, set()).add(int(number))
+
     for path in files:
-        relative = _relative_posix(root, path)
-        for text in (*relative.parts[:-1], root.name, relative.stem, tags[path].get("album", "")):
-            for number, total in _OF_RE.findall(text):
-                if 0 < int(number) <= int(total):
-                    named.setdefault(int(total), set()).add(int(number))
-    for total, numbers in named.items():
-        if missing := next((n for n in range(1, total + 1) if n not in numbers), None):
-            return f"part {missing} of {total} is missing"
+        for folder in _relative_posix(root, path).parts[:-1]:
+            read("folder", folder, 0)
+        for name in _folder_names(root):
+            read("release", name, 0)
+        read("album", tags[path].get("album", ""), 0)
+        read("file", path.stem, numbering[path][0])
+    for (_, _, total), discs in found.items():
+        # Discs that share a number each count from 1; else they run on.
+        every = set().union(*discs.values())
+        runs_on = sum(map(len, discs.values())) == len(every)
+        for numbers in [every] if runs_on else discs.values():
+            if missing := next((n for n in range(1, total + 1) if n not in numbers), None):
+                return f"part {missing} of {total} is missing"
     return None
 
 
@@ -375,10 +452,24 @@ def _other_language(probed: Sequence[MediaFacts], edition: str) -> str | None:
     return f"it is in {stated.pop()}"
 
 
-def _says_abridged(probed: Sequence[MediaFacts]) -> bool:
-    return any(
-        "abridged" in name_words(_UNABRIDGED_RE.sub(" ", value))
-        for facts in probed
-        for name, value in facts.tags
-        if name in ("album", "title")
-    )
+def _without(words: tuple[str, ...], title: tuple[str, ...]) -> tuple[str, ...]:
+    for start in range(len(words) - len(title) + 1):
+        if title and words[start : start + len(title)] == title:
+            return words[:start] + words[start + len(title) :]
+    return words
+
+
+def _says_abridged(probed: Sequence[MediaFacts], titles: Sequence[str]) -> bool:
+    """Whether a tag says abridged in words that are not the edition's title."""
+
+    own = sorted(map(name_words, titles), key=len, reverse=True)
+    for facts in probed:
+        for name, value in facts.tags:
+            if name not in ("album", "title"):
+                continue
+            words = name_words(_UNABRIDGED_RE.sub(" ", value))
+            for title in own:
+                words = _without(words, title)
+            if "abridged" in words:
+                return True
+    return False

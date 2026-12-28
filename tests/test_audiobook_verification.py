@@ -38,6 +38,7 @@ def _record(
     runtime: int | None = RUNTIME,
     language: str = "english",
     abridged: bool | None = False,
+    title: str = "",
 ) -> AudiobookRecord:
     target = LibraryTarget("audiobook", key)
     edition = AudiobookEdition(
@@ -48,7 +49,9 @@ def _record(
         runtime_minutes=runtime,
         audible_asin=asin,
     )
-    return AudiobookRecord(target, key.title(), (), 1965, (edition,), "Frank Herbert", asin=asin)
+    return AudiobookRecord(
+        target, title or key.title(), (), 1965, (edition,), "Frank Herbert", asin=asin
+    )
 
 
 @dataclass
@@ -62,8 +65,11 @@ def _book(
     runtime: int | None = RUNTIME,
     language: str = "english",
     abridged: bool | None = False,
+    title: str = "",
 ) -> Book:
-    record = _record("dune", asin=ASIN, runtime=runtime, language=language, abridged=abridged)
+    record = _record(
+        "dune", asin=ASIN, runtime=runtime, language=language, abridged=abridged, title=title
+    )
     other = _record("emma", asin=OTHER_RECORDING)
     module = AudiobookModule("audiobook", (record, other))
     return Book(module, module.expand(record.target))
@@ -207,6 +213,77 @@ REFUSED: dict[str, tuple[list[str], dict[str, dict[str, str]], str]] = {
 }
 
 
+def _tagged(names: Sequence[str], **tags: str) -> dict[str, dict[str, str]]:
+    return {name: dict(tags) for name in names}
+
+
+def _ordered(names: Sequence[str], **tags: str) -> dict[str, dict[str, str]]:
+    return {name: {"track": str(number), **tags} for number, name in enumerate(names, 1)}
+
+
+SAGA = ["Dune.m4b", "Dune Messiah.m4b"]
+CD_OF_10 = [f"CD1/Dune {n:02} of 10.mp3" for n in range(1, 11)] + [
+    f"CD2/Dune {n:02} of 10.mp3" for n in range(1, 10)
+]
+HALVES = ["Dune 1 of 2.mp3", "Dune 2 of 2.mp3"]
+IN_HALF = ["Dune Part 1 of 2/01 of 02.mp3", "Dune Part 1 of 2/02 of 02.mp3"]
+CREDITS = ["00 - Opening Credits.mp3", *_numbered(range(1, 40))]
+ONE_PART = "this may be one part of the book"
+MORE_BOOKS = "it may hold more than one book"
+
+REFUSED |= {
+    "two m4b books of one album": (SAGA, _ordered(SAGA, album="Dune Saga"), MORE_BOOKS),
+    "two m4b books without an album": (SAGA, _ordered(SAGA), MORE_BOOKS),
+    "an m4b book beside another's mp3": (
+        ["Dune.m4b", "Dune Messiah.mp3"],
+        _ordered(["Dune.m4b", "Dune Messiah.mp3"], album="Dune Saga"),
+        MORE_BOOKS,
+    ),
+    "one disc short of its count": (CD_OF_10, {}, "part 10 of 10 is missing"),
+    "half an album": (
+        HALVES,
+        _tagged(HALVES, album="Dune (Part 1 of 2)"),
+        "part 2 of 2 is missing",
+    ),
+    "half a folder": (IN_HALF, {}, "part 2 of 2 is missing"),
+    "a disc count met by tracks": (
+        ["CD 1 of 2 - 01 of 02.mp3", "CD 1 of 2 - 02 of 02.mp3"],
+        {},
+        "part 2 of 2 is missing",
+    ),
+    "a book total met across discs": (
+        [f"CD1/{n:02}.mp3" for n in range(1, 8)] + [f"CD2/{n:02}.mp3" for n in range(1, 4)],
+        {
+            name: {"track": f"{int(name[-6:-4])}/10"}
+            for name in [f"CD1/{n:02}.mp3" for n in range(1, 8)]
+            + [f"CD2/{n:02}.mp3" for n in range(1, 4)]
+        },
+        "it states 10 tracks, but has 10",
+    ),
+    "credits in place of the last chapter": (
+        CREDITS,
+        {name: {"track": f"{number}/40"} for number, name in enumerate(CREDITS)},
+        "it states 40 tracks, but has 40",
+    ),
+    "the other total of a track": (
+        ["Dune.m4b"],
+        {"Dune.m4b": {"track": "1/1", "track_total": "3"}},
+        "it states 3 tracks, but has 1",
+    ),
+    "two volumes by album": (
+        _numbered([1, 2]),
+        {"01 - Dune.mp3": {"album": "Dune Vol 1"}, "02 - Dune.mp3": {"album": "Dune Vol 2"}},
+        MORE_BOOKS,
+    ),
+    "series of which one": (["Dune Chronicles 1 of 6.m4b"], {}, "part 2 of 6 is missing"),
+    "a lone second part": (["Dune - Part 2.m4b"], {}, ONE_PART),
+    "a lone second CD": (["Dune CD2.mp3"], {}, ONE_PART),
+    "a lone second disc folder": (["CD2/Dune.mp3"], {}, ONE_PART),
+    "a lone disc tag": (["Dune.m4b"], {"Dune.m4b": {"disc": "2"}}, ONE_PART),
+    "a lone album part": (["Dune.m4b"], {"Dune.m4b": {"album": "Dune, Disc 3"}}, ONE_PART),
+}
+
+
 @pytest.mark.parametrize("runtime", [RUNTIME, None])
 @pytest.mark.parametrize("case", REFUSED)
 def test_gap_duplicate_or_second_book_is_never_one_complete_book(
@@ -233,9 +310,42 @@ def _discs(names: Sequence[str], tracks: Sequence[str], discs: str) -> dict[str,
     }
 
 
+SIDE = ["1-01 Arrival.mp3", "1-02 Spice.mp3"]
+BOOK_SIDE = ["Dune 1 - 01 - Arrival.mp3", "Dune 1 - 02 - Spice.mp3"]
+SIDES = ["1-01 Arrival.mp3", "1-02 Spice.mp3", "2-01 Muad'Dib.mp3"]
+#: Named apart or kept apart, so only the runtime or an album joins them.
+NEEDS_RUNTIME = {
+    "Disc 1/Dune.m4b",
+    "Dune 1.m4b",
+    "Prologue.mp3",
+    "00 - Opening Credits.mp3",
+    "01 - Catch 22.mp3",
+    "1-01 Arrival.mp3",
+    "Dune 1 - 01 - Arrival.mp3",
+}
+
+
+@pytest.mark.parametrize("runtime", [RUNTIME, None])
 @pytest.mark.parametrize(
     "names,tags,order",
     [
+        (SIDE, {}, SIDE),
+        (BOOK_SIDE, {}, BOOK_SIDE),
+        (SIDES, {}, SIDES),
+        (["Dune.Book.1.of.6.m4b"], {}, ["Dune.Book.1.of.6.m4b"]),
+        (["Dune (Book #1 of 6).m4b"], {}, ["Dune (Book #1 of 6).m4b"]),
+        (["Dune Vol. 2 of 3.m4b"], {}, ["Dune Vol. 2 of 3.m4b"]),
+        (["Dune - Part 1.m4b"], {}, ["Dune - Part 1.m4b"]),
+        (
+            ["CD1/01 of 04.mp3", "CD1/02 of 04.mp3", "CD2/03 of 04.mp3", "CD2/04 of 04.mp3"],
+            {},
+            ["CD1/01 of 04.mp3", "CD1/02 of 04.mp3", "CD2/03 of 04.mp3", "CD2/04 of 04.mp3"],
+        ),
+        (
+            ["CD1/01 of 02.mp3", "CD1/02 of 02.mp3", "CD2/01 of 02.mp3", "CD2/02 of 02.mp3"],
+            {},
+            ["CD1/01 of 02.mp3", "CD1/02 of 02.mp3", "CD2/01 of 02.mp3", "CD2/02 of 02.mp3"],
+        ),
         (FORTY, {}, FORTY),
         (TWO_DISCS, {}, TWO_DISCS),
         (RUNNING, _discs(RUNNING, "1212", "1122"), RUNNING),
@@ -275,12 +385,15 @@ def _discs(names: Sequence[str], tracks: Sequence[str], discs: str) -> dict[str,
     ],
 )
 def test_real_layouts_are_one_book_in_order(
-    names: list[str], tags: dict[str, dict[str, str]], order: list[str]
+    names: list[str], tags: dict[str, dict[str, str]], order: list[str], runtime: int | None
 ) -> None:
     files, facts = _download(names, tags)
 
-    unit = _settle(_book(), files, facts)
+    unit = _settle(_book(runtime=runtime), files, facts)
 
+    if runtime is None and NEEDS_RUNTIME & set(names):
+        assert (unit.completeness, unit.reason) == (AMBIGUOUS, "it may hold more than one book")
+        return
     assert (unit.completeness, unit.reason, _order(unit)) == (COMPLETE, "", order)
     assert unit.representative == ROOT / order[0]
 
@@ -323,6 +436,26 @@ def test_an_unread_part_leaves_an_undecided_unit_incomplete() -> None:
     # Names alone number these; verifying still calls them unproven.
     files, facts = _download(FORTY, unread=FORTY[:2])
     assert _settle(book, files, facts).completeness is COMPLETE
+
+
+@pytest.mark.parametrize(
+    "title,name", [("Henry IV, Part 2", "Henry IV, Part 2.m4b"), ("Dune CD 2", "Dune CD2.mp3")]
+)
+def test_a_part_number_in_the_editions_title_is_its_own(title: str, name: str) -> None:
+    book = _book(title=title)
+    files, facts = _download([name], {name: {"album": title, "disc": "2"}})
+
+    assert _settle(book, files, facts).completeness is COMPLETE
+
+
+def test_abridged_in_the_editions_title_is_no_statement() -> None:
+    book = _book(title="The Abridged History")
+
+    plain = _facts(SECONDS, {"album": "The Abridged History"})
+    stated = _facts(SECONDS, {"album": "The Abridged History (Abridged)"})
+
+    assert _verify(book, [plain])[1] is None
+    assert _verify(book, [stated])[1] == "it is tagged abridged"
 
 
 def test_files_that_are_not_audio_are_no_parts() -> None:

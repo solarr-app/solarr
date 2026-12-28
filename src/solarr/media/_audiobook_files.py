@@ -48,12 +48,13 @@ def normalize_asin(value: str | None) -> str | None:
     return cleaned if cleaned else None
 
 
-def tag_int(tags: Mapping[str, str], key: str) -> int | None:
-    raw = tags.get(key)
-    if not raw:
-        return None
-    match = LEADING_INT_RE.match(raw)
+def leading_int(text: str) -> int | None:
+    match = LEADING_INT_RE.match(text)
     return int(match.group(1)) if match is not None else None
+
+
+def tag_int(tags: Mapping[str, str], key: str) -> int | None:
+    return leading_int(tags.get(key, ""))
 
 
 def collapse_book_folder(

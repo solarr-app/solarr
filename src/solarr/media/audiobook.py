@@ -1153,7 +1153,8 @@ class AudiobookModule:
             return ()
         root = Path(os.path.commonpath([path.parent for path in audio]))
         groups = self.group_manual_files(root, audio)
-        return (settle(root, groups, facts, self._edition(items).runtime_minutes),)
+        runtime = self._edition(items).runtime_minutes
+        return (settle(root, groups, facts, runtime, self._titles(items)),)
 
     def verify_unit(
         self,
@@ -1174,6 +1175,7 @@ class AudiobookModule:
             runtime_minutes=edition.runtime_minutes,
             language=edition.language,
             abridged=abridged,
+            titles=self._titles(items),
             own_asins=self._own_asins(items),
             in_library=self._books().has_asin,
         )
@@ -1181,6 +1183,10 @@ class AudiobookModule:
     def _edition(self, items: tuple[MediaItem, ...]) -> AudiobookEdition:
         editions = self._items_state(items).record.editions
         return next(edition for edition in editions if edition.item == items[0])
+
+    def _titles(self, items: tuple[MediaItem, ...]) -> tuple[str, ...]:
+        record = self._items_state(items).record
+        return (record.title, *record.aliases, *self._edition(items).aliases)
 
     def _own_asins(self, items: tuple[MediaItem, ...]) -> frozenset[str]:
         record = self._items_state(items).record
