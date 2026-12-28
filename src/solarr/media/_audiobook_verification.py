@@ -44,6 +44,8 @@ _OF_RE = re.compile(
     r"(?<!\d)(\d{1,3})[ ._-]*of[ ._-]*(\d{1,3})(?!\d)",
     re.IGNORECASE,
 )
+#: ", Book 1" or "Vol. 2", as a subtitle places a book in its series.
+_SERIES_LABEL_RE = re.compile(rf"{_SERIES}[ ._#-]*\d+", re.IGNORECASE)
 #: "Part 2" or "CD2", as a name calls one piece of a book.
 _PIECE_RE = re.compile(r"(?<![^\W_])(?:disc|disk|cd|part|pt)[ ._#-]*(\d{1,3})(?!\d)", re.IGNORECASE)
 #: What tells one part of a book's album from another.
@@ -392,8 +394,10 @@ def _missing_part(
 
     # A count after "book" or "volume" is the series' where every file states
     # the same one; where it differs from file to file it numbers the parts.
-    # A word of the edition's own title, as in ``The Jungle Book``, says neither.
-    series = {"book", "books", "bk", "vol", "volume"}.difference(*map(name_words, titles))
+    # A word of the edition's own title, as in ``The Jungle Book``, says neither;
+    # one in a subtitle's series label is no word of the title.
+    own = (name_words(_SERIES_LABEL_RE.sub(" ", title)) for title in titles)
+    series = {"book", "books", "bk", "vol", "volume"}.difference(*own)
     told: dict[tuple[str, int], dict[Path, set[tuple[str, int, int]]]] = {}
     for path, where, counted, number, total, _ in stated:
         if counted in series:

@@ -38,6 +38,7 @@ def _record(
     language: str = "english",
     abridged: bool | None = False,
     title: str = "",
+    aliases: tuple[str, ...] = (),
 ) -> AudiobookRecord:
     target = LibraryTarget("audiobook", key)
     edition = AudiobookEdition(
@@ -49,7 +50,7 @@ def _record(
         audible_asin=asin,
     )
     return AudiobookRecord(
-        target, title or key.title(), (), 1965, (edition,), "Frank Herbert", asin=asin
+        target, title or key.title(), aliases, 1965, (edition,), "Frank Herbert", asin=asin
     )
 
 
@@ -65,9 +66,16 @@ def _book(
     language: str = "english",
     abridged: bool | None = False,
     title: str = "",
+    aliases: tuple[str, ...] = (),
 ) -> Book:
     record = _record(
-        "dune", asin=ASIN, runtime=runtime, language=language, abridged=abridged, title=title
+        "dune",
+        asin=ASIN,
+        runtime=runtime,
+        language=language,
+        abridged=abridged,
+        title=title,
+        aliases=aliases,
     )
     other = _record("emma", asin=OTHER_RECORDING)
     module = AudiobookModule("audiobook", (record, other))
@@ -515,6 +523,35 @@ def test_a_series_word_in_the_editions_title_counts_no_series(
 ) -> None:
     book = _book(title="The Jungle Book", runtime=runtime)
     files, facts = _download([f"The Jungle Book {count}.m4b"])
+
+    unit = _settle(book, files, facts)
+
+    assert (unit.completeness, unit.reason) == (AMBIGUOUS, "part 2 of 2 is missing")
+
+
+@pytest.mark.parametrize("runtime", [RUNTIME, None])
+def test_a_series_label_in_a_subtitle_is_no_word_of_the_title(runtime: int | None) -> None:
+    alias = "The Way of Kings: The Stormlight Archive, Book 1"
+    book = _book(title="The Way of Kings", aliases=(alias,), runtime=runtime)
+    stated = "The Way of Kings (Book 1 of 5)"
+    chapters = [f"{stated}/{number:02}.mp3" for number in range(1, 41)]
+
+    for names, tags in (
+        ([f"{stated}.m4b"], {}),
+        (chapters, {name: {"album": stated} for name in chapters}),
+    ):
+        files, facts = _download(names, tags)
+
+        unit = _settle(book, files, facts)
+
+        assert (unit.completeness, unit.reason) == (COMPLETE, "")
+
+
+@pytest.mark.parametrize("runtime", [RUNTIME, None])
+def test_a_series_label_leaves_the_titles_own_series_word(runtime: int | None) -> None:
+    alias = "The Jungle Book: The Mowgli Stories, Book 1"
+    book = _book(title="The Jungle Book", aliases=(alias,), runtime=runtime)
+    files, facts = _download(["The Jungle Book (1 of 2).m4b"])
 
     unit = _settle(book, files, facts)
 
