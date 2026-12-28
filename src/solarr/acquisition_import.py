@@ -13,7 +13,7 @@ import logging
 import os
 import shutil
 import stat
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -1782,11 +1782,41 @@ class ImportPlacement:
         checking the names its own open journal entry holds.
         """
 
-        destination = self._destination(target, layout, suffix, folder_depth)
-        if held:
-            self.units.refuse_held(target, item_keys or (), str(destination))
-        self.refuse_foreign(target, destination, item_keys)
+        [destination] = self.import_destinations(
+            target,
+            ((layout, suffix),),
+            item_keys=item_keys,
+            folder_depth=folder_depth,
+            held=held,
+        )
         return destination
+
+    def import_destinations(
+        self,
+        target: LibraryTarget,
+        files: Sequence[tuple[PurePosixPath, str]],
+        *,
+        item_keys: tuple[str, ...] | None = None,
+        folder_depth: int = 1,
+        held: bool = True,
+    ) -> tuple[Path, ...]:
+        """:meth:`import_destination` for each (layout, suffix) of one title's
+        files, reading what is recorded once for them all."""
+
+        destinations = tuple(
+            self._destination(target, layout, suffix, folder_depth) for layout, suffix in files
+        )
+
+        def refuse_held(destination: Path) -> None:
+            self.units.refuse_held(target, item_keys or (), str(destination))
+
+        self.refuse_foreign_each(
+            target,
+            destinations,
+            item_keys,
+            first=refuse_held if held and self.units.any_open() else None,
+        )
+        return destinations
 
     def unfinished_manual_imports(self) -> tuple[str, ...]:
         """The titles whose manual import stopped."""
@@ -1908,16 +1938,33 @@ class ImportPlacement:
         because the import would hand this file to the other target's record.
         """
 
-        recorded = self._files.targets_at(str(destination))
-        foreign = tuple(other for other in recorded if other != target)
-        if not foreign:
-            self._refuse_sibling_destination(target, destination, item_keys)
-            return
-        named = ", ".join(self._title_of(other, "another title") for other in foreign)
-        raise ValueError(
-            f"destination {destination} is already the recorded file of {named}; "
-            "refusing to replace it"
-        )
+        self.refuse_foreign_each(target, (destination,), item_keys)
+
+    def refuse_foreign_each(
+        self,
+        target: LibraryTarget,
+        destinations: Sequence[Path],
+        item_keys: tuple[str, ...] | None = None,
+        *,
+        first: Callable[[Path], None] | None = None,
+    ) -> None:
+        """:meth:`refuse_foreign` for each destination in turn, after ``first``."""
+
+        holders = self._files.holders_at_each(tuple(map(str, destinations)))
+        for destination in destinations:
+            if first is not None:
+                first(destination)
+            held = holders.get(str(destination), ())
+            foreign = tuple(dict.fromkeys(other for other, _key in held if other != target))
+            if foreign:
+                named = ", ".join(self._title_of(other, "another title") for other in foreign)
+                raise ValueError(
+                    f"destination {destination} is already the recorded file of {named}; "
+                    "refusing to replace it"
+                )
+            if item_keys is not None:
+                clashing = {key for _target, key in held}.difference(item_keys)
+                self._refuse_sibling_destination(target, destination, clashing)
 
     def _title_of(self, target: LibraryTarget, unknown: str) -> str:
         """The target as a refusal names it: its title, never its key.
@@ -1936,7 +1983,7 @@ class ImportPlacement:
         return unknown if metadata is None else metadata.title
 
     def _refuse_sibling_destination(
-        self, target: LibraryTarget, destination: Path, item_keys: tuple[str, ...] | None
+        self, target: LibraryTarget, destination: Path, clashing: Collection[str]
     ) -> None:
         """Refuse an import that would replace another item's file of this target.
 
@@ -1947,14 +1994,6 @@ class ImportPlacement:
         the import fails naming the item instead, and both files stay intact.
         """
 
-        if item_keys is None:
-            return
-        wanted = set(item_keys)
-        clashing = sorted(
-            item_file.item_key
-            for item_file in self._files.list(target)
-            if str(destination) in item_file.all_paths and item_file.item_key not in wanted
-        )
         if clashing:
             items = "another item" if len(clashing) == 1 else f"{len(clashing)} other items"
             raise ValueError(

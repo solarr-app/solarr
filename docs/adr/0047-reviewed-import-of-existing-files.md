@@ -62,7 +62,9 @@ root. That is the same authenticated trust boundary as the existing directory
 browser, which already lists any server directory. Scanning:
 
 - walks at most 8 levels below the folder and reports at most 2 000 video files
-  (`truncated` says when more exist);
+  (`truncated` says when more exist). The cap counts each kind of file by itself
+  (Decision 6); once one kind is at it, at most 2 000 more folders are read for
+  the others, and what lies past them is treated as any folder not read;
 - never follows a symbolic link, file or directory, so a link cannot pull
   content from outside the selected folder;
 - lists only regular files with a suffix a registered module takes (the

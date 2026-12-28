@@ -471,6 +471,11 @@ class UnitImports:
                 f"an earlier import of these files is unfinished ({waiting(entry)})"
             )
 
+    def any_open(self) -> bool:
+        """Whether :meth:`refuse_held` can refuse anything at all."""
+
+        return bool(self._journal.open_entries())
+
     def waiting_manual(self) -> tuple[LibraryTarget, ...]:
         """Each title whose manual import stopped; such an entry has no queue
         entry to say it."""

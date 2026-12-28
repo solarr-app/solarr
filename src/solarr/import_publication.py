@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
-from collections.abc import Callable, Generator, Iterable, Sequence
+from collections.abc import Callable, Collection, Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -149,10 +149,15 @@ class ImportPublisher:
             # import into an empty one is not.
             if not root.is_dir() or (superseded and unavailable_root(root)):
                 raise RootUnavailableError(f"root folder {root} is not available")
+            elsewhere = self._recorded_elsewhere(
+                target,
+                item_keys,
+                [str(part.destination) for part in parts] + [old.path for old in superseded],
+            )
             for part in parts:
                 if not stat.S_ISREG(os.lstat(part.source).st_mode):
                     raise PublicationRefusedError(f"not a regular file: {part.source}")
-                if self._recorded_elsewhere(target, item_keys, str(part.destination)):
+                if str(part.destination) in elsewhere:
                     raise PublicationRefusedError(
                         f"destination {part.destination} is already the recorded file of "
                         "another item; refusing to replace it"
@@ -160,8 +165,7 @@ class ImportPublisher:
                 # Refused here too, before the files are copied beside it: the
                 # part's source stands for the staged file it will become.
                 if not self._may_take(
-                    target,
-                    item_keys,
+                    elsewhere,
                     superseded,
                     str(part.destination),
                     _look(part.destination),
@@ -374,14 +378,16 @@ class ImportPublisher:
                 return self._unresolve(entry, "the import's stored details cannot be read")
         # Every part is judged before any is touched: an unresolved unit is
         # left exactly as it was found.
+        # Asked once: only a commit records anything, and this write makes it last.
+        elsewhere = self._elsewhere_of(entry)
         for part in entry.parts:
-            if self._step(entry, part) is None:
+            if self._step(entry, part, elsewhere) is None:
                 return self._unresolve(entry, _unaccounted(part))
         if entry.phase == "unresolved":
             entry = self._journal.advance(entry.id, "publishing")
             commit_pending()
         for part in entry.parts:
-            match self._step(entry, part):
+            match self._step(entry, part, elsewhere):
                 case "place" | "replace" as step:
                     if not _publish(
                         root,
@@ -405,7 +411,7 @@ class ImportPublisher:
         return self._journal.advance(entry.id, "retiring")
 
     def _step(
-        self, entry: JournalEntry, part: JournalPart
+        self, entry: JournalEntry, part: JournalPart, elsewhere: Collection[str]
     ) -> Literal["placed", "place", "replace"] | None:
         """What publishing ``part`` still takes, or None when the disk does not say.
 
@@ -420,10 +426,9 @@ class ImportPublisher:
             return "placed"
         if (
             _look(part.staged) == part.identity
-            and not self._recorded_elsewhere(entry.target, entry.item_keys, part.destination)
+            and part.destination not in elsewhere
             and self._may_take(
-                entry.target,
-                entry.item_keys,
+                elsewhere,
                 entry.superseded,
                 part.destination,
                 found,
@@ -435,8 +440,7 @@ class ImportPublisher:
 
     def _may_take(
         self,
-        target: LibraryTarget,
-        item_keys: Sequence[str],
+        elsewhere: Collection[str],
         superseded: Sequence[SupersededPart],
         destination: str,
         found: PartIdentity | None,
@@ -450,15 +454,16 @@ class ImportPublisher:
         return any(
             old.identity == found
             and path_key(old.path) == path_key(destination)
-            and not self._recorded_elsewhere(target, item_keys, old.path)
+            and old.path not in elsewhere
             for old in superseded
         )
 
     def _revalidate(self, entry: JournalEntry) -> None:
         if not self._target_exists(entry.target):
             raise LookupError("the title this import is for is no longer in the library")
+        elsewhere = self._elsewhere_of(entry)
         for part in entry.parts:
-            step = self._step(entry, part)
+            step = self._step(entry, part, elsewhere)
             if step != "placed" and _look(part.staged) != part.identity:
                 raise PublicationRefusedError(f"staged file {part.staged} changed or is gone")
             if step is None:
@@ -478,11 +483,21 @@ class ImportPublisher:
         )
 
     def _recorded_elsewhere(
-        self, target: LibraryTarget, item_keys: Sequence[str], path: str
-    ) -> bool:
-        return any(
-            record.target != target or record.item_key not in item_keys
-            for record in self._files.at_path(path)
+        self, target: LibraryTarget, item_keys: Sequence[str], paths: Sequence[str]
+    ) -> frozenset[str]:
+        """Those of ``paths`` a record of another title or item names."""
+
+        return frozenset(
+            path
+            for path, holders in self._files.holders_at_each(paths).items()
+            if any(other != target or key not in item_keys for other, key in holders)
+        )
+
+    def _elsewhere_of(self, entry: JournalEntry) -> frozenset[str]:
+        return self._recorded_elsewhere(
+            entry.target,
+            entry.item_keys,
+            [part.destination for part in entry.parts] + [old.path for old in entry.superseded],
         )
 
     def _unresolve(self, entry: JournalEntry, message: str) -> JournalEntry:

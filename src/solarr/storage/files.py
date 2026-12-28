@@ -312,14 +312,32 @@ class ItemFileStore:
         written by the same destination naming this asks on behalf of.
         """
 
+        holders = self.holders_at_each((path,)).get(path, ())
+        return tuple(dict.fromkeys(target for target, _item_key in holders))
+
+    def holders_at_each(
+        self, paths: Sequence[str]
+    ) -> Mapping[str, tuple[tuple[LibraryTarget, str], ...]]:
+        """The (target, item) of every record with a part at each path, asked at
+        once and without reading the records. A path nobody records is absent."""
+
         with store_session(self._engine) as session:
             rows = session.execute(
-                select(ItemFileRow.owner, ItemFileRow.target_key)
-                .where(holds_path(path))
+                select(
+                    ItemFilePartRow.path,
+                    ItemFileRow.owner,
+                    ItemFileRow.target_key,
+                    ItemFileRow.item_key,
+                )
+                .join(ItemFileRow, ItemFileRow.id == ItemFilePartRow.item_file_id)
+                .where(ItemFilePartRow.path.in_(paths))
                 .distinct()
-                .order_by(ItemFileRow.owner, ItemFileRow.target_key)
+                .order_by(ItemFileRow.owner, ItemFileRow.target_key, ItemFileRow.item_key)
             ).all()
-            return tuple(LibraryTarget(owner, target_key) for owner, target_key in rows)
+        found: dict[str, list[tuple[LibraryTarget, str]]] = {}
+        for path, owner, target_key, item_key in rows:
+            found.setdefault(path, []).append((LibraryTarget(owner, target_key), item_key))
+        return {path: tuple(holders) for path, holders in found.items()}
 
     def at_path(self, path: str) -> tuple[ItemFile, ...]:
         """Every item file record with a part at ``path``, ordered by record id."""

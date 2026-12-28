@@ -30,6 +30,7 @@ from solarr.media_info import AudioTrack, FfprobeReader, MediaFacts, UnreadableV
 from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr.storage import RootFolder
+from solarr.storage.files import ItemFileStore
 from solarr.unit_import import UnitImports
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
@@ -619,9 +620,11 @@ def test_a_foreign_file_leaves_the_import_waiting_and_visible(
     assert said == "Unfinished manual imports (repeat one to finish it or see why): Dune"
     # Organizing waits too.
     response = book.client.post(
-        "/api/v1/file-organization/preview", headers=HEADERS, json={"target": book.name}
+        "/api/v1/file-organization/preview",
+        headers=HEADERS,
+        json={"target": {"owner": book.target.owner, "key": book.target.key}},
     )
-    assert response.status_code >= 400 or response.json()["entries"] == [], response.text
+    assert response.status_code == 409, response.text
     # A repeat says the same while it is there.
     [again] = _run(book.client, book.host.source, request)["results"]
     assert "unfinished" in again["message"]
@@ -773,6 +776,96 @@ def test_each_kind_of_file_is_capped_by_itself(
     ]
     assert "stopped at 3 files" in listed[paths[0]]["reason"]
     assert listed[paths[0]]["proposal"]["status"] == "blocked"
+
+
+def test_a_scan_reads_only_so_many_folders_once_one_kind_is_at_its_cap(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(4):
+        host.write(f"a/Film {number} (2001).mkv", b"film")
+    host.write("b/Dune.m4b", b"book")
+    for empty in ("c", "d"):
+        (host.source / empty).mkdir()
+    host.write("e/Emma.m4b", b"book")
+    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+
+    scan = _scan(book.client, host.source)
+
+    # Films do not hide audio within three folders more; the fourth is not read.
+    assert scan["truncated"] is True
+    assert [file["path"] for file in scan["files"]] == [
+        *(f"a/Film {number} (2001).mkv" for number in range(3)),
+        "b/Dune.m4b",
+    ]
+
+
+def test_a_book_with_a_disc_past_the_folders_a_capped_scan_reads_is_blocked(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(4):
+        host.write(f"a/Film {number} (2001).mkv", b"film")
+    paths = [path for disc in range(1, 4) for path in book.chapters(1, f"b/CD{disc}")]
+    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+
+    unit = _listed(book.client, host.source)[paths[0]]
+
+    assert [part["path"] for part in unit["parts"]] == paths[:2]
+    assert unit["proposal"]["status"] == "blocked"
+    assert "may be missing" in unit["reason"]
+
+
+def test_another_titles_file_at_one_chapters_destination_refuses_the_book(
+    host: Host, book: Book
+) -> None:
+    paths = book.chapters(5)
+    taken = book.destinations(5)[3]
+    book.runtime.item_files.record(
+        ItemFile(
+            None,
+            LibraryTarget("audiobook", "another"),
+            "default",
+            str(taken),
+            "mp3-standard",
+            Revision(),
+            1,
+            0,
+            "other",
+            None,
+            datetime.now(UTC),
+        )
+    )
+
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[0])])
+
+    assert preview["status"] == "blocked"
+    assert preview["reason"] == (
+        f"destination {taken} is already the recorded file of another title; refusing to replace it"
+    )
+
+
+def test_a_book_is_imported_and_checked_without_loading_records_for_every_chapter(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = book.chapters(12)
+    loads: list[str] = []
+    for name in ("list", "at_path"):
+        real = getattr(ItemFileStore, name)
+
+        def counted(*args: Any, _real: Any = real, _name: str = name, **kwargs: Any) -> Any:
+            loads.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(ItemFileStore, name, counted)
+
+    [result] = _run(book.client, host.source, [book.chosen(paths[0])])["results"]
+    assert result["status"] == "imported", result["message"]
+    assert len(loads) < 12, loads
+    loads.clear()
+
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[0])])
+
+    assert preview["status"] == "already_imported"
+    assert len(loads) < 12, loads
 
 
 @pytest.mark.parametrize(
@@ -1087,8 +1180,10 @@ def test_recording_in_place_holds_only_while_nothing_has_changed(
             elsewhere = book.host.library / "Elsewhere"
             monkeypatch.setattr(
                 book.service._imports,
-                "import_destination",
-                lambda _target, name, suffix, **_kwargs: elsewhere / f"{name.name}{suffix}",
+                "import_destinations",
+                lambda _target, files, **_kwargs: tuple(
+                    elsewhere / f"{name.name}{suffix}" for name, suffix in files
+                ),
             )
         elif meanwhile == "busy":
             reason = "the title's files are being organized"

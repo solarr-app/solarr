@@ -260,7 +260,8 @@ class _Folder:
 
     files: tuple[Path, ...]
     truncated: bool
-    #: Each folder holding something that was not read, and what that was.
+    #: Each folder holding something that was not read, or above such a folder
+    #: up to the scanned one, and what that was.
     unread: Mapping[Path, str]
     #: The kinds of file the walk stopped listing at its cap: any of them may
     #: be missing anywhere.
@@ -274,9 +275,7 @@ class _Folder:
 
         if suffixes in self.capped:
             return f"the scan stopped at {MAX_FILES} files; scan a smaller folder"
-        why = next(
-            (why for where, why in self.unread.items() if where.is_relative_to(folder)), None
-        )
+        why = self.unread.get(folder)
         return None if why is None else f"this folder holds {why}, so files may be missing"
 
 
@@ -563,7 +562,8 @@ class ManualImportService:
 
         Companions of other files are capped apart, so they never cost the
         others a place: one left out marks its folder unread and does not
-        truncate the scan.
+        truncate the scan. Once a kind is at its cap, only ``MAX_FILES`` more
+        folders are read for the others.
         """
 
         taken = {
@@ -578,7 +578,14 @@ class ManualImportService:
         truncated = False
         #: Each with the suffixes of the files in its ancestors below the root.
         pending: list[tuple[Path, int, frozenset[str]]] = [(root, 0, frozenset())]
+        further = 0
         while pending and len(capped) < len(kinds):
+            if capped:
+                if further == MAX_FILES:
+                    for directory, _, _ in pending:
+                        unread[directory] = "more folders than a scan reads"
+                    break
+                further += 1
             directory, depth, above = pending.pop()
             try:
                 with os.scandir(directory) as entries:
@@ -643,7 +650,15 @@ class ManualImportService:
                 listed_of[kind, companion] += 1
                 found.append(Path(entry.path))
             pending.extend((folder, depth + 1, held) for folder in reversed(subfolders))
-        return _Folder(tuple(sorted(found)), truncated, unread, frozenset(capped), beside)
+        holes: dict[Path, str] = {}
+        for where, why in unread.items():
+            for folder in (where, *where.parents):
+                if folder in holes:
+                    break
+                holes[folder] = why
+                if folder == root:
+                    break
+        return _Folder(tuple(sorted(found)), truncated, holes, frozenset(capped), beside)
 
     @staticmethod
     def _candidates(
@@ -1016,8 +1031,7 @@ class ManualImportService:
                 raise _Refused(f"an earlier import of this title is unfinished ({waiting(entry)})")
         keys = tuple(item.key for item in items)
         try:
-            for path in paths:
-                self._imports.refuse_foreign(target, path, keys)
+            self._imports.refuse_foreign_each(target, paths, keys)
         except ValueError as error:
             raise _Refused(str(error)) from None
 
@@ -1139,16 +1153,15 @@ class ManualImportService:
 
         try:
             layout = classifier.unit_layout(items, unit)
-            return tuple(
-                self._imports.import_destination(
-                    target,
-                    layout.target_folder / name,
-                    part.source.suffix.lower(),
-                    item_keys=tuple(item.key for item in items),
-                    folder_depth=len(layout.target_folder.parts),
-                    held=held,
-                )
-                for part, name in zip(unit.parts, layout.relative_files, strict=True)
+            return self._imports.import_destinations(
+                target,
+                tuple(
+                    (layout.target_folder / name, part.source.suffix.lower())
+                    for part, name in zip(unit.parts, layout.relative_files, strict=True)
+                ),
+                item_keys=tuple(item.key for item in items),
+                folder_depth=len(layout.target_folder.parts),
+                held=held,
             )
         except (LookupError, ValueError, ImportUnfinishedError) as error:
             raise _Refused(str(error)) from None
