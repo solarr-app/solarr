@@ -37,6 +37,7 @@ from solarr.library_folders import make_folders
 from solarr.managed_paths import copy_regular, staged_name
 from solarr.media import (
     ClaimCoordinator,
+    ImportUnit,
     ItemGroup,
     LibraryTarget,
     MediaClaim,
@@ -45,6 +46,7 @@ from solarr.media import (
     ReleaseReading,
     TargetPresentation,
     TitleReading,
+    classifier_for,
     item_summary,
     states_media,
 )
@@ -487,6 +489,9 @@ class ManualImportService:
         module = modules.get(request.target.owner)
         if module is None:
             raise _Refused(f"no media module owns targets of kind {request.target.owner!r}")
+        classifier = classifier_for(module)
+        if source.suffix.lower() not in classifier.content_suffixes:
+            raise _Refused(f"this title does not take {source.suffix.lower()} files")
         items = self._items(module, request)
         reading = self._reading(module, root, request)
         quality = self._quality(request.target, reading, source)
@@ -513,11 +518,14 @@ class ManualImportService:
         if facts is not None:
             facts = replace(facts, media=media)
         try:
+            # How much of the layout the title's recorded folder stands for.
+            folder = classifier.unit_layout(items, ImportUnit(()), facts).target_folder
             destination = self._imports.import_destination(
                 request.target,
                 module.import_layout(items, facts),
                 source.suffix.lower(),
                 item_keys=tuple(item.key for item in items),
+                folder_depth=len(folder.parts),
             )
         except (LookupError, ValueError, ImportUnfinishedError) as error:
             raise _Refused(str(error)) from None
