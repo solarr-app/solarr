@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr import acquisition_import, import_publication
+from solarr import acquisition_import, cli, import_publication
 from solarr.api import create_app
 from solarr.download_clients import DownloadClientService
 from solarr.events import DomainEvent, EventBus, ImportCompleted
@@ -46,7 +46,7 @@ from solarr.media_info import MediaFacts
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportUnfinishedError
 from solarr.routes.kernel import Runtime
 from solarr.stalled_downloads import StalledDownloadConfiguration, StallEntry
-from solarr.storage import ItemFileStore
+from solarr.storage import ItemFileStore, LibraryStore, create_library_engine
 from solarr.storage.file_organization import FileOrganizationStore
 from solarr.storage.import_journal import ImportJournalStore
 from solarr_cli.commands import _detached, _failed_outcomes
@@ -1587,6 +1587,33 @@ def test_the_offline_refusal_names_the_running_app(unfinished: Book) -> None:
     unfinished.run()
     with pytest.raises(ImportUnfinishedError, match="remove its queue entry in the running app$"):
         offline.remove(unfinished.library_target, lambda _target: None)
+
+
+@pytest.mark.parametrize("action", ["remove", "update"])
+def test_the_offline_cli_says_why_an_unfinished_import_refuses_it(
+    unfinished: Book, tmp_path: Path, capsys: pytest.CaptureFixture[str], action: str
+) -> None:
+    target = unfinished.library_target
+    record = unfinished.runtime.library.movie_record(target)
+    database = unfinished.host.library.parent / "library.db"
+    unfinished.host.client.__exit__(None, None, None)
+    given = (
+        []
+        if action == "remove"
+        else ["--title", "Another title", "--year", "1982", "--path", str(tmp_path / "moved")]
+    )
+    capsys.readouterr()
+
+    status = cli.main(["--database", str(database), "movie", action, target.key, *given])
+
+    assert status == 1
+    assert capsys.readouterr().err.startswith("error: an import of this title is unfinished")
+    # Refused as a whole: nothing of the update was saved.
+    store = LibraryStore(engine=create_library_engine(database))
+    try:
+        assert store.movie_record(target) == record
+    finally:
+        store.close()
 
 
 def test_the_cli_names_what_a_removal_left_behind_without_failing() -> None:
