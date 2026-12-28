@@ -58,13 +58,25 @@ def test_file_writes_are_seen(tmp_path: Path) -> None:
     assert set(store.present()[SERIES]) == {"s01e02"}
 
     with sqlite3.connect(database) as connection:
-        connection.execute("UPDATE item_files SET path = '/elsewhere.mkv'")
-    assert store.present()[SERIES]["s01e02"].path == "/elsewhere.mkv"
-    assert [item.path for item in store.list()] == ["/elsewhere.mkv"]
+        connection.execute("UPDATE item_files SET release_title = 'Elsewhere'")
+    assert store.present()[SERIES]["s01e02"].release_title == "Elsewhere"
+    assert [item.release_title for item in store.list()] == ["Elsewhere"]
 
     with sqlite3.connect(database) as connection:
         connection.execute("DELETE FROM item_files")
     assert store.present() == {}
+
+
+def test_a_write_to_a_part_alone_is_seen(tmp_path: Path) -> None:
+    engine, database = _engine(tmp_path)
+    store = ItemFileStore(engine)
+    store.record(_file(SERIES, "s01e01", "/tv/One Piece/1.mkv"))
+    assert store.present()[SERIES]["s01e01"].incomplete is False
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE item_file_parts SET missing = 1")
+
+    assert store.present()[SERIES]["s01e01"].incomplete is True
 
 
 def test_detail_writes_are_seen(tmp_path: Path) -> None:
@@ -116,7 +128,12 @@ def test_host_fact_tables_keep_their_generation_triggers(tmp_path: Path) -> None
             "SELECT tbl_name, sql FROM sqlite_master WHERE type = 'trigger'"
         ).fetchall()
 
-    counters = {"item_files": 3, "target_details": 4, "item_monitoring": 5}
+    counters = {
+        "item_files": 3,
+        "item_file_parts": 3,
+        "target_details": 4,
+        "item_monitoring": 5,
+    }
     found = {
         (table, event)
         for table, sql in triggers

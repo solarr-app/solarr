@@ -35,6 +35,12 @@ Media differences stay behind the module interface, including item grouping
 fields, tokens and examples; the host stores and applies them); core and
 browser do not infer media rules from labels.
 
+How a finished transfer's files group into import units, and the title folder
+and file names of each unit, come from the optional `ContentClassifier` facet
+(ADR-0091). A module without it gets the video behaviour: one file per unit,
+named by its `import_layout`. The host owns where the title's folder is, and
+places only complete one-file units until multi-part publication has a journal.
+
 ## Parser
 
 The independently versioned `solarr-parser` package has a pure function core,

@@ -111,6 +111,15 @@ function bodyFor(pathname: string): unknown {
             quality: 'bluray-1080p',
             release_title: 'Arrival.2016.1080p',
             size: 8_000_000_000,
+            parts: [
+              {
+                path: '/movies/arrival/arrival.mkv',
+                role: 'primary',
+                size: 8_000_000_000,
+                position: 0,
+                missing: false,
+              },
+            ],
           },
           group: null,
           key: 'default',
@@ -389,6 +398,7 @@ test('the target read arrives joined, including a file, an item state and a reas
         quality: 'bluray-1080p',
         releaseTitle: 'Arrival.2016.1080p',
         size: 8_000_000_000,
+        parts: [{ path: '/movies/arrival/arrival.mkv', size: 8_000_000_000 }],
       },
       group: null,
       key: 'default',

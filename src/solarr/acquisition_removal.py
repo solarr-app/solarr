@@ -18,10 +18,22 @@ from solarr.acquisition_contract import TransferLifecycle
 from solarr.acquisition_import import same_entry
 from solarr.download_clients import DownloadClientService
 from solarr.events import AcquisitionRemoved, AcquisitionUpdated, EventBus
+from solarr.files import paths_of
 from solarr.host import WriteCoordinator
 from solarr.plugins import ActivationError
-from solarr.queue import AcquisitionRecord, AcquisitionState, QueueEntryNotDropped
-from solarr.storage import AcquisitionStore, ItemFileStore, SupersededAcquisitionError
+from solarr.queue import (
+    AcquisitionRecord,
+    AcquisitionState,
+    ImportUnfinishedError,
+    QueueEntryNotDropped,
+)
+from solarr.storage import (
+    AcquisitionStore,
+    ItemFileStore,
+    JournalEntry,
+    SupersededAcquisitionError,
+)
+from solarr.unit_import import UnitImports, waiting
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 
 # The pre-split name, which the diagnostic log shows as the component.
@@ -37,6 +49,8 @@ class RemovedAcquisition:
     deleted_data: bool
     #: Why the download client was not told, when it was not. Empty otherwise.
     detached: str = ""
+    #: What an import given up on may have left in the title's folder.
+    left_behind: str = ""
 
 
 def _said(error: BaseException) -> str:
@@ -45,11 +59,33 @@ def _said(error: BaseException) -> str:
     return str(error) or type(error).__name__
 
 
+#: Said of an unresolved import's download, whose data was asked to be deleted.
+_KEPT_UNRESOLVED = (
+    "left in the download client: an import of it is unresolved, so its files are kept"
+)
+
+
 def _same_directory(first: Path, second: Path) -> bool:
     try:
         return first.samefile(second)
     except OSError:
         return False
+
+
+def _file_among(protected: Iterable[str], transfer_files: Iterable[str]) -> str | None:
+    """The first transfer file that is one of ``protected``, by any name for it."""
+
+    named: dict[str, list[str]] = {}
+    for held in protected:
+        named.setdefault(Path(held).name.casefold(), []).append(held)
+    for path in transfer_files:
+        for candidate in named.get(Path(path).name.casefold(), ()):
+            if candidate == path or (
+                same_entry(Path(candidate), Path(path))
+                and _same_directory(Path(candidate).parent, Path(path).parent)
+            ):
+                return path
+    return None
 
 
 class AcquisitionRemoval:
@@ -67,7 +103,9 @@ class AcquisitionRemoval:
         store: AcquisitionStore,
         transfer_lifecycle: TransferLifecycle,
         writes: WriteCoordinator,
+        imports: UnitImports,
     ) -> None:
+        self._imports = imports
         self._download_clients = download_clients
         self._events = events
         self._files = files
@@ -89,26 +127,54 @@ class AcquisitionRemoval:
         ``queued_only`` raises LookupError, removing nothing, when the entry is
         no longer grabbed once the lock is held: the compatibility queue's
         contract, where imported and failed entries have no queue id.
+
+        An unfinished import is taken up first (ADR-0091): one still publishing
+        refuses the removal with ``ImportUnfinishedError``, and one that is
+        ``unresolved`` is forgotten, its files and the download's data left
+        where they are.
         """
 
         initial, _ = self._store.get(acquisition_id)
         lock = self._transfer_lifecycle.for_record(initial)
         with lock:
             self._store.require_canonical(acquisition_id)
+            unfinished = self._imports.finish(acquisition_id)
             current, _ = self._store.get(acquisition_id)
             if queued_only and current.state is not AcquisitionState.GRABBED:
                 raise LookupError(f"acquisition {acquisition_id} is no longer queued")
+            if unfinished is not None and unfinished.phase != "unresolved":
+                raise ImportUnfinishedError(self._refusing(unfinished))
             return self._remove(
                 acquisition_id,
+                unresolved=unfinished,
                 delete_data=delete_data,
                 notify_client=notify_client,
                 settled_transfer=settled_transfer,
             )
 
+    def refusal(self, acquisition_id: str) -> str:
+        """Why the entry cannot be removed just now; empty when it can.
+
+        Called under its transfer's lock, before anything is done on the way
+        to removing it.
+        """
+
+        entry = self._imports.finish(acquisition_id)
+        if entry is None or entry.phase == "unresolved":
+            return ""
+        return self._refusing(entry)
+
+    def _refusing(self, entry: JournalEntry) -> str:
+        return (
+            f"an import of this download is unfinished ({waiting(entry)}); "
+            "it cannot be removed until that finishes"
+        )
+
     def _remove(
         self,
         acquisition_id: str,
         *,
+        unresolved: JournalEntry | None,
         delete_data: bool,
         notify_client: bool = True,
         settled_transfer: bool = False,
@@ -139,8 +205,11 @@ class AcquisitionRemoval:
         record, _ = self._store.get(acquisition_id)
         detached = ""
         deleted_data = False
+        # Nothing may delete the data of an import no one has resolved.
+        kept = unresolved is not None and delete_data
         client_told = (
-            notify_client
+            not kept
+            and notify_client
             and record.state is AcquisitionState.GRABBED
             and record.download_client is not None
             and record.handle is not None
@@ -180,15 +249,25 @@ class AcquisitionRemoval:
                     detached = _said(error)
                 else:
                     deleted_data = delete_data
+        if kept:
+            detached = _KEPT_UNRESOLVED
+        left = ""
+
+        def drop() -> AcquisitionRecord:
+            nonlocal left
+            if unresolved is not None:
+                left = self._imports.drop_unresolved(unresolved)
+            return self._store.remove(acquisition_id)
+
         try:
-            removed = self._writes.run(lambda: self._store.remove(acquisition_id))
+            removed = self._writes.run(drop)
         except SQLAlchemyError as error:
             raise QueueEntryNotDropped(
                 acquisition_id, client_told=client_told, deleted_data=deleted_data
             ) from error
         if self._events is not None:
             self._events.publish(AcquisitionRemoved(removed))
-        return RemovedAcquisition(removed, deleted_data, detached)
+        return RemovedAcquisition(removed, deleted_data, detached, left)
 
     def remove_finished_transfer(
         self, client: str, handle: str, *, require_imported: bool = False
@@ -234,11 +313,16 @@ class AcquisitionRemoval:
         has, or on a re-added torrent with the same hash.
         """
 
-        if any(
-            record.state is AcquisitionState.GRABBED
-            for record in self._store.sharing(client, handle)
-        ):
+        sharing = self._store.sharing(client, handle)
+        if any(record.state is AcquisitionState.GRABBED for record in sharing):
             return "left in the download client: another queue entry is still downloading it", False
+        for record in sharing:
+            if (entry := self._imports.open_entry(record.id)) is not None:
+                reason = waiting(entry)
+                return (
+                    f"left in the download client: an import of it is unfinished ({reason})",
+                    False,
+                )
         try:
             current = self._download_clients.download_status_with_timeout(
                 client, DownloadHandle(handle), details=failed, timeout=30.0
@@ -253,6 +337,8 @@ class AcquisitionRemoval:
                 return refused, False
         elif current.state is not DownloadState.COMPLETED:
             return f"left in the download client: it is not finished ({current.message})", False
+        elif needed := self._unfinished_refusal(current.files):
+            return needed, False
         elif (linked := self._library_file_among(current.files)) is not None:
             return f"left in the download client: its file {linked} is a library file", False
         try:
@@ -312,6 +398,8 @@ class AcquisitionRemoval:
         library file for the same items may be one of the transfer's.
         """
 
+        if needed := self._unfinished_refusal(current.files):
+            return needed
         if current.state is not DownloadState.COMPLETED or not current.files:
             # Paths are known only for a completed transfer that lists them
             # (qBittorrent's missingFiles, a failed SABnzbd job list none).
@@ -324,13 +412,15 @@ class AcquisitionRemoval:
             names = () if current.telemetry is None else current.telemetry.file_names
             endings = tuple(f"/{name.lstrip('/')}".casefold() for name in names)
             named = "" if current.telemetry is None or names else current.telemetry.name
-            for row in recorded:
-                path = row.path.casefold()
+            for recorded_path in (path for row in recorded for path in row.all_paths):
+                path = recorded_path.casefold()
                 if (endings and path.endswith(endings)) or (
                     # Without file names, the transfer's own file or folder.
                     named and f"/{named}/".casefold() in f"{path}/"
                 ):
-                    return f"left in the download client: its file {row.path} is a library file"
+                    return (
+                        f"left in the download client: its file {recorded_path} is a library file"
+                    )
             items = {(record.target, key) for record in settled for key in record.item_keys}
             if not names and any((row.target, row.item_key) in items for row in recorded):
                 return (
@@ -340,6 +430,19 @@ class AcquisitionRemoval:
             return ""
         if (linked := self._library_file_among(current.files)) is not None:
             return f"left in the download client: its file {linked} is a library file"
+        return ""
+
+    def _unfinished_refusal(self, transfer_files: Iterable[str]) -> str:
+        """Why a transfer holds files an unfinished import still needs; empty if none."""
+
+        files = tuple(transfer_files)
+        for entry in self._imports.open_entries():
+            held = (path for part in entry.parts for path in (part.source, part.staged))
+            if (needed := _file_among(held, files)) is not None:
+                return (
+                    f"left in the download client: an unfinished import needs its file {needed} "
+                    f"({waiting(entry)})"
+                )
         return ""
 
     def _library_file_among(self, transfer_files: Iterable[str]) -> str | None:
@@ -352,18 +455,7 @@ class AcquisitionRemoval:
         looked at on disk.
         """
 
-        recorded: dict[str, list[str]] = {}
-        for item_file in self._files.list():
-            name = Path(item_file.path).name.casefold()
-            recorded.setdefault(name, []).append(item_file.path)
-        for path in transfer_files:
-            for candidate in recorded.get(Path(path).name.casefold(), ()):
-                if candidate == path or (
-                    same_entry(Path(candidate), Path(path))
-                    and _same_directory(Path(candidate).parent, Path(path).parent)
-                ):
-                    return path
-        return None
+        return _file_among(paths_of(self._files.list()), transfer_files)
 
     def bound_entries(self, client: str, handle: str) -> tuple[AcquisitionRecord, ...]:
         """Every live entry bound to one transfer, oldest first."""
@@ -371,9 +463,10 @@ class AcquisitionRemoval:
         return self._store.sharing(client, handle)
 
     def library_paths(self) -> tuple[str, ...]:
-        """Every recorded library file's path."""
+        """Every path whose bytes no transfer's removal may take: each recorded
+        library file once, and what an unfinished import has yet to publish."""
 
-        return tuple(item_file.path for item_file in self._files.list())
+        return (*paths_of(self._files.list()), *sorted(self._imports.protected_paths()))
 
     def imported_transfer_keys(self) -> tuple[tuple[str, str], ...]:
         """Each (client, handle) an imported entry is still bound to."""

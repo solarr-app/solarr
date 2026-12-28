@@ -880,6 +880,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "block.outcome.leftBehind"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "queue.selection.applied"
 msgstr ""
 
@@ -1036,6 +1041,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "library.selection.outcome.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "queue.selection.outcome.leftBehind"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2386,6 +2396,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "system.guidance.providerUnreachable"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "queue.removed.leftBehind"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3940,17 +3955,17 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.files"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.column.files"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "download.files"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.files"
 msgstr ""
 
 #. js-lingui-explicit-id

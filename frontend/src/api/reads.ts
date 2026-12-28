@@ -315,6 +315,8 @@ export type ItemFileRow = {
   /** Null where the host recorded a file whose size it was never told. */
   size: number | null
   releaseTitle: string
+  /** Every file of the item; two items can name the same one. */
+  parts: readonly { path: string; size: number | null }[]
 }
 
 /**
@@ -581,6 +583,8 @@ export type BlockOutcome = {
   removed: boolean
   deletedData: boolean
   detached: string
+  /** What an import given up on may have left in the title's folder. */
+  leftBehind: string
   removalError: string | null
   searchOperation: SearchOperation | null
   searchError: string | null
@@ -598,6 +602,8 @@ export type RemovedAcquisition = {
   deletedData: boolean
   /** The host's reason the download client was not told, when it was not. */
   detached: string
+  /** What an import given up on may have left in the title's folder. */
+  leftBehind: string
 }
 
 export type HistoryRow = {
@@ -918,6 +924,7 @@ function toItemFile(file: ItemFileResponse): ItemFileRow {
     quality: file.quality,
     releaseTitle: file.release_title,
     size: file.size,
+    parts: file.parts.map((part) => ({ path: part.path, size: part.size })),
   }
 }
 
@@ -1117,6 +1124,7 @@ function toBlockOutcome(row: BlockOutcomeResponse, label: string): BlockOutcome 
     created: row.created,
     deletedData: row.deleted_data,
     detached: row.detached,
+    leftBehind: row.left_behind,
     entry: row.entry === null ? null : toBlocklistRow(row.entry),
     error: row.error,
     removalError: row.removal_error,
@@ -1143,6 +1151,7 @@ export function toRemovedAcquisition(row: RemovedAcquisitionResponse): RemovedAc
     acquisition: toQueueRow(row.acquisition),
     deletedData: row.deleted_data,
     detached: row.detached,
+    leftBehind: row.left_behind,
   }
 }
 

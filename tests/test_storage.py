@@ -1,18 +1,23 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from itertools import product
 from pathlib import Path
 
+import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, event
 
 import solarr.storage.database
+from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import (
     ClaimCoordinator,
     EpisodeRecord,
@@ -658,3 +663,356 @@ def test_migration_0060_backfills_existing_profiles_to_video_domain(
             row[1] for row in connection.execute("PRAGMA table_info(quality_profiles)").fetchall()
         ]
     assert "domain" not in columns
+
+
+def _rows(database: Path, sql: str) -> list[tuple[object, ...]]:
+    with sqlite3.connect(database) as connection:
+        return connection.execute(sql).fetchall()
+
+
+def _seed_before_0061(database: Path) -> None:
+    """A movie file and one video two episodes share, as a 0060 host holds them."""
+
+    _migrate_to(database, "0060_quality_domains_and_format_scope")
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            "INSERT INTO item_files (id, owner, target_key, item_key, path,"
+            " quality_definition_id, revision_version, revision_real, revision_is_repack,"
+            " size, format_score, release_title) VALUES (?, ?, ?, ?, ?, 'unknown', 1, 0, 0,"
+            " ?, 0, '')",
+            (
+                (4, "movie", "film", "main", "/movies/Film.mkv", None),
+                (7, "tv", "show", "s01e01", "/tv/Show/double.mkv", 10),
+                (8, "tv", "show", "s01e02", "/tv/Show/double.mkv", 10),
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO compat_resource_ids (surface, resource, remote_id, native_key, retired)"
+            " VALUES (?, ?, ?, ?, 0)",
+            (
+                ("radarr", "movieFile", 3, "movie/film/main"),
+                ("sonarr", "episodeFile", 5, "tv/show/s01e01"),
+                ("sonarr", "episodeFile", 6, "tv/show/s01e02"),
+            ),
+        )
+
+
+def test_migration_0061_backfills_single_and_shared_multi_episode_files_preserving_compat_ids(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    database = tmp_path / "library.db"
+    _seed_before_0061(database)
+    kept = (
+        "SELECT * FROM item_files ORDER BY id",
+        "SELECT * FROM compat_resource_ids ORDER BY surface, remote_id",
+        # Nothing about an existing title changed, so no reader is told it did.
+        "SELECT * FROM target_revisions ORDER BY owner, target_key",
+        "SELECT * FROM catalog_generation WHERE id IN (3, 6) ORDER BY id",
+    )
+    before = [_rows(database, sql) for sql in kept]
+
+    migrate(database)
+
+    assert [_rows(database, sql) for sql in kept] == before
+    assert _rows(
+        database,
+        "SELECT item_file_id, position, path, role, size, missing FROM item_file_parts"
+        " ORDER BY item_file_id",
+    ) == [
+        (4, 0, "/movies/Film.mkv", "primary", None, 0),
+        (7, 0, "/tv/Show/double.mkv", "primary", 10, 0),
+        (8, 0, "/tv/Show/double.mkv", "primary", 10, 0),
+    ]
+    engine = create_library_engine(database)
+    try:
+        assert [file.id for file in ItemFileStore(engine).at_path("/tv/Show/double.mkv")] == [7, 8]
+        # A size never known stays readable, as the part and the header agree.
+        assert [(file.id, file.size) for file in ItemFileStore(engine).list()] == [
+            (4, None),
+            (7, 10),
+            (8, 10),
+        ]
+    finally:
+        engine.dispose()
+
+
+def test_migration_0061_downgrade_refuses_multi_part_inventory(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    from .conftest import downgrade_to
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        store = ItemFileStore(engine)
+        store.record(_book(ItemFilePart("/books/1.mp3"), ItemFilePart("/books/2.mp3", position=1)))
+        with pytest.raises(RuntimeError, match="more than one part"):
+            downgrade_to(database, "0060_quality_domains_and_format_scope")
+        assert len(_rows(database, "SELECT id FROM item_file_parts")) == 2
+
+        store.record(_book(ItemFilePart("/books/book.m4b")))
+    finally:
+        engine.dispose()
+    downgrade_to(database, "0060_quality_domains_and_format_scope")
+
+    assert _rows(database, "SELECT path FROM item_files") == [("/books/book.m4b",)]
+    assert (
+        _rows(database, "SELECT name FROM sqlite_master WHERE name LIKE '%item_file_parts%'") == []
+    )
+
+
+BOOK = LibraryTarget("movie", "book")
+
+
+def _book(*parts: ItemFilePart, item_key: str = "main") -> ItemFile:
+    path, size = header_of(parts)
+    return ItemFile(None, BOOK, item_key, path, "unknown", size=size, parts=parts)
+
+
+def test_item_file_store_round_trips_multi_part_item_and_resolves_targets_at_any_part(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        store = ItemFileStore(engine)
+        parts = (
+            ItemFilePart("/books/cover.pdf", "supplemental", 1, 0),
+            ItemFilePart("/books/1.mp3", size=10, position=1),
+            ItemFilePart("/books/2.mp3", size=20, position=2, missing=True),
+        )
+
+        recorded = store.record(_book(*reversed(parts)))
+
+        assert (recorded.path, recorded.size, recorded.parts) == ("/books/1.mp3", 31, parts)
+        assert recorded.all_paths == ("/books/cover.pdf", "/books/1.mp3", "/books/2.mp3")
+        assert recorded.primary_parts == parts[1:]
+        assert recorded.incomplete
+        for read in (
+            store.get(BOOK, "main"),
+            *store.list(BOOK),
+            *store.list(),
+            store.present()[BOOK]["main"],
+            *store.at_path("/books/2.mp3"),
+        ):
+            assert read == recorded
+        assert store.targets_at("/books/2.mp3") == (BOOK,)
+
+        # One unknown size makes the total unknown, not the sum of the others.
+        unsized = ItemFilePart("/books/3.mp3", position=3)
+        assert store.record(_book(*parts, unsized)).size is None
+
+        replaced = store.record(_book(ItemFilePart("/books/book.m4b")))
+
+        assert replaced.id == recorded.id
+        assert (replaced.path, replaced.size) == ("/books/book.m4b", None)
+        assert store.targets_at("/books/2.mp3") == ()
+        assert store.at_path("/books/1.mp3") == ()
+        assert _rows(database, "SELECT path FROM item_file_parts") == [("/books/book.m4b",)]
+
+        store.forget(BOOK, "main")
+        assert _rows(database, "SELECT id FROM item_file_parts") == []
+
+        store.record(_book(*parts))
+        store.forget_target(BOOK)
+        assert _rows(database, "SELECT id FROM item_file_parts") == []
+    finally:
+        engine.dispose()
+
+
+def test_a_file_recorded_without_parts_is_its_own_primary_part(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        plain = ItemFile(None, BOOK, "main", "/books/book.m4b", "unknown", size=5)
+        assert plain.all_paths == ("/books/book.m4b",)
+        assert plain.primary_parts == (ItemFilePart("/books/book.m4b", size=5),)
+
+        recorded = ItemFileStore(engine).record(plain)
+
+        assert recorded == replace(plain, id=recorded.id, parts=plain.primary_parts)
+    finally:
+        engine.dispose()
+
+
+def test_a_header_needs_a_primary_part(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        store = ItemFileStore(engine)
+        with pytest.raises(ValueError, match="primary part"):
+            store.record(_book(ItemFilePart("/books/cover.pdf", "supplemental")))
+        with pytest.raises(ValueError, match="primary part"):
+            ItemFile(
+                None,
+                BOOK,
+                "main",
+                "/books/cover.pdf",
+                "unknown",
+                parts=(ItemFilePart("/books/cover.pdf", "supplemental"),),
+            )
+        assert store.list() == ()
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("path", "size"),
+    [
+        ("/books/2.mp3", 30),
+        ("/books/cover.pdf", 30),
+        ("/books/1.mp3", 10),
+        ("/books/1.mp3", None),
+    ],
+)
+def test_a_header_that_disagrees_with_its_parts_is_refused(path: str, size: int | None) -> None:
+    parts = (
+        ItemFilePart("/books/2.mp3", size=20, position=2),
+        ItemFilePart("/books/1.mp3", size=10, position=1),
+        ItemFilePart("/books/cover.pdf", "supplemental", 0, 0),
+    )
+    ItemFile(None, BOOK, "main", "/books/1.mp3", "unknown", size=30, parts=parts)
+
+    with pytest.raises(ValueError, match="disagrees with its parts"):
+        ItemFile(None, BOOK, "main", path, "unknown", size=size, parts=parts)
+
+
+def test_recording_an_identical_file_again_changes_nothing(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+
+    def stamps() -> list[list[tuple[object, ...]]]:
+        return [
+            _rows(database, "SELECT * FROM catalog_generation WHERE id IN (3, 6) ORDER BY id"),
+            _rows(database, "SELECT * FROM target_revisions"),
+            _rows(database, "SELECT * FROM item_file_parts"),
+        ]
+
+    try:
+        store = ItemFileStore(engine)
+        several = _book(
+            ItemFilePart("/books/1.mp3", size=1),
+            ItemFilePart("/books/2.mp3", position=1),
+        )
+        single = ItemFile(None, BOOK, "other", "/books/other.m4b", "unknown", size=5)
+        for item_file in (several, single):
+            recorded = store.record(item_file)
+            before = stamps()
+
+            store.record(item_file)
+            store.record(recorded)
+
+            assert stamps() == before
+    finally:
+        engine.dispose()
+
+
+class _Interrupted(Exception):
+    pass
+
+
+@contextmanager
+def _interrupted_at(step: int) -> Generator[list[str]]:
+    """Fail the ``step``th statement after a migration's first DDL statement.
+
+    Yields the statements seen from that one on, the failed one included.
+    """
+
+    seen: list[str] = []
+
+    def stop(_connection: object, _cursor: object, statement: str, *_rest: object) -> None:
+        words = statement.split(None, 1)
+        if not seen and words[0].upper() not in ("CREATE", "DROP", "ALTER"):
+            return
+        seen.append(statement)
+        if len(seen) > step:
+            raise _Interrupted
+
+    event.listen(Engine, "before_cursor_execute", stop)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", stop)
+
+
+def _everything(database: Path) -> dict[str, object]:
+    """The schema and every table's rows."""
+
+    schema = _rows(database, "SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
+    tables = [str(name) for kind, name, _sql in schema if kind == "table"]
+    return {
+        "schema": schema,
+        **{name: sorted(map(repr, _rows(database, f"SELECT * FROM {name}"))) for name in tables},
+    }
+
+
+@pytest.mark.parametrize("start", ["0060_quality_domains_and_format_scope", "0061_item_file_parts"])
+def test_a_migration_interrupted_at_any_step_after_its_first_ddl_can_be_run_again(
+    tmp_path: Path, real_migrations: None, start: str
+) -> None:
+    del real_migrations
+    seeded = tmp_path / "seeded.db"
+    _seed_before_0061(seeded)
+    _migrate_to(seeded, start)
+    clean = tmp_path / "clean.db"
+    shutil.copyfile(seeded, clean)
+    migrate(clean)
+    expected = _everything(clean)
+
+    for step in range(1, 100):
+        database = tmp_path / f"{step}.db"
+        shutil.copyfile(seeded, database)
+        with _interrupted_at(step):
+            try:
+                migrate(database)
+            except _Interrupted:
+                interrupted = True
+            else:
+                interrupted = False
+        if not interrupted:
+            break
+        migrate(database)
+        assert _everything(database) == expected, f"interrupted at step {step}"
+    assert step > 4
+
+
+def test_a_file_is_read_with_its_parts_in_one_statement(tmp_path: Path) -> None:
+    engine = create_library_engine(tmp_path / "library.db")
+    migrate(tmp_path / "library.db")
+    store = ItemFileStore(engine)
+    target = LibraryTarget("movie", "book")
+    parts = tuple(
+        ItemFilePart(f"/books/{number:02}.mp3", size=number, position=number, missing=number == 2)
+        for number in range(3)
+    )
+    path, size = header_of(parts)
+    several = store.record(
+        ItemFile(None, target, "default", path, "Unknown", size=size, parts=parts)
+    )
+    single = store.record(ItemFile(None, target, "other", "/books/other.mkv", "Unknown", size=4))
+    statements: list[str] = []
+
+    def record(_connection: object, _cursor: object, statement: str, *_rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        for read, expected in (
+            (lambda: store.list(target), (several, single)),
+            (lambda: (store.get(target, "default"),), (several,)),
+            (lambda: store.at_path("/books/01.mp3"), (several,)),
+        ):
+            statements.clear()
+            assert read() == expected
+            assert len(statements) == 1, statements
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert several.parts == parts
+    engine.dispose()

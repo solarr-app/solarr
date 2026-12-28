@@ -1,0 +1,391 @@
+"""Import units published through the journal, and what an unfinished one holds
+(ADR-0091 section 4).
+
+``ImportPublisher`` moves the files. This says what an import records when a
+unit is published, finishes what an earlier attempt left open, and answers
+whether a title, an item, a path or a download is held by an unfinished import.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+
+from solarr.acquisition_contract import TransferLifecycle
+from solarr.events import EventBus, ImportCompleted
+from solarr.files import VIDEO_SUFFIXES, ItemFile, ItemFilePart, header_of
+from solarr.host import WriteCoordinator
+from solarr.import_publication import ImportPublisher, PlannedPart, Settlement, left_behind
+from solarr.managed_paths import unavailable_root
+from solarr.media import LibraryTarget
+from solarr.queue import (
+    AcquisitionRecord,
+    AcquisitionState,
+    ImportUnfinishedError,
+    UnfinishedImport,
+)
+from solarr.storage import AcquisitionStore, ImportJournalStore, ItemFileStore, JournalEntry
+from solarr.storage.import_journal import JournalPhase, path_key
+from solarr.transaction import after_commit
+from solarr_parser import Revision
+
+__all__ = [
+    "UnitImports",
+    "UnitPlan",
+    "refusal_message",
+    "refusal_note",
+    "unfinished_import",
+    "waiting",
+]
+
+# The pre-split name, which the diagnostic log shows as the component.
+logger = logging.getLogger("solarr.acquisition")
+
+#: The quality of a file whose download states none.
+_UNKNOWN_QUALITY = "unknown"
+
+_RUNNING = "an import of this title is running just now; try again shortly"
+
+
+def waiting(entry: JournalEntry) -> str:
+    """Why an open entry is still open, as a person reads it."""
+
+    if entry.phase == "unresolved":
+        return (
+            f"the import needs a person: {entry.message}; "
+            "to give up on the import, remove its queue entry"
+        )
+    unfinished = (
+        "the files it replaces are not yet removed"
+        if entry.phase == "retiring"
+        else "it has not finished publishing"
+    )
+    return unavailable_root(Path(entry.root_path)) or entry.message or unfinished
+
+
+def unfinished_import(
+    journal: ImportJournalStore, target: LibraryTarget
+) -> UnfinishedImport | None:
+    """Why an import of the title is unfinished; None when none is."""
+
+    found = [
+        UnfinishedImport(
+            waiting(entry),
+            entry.phase != "unresolved"
+            and bool(entry.message or unavailable_root(Path(entry.root_path))),
+            entry.phase == "unresolved",
+        )
+        for entry in journal.open_entries()
+        if entry.target == target
+    ]
+    return max(found, key=lambda one: one.stuck, default=None)
+
+
+def refusal_message(refused: Mapping[str, str]) -> str:
+    # Item keys are opaque identities, not words a person reads; the reasons
+    # already name the qualities that decided.
+    return "; ".join(dict.fromkeys(refused.values()))
+
+
+def refusal_note(missed: int, requested: int, refused: Mapping[str, str]) -> str:
+    """What a finished import says of the requested items it was not taken for."""
+
+    return f"refused for {missed} of {requested} items: {refusal_message(refused)}"
+
+
+@dataclass(frozen=True, slots=True)
+class UnitPlan:
+    """Where one unit's files go, for the items that take them."""
+
+    target: LibraryTarget
+    item_keys: tuple[str, ...]
+    root: Path
+    parts: tuple[PlannedPart, ...]
+
+
+class UnitImports:
+    def __init__(
+        self,
+        *,
+        journal: ImportJournalStore,
+        files: ItemFileStore,
+        store: AcquisitionStore,
+        writes: WriteCoordinator,
+        transfer_lifecycle: TransferLifecycle,
+        events: EventBus | None,
+        target_exists: Callable[[LibraryTarget], bool],
+        busy: Callable[[LibraryTarget], str | None],
+        revision_of: Callable[[AcquisitionRecord], Revision],
+        refusals: Callable[[AcquisitionRecord], Mapping[str, str]],
+        remove_subtitles: Callable[[LibraryTarget, str], Sequence[str]] | None,
+    ) -> None:
+        """
+        ``busy`` says why a title's files may not be replaced just now.
+        ``refusals`` gives each requested item the download does not upgrade.
+        """
+
+        self._journal = journal
+        self._files = files
+        self._store = store
+        self._writes = writes
+        self._lifecycle = transfer_lifecycle
+        self._events = events
+        self._revision_of = revision_of
+        self._refusals = refusals
+        self._remove_subtitles = remove_subtitles
+        self._publisher = ImportPublisher(journal, files, writes, target_exists, busy)
+
+    # -- publishing ---------------------------------------------------------
+
+    def publish(
+        self,
+        record: AcquisitionRecord,
+        plan: UnitPlan,
+        check: Callable[[JournalEntry], None],
+    ) -> JournalEntry:
+        """Publish one unit; the entry as published, ``unresolved`` if it could not be.
+
+        Called under the transfer's lock and outside the host write. ``check``
+        runs under it before the first destination is replaced.
+        """
+
+        entry = self._publisher.begin(plan.target, plan.item_keys, record.id, plan.root, plan.parts)
+        entry = self._publisher.stage(entry)
+        entry = self._publisher.publish(entry, self._commit, check)
+        if entry.phase != "unresolved":
+            self._after(entry, self._publisher.retire(entry))
+        return entry
+
+    def _commit(self, entry: JournalEntry) -> None:
+        """The records and the acquisition's state, from the entry and the record.
+
+        Nothing else, so recovery after a restart records what the attempt
+        that published would have.
+        """
+
+        record, _layout = self._store.get(entry.acquisition_id)
+        release = record.release
+        parts = tuple(
+            ItemFilePart(
+                part.destination,
+                part.role,
+                None if part.identity is None else part.identity.size,
+                part.position,
+            )
+            for part in entry.parts
+        )
+        path, size = header_of(parts)
+        replaced = any(self._files.get(entry.target, key) is not None for key in entry.item_keys)
+        missed = [key for key in record.item_keys if key not in entry.item_keys]
+        # Asked before the files are recorded, which changes the answer.
+        refused = self._refusals(record) if missed else {}
+        revision = self._revision_of(record)
+        for item_key in entry.item_keys:
+            self._files.record(
+                ItemFile(
+                    None,
+                    entry.target,
+                    item_key,
+                    path,
+                    record.quality or _UNKNOWN_QUALITY,
+                    revision,
+                    size,
+                    record.format_score,
+                    "" if release is None else release.title,
+                    record.id,
+                    datetime.now(UTC),
+                    parts=parts,
+                )
+            )
+        notes = ["import complete"]
+        if missed:
+            reasons = {key: reason for key, reason in refused.items() if key in missed}
+            notes.append(refusal_note(len(missed), len(record.item_keys), reasons))
+        imported = self._store.update(
+            replace(
+                record,
+                state=AcquisitionState.IMPORTED,
+                import_failures=(),
+                message="; ".join(notes),
+                files=tuple(part.path for part in parts),
+            ),
+            committing_import=True,
+        )
+        if self._events is not None:
+            # Once the records are committed, and only by the attempt that
+            # commits them: a process that dies before delivering it announces
+            # nothing, and nothing later announces it twice.
+            after_commit(
+                partial(
+                    self._events.publish,
+                    ImportCompleted(
+                        replace(imported, item_keys=entry.item_keys),
+                        replaced,
+                        entry.parts[0].source,
+                    ),
+                )
+            )
+
+    def _after(self, entry: JournalEntry, settlement: Settlement) -> None:
+        """Drop the subtitles of videos the unit replaced, and say what was left.
+
+        ``entry`` is the open one, whose parts a closed entry no longer has.
+        ``settlement.removed`` is not the whole of what an interrupted
+        retirement unlinked, so a video replaced under its own name is found
+        from the entry.
+        """
+
+        if settlement.entry.phase != "done":
+            return
+        old = {path_key(superseded.path) for superseded in entry.superseded}
+        videos = [
+            part.destination for part in entry.parts if path_key(part.destination) in old
+        ] + list(settlement.removed)
+        videos = [path for path in videos if Path(path).suffix.lower() in VIDEO_SUFFIXES]
+
+        def run() -> None:
+            problems = list(settlement.problems)
+            if self._remove_subtitles is not None:
+                for path in videos:
+                    problems.extend(self._remove_subtitles(entry.target, path))
+            if problems:
+                self.note(entry.acquisition_id, problems)
+
+        if videos or settlement.problems:
+            self._writes.run(run)
+
+    def note(self, acquisition_id: str, problems: Sequence[str]) -> AcquisitionRecord:
+        """Add what an import left undone to its acquisition's message."""
+
+        record, _layout = self._store.get(acquisition_id)
+        return self._store.update(replace(record, message="; ".join((record.message, *problems))))
+
+    # -- what is unfinished ---------------------------------------------------
+
+    def open_entry(self, acquisition_id: str) -> JournalEntry | None:
+        return self._journal.open_entry(acquisition_id)
+
+    def finish(self, acquisition_id: str) -> JournalEntry | None:
+        """Reconcile the download's open entry; what is still open, if anything.
+
+        A failure is logged and kept on the entry, not raised: the caller says
+        why the entry is still open.
+        """
+
+        if self._journal.open_entry(acquisition_id) is None:
+            return None
+        record, _layout = self._store.get(acquisition_id)
+        with self._lifecycle.for_record(record):
+            entry = self._journal.open_entry(acquisition_id)
+            if entry is None:
+                return None
+            try:
+                self._after(entry, self._publisher.reconcile(entry, self._commit))
+            except Exception:
+                logger.exception(
+                    "the unfinished import of acquisition %s was not reconciled", acquisition_id
+                )
+            return self._journal.open_entry(acquisition_id)
+
+    def finish_all(self, only: JournalPhase | None = None) -> None:
+        """Reconcile every open entry, at startup; one failing stops no other.
+
+        ``only`` leaves out the entries in other phases. The monitor finishes
+        the ``retiring`` ones: their records are written, so no import attempt
+        will.
+        """
+
+        for entry in self._journal.open_entries():
+            if only is not None and entry.phase != only:
+                continue
+            try:
+                self.finish(entry.acquisition_id)
+            except Exception:
+                logger.exception(
+                    "the unfinished import of acquisition %s was not reconciled",
+                    entry.acquisition_id,
+                )
+
+    def refuse_held(
+        self, target: LibraryTarget, item_keys: Sequence[str] = (), path: str | None = None
+    ) -> None:
+        """Refuse another import of an item or a name an open entry holds."""
+
+        entry = self._journal.holding(target, item_keys, path)
+        if entry is not None:
+            raise ImportUnfinishedError(
+                f"an earlier import of these files is unfinished ({waiting(entry)})"
+            )
+
+    def open_entries(self) -> tuple[JournalEntry, ...]:
+        return self._journal.open_entries()
+
+    def protected_paths(self) -> frozenset[str]:
+        return self._journal.protected_paths()
+
+    # -- giving up on one -----------------------------------------------------
+
+    def drop_unresolved(self, entry: JournalEntry) -> str:
+        """Forget an ``unresolved`` entry whose download is being removed.
+
+        The records stay, since they still own every path. Says what is left of
+        the two releases, empty when nothing is.
+        """
+
+        published, temporary = self._log_left_behind(entry)
+        recorded = any(self._files.get(entry.target, key) is not None for key in entry.item_keys)
+        left: list[str] = []
+        if published and recorded:
+            left.append("this title may now hold files of two releases")
+        if temporary:
+            left.append("temporary files were left in its folder")
+        self._journal.delete(entry.id)
+        return ", and ".join(left)
+
+    @contextmanager
+    def releasing(self, target: LibraryTarget) -> Generator[Callable[[], None]]:
+        """Hold the transfer of each of the title's unfinished imports, so none
+        runs, and give the call that drops them.
+
+        For a title removed without its files; the call belongs in the write
+        that removes it. Refuses with ``ImportUnfinishedError`` while one runs.
+        """
+
+        with ExitStack() as locks:
+            held: set[str] = set()
+            for entry in self._journal.open_entries():
+                if entry.target != target:
+                    continue
+                record, _layout = self._store.get(entry.acquisition_id)
+                try:
+                    locks.enter_context(self._lifecycle.for_record(record, timeout=0))
+                except TimeoutError:
+                    raise ImportUnfinishedError(_RUNNING) from None
+                held.add(entry.acquisition_id)
+
+            def drop() -> None:
+                for entry in self._journal.open_entries():
+                    if entry.target != target:
+                        continue
+                    # One begun since the locks were taken.
+                    if entry.acquisition_id not in held:
+                        raise ImportUnfinishedError(_RUNNING)
+                    self._log_left_behind(entry)
+                    self._journal.delete(entry.id, title_removed=True)
+
+            yield drop
+
+    def _log_left_behind(self, entry: JournalEntry) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        published, temporary = left_behind(entry)
+        logger.info(
+            "dropping the unfinished import of acquisition %s; published: %s; temporary files: %s",
+            entry.acquisition_id,
+            ", ".join(published) or "none",
+            ", ".join(temporary) or "none",
+        )
+        return published, temporary

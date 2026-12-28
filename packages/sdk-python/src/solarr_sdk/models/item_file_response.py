@@ -9,6 +9,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.item_file_part_response import ItemFilePartResponse
     from ..models.revision_response import RevisionResponse
 
 
@@ -22,7 +23,9 @@ class ItemFileResponse:
     Attributes:
         acquisition (None | str):
         format_score (int):
+        incomplete (bool):
         item (str):
+        parts (list[ItemFilePartResponse]):
         path (str):
         quality (str):
         release_title (str):
@@ -33,7 +36,9 @@ class ItemFileResponse:
 
     acquisition: None | str
     format_score: int
+    incomplete: bool
     item: str
+    parts: list[ItemFilePartResponse]
     path: str
     quality: str
     release_title: str
@@ -43,6 +48,7 @@ class ItemFileResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.item_file_part_response import ItemFilePartResponse  # noqa: PLC0415
         from ..models.revision_response import RevisionResponse  # noqa: PLC0415
 
         acquisition: None | str
@@ -50,7 +56,14 @@ class ItemFileResponse:
 
         format_score = self.format_score
 
+        incomplete = self.incomplete
+
         item = self.item
+
+        parts = []
+        for parts_item_data in self.parts:
+            parts_item = parts_item_data.to_dict()
+            parts.append(parts_item)
 
         path = self.path
 
@@ -71,7 +84,9 @@ class ItemFileResponse:
             {
                 "acquisition": acquisition,
                 "format_score": format_score,
+                "incomplete": incomplete,
                 "item": item,
+                "parts": parts,
                 "path": path,
                 "quality": quality,
                 "release_title": release_title,
@@ -85,6 +100,7 @@ class ItemFileResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.item_file_part_response import ItemFilePartResponse  # noqa: PLC0415
         from ..models.revision_response import RevisionResponse  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -98,7 +114,16 @@ class ItemFileResponse:
 
         format_score = d.pop("format_score")
 
+        incomplete = d.pop("incomplete")
+
         item = d.pop("item")
+
+        parts = []
+        _parts = d.pop("parts")
+        for parts_item_data in _parts:
+            parts_item = ItemFilePartResponse.from_dict(parts_item_data)
+
+            parts.append(parts_item)
 
         path = d.pop("path")
 
@@ -120,7 +145,9 @@ class ItemFileResponse:
         item_file_response = cls(
             acquisition=acquisition,
             format_score=format_score,
+            incomplete=incomplete,
             item=item,
+            parts=parts,
             path=path,
             quality=quality,
             release_title=release_title,

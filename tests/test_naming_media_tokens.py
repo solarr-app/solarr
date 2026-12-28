@@ -461,7 +461,7 @@ class _Reader:
         self.error = error
         self.reads = 0
 
-    def read(self, path: Path) -> MediaFacts:
+    def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
         assert path.suffix == ".mkv"
         self.reads += 1
         if self.error is not None:

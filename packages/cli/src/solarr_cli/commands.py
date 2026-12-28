@@ -82,7 +82,8 @@ def _failed_outcomes(result: object) -> str | None:
     """Every step that did not hold: the host's ``failed`` counts only unblocked entries.
 
     ``detached`` is a removal the client was not told about: the entry is gone, but the
-    transfer may still be running and its data was not deleted.
+    transfer may still be running and its data was not deleted. ``left_behind`` is no
+    failed step: the removal held, and the printed result names the files.
     """
 
     outcomes = cast(dict[str, object], result).get("outcomes") if isinstance(result, dict) else None
@@ -108,7 +109,7 @@ def _missing_ids(result: object) -> str | None:
 
 
 def _detached(result: object) -> str | None:
-    """A cleared entry whose client was not told: the transfer may still be running."""
+    """A cleared entry whose client was not told, so the transfer may still be running."""
 
     detached = cast(dict[str, object], result).get("detached") if isinstance(result, dict) else None
     return str(detached) if detached else None
@@ -1029,6 +1030,18 @@ COMMANDS = (
         "/api/v1/item-files",
         "the files the host knows of",
         (_TARGET_FILTER,),
+        columns=Columns(
+            (
+                Column("TARGET", "target"),
+                Column("ITEM", "item"),
+                Column("PATH", "path"),
+                Column("QUALITY", "quality"),
+                Column("SIZE", "size"),
+                Column("SCORE", "format_score"),
+                Column("RELEASE", "release_title"),
+                Column("ACQUISITION", "acquisition"),
+            ),
+        ),
     ),
     HttpCommand(
         ("item-file", "show"),

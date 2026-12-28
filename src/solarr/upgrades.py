@@ -8,7 +8,7 @@ decides. Nothing here reads an episode number or an edition.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
@@ -42,6 +42,18 @@ class ItemFileService:
         stored = self._writes.run(lambda: self._store.record(item_file))
         self._announce(stored.target, stored.item_key)
         return stored
+
+    def mark_parts_missing(
+        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+    ) -> bool:
+        """Set which parts of one item's file are missing; whether that changed."""
+
+        changed = self._writes.run(
+            lambda: self._store.mark_parts_missing(target, item_key, missing_paths)
+        )
+        if changed:
+            self._announce(target, item_key)
+        return changed
 
     def forget(self, target: LibraryTarget, item_key: str) -> None:
         self._writes.run(lambda: self._store.forget(target, item_key))

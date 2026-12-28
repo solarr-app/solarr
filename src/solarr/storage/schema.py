@@ -532,6 +532,8 @@ class AcquisitionRow(Base):
     # Resolved once at grab time, so a pending acquisition holds one path
     # instead of pinning the library snapshot it came from.
     layout: Mapped[str | None] = mapped_column(String, nullable=True)
+    #: Leading segments of ``layout`` that are the title's folder; null means one.
+    layout_folder_depth: Mapped[int | None] = mapped_column(Integer, nullable=True)
     superseded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     superseded_reason: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -710,6 +712,72 @@ class ItemFileRow(Base):
     acquisition_id: Mapped[str | None] = mapped_column(String, nullable=True)
     #: When an import made this the item's file, UTC; None when unknown.
     added: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ItemFilePartRow(Base):
+    """One physical file of an item file record (ADR-0091)."""
+
+    __tablename__ = "item_file_parts"
+    __table_args__ = (
+        UniqueConstraint("item_file_id", "position"),
+        UniqueConstraint("item_file_id", "path"),
+        Index("ix_item_file_parts_path", "path"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_file_id: Mapped[int] = mapped_column(
+        ForeignKey("item_files.id", ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+    role: Mapped[str] = mapped_column(String, nullable=False)
+    size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    missing: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class ImportUnitJournalRow(Base):
+    """One journaled multi-part publication (ADR-0091); kept once closed."""
+
+    __tablename__ = "import_unit_journals"
+    __table_args__ = (
+        Index("ix_import_unit_journals_phase", "phase"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(String, nullable=False)
+    target_key: Mapped[str] = mapped_column(String, nullable=False)
+    item_keys_json: Mapped[str] = mapped_column(Text, nullable=False)
+    acquisition_id: Mapped[str] = mapped_column(String, nullable=False)
+    root_path: Mapped[str] = mapped_column(Text, nullable=False)
+    phase: Mapped[str] = mapped_column(String, nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    created: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ImportUnitJournalPartRow(Base):
+    """A file of an open entry: one to publish, or one it supersedes.
+
+    ``path`` is the destination of the first and the recorded name of the
+    second, which has no source, staged name or role.
+    """
+
+    __tablename__ = "import_unit_journal_parts"
+    __table_args__ = (UniqueConstraint("journal_id", "superseded", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    journal_id: Mapped[int] = mapped_column(
+        ForeignKey("import_unit_journals.id", ondelete="CASCADE"), nullable=False
+    )
+    superseded: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    staged: Mapped[str | None] = mapped_column(Text, nullable=True)
+    role: Mapped[str | None] = mapped_column(String, nullable=True)
+    #: As text: some mounts number files past what a signed 64-bit column holds.
+    inode: Mapped[str | None] = mapped_column(String, nullable=True)
+    size: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class FileOrganizationOperationRow(Base):

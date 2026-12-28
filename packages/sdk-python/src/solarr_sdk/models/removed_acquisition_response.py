@@ -27,12 +27,14 @@ class RemovedAcquisitionResponse:
             an unbounded read.
         deleted_data (bool):
         detached (str):
+        left_behind (str):
         removed (bool):
     """
 
     acquisition: QueueRowResponse
     deleted_data: bool
     detached: str
+    left_behind: str
     removed: bool
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -45,6 +47,8 @@ class RemovedAcquisitionResponse:
 
         detached = self.detached
 
+        left_behind = self.left_behind
+
         removed = self.removed
 
         field_dict: dict[str, Any] = {}
@@ -54,6 +58,7 @@ class RemovedAcquisitionResponse:
                 "acquisition": acquisition,
                 "deleted_data": deleted_data,
                 "detached": detached,
+                "left_behind": left_behind,
                 "removed": removed,
             }
         )
@@ -71,12 +76,15 @@ class RemovedAcquisitionResponse:
 
         detached = d.pop("detached")
 
+        left_behind = d.pop("left_behind")
+
         removed = d.pop("removed")
 
         removed_acquisition_response = cls(
             acquisition=acquisition,
             deleted_data=deleted_data,
             detached=detached,
+            left_behind=left_behind,
             removed=removed,
         )
 

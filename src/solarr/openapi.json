@@ -801,6 +801,10 @@
             ],
             "title": "Error"
           },
+          "left_behind": {
+            "title": "Left Behind",
+            "type": "string"
+          },
           "removal_error": {
             "anyOf": [
               {
@@ -847,6 +851,7 @@
           "removed",
           "deleted_data",
           "detached",
+          "left_behind",
           "removal_error",
           "search_operation",
           "search_error"
@@ -3189,6 +3194,13 @@
             "title": "Item",
             "type": "string"
           },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartRemovalOutcomeResponse"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
           "path": {
             "title": "Path",
             "type": "string"
@@ -3217,7 +3229,8 @@
           "path",
           "removed",
           "record_removed",
-          "status"
+          "status",
+          "parts"
         ],
         "title": "FileRemovalOutcomeResponse",
         "type": "object"
@@ -4616,6 +4629,51 @@
         "title": "InterpretationResponse",
         "type": "object"
       },
+      "ItemFilePartResponse": {
+        "description": "One file of an item (ADR-0091).",
+        "properties": {
+          "missing": {
+            "title": "Missing",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "primary",
+              "supplemental"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "path",
+          "role",
+          "size",
+          "position",
+          "missing"
+        ],
+        "title": "ItemFilePartResponse",
+        "type": "object"
+      },
       "ItemFileResponse": {
         "description": "The file recorded for one item, as the host filed it.",
         "properties": {
@@ -4634,9 +4692,20 @@
             "title": "Format Score",
             "type": "integer"
           },
+          "incomplete": {
+            "title": "Incomplete",
+            "type": "boolean"
+          },
           "item": {
             "title": "Item",
             "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ItemFilePartResponse"
+            },
+            "title": "Parts",
+            "type": "array"
           },
           "path": {
             "title": "Path",
@@ -4678,7 +4747,9 @@
           "size",
           "format_score",
           "release_title",
-          "acquisition"
+          "acquisition",
+          "parts",
+          "incomplete"
         ],
         "title": "ItemFileResponse",
         "type": "object"
@@ -4724,8 +4795,70 @@
         "title": "ItemGroupResponse",
         "type": "object"
       },
+      "ItemMediaPartResponse": {
+        "description": "One file of an item and what is known about its contents.",
+        "properties": {
+          "analysed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysed"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaFactsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "analysed",
+              "failed",
+              "skipped",
+              "missing",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "state",
+          "analysed",
+          "media",
+          "error"
+        ],
+        "title": "ItemMediaPartResponse",
+        "type": "object"
+      },
       "ItemMediaResponse": {
-        "description": "One item's file and what is known about its contents.\n\n``state`` says whether looking again can change the answer: only a\n``pending`` file is waiting for a reading. ``analysed`` carries ``media``,\n``failed`` carries ``error``; ``skipped`` is a disc image or stream stub\nupstream never probes, ``missing`` a file not on disk, and ``off`` a file\nno reading is coming for while analysis is off or no ffprobe is found.",
+        "description": "One item's file and what is known about its contents.\n\nThe file is the item's first; ``parts`` answers the same for each of them.\n\n``state`` says whether looking again can change the answer: only a\n``pending`` file is waiting for a reading. ``analysed`` carries ``media``,\n``failed`` carries ``error``; ``skipped`` is a disc image or stream stub\nupstream never probes, ``missing`` a file not on disk, and ``off`` a file\nno reading is coming for while analysis is off or no ffprobe is found.",
         "properties": {
           "analysed": {
             "anyOf": [
@@ -4763,6 +4896,13 @@
               }
             ]
           },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ItemMediaPartResponse"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
           "path": {
             "title": "Path",
             "type": "string"
@@ -4786,7 +4926,8 @@
           "state",
           "analysed",
           "media",
-          "error"
+          "error",
+          "parts"
         ],
         "title": "ItemMediaResponse",
         "type": "object"
@@ -7455,6 +7596,43 @@
         "title": "ParsedQualityResponse",
         "type": "object"
       },
+      "PartRemovalOutcomeResponse": {
+        "description": "What happened to one file of an item.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "preserved",
+              "deleted",
+              "already_missing",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "status",
+          "error"
+        ],
+        "title": "PartRemovalOutcomeResponse",
+        "type": "object"
+      },
       "PasswordChangeBody": {
         "properties": {
           "current_password": {
@@ -8718,6 +8896,10 @@
             "title": "Detached",
             "type": "string"
           },
+          "left_behind": {
+            "title": "Left Behind",
+            "type": "string"
+          },
           "removed": {
             "title": "Removed",
             "type": "boolean"
@@ -8727,7 +8909,8 @@
           "acquisition",
           "removed",
           "deleted_data",
-          "detached"
+          "detached",
+          "left_behind"
         ],
         "title": "RemovedAcquisitionResponse",
         "type": "object"
@@ -8749,6 +8932,13 @@
           "item": {
             "title": "Item",
             "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartRemovalOutcomeResponse"
+            },
+            "title": "Parts",
+            "type": "array"
           },
           "path": {
             "title": "Path",
@@ -8778,7 +8968,8 @@
           "path",
           "removed",
           "record_removed",
-          "status"
+          "status",
+          "parts"
         ],
         "title": "RemovedItemFileResponse",
         "type": "object"

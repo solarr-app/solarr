@@ -54,6 +54,15 @@ Sonarr `develop` (Radarr shares the code), `MediaFiles/MediaInfo/`:
    hung mount never holds the reader. Disc and stream files (`.img`, `.iso`, `.vob`, `.m3u`,
    `.strm`) are skipped as upstream does. Bit depth comes from the pixel format's name
    (`yuv420p10le` → 10) or `bits_per_raw_sample`, as FFMpegCore's table would.
+   A stream flagged `attached_pic` is cover art and never the video, even
+   alone, so an audio file with a cover has no video track (amended
+   2026-12-28). Among several other video streams `mjpeg`/`png` are still
+   passed over as upstream does. Also kept, for the host only: the tags
+   `title`, `artist`, `album`, `album_artist`, `composer`, `genre`, `date`,
+   `disc`, `track`, `asin`, `isbn`, `publisher` and `comment`, one line of at
+   most 1024 characters each, from the container; an Ogg audio file keeps them
+   on its stream, so there alone the first audio stream's are read too. No API answers them. They do not bump the schema revision: an
+   earlier reading has none until its file changes.
 2. **Storage.** A host table `media_info`, one row per managed file path, with
    the size and modification time it was analysed at, a schema revision, the
    facts as JSON and the last error. Keyed by path because several items can

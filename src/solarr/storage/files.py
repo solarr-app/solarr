@@ -5,13 +5,15 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC
+from itertools import groupby
+from operator import attrgetter
 from types import MappingProxyType
 from typing import Any, cast
 
 from sqlalchemy import ColumnElement, CursorResult, Engine, delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from solarr.files import ItemFile
+from solarr.files import ItemFile, ItemFilePart, PartRole, header_of
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 from solarr_parser import Revision
@@ -23,7 +25,7 @@ from .projection import (
     retire_item_file,
     retire_item_files,
 )
-from .schema import ItemFileRow
+from .schema import ItemFilePartRow, ItemFileRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,11 +68,45 @@ def _assembled(entries: Sequence[tuple[LibraryTarget, Mapping[str, ItemFile]]]) 
     return _HeldFiles(tuple(files), MappingProxyType(by_target))
 
 
+def read_parts(session: Session, *where: ColumnElement[bool]) -> dict[int, list[ItemFilePart]]:
+    """The parts of every file matching ``where``, by file id, in position order."""
+
+    statement = (
+        select(
+            ItemFilePartRow.item_file_id,
+            ItemFilePartRow.path,
+            ItemFilePartRow.role,
+            ItemFilePartRow.size,
+            ItemFilePartRow.position,
+            ItemFilePartRow.missing,
+        )
+        .join(ItemFileRow, ItemFileRow.id == ItemFilePartRow.item_file_id)
+        .where(*where)
+        .order_by(ItemFilePartRow.item_file_id, ItemFilePartRow.position)
+    )
+    parts: dict[int, list[ItemFilePart]] = {}
+    for row in session.execute(statement).all():
+        # The column is written only from ``PartRole`` values.
+        parts.setdefault(row.item_file_id, []).append(
+            ItemFilePart(row.path, cast(PartRole, row.role), row.size, row.position, row.missing)
+        )
+    return parts
+
+
+def holds_path(path: str) -> ColumnElement[bool]:
+    """Whether an item file has a part at ``path``."""
+
+    # Aliased so a query that already reads the parts does not correlate it.
+    part = aliased(ItemFilePartRow)
+    return ItemFileRow.id.in_(select(part.item_file_id).where(part.path == path))
+
+
 def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile, ...]:
-    """Files as columns rather than mapped rows.
+    """Files as columns rather than mapped rows, each with its parts.
 
     Every whole-library list reads every file; hydrating a row object for
-    each was most of that read on a large library.
+    each was most of that read on a large library. One statement, so a file
+    and its parts are of the same moment without a transaction around them.
     """
 
     statement = (
@@ -89,30 +125,52 @@ def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile
             ItemFileRow.release_title,
             ItemFileRow.acquisition_id,
             ItemFileRow.added,
+            ItemFilePartRow.path.label("part_path"),
+            ItemFilePartRow.role.label("part_role"),
+            ItemFilePartRow.size.label("part_size"),
+            ItemFilePartRow.position.label("part_position"),
+            ItemFilePartRow.missing.label("part_missing"),
         )
+        .outerjoin(ItemFilePartRow, ItemFilePartRow.item_file_id == ItemFileRow.id)
         .where(*where)
-        .order_by(ItemFileRow.id)
+        .order_by(ItemFileRow.id, ItemFilePartRow.position)
     )
     targets: dict[tuple[str, str], LibraryTarget] = {}
-    return tuple(
-        ItemFile(
-            row.id,
-            targets.get((row.owner, row.target_key))
-            or targets.setdefault(
-                (row.owner, row.target_key), LibraryTarget(row.owner, row.target_key)
-            ),
-            row.item_key,
-            row.path,
-            row.quality_definition_id,
-            Revision(row.revision_version, row.revision_real, row.revision_is_repack),
-            row.size,
-            row.format_score,
-            row.release_title,
-            row.acquisition_id,
-            None if row.added is None else row.added.replace(tzinfo=UTC),
+    files: list[ItemFile] = []
+    for _, rows in groupby(session.execute(statement), key=attrgetter("id")):
+        held = list(rows)
+        row = held[0]
+        files.append(
+            ItemFile(
+                row.id,
+                targets.get((row.owner, row.target_key))
+                or targets.setdefault(
+                    (row.owner, row.target_key), LibraryTarget(row.owner, row.target_key)
+                ),
+                row.item_key,
+                row.path,
+                row.quality_definition_id,
+                Revision(row.revision_version, row.revision_real, row.revision_is_repack),
+                row.size,
+                row.format_score,
+                row.release_title,
+                row.acquisition_id,
+                None if row.added is None else row.added.replace(tzinfo=UTC),
+                tuple(
+                    # The column is written only from ``PartRole`` values.
+                    ItemFilePart(
+                        part.part_path,
+                        cast(PartRole, part.part_role),
+                        part.part_size,
+                        part.part_position,
+                        part.part_missing,
+                    )
+                    for part in held
+                    if part.part_path is not None
+                ),
+            )
         )
-        for row in session.execute(statement).all()
-    )
+    return tuple(files)
 
 
 class ItemFileStore:
@@ -126,6 +184,9 @@ class ItemFileStore:
     def record(self, item_file: ItemFile) -> ItemFile:
         """Write the present file, replacing whatever the item had before.
 
+        Its parts replace the stored ones where they differ. Without parts,
+        ``path`` and ``size`` are the one primary part.
+
         An import is the item's new truth rather than an addition to it, so
         this is one operation instead of an add-or-replace pair the callers
         would each have to choose between.
@@ -136,6 +197,10 @@ class ItemFileStore:
         at the same episode's file.
         """
 
+        parts = tuple(sorted(item_file.parts, key=lambda part: part.position)) or (
+            ItemFilePart(item_file.path, "primary", item_file.size),
+        )
+        path, size = header_of(parts)
         with store_session(self._engine) as session, session.begin():
             row = session.scalar(
                 select(ItemFileRow).where(*self._match(item_file.target, item_file.item_key))
@@ -147,24 +212,67 @@ class ItemFileStore:
                     item_key=item_file.item_key,
                 )
                 session.add(row)
-            row.path = item_file.path
+            row.path = path
             row.quality_definition_id = item_file.quality
             row.revision_version = item_file.revision.version
             row.revision_real = item_file.revision.real
             row.revision_is_repack = item_file.revision.is_repack
-            row.size = item_file.size
+            row.size = size
             row.format_score = item_file.format_score
             row.release_title = item_file.release_title
             row.acquisition_id = item_file.acquisition_id
             if item_file.added is not None:
                 row.added = item_file.added.astimezone(UTC).replace(tzinfo=None)
             session.flush()
+            # Rewriting equal parts would move the change counters, and a
+            # repeated import would make every reader read every target again.
+            stored = read_parts(session, ItemFileRow.id == row.id).get(row.id, [])
+            if tuple(stored) != parts:
+                session.execute(
+                    delete(ItemFilePartRow).where(ItemFilePartRow.item_file_id == row.id)
+                )
+                session.add_all(
+                    ItemFilePartRow(
+                        item_file_id=row.id,
+                        position=part.position,
+                        path=part.path,
+                        role=part.role,
+                        size=part.size,
+                        missing=part.missing,
+                    )
+                    for part in parts
+                )
+                session.flush()
             project_item_file(
                 session,
                 native_target_key(item_file.target.owner, item_file.target.key),
                 item_file.item_key,
             )
-            return self._value(row)
+            return _read_files(session, ItemFileRow.id == row.id)[0]
+
+    def mark_parts_missing(
+        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+    ) -> bool:
+        """Flag the parts at ``missing_paths`` and clear every other part's flag.
+
+        Only a flag that differs is written, since any write makes readers read
+        the target again. The header keeps its path and size. Returns whether a
+        flag changed.
+        """
+
+        with store_session(self._engine) as session, session.begin():
+            row = session.scalar(select(ItemFileRow).where(*self._match(target, item_key)))
+            if row is None:
+                raise LookupError("no file is recorded for this item")
+            changed = False
+            for part in session.scalars(
+                select(ItemFilePartRow).where(ItemFilePartRow.item_file_id == row.id)
+            ):
+                missing = part.path in missing_paths
+                if part.missing != missing:
+                    part.missing = missing
+                    changed = True
+            return changed
 
     def forget(self, target: LibraryTarget, item_key: str) -> None:
         with store_session(self._engine) as session, session.begin():
@@ -192,11 +300,10 @@ class ItemFileStore:
         """The present file, or None: an item without one is normal, not missing."""
 
         with store_session(self._engine) as session:
-            row = session.scalar(select(ItemFileRow).where(*self._match(target, item_key)))
-            return self._value(row) if row is not None else None
+            return next(iter(_read_files(session, *self._match(target, item_key))), None)
 
     def targets_at(self, path: str) -> tuple[LibraryTarget, ...]:
-        """Every target whose present file is recorded at ``path``.
+        """Every target with a present file that has a part at ``path``.
 
         Nothing stops two targets from recording one path — the table is unique
         on owner/target/item, not on path — so an import that is about to
@@ -208,17 +315,17 @@ class ItemFileStore:
         with store_session(self._engine) as session:
             rows = session.execute(
                 select(ItemFileRow.owner, ItemFileRow.target_key)
-                .where(ItemFileRow.path == path)
+                .where(holds_path(path))
                 .distinct()
                 .order_by(ItemFileRow.owner, ItemFileRow.target_key)
             ).all()
             return tuple(LibraryTarget(owner, target_key) for owner, target_key in rows)
 
     def at_path(self, path: str) -> tuple[ItemFile, ...]:
-        """Every item file record pointing at ``path``, ordered by record id."""
+        """Every item file record with a part at ``path``, ordered by record id."""
 
         with store_session(self._engine) as session:
-            return _read_files(session, ItemFileRow.path == path)
+            return _read_files(session, holds_path(path))
 
     def list(
         self, target: LibraryTarget | None = None, *, owner: str | None = None
@@ -254,20 +361,4 @@ class ItemFileStore:
             ItemFileRow.owner == target.owner,
             ItemFileRow.target_key == target.key,
             ItemFileRow.item_key == item_key,
-        )
-
-    @staticmethod
-    def _value(row: ItemFileRow) -> ItemFile:
-        return ItemFile(
-            row.id,
-            LibraryTarget(row.owner, row.target_key),
-            row.item_key,
-            row.path,
-            row.quality_definition_id,
-            Revision(row.revision_version, row.revision_real, row.revision_is_repack),
-            row.size,
-            row.format_score,
-            row.release_title,
-            row.acquisition_id,
-            None if row.added is None else row.added.replace(tzinfo=UTC),
         )

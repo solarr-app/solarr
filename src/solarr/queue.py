@@ -30,6 +30,7 @@ __all__ = [
     "AcquisitionTransition",
     "AutomaticResult",
     "DispatchStatusUnknown",
+    "ImportUnfinishedError",
     "QueueEntryNotDropped",
     "RejectedRelease",
     "RejectionCategory",
@@ -62,6 +63,29 @@ class QueueEntryNotDropped(Exception):
         self.acquisition_id = acquisition_id
         self.client_told = client_told
         self.deleted_data = deleted_data
+
+
+class ImportUnfinishedError(RuntimeError):
+    """A change refused while an import of the title or download is unfinished (ADR-0091)."""
+
+
+@dataclass(frozen=True, slots=True)
+class UnfinishedImport:
+    """Why a title's import is still open, as a person reads it."""
+
+    reason: str
+    #: It will not finish on its own, so removing the title without its files
+    #: is a way out worth naming.
+    stuck: bool = False
+    #: Only a person can end it, and ``reason`` says how.
+    needs_person: bool = False
+
+    def refusal(self, then: str) -> str:
+        """The refusal of a change, ``then`` saying when it can be made."""
+
+        if self.needs_person:
+            return f"an import of this title is unfinished and {self.reason}"
+        return f"an import of this title is unfinished ({self.reason}); {then}"
 
 
 class RejectionCategory(StrEnum):
@@ -187,6 +211,8 @@ class AcquisitionRecord:
     #: with any is partially imported and retrying: what was placed stays
     #: placed, and its items stay live. Empty once an import places them all.
     import_failures: tuple[ImportFailure, ...] = ()
+    #: How many leading segments of its stored layout are the title's folder.
+    folder_depth: int = 1
 
 
 @dataclass(frozen=True, slots=True)

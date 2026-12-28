@@ -49,6 +49,7 @@ from ._naming import (
 from .availability import Availability
 from .claims import LibraryTarget, MediaClaim, MediaItem, MonitoringChange, TargetEvaluation
 from .cleanup import CleanupDescriptor, CleanupItem
+from .content import VideoContentClassifier
 from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
 from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
 
@@ -153,7 +154,7 @@ class _MovieState:
     imdb_id: str | None
 
 
-class MovieModule:
+class MovieModule(VideoContentClassifier):
     """Resolve unnumbered interpretations against in-memory movie records."""
 
     def __init__(

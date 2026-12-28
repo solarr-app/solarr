@@ -89,6 +89,10 @@ WATCHED = {
         "WHERE t.target_key = 'b')"
     ),
     "item_files": "UPDATE item_files SET path = path WHERE target_key = 'b'",
+    "item_file_parts": (
+        "UPDATE item_file_parts SET path = path "
+        "WHERE item_file_id IN (SELECT id FROM item_files WHERE target_key = 'b')"
+    ),
     "target_details": "UPDATE target_details SET path = path WHERE target_key = 'b'",
     "item_monitoring": "UPDATE item_monitoring SET monitored = monitored WHERE target_key = 'b'",
     "target_metadata": "UPDATE target_metadata SET provider_instance_key = provider_instance_key WHERE target_key = 'b'",
@@ -246,7 +250,7 @@ def test_after_a_write_only_the_changed_targets_are_read_and_the_answer_is_whole
     host.write(
         "UPDATE target_details SET path = '/moved' WHERE owner = 'movie' AND target_key = 'b'"
     )
-    host.write("UPDATE item_files SET size = 7 WHERE owner = 'tv' AND target_key = 'c'")
+    host.write("UPDATE item_files SET format_score = 7 WHERE owner = 'tv' AND target_key = 'c'")
     host.write(
         "UPDATE tv_episodes SET title = 'Renamed' WHERE item_id = (SELECT i.id FROM media_items i JOIN library_targets t ON t.id = i.target_id WHERE t.owner = 'tv' AND t.target_key = 'a' LIMIT 1)"
     )
@@ -353,7 +357,7 @@ def _touch(host: _Host, changed: int) -> None:
     keys = ", ".join(f"'k{index:03d}'" for index in range(changed))
     for table in ("target_details", "item_monitoring"):
         host.write(f"UPDATE {table} SET monitored = 1 WHERE target_key IN ({keys})")
-    host.write(f"UPDATE item_files SET size = 7 WHERE target_key IN ({keys})")
+    host.write(f"UPDATE item_files SET format_score = 7 WHERE target_key IN ({keys})")
     host.write(
         "UPDATE movie_targets SET title = title || '!' WHERE target_id IN "
         f"(SELECT id FROM library_targets WHERE target_key IN ({keys}))"

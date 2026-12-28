@@ -69,8 +69,10 @@ __all__ = [
     "ImportedFormatResponse",
     "InstanceTestResponse",
     "InterpretationResponse",
+    "ItemFilePartResponse",
     "ItemFileResponse",
     "ItemGroupResponse",
+    "ItemMediaPartResponse",
     "ItemRowResponse",
     "LibraryRowResponse",
     "ManualImportCandidateResponse",
@@ -98,6 +100,7 @@ __all__ = [
     "PageEnvelope",
     "ParsedEpisodesResponse",
     "ParsedQualityResponse",
+    "PartRemovalOutcomeResponse",
     "PluginInstanceResponse",
     "PluginManifestResponse",
     "QualityAssignmentResponse",
@@ -541,6 +544,18 @@ class TargetMetadataResponse(BaseModel):
     refreshed: str
 
 
+class ItemFilePartResponse(BaseModel):
+    """One file of an item (ADR-0091)."""
+
+    path: str
+    #: A supplemental part is a companion of the item, not its content.
+    role: Literal["primary", "supplemental"]
+    size: int | None
+    position: int
+    #: Not at its path when last looked for.
+    missing: bool
+
+
 class ItemFileResponse(BaseModel):
     """The file recorded for one item, as the host filed it."""
 
@@ -554,6 +569,11 @@ class ItemFileResponse(BaseModel):
     format_score: int
     release_title: str
     acquisition: str | None
+    #: Every file of the item, in order; ``path`` is the first primary one and
+    #: ``size`` their total.
+    parts: list[ItemFilePartResponse]
+    #: Some of the item's primary files are missing.
+    incomplete: bool
 
 
 class WantedRowResponse(BaseModel):
@@ -840,6 +860,7 @@ class BlockOutcomeResponse(BaseModel):
     removed: bool
     deleted_data: bool
     detached: str
+    left_behind: str
     removal_error: str | None
     search_operation: SearchOperationResponse | None
     search_error: str | None
@@ -1167,6 +1188,16 @@ class RemovedAcquisitionResponse(BaseModel):
     deleted_data: bool
     #: The host's reason the download client was not told, when it was not.
     detached: str
+    #: What an import given up on may have left in the title's folder.
+    left_behind: str
+
+
+class PartRemovalOutcomeResponse(BaseModel):
+    """What happened to one file of an item."""
+
+    path: str
+    status: Literal["preserved", "deleted", "already_missing", "failed"]
+    error: str | None
 
 
 class FileRemovalOutcomeResponse(BaseModel):
@@ -1178,6 +1209,8 @@ class FileRemovalOutcomeResponse(BaseModel):
     record_removed: bool
     status: Literal["preserved", "deleted", "already_missing", "failed"]
     error: str | None = None
+    #: Each of the item's files; ``status`` and ``error`` sum them up.
+    parts: list[PartRemovalOutcomeResponse]
 
 
 class RemovedItemFileResponse(FileRemovalOutcomeResponse):
@@ -2347,8 +2380,20 @@ class MediaFactsResponse(BaseModel):
     subtitles: list[SubtitleTrackResponse]
 
 
+class ItemMediaPartResponse(BaseModel):
+    """One file of an item and what is known about its contents."""
+
+    path: str
+    state: Literal["pending", "analysed", "failed", "skipped", "missing", "off"]
+    analysed: str | None
+    media: MediaFactsResponse | None
+    error: str | None
+
+
 class ItemMediaResponse(BaseModel):
     """One item's file and what is known about its contents.
+
+    The file is the item's first; ``parts`` answers the same for each of them.
 
     ``state`` says whether looking again can change the answer: only a
     ``pending`` file is waiting for a reading. ``analysed`` carries ``media``,
@@ -2363,3 +2408,4 @@ class ItemMediaResponse(BaseModel):
     analysed: str | None
     media: MediaFactsResponse | None
     error: str | None
+    parts: list[ItemMediaPartResponse]

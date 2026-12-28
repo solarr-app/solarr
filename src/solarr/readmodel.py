@@ -28,7 +28,7 @@ from typing import Literal
 from solarr.acquisition import AcquisitionService
 from solarr.artwork import LocalPosterIndex
 from solarr.decision import DecisionPolicy
-from solarr.files import ItemFile
+from solarr.files import ItemFile, sizes_by_path
 from solarr.library import LibraryDetailService
 from solarr.library_search import library_match_rank
 from solarr.media import (
@@ -176,19 +176,6 @@ class LibraryField:
     @property
     def sortable(self) -> bool:
         return self.order is not None
-
-
-def _size_on_disk(files: Iterable[ItemFile]) -> int:
-    """Each file's bytes once: a multi-episode file is one row per episode.
-
-    Rows naming the same path are one file on disk, so the largest stated size
-    for a path counts once, as the cleanup review totals a target.
-    """
-
-    sizes: dict[str, int] = {}
-    for item_file in files:
-        sizes[item_file.path] = max(sizes.get(item_file.path, 0), item_file.size or 0)
-    return sum(sizes.values())
 
 
 def _rating(summary: MetadataResult | None) -> float | None:
@@ -823,7 +810,7 @@ class LibraryReadModel:
                         include_local_posters
                         and self._local_posters.has(details.path if details else None)
                     ),
-                    size=_size_on_disk(present.values()),
+                    size=sum(sizes_by_path(present.values()).values()),
                     profile=profiles[target].name,
                     status="" if summary is None else summary.status,
                     origin="" if facts is None else facts.origin,

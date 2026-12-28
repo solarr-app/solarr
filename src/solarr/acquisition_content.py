@@ -10,7 +10,7 @@ import stat
 from collections.abc import Sequence
 from pathlib import Path
 
-from solarr.files import VIDEO_SUFFIXES
+from solarr.media_info import VIDEO_SUFFIXES
 
 # Files that are known never to be the video: executables, scripts and links
 # (what fake releases carry), archives (Solarr never extracts), and the text,
@@ -162,6 +162,12 @@ def non_sample_videos(paths: Sequence[Path]) -> list[Path]:
     named = [path for path in paths if path.suffix.lower() in VIDEO_SUFFIXES]
     samples, _unproven = _samples(paths, named)
     return [path for path in named if path not in samples]
+
+
+def visible_videos(paths: Sequence[Path]) -> list[Path]:
+    """The videos among ``paths``, samples aside, that are there for this host."""
+
+    return [path for path in non_sample_videos(paths) if _is_regular_file(path)]
 
 
 def content_files(files: Sequence[str]) -> list[Path]:

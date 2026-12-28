@@ -13,6 +13,7 @@ import gc
 import os
 from contextlib import suppress
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -86,9 +87,11 @@ from solarr.quality import (
     QualityProfileInUseError,
     QualityRegistry,
 )
+from solarr.queue import ImportUnfinishedError
 from solarr.storage import (
     AccountStore,
     CustomFormatStore,
+    ImportJournalStore,
     ImportMappingStore,
     ItemFileStore,
     ItemMonitoringStore,
@@ -102,6 +105,7 @@ from solarr.storage import (
     migrate,
 )
 from solarr.storage.naming import NamingSettingsStore
+from solarr.unit_import import unfinished_import
 from solarr.upgrades import ItemFileService
 from solarr_cli import CliUsageError, Local, run
 from solarr_cli.arguments import (
@@ -213,7 +217,12 @@ class _Host:
     def execute(self, arguments: argparse.Namespace) -> Local | None:
         try:
             return _execute_local(arguments)
-        except (DatabaseOwnedError, FileExistsError, QualityProfileInUseError) as error:
+        except (
+            DatabaseOwnedError,
+            FileExistsError,
+            ImportUnfinishedError,
+            QualityProfileInUseError,
+        ) as error:
             raise CliUsageError(str(error)) from None
 
 
@@ -464,6 +473,7 @@ def _execute(
     folders: RootFolderService,
     details: LibraryDetailService,
     removals: TargetRemovalService,
+    writes: WriteCoordinator,
 ) -> object:
     kind = required_string(arguments, "kind")
     action = required_string(arguments, "action")
@@ -474,10 +484,15 @@ def _execute(
 
     if kind == "movie":
         if action in ("add", "update"):
-            record = _movie_record(arguments)
-            store.add_movie(record) if action == "add" else store.replace_movie(record)
-            _apply_details(arguments, details, record.target, created=action == "add")
-            return _movie_json(record, details.get(record.target))
+            movie = _movie_record(arguments)
+
+            def write_movie() -> None:
+                store.add_movie(movie) if action == "add" else store.replace_movie(movie)
+                _apply_details(arguments, details, movie.target, created=action == "add")
+
+            # One write, as the route does it: a refused path saves nothing.
+            writes.run(write_movie)
+            return _movie_json(movie, details.get(movie.target))
         if action == "list":
             return [
                 _movie_json(record, details.get(record.target))
@@ -493,13 +508,19 @@ def _execute(
 
     if action in ("add", "update"):
         record = _tv_record(arguments)
-        store.add_tv(record) if action == "add" else store.replace_tv(record)
-        _apply_details(arguments, details, record.target, created=action == "add")
-        unmonitored = unmonitored_episodes(arguments)
-        for episode in record.episodes:
-            item_key = episode.item.key
-            if action == "add" or item_key in unmonitored:
-                details.monitor_item(record.target, item_key, monitored=item_key not in unmonitored)
+
+        def write_tv() -> None:
+            store.add_tv(record) if action == "add" else store.replace_tv(record)
+            _apply_details(arguments, details, record.target, created=action == "add")
+            unmonitored = unmonitored_episodes(arguments)
+            for episode in record.episodes:
+                item_key = episode.item.key
+                if action == "add" or item_key in unmonitored:
+                    details.monitor_item(
+                        record.target, item_key, monitored=item_key not in unmonitored
+                    )
+
+        writes.run(write_tv)
         return _series_view(record, details)
     if action == "list":
         return [_series_view(record, details) for record in store.tv_records("tv")]
@@ -550,7 +571,12 @@ def _execute_import(arguments: argparse.Namespace, engine: Engine, store: Librar
         ItemFileService(ItemFileStore(engine), writes),
         ImportMappingStore(engine),
         RootFolderService(RootFolderStore(engine), writes),
-        LibraryDetailService(TargetDetailStore(engine), ItemMonitoringStore(engine), writes),
+        LibraryDetailService(
+            TargetDetailStore(engine),
+            ItemMonitoringStore(engine),
+            writes,
+            importing=partial(unfinished_import, ImportJournalStore(engine)),
+        ),
         NamingService(
             {"movie": MOVIE_NAMING, "tv": TV_NAMING}, NamingSettingsStore(engine), writes
         ),
@@ -827,8 +853,12 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
                 )
             else:
                 writes = WriteCoordinator()
+                journal = ImportJournalStore(engine)
                 details = LibraryDetailService(
-                    TargetDetailStore(engine), ItemMonitoringStore(engine), writes
+                    TargetDetailStore(engine),
+                    ItemMonitoringStore(engine),
+                    writes,
+                    importing=partial(unfinished_import, journal),
                 )
                 profiles = _quality_profiles(
                     engine,
@@ -846,7 +876,9 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
                         details,
                         RootFolderService(RootFolderStore(engine), writes),
                         writes,
+                        importing=partial(unfinished_import, journal),
                     ),
+                    writes,
                 )
         finally:
             store.close()

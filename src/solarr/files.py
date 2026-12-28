@@ -10,14 +10,59 @@ title rather than read back out of this record.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from solarr.media import LibraryTarget
+from solarr.media import LibraryTarget, PartRole
 from solarr.media_info import VIDEO_SUFFIXES
 from solarr_parser import Revision
 
-__all__ = ["VIDEO_SUFFIXES", "ItemFile"]
+__all__ = [
+    "VIDEO_SUFFIXES",
+    "ItemFile",
+    "ItemFilePart",
+    "PartRole",
+    "header_of",
+    "paths_of",
+    "sizes_by_path",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class ItemFilePart:
+    """One physical file of an item (ADR-0091).
+
+    A supplemental part is a companion: it moves and goes with the item but
+    carries no quality and does not make it incomplete.
+    """
+
+    path: str
+    role: PartRole = "primary"
+    size: int | None = None
+    position: int = 0
+    missing: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.path.strip():
+            raise ValueError("item file part path must be non-blank")
+        if self.size is not None and self.size < 0:
+            raise ValueError("item file part size cannot be negative")
+
+
+def header_of(parts: Iterable[ItemFilePart]) -> tuple[str, int | None]:
+    """The path and size an item file with ``parts`` has.
+
+    The path is the first primary part's by position; parts with none are
+    refused. The size is the sum of every part's, or None if any is unknown.
+    """
+
+    ordered = sorted(parts, key=lambda part: part.position)
+    path = next((part.path for part in ordered if part.role == "primary"), None)
+    if path is None:
+        raise ValueError("an item file needs a primary part")
+    sizes = [part.size for part in ordered if part.size is not None]
+    return path, sum(sizes) if len(sizes) == len(ordered) else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +86,26 @@ class ItemFile:
     # write without it keeps the stored instant, so a rename or rescan does
     # not make an old file new.
     added: datetime | None = None
+    # In position order. Then ``path`` and ``size`` must be what ``header_of``
+    # makes of them, so changing either means changing the parts too. Empty
+    # means ``path`` is the one file.
+    parts: tuple[ItemFilePart, ...] = ()
+
+    @property
+    def all_parts(self) -> tuple[ItemFilePart, ...]:
+        return self.parts or (ItemFilePart(self.path, "primary", self.size),)
+
+    @property
+    def all_paths(self) -> tuple[str, ...]:
+        return tuple(part.path for part in self.all_parts)
+
+    @property
+    def primary_parts(self) -> tuple[ItemFilePart, ...]:
+        return tuple(part for part in self.all_parts if part.role == "primary")
+
+    @property
+    def incomplete(self) -> bool:
+        return any(part.missing for part in self.primary_parts)
 
     def __post_init__(self) -> None:
         for value, label in (
@@ -52,7 +117,29 @@ class ItemFile:
                 raise ValueError(f"item file {label} must be non-blank")
         if self.size is not None and self.size < 0:
             raise ValueError("item file size cannot be negative")
+        if self.parts and (self.path, self.size) != header_of(self.parts):
+            raise ValueError("item file path or size disagrees with its parts")
         # A naive instant would be read as the host's local time when stored,
         # and compared against UTC instants it cannot be ordered with.
         if self.added is not None and self.added.utcoffset() is None:
             raise ValueError("item file added instant must carry a time zone")
+
+
+def paths_of(files: Iterable[ItemFile]) -> tuple[str, ...]:
+    """Every path the records name, each once, in the records' and parts' order."""
+
+    return tuple(dict.fromkeys(path for item_file in files for path in item_file.all_paths))
+
+
+def sizes_by_path(files: Iterable[ItemFile]) -> dict[str, int]:
+    """Every file the records name, each once, with its bytes (unknown as 0).
+
+    A multi-episode file is one record per episode and one file on disk, so
+    the largest size stated for a path stands for it.
+    """
+
+    sizes: dict[str, int] = {}
+    for item_file in files:
+        for part in item_file.all_parts:
+            sizes[part.path] = max(sizes.get(part.path, 0), part.size or 0)
+    return sizes

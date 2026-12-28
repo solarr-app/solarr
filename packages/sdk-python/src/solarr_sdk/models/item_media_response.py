@@ -13,6 +13,7 @@ from ..models.item_media_response_state import (
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.item_media_part_response import ItemMediaPartResponse
     from ..models.media_facts_response import MediaFactsResponse
 
 
@@ -22,6 +23,8 @@ T = TypeVar("T", bound="ItemMediaResponse")
 @_attrs_define
 class ItemMediaResponse:
     """One item's file and what is known about its contents.
+
+    The file is the item's first; ``parts`` answers the same for each of them.
 
     ``state`` says whether looking again can change the answer: only a
     ``pending`` file is waiting for a reading. ``analysed`` carries ``media``,
@@ -34,6 +37,7 @@ class ItemMediaResponse:
             error (None | str):
             item (str):
             media (MediaFactsResponse | None):
+            parts (list[ItemMediaPartResponse]):
             path (str):
             state (ItemMediaResponseState):
     """
@@ -42,11 +46,13 @@ class ItemMediaResponse:
     error: None | str
     item: str
     media: MediaFactsResponse | None
+    parts: list[ItemMediaPartResponse]
     path: str
     state: ItemMediaResponseState
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.item_media_part_response import ItemMediaPartResponse  # noqa: PLC0415
         from ..models.media_facts_response import MediaFactsResponse  # noqa: PLC0415
 
         analysed: None | str
@@ -63,6 +69,11 @@ class ItemMediaResponse:
         else:
             media = self.media
 
+        parts = []
+        for parts_item_data in self.parts:
+            parts_item = parts_item_data.to_dict()
+            parts.append(parts_item)
+
         path = self.path
 
         state: str = self.state
@@ -75,6 +86,7 @@ class ItemMediaResponse:
                 "error": error,
                 "item": item,
                 "media": media,
+                "parts": parts,
                 "path": path,
                 "state": state,
             }
@@ -84,6 +96,7 @@ class ItemMediaResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.item_media_part_response import ItemMediaPartResponse  # noqa: PLC0415
         from ..models.media_facts_response import MediaFactsResponse  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -119,6 +132,13 @@ class ItemMediaResponse:
 
         media = _parse_media(d.pop("media"))
 
+        parts = []
+        _parts = d.pop("parts")
+        for parts_item_data in _parts:
+            parts_item = ItemMediaPartResponse.from_dict(parts_item_data)
+
+            parts.append(parts_item)
+
         path = d.pop("path")
 
         state = check_item_media_response_state(d.pop("state"))
@@ -128,6 +148,7 @@ class ItemMediaResponse:
             error=error,
             item=item,
             media=media,
+            parts=parts,
             path=path,
             state=state,
         )

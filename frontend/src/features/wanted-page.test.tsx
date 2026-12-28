@@ -295,6 +295,9 @@ test('a title opens on its wanted items by season, each searchable, however many
       quality: 'HDTV-720p',
       release_title: 'Babylon.5.S01E02',
       size: 1024,
+      parts: [
+        { path: '/shows/b5/s01e02.mkv', role: 'primary', size: 1024, position: 0, missing: false },
+      ],
     },
     reason: 'the present HDTV-720p file is below the cutoff',
   }
@@ -402,6 +405,9 @@ test('each row shows its poster thumbnail, single-episode subtitle, and wanted s
       quality: 'HDTV-720p',
       release_title: 'Dune.720p',
       size: 2048,
+      parts: [
+        { path: '/movies/dune.mkv', role: 'primary', size: 2048, position: 0, missing: false },
+      ],
     },
     reason: 'the present HDTV-720p file is below the cutoff',
   }

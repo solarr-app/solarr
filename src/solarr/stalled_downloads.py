@@ -227,7 +227,11 @@ class StalledDownloads:
         blocklist: StallBlocklist,
         transfers: StallTransfers,
         clock: StallClock | None = None,
+        unfinished: Callable[[str], bool] = lambda _acquisition_id: False,
     ) -> None:
+        """``unfinished`` says whether a download's import is unfinished."""
+
+        self._unfinished = unfinished
         self._settings = settings
         self._blocklist = blocklist
         self._transfers = transfers
@@ -284,6 +288,9 @@ class StalledDownloads:
         with self._transfers.transfer_held(acquisition_id, entry.client, entry.handle) as same:
             if not same:
                 # Imported, removed or regrabbed since the poll: not this stall.
+                return
+            if self._unfinished(acquisition_id):
+                # Failing it would drop an import only a person may give up on.
                 return
             logger.warning("download stalled for %s: %s", title, reason)
             outcomes = self._blocklist.block_acquisitions(

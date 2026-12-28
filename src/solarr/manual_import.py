@@ -17,7 +17,6 @@ import filecmp
 import logging
 import os
 import re
-import shutil
 import stat
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -25,7 +24,6 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from threading import Lock
 from typing import Literal, Protocol
-from uuid import uuid4
 
 from solarr.acquisition import AcquisitionService
 from solarr.acquisition_content import non_sample_videos
@@ -36,6 +34,7 @@ from solarr.files import VIDEO_SUFFIXES, ItemFile
 from solarr.formats import ReleaseContext
 from solarr.host import WriteCoordinator
 from solarr.library_folders import make_folders
+from solarr.managed_paths import copy_regular, staged_name
 from solarr.media import (
     ClaimCoordinator,
     ItemGroup,
@@ -49,7 +48,7 @@ from solarr.media import (
     states_media,
 )
 from solarr.media_info import MediaFacts, UnreadableVideo
-from solarr.queue import AcquisitionRecord
+from solarr.queue import AcquisitionRecord, ImportUnfinishedError
 from solarr.subtitle_files import (
     ExtraFileConfiguration,
     is_regular_file,
@@ -254,14 +253,17 @@ def _stage(source: Path, destination: Path) -> Path:
     # Stored state that precedes this effect is durable before it.
     commit_pending()
 
-    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    staged = staged_name(destination)
     try:
         # Never follow a link: a source swapped since validation must not
         # import the link target.
         os.link(source, staged, follow_symlinks=False)
     except OSError:
         try:
-            _copy_regular(source, staged)
+            try:
+                copy_regular(source, staged)
+            except ValueError:
+                raise _Refused("source is not a regular file") from None
         except BaseException:
             staged.unlink(missing_ok=True)
             raise
@@ -282,18 +284,6 @@ def _publish(staged: Path, destination: Path) -> None:
             raise _Refused("destination already exists; refusing to overwrite it") from None
         os.rename(staged, destination)
         staged.unlink(missing_ok=True)
-
-
-def _copy_regular(source: Path, staged: Path) -> None:
-    """Copy bytes and times from a regular file opened without following links."""
-
-    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(descriptor, "rb") as reader:
-        if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
-            raise _Refused("source is not a regular file")
-        with open(staged, "xb") as writer:
-            shutil.copyfileobj(reader, writer, 1024 * 1024)
-    shutil.copystat(source, staged, follow_symlinks=False)
 
 
 def _regular_identity(path: Path) -> tuple[int, int, int, int]:
@@ -536,7 +526,7 @@ class ManualImportService:
                 source.suffix.lower(),
                 item_keys=tuple(item.key for item in items),
             )
-        except (LookupError, ValueError) as error:
+        except (LookupError, ValueError, ImportUnfinishedError) as error:
             raise _Refused(str(error)) from None
         if not self._covered(destination):
             raise _Refused(f"destination {destination} is outside every root folder")
@@ -544,7 +534,8 @@ class ManualImportService:
         recorded = [self._files.get(request.target, item.key) for item in items]
         occupied = os.path.lexists(destination)
         all_recorded = all(
-            existing is not None and existing.path == str(destination) for existing in recorded
+            existing is not None and existing.all_paths == (str(destination),)
+            for existing in recorded
         )
         if compare:
             same = occupied and _same_content(source, destination)
@@ -568,13 +559,11 @@ class ManualImportService:
                 if (
                     existing is not None
                     and not unread
-                    and not (same and existing.path == str(destination))
-                    and os.path.lexists(existing.path)
+                    and not (same and existing.all_paths == (str(destination),))
+                    and (held := _present(existing)) is not None
                 ):
-                    raise _Refused(
-                        f"{_item_label(module, request.target, existing.item_key)} already "
-                        f"has a file at {existing.path}; remove it before importing another"
-                    )
+                    label = _item_label(module, request.target, existing.item_key)
+                    raise _Refused(_taken(label, existing, held, source))
             if occupied and not same and not deferred:
                 raise _Refused(
                     f"a different file already exists at {destination}; refusing to overwrite it"
@@ -829,17 +818,14 @@ class ManualImportService:
             existing = self._files.get(plan.target, item.key)
             if (
                 existing is not None
-                and existing.path != str(plan.destination)
-                and os.path.lexists(existing.path)
+                and existing.all_paths != (str(plan.destination),)
+                and (held := _present(existing)) is not None
             ):
                 module = self._by_owner().get(plan.target.owner)
                 label = (
                     "this item" if module is None else _item_label(module, plan.target, item.key)
                 )
-                raise _Refused(
-                    f"{label} already has a file at {existing.path}; "
-                    "remove it before importing another"
-                )
+                raise _Refused(_taken(label, existing, held, plan.source))
         size = plan.destination.stat().st_size
         for item in plan.items:
             self._files.record(
@@ -857,6 +843,23 @@ class ManualImportService:
                     datetime.now(UTC),
                 )
             )
+
+
+def _present(item_file: ItemFile) -> str | None:
+    """The first of the item's files still on disk: any one of several keeps the
+    item taken, since recording another file would orphan it (ADR-0091)."""
+
+    return next(filter(os.path.lexists, item_file.all_paths), None)
+
+
+def _taken(label: str, existing: ItemFile, held: str, source: Path) -> str:
+    """Why an item that has a file, ``held`` among them, does not take ``source``."""
+
+    paths = existing.all_paths
+    if len(paths) > 1 and any(_same_file(source, Path(path)) for path in paths):
+        # Naming a file to remove would invite deleting a part of the item.
+        return f"{label} already has this file as one of several"
+    return f"{label} already has a file at {held}; remove it before importing another"
 
 
 def _live_warning(plan: _Plan, live: Sequence[AcquisitionRecord]) -> str:

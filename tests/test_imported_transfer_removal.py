@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.events import AcquisitionUpdated, EventBus
-from solarr.files import ItemFile
+from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
 
@@ -566,3 +566,50 @@ def test_the_compat_queue_never_reaches_an_imported_transfer(
     assert removed.status_code in {200, 404}, removed.text
     assert removals == []
     assert payload.is_file()
+
+
+def _book(pipeline: Pipeline, *names: str) -> list[Path]:
+    """A multi-part item of another title, in the library."""
+
+    folder = pipeline.library_root / "Book"
+    folder.mkdir(parents=True)
+    chapters = [folder / name for name in names]
+    for chapter in chapters:
+        chapter.write_bytes(b"chapter")
+    parts = tuple(ItemFilePart(str(path), position=index) for index, path in enumerate(chapters))
+    path, size = header_of(parts)
+    pipeline.files.record(
+        ItemFile(
+            None, LibraryTarget("book", "book"), "main", path, "unknown", size=size, parts=parts
+        )
+    )
+    return chapters
+
+
+@pytest.mark.parametrize("telemetry", ("names", "named", "listed", "alias"))
+def test_acquisition_removal_protects_transfer_linked_only_via_secondary_part_across_all_three_paths(
+    pipeline: Pipeline, tmp_path: Path, telemetry: str
+) -> None:
+    failed, payload = _failed(pipeline)
+    _first, chapter = _book(pipeline, "01.mp3", "39.mp3")
+    reported = chapter
+    if telemetry == "alias":
+        (tmp_path / "other-mount").symlink_to(chapter.parent, target_is_directory=True)
+        reported = tmp_path / "other-mount" / chapter.name
+    if telemetry in ("listed", "alias"):
+        _transfer(pipeline, failed).write_text(str(reported))
+    else:
+        # The client lists no files, only what the transfer or its files are called.
+        (pipeline.downloads / f"{failed.handle}.stalled").write_text("missing files")
+        value = chapter.name if telemetry == "names" else chapter.parent.name
+        (pipeline.downloads / f"{failed.handle}.{telemetry}").write_text(value)
+
+    removed = pipeline.removal.remove(failed.id, delete_data=True, settled_transfer=True)
+
+    # By the transfer's folder name alone, the first chapter is as good as any.
+    held = _first if telemetry == "named" else reported
+    assert removed.deleted_data is False
+    assert removed.detached == f"left in the download client: its file {held} is a library file"
+    assert chapter.is_file() and payload.is_file() and _transfer(pipeline, failed).is_file()
+    # What the unused-transfer check compares every transfer's files against.
+    assert str(chapter) in pipeline.removal.library_paths()

@@ -132,6 +132,7 @@ test('a failure names the title, file and reason, and stays until dismissed', as
           {
             error: 'read-only file system',
             item: 's01e01',
+            parts: [],
             path: '/tv/show/one.mkv',
             record_removed: false,
             removed: false,

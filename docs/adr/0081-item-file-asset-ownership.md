@@ -1,6 +1,8 @@
 # ADR-0081: ItemFile stays the record of a file; no physical-asset table
 
-Status: accepted (2026-12-19).
+Status: superseded (2026-12-28; accepted 2026-12-19).
+Superseded by: [ADR-0091](0091-multi-file-item-assets.md), which keeps the
+six requirements below and says how each is met.
 Builds on: ADR-0016 (SQLite library adapters), ADR-0025 (compat resource IDs),
 ADR-0052 (file organization), ADR-0053 (cleanup review), ADR-0071 (freeing
 download-client space), ADR-0078 (files deleted outside Solarr).

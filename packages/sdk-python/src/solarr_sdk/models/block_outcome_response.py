@@ -32,6 +32,7 @@ class BlockOutcomeResponse:
             detached (str):
             entry (BlocklistEntryResponse | None):
             error (None | str):
+            left_behind (str):
             removal_error (None | str):
             removed (bool):
             search_error (None | str):
@@ -45,6 +46,7 @@ class BlockOutcomeResponse:
     detached: str
     entry: BlocklistEntryResponse | None
     error: None | str
+    left_behind: str
     removal_error: None | str
     removed: bool
     search_error: None | str
@@ -74,6 +76,8 @@ class BlockOutcomeResponse:
         error: None | str
         error = self.error
 
+        left_behind = self.left_behind
+
         removal_error: None | str
         removal_error = self.removal_error
 
@@ -99,6 +103,7 @@ class BlockOutcomeResponse:
                 "detached": detached,
                 "entry": entry,
                 "error": error,
+                "left_behind": left_behind,
                 "removal_error": removal_error,
                 "removed": removed,
                 "search_error": search_error,
@@ -146,6 +151,8 @@ class BlockOutcomeResponse:
 
         error = _parse_error(d.pop("error"))
 
+        left_behind = d.pop("left_behind")
+
         def _parse_removal_error(data: object) -> None | str:
             if data is None:
                 return data
@@ -185,6 +192,7 @@ class BlockOutcomeResponse:
             detached=detached,
             entry=entry,
             error=error,
+            left_behind=left_behind,
             removal_error=removal_error,
             removed=removed,
             search_error=search_error,

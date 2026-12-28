@@ -344,25 +344,38 @@ def item_file_payload(item_file: ItemFile) -> dict[str, object]:
         "format_score": item_file.format_score,
         "release_title": item_file.release_title,
         "acquisition": item_file.acquisition_id,
+        "parts": [asdict(part) for part in item_file.all_parts],
+        "incomplete": item_file.incomplete,
     }
 
 
 def item_media_payload(
-    item: str, path: str, state: str, reading: MediaInfoReading | None
+    item_file: ItemFile, states: Mapping[str, tuple[str, MediaInfoReading | None]]
 ) -> dict[str, object]:
-    """One item's file, where its analysis stands and its reading (ADR-0070)."""
+    """One item's files, where their analysis stands and their readings (ADR-0070).
+
+    The header's file stands for the item, for a client that shows one.
+    """
 
     return {
-        "item": item,
+        "item": item_file.item_key,
+        **_media_reading_payload(item_file.path, *states[item_file.path]),
+        "parts": [_media_reading_payload(path, *states[path]) for path in item_file.all_paths],
+    }
+
+
+def _media_reading_payload(
+    path: str, state: str, reading: MediaInfoReading | None
+) -> dict[str, object]:
+    facts = None if reading is None else MediaFacts.from_stored(reading.facts_json)
+    media = None if facts is None else asdict(facts)
+    if media is not None:
+        del media["tags"]  # not part of the native document
+    return {
         "path": path,
         "state": state,
         "analysed": format_instant(reading.analysed_at) if reading is not None else None,
-        "media": (
-            asdict(facts)
-            if reading is not None
-            and (facts := MediaFacts.from_stored(reading.facts_json)) is not None
-            else None
-        ),
+        "media": media,
         "error": reading.error if reading is not None else None,
     }
 
@@ -690,6 +703,7 @@ def block_outcome_payload(
         "removed": removal is not None,
         "deleted_data": removal is not None and removal.deleted_data,
         "detached": "" if removal is None else removal.detached,
+        "left_behind": "" if removal is None else removal.left_behind,
         "removal_error": outcome.removal_error or None,
         "search_operation": (
             None if outcome.search is None else search_operation_payload(outcome.search, named)
@@ -706,6 +720,7 @@ def removed_acquisition_payload(removed: RemovedAcquisition) -> dict[str, object
         "removed": True,
         "deleted_data": removed.deleted_data,
         "detached": removed.detached,
+        "left_behind": removed.left_behind,
     }
 
 

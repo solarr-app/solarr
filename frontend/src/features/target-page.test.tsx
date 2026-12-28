@@ -82,6 +82,15 @@ const item = {
     quality: 'webdl-1080p',
     release_title: 'B5.S01E01',
     size: 1_500_000_000,
+    parts: [
+      {
+        path: '/tv/b5/s01e01.mkv',
+        role: 'primary',
+        size: 1_500_000_000,
+        position: 0,
+        missing: false,
+      },
+    ],
   },
   group: null,
   key: 's01e01',
@@ -334,6 +343,11 @@ test('a target nobody fetched metadata for renders no metadata at all', async ()
   await expectNoAccessibilityViolations(container)
 })
 
+/** The same episode's file under a second name, as another episode's own file. */
+function fileAt(path: string, size: number | null) {
+  return { ...item.file, path, size, parts: [{ ...item.file.parts[0]!, path, size }] }
+}
+
 test.each([
   {
     second: item.file.size,
@@ -350,7 +364,7 @@ test.each([
       item_count: 2,
       items: [
         item,
-        { ...item, file: { ...item.file, size: second }, key: 's01e02', label: 'S01E02' },
+        { ...item, file: fileAt('/tv/b5/s01e02.mkv', second), key: 's01e02', label: 'S01E02' },
       ],
     }),
   })
@@ -358,6 +372,23 @@ test.each([
 
   const counts = await screen.findByText('2 of 2 with files')
   expect([...(counts.parentElement?.children ?? [])].map((fact) => fact.textContent)).toEqual(shown)
+})
+
+test('a file two episodes share counts once in the size of the title', async () => {
+  stubHost({
+    '/api/v1/library/tv/babylon-5': target({
+      file_count: 2,
+      item_count: 2,
+      items: [item, { ...item, key: 's01e02', label: 'S01E02' }],
+    }),
+  })
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  const counts = await screen.findByText('2 of 2 with files')
+  expect([...(counts.parentElement?.children ?? [])].map((fact) => fact.textContent)).toEqual([
+    '2 of 2 with files',
+    '1.4GB',
+  ])
 })
 
 test.each([

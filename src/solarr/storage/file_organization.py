@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 from uuid import uuid4
 
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from solarr.file_organization import (
@@ -21,12 +22,20 @@ from solarr.file_organization import (
     OrganizationEntry,
     OrganizationOperation,
 )
+from solarr.files import header_of
 from solarr.jobs import JobState
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 
+from .files import holds_path, read_parts
 from .projection import native_target_key, project_item_file
-from .schema import FileOrganizationEntryRow, FileOrganizationOperationRow, ItemFileRow, JobRow
+from .schema import (
+    FileOrganizationEntryRow,
+    FileOrganizationOperationRow,
+    ItemFilePartRow,
+    ItemFileRow,
+    JobRow,
+)
 from .snapshot import read_snapshot
 
 #: The states an operation may be written into, from the states it may leave. ``accept`` owns
@@ -189,14 +198,14 @@ class FileOrganizationStore:
             expected = self._records(entry.records_json)
             rows = session.scalars(
                 select(ItemFileRow)
-                .where(ItemFileRow.path.in_((entry.source, entry.destination)))
+                .where(holds_path(entry.source) | holds_path(entry.destination))
                 .order_by(ItemFileRow.id)
             ).all()
             if tuple(row.id for row in rows) != identifiers:
                 raise ValueError("managed source group changed after preview")
             actual = tuple(self._record(row) for row in rows)
-            at_destination = tuple({**record, "path": entry.destination} for record in expected)
-            if actual != expected and actual != at_destination:
+            moved = self._moved(expected, entry.source, entry.destination)
+            if actual != expected and actual != moved:
                 raise ValueError("managed file records changed after preview")
 
     def commit_repath(self, operation_id: str, entry_id: str) -> None:
@@ -216,17 +225,38 @@ class FileOrganizationStore:
             if len(rows) != len(identifiers) or tuple(row.id for row in rows) != identifiers:
                 raise ValueError("managed file records changed after preview")
             actual = tuple(self._record(row) for row in rows)
+            parts = read_parts(session, ItemFileRow.id.in_(identifiers))
+            moved = self._moved(expected_records, entry.source, entry.destination)
+            # Recovery may repeat after the atomic commit. A part other than
+            # the first leaves the header as it was, so the parts decide.
+            paths = {key: {part.path for part in held} for key, held in parts.items()}
+            if actual == moved and all(
+                entry.destination in paths.get(identifier, ())
+                and entry.source not in paths.get(identifier, ())
+                for identifier in identifiers
+            ):
+                entry.phase = "recorded"
+                return
             if actual != expected_records:
-                # Recovery may repeat after the atomic commit.
-                at_destination = tuple(
-                    {**record, "path": entry.destination} for record in expected_records
-                )
-                if actual == at_destination:
-                    entry.phase = "recorded"
-                    return
                 raise ValueError("managed file records changed after preview")
             for row in rows:
-                row.path = entry.destination
+                held = parts.get(row.id, [])
+                if entry.source not in paths.get(row.id, ()):
+                    raise ValueError("managed file records changed after preview")
+                session.execute(
+                    update(ItemFilePartRow)
+                    .where(
+                        ItemFilePartRow.item_file_id == row.id,
+                        ItemFilePartRow.path == entry.source,
+                    )
+                    .values(path=entry.destination)
+                )
+                row.path, row.size = header_of(
+                    [
+                        replace(part, path=entry.destination) if part.path == entry.source else part
+                        for part in held
+                    ]
+                )
                 project_item_file(
                     session, native_target_key(row.owner, row.target_key), row.item_key
                 )
@@ -285,7 +315,7 @@ class FileOrganizationStore:
         with store_session(self._engine) as session:
             rows = session.execute(
                 select(ItemFileRow.owner, ItemFileRow.target_key)
-                .where(ItemFileRow.path == path)
+                .where(holds_path(path))
                 .distinct()
                 .order_by(ItemFileRow.owner, ItemFileRow.target_key)
             ).all()
@@ -390,6 +420,17 @@ class FileOrganizationStore:
     @staticmethod
     def _records(raw: str) -> tuple[dict[str, object], ...]:
         return tuple(json.loads(raw))
+
+    @staticmethod
+    def _moved(
+        records: Sequence[dict[str, object]], source: str, destination: str
+    ) -> tuple[dict[str, object], ...]:
+        """``records`` as they read once the part at ``source`` is at ``destination``."""
+
+        return tuple(
+            {**record, "path": destination} if record["path"] == source else record
+            for record in records
+        )
 
     @staticmethod
     def _record(row: ItemFileRow) -> dict[str, object]:

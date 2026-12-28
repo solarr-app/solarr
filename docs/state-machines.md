@@ -5,7 +5,8 @@ Every lifecycle Solarr keeps, explicit (an enum or state column) or implicit
 stored, the invariants code relies on, the transitions that move it, and the
 invalid states the code can actually reach. Updated 2026-11-07 from a
 read-through of every machine below; artwork and the web
-client's lifecycles added 2026-11-28.
+client's lifecycles added 2026-11-28; the multi-part publication journal and
+the `incomplete` file state added 2026-12-28 (ADR-0091).
 
 **Keep it current.** A change that adds a state, a transition or a lock to one
 of these machines updates its section in the same commit. A newly found
@@ -166,6 +167,9 @@ ADR-0044, ADR-0071.
   never lists an imported or failed download.
 - A6. Every state change appends history. **Violated** by `store.remove`, which
   appends nothing.
+- A7. While an acquisition has an open journal entry (section 5a), the store
+  refuses to remove it or to move it out of grabbed, other than by the entry's
+  own commit (`ImportUnfinishedError`), and keeps it from being superseded.
 
 | From → to | Trigger | Side effects | Boundary |
 | --- | --- | --- | --- |
@@ -179,6 +183,8 @@ ADR-0044, ADR-0071.
 | any → removed | `remove` → `_remove` | client remove (or `_release_transfer` for imported), then `store.remove` | transfer lock (`queued_only` re-checks the state under it) |
 | block flow | `BlocklistService._block_one` | read, block, remove under the transfer lock; then search unless the transfer may be live | transfer lock for block and removal |
 | imported → unbound | `_release_transfer` | client delete with data; `unbind` for each sharing record | transfer lock |
+| grabbed → imported, unit of several files or replacing one | `_publish_unit`: journal `begin` → `stage` → `publish` → `retire` | the records, the acquisition state and the journal phase commit together; superseded files unlinked after, see section 5a; `ImportCompleted` once, after that commit | transfer lock throughout; **one transaction** for the records |
+| grabbed → grabbed (held) | an open journal entry that cannot be finished, or one holding these items | `import_failures` says why; the client's status does not move it | transfer lock |
 
 **Reachable invalid states.**
 
@@ -260,6 +266,153 @@ the source's `(device, inode, size, mtime_ns)`.
 | entry stuck at `recorded` with a second, unrecorded hardlink at the old name | the destination's size or mtime changes (tag editor, `touch`) between link and cleanup or while the host is down; the identity includes mtime, so `_cleanup_source` and `_reconcile` refuse for good | duplicate in the media server; bytes never freed by a later delete, which unlinks only recorded paths; no data loss | test | fixed: after publication, cleanup and reconciliation compare (device, inode) only, since both names are one inode; the whole identity still guards the source before publication |
 | operation stays `queued` | `schedule_stored` raises after `accept` committed; it raises only once the job service has shut down | none: the next start reconciles it | read | accepted (cleanup compensates the same failure; organization relies on restart) |
 | every organized file re-probed by ffprobe | `commit_repath` does not move the `media_info` row, which is keyed by path | a library-wide re-probe after a bulk organize; previews block media-naming entries until then | read | accepted (self-correcting; the media-naming gate is the safe side) |
+
+---
+
+## 5a. Multi-part publication journal (ADR-0091)
+
+The journal (`storage/import_journal.py`, migration `0062`), the publisher
+(`import_publication.py`) and their use by automatic imports
+(`unit_import.py`, `acquisition_import.py`). It is used only for a unit with
+more than one part, or one that replaces a multi-part asset. A single-file
+import replacing a single file stays on section 3's path. A release of several
+titles or items in which any unit needs the journal is held: an acquisition has
+one open entry.
+
+**States.** `phase`: `staging → publishing → retiring → done`, plus
+`rolled_back` (reachable only from `staging`) and `unresolved` (recovery found
+evidence it cannot match). `done` and `rolled_back` close an entry and delete
+its part rows; every other phase is open, `unresolved` included.
+`ImportJournalStore` refuses any other move, and a second open entry for one
+acquisition, item or path. A download keeps one `rolled_back` entry: its next
+`begin` replaces it, and `done` entries are kept. A file's identity here is its inode and size; the
+device number is left out, since some filesystems change it at a restart.
+
+**Invariants.**
+
+- M1. Once `publishing` commits, nothing rolls back, even after a crash.
+  Recovery completes the remaining parts from the recorded staged files.
+- M2. The inventory update, the acquisition's transition to `imported` and the
+  move to `retiring` commit in one SQLite transaction. No unlink happens before
+  that commit.
+- M3. A superseded part is unlinked only if no current record names its path,
+  its identity still matches and it is not the same file as a published one (a
+  mount that aliases names would delete the new file). A symbolic link there is
+  left and noted; one at a destination the unit reuses is replaced, its target
+  untouched. Unmanaged files
+  (`cover.jpg`, `metadata.json`) are never touched, and no folder is removed.
+- M4. Reconciliation runs at startup before `acquisition_monitor.start()`, and
+  in `import_completed`, under the transfer lock, before the client's status is
+  read into the acquisition. The monitor also retries entries left `retiring`
+  after their acquisition was imported. While an entry is open: a missing-file
+  scan skips its title; Organize (preview, apply, retry), library removal that
+  deletes files or one item's record, and moving the title to another folder
+  refuse it, saying why; stalled-download handling leaves its download alone;
+  no other import, manual or automatic, takes its items or names; and it does
+  not begin while the title's files are being organized or removed.
+- M5. The source and staged paths of an open entry count as library files for
+  unused downloads and transfer removal, and no transfer whose entry is open is
+  removed. Destination and superseded paths are protected only as far as a
+  record names them.
+- M10. A title is removed without its files in any open phase, under its
+  transfers' locks (refused while one is held): no file is touched and the
+  entry is deleted in the removal's transaction. The offline CLI refuses.
+- M6. Unlike file organization (O2), publication replaces names with
+  `os.replace`, because one chapter may take another's name. The old bytes are
+  gone once that happens, which is why nothing rolls back after `publishing`.
+- M7. Every staged file and its folder are fsynced before the entry can enter
+  `publishing`, a linked file too, since a fresh download may not be on disk
+  yet. The destination folders are fsynced before the records name the new
+  files. A filesystem that cannot fsync (some network mounts, for a folder)
+  is passed; a failed write is not.
+- M8. Destinations of one unit differ even ignoring case and Unicode form.
+- M9. The destination folders are made before the entry is committed, so a root
+  folder holding an open entry is empty only when its drive is away.
+
+| From | Trigger | Guard | To | Boundary |
+| --- | --- | --- | --- | --- |
+| — | `begin`: a unit with more than one part, or replacing one | root present; every destination in a folder below it, reached through no link; none another item records; each destination absent, the part's own source file, or a superseded file no other item records (else refused with nothing made or written) | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
+| staging | a part cannot be staged, such as on a full disk | — | rolled_back | deletes its temporary names, trying every one; stays staging if one remains |
+| staging | `publish`: revalidation | all parts staged and their identities recorded; each destination absent, the staged file itself, or a superseded file no other item records | publishing | `WriteCoordinator` |
+| staging | revalidation or the caller's check refuses | — | rolled_back | nothing published; temporary names deleted |
+| publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent or a superseded part with its recorded identity | publishing (advance) | per part |
+| publishing | every part in place | — | retiring | one transaction (M2) |
+| retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry; unlinks nothing if a published file cannot be read; if a published file is missing and a superseded one is absent, notes that the replaced files could not be checked and logs their paths |
+| staging | recovery | — | rolled_back | deletes only its own recorded temporary names |
+| publishing | recovery finds no matching evidence for any part | a foreign file at a destination, or a missing or changed staged file with no matching destination | unresolved | every part is judged first, so nothing is replaced or deleted |
+| publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |
+| any open | recovery | root folder unavailable | unchanged (waits) | — |
+| unresolved | recovery | every part is accounted for again | publishing | — |
+| unresolved | the acquisition is removed | — | entry deleted with the acquisition | every file and the transfer's data left in place, records unchanged; the answer's `left_behind` says what may be left in the folder (two releases, temporary files), `detached` that the client was not told when the data was asked to be deleted; the log has the paths |
+| any open | the title is removed without its files | no transfer of its imports is held (`409` otherwise) | entry deleted with the title | every file left in place, the paths logged |
+| staging / publishing / retiring | the acquisition is removed | reconciled first, under the transfer lock; refused if still open (`409`, compat queue and blocklist refuse before blocking) | closed, then removed; or unchanged | — |
+
+An error other than a refusal once `publishing` has committed, such as a denied
+rename or a failing commit step, leaves the entry open for the next
+reconciliation, with the reason as its message until it moves on. A failing
+retirement keeps its reason the same way.
+
+`ImportCompleted` is published by the run that commits the records, once that
+commit is on disk. A process that dies between the two announces nothing, and
+recovery of a `retiring` entry does not announce it again: notifications for
+that import are lost rather than repeated, and the media analysis pass reads
+the files later. A finish by recovery imports no subtitles from the transfer,
+and subtitles of replaced files are removed only by the run that unlinks them.
+
+**Reachable invalid states.** A media server that scans during `publishing` can
+see old and new files together. A filesystem that changes inode numbers across
+a remount (some FUSE filesystems) leaves an interrupted entry `unresolved` with
+nothing deleted. A crash between making the destination
+folders and committing the entry leaves them empty.
+
+---
+
+## 5b. Item file presence: present, incomplete, missing (ADR-0091)
+
+A file record (`item_files`) holds its files in `item_file_parts`, each with a
+`missing` flag. The presence state is read from the primary parts' flags.
+`MissingFileScan` (`missing_files.py`) sets and clears them after a title's
+catalog refresh (ADR-0078).
+
+| State | Condition | Behaviour |
+| --- | --- | --- |
+| present | no primary part flagged missing | — |
+| incomplete | a primary part flagged missing | counts as present for Wanted and RSS; stays monitored; the native API reports `incomplete` and each part's `missing` |
+| missing | every primary part gone from disk | not a resting state: the scan forgets the record and applies the unmonitor policy, as for a single file (ADR-0078) |
+
+- P1. `ItemFile.incomplete` is true whenever any primary part is flagged
+  missing. The scan never flags a single-file record: it forgets it or leaves it.
+- P2. A scan compares every part, supplemental ones too, with its flag, so a
+  restored part is noticed when no file is absent. A title whose records all
+  match the disk costs one read of its records and one `lstat` per part, and no
+  write.
+- P3. A supplemental part never decides the state. It is left on disk when its
+  record is forgotten.
+- P4. A part is gone only when `lstat` finds nothing and its drive is known to
+  be there (ADR-0078, Decision 4). Otherwise its flag is left as it was; a part
+  that `lstat` finds has its flag cleared.
+- P5. An `incomplete` item is never unmonitored. Automatic repair is deferred
+  to Plan 4.
+- P6. A flag change writes only the flags, keeps the header's path and size, and
+  publishes `ItemFileChanged`.
+
+| From | Trigger | Guard | To | Boundary |
+| --- | --- | --- | --- | --- |
+| present | scan finds some primary parts gone | scan allowed | incomplete | flags written under `WriteCoordinator` |
+| present | a file removal (ADR-0088) deletes a primary part and fails on another part | — | incomplete | deleted parts flagged; the record keeps every part |
+| present / incomplete | scan finds every primary part gone | scan allowed | missing | record forgotten, unmonitor policy applied, one `WriteCoordinator` hold |
+| incomplete | scan finds a part back | scan allowed | present (or still incomplete) | that part's flag cleared |
+
+A scan is allowed when the title has a root folder that is present and not
+empty, and no organization, removal or unfinished import (section 5a) names the
+title. The root folder and these operations are checked again, and each record and its parts
+read again, under the `WriteCoordinator` hold that writes.
+
+**Reachable invalid states.** Two records can rest flagged in every primary
+part. A removal that deleted every primary part and failed on a supplemental one
+leaves one until the next scan forgets it. One flagged part that the disk then
+says nothing sure about (unreadable, or its share unmounted) keeps one while the
+others are gone, until the disk answers.
 
 ---
 

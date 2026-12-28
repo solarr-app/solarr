@@ -873,6 +873,26 @@ def _imported_file(host: Host, term: str) -> tuple[str, Path]:
     return target, Path(host.json("item-file", "list", "--target", target)[0]["path"])
 
 
+def test_listed_files_read_as_a_table_with_nothing_left_out(host: Host) -> None:
+    host.indexer()
+    _imported_file(host, "blade")
+
+    shown = host.cli("item-file", "list", "--output", "text")
+
+    assert shown.returncode == 0
+    header, _row = shown.stdout.splitlines()
+    assert header.split() == [
+        "TARGET",
+        "ITEM",
+        "PATH",
+        "QUALITY",
+        "SIZE",
+        "SCORE",
+        "RELEASE",
+        "ACQUISITION",
+    ]
+
+
 def test_a_forgotten_file_is_deleted_only_when_asked(host: Host) -> None:
     host.indexer()
     movie, placed = _imported_file(host, "blade")

@@ -13,6 +13,7 @@ from starlette.responses import Response
 from solarr import api_models as wire
 from solarr.artwork import Artwork
 from solarr.catalog_refresh import RefreshUnavailableError
+from solarr.files import paths_of
 from solarr.library import TargetRemovalOutcome
 from solarr.media import LibraryTarget
 from solarr.native import (
@@ -152,11 +153,8 @@ def build_router() -> APIRouter:
         if not host.reads.owned(target):
             raise problem(LookupError("this title is not in the library"))
         files = host.item_files.list(target)
-        states = host.media_analysis.states(item_file.path for item_file in files)
-        return [
-            item_media_payload(item_file.item_key, item_file.path, *states[item_file.path])
-            for item_file in files
-        ]
+        states = host.media_analysis.states(paths_of(files))
+        return [item_media_payload(item_file, states) for item_file in files]
 
     @router.get(
         "/api/v1/library",

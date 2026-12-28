@@ -531,6 +531,10 @@ export type BlockOutcomeResponse = {
      */
     error: string | null;
     /**
+     * Left Behind
+     */
+    left_behind: string;
+    /**
      * Removal Error
      */
     removal_error: string | null;
@@ -1947,6 +1951,10 @@ export type FileRemovalOutcomeResponse = {
      */
     item: string;
     /**
+     * Parts
+     */
+    parts: Array<PartRemovalOutcomeResponse>;
+    /**
      * Path
      */
     path: string;
@@ -2797,6 +2805,34 @@ export type InterpretationResponse = {
 };
 
 /**
+ * ItemFilePartResponse
+ *
+ * One file of an item (ADR-0091).
+ */
+export type ItemFilePartResponse = {
+    /**
+     * Missing
+     */
+    missing: boolean;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Role
+     */
+    role: 'primary' | 'supplemental';
+    /**
+     * Size
+     */
+    size: number | null;
+};
+
+/**
  * ItemFileResponse
  *
  * The file recorded for one item, as the host filed it.
@@ -2811,9 +2847,17 @@ export type ItemFileResponse = {
      */
     format_score: number;
     /**
+     * Incomplete
+     */
+    incomplete: boolean;
+    /**
      * Item
      */
     item: string;
+    /**
+     * Parts
+     */
+    parts: Array<ItemFilePartResponse>;
     /**
      * Path
      */
@@ -2871,9 +2915,36 @@ export type ItemGroupResponse = {
 };
 
 /**
+ * ItemMediaPartResponse
+ *
+ * One file of an item and what is known about its contents.
+ */
+export type ItemMediaPartResponse = {
+    /**
+     * Analysed
+     */
+    analysed: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    media: MediaFactsResponse | null;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * State
+     */
+    state: 'pending' | 'analysed' | 'failed' | 'skipped' | 'missing' | 'off';
+};
+
+/**
  * ItemMediaResponse
  *
  * One item's file and what is known about its contents.
+ *
+ * The file is the item's first; ``parts`` answers the same for each of them.
  *
  * ``state`` says whether looking again can change the answer: only a
  * ``pending`` file is waiting for a reading. ``analysed`` carries ``media``,
@@ -2895,6 +2966,10 @@ export type ItemMediaResponse = {
      */
     item: string;
     media: MediaFactsResponse | null;
+    /**
+     * Parts
+     */
+    parts: Array<ItemMediaPartResponse>;
     /**
      * Path
      */
@@ -4461,6 +4536,26 @@ export type ParsedQualityResponse = {
 };
 
 /**
+ * PartRemovalOutcomeResponse
+ *
+ * What happened to one file of an item.
+ */
+export type PartRemovalOutcomeResponse = {
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Status
+     */
+    status: 'preserved' | 'deleted' | 'already_missing' | 'failed';
+};
+
+/**
  * PasswordChangeBody
  */
 export type PasswordChangeBody = {
@@ -5183,6 +5278,10 @@ export type RemovedAcquisitionResponse = {
      */
     detached: string;
     /**
+     * Left Behind
+     */
+    left_behind: string;
+    /**
      * Removed
      */
     removed: boolean;
@@ -5202,6 +5301,10 @@ export type RemovedItemFileResponse = {
      * Item
      */
     item: string;
+    /**
+     * Parts
+     */
+    parts: Array<PartRemovalOutcomeResponse>;
     /**
      * Path
      */
