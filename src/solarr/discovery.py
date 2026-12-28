@@ -104,9 +104,6 @@ class KindBinding:
     #: Alternate folder when the default destination is already held by another
     #: target; keeps collision disambiguation inside the owning media module.
     disambiguated_folder: Callable[[MetadataResult], str] | None = None
-    #: Whether a search naming no kind asks for this one too. A search naming
-    #: it always does.
-    in_unfiltered_search: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,9 +282,7 @@ class DiscoveryService:
 
     def _requested(self, kinds: Sequence[str]) -> tuple[MetadataKind, ...]:
         if not kinds:
-            return tuple(
-                kind for kind, binding in self._kinds.items() if binding.in_unfiltered_search
-            )
+            return tuple(self._kinds)
         resolved: list[MetadataKind] = []
         for name in dict.fromkeys(kinds):
             resolved.append(self._kind(name))

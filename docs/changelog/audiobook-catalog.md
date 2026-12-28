@@ -1,7 +1,7 @@
 ### Added
 
 - Native API responses now expose `domain` on quality profiles and definitions (returning definitions across all registered domains), `presentation_kind`, `quality_domain`, and `acquisition_enabled` on `/api/v1/media-kinds`, and `authors`, `narrators`, and `abridged` on metadata search candidates.
-- A metadata search that names no media kind still answers with movies and series only; ask for audiobooks with `kind=audiobook` (`solarr metadata search --media-kind audiobook`).
+- A metadata search that names no media kind answers with audiobooks as well as movies and series. A host set up before audiobooks has no source for them until Audible is added under Settings, Metadata sources.
 - Quality profile creation and updates accept `domain` (defaulting to `video` on create and preserving the stored domain on update, while refusing domain changes and the reserved `default-audiobook` key, or `default` for a domain other than `video`, with HTTP 422), and the CLI exposes `--domain` on `solarr quality-profile add` and `update` for both HTTP and offline `--database` commands.
 - The `audiobook` media type is now registered on the host for library management and resolution while keeping automatic acquisition disabled.
 

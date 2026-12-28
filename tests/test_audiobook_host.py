@@ -784,7 +784,9 @@ def _screen_plugins() -> HostPlugins:
 
 
 @pytest.mark.parametrize("with_audible", [False, True])
-def test_a_search_naming_no_kind_leaves_audiobooks_out(tmp_path: Path, with_audible: bool) -> None:
+def test_a_search_naming_no_kind_asks_for_audiobooks_too(
+    tmp_path: Path, with_audible: bool
+) -> None:
     global _METADATA_SEARCH_RESULTS
     _reset_recordings()
     database = tmp_path / "library.db"
@@ -814,10 +816,13 @@ def test_a_search_naming_no_kind_leaves_audiobooks_out(tmp_path: Path, with_audi
             return answer.json()
 
         unfiltered = search()
-        assert unfiltered["unavailable"] == []
-        assert [hit["kind"] for hit in cast(list[dict[str, str]], unfiltered["candidates"])] == [
-            "movie"
-        ]
+        missing = cast(list[dict[str, str]], unfiltered["unavailable"])
+        hits = [hit["kind"] for hit in cast(list[dict[str, str]], unfiltered["candidates"])]
+        if with_audible:
+            assert (hits, missing) == (["movie", "audiobook"], [])
+        else:
+            assert hits == ["movie"]
+            assert [entry["kind"] for entry in missing] == ["audiobook"]
 
         asked = search(kind="audiobook")
         kinds = [hit["kind"] for hit in cast(list[dict[str, str]], asked["candidates"])]

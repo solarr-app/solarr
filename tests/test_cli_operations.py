@@ -665,7 +665,8 @@ def test_titles_are_found_added_and_listed_with_cli_calls_only(host: Host) -> No
     partly = host.json("metadata", "search", "b")
     del host.channel.scripts[("*", "search")]
     assert [row["title"] for row in partly["candidates"]] == ["Blade Runner"]
-    assert [row["kind"] for row in partly["unavailable"]] == ["series"]
+    # The controlled provider knows no audiobooks either.
+    assert [row["kind"] for row in partly["unavailable"]] == ["audiobook", "series"]
 
     # With nobody to ask, no results would read as "nothing matched".
     host.api.delete("/api/v1/metadata-providers/controlled").raise_for_status()
