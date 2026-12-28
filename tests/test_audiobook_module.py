@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from solarr.acquisition_contract import HostMediaModule
+from solarr.managed_paths import staged_name
 from solarr.media import (
     AUDIO_SUFFIXES,
     AUDIOBOOK_NAMING,
@@ -402,3 +403,134 @@ def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path:
     )
     assert fallback_quality == grade_audio_facts(mp3_facts, fallback_mp3)
     assert fallback_quality != grade_audio_facts(mp3_facts, m4b)
+
+
+def _recording(
+    *,
+    title: str = "Dune",
+    authors: tuple[str, ...] = ("Frank Herbert",),
+    narrators: tuple[str, ...] = ("Scott Brick",),
+    series: str = "",
+) -> tuple[MetadataResult, AudiobookRecord]:
+    """One recording as discovery knows it, and as adding it stores it."""
+
+    metadata = MetadataResult(
+        MetadataKind.AUDIOBOOK,
+        title,
+        (MetadataIdentifier("audible", "com:B002V1OF70"),),
+        year=1965,
+        credits=(
+            *(MetadataCredit("author", name) for name in authors),
+            *(MetadataCredit("narrator", name) for name in narrators),
+        ),
+        collection=(
+            MetadataCollection(series, MetadataIdentifier("audible", "com:SERIES1"), "1")
+            if series
+            else None
+        ),
+    )
+    target = LibraryTarget("audiobook", "dune")
+    record = AudiobookRecord(
+        target,
+        title,
+        (),
+        1965,
+        (AudiobookEdition(MediaItem(target, "default"), is_default=True, narrators=narrators),),
+        author=", ".join(authors),
+        authors=authors,
+        narrator=", ".join(narrators),
+        series=series,
+        series_position="1" if series else "",
+        asin="B002V1OF70",
+    )
+    return metadata, record
+
+
+def _layout(values: dict[str, str], record: AudiobookRecord, parts: int) -> ImportLayout:
+    module = AudiobookModule("audiobook", (record,), values)
+    unit = ImportUnit(
+        tuple(
+            UnitPart(Path(f"{number}.m4b"), "primary", position=number)
+            for number in range(1, parts + 1)
+        )
+    )
+    return module.unit_layout((record.editions[0].item,), unit)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {},
+        {"book_folder": "{Book Title} [{Asin}]"},
+        {"book_folder": "{Book Title} ({Year}) {Isbn}"},
+        {"series_book_folder": "{Series Position:00} - {Book Title} {Asin}"},
+        {"author_folder": "{Author} {Asin}", "series_folder": "{Series} {asin}"},
+    ],
+)
+@pytest.mark.parametrize("series", ["", "Dune Chronicles"])
+def test_the_folder_saved_at_add_is_the_folder_an_import_names(
+    stored: dict[str, str], series: str
+) -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, stored)
+    metadata, record = _recording(series=series)
+
+    added = AUDIOBOOK_NAMING.metadata_folder(values, metadata)
+
+    assert added == _layout(values, record, 1).target_folder.as_posix()
+    if any("{Asin}" in text for key, text in stored.items() if key == "author_folder"):
+        assert added.startswith("Frank Herbert B002V1OF70/")
+
+
+_FULL_CAST = tuple(f"Narrator Number {number:02}" for number in range(20))
+_LONG_NAMES: dict[str, dict[str, object]] = {
+    "full cast": {"narrators": _FULL_CAST, "series": "Dune Chronicles"},
+    "many authors": {"authors": tuple(f"Author Number {number:02}" for number in range(30))},
+    "multi-byte": {
+        "title": "砂の惑星" * 40,
+        "authors": ("フランク・ハーバート" * 20,),
+        "narrators": tuple("スコット・ブリック" * 3 for _ in range(9)),
+        "series": "デューン" * 60,
+    },
+    "one long name": {"narrators": ("x" * 400,), "title": "y" * 400},
+}
+_CROWDED = {
+    "series_book_folder": "{Series} {Series Position} - {Book Title} {Author} {{{Narrator}}} {Asin}",
+    "book_folder": "{Book Title} - {Author} {{{Narrator}}} ({Year}) [{Asin}]",
+    "single_file": "{Book Title} - {Author} - {Narrator}",
+    "part_file": "{Book Title} - {Narrator} - {Part:00}",
+}
+
+
+@pytest.mark.parametrize("stored", [{}, _CROWDED], ids=["default", "crowded"])
+@pytest.mark.parametrize("case", list(_LONG_NAMES))
+def test_long_names_still_make_folders_and_files(
+    tmp_path: Path, case: str, stored: dict[str, str]
+) -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, stored)
+    metadata, record = _recording(**_LONG_NAMES[case])  # ty: ignore[invalid-argument-type]
+    single = _layout(values, record, 1)
+    several = _layout(values, record, 2)
+
+    assert AUDIOBOOK_NAMING.metadata_folder(values, metadata) == single.target_folder.as_posix()
+    disambiguated = AUDIOBOOK_NAMING.disambiguated_folder(values, metadata)
+    assert disambiguated.endswith(" [com-B002V1OF70]")
+    (tmp_path / disambiguated).mkdir(parents=True)
+    folder = tmp_path / single.target_folder
+    folder.mkdir(parents=True, exist_ok=True)
+    names = [*single.relative_files, *several.relative_files]
+    assert len(set(several.relative_files)) == 2
+    for name in names:
+        destination = folder / f"{name}.opus"
+        staged_name(destination).write_bytes(b"")
+        destination.write_bytes(b"")
+
+
+def test_a_cast_too_long_for_a_name_keeps_whole_names() -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+    metadata, _record = _recording(narrators=_FULL_CAST)
+
+    book = PurePosixPath(AUDIOBOOK_NAMING.metadata_folder(values, metadata)).name
+
+    kept = book.removeprefix("Dune {").removesuffix("}").split(", ")
+    assert kept == list(_FULL_CAST[: len(kept)])
+    assert 1 < len(kept) < len(_FULL_CAST)

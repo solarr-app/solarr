@@ -1062,6 +1062,7 @@ class LibraryStore:
                         row.year,
                         built_editions,
                         author=", ".join(authors.get(row.id, ())),
+                        authors=authors.get(row.id, ()),
                         narrator=", ".join(default.narrators),
                         series=row.series_name or "",
                         series_position=row.series_position or "",
@@ -1263,7 +1264,7 @@ class LibraryStore:
         session.flush()
         session.add_all(
             AudiobookAuthorRow(target_id=target_id, name=name, position=position)
-            for position, name in enumerate(_split_names(record.author))
+            for position, name in enumerate(record.authors)
         )
         item_ids = self._add_items(
             session, target_id, tuple(edition.item for edition in record.editions)

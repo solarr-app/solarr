@@ -703,3 +703,36 @@ def test_removing_nested_audiobook_folder_leaves_sibling_and_parent_targets_unto
     }
     assert files.list(sibling.target) != ()
     engine.dispose()
+
+
+def test_an_authors_name_with_a_comma_stays_one_author(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        QualityProfileStore(engine).add(DEFAULT_AUDIOBOOK_PROFILE)
+        library = LibraryStore(engine=engine)
+        service = LibraryWriteService(engine, WriteCoordinator())
+        refreshed = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+        king = "Martin Luther King, Jr."
+        added = service.add_audiobook(
+            _audiobook_result("com", "B00KING001", author=king),
+            owner="audiobook",
+            provider_instance_key="audible-com",
+            refreshed=refreshed,
+            root_folder_key="/media",
+            profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
+            path="/media/King",
+        )
+        stored = library.audiobook_record(added.target)
+        assert (stored.authors, stored.author) == ((king,), king)
+
+        for authors in (king, "Coretta Scott King"):
+            answer = _audiobook_result("com", "B00KING001", author=authors, title=authors)
+            service.refresh_audiobook(
+                added.target,
+                lambda _kind, _ids, _prov, _check, _native, result=answer: ("audible-com", result),
+                refreshed,
+            )
+            stored = library.audiobook_record(added.target)
+            assert stored.authors == (authors,)
+    finally:
+        engine.dispose()

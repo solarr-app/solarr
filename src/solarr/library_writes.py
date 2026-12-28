@@ -536,6 +536,7 @@ class LibraryWriteService:
             result.year,
             (default_edition,),
             author=", ".join(authors),
+            authors=authors,
             narrator=", ".join(narrators),
             series=series,
             series_position=series_position,
@@ -790,6 +791,7 @@ class LibraryWriteService:
                 year=result.year if result.year is not None else record.year,
                 editions=updated_editions,
                 author=", ".join(authors) if authors else record.author,
+                authors=authors or record.authors,
                 narrator=", ".join(updated_default.narrators),
                 series=(
                     result.collection.title if result.collection is not None else record.series

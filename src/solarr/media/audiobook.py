@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 
+from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision, normalize_title
@@ -24,10 +25,10 @@ from ._naming import (
     Value,
     check_fields,
     cleaning_of,
-    metadata_identifiers,
     number_value,
     render_segment,
     resolve_values,
+    safe_segment,
     text_value,
 )
 from .claims import (
@@ -324,8 +325,12 @@ class AudiobookRecord:
     isbn: str | None = None
     abridged: bool | None = None
     release_date: date | None = None
+    #: One entry per author: a name may hold a comma, so ``author`` is not split.
+    authors: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if not self.authors and self.author.strip():
+            object.__setattr__(self, "authors", (self.author,))
         if not self.title.strip():
             raise ValueError("audiobook title must be non-blank")
         if not self.editions:
@@ -371,26 +376,95 @@ def _series_position_value(position: str) -> Value:
     return render
 
 
+#: A file or folder name is one path segment, kept within 255 bytes.
+_MAX_SEGMENT_BYTES = 255
+#: Room in a folder name for the `` [region-asin]`` that tells two recordings apart.
+_FOLDER_BYTES = _MAX_SEGMENT_BYTES - 32
+#: Room in a file name for its extension and for the name an import stages it under.
+_FILE_BYTES = _MAX_SEGMENT_BYTES - max(map(len, AUDIO_SUFFIXES)) - STAGED_SUFFIX_BYTES
+#: A full cast is named in a folder only as far as this.
+_NAMES_BYTES = 100
+#: The tokens whose text gives way when a name is too long.
+_SHRINKABLE = ("Book Title", "Series", "Narrator", "Author")
+
+
+def _byte_length(text: str) -> int:
+    return len(text.encode())
+
+
+def _byte_cut(text: str, limit: int) -> str:
+    """``text`` within ``limit`` bytes, cut at a character boundary."""
+
+    return text.encode()[: max(0, limit)].decode(errors="ignore")
+
+
+def _whole_names(names: Sequence[str]) -> str:
+    """As many whole names as fit, or the first one cut to fit."""
+
+    joined = names[0] if names else ""
+    for name in names[1:]:
+        longer = f"{joined}, {name}"
+        if _byte_length(longer) > _NAMES_BYTES:
+            break
+        joined = longer
+    if _byte_length(joined) <= _NAMES_BYTES:
+        return joined
+    return _byte_cut(joined, _NAMES_BYTES).rstrip(" ,.")
+
+
+def _render_fitted(
+    template: str, values: Mapping[str, Value], cleaning: Cleaning, limit: int
+) -> str:
+    """One path segment within ``limit`` bytes, its longest texts shortened first.
+
+    The values give way rather than the finished name, so what a template puts
+    after them, such as a part number, is kept.
+    """
+
+    fitted = dict(values)
+    name = render_segment(template, fitted, cleaning)
+    while (excess := _byte_length(name) - limit) > 0:
+        texts = {token: fitted[token](None) for token in _SHRINKABLE}
+        longest = max(texts, key=lambda token: _byte_length(texts[token]))
+        text = texts[longest]
+        if len(text) <= 1:
+            # The template's own text is too long.
+            return safe_segment(_byte_cut(name, limit))
+        shorter = _byte_cut(text, _byte_length(text) - excess).rstrip(" ,.")
+        fitted[longest] = text_value(shorter or text[0])
+        name = render_segment(template, fitted, cleaning)
+    return name
+
+
 def _audiobook_values(
     *,
     title: str,
     year: int | None,
-    author: str,
-    narrator: str,
+    authors: Sequence[str],
+    narrators: Sequence[str],
     series: str,
     series_position: str,
     identifiers: Mapping[str, str],
 ) -> dict[str, Value]:
     return {
-        "Author": text_value(author),
+        "Author": text_value(_whole_names(authors)),
         "Series": text_value(series),
         "Series Position": _series_position_value(series_position),
         "Book Title": text_value(title),
-        "Narrator": text_value(narrator),
+        "Narrator": text_value(_whole_names(narrators)),
         "Year": text_value(None if year is None else str(year)),
         "Asin": text_value(identifiers.get("asin")),
         "Isbn": text_value(identifiers.get("isbn")),
     }
+
+
+def _record_narrators(record: AudiobookRecord) -> tuple[str, ...]:
+    """The default recording's narrators, one entry each."""
+
+    default = next((edition for edition in record.editions if edition.is_default), None)
+    if default is not None and default.narrators:
+        return default.narrators
+    return (record.narrator,) if record.narrator.strip() else ()
 
 
 def _record_identifiers(record: AudiobookRecord) -> dict[str, str]:
@@ -589,7 +663,9 @@ class AudiobookModule:
             raise ValueError("an audiobook import covers exactly one item")
         record = self._items_state(items).record
         folder, values, cleaning = self._layout_context(record)
-        return PurePosixPath(folder) / render_segment(self._naming[SINGLE_FILE], values, cleaning)
+        return PurePosixPath(folder) / _render_fitted(
+            self._naming[SINGLE_FILE], values, cleaning, _FILE_BYTES
+        )
 
     def unit_layout(
         self, items: tuple[MediaItem, ...], unit: ImportUnit, file: FileFacts | None = None
@@ -603,14 +679,16 @@ class AudiobookModule:
         if not unit.parts:
             return ImportLayout(target_folder, ())
         if len(unit.parts) == 1:
-            name = render_segment(self._naming[SINGLE_FILE], values, cleaning)
+            name = _render_fitted(self._naming[SINGLE_FILE], values, cleaning, _FILE_BYTES)
             return ImportLayout(target_folder, (PurePosixPath(name),))
         relative_files: list[PurePosixPath] = []
         for index, part in enumerate(unit.parts, start=1):
             number = part.position if part.position > 0 else index
             part_values = {**values, "Part": number_value(number)}
             relative_files.append(
-                PurePosixPath(render_segment(self._naming[PART_FILE], part_values, cleaning))
+                PurePosixPath(
+                    _render_fitted(self._naming[PART_FILE], part_values, cleaning, _FILE_BYTES)
+                )
             )
         return ImportLayout(target_folder, tuple(relative_files))
 
@@ -814,8 +892,8 @@ class AudiobookModule:
             self._naming,
             title=record.title,
             year=record.year,
-            author=record.author,
-            narrator=record.narrator,
+            authors=record.authors,
+            narrators=_record_narrators(record),
             series=record.series,
             series_position=record.series_position,
             identifiers=_record_identifiers(record),
@@ -823,8 +901,8 @@ class AudiobookModule:
         values = _audiobook_values(
             title=record.title,
             year=record.year,
-            author=record.author,
-            narrator=record.narrator,
+            authors=record.authors,
+            narrators=_record_narrators(record),
             series=record.series,
             series_position=record.series_position,
             identifiers=_record_identifiers(record),
@@ -976,8 +1054,8 @@ class AudiobookNaming:
             values,
             title=_SAMPLE_STANDALONE.title,
             year=_SAMPLE_STANDALONE.year,
-            author=_SAMPLE_STANDALONE.author,
-            narrator=_SAMPLE_STANDALONE.narrator,
+            authors=_SAMPLE_STANDALONE.authors,
+            narrators=_record_narrators(_SAMPLE_STANDALONE),
             series="",
             series_position="",
             identifiers=_record_identifiers(_SAMPLE_STANDALONE),
@@ -986,8 +1064,8 @@ class AudiobookNaming:
             values,
             title=_SAMPLE_SERIES.title,
             year=_SAMPLE_SERIES.year,
-            author=_SAMPLE_SERIES.author,
-            narrator=_SAMPLE_SERIES.narrator,
+            authors=_SAMPLE_SERIES.authors,
+            narrators=_record_narrators(_SAMPLE_SERIES),
             series=_SAMPLE_SERIES.series,
             series_position=_SAMPLE_SERIES.series_position,
             identifiers=_record_identifiers(_SAMPLE_SERIES),
@@ -1020,15 +1098,17 @@ class AudiobookNaming:
 
     def metadata_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
         collection = metadata.collection
+        _region, asin = audible_identity(metadata)
         return self.folder_name(
             values,
             title=metadata.title,
             year=metadata.year,
-            author=", ".join(credits_for_role(metadata, "author")),
-            narrator=", ".join(credits_for_role(metadata, "narrator")),
+            authors=credits_for_role(metadata, "author"),
+            narrators=credits_for_role(metadata, "narrator"),
             series="" if collection is None else collection.title,
             series_position="" if collection is None else collection.position,
-            identifiers=metadata_identifiers(metadata),
+            # What the stored record names its folder from, so both agree.
+            identifiers={} if asin is None else {"asin": asin},
         )
 
     def disambiguated_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
@@ -1046,8 +1126,8 @@ class AudiobookNaming:
         *,
         title: str,
         year: int | None,
-        author: str = "",
-        narrator: str = "",
+        authors: Sequence[str] = (),
+        narrators: Sequence[str] = (),
         series: str = "",
         series_position: str = "",
         identifiers: Mapping[str, str] | None = None,
@@ -1056,21 +1136,17 @@ class AudiobookNaming:
         tokens = _audiobook_values(
             title=title,
             year=year,
-            author=author,
-            narrator=narrator,
+            authors=authors,
+            narrators=narrators,
             series=series,
             series_position=series_position,
             identifiers={} if identifiers is None else identifiers,
         )
-        segments: list[str] = []
-        if author.strip():
-            segments.append(render_segment(values[AUTHOR_FOLDER], tokens, cleaning))
-        if series.strip():
-            segments.append(render_segment(values[SERIES_FOLDER], tokens, cleaning))
-            segments.append(render_segment(values[SERIES_BOOK_FOLDER], tokens, cleaning))
-        else:
-            segments.append(render_segment(values[BOOK_FOLDER], tokens, cleaning))
-        return PurePosixPath(*segments).as_posix()
+        fields: list[str] = [AUTHOR_FOLDER] if authors else []
+        fields += [SERIES_FOLDER, SERIES_BOOK_FOLDER] if series.strip() else [BOOK_FOLDER]
+        return PurePosixPath(
+            *(_render_fitted(values[field], tokens, cleaning, _FOLDER_BYTES) for field in fields)
+        ).as_posix()
 
 
 NAMING = AudiobookNaming()
