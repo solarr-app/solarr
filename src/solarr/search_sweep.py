@@ -85,6 +85,8 @@ class SweepIndexers(Protocol):
 
     def searches(self, key: str, kind: str) -> bool: ...
 
+    def display_name(self, key: str) -> str: ...
+
 
 @runtime_checkable
 class _Searching(Protocol):
@@ -346,7 +348,7 @@ class SearchSweep:
         unaired: set[tuple[LibraryTarget, str]] = set()
         in_flight: set[tuple[LibraryTarget, str]] = set()
         held: dict[tuple[LibraryTarget, str], Availability] = {}
-        declined = self._declined(modules)
+        declined, report_declined = self._declined(modules)
         unserved = 0
         for unmet in self._upgrades.monitored_cutoff_unmet():
             if unmet.target.owner not in modules:
@@ -369,12 +371,14 @@ class SearchSweep:
                 unserved += 1
             else:
                 candidates.append(SweepCandidate(unmet.target, unmet.item_key, dated))
+        report_declined()
         return candidates, unaired, in_flight, held, unserved
 
     def _declined(
         self, modules: dict[str, MediaTypeModule]
-    ) -> Callable[[LibraryTarget, str], bool]:
-        """Whether every enabled search indexer declines an item's kind.
+    ) -> tuple[Callable[[LibraryTarget, str], bool], Callable[[], None]]:
+        """Whether every enabled search indexer declines an item's kind, and
+        a report of the kinds so declined.
 
         False without any: such a host searches as it always did.
         """
@@ -389,6 +393,18 @@ class SearchSweep:
             assert indexers is not None
             return not any(indexers.searches(key, kind) for key in keys)
 
+        left_out: set[str] = set()
+
+        def report() -> None:
+            if indexers is None:
+                return
+            for kind in sorted(left_out):
+                logger.info(
+                    "no indexer searches for %s titles; declined by %s",
+                    kind,
+                    ", ".join(map(indexers.display_name, keys)),
+                )
+
         def declined(target: LibraryTarget, item_key: str) -> bool:
             module = modules[target.owner]
             if not keys or not isinstance(module, _Searching):
@@ -398,9 +414,12 @@ class SearchSweep:
             except Exception as error:  # noqa: BLE001 -- one item never ends the pass
                 logger.warning("sweep could not tell what %s searches: %s", item_key, error)
                 return False
-            return bool(queries) and all(kind_declined(query.kind) for query in queries)
+            if not queries or not all(kind_declined(query.kind) for query in queries):
+                return False
+            left_out.update(query.kind for query in queries)
+            return True
 
-        return declined
+        return declined, report
 
     def _held(
         self,

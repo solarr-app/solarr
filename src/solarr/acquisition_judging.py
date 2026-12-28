@@ -43,7 +43,7 @@ from solarr.media import (
 )
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
 from solarr.plugins import ActivationError
-from solarr.quality import QualityProfile
+from solarr.quality import VIDEO_DOMAIN, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory, RemovedEntry
 from solarr.release_order import age_rank, peer_rank, protocol_rank
 from solarr.season_packs import PackUpgradeRule
@@ -431,9 +431,15 @@ class ReleaseJudge:
             frozenset({"search"}), target_tag_ids=frozenset(self._tag_ids_for(target))
         )
         kinds = {search_query.kind for search_query in queries}
-        if eligible and not any(
-            self._indexers.searches(key, kind) for key in eligible for kind in kinds
-        ):
+        serving = tuple(
+            key for key in eligible if any(self._indexers.searches(key, kind) for kind in kinds)
+        )
+        if eligible and not serving:
+            logger.info(
+                "no indexer searches for %s titles; declined by %s",
+                ", ".join(sorted(kinds)),
+                ", ".join(map(self._indexers.display_name, eligible)),
+            )
             return Assessment(
                 module,
                 items,
@@ -444,6 +450,11 @@ class ReleaseJudge:
                 (),
                 ineligible=IneligibleIndexers.KIND,
             )
+        # Outside video, a declining indexer takes no part: it would answer
+        # without a request, clearing its back-off and hiding an outage.
+        # Video searches keep counting it, as they always have.
+        if module.reader.domain != VIDEO_DOMAIN:
+            eligible = serving
         # An indexer backed off after failures is not asked, as upstream's
         # enabled lists leave it out, but it still counts as eligible: when
         # every eligible indexer is backed off the search is an outage

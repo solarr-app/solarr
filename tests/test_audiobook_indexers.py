@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, override
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +29,12 @@ from solarr.media import (
     TvModule,
     TvRecord,
 )
-from solarr.plugin_channel import ProcessPluginChannel, ScriptedCall
+from solarr.plugin_channel import (
+    PluginStarting,
+    PluginUnavailable,
+    ProcessPluginChannel,
+    ScriptedCall,
+)
 from solarr.plugins import discover_indexers
 from solarr.provisioning import IndexerRequest
 from solarr.queue import SearchFailure
@@ -61,7 +66,9 @@ from .test_audiobook_matching import _book  # pyright: ignore[reportPrivateUsage
 from .test_indexer_categories import _indexer  # pyright: ignore[reportPrivateUsage]
 from .test_prowlarr_sync import _CapsHandler  # pyright: ignore[reportPrivateUsage]
 from .test_rss_sync import (
+    DUNE_AUDIOBOOK,
     DUNE_MOVIE,
+    Host,
     _build_domain_host,  # pyright: ignore[reportPrivateUsage]
 )
 from .test_search_sweep import Clock, FakeAcquisitions, FakeModule, FakeUnmet, day
@@ -209,6 +216,7 @@ class _Sources:
     failing: frozenset[tuple[int, ...]] = frozenset()
     declined: frozenset[str] = frozenset()
     requests: list[tuple[int, ...]] = field(default_factory=list[tuple[int, ...]])
+    asked: list[str] = field(default_factory=list[str])
     outcomes: list[str] = field(default_factory=list[str])
 
     def capable_selection(
@@ -217,6 +225,7 @@ class _Sources:
         return ("feed",), True
 
     def searches(self, key: str, kind: str) -> bool:
+        self.asked.append(kind)
         return kind not in self.declined
 
     def recent_with_timeout(
@@ -375,6 +384,145 @@ def test_a_full_page_of_books_costs_no_film_its_grab(tmp_path: Path) -> None:
 
     assert domain.grabbed() == [(DUNE_MOVIE, ("default",), title, "feed")]
     assert summary.startswith("read 101 releases from 1 of 1 indexer")
+
+
+_VIDEO_KINDS = frozenset({"tv", "anime", "movie"})
+
+
+@pytest.mark.parametrize(
+    ("failing", "declined", "requests", "outcomes"),
+    [
+        (frozenset({(3030,)}), _VIDEO_KINDS, [(3030,)], ["failure"]),
+        (frozenset[tuple[int, ...]](), _VIDEO_KINDS, [(3030,)], ["success"]),
+        (frozenset[tuple[int, ...]](), _VIDEO_KINDS | {"audiobook"}, [], []),
+    ],
+    ids=["failed", "answered", "nothing-served"],
+)
+def test_an_audiobook_only_feed_counts_for_its_back_off(
+    failing: frozenset[tuple[int, ...]],
+    declined: frozenset[str],
+    requests: list[tuple[int, ...]],
+    outcomes: list[str],
+) -> None:
+    sources = _Sources(failing=failing, declined=declined)
+
+    _sync(_libraries(True, True, True), sources)
+
+    assert sources.requests == requests
+    assert sources.outcomes == outcomes
+
+
+def test_a_host_without_books_asks_no_indexer_what_it_searches() -> None:
+    sources = _Sources(declined=_VIDEO_KINDS)
+
+    _sync(_libraries(True, True, False), sources)
+
+    assert sources.asked == []
+    assert sources.requests == [(2000, 5000)]
+    assert sources.outcomes == ["success"]
+
+
+def test_a_faulty_book_module_costs_films_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    class Faulty(AudiobookModule):
+        @override
+        def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
+            raise RuntimeError("broken book")
+
+    movie, tv, _books = _libraries(True, True, False)
+    sources = _Sources()
+
+    with caplog.at_level(logging.WARNING, logger="solarr"):
+        _sync((movie, tv, Faulty("audiobook", (_book(),))), sources)
+
+    assert sources.requests == [(2000, 5000)]
+    assert sources.outcomes == ["success"]
+    assert [record.getMessage() for record in caplog.records] == [
+        "the audiobook RSS feed was left out: broken book"
+    ]
+
+
+_FILM_NAME = "Dune.2021.1080p.BluRay.x264-GRP"
+_BOOK_NAME = "Frank Herbert Dune Audiobook M4B"
+
+
+def _submitted(domain: Host) -> list[LibraryTarget]:
+    """The targets a pass hands on for judgement."""
+
+    targets: list[LibraryTarget] = []
+    start = domain.acquisitions.start
+
+    def record(target: LibraryTarget, *args: Any, **kwargs: Any) -> Any:
+        targets.append(target)
+        return start(target, *args, **kwargs)
+
+    domain.acquisitions.start = record
+    return targets
+
+
+@pytest.mark.parametrize(
+    ("name", "in_video", "in_books", "submitted"),
+    [
+        (_BOOK_NAME, True, False, None),
+        (_FILM_NAME, False, True, None),
+        (_BOOK_NAME, False, True, DUNE_AUDIOBOOK),
+        (_BOOK_NAME, True, True, DUNE_AUDIOBOOK),
+        (_FILM_NAME, True, True, DUNE_MOVIE),
+    ],
+    ids=["book-in-video", "film-in-books", "book-in-books", "book-in-both", "film-in-both"],
+)
+def test_a_feed_release_is_judged_for_the_domain_that_brought_it(
+    tmp_path: Path, name: str, in_video: bool, in_books: bool, submitted: LibraryTarget | None
+) -> None:
+    release = Release(name, "http://feed.invalid/t/one.torrent", protocol="torrent")
+    domain = _build_domain_host(tmp_path, ())
+
+    def recent(call: ScriptedCall) -> tuple[Release, ...]:
+        request = cast(FeedRequest, call.arguments[0])
+        wanted = in_books if request.categories == (3030,) else in_video
+        return (release,) if wanted else ()
+
+    domain.channel.scripts[("*", "recent")] = recent
+
+    targets = _submitted(domain)
+
+    summary = domain.sync.run()
+
+    assert targets == ([] if submitted is None else [submitted])
+    assert summary.startswith("read 1 release from 1 of 1 indexer")
+
+
+def test_an_opted_out_indexers_film_feed_supplies_no_book(tmp_path: Path) -> None:
+    release = Release(_BOOK_NAME, "http://feed.invalid/t/book.torrent", protocol="torrent")
+    domain = _build_domain_host(tmp_path, (release,))
+    domain.channel.scripts[("*", "searches")] = lambda call: call.arguments[0] in _VIDEO_KINDS
+
+    targets = _submitted(domain)
+
+    domain.sync.run()
+
+    assert targets == []
+
+
+@pytest.mark.parametrize(
+    ("error", "warned"),
+    [(PluginStarting, False), (PluginUnavailable, False), (RuntimeError, True)],
+)
+def test_searches_warns_only_of_a_real_failure(
+    tmp_path: Path,
+    error: type[Exception],
+    warned: bool,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    domain = _build_domain_host(tmp_path, ())
+
+    def fail(call: ScriptedCall) -> object:
+        raise error("not now")
+
+    domain.channel.scripts[("*", "searches")] = fail
+    with caplog.at_level(logging.WARNING, logger="solarr"):
+        assert domain.indexers.searches("feed", "audiobook") is True
+
+    assert bool(caplog.records) is warned
 
 
 # -- provisioned indexers ------------------------------------------------------
@@ -608,6 +756,50 @@ def test_no_indexer_for_the_kind_is_said(tmp_path: Path) -> None:
         assert searched()[0] is SearchFailure.INDEXERS_UNAVAILABLE
 
 
+def test_a_declining_indexer_takes_no_part_in_a_book_search(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    host._reset_recordings()  # pyright: ignore[reportPrivateUsage]
+    database = tmp_path / "library.db"
+    host._configure_providers(database)  # pyright: ignore[reportPrivateUsage]
+    app = _torznab_app(tmp_path)
+    with TestClient(app):
+        runtime = cast(Runtime, app.state.runtime)
+        object.__setattr__(runtime.media_types.get("audiobook"), "acquisition_enabled", True)
+        movie, book = host._seed_dune_pair(app, tmp_path / "library")  # pyright: ignore[reportPrivateUsage]
+        off = {"audiobook_categories": "none", "movie_categories": "none"}
+        for key, extra in (("declining", off), ("failing", {})):
+            configuration = {"url": "http://127.0.0.1:1", "api_key": "k", **extra}
+            runtime.indexers.add(
+                PluginInstance(None, key, key.title(), "org.solarr.torznab", 1, configuration)
+            )
+        outcomes: list[tuple[str, str]] = []
+        runtime.indexers.record_success = lambda key: outcomes.append((key, "success"))
+        runtime.indexers.record_failure = lambda key: outcomes.append((key, "failure"))
+
+        def search(target: LibraryTarget) -> SearchFailure | None:
+            module = runtime.media_types.module_for(target.owner)
+            assert module is not None
+            return runtime.acquisitions.start(
+                target, (module.expand(target)[0].key,)
+            ).search_failure
+
+        assert search(book) is SearchFailure.INDEXERS_UNAVAILABLE
+        assert outcomes == [("failing", "failure")]
+
+        # A film search counts a declining indexer as it always has.
+        outcomes.clear()
+        assert search(movie) is SearchFailure.NO_CANDIDATES
+        assert sorted(outcomes) == [("declining", "success"), ("failing", "failure")]
+
+        runtime.indexers.remove("failing")
+        with caplog.at_level(logging.INFO, logger="solarr"):
+            assert search(book) is SearchFailure.NO_ELIGIBLE_INDEXERS
+        assert [
+            record.getMessage() for record in caplog.records if "declined by" in record.getMessage()
+        ] == ["no indexer searches for audiobook titles; declined by Declining"]
+
+
 # -- the sweep -----------------------------------------------------------------
 
 
@@ -631,6 +823,9 @@ class _Selection:
     def searches(self, key: str, kind: str) -> bool:
         return (key, kind) not in self.declined
 
+    def display_name(self, key: str) -> str:
+        return key.upper()
+
 
 @pytest.mark.parametrize(
     ("indexers", "searched", "skipped"),
@@ -642,7 +837,11 @@ class _Selection:
     ids=["all-decline", "one-serves", "no-indexer"],
 )
 def test_books_no_indexer_searches_do_not_use_up_a_sweep(
-    tmp_path: Path, indexers: _Selection, searched: list[str], skipped: int
+    tmp_path: Path,
+    indexers: _Selection,
+    searched: list[str],
+    skipped: int,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     database = tmp_path / "library.db"
     migrate(database)
@@ -668,8 +867,13 @@ def test_books_no_indexer_searches_do_not_use_up_a_sweep(
         indexers=indexers,
     )
 
-    summary = sweep.run()
+    with caplog.at_level(logging.INFO, logger="solarr"):
+        summary = sweep.run()
 
+    lines = [r.getMessage() for r in caplog.records if "declined by" in r.getMessage()]
+    assert lines == (
+        ["no indexer searches for audiobook titles; declined by A, B"] if skipped else []
+    )
     assert [key for _, key, _ in acquisitions.searched] == searched
     assert {key for _, key in store.all()} == set(searched)
     assert ("with no indexer for their kind" in summary) is bool(skipped)

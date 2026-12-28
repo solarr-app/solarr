@@ -238,6 +238,9 @@ class IndexerService(PluginInstanceService[Indexer]):
 
         try:
             return self._call(key, "searches", (kind,)) is not False
+        except PluginUnavailable:
+            # Starting, stopped or replaced: the host's doing, not the indexer's.
+            return True
         except Exception as error:  # noqa: BLE001 -- an unknown answer declines nothing
             logger.warning("%s", self._failure(key, "searches", error))
             return True
