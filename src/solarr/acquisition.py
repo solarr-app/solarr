@@ -35,7 +35,13 @@ from solarr.events import AcquisitionGrabbed, EventBus
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
 from solarr.log_text import counted, strip_urls
-from solarr.media import FileFacts, LibraryTarget, MediaItem
+from solarr.media import (
+    FileFacts,
+    ImportUnit,
+    LibraryTarget,
+    MediaItem,
+    classifier_for,
+)
 from solarr.plugin_channel import PluginCallInterrupted
 from solarr.plugins import ActivationError
 from solarr.queue import (
@@ -756,6 +762,19 @@ class AcquisitionService:
             # have no single layout: each video is named on its own at import,
             # and the first item's layout is the one the record keeps.
             layout = module.import_layout(items[:1], facts)
+            named = items[:1]
+        else:
+            named = items
+        # A module's title folder may be deeper than one folder, which the
+        # stored name alone does not say.
+        try:
+            unit_layout = classifier_for(module).unit_layout(named, ImportUnit(()), facts)
+        except Exception:
+            logger.warning(
+                "the title folder's depth is unknown, so one folder is assumed", exc_info=True
+            )
+        else:
+            record = replace(record, folder_depth=len(unit_layout.target_folder.parts))
 
         def preserve_late(handle: DownloadHandle) -> None:
             if late_dispatch is None:

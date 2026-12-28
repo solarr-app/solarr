@@ -2920,6 +2920,10 @@ export const messageDescriptors = {
     id: 'queue.removed.withData',
     message: '{title} was removed and its downloaded data deleted.',
   }),
+  'queue.removed.leftBehind': defineMessage({
+    id: 'queue.removed.leftBehind',
+    message: "Check the title's folder: {reason}",
+  }),
   'queue.removed.detached': defineMessage({
     id: 'queue.removed.detached',
     message: 'The download client was not told: {reason}',
@@ -2995,6 +2999,10 @@ export const messageDescriptors = {
   'queue.selection.outcome.failed': defineMessage({
     id: 'queue.selection.outcome.failed',
     message: '{title}: {error}',
+  }),
+  'queue.selection.outcome.leftBehind': defineMessage({
+    id: 'queue.selection.outcome.leftBehind',
+    message: "{title}: check the title's folder: {reason}",
   }),
   'queue.selection.outcome.detached': defineMessage({
     id: 'queue.selection.outcome.detached',
@@ -6113,6 +6121,10 @@ export const messageDescriptors = {
   'block.outcome.removedWithData': defineMessage({
     id: 'block.outcome.removedWithData',
     message: '{release} was removed and its downloaded data deleted.',
+  }),
+  'block.outcome.leftBehind': defineMessage({
+    id: 'block.outcome.leftBehind',
+    message: "{release}: check the title's folder: {reason}",
   }),
   'block.outcome.detached': defineMessage({
     id: 'block.outcome.detached',

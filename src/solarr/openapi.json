@@ -801,6 +801,10 @@
             ],
             "title": "Error"
           },
+          "left_behind": {
+            "title": "Left Behind",
+            "type": "string"
+          },
           "removal_error": {
             "anyOf": [
               {
@@ -847,6 +851,7 @@
           "removed",
           "deleted_data",
           "detached",
+          "left_behind",
           "removal_error",
           "search_operation",
           "search_error"
@@ -8891,6 +8896,10 @@
             "title": "Detached",
             "type": "string"
           },
+          "left_behind": {
+            "title": "Left Behind",
+            "type": "string"
+          },
           "removed": {
             "title": "Removed",
             "type": "boolean"
@@ -8900,7 +8909,8 @@
           "acquisition",
           "removed",
           "deleted_data",
-          "detached"
+          "detached",
+          "left_behind"
         ],
         "title": "RemovedAcquisitionResponse",
         "type": "object"

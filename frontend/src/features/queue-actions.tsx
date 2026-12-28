@@ -160,9 +160,14 @@ export function QueueActions({ onNotice, row }: QueueActionsProps) {
               {t('queue.removed.detached', { reason: removed.detached })}
             </p>
           )}
+          {removed.leftBehind.length === 0 ? null : (
+            <p className="text-body-sm text-status-attention">
+              {t('queue.removed.leftBehind', { reason: removed.leftBehind })}
+            </p>
+          )}
         </div>
       ),
-      (removed) => removed.detached.length > 0,
+      (removed) => removed.detached.length > 0 || removed.leftBehind.length > 0,
     )
   }
 
@@ -351,6 +356,7 @@ type Removal = {
   /** The entry as the selection named it. */
   title: string
   detached: string
+  leftBehind: string
   error: string | null
 }
 
@@ -399,6 +405,7 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
         const removed = await removal.mutateAsync({ acquisition: row.id, deleteData: andData })
         results.push({
           detached: removed.detached,
+          leftBehind: removed.leftBehind,
           error: null,
           id: row.id,
           title: queueSubject(t, row),
@@ -408,6 +415,7 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
         // are still worth clearing, and this one is named afterwards.
         results.push({
           detached: '',
+          leftBehind: '',
           error: failure(error, t('queue.selection.unexplained')),
           id: row.id,
           title: queueSubject(t, row),
@@ -496,8 +504,12 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
         floating
         isPending={running}
         needsReading={
-          outcomes?.some((outcome) => outcome.error !== null || outcome.detached.length > 0) ??
-          false
+          outcomes?.some(
+            (outcome) =>
+              outcome.error !== null ||
+              outcome.detached.length > 0 ||
+              outcome.leftBehind.length > 0,
+          ) ?? false
         }
         onDismiss={() => setOutcomes(null)}
         outcome={
@@ -522,6 +534,16 @@ export function QueueSelection({ onClear, selection }: QueueSelectionProps) {
                   <p className="text-body-sm text-status-attention" key={outcome.id}>
                     {t('queue.selection.outcome.detached', {
                       reason: outcome.detached,
+                      title: outcome.title,
+                    })}
+                  </p>
+                ))}
+              {outcomes
+                .filter((outcome) => outcome.leftBehind.length > 0)
+                .map((outcome) => (
+                  <p className="text-body-sm text-status-attention" key={outcome.id}>
+                    {t('queue.selection.outcome.leftBehind', {
+                      reason: outcome.leftBehind,
                       title: outcome.title,
                     })}
                   </p>

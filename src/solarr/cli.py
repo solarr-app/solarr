@@ -13,6 +13,7 @@ import gc
 import os
 from contextlib import suppress
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -89,6 +90,7 @@ from solarr.quality import (
 from solarr.storage import (
     AccountStore,
     CustomFormatStore,
+    ImportJournalStore,
     ImportMappingStore,
     ItemFileStore,
     ItemMonitoringStore,
@@ -102,6 +104,7 @@ from solarr.storage import (
     migrate,
 )
 from solarr.storage.naming import NamingSettingsStore
+from solarr.unit_import import unfinished_import
 from solarr.upgrades import ItemFileService
 from solarr_cli import CliUsageError, Local, run
 from solarr_cli.arguments import (
@@ -550,7 +553,12 @@ def _execute_import(arguments: argparse.Namespace, engine: Engine, store: Librar
         ItemFileService(ItemFileStore(engine), writes),
         ImportMappingStore(engine),
         RootFolderService(RootFolderStore(engine), writes),
-        LibraryDetailService(TargetDetailStore(engine), ItemMonitoringStore(engine), writes),
+        LibraryDetailService(
+            TargetDetailStore(engine),
+            ItemMonitoringStore(engine),
+            writes,
+            importing=partial(unfinished_import, ImportJournalStore(engine)),
+        ),
         NamingService(
             {"movie": MOVIE_NAMING, "tv": TV_NAMING}, NamingSettingsStore(engine), writes
         ),
@@ -827,8 +835,12 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
                 )
             else:
                 writes = WriteCoordinator()
+                journal = ImportJournalStore(engine)
                 details = LibraryDetailService(
-                    TargetDetailStore(engine), ItemMonitoringStore(engine), writes
+                    TargetDetailStore(engine),
+                    ItemMonitoringStore(engine),
+                    writes,
+                    importing=partial(unfinished_import, journal),
                 )
                 profiles = _quality_profiles(
                     engine,
@@ -846,6 +858,7 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
                         details,
                         RootFolderService(RootFolderStore(engine), writes),
                         writes,
+                        importing=partial(unfinished_import, journal),
                     ),
                 )
         finally:

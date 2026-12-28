@@ -24,6 +24,7 @@ from solarr.acquisition import AcquisitionService
 from solarr.acquisition_removal import AcquisitionRemoval
 from solarr.blocklist import NOT_QUEUED, BlocklistEntry, BlocklistService
 from solarr.indexers import IndexerService
+from solarr.queue import ImportUnfinishedError
 from solarr.storage import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr.storage.acquisitions import SupersededAcquisitionError
 from solarr_parser import Revision, parse
@@ -211,6 +212,9 @@ def _dequeue(writes: CompatBlocklist, queue_id: str, options: tuple[bool, bool, 
         )
         if outcome.error == NOT_QUEUED:
             return False
+        if outcome.error:
+            # Still queued, so not an unknown id.
+            raise UpstreamError(outcome.error)
         if outcome.removal_error:
             # Blocked but still queued: not an unknown id, so not a 404.
             raise UpstreamError(
@@ -230,6 +234,9 @@ def _forget(writes: CompatBlocklist, queue_id: str, remove_from_client: bool) ->
         )
     except (LookupError, SupersededAcquisitionError):
         return False
+    except ImportUnfinishedError as error:
+        # Still queued, so not an unknown id.
+        raise UpstreamError(str(error)) from None
     return True
 
 

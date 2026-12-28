@@ -2442,6 +2442,7 @@ test('removing a queue entry states whether the data goes with it', async () => 
       acquisition: queueRow(),
       deleted_data: true,
       detached: '',
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/queue': json(queuePage([queueRow()])),
@@ -2487,6 +2488,7 @@ test.each([
         acquisition: imported,
         deleted_data: true,
         detached: '',
+        left_behind: '',
         removed: true,
       }),
       '/api/v1/acquisitions/acq-1/download': json({
@@ -2667,6 +2669,7 @@ test('a removal the download client refused still clears the entry and says so',
       acquisition: queueRow(),
       deleted_data: false,
       detached: "download removal failed for plugin instance 'client': unreachable",
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/queue': json(queuePage([queueRow()])),
@@ -2686,6 +2689,59 @@ test('a removal the download client refused still clears the entry and says so',
   ).toBeInTheDocument()
 })
 
+test('a removal that left files behind says so, not that the client was not told', async () => {
+  stubHost({
+    '/api/v1/acquisitions/acq-1': json({
+      acquisition: queueRow(),
+      deleted_data: false,
+      detached: '',
+      left_behind: 'temporary files were left in its folder',
+      removed: true,
+    }),
+    '/api/v1/queue': json(queuePage([queueRow()])),
+  })
+
+  renderApp(<QueuePage onSearch={vi.fn()} search={acquisitionSearch} />, {
+    initialPath: '/queue',
+  })
+
+  await chooseRowAction('Babylon 5 — S01E01', 'Remove')
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove it' }))
+
+  expect(
+    await screen.findByText("Check the title's folder: temporary files were left in its folder"),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/client was not told/)).not.toBeInTheDocument()
+})
+
+test('bulk removing names what each entry left behind', async () => {
+  stubHost({
+    '/api/v1/acquisitions/acq-1': json({
+      acquisition: queueRow(),
+      deleted_data: false,
+      detached: '',
+      left_behind: 'temporary files were left in its folder',
+      removed: true,
+    }),
+    '/api/v1/queue': json(queuePage([queueRow()])),
+  })
+
+  renderApp(<QueuePage onSearch={vi.fn()} search={acquisitionSearch} />, { initialPath: '/queue' })
+
+  await userEvent.click(
+    await screen.findByRole('checkbox', { name: 'Select every entry on this page' }),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Remove them' }))
+  const dialog = await screen.findByRole('dialog', { name: /Remove 1 entry from the queue/ })
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove them' }))
+
+  expect(
+    await screen.findByText(
+      "Babylon 5 — S01E01: check the title's folder: temporary files were left in its folder",
+    ),
+  ).toBeInTheDocument()
+})
+
 // -- queue bulk selection --------------------------------------------------
 
 test('clearing a selection writes once per entry and reports every outcome', async () => {
@@ -2694,6 +2750,7 @@ test('clearing a selection writes once per entry and reports every outcome', asy
       acquisition: queueRow(),
       deleted_data: false,
       detached: '',
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/acquisitions/acq-2': json({ detail: 'unknown acquisition' }, 404),
@@ -2706,6 +2763,7 @@ test('clearing a selection writes once per entry and reports every outcome', asy
       }),
       deleted_data: false,
       detached: "download removal failed for plugin instance 'client': unreachable",
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/queue': json(
@@ -2867,6 +2925,7 @@ test('an entry that leaves the queue leaves the selection rather than being aske
       acquisition: queueRow(),
       deleted_data: false,
       detached: '',
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/acquisitions/acq-2': () => {
@@ -2882,6 +2941,7 @@ test('an entry that leaves the queue leaves the selection rather than being aske
         }),
         deleted_data: false,
         detached: '',
+        left_behind: '',
         removed: true,
       })
     },
@@ -3140,6 +3200,7 @@ test('cancelling single-row or bulk removal resets delete-data checkbox', async 
       acquisition: queueRow(),
       deleted_data: true,
       detached: '',
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/queue': json(queuePage([queueRow()])),
@@ -3196,6 +3257,7 @@ test('bulk removing the last queue row preserves the outcome and detached warnin
       acquisition: queueRow(),
       deleted_data: false,
       detached: "download removal failed for plugin instance 'client': unreachable",
+      left_behind: '',
       removed: true,
     }),
     '/api/v1/queue': () => {

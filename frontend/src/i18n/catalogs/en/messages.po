@@ -880,6 +880,11 @@ msgstr "{release} was removed, but the download client was not told: {reason}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "block.outcome.leftBehind"
+msgstr "{release}: check the title's folder: {reason}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "queue.selection.applied"
 msgstr "{removed} of {total} entries were removed."
 
@@ -1037,6 +1042,11 @@ msgstr "{title}: {error}"
 #: src/i18n/message-manifest.ts
 msgid "library.selection.outcome.failed"
 msgstr "{title}: {error}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "queue.selection.outcome.leftBehind"
+msgstr "{title}: check the title's folder: {reason}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2387,6 +2397,11 @@ msgstr "Check the disk that holds Solarr’s data directory, then restart Solarr
 #: src/i18n/message-manifest.ts
 msgid "system.guidance.providerUnreachable"
 msgstr "Check the provider’s address, credentials and that it is running, then test it in settings."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "queue.removed.leftBehind"
+msgstr "Check the title's folder: {reason}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3940,17 +3955,17 @@ msgstr "File path"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.files"
-msgstr "Files"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.column.files"
 msgstr "Files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "download.files"
+msgstr "Files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.files"
 msgstr "Files"
 
 #. js-lingui-explicit-id

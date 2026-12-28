@@ -25,6 +25,7 @@ from uuid import uuid4
 from solarr.library import FileRemovalOutcome, TargetRemovalService
 from solarr.log_text import counted, strip_urls
 from solarr.media import LibraryTarget
+from solarr.queue import ImportUnfinishedError
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +190,7 @@ class LibraryRemovalRunner:
             )
         except _Stopped:
             raise
-        except (LookupError, OSError, ValueError) as error:
+        except (LookupError, OSError, ValueError, ImportUnfinishedError) as error:
             logger.warning("removal %s: %s was not removed: %s", removal.id, subject, error)
             fail(str(error))
         except Exception as error:

@@ -110,6 +110,7 @@ function outcome(extra: Readonly<Record<string, unknown>> = {}) {
     created: true,
     deleted_data: false,
     detached: '',
+    left_behind: '',
     entry: entry(),
     error: null,
     removal_error: null,

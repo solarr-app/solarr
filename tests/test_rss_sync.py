@@ -72,6 +72,7 @@ from solarr.storage import (
     BlocklistStore,
     CustomFormatStore,
     HostSettingsStore,
+    ImportJournalStore,
     ItemFileStore,
     ItemMonitoringStore,
     JobStore,
@@ -291,6 +292,7 @@ def build(
         library_root=tmp_path / "library",
         path_for=lambda target: None,
         block_release=blocklist.block,
+        journal=ImportJournalStore(engine),
     )
     acquisitions = AcquisitionService(
         judging=ReleaseJudge(
@@ -1611,6 +1613,7 @@ def _build_domain_host(
         library_root=tmp_path / "library",
         path_for=lambda _target: None,
         block_release=blocklist.block,
+        journal=ImportJournalStore(engine),
     )
     acquisitions = AcquisitionService(
         judging=ReleaseJudge(

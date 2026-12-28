@@ -703,6 +703,7 @@ def block_outcome_payload(
         "removed": removal is not None,
         "deleted_data": removal is not None and removal.deleted_data,
         "detached": "" if removal is None else removal.detached,
+        "left_behind": "" if removal is None else removal.left_behind,
         "removal_error": outcome.removal_error or None,
         "search_operation": (
             None if outcome.search is None else search_operation_payload(outcome.search, named)
@@ -719,6 +720,7 @@ def removed_acquisition_payload(removed: RemovedAcquisition) -> dict[str, object
         "removed": True,
         "deleted_data": removed.deleted_data,
         "detached": removed.detached,
+        "left_behind": removed.left_behind,
     }
 
 

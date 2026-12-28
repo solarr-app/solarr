@@ -215,6 +215,7 @@ class _Removal(Protocol):
         notify_client: bool = True,
         settled_transfer: bool = False,
     ) -> RemovedAcquisition: ...
+    def refusal(self, acquisition_id: str) -> str: ...
     def transfer_held(
         self, acquisition_id: str, client: str, handle: str
     ) -> AbstractContextManager[bool]: ...
@@ -368,6 +369,15 @@ class BlocklistService:
                 record.state is not AcquisitionState.GRABBED or record.superseded_by is not None
             ):
                 return BlockOutcome(acquisition_id, error=NOT_QUEUED)
+            # Before the block: blocking a release whose import then finishes
+            # would block what was imported.
+            if remove:
+                if refused := self._removal.refusal(acquisition_id):
+                    return BlockOutcome(acquisition_id, error=refused)
+                # Asking may have finished the import.
+                record = self._acquisitions.get(acquisition_id)
+                if queued_only and record.state is not AcquisitionState.GRABBED:
+                    return BlockOutcome(acquisition_id, error=NOT_QUEUED)
             try:
                 entry, created = self.block(record, reason)
             except ValueError as error:

@@ -20,6 +20,7 @@ from solarr.jobs import JobService
 from solarr.library_folders import open_to_readers
 from solarr.managed_paths import open_directory_no_follow
 from solarr.media import FileFacts, LibraryTarget, MediaItem, TargetPresentation, states_media
+from solarr.queue import ImportUnfinishedError, UnfinishedImport
 from solarr.subtitle_files import renamed_subtitle, subtitles_of
 from solarr.transaction import commit_pending
 
@@ -140,6 +141,7 @@ class FileOrganizationService:
         item_changed: Callable[[LibraryTarget, str], None] = lambda _target, _item: None,
         facts_for: Callable[[ItemFile], FileFacts | None] = lambda _file: None,
         awaits_reading: Callable[[str], bool] = lambda _path: False,
+        importing: Callable[[LibraryTarget], UnfinishedImport | None] = lambda _target: None,
     ) -> None:
         self._store = store
         self._jobs = jobs
@@ -152,12 +154,28 @@ class FileOrganizationService:
         # What a file name may say about a recorded file (ADR-0050 Decision 9).
         self._facts_for = facts_for
         self._awaits_reading = awaits_reading
+        # Whether an import of the title is unfinished (ADR-0091).
+        self._importing = importing
         self._reconcile_startup()
 
     def preview(self, target: LibraryTarget) -> OrganizationOperation:
         return self._writes.run(lambda: self._preview_locked(target))
 
+    def _require_no_import(self, target: LibraryTarget) -> None:
+        """Refuse while an import of the title is unfinished; called under the
+        host write, which one begins under."""
+
+        if unfinished := self._importing(target):
+            raise ImportUnfinishedError(unfinished.refusal("organize it once that has finished"))
+
+    def _accept(
+        self, operation_id: str, selected: tuple[str, ...], *, retry: bool = False
+    ) -> tuple[OrganizationOperation, bool]:
+        self._require_no_import(self._store.get(operation_id).target)
+        return self._store.accept(operation_id, selected, retry=retry)
+
     def _preview_locked(self, target: LibraryTarget) -> OrganizationOperation:
+        self._require_no_import(target)
         module = self._module_for(target.owner)
         if module is None:
             raise LookupError(f"no media module owns {target.owner} titles")
@@ -212,16 +230,14 @@ class FileOrganizationService:
         selected = tuple(sorted(set(entry_ids)))
         if not selected or len(selected) != len(entry_ids):
             raise ValueError("choose one or more unique organization entries")
-        operation, scheduled = self._writes.run(lambda: self._store.accept(operation_id, selected))
+        operation, scheduled = self._writes.run(lambda: self._accept(operation_id, selected))
         if scheduled:
             assert operation.job_id is not None
             self._jobs.schedule_stored(operation.job_id, lambda: self._execute(operation.id))
         return self._store.get(operation_id)
 
     def retry(self, operation_id: str) -> OrganizationOperation:
-        operation, scheduled = self._writes.run(
-            lambda: self._store.accept(operation_id, (), retry=True)
-        )
+        operation, scheduled = self._writes.run(lambda: self._accept(operation_id, (), retry=True))
         if scheduled:
             assert operation.job_id is not None
             self._jobs.schedule_stored(operation.job_id, lambda: self._execute(operation.id))
@@ -246,6 +262,9 @@ class FileOrganizationService:
         ids = tuple(record.id for record in records if record.id is not None)
         destination: Path | None = None
         try:
+            # Moving one name of several would leave the others behind (ADR-0091).
+            if any(len(record.all_paths) > 1 for record in records):
+                raise ValueError("organizing an item of several files is not supported yet")
             source_path = Path(source)
             _relative_below(source_path, Path(target_path))
             identity = _identity(source_path)

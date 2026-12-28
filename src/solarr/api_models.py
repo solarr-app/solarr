@@ -860,6 +860,7 @@ class BlockOutcomeResponse(BaseModel):
     removed: bool
     deleted_data: bool
     detached: str
+    left_behind: str
     removal_error: str | None
     search_operation: SearchOperationResponse | None
     search_error: str | None
@@ -1187,6 +1188,8 @@ class RemovedAcquisitionResponse(BaseModel):
     deleted_data: bool
     #: The host's reason the download client was not told, when it was not.
     detached: str
+    #: What an import given up on may have left in the title's folder.
+    left_behind: str
 
 
 class PartRemovalOutcomeResponse(BaseModel):

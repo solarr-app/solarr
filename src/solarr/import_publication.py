@@ -44,6 +44,7 @@ __all__ = [
     "CommitStep",
     "ImportPublisher",
     "PlannedPart",
+    "PublicationBusyError",
     "PublicationRefusedError",
     "RootUnavailableError",
     "Settlement",
@@ -61,6 +62,10 @@ _NOT_A_FILE = PartIdentity(-1, -1)
 
 class PublicationRefusedError(ValueError):
     """A unit that must not be published; nothing of it was."""
+
+
+class PublicationBusyError(PublicationRefusedError):
+    """Something else is moving or deleting the title's files just now."""
 
 
 class RootUnavailableError(OSError):
@@ -94,11 +99,15 @@ class ImportPublisher:
         files: ItemFileStore,
         writes: WriteCoordinator,
         target_exists: Callable[[LibraryTarget], bool],
+        busy: Callable[[LibraryTarget], str | None] = lambda _target: None,
     ) -> None:
+        """``busy`` says why the title's files may not be replaced just now."""
+
         self._journal = journal
         self._files = files
         self._writes = writes
         self._target_exists = target_exists
+        self._busy = busy
 
     def begin(
         self,
@@ -132,6 +141,10 @@ class ImportPublisher:
         def run() -> JournalEntry:
             if not self._target_exists(target):
                 raise LookupError("the title this import is for is no longer in the library")
+            # Asked in the write that commits the entry: whatever starts after
+            # it finds the entry and refuses.
+            if reason := self._busy(target):
+                raise PublicationBusyError(reason)
             superseded = self._recorded(target, item_keys)
             # An empty root with files on record is an unmounted drive. A first
             # import into an empty one is not.
@@ -282,7 +295,7 @@ class ImportPublisher:
             closed = self._journal.advance(current.id, "done", "; ".join(problems))
             return Settlement(closed, tuple(removed), tuple(problems))
 
-        return self._writes.run(run)
+        return self._run_noting_failure(entry, run)
 
     def reconcile(self, entry: JournalEntry, commit: CommitStep) -> Settlement:
         """Take an open entry as far as the disk allows.
@@ -306,11 +319,11 @@ class ImportPublisher:
         current = self._run_noting_failure(entry, run)
         return self.retire(current) if current.phase == "retiring" else Settlement(current)
 
-    def _run_noting_failure(
-        self, entry: JournalEntry, operation: Callable[[], JournalEntry]
-    ) -> JournalEntry:
+    def _run_noting_failure[Result](
+        self, entry: JournalEntry, operation: Callable[[], Result]
+    ) -> Result:
         """``operation`` as one host write; an error that leaves the entry
-        ``publishing`` is kept as its message."""
+        ``publishing`` or ``retiring`` is kept as its message."""
 
         try:
             return self._writes.run(operation)
@@ -442,6 +455,26 @@ class ImportPublisher:
     def _require_outside_write() -> None:
         if in_write_scope():
             raise RuntimeError("import publication commits its own writes; call it outside one")
+
+
+def left_behind(entry: JournalEntry) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The published destinations and the temporary files of an open entry.
+
+    What cannot be looked at, as with its root folder away, counts as there.
+    """
+
+    away = unavailable_root(Path(entry.root_path)) is not None
+
+    def published(part: JournalPart) -> bool:
+        try:
+            return away or (part.identity is not None and _look(part.destination) == part.identity)
+        except OSError:
+            return True
+
+    return (
+        tuple(part.destination for part in entry.parts if published(part)),
+        tuple(part.staged for part in entry.parts if away or os.path.lexists(part.staged)),
+    )
 
 
 def _unaccounted(part: JournalPart) -> str:

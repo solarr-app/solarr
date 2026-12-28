@@ -140,7 +140,9 @@ class Library:
                     ItemFile(None, entry.target, key, path, "unknown", size=size, parts=parts)
                 )
             record, _layout = host.acquisitions.get(entry.acquisition_id)
-            host.acquisitions.update(replace(record, state=AcquisitionState.IMPORTED))
+            host.acquisitions.update(
+                replace(record, state=AcquisitionState.IMPORTED), committing_import=True
+            )
 
         return step
 
@@ -839,7 +841,10 @@ def test_open_entries_name_what_they_hold_and_refuse_a_second_import(tmp_path: P
     assert journal.open_entry(library.acquisition.id) == entry
     assert journal.open_entry("999") is None
     assert journal.active_targets() == {TARGET}
-    assert journal.held_items() == {(TARGET, ITEM)}
+    assert TARGET in journal.active_targets()
+    assert journal.holding(TARGET, (ITEM,)) == entry
+    assert journal.holding(TARGET, path=entry.parts[0].destination.upper()) == entry
+    assert journal.holding(TARGET, ("other",), entry.parts[0].source) is None
     assert journal.protected_paths() == {
         path for part in entry.parts for path in (part.source, part.staged)
     }
@@ -946,11 +951,11 @@ def test_the_title_folders_depth_is_kept_with_the_layout(tmp_path: Path) -> None
     record = replace(library.acquisition, id="", state=AcquisitionState.FAILED)
     layout = PurePosixPath("Frank Herbert/Dune/Dune")
 
-    deep = host.acquisitions.add(record, layout, folder_depth=2)
+    deep = host.acquisitions.add(replace(record, folder_depth=2), layout)
     plain = host.acquisitions.add(record, layout)
 
-    assert host.acquisitions.folder_depth(deep.id) == 2
-    assert host.acquisitions.folder_depth(plain.id) == 1
+    assert host.acquisitions.get(deep.id)[0].folder_depth == 2
+    assert host.acquisitions.get(plain.id)[0].folder_depth == 1
 
 
 @pytest.mark.parametrize("changed", ["destination", "staged"])

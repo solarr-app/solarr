@@ -249,7 +249,8 @@ export function blockNeedsReading(result: BlockResult): boolean {
       outcome.error !== null ||
       outcome.removalError !== null ||
       outcome.searchError !== null ||
-      outcome.detached.length > 0,
+      outcome.detached.length > 0 ||
+      outcome.leftBehind.length > 0,
   )
 }
 
@@ -310,6 +311,15 @@ function outcomeLines(t: Translate, outcome: BlockOutcome) {
               release,
             }),
           ),
+    )
+  }
+  if (outcome.leftBehind.length > 0) {
+    lines.push(
+      line(
+        'leftBehind',
+        'text-status-attention',
+        t('block.outcome.leftBehind', { reason: outcome.leftBehind, release }),
+      ),
     )
   }
   if (outcome.searchError !== null) {

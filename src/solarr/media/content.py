@@ -73,7 +73,13 @@ class ContentClassifier(Protocol):
 
     def unit_layout(
         self, items: tuple[MediaItem, ...], unit: ImportUnit, file: FileFacts | None = None
-    ) -> ImportLayout: ...
+    ) -> ImportLayout:
+        """Where the items' title folder is and what each of ``unit``'s files is called.
+
+        At a grab nothing is downloaded yet: ``unit.parts`` is empty then, and
+        only ``target_folder`` is used.
+        """
+        ...
 
 
 class _ImportNaming(Protocol):

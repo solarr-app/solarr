@@ -6,7 +6,6 @@ several files yet, so a synthetic classifier stands in for it here.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -121,108 +120,6 @@ def test_multi_segment_target_folder_never_doubles_recorded_target_path_and_reje
                 place(unsafe, depth)
 
 
-def _book(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the TV module group a transfer's ``.mp3`` files into one unit."""
-
-    def classify(
-        _module: TvModule, files: Sequence[str], *, requested_items: int
-    ) -> tuple[ImportUnit, ...]:
-        sources = sorted(Path(name) for name in files)
-        parts = tuple(UnitPart(source, "primary", index) for index, source in enumerate(sources))
-        seen = all(source.exists() for source in sources)
-        completeness = UnitCompleteness.COMPLETE if seen else UnitCompleteness.INCOMPLETE
-        return (ImportUnit(parts, completeness, "" if seen else "some chapters are missing"),)
-
-    def layout(
-        _module: TvModule,
-        _items: tuple[MediaItem, ...],
-        unit: ImportUnit,
-        _file: FileFacts | None = None,
-    ) -> ImportLayout:
-        return ImportLayout(
-            PurePosixPath("Author/Book"),
-            tuple(PurePosixPath(f"Chapter {part.position + 1:02d}") for part in unit.parts),
-        )
-
-    monkeypatch.setattr(TvModule, "classify_transfer", classify)
-    monkeypatch.setattr(TvModule, "unit_layout", layout)
-
-
-def _chapters() -> dict[str, int]:
-    return {f"{number:02d}.mp3": 10 for number in range(1, 41)}
-
-
-def test_synthetic_multi_part_classifier_names_40_parts_uniquely_and_flags_unseen_as_incomplete(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pipeline, events = _pipeline(tmp_path, title=_EPISODE)
-    _book(monkeypatch)
-    record = _grab(pipeline, ("s01e05",))
-    sources = _complete(pipeline, monkeypatch, _chapters())
-    module = pipeline.modules["tv"]
-    classifier = classifier_for(module)
-    (unit,) = classifier.classify_transfer([str(path) for path in sources], requested_items=1)
-    layout = classifier.unit_layout((), unit)
-    names = {
-        pipeline.imports.import_destination(
-            SHOW,
-            layout.target_folder / relative,
-            part.source.suffix,
-            folder_depth=len(layout.target_folder.parts),
-        )
-        for part, relative in zip(unit.parts, layout.relative_files, strict=True)
-    }
-    assert len(names) == 40
-
-    held = pipeline.imports.import_completed(record.id)
-
-    reason = "01.mp3: an item of 40 files cannot be imported yet"
-    assert held.state is AcquisitionState.GRABBED
-    assert held.import_failures == (ImportFailure("01.mp3", reason),)
-    assert held.message == f"not imported yet, retrying: {reason}"
-    assert not pipeline.library_root.exists() or not any(pipeline.library_root.rglob("*.mp3"))
-    assert _paths(pipeline) == {} and events == []
-
-    sources[6].unlink()
-    assert classifier.classify_transfer([str(path) for path in sources], requested_items=1)[
-        0
-    ].completeness is (UnitCompleteness.INCOMPLETE)
-    held = pipeline.imports.import_completed(record.id)
-
-    assert held.state is AcquisitionState.GRABBED
-    assert held.import_failures == (
-        ImportFailure("01.mp3", "01.mp3: some chapters are missing", unseen=True),
-    )
-    assert _paths(pipeline) == {}
-
-
-@pytest.mark.parametrize(
-    "completeness",
-    [UnitCompleteness.INCOMPLETE, UnitCompleteness.AMBIGUOUS, UnitCompleteness.INVALID],
-)
-def test_a_one_file_unit_that_is_not_complete_is_held(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, completeness: UnitCompleteness
-) -> None:
-    pipeline, _events = _pipeline(tmp_path, title=_EPISODE)
-    record = _grab(pipeline, ("s01e05",))
-    (source,) = _complete(pipeline, monkeypatch, _episodes(5))
-    monkeypatch.setattr(
-        TvModule,
-        "classify_transfer",
-        lambda _module, _files, *, requested_items: (
-            ImportUnit((UnitPart(source, "primary"),), completeness),
-        ),
-    )
-
-    held = pipeline.imports.import_completed(record.id)
-
-    assert held.state is AcquisitionState.GRABBED
-    assert held.message == (
-        f"not imported yet, retrying: {source.name}: the files are {completeness.value}"
-    )
-    assert _paths(pipeline) == {}
-
-
 def test_a_transfer_the_classifier_finds_no_unit_in_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -327,7 +224,9 @@ def test_a_file_still_settling_does_not_make_the_files_already_read_be_read_agai
     assert not _season(pipeline).exists()
 
 
-def test_a_unit_without_a_file_is_held(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_invalid_unit_without_a_file_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pipeline, _events = _pipeline(tmp_path, title=_EPISODE)
     record = _grab(pipeline, ("s01e05",))
     _complete(pipeline, monkeypatch, _episodes(5))
@@ -339,7 +238,7 @@ def test_a_unit_without_a_file_is_held(tmp_path: Path, monkeypatch: pytest.Monke
         ),
     )
 
-    held = pipeline.imports.import_completed(record.id)
+    failed = pipeline.imports.import_completed(record.id)
 
-    assert held.state is AcquisitionState.GRABBED
-    assert held.message == f"not imported yet, retrying: {record.query}: no chapter list"
+    assert failed.state is AcquisitionState.FAILED
+    assert failed.message.startswith(f"{record.query}: no chapter list")

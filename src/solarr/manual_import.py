@@ -49,7 +49,7 @@ from solarr.media import (
     states_media,
 )
 from solarr.media_info import MediaFacts, UnreadableVideo
-from solarr.queue import AcquisitionRecord
+from solarr.queue import AcquisitionRecord, ImportUnfinishedError
 from solarr.subtitle_files import (
     ExtraFileConfiguration,
     is_regular_file,
@@ -536,7 +536,7 @@ class ManualImportService:
                 source.suffix.lower(),
                 item_keys=tuple(item.key for item in items),
             )
-        except (LookupError, ValueError) as error:
+        except (LookupError, ValueError, ImportUnfinishedError) as error:
             raise _Refused(str(error)) from None
         if not self._covered(destination):
             raise _Refused(f"destination {destination} is outside every root folder")
@@ -544,7 +544,8 @@ class ManualImportService:
         recorded = [self._files.get(request.target, item.key) for item in items]
         occupied = os.path.lexists(destination)
         all_recorded = all(
-            existing is not None and existing.path == str(destination) for existing in recorded
+            existing is not None and existing.all_paths == (str(destination),)
+            for existing in recorded
         )
         if compare:
             same = occupied and _same_content(source, destination)
@@ -568,8 +569,8 @@ class ManualImportService:
                 if (
                     existing is not None
                     and not unread
-                    and not (same and existing.path == str(destination))
-                    and os.path.lexists(existing.path)
+                    and not (same and existing.all_paths == (str(destination),))
+                    and any(map(os.path.lexists, existing.all_paths))
                 ):
                     raise _Refused(
                         f"{_item_label(module, request.target, existing.item_key)} already "
@@ -829,8 +830,8 @@ class ManualImportService:
             existing = self._files.get(plan.target, item.key)
             if (
                 existing is not None
-                and existing.path != str(plan.destination)
-                and os.path.lexists(existing.path)
+                and existing.all_paths != (str(plan.destination),)
+                and any(map(os.path.lexists, existing.all_paths))
             ):
                 module = self._by_owner().get(plan.target.owner)
                 label = (

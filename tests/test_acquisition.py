@@ -50,6 +50,7 @@ from solarr.sizes import SizeLimit
 from solarr.storage import (
     AcquisitionStore,
     CustomFormatStore,
+    ImportJournalStore,
     ItemFileStore,
     ItemMonitoringStore,
     LibraryStore,
@@ -325,8 +326,12 @@ def _wire(
         observe_transfer=observe_transfer,
         extra_files=extra_files,
         remove_subtitles=remove_subtitles,
-        read_source=(lambda _path: None) if stated.read_source is None else stated.read_source,
+        # A test that states a reader reads in its own time.
+        read_source=lambda path, /, *, timeout=None: (
+            None if stated.read_source is None else stated.read_source(path)
+        ),
         clock=stated.file_clock,
+        journal=ImportJournalStore(engine),
     )
     removal = AcquisitionRemoval(
         download_clients=clients,
@@ -335,6 +340,7 @@ def _wire(
         store=acquisitions,
         transfer_lifecycle=lifecycle,
         writes=writes,
+        imports=imports.units,
     )
     service = AcquisitionService(
         judging=ReleaseJudge(

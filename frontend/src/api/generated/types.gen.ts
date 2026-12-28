@@ -531,6 +531,10 @@ export type BlockOutcomeResponse = {
      */
     error: string | null;
     /**
+     * Left Behind
+     */
+    left_behind: string;
+    /**
      * Removal Error
      */
     removal_error: string | null;
@@ -5273,6 +5277,10 @@ export type RemovedAcquisitionResponse = {
      * Detached
      */
     detached: string;
+    /**
+     * Left Behind
+     */
+    left_behind: string;
     /**
      * Removed
      */

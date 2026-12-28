@@ -14,7 +14,7 @@ import os
 import stat
 import tempfile
 from collections.abc import Callable, Collection, Generator, Mapping, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -32,6 +32,7 @@ from solarr.log_text import counted
 from solarr.managed_paths import open_directory_no_follow
 from solarr.media import LibraryTarget, PresentableModule, TargetPresentation
 from solarr.profiles import QualityProfileService
+from solarr.queue import ImportUnfinishedError, UnfinishedImport
 from solarr.storage import (
     ItemMonitoring,
     ItemMonitoringStore,
@@ -219,7 +220,9 @@ class LibraryDetailService:
         monitoring: ItemMonitoringStore,
         writes: WriteCoordinator,
         events: EventBus | None = None,
+        importing: Callable[[LibraryTarget], UnfinishedImport | None] = lambda _target: None,
     ) -> None:
+        self._importing = importing
         self._details = details
         self._monitoring = monitoring
         self._writes = writes
@@ -247,7 +250,21 @@ class LibraryDetailService:
                 details,
                 added=datetime.now(UTC) if created or existing is None else existing.added,
             )
-        return self._writes.run(lambda: self._details.record(details))
+
+        def run() -> TargetDetails:
+            # An unfinished import has names in the folder recorded now.
+            if unfinished := self._importing(details.target):
+                held = self._details.get(details.target)
+                if held is not None and (held.path, held.root_folder) != (
+                    details.path,
+                    details.root_folder,
+                ):
+                    raise ImportUnfinishedError(
+                        unfinished.refusal("move the title once that has finished")
+                    )
+            return self._details.record(details)
+
+        return self._writes.run(run)
 
     def forget_target(self, target: LibraryTarget) -> None:
         """Drop everything the host knows about one target, items included."""
@@ -434,7 +451,15 @@ class TargetRemovalService:
         owners: Mapping[str, Callable[[LibraryTarget], None]] | None = None,
         events: EventBus | None = None,
         title_of: Callable[[LibraryTarget], str | None] | None = None,
+        importing: Callable[[LibraryTarget], UnfinishedImport | None] = lambda _target: None,
+        releasing_imports: Callable[[LibraryTarget], AbstractContextManager[Callable[[], None]]]
+        | None = None,
     ) -> None:
+        """``releasing_imports`` lets a title be removed without its files while
+        its import is unfinished (``UnitImports.releasing``)."""
+
+        self._importing = importing
+        self._releasing_imports = releasing_imports
         self._profiles = profiles
         self._item_files = item_files
         self._details = details
@@ -462,6 +487,27 @@ class TargetRemovalService:
         finally:
             with self._removing_lock:
                 self._removing.remove(target)
+
+    def _require_no_import(self, target: LibraryTarget, *, deleting_title: bool = False) -> None:
+        """Refuse while an import of the title is unfinished (ADR-0091); called
+        under the host write, which one begins under.
+
+        ``deleting_title``: the title is being removed with its files.
+        """
+
+        if unfinished := self._importing(target):
+            then = "remove it once that has finished"
+            if deleting_title and unfinished.stuck and self._releasing_imports is not None:
+                then += ", or remove the title without its files"
+            message = unfinished.refusal(then)
+            if self._releasing_imports is None:
+                # The offline CLI holds no transfer's lock, so it can end none.
+                message += (
+                    " in the running app"
+                    if unfinished.needs_person
+                    else ". A stuck import is cleared through the running app"
+                )
+            raise ImportUnfinishedError(message)
 
     def title_of(self, target: LibraryTarget) -> str:
         """What a target is called; empty when nothing can name it."""
@@ -511,7 +557,13 @@ class TargetRemovalService:
         title = self.title_of(target)
         unlinked: set[tuple[str, str]] = set()
 
+        # Without its files nothing on disk is touched, so an unfinished import
+        # is dropped with the title: the way out when it can never finish.
+        release = None if delete_files else self._releasing_imports
+
         def run() -> TargetRemovalOutcome:
+            if drop_imports is None:
+                self._require_no_import(target, deleting_title=delete_files)
             outcomes = self._delete_target_files(target, unlinked) if delete_files else ()
             failures = tuple(outcome for outcome in outcomes if outcome.status == "failed")
             if failures:
@@ -525,11 +577,19 @@ class TargetRemovalService:
             self._profiles.unassign(target)
             self._item_files.forget_target(target)
             self._details.forget_target(target)
+            if drop_imports is not None:
+                drop_imports()
             return TargetRemovalOutcome(target, True, outcomes)
 
-        with self._marked_removing(target) if delete_files else nullcontext():
+        with (
+            self._marked_removing(target) if delete_files else nullcontext(),
+            nullcontext() if release is None else release(target) as drop_imports,
+        ):
             try:
                 if delete_files:
+                    # Before the first unlink; marked as removing above, so no
+                    # import begins after this.
+                    self._writes.run(partial(self._require_no_import, target, deleting_title=True))
                     self._unlink_all_but_last(target, unlinked, on_file)
                 outcome = self._writes.run(run)
             except Exception:
@@ -574,7 +634,7 @@ class TargetRemovalService:
         for target in targets:
             try:
                 outcomes.append(self.remove_owned(target, delete_files=delete_files))
-            except (LookupError, OSError, ValueError) as error:
+            except (LookupError, OSError, ValueError, ImportUnfinishedError) as error:
                 outcomes.append(TargetRemovalOutcome(target, False, error=str(error)))
         return tuple(outcomes)
 
@@ -584,6 +644,7 @@ class TargetRemovalService:
         """Forget one record, deleting its managed file first only when requested."""
 
         def run() -> FileRemovalOutcome:
+            self._require_no_import(target)
             item_file = self._item_files.get(target, item)
             if item_file is None:
                 raise LookupError("no file is recorded for this item")

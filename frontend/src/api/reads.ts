@@ -583,6 +583,8 @@ export type BlockOutcome = {
   removed: boolean
   deletedData: boolean
   detached: string
+  /** What an import given up on may have left in the title's folder. */
+  leftBehind: string
   removalError: string | null
   searchOperation: SearchOperation | null
   searchError: string | null
@@ -600,6 +602,8 @@ export type RemovedAcquisition = {
   deletedData: boolean
   /** The host's reason the download client was not told, when it was not. */
   detached: string
+  /** What an import given up on may have left in the title's folder. */
+  leftBehind: string
 }
 
 export type HistoryRow = {
@@ -1120,6 +1124,7 @@ function toBlockOutcome(row: BlockOutcomeResponse, label: string): BlockOutcome 
     created: row.created,
     deletedData: row.deleted_data,
     detached: row.detached,
+    leftBehind: row.left_behind,
     entry: row.entry === null ? null : toBlocklistRow(row.entry),
     error: row.error,
     removalError: row.removal_error,
@@ -1146,6 +1151,7 @@ export function toRemovedAcquisition(row: RemovedAcquisitionResponse): RemovedAc
     acquisition: toQueueRow(row.acquisition),
     deletedData: row.deleted_data,
     detached: row.detached,
+    leftBehind: row.left_behind,
   }
 }
 

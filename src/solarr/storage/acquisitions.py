@@ -20,6 +20,7 @@ from solarr.queue import (
     AcquisitionSummary,
     AcquisitionTransition,
     ImportFailure,
+    ImportUnfinishedError,
     RejectedRelease,
     RejectionCategory,
     RemovedEntry,
@@ -28,6 +29,7 @@ from solarr.queue import (
 from solarr.transaction import store_session
 from solarr_plugin_api import Release
 
+from .import_journal import CLOSED_PHASES
 from .schema import (
     AcquisitionFileRow,
     AcquisitionHistoryRow,
@@ -36,6 +38,7 @@ from .schema import (
     AcquisitionRejectionRow,
     AcquisitionRow,
     ActiveTransferRow,
+    ImportUnitJournalRow,
     RemovedAcquisitionRow,
 )
 from .snapshot import read_snapshot
@@ -69,29 +72,14 @@ class AcquisitionStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def add(
-        self,
-        record: AcquisitionRecord,
-        layout: PurePosixPath | None,
-        *,
-        folder_depth: int | None = None,
-    ) -> AcquisitionRecord:
-        """Persist a new acquisition, and its first transition, under one id.
-
-        ``folder_depth`` is how many leading segments of ``layout`` are the
-        title's folder, from the ``ImportLayout`` it was chosen with; None
-        means one.
-        """
+    def add(self, record: AcquisitionRecord, layout: PurePosixPath | None) -> AcquisitionRecord:
+        """Persist a new acquisition, and its first transition, under one id."""
 
         with store_session(self._engine) as session, session.begin():
-            return self._insert(session, record, layout, folder_depth)
+            return self._insert(session, record, layout)
 
     def resolve_or_add(
-        self,
-        record: AcquisitionRecord,
-        layout: PurePosixPath | None,
-        *,
-        folder_depth: int | None = None,
+        self, record: AcquisitionRecord, layout: PurePosixPath | None
     ) -> tuple[AcquisitionRecord, bool]:
         """Bind an active client handle once, or return its exact owner."""
 
@@ -100,7 +88,7 @@ class AcquisitionStore:
             or record.download_client is None
             or record.handle is None
         ):
-            return self.add(record, layout, folder_depth=folder_depth), True
+            return self.add(record, layout), True
         with store_session(self._engine) as session, session.begin():
             binding = session.get(ActiveTransferRow, (record.download_client, record.handle))
             if binding is not None:
@@ -144,7 +132,7 @@ class AcquisitionStore:
                     )
                 )
                 return existing, False
-            stored = self._insert(session, record, layout, folder_depth)
+            stored = self._insert(session, record, layout)
             session.add(
                 ActiveTransferRow(
                     download_client_key=record.download_client,
@@ -159,7 +147,6 @@ class AcquisitionStore:
         session: Session,
         record: AcquisitionRecord,
         layout: PurePosixPath | None,
-        folder_depth: int | None,
     ) -> AcquisitionRecord:
         row = AcquisitionRow(
             owner=record.target.owner,
@@ -171,7 +158,8 @@ class AcquisitionStore:
             quality_definition_id=record.quality,
             format_score=record.format_score,
             layout=str(layout) if layout is not None else None,
-            layout_folder_depth=folder_depth,
+            # NULL is one, as every row written before the column reads.
+            layout_folder_depth=record.folder_depth if record.folder_depth > 1 else None,
             superseded_by=None,
             superseded_at=None,
             superseded_reason=None,
@@ -202,12 +190,17 @@ class AcquisitionStore:
         self._append(session, stored)
         return stored
 
-    def update(self, record: AcquisitionRecord) -> AcquisitionRecord:
+    def update(
+        self, record: AcquisitionRecord, *, committing_import: bool = False
+    ) -> AcquisitionRecord:
         """Persist a transition and append it to history.
 
         Rejections and the search failure are not rewritten: they are the
         search's verdict, decided once, and a later transfer failure does not
         change what was rejected. A retry is a new acquisition, never an update.
+
+        While an import of it is unfinished, only that import's own commit step
+        (``committing_import``) may move it out of grabbed (ADR-0091).
         """
 
         with store_session(self._engine) as session, session.begin():
@@ -218,6 +211,12 @@ class AcquisitionStore:
                 raise SupersededAcquisitionError(record.id, str(row.superseded_by))
             if record.state not in ACQUISITION_TRANSITIONS[AcquisitionState(row.state)]:
                 raise AcquisitionTransitionError(record.id, row.state, record.state.value)
+            if (
+                not committing_import
+                and row.state == AcquisitionState.GRABBED.value
+                and record.state is not AcquisitionState.GRABBED
+            ):
+                _require_no_open_import(session, row.id)
             row.state = record.state.value
             row.message = record.message
             row.import_failures_json = _import_failures_value(record)
@@ -250,6 +249,7 @@ class AcquisitionStore:
             record = self._value(session, row)
             if row.superseded_by is not None:
                 raise SupersededAcquisitionError(acquisition_id, str(row.superseded_by))
+            _require_no_open_import(session, row.id)
             session.add(
                 RemovedAcquisitionRow(
                     acquisition_id=row.id,
@@ -325,15 +325,6 @@ class AcquisitionStore:
             return self._value(session, row), (
                 PurePosixPath(row.layout) if row.layout is not None else None
             )
-
-    def folder_depth(self, acquisition_id: str) -> int:
-        """How many leading segments of the stored layout are the title's folder."""
-
-        with read_snapshot(self._engine) as session:
-            row = session.get(AcquisitionRow, self._identifier(acquisition_id))
-            if row is None:
-                raise LookupError("this download is no longer recorded")
-            return row.layout_folder_depth or 1
 
     def list(
         self,
@@ -573,7 +564,7 @@ class AcquisitionStore:
                     and row.layout == candidates[0].layout
                     and row.layout_folder_depth == candidates[0].layout_folder_depth
                     for row, value in zip(candidates[1:], values[1:], strict=True)
-                )
+                ) and not any(_open_import(session, row.id) for row in candidates[1:])
                 report: dict[str, object] = {
                     "client": client,
                     "handle": handle,
@@ -785,9 +776,30 @@ class AcquisitionStore:
                     row.manual,
                     None if row.search_failure is None else _search_failure(row.search_failure),
                     _import_failures(row.import_failures_json),
+                    row.layout_folder_depth or 1,
                 )
             )
         return tuple(values)
+
+
+def _open_import(session: Session, identifier: int) -> bool:
+    journal = ImportUnitJournalRow
+    return (
+        session.scalars(
+            select(journal.id)
+            .where(
+                journal.acquisition_id == str(identifier),
+                journal.phase.not_in(CLOSED_PHASES),
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def _require_no_open_import(session: Session, identifier: int) -> None:
+    if _open_import(session, identifier):
+        raise ImportUnfinishedError("an import of this download is unfinished")
 
 
 def _import_failures_value(record: AcquisitionRecord) -> str | None:

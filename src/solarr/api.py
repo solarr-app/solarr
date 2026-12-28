@@ -118,6 +118,7 @@ from solarr.profiles import CustomFormatService, QualityProfileService, QualityS
 from solarr.provider_status import ProviderStatusService
 from solarr.provisioning import IndexerProvisioning
 from solarr.quality import VIDEO_DOMAIN, QualityCatalog, QualityRegistry
+from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.reserved_paths import everything_under
@@ -170,6 +171,7 @@ from solarr.storage import (
     CustomFormatStore,
     FileOrganizationStore,
     HostSettingsStore,
+    ImportJournalStore,
     ItemFileStore,
     ItemMonitoringStore,
     JobStore,
@@ -193,6 +195,7 @@ from solarr.storage import (
 from solarr.storage.naming import NamingSettingsStore
 from solarr.storage.preferences import InterfacePreferenceStore
 from solarr.subtitle_files import ExtraFileSettings
+from solarr.unit_import import unfinished_import
 from solarr.unused_transfers import UnusedTransfers
 from solarr.update_check import UpdateChecker, UpdateCheckSettings, fetch_github_releases
 from solarr.upgrades import ItemFileService, UpgradeService
@@ -445,7 +448,14 @@ def create_app(
             root_folders = RootFolderService(RootFolderStore(engine), writes)
             detail_store = TargetDetailStore(engine)
             monitoring_store = ItemMonitoringStore(engine)
-            details = LibraryDetailService(detail_store, monitoring_store, writes, events)
+            import_journal = ImportJournalStore(engine)
+            details = LibraryDetailService(
+                detail_store,
+                monitoring_store,
+                writes,
+                events,
+                partial(unfinished_import, import_journal),
+            )
             scene_numbering_settings = SceneNumberingSettings(HostSettingsStore(engine))
             scene_numbering_client = TheXemClient(
                 scene_numbering_settings,
@@ -693,6 +703,9 @@ def create_app(
                 media_types.removers(),
                 events,
                 target_title,
+                partial(unfinished_import, import_journal),
+                # Built below, after what it needs.
+                lambda target: imports.units.releasing(target),
             )
             removal_runner = LibraryRemovalRunner(removal)
             blocklist_store = BlocklistStore(engine)
@@ -719,6 +732,22 @@ def create_app(
             # Search, import and removal act on the same external transfers;
             # one set of per-transfer locks keeps them from interleaving.
             transfer_lifecycle = TransferLifecycle()
+            organization_journal = FileOrganizationStore(engine)
+
+            def organizing() -> tuple[LibraryTarget, ...]:
+                return tuple(operation.target for operation in organization_journal.active())
+
+            def publication_busy(target: LibraryTarget) -> str | None:
+                if target in organizing():
+                    return "the title's files are being organized"
+                if target in removal.removing():
+                    return "the title's files are being removed"
+                return None
+
+            def root_folder_of(target: LibraryTarget) -> str | None:
+                location = organization_location(target)
+                return None if location is None else location.root_path
+
             imports = ImportPlacement(
                 module_for=module_for,
                 policy_for=profiles.policy,
@@ -740,6 +769,9 @@ def create_app(
                 remove_subtitles=removal.remove_subtitles,
                 read_source=media_analysis.read_source,
                 stored_media=media_analysis.stored_facts,
+                journal=import_journal,
+                root_for=root_folder_of,
+                busy=publication_busy,
             )
             acquisition_removal = AcquisitionRemoval(
                 download_clients=download_clients,
@@ -748,6 +780,7 @@ def create_app(
                 store=acquisition_store,
                 transfer_lifecycle=transfer_lifecycle,
                 writes=writes,
+                imports=imports.units,
             )
             acquisitions = AcquisitionService(
                 judging=ReleaseJudge(
@@ -790,9 +823,14 @@ def create_app(
                 imports,
                 reachability=reachability,
                 stalls=StalledDownloads(
-                    stalled_download_settings, blocklist, acquisition_removal, stalls
+                    stalled_download_settings,
+                    blocklist,
+                    acquisition_removal,
+                    stalls,
+                    lambda identifier: import_journal.open_entry(identifier) is not None,
                 ),
                 completed=CompletedDownloads(completed_download_settings, acquisition_removal),
+                finish_retiring=imports.units.finish_retiring,
             )
 
             def dispatch_notification(event: ImportCompleted) -> None:
@@ -832,16 +870,16 @@ def create_app(
                 pack_rule=season_pack_settings.current,
             )
             unmonitor_deleted_settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
-            organization_journal = FileOrganizationStore(engine)
             missing_files = MissingFileScan(
                 files,
                 details,
                 root_folders.get,
-                lambda: tuple(operation.target for operation in organization_journal.active()),
+                organizing,
                 removal.removing,
                 lambda target: next(iter(target_modules(target)), None),
                 unmonitor_deleted_settings,
                 writes,
+                import_journal.active_targets,
             )
             catalog_refresh = CatalogRefreshService(
                 media_types.refreshers(),
@@ -916,6 +954,7 @@ def create_app(
                 lambda target, item_key: events.publish(ItemFileChanged(target, item_key)),
                 imports.stored_file_facts,
                 media_analysis.awaits_reading,
+                partial(unfinished_import, import_journal),
             )
             cleanup_store = CleanupStore(engine)
 
@@ -1066,6 +1105,8 @@ def create_app(
                 # In memory only: a restart issues a new code and the old dies.
                 app.state.setup_code = generate_setup_code()
                 _warn_open_first_run(web_url, app.state.setup_code)
+            # Before the monitor, which would import over an unfinished one.
+            imports.units.finish_all()
             acquisition_monitor.start()
             if health_check_interval is not None:
                 health_monitor = HealthCheckMonitor(
@@ -1139,6 +1180,10 @@ def create_app(
     @app.get("/openapi.json", dependencies=[SignedIn], include_in_schema=False)
     def openapi_schema() -> dict[str, object]:
         return app.openapi()
+
+    @app.exception_handler(ImportUnfinishedError)
+    async def import_unfinished(_request: Request, error: ImportUnfinishedError) -> Response:
+        return JSONResponse({"detail": str(error)}, status_code=409)
 
     @app.exception_handler(InstanceConflict)
     async def instance_conflict(_request: Request, error: InstanceConflict) -> Response:

@@ -28,7 +28,7 @@ from .snapshot import read_snapshot
 #: the new files and the superseded ones are being unlinked. ``unresolved``:
 #: recovery met a file it cannot account for and waits for a person.
 JournalPhase = Literal["staging", "publishing", "retiring", "done", "rolled_back", "unresolved"]
-_CLOSED: frozenset[str] = frozenset({"done", "rolled_back"})
+CLOSED_PHASES: frozenset[str] = frozenset({"done", "rolled_back"})
 #: Each phase and the phases an entry may enter it from.
 _MOVES: dict[JournalPhase, frozenset[str]] = {
     "publishing": frozenset({"staging", "unresolved"}),
@@ -94,7 +94,7 @@ class JournalEntry:
 
     @property
     def is_open(self) -> bool:
-        return self.phase not in _CLOSED
+        return self.phase not in CLOSED_PHASES
 
 
 def path_key(path: str) -> str:
@@ -199,7 +199,7 @@ class ImportJournalStore:
                 raise ValueError(f"import journal entry is {row.phase}; it cannot become {phase}")
             row.phase = phase
             row.message = message
-            if phase in _CLOSED:
+            if phase in CLOSED_PHASES:
                 session.execute(
                     delete(ImportUnitJournalPartRow).where(
                         ImportUnitJournalPartRow.journal_id == entry_id
@@ -209,21 +209,23 @@ class ImportJournalStore:
             return self._value(session, row)
 
     def note_failure(self, entry_id: int, message: str) -> None:
-        """Keep why a ``publishing`` entry stopped; its next move clears it."""
+        """Keep why a ``publishing`` or ``retiring`` entry stopped; its next
+        move replaces it."""
 
         with store_session(self._engine) as session, session.begin():
             acquire_write_lock(session)
             row = self._row(session, entry_id)
-            if row.phase == "publishing":
+            if row.phase in ("publishing", "retiring"):
                 row.message = message
 
-    def delete(self, entry_id: int) -> None:
-        """Drop an ``unresolved`` entry whose download is being removed; touches no file."""
+    def delete(self, entry_id: int, *, title_removed: bool = False) -> None:
+        """Drop an entry, touching no file: an ``unresolved`` one whose download
+        is being removed, or any open one whose title is."""
 
         with store_session(self._engine) as session, session.begin():
             acquire_write_lock(session)
             row = self._row(session, entry_id)
-            if row.phase != "unresolved":
+            if row.phase != "unresolved" and not (title_removed and row.phase not in CLOSED_PHASES):
                 raise ValueError(f"import journal entry is {row.phase}; it cannot be deleted")
             session.delete(row)
 
@@ -244,10 +246,23 @@ class ImportJournalStore:
     def active_targets(self) -> frozenset[LibraryTarget]:
         return frozenset(entry.target for entry in self.open_entries())
 
-    def held_items(self) -> frozenset[tuple[LibraryTarget, str]]:
-        return frozenset(
-            (entry.target, key) for entry in self.open_entries() for key in entry.item_keys
-        )
+    def holding(
+        self, target: LibraryTarget, item_keys: Sequence[str] = (), path: str | None = None
+    ) -> JournalEntry | None:
+        """An open entry that holds one of the title's items, or the name ``path``."""
+
+        wanted = set(item_keys)
+        key = None if path is None else path_key(path)
+        for entry in self.open_entries():
+            if entry.target == target and wanted.intersection(entry.item_keys):
+                return entry
+            names = (
+                *(part.destination for part in entry.parts),
+                *(old.path for old in entry.superseded),
+            )
+            if key is not None and key in map(path_key, names):
+                return entry
+        return None
 
     def protected_paths(self) -> frozenset[str]:
         """The source and staged path of every file an open entry has yet to publish."""
@@ -262,7 +277,7 @@ class ImportJournalStore:
     def _open(self, session: Session) -> tuple[JournalEntry, ...]:
         rows = session.scalars(
             select(ImportUnitJournalRow)
-            .where(ImportUnitJournalRow.phase.not_in(_CLOSED))
+            .where(ImportUnitJournalRow.phase.not_in(CLOSED_PHASES))
             .order_by(ImportUnitJournalRow.id)
         ).all()
         return tuple(self._value(session, row) for row in rows)

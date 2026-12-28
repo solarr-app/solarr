@@ -104,6 +104,7 @@ class AcquisitionMonitor:
         reachability: ClientReachability | None = None,
         stalls: StalledDownloads | None = None,
         completed: CompletedDownloads | None = None,
+        finish_retiring: Callable[[], None] | None = None,
     ) -> None:
         if interval <= 0:
             raise ValueError("download poll interval must be positive")
@@ -112,6 +113,9 @@ class AcquisitionMonitor:
         self._reachability = reachability
         self._stalls = stalls
         self._completed = completed
+        # Imports whose records are written but not yet retired (ADR-0091):
+        # no attempt on their acquisition will take them up again.
+        self._finish_retiring = finish_retiring
         self._interval = interval
         self._stopped = Event()
         self._lifecycle = Lock()
@@ -143,6 +147,11 @@ class AcquisitionMonitor:
 
         checked = imported = failed = 0
         grabbed: dict[str, str] = {}
+        if self._finish_retiring is not None:
+            try:
+                self._finish_retiring()
+            except Exception:
+                logger.exception("could not finish unfinished imports")
         for record in self._acquisitions.live():
             if self._stopped.is_set():
                 break
