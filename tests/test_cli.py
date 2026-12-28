@@ -1351,3 +1351,69 @@ def test_cli_percent_encodes_resource_keys_and_guards_empty_validation_loc(
         == 1
     )
     assert "request: bad body" in capsys.readouterr().err
+
+
+def test_cli_quality_profile_audiobook_domain_round_trip(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    video_default = _mapping(
+        _success(
+            database,
+            "quality-profile",
+            "add",
+            "video-cli",
+            "--name",
+            "Video CLI",
+            "--group",
+            "bluray-1080p",
+        )
+    )
+    assert video_default["domain"] == "video"
+
+    created = _mapping(
+        _success(
+            database,
+            "quality-profile",
+            "add",
+            "audio-cli",
+            "--name",
+            "Audio CLI",
+            "--domain",
+            "audiobook",
+            "--group",
+            "m4b-standard",
+            "--group",
+            "m4b-high",
+        )
+    )
+    assert created["domain"] == "audiobook"
+
+    updated = _mapping(
+        _success(
+            database,
+            "quality-profile",
+            "update",
+            "audio-cli",
+            "--name",
+            "Audio CLI Updated",
+            "--group",
+            "m4b-high",
+            "--group",
+            "flac",
+        )
+    )
+    assert updated["domain"] == "audiobook"
+    assert updated["name"] == "Audio CLI Updated"
+
+    mismatched = _run(
+        database,
+        "quality-profile",
+        "update",
+        "audio-cli",
+        "--name",
+        "Audio CLI Bad",
+        "--domain",
+        "video",
+        "--group",
+        "bluray-1080p",
+    )
+    assert mismatched.returncode == 1

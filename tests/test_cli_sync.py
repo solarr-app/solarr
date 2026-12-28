@@ -25,11 +25,18 @@ from solarr import cli
 from solarr.accounts import username_key
 from solarr.api import create_app
 from solarr.formats import SpecificationKind
+from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.queue import AcquisitionState
 from solarr_cli import server
 from solarr_cli.bodies import SPECIFICATION_KINDS
 from solarr_cli.commands import COMMANDS, HttpCommand, request_for
-from solarr_cli.parser import INTERPRETATION_SHAPES, MODIFIERS, SOURCES, build_parser
+from solarr_cli.parser import (
+    INTERPRETATION_SHAPES,
+    MODIFIERS,
+    QUALITY_DOMAINS,
+    SOURCES,
+    build_parser,
+)
 from solarr_parser import InterpretationShape, Modifier, Source
 
 _METHODS = frozenset({"get", "post", "put", "patch", "delete"})
@@ -335,6 +342,7 @@ def test_the_vocabulary_a_client_states_is_the_applications() -> None:
     assert SOURCES == tuple(Source)
     assert MODIFIERS == tuple(Modifier)
     assert INTERPRETATION_SHAPES == tuple(InterpretationShape)
+    assert QUALITY_DOMAINS == (VIDEO_DOMAIN, AUDIOBOOK_DOMAIN)
     assert set(SPECIFICATION_KINDS) == {kind.value for kind in SpecificationKind}
     assert set(server._SETTLED_STATES) == {AcquisitionState.IMPORTED, AcquisitionState.FAILED}
 

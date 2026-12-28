@@ -24,10 +24,13 @@ class MetadataCandidateResponse:
     host verbatim, which is what makes the add idempotent.
 
         Attributes:
+            abridged (bool | None):
+            authors (list[str]):
             held (HeldTargetResponse | None):
             id (str):
             kind (str):
             namespace (str):
+            narrators (list[str]):
             original_title (str):
             overview (str):
             poster (bool):
@@ -35,10 +38,13 @@ class MetadataCandidateResponse:
             year (int | None):
     """
 
+    abridged: bool | None
+    authors: list[str]
     held: HeldTargetResponse | None
     id: str
     kind: str
     namespace: str
+    narrators: list[str]
     original_title: str
     overview: str
     poster: bool
@@ -48,6 +54,11 @@ class MetadataCandidateResponse:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.held_target_response import HeldTargetResponse  # noqa: PLC0415
+
+        abridged: bool | None
+        abridged = self.abridged
+
+        authors = self.authors
 
         held: dict[str, Any] | None
         if isinstance(self.held, HeldTargetResponse):
@@ -60,6 +71,8 @@ class MetadataCandidateResponse:
         kind = self.kind
 
         namespace = self.namespace
+
+        narrators = self.narrators
 
         original_title = self.original_title
 
@@ -76,10 +89,13 @@ class MetadataCandidateResponse:
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "abridged": abridged,
+                "authors": authors,
                 "held": held,
                 "id": id,
                 "kind": kind,
                 "namespace": namespace,
+                "narrators": narrators,
                 "original_title": original_title,
                 "overview": overview,
                 "poster": poster,
@@ -95,6 +111,15 @@ class MetadataCandidateResponse:
         from ..models.held_target_response import HeldTargetResponse  # noqa: PLC0415
 
         d = dict(src_dict)
+
+        def _parse_abridged(data: object) -> bool | None:
+            if data is None:
+                return data
+            return cast(bool | None, data)
+
+        abridged = _parse_abridged(d.pop("abridged"))
+
+        authors = cast(list[str], d.pop("authors"))
 
         def _parse_held(data: object) -> HeldTargetResponse | None:
             if data is None:
@@ -117,6 +142,8 @@ class MetadataCandidateResponse:
 
         namespace = d.pop("namespace")
 
+        narrators = cast(list[str], d.pop("narrators"))
+
         original_title = d.pop("original_title")
 
         overview = d.pop("overview")
@@ -133,10 +160,13 @@ class MetadataCandidateResponse:
         year = _parse_year(d.pop("year"))
 
         metadata_candidate_response = cls(
+            abridged=abridged,
+            authors=authors,
             held=held,
             id=id,
             kind=kind,
             namespace=namespace,
+            narrators=narrators,
             original_title=original_title,
             overview=overview,
             poster=poster,

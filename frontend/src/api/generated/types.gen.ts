@@ -3682,9 +3682,21 @@ export type MediaFactsResponse = {
  */
 export type MediaKindResponse = {
     /**
+     * Acquisition Enabled
+     */
+    acquisition_enabled: boolean;
+    /**
      * Id
      */
     id: string;
+    /**
+     * Presentation Kind
+     */
+    presentation_kind: string;
+    /**
+     * Quality Domain
+     */
+    quality_domain: string;
 };
 
 /**
@@ -3713,6 +3725,14 @@ export type MetadataAlternateTitleResponse = {
  * host verbatim, which is what makes the add idempotent.
  */
 export type MetadataCandidateResponse = {
+    /**
+     * Abridged
+     */
+    abridged: boolean | null;
+    /**
+     * Authors
+     */
+    authors: Array<string>;
     held: HeldTargetResponse | null;
     /**
      * Id
@@ -3726,6 +3746,10 @@ export type MetadataCandidateResponse = {
      * Namespace
      */
     namespace: string;
+    /**
+     * Narrators
+     */
+    narrators: Array<string>;
     /**
      * Original Title
      */
@@ -4763,6 +4787,10 @@ export type ProfileBody = {
      */
     cutoff_format_score?: number;
     /**
+     * Domain
+     */
+    domain?: string | null;
+    /**
      * Format Scores
      */
     format_scores?: {
@@ -4822,6 +4850,10 @@ export type QualityAssignmentResponse = {
  */
 export type QualityDefinitionResponse = {
     /**
+     * Domain
+     */
+    domain: string;
+    /**
      * Id
      */
     id: string;
@@ -4857,6 +4889,10 @@ export type QualityProfileResponse = {
      * Cutoff Format Score
      */
     cutoff_format_score: number;
+    /**
+     * Domain
+     */
+    domain: string;
     /**
      * Format Scores
      */

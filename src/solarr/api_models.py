@@ -1301,6 +1301,9 @@ class MetadataCandidateResponse(BaseModel):
     #: browser must never be handed a CDN address to load (ADR-0038).
     poster: bool
     held: HeldTargetResponse | None
+    authors: list[str]
+    narrators: list[str]
+    abridged: bool | None
 
 
 class UnavailableKindResponse(BaseModel):
@@ -1363,6 +1366,7 @@ class QualityProfileResponse(BaseModel):
     id: int | None
     key: str
     name: str
+    domain: str
     #: Quality definition ids, grouped worst to best.
     groups: list[list[str]]
     language: str | None
@@ -1379,6 +1383,7 @@ class QualityDefinitionResponse(BaseModel):
 
     id: str
     name: str
+    domain: str
     source: str
     #: Every resolution this definition covers, as pixel heights.
     resolutions: list[int]
@@ -1437,6 +1442,9 @@ class MediaKindResponse(BaseModel):
     """One media kind the host runs: the owner its titles are filed under."""
 
     id: str
+    presentation_kind: str
+    quality_domain: str
+    acquisition_enabled: bool
 
 
 class SpecificationVerdictResponse(SpecificationResponse):

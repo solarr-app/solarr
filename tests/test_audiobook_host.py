@@ -67,6 +67,7 @@ _FEED_RELEASES: tuple[Release, ...] = ()
 _SEARCH_RELEASES: tuple[Release, ...] = ()
 _GRABBED: list[DownloadRequest] = []
 _METADATA_CATALOG: dict[tuple[str, str], MetadataResult] = {}
+_METADATA_SEARCH_RESULTS: tuple[MetadataCandidate, ...] = ()
 
 
 class _RecordingIndexer:
@@ -119,7 +120,7 @@ class _CatalogMetadataProvider:
 
     def search(self, request: MetadataQuery) -> tuple[MetadataCandidate, ...]:
         del request
-        return ()
+        return _METADATA_SEARCH_RESULTS
 
     def lookup(self, request: MetadataLookup) -> MetadataResult | None:
         return _METADATA_CATALOG.get((request.identifier.namespace, request.identifier.value))
@@ -313,10 +314,12 @@ def _seed_dune_pair(app: FastAPI, root_path: Path) -> tuple[LibraryTarget, Libra
 
 
 def _reset_recordings() -> None:
+    global _METADATA_SEARCH_RESULTS
     _FEED_REQUESTS.clear()
     _SEARCH_QUERIES.clear()
     _GRABBED.clear()
     _METADATA_CATALOG.clear()
+    _METADATA_SEARCH_RESULTS = ()
 
 
 def _table_count(database: Path, table: str) -> int:
@@ -567,3 +570,153 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
     )
     assert isinstance(cli_resolved, dict)
     assert len(cast(list[object], cli_resolved["claims"])) == 1
+
+
+def test_quality_profiles_and_definitions_expose_and_preserve_domain(tmp_path: Path) -> None:
+    _reset_recordings()
+    database = tmp_path / "library.db"
+    app = create_app(database, "api-secret", plugins=_plugins())
+    with TestClient(app) as client:
+        movie_target, audiobook_target = _seed_dune_pair(app, tmp_path / "library")
+
+        definitions = client.get("/api/v1/quality-definitions", headers=HEADERS)
+        assert definitions.status_code == 200, definitions.text
+        def_rows = definitions.json()
+        assert [row["domain"] for row in def_rows[:1]] == ["video"]
+        assert {row["domain"] for row in def_rows} == {"video", "audiobook"}
+        assert any(row["domain"] == "video" and row["id"] == "bluray-1080p" for row in def_rows)
+        assert any(row["domain"] == "audiobook" and row["id"] == "m4b-high" for row in def_rows)
+
+        created = client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={
+                "key": "audio-lossless",
+                "name": "Audio Lossless",
+                "domain": "audiobook",
+                "groups": [["m4b-high"], ["flac"]],
+            },
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["domain"] == "audiobook"
+
+        updated = client.put(
+            "/api/v1/quality-profiles/audio-lossless",
+            headers=HEADERS,
+            json={
+                "name": "Audio Preferred",
+                "groups": [["m4b-standard"], ["m4b-high"], ["flac"]],
+            },
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["domain"] == "audiobook"
+        assert updated.json()["name"] == "Audio Preferred"
+
+        mismatched = client.put(
+            "/api/v1/quality-profiles/audio-lossless",
+            headers=HEADERS,
+            json={
+                "name": "Audio Preferred",
+                "domain": "video",
+                "groups": [["bluray-1080p"]],
+            },
+        )
+        assert mismatched.status_code == 422, mismatched.text
+
+        reserved_audio = client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={
+                "key": "default-audiobook",
+                "name": "Reserved Audio",
+                "domain": "audiobook",
+                "groups": [["m4b-high"]],
+            },
+        )
+        assert reserved_audio.status_code == 422, reserved_audio.text
+
+        derived_audio = client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={
+                "name": "Default Audiobook",
+                "domain": "audiobook",
+                "groups": [["m4b-high"]],
+            },
+        )
+        assert derived_audio.status_code == 201, derived_audio.text
+        assert derived_audio.json()["key"] == "default-audiobook-2"
+
+        audio_to_movie = client.put(
+            "/api/v1/quality-profile-assignments",
+            headers=HEADERS,
+            json={
+                "target": f"{movie_target.owner}/{movie_target.key}",
+                "profile": "audio-lossless",
+            },
+        )
+        assert audio_to_movie.status_code == 422, audio_to_movie.text
+
+        video_to_audio = client.put(
+            "/api/v1/quality-profile-assignments",
+            headers=HEADERS,
+            json={
+                "target": f"{audiobook_target.owner}/{audiobook_target.key}",
+                "profile": "video-hd",
+            },
+        )
+        assert video_to_audio.status_code == 422, video_to_audio.text
+
+
+def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path) -> None:
+    global _METADATA_SEARCH_RESULTS
+    _reset_recordings()
+    _METADATA_SEARCH_RESULTS = (
+        MetadataCandidate(
+            kind=MetadataKind.AUDIOBOOK,
+            identifier=MetadataIdentifier("audible", "com:B002V1OF70"),
+            title="Dune",
+            year=2007,
+            authors=("Frank Herbert",),
+            narrators=("Scott Brick", "Orlagh Cassidy"),
+            abridged=False,
+        ),
+    )
+    database = tmp_path / "library.db"
+    _configure_providers(database, with_metadata=True)
+    app = create_app(database, "api-secret", plugins=_plugins())
+    with TestClient(app) as client:
+        kinds = client.get("/api/v1/media-kinds", headers=HEADERS)
+        assert kinds.status_code == 200, kinds.text
+        assert kinds.json() == [
+            {
+                "id": "audiobook",
+                "presentation_kind": "audiobook",
+                "quality_domain": "audiobook",
+                "acquisition_enabled": False,
+            },
+            {
+                "id": "movie",
+                "presentation_kind": "movie",
+                "quality_domain": "video",
+                "acquisition_enabled": True,
+            },
+            {
+                "id": "tv",
+                "presentation_kind": "series",
+                "quality_domain": "video",
+                "acquisition_enabled": True,
+            },
+        ]
+
+        answer = client.get(
+            "/api/v1/metadata/search",
+            headers=HEADERS,
+            params={"query": "Dune", "kind": "audiobook"},
+        )
+        assert answer.status_code == 200, answer.text
+        (candidate,) = answer.json()["candidates"]
+        assert candidate["kind"] == "audiobook"
+        assert candidate["authors"] == ["Frank Herbert"]
+        assert candidate["narrators"] == ["Scott Brick", "Orlagh Cassidy"]
+        assert candidate["abridged"] is False

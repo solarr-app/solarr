@@ -2095,6 +2095,16 @@ msgstr "Audio: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "kind.audiobook"
+msgstr "Audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.audiobook"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.title"
 msgstr "Automatic search"
 

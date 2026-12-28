@@ -14,12 +14,14 @@ import { formattingLocale, type LocaleTag } from './locales'
  * which would tell a reader nothing and hide a real integration gap.
  */
 const kindKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'kind.audiobook',
   movie: 'kind.movie',
   series: 'kind.series',
 }
 
 /** Media kinds as the host lists them (`GET /api/v1/media-kinds`): owners, not item kinds. */
 const mediaKindKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'mediaKind.audiobook',
   movie: 'mediaKind.movie',
   tv: 'mediaKind.tv',
 }

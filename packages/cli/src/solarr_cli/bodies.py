@@ -263,10 +263,12 @@ def profile_body(arguments: argparse.Namespace) -> ProfileBody:
             raise ValueError(f"score for {format_key.strip()!r} must be an integer") from None
     minimum = argument(arguments, "min_score")
     cutoff_score = argument(arguments, "cutoff_score")
+    domain = optional_string(arguments, "domain")
     return ProfileBody(
         key=required_string(arguments, "key"),
         name=required_string(arguments, "name"),
         groups=groups,
+        domain=UNSET if domain is None else domain,
         language=optional_string(arguments, "language"),
         format_scores=ProfileBodyFormatScores.from_dict(scores),
         min_format_score=minimum if isinstance(minimum, int) else 0,

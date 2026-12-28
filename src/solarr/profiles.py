@@ -447,6 +447,14 @@ class QualityProfileService:
     def registry(self) -> QualityRegistry:
         return self._registry
 
+    @property
+    def domains(self) -> tuple[str, ...]:
+        """Quality domains registered with this service, in catalog order."""
+
+        if self._catalog is not None:
+            return self._catalog.domains
+        return (self._registry.domain,)
+
     def registry_for(self, domain: str) -> QualityRegistry:
         """The quality registry for ``domain``."""
 

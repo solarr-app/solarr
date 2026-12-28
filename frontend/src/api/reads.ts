@@ -29,6 +29,7 @@ import type {
   ItemGroupResponse,
   ItemRowResponse,
   LibraryRowResponse,
+  MediaKindResponse,
   MetadataAlternateTitleResponse,
   MetadataIdentifierResponse,
   MetadataRatingResponse,
@@ -745,6 +746,14 @@ export type SpecificationRow = {
   label: string
 }
 
+/** One media kind the host runs, with its domain and acquisition capability. */
+export type MediaKindRow = {
+  id: string
+  presentationKind: string
+  qualityDomain: string
+  acquisitionEnabled: boolean
+}
+
 export type CustomFormatRow = {
   key: string
   name: string
@@ -1246,6 +1255,15 @@ function toSpecification(row: SpecificationResponse): SpecificationRow {
     negate: row.negate,
     parameters: { ...row.parameters },
     required: row.required,
+  }
+}
+
+export function toMediaKind(row: MediaKindResponse): MediaKindRow {
+  return {
+    acquisitionEnabled: row.acquisition_enabled,
+    id: row.id,
+    presentationKind: row.presentation_kind,
+    qualityDomain: row.quality_domain,
   }
 }
 

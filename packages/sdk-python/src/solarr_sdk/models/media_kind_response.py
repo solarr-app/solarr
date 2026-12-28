@@ -16,20 +16,35 @@ class MediaKindResponse:
     """One media kind the host runs: the owner its titles are filed under.
 
     Attributes:
+        acquisition_enabled (bool):
         id (str):
+        presentation_kind (str):
+        quality_domain (str):
     """
 
+    acquisition_enabled: bool
     id: str
+    presentation_kind: str
+    quality_domain: str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        acquisition_enabled = self.acquisition_enabled
+
         id = self.id
+
+        presentation_kind = self.presentation_kind
+
+        quality_domain = self.quality_domain
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "acquisition_enabled": acquisition_enabled,
                 "id": id,
+                "presentation_kind": presentation_kind,
+                "quality_domain": quality_domain,
             }
         )
 
@@ -38,10 +53,19 @@ class MediaKindResponse:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         d = dict(src_dict)
+        acquisition_enabled = d.pop("acquisition_enabled")
+
         id = d.pop("id")
 
+        presentation_kind = d.pop("presentation_kind")
+
+        quality_domain = d.pop("quality_domain")
+
         media_kind_response = cls(
+            acquisition_enabled=acquisition_enabled,
             id=id,
+            presentation_kind=presentation_kind,
+            quality_domain=quality_domain,
         )
 
         media_kind_response.additional_properties = d

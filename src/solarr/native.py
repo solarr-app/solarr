@@ -343,6 +343,7 @@ def quality_definition_payload(definition: QualityDefinition) -> dict[str, objec
     return {
         "id": definition.id,
         "name": definition.name,
+        "domain": definition.domain,
         "source": definition.source.value
         if definition.source is not None
         else Source.UNKNOWN.value,
@@ -356,6 +357,7 @@ def quality_profile_payload(profile: QualityProfile) -> dict[str, object]:
         "id": profile.id,
         "key": profile.key,
         "name": profile.name,
+        "domain": profile.domain,
         "groups": [list(group.definition_ids) for group in profile.groups],
         "language": profile.language.value if profile.language is not None else None,
         "format_scores": dict(sorted(profile.format_scores.items())),
@@ -1095,6 +1097,9 @@ def metadata_candidate_payload(
         # (ADR-0038).
         "poster": bool(candidate.poster_url),
         "held": None if held is None else {"owner": held.owner, "key": held.key},
+        "authors": list(candidate.authors),
+        "narrators": list(candidate.narrators),
+        "abridged": candidate.abridged,
     }
 
 

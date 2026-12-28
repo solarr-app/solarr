@@ -85,7 +85,6 @@ from solarr.native import (
 )
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import (
-    AUDIOBOOK_DOMAIN,
     VIDEO_DOMAIN,
     QualityCatalog,
     QualityProfile,
@@ -307,11 +306,13 @@ def _tv_record(arguments: argparse.Namespace) -> TvRecord:
     return _series(SeriesBody.model_validate(series_body(arguments).to_dict()))
 
 
-def _quality_profile(arguments: argparse.Namespace) -> QualityProfile:
+def _quality_profile(
+    arguments: argparse.Namespace, *, default_domain: str = VIDEO_DOMAIN
+) -> QualityProfile:
     from solarr.routes.quality import ProfileBody, _profile
 
     body = ProfileBody.model_validate(profile_body(arguments).to_dict())
-    return _profile(body, required_string(arguments, "key"))
+    return _profile(body, required_string(arguments, "key"), default_domain=default_domain)
 
 
 def _media_kinds() -> tuple[str, ...]:
@@ -367,13 +368,17 @@ def _execute_profile(arguments: argparse.Namespace, profiles: QualityProfileServ
     if action == "definitions":
         return [
             _definition_json(item)
-            for domain in (VIDEO_DOMAIN, AUDIOBOOK_DOMAIN)
+            for domain in profiles.domains
             for item in profiles.registry_for(domain).definitions
         ]
-    if action in ("add", "update"):
-        profile = _quality_profile(arguments)
-        saved = profiles.add(profile) if action == "add" else profiles.replace(profile)
-        return _profile_json(saved)
+    if action == "add":
+        return _profile_json(profiles.add(_quality_profile(arguments)))
+    if action == "update":
+        key = required_string(arguments, "key")
+        held = profiles.get(key)
+        return _profile_json(
+            profiles.replace(_quality_profile(arguments, default_domain=held.domain))
+        )
     if action == "list":
         return [_profile_json(profile) for profile in profiles.list()]
     if action == "assignment":

@@ -24,6 +24,7 @@ class QualityProfileResponse:
     Attributes:
         cutoff (None | str):
         cutoff_format_score (int):
+        domain (str):
         format_scores (QualityProfileResponseFormatScores):
         groups (list[list[str]]):
         id (int | None):
@@ -37,6 +38,7 @@ class QualityProfileResponse:
 
     cutoff: None | str
     cutoff_format_score: int
+    domain: str
     format_scores: QualityProfileResponseFormatScores
     groups: list[list[str]]
     id: int | None
@@ -57,6 +59,8 @@ class QualityProfileResponse:
         cutoff = self.cutoff
 
         cutoff_format_score = self.cutoff_format_score
+
+        domain = self.domain
 
         format_scores = self.format_scores.to_dict()
 
@@ -88,6 +92,7 @@ class QualityProfileResponse:
             {
                 "cutoff": cutoff,
                 "cutoff_format_score": cutoff_format_score,
+                "domain": domain,
                 "format_scores": format_scores,
                 "groups": groups,
                 "id": id,
@@ -118,6 +123,8 @@ class QualityProfileResponse:
         cutoff = _parse_cutoff(d.pop("cutoff"))
 
         cutoff_format_score = d.pop("cutoff_format_score")
+
+        domain = d.pop("domain")
 
         format_scores = QualityProfileResponseFormatScores.from_dict(
             d.pop("format_scores")
@@ -157,6 +164,7 @@ class QualityProfileResponse:
         quality_profile_response = cls(
             cutoff=cutoff,
             cutoff_format_score=cutoff_format_score,
+            domain=domain,
             format_scores=format_scores,
             groups=groups,
             id=id,

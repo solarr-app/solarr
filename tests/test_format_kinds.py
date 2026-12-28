@@ -78,7 +78,26 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
     answer = client.get("/api/v1/media-kinds", headers=HEADERS)
 
     assert answer.status_code == 200, answer.text
-    assert answer.json() == [{"id": "audiobook"}, {"id": "movie"}, {"id": "tv"}]
+    assert answer.json() == [
+        {
+            "id": "audiobook",
+            "presentation_kind": "audiobook",
+            "quality_domain": "audiobook",
+            "acquisition_enabled": False,
+        },
+        {
+            "id": "movie",
+            "presentation_kind": "movie",
+            "quality_domain": "video",
+            "acquisition_enabled": True,
+        },
+        {
+            "id": "tv",
+            "presentation_kind": "series",
+            "quality_domain": "video",
+            "acquisition_enabled": True,
+        },
+    ]
 
 
 def test_a_name_needs_to_be_distinct_only_among_formats_sharing_a_kind(
