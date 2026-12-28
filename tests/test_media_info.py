@@ -217,7 +217,8 @@ def _tagged(
     audio = [
         _stream(index, "audio", codec_name="opus", tags=tags) for index, tags in enumerate(streams)
     ]
-    return read_probe({"format": {"tags": container}, "streams": audio}).tags
+    # Ogg and Opus files are both this container.
+    return read_probe({"format": {"format_name": "ogg", "tags": container}, "streams": audio}).tags
 
 
 def test_read_probe_extracts_bounded_audio_tags_and_from_stored_reads_legacy_revision_2() -> None:
@@ -252,10 +253,25 @@ def test_tag_keys_match_in_any_case_and_the_container_wins_over_the_first_audio_
     ) == (("title", "Chapter 1"), ("artist", "Author"), ("album", "Container"), ("asin", "B00X"))
 
 
+@pytest.mark.parametrize(
+    "container,video",
+    [("matroska,webm", False), ("matroska,webm", True), ("ogg", True), ("mp3", False)],
+)
+def test_a_track_name_is_not_the_files_title_outside_an_ogg_audio_file(
+    container: str, video: bool
+) -> None:
+    streams = [_stream(0, "audio", codec_name="dts", tags={"title": "DTS-HD MA 5.1"})]
+    if video:
+        streams.append(_stream(1, "video", codec_name="theora"))
+    document: dict[str, object] = {"format": {"format_name": container}, "streams": streams}
+
+    assert read_probe(document).tags == ()
+
+
 def test_tag_values_from_an_untrusted_file_are_bounded_and_cleaned() -> None:
     tags = _tagged(
         {
-            "title": "a\x00b\nc\x1b\ud800d",
+            "title": "a\x00b\nc\x1b\ud800d\u2028e\u2029f",
             "artist": 7,
             "album": ["x"],
             "genre": "\x00\n",
@@ -264,26 +280,30 @@ def test_tag_values_from_an_untrusted_file_are_bounded_and_cleaned() -> None:
     )
 
     assert dict(tags).keys() == {"title", "comment"}
-    assert dict(tags)["title"] == "a b c  d"
+    assert dict(tags)["title"] == "a b c  d e f"
     assert dict(tags)["comment"] == ("long " * 205)[:1024].rstrip()
+    # Leading space does not count against the limit.
+    assert _tagged({"title": " \n" * 100_000 + "Late"}) == (("title", "Late"),)
 
 
 @pytest.mark.parametrize("given,allowed", [(None, 300.0), (10.0, 10.0), (900.0, 300.0)])
 def test_a_reads_time_limit_never_exceeds_the_readers_own(
-    given: float | None, allowed: float
+    monkeypatch: pytest.MonkeyPatch, given: float | None, allowed: float
 ) -> None:
     limits: list[float] = []
+    now = [100.0]
+    monkeypatch.setattr("solarr.media_info.monotonic", lambda: now[0])
 
     def run(_arguments: Sequence[str], timeout: float) -> str:
         limits.append(timeout)
+        now[0] += 4
         return json.dumps(_DOCUMENT)
 
     reader = FfprobeReader("ffprobe", run=run)
     reader.read(Path("/m/file.mkv"), timeout=given)
 
-    assert limits[0] == pytest.approx(allowed, abs=1)
-    # One budget covers all of a file's probes.
-    assert all(limit <= limits[0] for limit in limits)
+    # One budget covers all of a file's probes: the frame read has what is left.
+    assert limits == [allowed, allowed - 4]
 
 
 @pytest.mark.parametrize("remaining", [0.0, -5.0])

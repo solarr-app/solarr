@@ -151,7 +151,7 @@ class MediaFacts:
     #: Only streams that state a language, as upstream keeps them.
     subtitles: tuple[SubtitleTrack, ...] = ()
     #: ``(name, value)`` for each of ``_TAG_NAMES`` the file states, from the
-    #: container, else from its first audio stream (where Ogg keeps them). A
+    #: container, else in an Ogg audio file from its first audio stream. A
     #: reading stored before tags were kept has none.
     tags: tuple[tuple[str, str], ...] = ()
 
@@ -241,10 +241,12 @@ def _tag_value(value: object) -> str:
 
     if not isinstance(value, str):
         return ""
+    # Cut before walking it: a value can be megabytes long.
     line = "".join(
-        " " if unicodedata.category(character) in ("Cc", "Cs") else character for character in value
+        " " if unicodedata.category(character) in ("Cc", "Cs", "Zl", "Zp") else character
+        for character in value.lstrip()[:_TAG_LIMIT]
     )
-    return line.strip()[:_TAG_LIMIT].rstrip()
+    return line.strip()
 
 
 def _kept_tags(*sections: Json) -> tuple[tuple[str, str], ...]:
@@ -465,7 +467,10 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
         for stream in _streams(document, "subtitle")
         if _tag(stream, "language")
     )
-    tags = _kept_tags(format_section, *audio_streams[:1])
+    # Ogg (Vorbis, Opus) keeps a file's comments on its stream. Elsewhere a
+    # stream's tags name the track ("Commentary"), not the file.
+    stream_comments = audio_streams[:1] if container == "ogg" and video_stream is None else []
+    tags = _kept_tags(format_section, *stream_comments)
     return MediaFacts(container, duration, video, audio, subtitles, tags)
 
 
