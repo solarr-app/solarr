@@ -68,8 +68,8 @@ file paths.
 
 - Keep `item_files` as the logical per-item header so existing row IDs and
   Sonarr/Radarr `compat_resource_ids` stay intact.
-- Add `item_file_parts` (`item_file_id`, `path`, `relative_path`, `role`,
-  `size`, `track_order`) with non-unique paths and deduplicated path-based size
+- Add `item_file_parts` (`item_file_id`, `position`, `path`, `role`, `size`,
+  `missing`; settled in ADR-0091) with non-unique paths and deduplicated path-based size
   accounting.
 - Keep probed media facts solely in path-keyed `media_info` (ADR-0070) — never
   duplicate `media_info_json` onto part rows.

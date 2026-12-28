@@ -69,8 +69,8 @@ row IDs, `compat_resource_ids` and existing columns. The new child table
   the same path when their items share a file (a multi-episode video).
   Refusing one path for two **titles** is unchanged from ADR-0081.
 - The header's `path` is the first primary part by `position`. The header's
-  `size` is the sum of the primary parts' sizes, each path counted once, or
-  `NULL` when any primary size is unknown.
+  `size` is the sum of all its parts' sizes, or `NULL` when any part's size is
+  unknown.
 - Probed media facts stay keyed by path in `media_info` (ADR-0070). Parts never
   carry `media_info_json`.
 - Within one item, a sibling-collision or superseded check compares every part
@@ -100,26 +100,27 @@ A header is in one of three presence states, read from its primary parts:
 | --- | --- |
 | present | no primary part is `missing` |
 | incomplete | some, not all, primary parts are `missing` |
-| missing | every primary part is `missing` |
+| missing | every primary part is absent |
 
-`ItemFile.incomplete` is true when **any** primary part is missing, so it is
-also true in the `missing` state. Consumers that ask "is something absent"
-read the flag; consumers that decide what to do with the item read the state.
-A single-file item has one primary part, so it is only ever `present` or
-`missing`, as now.
+`missing` is not a resting state. The scan that finds every primary part absent
+forgets the record, as it does today for a single file (ADR-0078). A
+single-file item is therefore never `incomplete`: its one part is there, or its
+record is forgotten. `ItemFile.incomplete` is true when any primary part is
+flagged `missing`.
 
 Each consumer's rule:
 
 - **Wanted and RSS.** An `incomplete` item counts as having a file. A
-  mount glitch or one lost chapter never triggers a re-download. A `missing`
-  item is handled as a single-file item is handled today.
-- **Monitoring.** Nothing unmonitors an item automatically. Losing chapter 17
-  of 40 keeps the other 39 owned and the item monitored.
+  mount glitch or one lost chapter never triggers a re-download. An item
+  whose record was forgotten has no file, as today.
+- **Monitoring.** An `incomplete` item is never unmonitored: losing chapter 17
+  of 40 keeps the other 39 owned and the item monitored. Losing every primary
+  part applies the existing unmonitor policy of ADR-0078.
 - **Restoration.** A scan recomputes `missing` for every part, even when the
   target's cheap "nothing changed" check would skip it. Putting chapter 17 back
   clears `incomplete` on the next scan.
 - **Scanning while busy.** A scan skips a title while an organization,
-  removal, or unfinished publication journal (section 4) names it, as it does
+  removal, or open publication journal (section 4) names it, as it does
   now for organization and removal.
 - **API and UI.** Native payloads add an `incomplete` boolean and a `parts`
   list with each part's `missing` flag. The UI shows the flag. Compat payloads
@@ -148,15 +149,19 @@ one `.m4b` is a journaled unit; so is replacing one `.m4b` with 40 MP3s.
 - `unresolved`, a review state. It is entered when recovery finds evidence it
   cannot match. Nothing is deleted in that state. The entry is reported for a
   person, and its files stay protected from removal and unused-transfer cleanup
-  until resolved.
+  until resolved. There are two ways out. Reconciliation checks the evidence
+  again each time it runs, so moving a foreign file away lets publication
+  finish. Removing the acquisition drops the journal entry and leaves every
+  file where it is.
 
 The journal is a SQLite table written by `storage/import_journal.py`, created
 by migration `0062`. Each entry stores: the target, its item keys, the
 acquisition ID, the root path, and for every part its staged path, destination
 path and the expected filesystem identity (device, inode, size) of the staged
 file. It also stores each superseded managed part's path and the identity it had
-when the unit started. Identity is only compared during the operation and is
-cleared at `done`. It is never an asset's ID (section 5, requirement 1).
+when the unit started. Identity is only compared during the operation. Closing an
+entry deletes its part rows and the identities with them. It is never an
+asset's ID (requirement 1 below).
 
 **Staging.** Every part is written under a Solarr-owned temporary name in its
 destination folder, so each publish is a same-filesystem `os.replace`. Before
@@ -191,11 +196,14 @@ A superseded path is unlinked only if no current record names it and its
 identity still matches the one recorded. Recovery in `retiring` does only this
 unlinking, then moves to `done`.
 
-**Done** closes the entry. A journal entry in `staging`, `publishing` or
-`retiring` is active.
+**Open and closed.** `done` and `rolled_back` close an entry; its row stays as
+the record of the outcome. An entry in any other phase, `unresolved` included,
+is open. While an entry is open, no other import starts for its items.
 
-**Startup.** Reconciliation runs in `api.py` before `acquisition_monitor.start()`,
-so no new grab is imported while the journal is open.
+**When reconciliation runs.** At startup, in `api.py`, before
+`acquisition_monitor.start()`. An import attempt also reconciles its
+acquisition's open entry first, so an error that did not stop the process, or a
+root folder that was away at startup, is retried without a restart.
 
 **What the guarantee covers.** The journal makes Solarr's records and its
 recovery consistent with the disk. The inventory describes the old set until
@@ -206,8 +214,8 @@ because the filesystem is not atomic across files. The journal bounds how long
 the mix lasts, and it does not hide it.
 
 **Other paths.** `acquisition_removal.py` and `unused_transfers.py` treat
-active journal source and staged paths as protected: they neither delete nor
-flag them until the entry is `done` or `rolled_back`. A journaled unit's commit
+the source and staged paths of an open entry as protected: they neither delete
+nor flag them until it is closed. A journaled unit's commit
 is one transaction, unlike the per-record writes of a single-file import.
 
 ### 5. Migration `0061` guard (ADR-0081 invariant 5, read exactly)
@@ -257,7 +265,7 @@ ADR-0081 listed six requirements for any later split. Each one holds here:
 
 1. **No device or inode as identity.** Parts are identified by header and
    position. Device and inode appear only in the journal, compared during one
-   operation and cleared at `done`. They are not an asset's ID.
+   operation and deleted when its entry closes. They are not an asset's ID.
 2. **Compat IDs kept, retired ones never reused.** Headers keep their IDs, and
    migration `0061` backfills one part per existing header without touching
    `compat_resource_ids` (section 2).
@@ -305,8 +313,8 @@ ADR-0081 listed six requirements for any later split. Each one holds here:
   see the reason, not a partial move.
 - The inventory describes an unfinished multi-part publication only through the
   journal, so startup reconciliation must run before monitors start.
-- The journal is the only new durable state for imports. It is deleted at
-  `done`, and its unresolved entries are the only items that need a person.
+- The journal is the only new durable state for imports. Its `unresolved`
+  entries are the only ones that need a person.
 
 ## What would reopen this
 

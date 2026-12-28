@@ -275,8 +275,8 @@ section 3's path.
 
 **States.** `phase`: `staging → publishing → retiring → done`, plus
 `rolled_back` (reachable only from `staging`) and `unresolved` (recovery found
-evidence it cannot match). `done` and `rolled_back` are terminal. How a person
-resolves `unresolved` is not decided yet.
+evidence it cannot match). `done` and `rolled_back` close an entry; every other
+phase is open, `unresolved` included.
 
 **Invariants (planned).**
 
@@ -288,10 +288,12 @@ resolves `unresolved` is not decided yet.
 - M3. A superseded part is unlinked only if no current record names its path and
   its identity still matches. Unmanaged files (`cover.jpg`, `metadata.json`) are
   never touched.
-- M4. Startup reconciliation runs before `acquisition_monitor.start()`. A scan
-  or removal skips a title whose journal is active.
-- M5. Active journal source and staged paths are protected in
-  `acquisition_removal.py` and `unused_transfers.py` until the entry is closed.
+- M4. Reconciliation runs at startup before `acquisition_monitor.start()`, and
+  before an import attempt whose acquisition has an open entry. While an entry
+  is open, a missing-file scan skips its title and no other import starts for
+  its items.
+- M5. The source and staged paths of an open entry are protected in
+  `acquisition_removal.py` and `unused_transfers.py`.
 - M6. Unlike file organization (O2), publication replaces names with
   `os.replace`, because one chapter may take another's name. The old bytes are
   gone once that happens, which is why nothing rolls back after `publishing`.
@@ -304,9 +306,11 @@ resolves `unresolved` is not decided yet.
 | publishing | each part | staged file's identity, or destination already holding it | publishing (advance) | per part |
 | publishing | every part in place | — | retiring | one transaction (M2) |
 | retiring | after that commit | superseded path unnamed and identity matches | done | unlink, then close the entry |
-| staging (startup) | recovery | staged identity matches | rolled_back | deletes only its own staged files |
-| publishing / retiring (startup) | recovery finds no matching evidence | a foreign file at a destination, or a missing staged file with no matching destination | unresolved | nothing deleted |
-| publishing / retiring (startup) | recovery | root folder unavailable | unchanged (waits) | — |
+| staging | recovery | staged identity matches | rolled_back | deletes only its own staged files |
+| publishing | recovery finds no matching evidence | a foreign file at a destination, or a missing staged file with no matching destination | unresolved | nothing deleted |
+| publishing / retiring | recovery | root folder unavailable | unchanged (waits) | — |
+| unresolved | recovery | the evidence matches again | publishing | — |
+| unresolved | the acquisition is removed | — | entry dropped | every file left in place |
 
 **Reachable invalid states.** None yet: nothing is implemented.
 
@@ -322,21 +326,21 @@ those flags.
 | --- | --- | --- |
 | present | no primary part missing | — |
 | incomplete | some, not all, primary parts missing | counts as present for Wanted and RSS; stays monitored; the flag is shown in the API and UI |
-| missing | every primary part missing | handled as a single-file record is today |
+| missing | every primary part absent | not a resting state: the scan forgets the record and applies the unmonitor policy, as for a single file (ADR-0078) |
 
-- P1. `ItemFile.incomplete` is true whenever any primary part is missing,
-  including the `missing` state.
+- P1. `ItemFile.incomplete` is true whenever any primary part is flagged
+  missing. A single-file record is never `incomplete`.
 - P2. A scan recomputes every part's `missing` flag, also when the cheap
   "nothing changed" check would otherwise skip the title. A restored part clears
   `incomplete` on the next scan.
-- P3. Nothing unmonitors an item automatically. Automatic repair is deferred to
-  Plan 4.
+- P3. An `incomplete` item is never unmonitored. Automatic repair is deferred
+  to Plan 4.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
 | present | scan finds some primary parts absent | root present, title not busy | incomplete | missing flags written |
-| incomplete | scan finds every primary part absent | root present, title not busy | missing | missing flags written |
-| incomplete / missing | scan finds the part back | — | present (or incomplete) | flags cleared on that scan |
+| present / incomplete | scan finds every primary part absent | root present, title not busy | missing | record forgotten, unmonitor policy applied |
+| incomplete | scan finds a part back | root present, title not busy | present (or still incomplete) | that part's flag cleared |
 
 **Reachable invalid states.** None yet: nothing is implemented.
 
