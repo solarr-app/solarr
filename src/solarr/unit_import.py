@@ -10,7 +10,7 @@ or a download is held by an unfinished import.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -46,6 +46,7 @@ __all__ = [
     "ManualPublication",
     "UnitImports",
     "UnitPlan",
+    "manual_item_files",
     "refusal_message",
     "refusal_note",
     "unfinished_import",
@@ -134,6 +135,33 @@ def _file_parts(entry: JournalEntry) -> tuple[ItemFilePart, ...]:
         )
         for part in entry.parts
     )
+
+
+def manual_item_files(
+    target: LibraryTarget,
+    item_keys: Sequence[str],
+    parts: tuple[ItemFilePart, ...],
+    inventory: ManualInventory,
+) -> Iterator[ItemFile]:
+    """The record each item takes of a manual import's files, made as it is
+    asked for."""
+
+    path, size = header_of(parts)
+    for item_key in item_keys:
+        yield ItemFile(
+            None,
+            target,
+            item_key,
+            path,
+            inventory.quality,
+            inventory.revision,
+            size,
+            inventory.format_score,
+            inventory.release_title,
+            None,
+            datetime.now(UTC),
+            parts=parts,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,27 +286,11 @@ class UnitImports:
             self._commit_manual(entry, decode_inventory(entry.inventory_json))
 
     def _commit_manual(self, entry: JournalEntry, inventory: ManualInventory) -> None:
-        parts = _file_parts(entry)
-        path, size = header_of(parts)
-        for item_key in entry.item_keys:
-            self._files.record(
-                ItemFile(
-                    None,
-                    entry.target,
-                    item_key,
-                    path,
-                    inventory.quality,
-                    inventory.revision,
-                    size,
-                    inventory.format_score,
-                    inventory.release_title,
-                    None,
-                    datetime.now(UTC),
-                    parts=parts,
-                )
-            )
+        for file in manual_item_files(entry.target, entry.item_keys, _file_parts(entry), inventory):
+            self._files.record(file)
             if self._events is not None:
-                after_commit(partial(self._events.publish, ItemFileChanged(entry.target, item_key)))
+                changed = ItemFileChanged(entry.target, file.item_key)
+                after_commit(partial(self._events.publish, changed))
 
     def _commit_download(self, entry: JournalEntry) -> None:
         record, _layout = self._store.get(entry.acquisition_id)

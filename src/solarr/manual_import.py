@@ -19,7 +19,7 @@ import logging
 import os
 import stat
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import cache, partial
@@ -33,7 +33,7 @@ from solarr.acquisition_content import non_sample_videos
 from solarr.acquisition_contract import AcquirableModule
 from solarr.acquisition_import import SOURCE_READ_BUDGET, ImportPlacement, SourceReader
 from solarr.decision import DecisionPolicy
-from solarr.files import VIDEO_SUFFIXES, ItemFile, ItemFilePart, header_of
+from solarr.files import VIDEO_SUFFIXES, ItemFile, ItemFilePart
 from solarr.formats import ReleaseContext
 from solarr.host import WriteCoordinator
 from solarr.import_publication import PlannedPart
@@ -68,7 +68,7 @@ from solarr.subtitle_files import (
     place_subtitles,
 )
 from solarr.transaction import commit_pending
-from solarr.unit_import import UnitPlan, waiting
+from solarr.unit_import import UnitPlan, manual_item_files, waiting
 from solarr.upgrades import ItemFileService
 from solarr_parser import Revision
 
@@ -478,13 +478,12 @@ class ManualImportService:
         modules = self._by_owner()
         tree = self._tree(root, modules)
         live = self._acquisitions.live()
-        units = [(unit, kind) for kind in _kinds(modules) for unit in tree.units(kind.classifier)]
-        coordinators: dict[int, ClaimCoordinator] = {}
+        units: list[tuple[ImportUnit, _Kind, ClaimCoordinator]] = []
+        for kind in _kinds(modules):
+            coordinator = ClaimCoordinator(tuple(kind.modules.values()))
+            units.extend((unit, kind, coordinator) for unit in tree.units(kind.classifier))
         scanned: list[ScannedFile] = []
-        for unit, kind in sorted(units, key=lambda found: found[0].parts[0].source):
-            coordinator = coordinators.setdefault(
-                id(kind), ClaimCoordinator(tuple(kind.modules.values()))
-            )
+        for unit, kind, coordinator in sorted(units, key=lambda found: found[0].parts[0].source):
             file = self._scanned(root, unit, kind, coordinator, modules, tree, live)
             if file is not None:
                 scanned.append(file)
@@ -525,6 +524,9 @@ class ManualImportService:
         if companion and not candidates:
             return None
         reading = None if candidates else classifier.unmatched_title_reading(root, unit)
+        missing = (
+            None if unit.folder is None else walk.missing(unit.folder, classifier.content_suffixes)
+        )
         reason = unit.reason
         proposable = unit.completeness is UnitCompleteness.COMPLETE
         if companion or (
@@ -533,8 +535,7 @@ class ManualImportService:
         ):
             proposable = False
             reason = "this lies beside a video; choose it only if it is a title of its own"
-        if unit.folder is not None:
-            reason = walk.missing(unit.folder, classifier.content_suffixes) or reason
+        reason = missing or reason
         match: MatchState = "unmatched"
         proposal = None
         if candidates:
@@ -545,15 +546,8 @@ class ManualImportService:
                 request = ImportRequest(
                     paths[0], chosen.target, chosen.item_keys, paths if several else ()
                 )
-
-                def known() -> ImportUnit:
-                    # The walk has just listed and grouped these files.
-                    if unit.folder is not None and (
-                        why := walk.missing(unit.folder, classifier.content_suffixes)
-                    ):
-                        raise _Refused(why)
-                    return unit
-
+                # The walk has just listed and grouped these files.
+                known = unit if missing is None else _Refused(missing)
                 proposal = self._preview(root, request, modules, live, known, compare=False)
         return ScannedFile(
             paths[0], sum(sizes), match, candidates, proposal, reading, parts, reason
@@ -708,7 +702,7 @@ class ManualImportService:
         ):
             _refuse_overlaps(root, requests, units)
         return tuple(
-            self._preview(root, request, modules, live, partial(_resolved, unit))
+            self._preview(root, request, modules, live, unit)
             for request, unit in zip(requests, units, strict=True)
         )
 
@@ -718,12 +712,12 @@ class ManualImportService:
         request: ImportRequest,
         modules: dict[str, ImportableModule],
         live: Sequence[AcquisitionRecord],
-        unit: Callable[[], ImportUnit],
+        unit: ImportUnit | _Refused,
         *,
         compare: bool = True,
     ) -> SelectionPreview:
         try:
-            plan = self._plan(root, request, modules, unit(), compare=compare)
+            plan = self._plan(root, request, modules, _resolved(unit), compare=compare)
         except _Refused as refusal:
             return SelectionPreview(
                 request.path, request.target, request.item_keys, "blocked", None, None, str(refusal)
@@ -775,7 +769,10 @@ class ManualImportService:
         members = request.paths or (request.path,)
         if PurePosixPath(request.path) not in map(PurePosixPath, members):
             raise _Refused("path must be one of paths")
-        sources = [_source(root, member, _suffixes(modules)) for member in members]
+        suffixes = frozenset[str]().union(
+            *(classifier_for(one).content_suffixes for one in modules.values())
+        )
+        sources = [_source(root, member, suffixes) for member in members]
         module = modules.get(request.target.owner)
         if module is None:
             raise _Refused(f"no media module owns targets of kind {request.target.owner!r}")
@@ -948,16 +945,8 @@ class ManualImportService:
             ]
         complete = all(same)
         already = complete and all_recorded
-        if not already:
-            for existing in recorded:
-                if (
-                    existing is not None
-                    and not unread
-                    and not (complete and set(existing.all_paths) == names)
-                    and (held := _present(existing)) is not None
-                ):
-                    label = _item_label(module, request.target, existing.item_key)
-                    raise _Refused(_taken(label, existing, held, source))
+        if not already and not unread:
+            _refuse_taken(module, request.target, recorded, names if complete else set(), source)
         deferred = False
         for there, matches, destination in zip(occupied, same, destinations, strict=True):
             # A file holding the source's very bytes is adopted where it is.
@@ -1056,40 +1045,26 @@ class ManualImportService:
         self._refuse_unrecordable(plan.target, plan.items, plan.destinations)
         if [_regular_identity(path) for path in plan.destinations] != list(identities):
             raise _Refused("a file changed while it was checked; retry")
-        names = set(map(str, plan.destinations))
-        for item in plan.items:
-            existing = self._files.get(plan.target, item.key)
-            if (
-                existing is not None
-                and set(existing.all_paths) != names
-                and (held := _present(existing)) is not None
-            ):
-                label = _item_label(module, plan.target, item.key)
-                raise _Refused(_taken(label, existing, held, plan.source))
+        _refuse_taken(
+            module,
+            plan.target,
+            (self._files.get(plan.target, item.key) for item in plan.items),
+            set(map(str, plan.destinations)),
+            plan.source,
+        )
         parts = tuple(
             ItemFilePart(str(path), part.role, identity[2], part.position)
             for part, path, identity in zip(
                 plan.unit.parts, plan.destinations, identities, strict=True
             )
         )
-        path, size = header_of(parts)
-        for item in plan.items:
-            self._files.record(
-                ItemFile(
-                    None,
-                    plan.target,
-                    item.key,
-                    path,
-                    plan.quality,
-                    plan.revision,
-                    size,
-                    0,
-                    plan.release_title,
-                    None,
-                    datetime.now(UTC),
-                    parts=parts,
-                )
-            )
+        for file in manual_item_files(
+            plan.target,
+            tuple(item.key for item in plan.items),
+            parts,
+            ManualInventory(plan.quality, plan.revision, plan.release_title),
+        ):
+            self._files.record(file)
 
     def _file_destination(
         self,
@@ -1260,39 +1235,28 @@ class ManualImportService:
         modules: dict[str, ImportableModule],
         unit: ImportUnit | _Refused,
     ) -> ImportResult:
-        def failed(message: str, plan: _Plan | None = None) -> ImportResult:
-            return ImportResult(
-                request.path,
-                request.target,
-                request.item_keys,
-                "failed",
-                None if plan is None else str(plan.destination),
-                message,
-                () if plan is None else plan.several,
-            )
-
-        def done(status: ResultStatus, plan: _Plan, message: str) -> ImportResult:
+        def result(status: ResultStatus, message: str, plan: _Plan | None = None) -> ImportResult:
             return ImportResult(
                 request.path,
                 request.target,
                 request.item_keys,
                 status,
-                str(plan.destination),
+                None if plan is None else str(plan.destination),
                 message,
-                plan.several,
+                () if plan is None else plan.several,
             )
 
         # Before anything is planned: an unfinished import holds these items,
         # and repeating it is how it is finished.
         left = self._imports.units.reconcile_manual(request.target, request.item_keys)
         if left is not None:
-            return failed(f"an earlier import of these files is unfinished ({waiting(left)})")
+            return result(
+                "failed", f"an earlier import of these files is unfinished ({waiting(left)})"
+            )
         try:
-            if isinstance(unit, _Refused):
-                raise unit
-            plan = self._plan(root, request, modules, unit)
+            plan = self._plan(root, request, modules, _resolved(unit))
         except _Refused as refusal:
-            return failed(str(refusal))
+            return result("failed", str(refusal))
         # Subtitle files belong to a video, which is never read from a folder.
         video = plan.unit.folder is None
         if plan.already_imported:
@@ -1304,30 +1268,30 @@ class ManualImportService:
                 if video
                 else []
             )
-            return done(
+            return result(
                 "already_imported",
-                plan,
                 "; ".join(("already imported at this destination", *notes)),
+                plan,
             )
         if plan.in_place:
             try:
                 identities = [_regular_identity(path) for path in plan.destinations]
                 self._writes.run(lambda: self._record_in_place(request, plan, identities))
             except _Refused as refusal:
-                return failed(str(refusal), plan)
+                return result("failed", str(refusal), plan)
             except OSError as error:
-                return failed(f"import failed: {error.strerror or error}", plan)
-            return done("imported", plan, "imported; the files stay where they are")
+                return result("failed", f"import failed: {error.strerror or error}", plan)
+            return result("imported", "imported; the files stay where they are", plan)
         if len(plan.destinations) > 1:
             try:
                 entry, left_behind = self._publish_unit(plan)
             except (_Refused, LookupError, ValueError) as error:
-                return failed(str(error), plan)
+                return result("failed", str(error), plan)
             except OSError as error:
-                return failed(f"import failed: {error.strerror or error}", plan)
+                return result("failed", f"import failed: {error.strerror or error}", plan)
             if entry.phase not in ("done", "retiring"):
-                return failed(waiting(entry), plan)
-            return done("imported", plan, "; ".join(("imported", *left_behind)))
+                return result("failed", waiting(entry), plan)
+            return result("imported", "; ".join(("imported", *left_behind)), plan)
         try:
             created = make_folders(plan.destination.parent)
             staged: Path | None = None
@@ -1356,9 +1320,9 @@ class ManualImportService:
                 _remove_empty(created)
                 raise
         except _Refused as refusal:
-            return failed(str(refusal), plan)
+            return result("failed", str(refusal), plan)
         except OSError as error:
-            return failed(f"import failed: {error.strerror or error}", plan)
+            return result("failed", f"import failed: {error.strerror or error}", plan)
         # Under the host write, so a deletion or organize of the video cannot
         # run between the check that it is still the one published and the
         # subtitles placed beside it.
@@ -1369,7 +1333,7 @@ class ManualImportService:
                 else []
             )
         )
-        return done("imported", plan, "; ".join(("imported", *notes)))
+        return result("imported", "; ".join(("imported", *notes)), plan)
 
     def _publish_unit(self, plan: _Plan) -> tuple[JournalEntry, tuple[str, ...]]:
         """Publish several files through the journal; the entry, and what was left."""
@@ -1497,10 +1461,11 @@ class ManualImportService:
         source_identity: tuple[int, int, int, int],
         staged_identity: tuple[int, int, int, int],
     ) -> None:
+        modules = self._by_owner()
         current = self._plan(
             root,
             request,
-            self._by_owner(),
+            modules,
             frozen.unit,
             media=frozen.media,
             facts=frozen.facts,
@@ -1518,23 +1483,18 @@ class ManualImportService:
             raise _Refused(
                 "destination appeared while the file was staged; refusing to overwrite it"
             )
-        self._record(current, request.path)
+        self._record(current, modules.get(current.target.owner), request.path)
 
-    def _record(self, plan: _Plan, relative: str) -> None:
+    def _record(self, plan: _Plan, module: ImportableModule | None, relative: str) -> None:
         # Re-read under the host write: a completed-download import may have
         # recorded one of these items since the plan was made.
-        for item in plan.items:
-            existing = self._files.get(plan.target, item.key)
-            if (
-                existing is not None
-                and existing.all_paths != (str(plan.destination),)
-                and (held := _present(existing)) is not None
-            ):
-                module = self._by_owner().get(plan.target.owner)
-                label = (
-                    "this item" if module is None else _item_label(module, plan.target, item.key)
-                )
-                raise _Refused(_taken(label, existing, held, plan.source))
+        _refuse_taken(
+            module,
+            plan.target,
+            (self._files.get(plan.target, item.key) for item in plan.items),
+            {str(plan.destination)},
+            plan.source,
+        )
         size = plan.destination.stat().st_size
         for item in plan.items:
             self._files.record(
@@ -1571,6 +1531,28 @@ def _taken(label: str, existing: ItemFile, held: str, source: Path) -> str:
     return f"{label} already has a file at {held}; remove it before importing another"
 
 
+def _refuse_taken(
+    module: ImportableModule | None,
+    target: LibraryTarget,
+    recorded: Iterable[ItemFile | None],
+    paths: set[str],
+    source: Path,
+) -> None:
+    """Refuse ``source`` for an item whose record names other files than
+    ``paths`` and still has one of them on disk."""
+
+    for existing in recorded:
+        if (
+            existing is not None
+            and set(existing.all_paths) != paths
+            and (held := _present(existing)) is not None
+        ):
+            label = (
+                "this item" if module is None else _item_label(module, target, existing.item_key)
+            )
+            raise _Refused(_taken(label, existing, held, source))
+
+
 def _live_warning(plan: _Plan, live: Sequence[AcquisitionRecord]) -> str:
     """Say that a download for these items is still in progress, if one is.
 
@@ -1600,12 +1582,6 @@ def _kinds(modules: Mapping[str, ImportableModule]) -> tuple[_Kind, ...]:
         kind = kinds.setdefault(classifier.content_suffixes, _Kind(classifier, {}))
         kind.modules[owner] = module
     return tuple(kinds.values())
-
-
-def _suffixes(modules: Mapping[str, ImportableModule]) -> frozenset[str]:
-    """Every suffix a registered module takes."""
-
-    return frozenset[str]().union(*(kind.classifier.content_suffixes for kind in _kinds(modules)))
 
 
 def _suffixes_of(entries: Sequence[os.DirEntry[str]]) -> frozenset[str]:
@@ -1642,12 +1618,12 @@ def _refuse_overlaps(
 
     taken: dict[str, list[str]] = {}
     for request, unit in zip(requests, units, strict=True):
-        if isinstance(unit, ImportUnit):
-            named = [part.source.relative_to(root).as_posix() for part in unit.parts]
-            # A person's list is also checked as written: grouping merges none.
-            named = list(request.paths) or named
-        else:
-            named = list(request.paths) or [request.path]
+        # A person's list is also checked as written: grouping merges none.
+        named = list(request.paths) or (
+            [part.source.relative_to(root).as_posix() for part in unit.parts]
+            if isinstance(unit, ImportUnit)
+            else [request.path]
+        )
         for one in named:
             path = PurePosixPath(one).as_posix()
             # Equal but for case or Unicode form is one file only where the

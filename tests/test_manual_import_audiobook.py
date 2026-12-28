@@ -616,7 +616,7 @@ def test_a_foreign_file_leaves_the_import_waiting_and_visible(
     assert foreign.read_bytes() == b"somebody else's"
     assert book.recorded() == []
     said = _imports_check(book.client)
-    assert said == "The manual import of Dune is unfinished; repeat it to finish or see why"
+    assert said == "Unfinished manual imports (repeat one to finish it or see why): Dune"
     # Organizing waits too.
     response = book.client.post(
         "/api/v1/file-organization/preview", headers=HEADERS, json={"target": book.name}

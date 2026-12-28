@@ -723,14 +723,9 @@ def _stuck_imports_outcome(stuck: Sequence[tuple[str, str]], manual: Sequence[st
     if stuck:
         named = "; ".join(f"download {identifier}: {reason}" for identifier, reason in stuck)
         said.append(f"Imports retrying for over an hour: {named}")
-    if len(manual) == 1:
-        said.append(
-            f"The manual import of {manual[0]} is unfinished; repeat it to finish or see why"
-        )
-    elif manual:
-        said.append(
-            f"Manual imports of {', '.join(manual)} are unfinished; repeat them to finish or see why"
-        )
+    if manual:
+        named = ", ".join(manual)
+        said.append(f"Unfinished manual imports (repeat one to finish it or see why): {named}")
     if not said:
         return CheckStatus.OK, "No import is stuck retrying", None
     return CheckStatus.WARNING, ". ".join(said), None

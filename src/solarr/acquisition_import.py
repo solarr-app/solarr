@@ -1167,7 +1167,7 @@ class ImportPlacement:
                 part.source.suffix.lower(),
                 len(layout.target_folder.parts),
             )
-            self._refuse_foreign_destination(record.target, destination, accepted)
+            self.refuse_foreign(record.target, destination, accepted)
             parts.append(PlannedPart(part.source, destination, part.role, part.position))
         return UnitPlan(
             record.target, accepted, self.publication_root(record.target, parts), tuple(parts)
@@ -1241,7 +1241,7 @@ class ImportPlacement:
             name = Path(entry.parts[0].source).name
             raise _UnitHeld(name, refusal_message(refused))
         for part in entry.parts:
-            self._refuse_foreign_destination(entry.target, Path(part.destination), entry.item_keys)
+            self.refuse_foreign(entry.target, Path(part.destination), entry.item_keys)
 
     def _require_same_transfer(self, record: AcquisitionRecord) -> None:
         """The record was read before the host write; a concurrent import or
@@ -1454,7 +1454,7 @@ class ImportPlacement:
                     if destination in planned_destinations:
                         continue
                     self.units.refuse_held(target, keys, str(destination))
-                    self._refuse_foreign_destination(target, destination, keys)
+                    self.refuse_foreign(target, destination, keys)
                     make_folders(destination.parent)
                 except (OSError, ValueError, ImportUnfinishedError):
                     continue
@@ -1504,7 +1504,7 @@ class ImportPlacement:
                     # let a later file overwrite one this import just placed.
                     raise ValueError(f"destination {destination} is already this import's file")
                 self.units.refuse_held(target, keys, str(destination))
-                self._refuse_foreign_destination(target, destination, keys)
+                self.refuse_foreign(target, destination, keys)
                 if not self._already_placed_intact(record, source, destination, keys):
                     self._place_at(
                         target,
@@ -1785,13 +1785,8 @@ class ImportPlacement:
         destination = self._destination(target, layout, suffix, folder_depth)
         if held:
             self.units.refuse_held(target, item_keys or (), str(destination))
-        self._refuse_foreign_destination(target, destination, item_keys)
+        self.refuse_foreign(target, destination, item_keys)
         return destination
-
-    def refuse_foreign(self, target: LibraryTarget, path: Path, item_keys: tuple[str, ...]) -> None:
-        """Refuse ``path`` as these items' file while another item records it."""
-
-        self._refuse_foreign_destination(target, path, item_keys)
 
     def unfinished_manual_imports(self) -> tuple[str, ...]:
         """The titles whose manual import stopped."""
@@ -1867,7 +1862,7 @@ class ImportPlacement:
         defer_copy: bool = False,
     ) -> None:
         self.units.refuse_held(target, path=str(destination))
-        self._refuse_foreign_destination(target, destination, item_keys)
+        self.refuse_foreign(target, destination, item_keys)
         make_folders(destination.parent)
         # Importing what is already there is the same fact stated twice, not a
         # collision: an import re-run over its own result must succeed.
@@ -1890,7 +1885,7 @@ class ImportPlacement:
         else:
             _place(source, destination)
 
-    def _refuse_foreign_destination(
+    def refuse_foreign(
         self,
         target: LibraryTarget,
         destination: Path,
