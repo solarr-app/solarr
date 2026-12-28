@@ -31,7 +31,13 @@ from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, movie_available
 from solarr.metadata import MetadataProviderService
 from solarr.naming import NamingService
 from solarr.plugins import ActivationError
-from solarr.queue import AcquisitionState, AcquisitionTransition, SearchFailure
+from solarr.queue import (
+    AcquisitionRecord,
+    AcquisitionState,
+    AcquisitionTransition,
+    RemovedEntry,
+    SearchFailure,
+)
 from solarr.storage import (
     EPISODE,
     MOVIE,
@@ -1169,17 +1175,19 @@ def _job_payload(job: Job) -> dict[str, object]:
 
 
 def _history_page(writes: CompatWrites, surface: str, request: Request) -> dict[str, object]:
-    """One page of history, projecting only that page: a row costs a record read."""
+    """One page of history, reading what that page is about together."""
 
     return _page(
         request,
         writes.acquisitions.history(),
-        lambda transition: _history_payload(writes, surface, transition),
+        lambda transitions: _history_payloads(writes, surface, transitions),
     )
 
 
 def _page[T](
-    request: Request, records: Sequence[T], project: Callable[[T], dict[str, object]]
+    request: Request,
+    records: Sequence[T],
+    project: Callable[[Sequence[T]], list[dict[str, object]]],
 ) -> dict[str, object]:
     try:
         page = max(1, int(request.query_params.get("page", "1")))
@@ -1193,32 +1201,50 @@ def _page[T](
         "sortDirection": "default",
         "sortKey": "",
         "totalRecords": len(records),
-        "records": [project(record) for record in records[start : start + size]],
+        "records": project(records[start : start + size]),
     }
 
 
-def _history_payload(
-    writes: CompatWrites, surface: str, transition: AcquisitionTransition
-) -> dict[str, object]:
-    try:
-        record = writes.acquisitions.get(transition.acquisition_id)
-    except LookupError:
-        record = None
+def _history_payloads(
+    writes: CompatWrites, surface: str, transitions: Sequence[AcquisitionTransition]
+) -> list[dict[str, object]]:
+    shown = {transition.acquisition_id for transition in transitions}
+    # Records first: an entry removed between the two reads is in one of them.
+    # No row shows rejections, which outnumber acquisitions by far.
+    records = writes.acquisitions.records(shown, rejections=False)
+    removed = writes.acquisitions.removed(shown)
     # Upstream's history row keeps its own title and release, so an entry
     # removed from the queue still answers with what it was about.
-    subject = record or writes.acquisitions.removed((transition.acquisition_id,)).get(
-        transition.acquisition_id
+    subjects: dict[str, AcquisitionRecord | RemovedEntry] = {**removed, **records}
+    target_ids = writes.compat_ids.remote_ids(
+        surface,
+        MOVIE.resource if surface == MOVIE.surface else SERIES.resource,
+        {_native_target(subject) for subject in subjects.values()},
     )
-    target_id = (
-        0
-        if subject is None
-        else writes.compat_ids.remote_id(
+    return [
+        _history_payload(
             surface,
-            MOVIE.resource if surface == MOVIE.surface else SERIES.resource,
-            native_target_key(subject.target.owner, subject.target.key),
+            transition,
+            records.get(transition.acquisition_id),
+            subjects.get(transition.acquisition_id),
+            target_ids,
         )
-        or 0
-    )
+        for transition in transitions
+    ]
+
+
+def _native_target(subject: AcquisitionRecord | RemovedEntry) -> str:
+    return native_target_key(subject.target.owner, subject.target.key)
+
+
+def _history_payload(
+    surface: str,
+    transition: AcquisitionTransition,
+    record: AcquisitionRecord | None,
+    subject: AcquisitionRecord | RemovedEntry | None,
+    target_ids: Mapping[str, int],
+) -> dict[str, object]:
+    target_id = 0 if subject is None else target_ids.get(_native_target(subject), 0)
     common: dict[str, object] = {
         "customFormatScore": 0 if subject is None else subject.format_score,
         "customFormats": [] if record is None else list(record.matched_formats),

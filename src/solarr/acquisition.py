@@ -933,8 +933,10 @@ class AcquisitionService:
 
         return self._store.summaries(target, superseded=superseded)
 
-    def records(self, acquisition_ids: Iterable[str]) -> dict[str, AcquisitionRecord]:
-        return self._store.records(acquisition_ids)
+    def records(
+        self, acquisition_ids: Iterable[str], *, rejections: bool = True
+    ) -> dict[str, AcquisitionRecord]:
+        return self._store.records(acquisition_ids, rejections=rejections)
 
     def removed(self, of: LibraryTarget | Iterable[str]) -> dict[str, RemovedEntry]:
         return self._store.removed(of)
