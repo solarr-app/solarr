@@ -1,0 +1,282 @@
+"""Which book a release name is, and whether to take it unasked.
+
+The library's titles and authors are looked up in the name; a name is never
+split into them. A wrong grab costs more than a refused one, which a person can
+overrule.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from solarr_parser import Language, parse_languages
+
+from ._audiobook_names import ReleaseName, name_words
+
+type Words = tuple[str, ...]
+#: Where a phrase stands in a name: the first word and the one past the last.
+type Span = tuple[int, int]
+
+_SUBTITLE_RE = re.compile(r"[:(]")
+#: Explained only beside the book's own series position.
+_VOLUME_WORDS = frozenset({"book", "vol", "volume", "part"})
+
+
+@dataclass(frozen=True, slots=True)
+class Book:
+    """What the library knows of one recording, for matching names against."""
+
+    key: str
+    titles: tuple[str, ...]
+    authors: tuple[str, ...]
+    narrators: tuple[str, ...]
+    series: str
+    series_position: str
+    asins: frozenset[str]
+    language: str
+    abridged: bool | None
+    years: frozenset[int]
+
+
+def _phrase(text: str) -> Words:
+    """``text`` as matched: an inner ``and`` may be written ``&`` or left out."""
+
+    return tuple(word for index, word in enumerate(name_words(text)) if not index or word != "and")
+
+
+def _bindings(title: str) -> set[Words]:
+    """The phrases that name a title: whole, before its subtitle, without "The"."""
+
+    found: set[Words] = set()
+    for text in (title, _SUBTITLE_RE.split(title, maxsplit=1)[0]):
+        if words := _phrase(text):
+            found.add(words)
+            if words[0] == "the" and len(words) > 1:
+                found.add(words[1:])
+    return found
+
+
+def _without_the(phrase: Words) -> Words:
+    return phrase[1:] if len(phrase) > 1 and phrase[0] == "the" else phrase
+
+
+def _significant(words: Iterable[str]) -> frozenset[str]:
+    """A person's words without single initials, unless they have nothing else."""
+
+    every = frozenset(words)
+    return frozenset(word for word in every if len(word) > 1) or every
+
+
+def _runs(words: Words, phrase: Words) -> list[Span]:
+    """Where ``phrase`` stands in ``words``."""
+
+    found: list[Span] = []
+    for start in range(len(words)):
+        position = start
+        for index, wanted in enumerate(phrase):
+            while index and wanted != "and" and words[position : position + 1] == ("and",):
+                position += 1
+            if words[position : position + 1] != (wanted,):
+                break
+            position += 1
+        else:
+            found.append((start, position))
+    return found
+
+
+def _person_runs(words: Words, person: str) -> list[Span]:
+    """Where a person is named: their words together, in any order."""
+
+    own = frozenset(name_words(person))
+    wanted = _significant(own)
+    found: list[Span] = []
+    start = 0
+    for end in range(len(words) + 1):
+        if end < len(words) and words[end] in own:
+            continue
+        if wanted and wanted <= frozenset(words[start:end]):
+            found.append((start, end))
+        start = end + 1
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class _Indexed:
+    book: Book
+    bindings: frozenset[Words]
+    authors: frozenset[frozenset[str]]
+
+
+class BookIndex:
+    """The library's books, found by the first word of a title or by ASIN."""
+
+    def __init__(self, books: Iterable[Book]) -> None:
+        self._books: dict[str, _Indexed] = {}
+        self._titles: dict[str, set[str]] = {}
+        self._asins: dict[str, set[str]] = {}
+        for book in books:
+            bindings = frozenset(found for title in book.titles for found in _bindings(title))
+            authors = frozenset(
+                words for name in book.authors if (words := _significant(name_words(name)))
+            )
+            self._books[book.key] = _Indexed(book, bindings, authors)
+            for binding in bindings:
+                self._titles.setdefault(binding[0], set()).add(book.key)
+            for asin in book.asins:
+                self._asins.setdefault(asin, set()).add(book.key)
+
+    def discover(self, name: ReleaseName) -> tuple[str, ...]:
+        """The books a release found without a search can be."""
+
+        words = _name(name)
+        by_asin = self._asins.get(name.asin or "", set())
+        found = set(by_asin)
+        for key in {key for word in words for key in self._titles.get(word, ())}:
+            if self._title_runs(key, words) and self._author_named(key, words):
+                found.add(key)
+        if len(found) > 1:
+            if by_asin:
+                found = set(by_asin)
+            else:
+                lengths = {
+                    key: max(len(binding) for binding in self._title_runs(key, words))
+                    for key in found
+                }
+                longest = max(lengths.values())
+                found = {key for key in found if lengths[key] == longest}
+            if len(found) > 1:
+                found = {key for key in found if self.mismatch(key, name) is None}
+        return tuple(key for key in self._books if key in found)
+
+    def names(self, key: str, name: ReleaseName) -> bool:
+        """Whether a release found for this book can be it: its title or ASIN."""
+
+        return name.asin in self._books[key].book.asins or bool(self._title_runs(key, _name(name)))
+
+    def mismatch(self, key: str, name: ReleaseName) -> str | None:
+        book = self._books[key].book
+        if name.asin in self._asins and name.asin not in book.asins:
+            return "it states the ASIN of another recording"
+        if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
+            return "it is abridged" if name.abridged else "it is unabridged"
+        if name.narrators and book.narrators and not self._narrator_shared(book, name):
+            return f"it is read by {', '.join(name.narrators)}"
+        language = parse_languages(book.language)[0] if book.language else Language.UNKNOWN
+        if name.languages and language is not Language.UNKNOWN and language not in name.languages:
+            return f"it is in {', '.join(name.languages)}"
+        return None
+
+    def refusal(self, key: str, name: ReleaseName) -> str | None:
+        indexed = self._books[key]
+        book = indexed.book
+        words = _name(name)
+        if not self._author_named(key, words):
+            return "the name does not say who wrote it"
+        titles = self._title_runs(key, words)
+        authors = [span for person in book.authors for span in _person_runs(words, person)]
+        narrators = [span for person in book.narrators for span in _person_runs(words, person)]
+        series = [
+            span for phrase in _bindings(book.series) if phrase for span in _runs(words, phrase)
+        ]
+        title_spans = [span for spans in titles.values() for span in spans]
+        covered = _positions(words, book.series_position)
+        for start, end in (*title_spans, *authors, *narrators, *series):
+            covered.update(range(start, end))
+        years = {str(year) for year in book.years}
+        left = [
+            word.text
+            for index, word in enumerate(name.words)
+            if not word.explained and index not in covered and word.text not in years
+        ]
+        if left:
+            return f"the name also says: {' '.join(left)}"
+        if name.asin in book.asins:
+            return None
+        # "Dune Chronicles" names the series, not the book "Dune".
+        others = (*authors, *narrators, *series)
+        if not any(
+            not any(a <= start and end <= b and b - a > end - start for a, b in others)
+            for start, end in title_spans
+        ):
+            return "the name does not give the title on its own"
+        if name.asin is not None:
+            return "the name states another ASIN"
+        if self._namesake(key, name, titles):
+            return "the library has two recordings of this book; the name does not say which"
+        return None
+
+    def preference(self, key: str, name: ReleaseName) -> tuple[int, ...]:
+        return (
+            int(name.asin in self._books[key].book.asins),
+            int(bool(name.narrators)),
+            int(name.abridged is False),
+        )
+
+    def _title_runs(self, key: str, words: Words) -> dict[Words, list[Span]]:
+        return {
+            binding: spans
+            for binding in self._books[key].bindings
+            if (spans := _runs(words, binding))
+        }
+
+    def _author_named(self, key: str, words: Words) -> bool:
+        return any(author <= frozenset(words) for author in self._books[key].authors)
+
+    def _narrator_shared(self, book: Book, name: ReleaseName) -> bool:
+        stated = {_significant(name_words(person)) for person in name.narrators}
+        if any(_significant(name_words(person)) in stated for person in book.narrators):
+            return True
+        # Only the first of "read by A, B" is stated. An author named there is
+        # more likely the byline than a second narrator.
+        words = _name(name)
+        after = next(
+            (end for _, end in _runs(words, ("read", "by")) + _runs(words, ("narrated", "by"))),
+            None,
+        )
+        authors = {_significant(name_words(person)) for person in book.authors}
+        return after is not None and any(
+            _significant(name_words(person)) not in authors and _person_runs(words[after:], person)
+            for person in book.narrators
+        )
+
+    def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
+        """Whether another recording of this title and author fits the name too."""
+
+        longest = max(map(len, titles), default=0)
+        wanted = {_without_the(binding) for binding in titles if len(binding) == longest}
+        authors = self._books[key].authors
+        return any(
+            other != key
+            and self._books[other].authors & authors
+            and wanted & {_without_the(binding) for binding in self._books[other].bindings}
+            and self.mismatch(other, name) is None
+            for phrase in wanted
+            for other in self._titles.get(phrase[0], ())
+        )
+
+
+def _name(name: ReleaseName) -> Words:
+    return tuple(word.text for word in name.words)
+
+
+def _positions(words: Words, position: str) -> set[int]:
+    """The words stating this series position, with "book" and the like beside them."""
+
+    wanted = name_words(position)
+    if not wanted or not all(part.isdecimal() for part in wanted):
+        return set()
+    numbers = [int(part) for part in wanted]
+    found: set[int] = set()
+    for start in range(len(words) - len(wanted) + 1):
+        stated = words[start : start + len(wanted)]
+        if not all(part.isdecimal() for part in stated) or [int(p) for p in stated] != numbers:
+            continue
+        found.update(range(start, start + len(wanted)))
+        found.update(
+            index
+            for index in (start - 1, start + len(wanted))
+            if 0 <= index < len(words) and words[index] in _VOLUME_WORDS
+        )
+    return found

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.cli import _on_database
-from solarr.media import LibraryTarget
+from solarr.media import ClaimCoordinator, ClaimScopedModule, LibraryTarget
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import (
     HostPlugins,
@@ -44,6 +44,7 @@ from solarr_plugin_api import (
     FeedRequest,
     IndexerDefinition,
     IndexerQuery,
+    MetadataAlternateTitle,
     MetadataCandidate,
     MetadataCredit,
     MetadataIdentifier,
@@ -849,3 +850,55 @@ def test_the_default_video_key_cannot_be_taken_by_another_domain(tmp_path: Path)
         assert refused.status_code == 422, refused.text
         held = client.get("/api/v1/quality-profiles/default", headers=HEADERS)
         assert held.status_code == 404 or held.json()["domain"] == "video"
+
+
+def test_audible_subtitle_survives_add_refresh_and_restart(tmp_path: Path) -> None:
+    _reset_recordings()
+    database = tmp_path / "library.db"
+    _configure_providers(database, with_metadata=True)
+
+    def answer(subtitle: str) -> MetadataResult:
+        result = replace(
+            _dune_audiobook(),
+            alternate_titles=(MetadataAlternateTitle(f"Dune: {subtitle}", "audible"),),
+        )
+        _METADATA_CATALOG[("audible", "com:B002V1OF70")] = result
+        return result
+
+    def aliases(runtime: Runtime, target: LibraryTarget) -> tuple[str, ...]:
+        module = runtime.media_types.module_for("audiobook")
+        assert module is not None
+        name = "Frank Herbert - Dune: The Desert Planet [M4B]"
+        claims = ClaimCoordinator((module,)).resolve(name, scope=(target,))
+        assert isinstance(module, ClaimScopedModule)
+        (claim,) = claims
+        refusal = module.claim_refusal(claim, frozenset(claim.items), NOW.date())
+        assert (refusal is None) is (runtime.library.audiobook_record(target).aliases != ())
+        return runtime.library.audiobook_record(target).aliases
+
+    app = create_app(database, "api-secret", plugins=_plugins())
+    with TestClient(app):
+        runtime = cast(Runtime, app.state.runtime)
+        root = tmp_path / "library"
+        root.mkdir()
+        _video, audio = _seed_profiles(runtime)
+        runtime.root_folders.add(RootFolder(None, str(root)))
+        target = runtime.library_writes.add_audiobook(
+            answer("Book One"),
+            owner="audiobook",
+            provider_instance_key="audible-test",
+            refreshed=NOW,
+            root_folder_key=str(root),
+            profile_key=audio,
+            path=f"{root}/Dune",
+        ).target
+        assert runtime.library.audiobook_record(target).aliases == ("Dune: Book One",)
+
+        answer("The Desert Planet")
+        runtime.catalog_refresh.refresh(target)
+        assert aliases(runtime, target) == ("Dune: The Desert Planet",)
+
+    restarted = create_app(database, "api-secret", plugins=_plugins())
+    with TestClient(restarted):
+        runtime = cast(Runtime, restarted.state.runtime)
+        assert aliases(runtime, target) == ("Dune: The Desert Planet",)

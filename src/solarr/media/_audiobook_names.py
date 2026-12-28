@@ -175,6 +175,13 @@ def _tokenize(text: str) -> list[_Token]:
     return tokens
 
 
+def name_words(text: str) -> tuple[str, ...]:
+    """``text``'s words, split and folded as a release name's are."""
+
+    tokens = _tokenize(unicodedata.normalize("NFC", text))
+    return tuple(word for token in tokens if (word := normalize_title(token.raw)))
+
+
 def _beside(text: str, tokens: list[_Token], index: int) -> list[_Token]:
     """The words directly next to one: no bracket or dash between."""
 

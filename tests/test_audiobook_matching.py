@@ -1,0 +1,353 @@
+"""Which audiobook a release name is, and whether it is taken unasked."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, timedelta
+from pathlib import Path
+from typing import cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from solarr.api import create_app
+from solarr.availability import AvailabilityGate
+from solarr.media import (
+    AudiobookEdition,
+    AudiobookModule,
+    AudiobookRecord,
+    ClaimCoordinator,
+    LibraryTarget,
+    MediaClaim,
+    MediaItem,
+    MovieEdition,
+    MovieModule,
+    MovieRecord,
+)
+from solarr.routes.kernel import Runtime
+from solarr_plugin_api import Release
+
+from . import test_audiobook_host as host
+
+TODAY = date(2026, 6, 1)
+
+
+def _book(
+    key: str = "dune",
+    title: str = "Dune",
+    *,
+    author: str = "Frank Herbert",
+    narrator: str = "Scott Brick",
+    language: str = "english",
+    abridged: bool | None = False,
+    series: str = "",
+    position: str = "",
+    aliases: tuple[str, ...] = (),
+    asin: str | None = None,
+    released: date | None = date(2007, 1, 2),
+) -> AudiobookRecord:
+    target = LibraryTarget("audiobook", key)
+    edition = AudiobookEdition(
+        MediaItem(target, "default"),
+        is_default=True,
+        language=language,
+        abridged=abridged,
+        release_date=released,
+        audible_asin=asin,
+        narrators=(narrator,) if narrator else (),
+    )
+    return AudiobookRecord(
+        target,
+        title,
+        aliases,
+        1965,
+        (edition,),
+        author=author,
+        narrator=narrator,
+        series=series,
+        series_position=position,
+        asin=asin,
+        abridged=abridged,
+        release_date=released,
+    )
+
+
+DUNE = _book(series="Dune Chronicles", position="1", asin="B002V1OF70")
+MESSIAH = _book(
+    "messiah", "Dune Messiah", series="Dune Chronicles", position="2", asin="B002V8MATE"
+)
+
+
+def _module(*books: AudiobookRecord) -> AudiobookModule:
+    return AudiobookModule("audiobook", books)
+
+
+def _discovered(module: AudiobookModule, name: str) -> list[str]:
+    claims = ClaimCoordinator((module,)).resolve(name)
+    return sorted(claim.target.key for claim in claims)
+
+
+def _scoped(module: AudiobookModule, name: str, key: str = "dune") -> MediaClaim | None:
+    claims = ClaimCoordinator((module,)).resolve(name, scope=(LibraryTarget("audiobook", key),))
+    return next(iter(claims), None)
+
+
+def _refusal(module: AudiobookModule, name: str, key: str = "dune") -> str | None:
+    claim = _scoped(module, name, key)
+    assert claim is not None, name
+    return module.claim_refusal(claim, frozenset(claim.items), TODAY)
+
+
+def _mismatch(module: AudiobookModule, name: str, key: str = "dune") -> str | None:
+    claim = _scoped(module, name, key)
+    assert claim is not None, name
+    return module.claim_mismatch(claim, frozenset(claim.items))
+
+
+def test_discovered_release_needs_title_and_author_or_asin() -> None:
+    module = _module(DUNE, MESSIAH)
+
+    assert _discovered(module, "Dune by Frank Herbert [M4B]") == ["dune"]
+    assert _discovered(module, "Frank Herbert - Dune [M4B]") == ["dune"]
+    assert _discovered(module, "Dune [M4B]") == []
+    assert _discovered(module, "Dune: House Atreides by Brian Herbert [M4B]") == []
+    assert _discovered(module, "B002V1OF70 [M4B]") == ["dune"]
+    assert _scoped(module, "Dune [M4B]") is not None
+    assert _refusal(module, "Dune [M4B]") == "the name does not say who wrote it"
+
+
+def test_the_longest_title_wins_between_two_books() -> None:
+    module = _module(DUNE, MESSIAH)
+
+    assert _discovered(module, "Dune Messiah by Frank Herbert [M4B]") == ["messiah"]
+
+
+@pytest.mark.parametrize(
+    ("name", "left"),
+    [
+        ("Dune Messiah by Frank Herbert [M4B]", "messiah"),
+        ("Dune: Messiah by Frank Herbert", "messiah"),
+        ("Frank Herbert - Dune-Messiah", "messiah"),
+        ("Dune 1-6 by Frank Herbert", "6"),
+        ("Dune: Books 1-6 by Frank Herbert", "books 6"),
+        ("Dune Saga Books by Frank Herbert", "saga books"),
+        ("Dune (Dune Chronicles, Book 2) by Frank Herbert", "book 2"),
+    ],
+)
+def test_automatic_grab_needs_every_word_explained(name: str, left: str) -> None:
+    assert _refusal(_module(DUNE), name) == f"the name also says: {left}"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Frank Herbert - Dune Chronicles 01 - Dune (Unabridged) [MP3] [64 Kbps]",
+        "Frank Herbert - Dune (Dune Chronicles, Book 1) [M4B]",
+        "Frank Herbert - Dune (2007) {Scott Brick} [M4B]",
+        "Herbert, Frank - Dune (1965)",
+    ],
+)
+def test_a_fully_explained_name_is_accepted(name: str) -> None:
+    assert _refusal(_module(DUNE), name) is None
+    assert _discovered(_module(DUNE), name) == ["dune"]
+
+
+def test_a_series_name_alone_is_not_the_book_of_the_same_word() -> None:
+    assert _refusal(_module(DUNE), "Frank Herbert - Dune Chronicles [M4B]") == (
+        "the name does not give the title on its own"
+    )
+
+
+def test_an_unknown_asin_is_refused() -> None:
+    assert _refusal(_module(DUNE), "Dune by Frank Herbert B0ZZZZZZZZ") == (
+        "the name states another ASIN"
+    )
+
+
+def test_known_subtitle_is_accepted_and_another_is_not() -> None:
+    habits = _book(
+        "habits",
+        "Atomic Habits",
+        author="James Clear",
+        narrator="James Clear",
+        aliases=("Atomic Habits: An Easy & Proven Way to Build Good Habits & Break Bad Ones",),
+    )
+    module = _module(habits)
+    known = "James Clear - Atomic Habits: An Easy and Proven Way to Build Good Habits and Break Bad Ones"
+
+    assert _refusal(module, known, "habits") is None
+    assert _refusal(module, "James Clear - Atomic Habits [M4B]", "habits") is None
+    assert _refusal(module, "James Clear - Atomic Habits Workbook", "habits") == (
+        "the name also says: workbook"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "unknown"),
+    [
+        ("Dune by Frank Herbert (Abridged)", {"abridged": None}),
+        ("Dune by Frank Herbert read by Simon Vance", {"narrator": ""}),
+        ("Dune by Frank Herbert [GER / M4B]", {"language": ""}),
+    ],
+)
+def test_explicit_contradictions_are_mismatches(name: str, unknown: dict[str, object]) -> None:
+    lacking = _book(**unknown)  # ty: ignore[invalid-argument-type]
+
+    assert _mismatch(_module(DUNE), name) is not None
+    assert _mismatch(_module(lacking), name) is None
+
+
+def test_another_recordings_asin_is_a_mismatch() -> None:
+    module = _module(DUNE, MESSIAH)
+
+    assert _mismatch(module, "Dune by Frank Herbert B002V8MATE") is not None
+    assert _mismatch(module, "Dune by Frank Herbert B002V1OF70") is None
+
+
+def test_a_listed_narrator_behind_another_is_no_contradiction() -> None:
+    module = _module(DUNE)
+
+    assert _mismatch(module, "Dune by Frank Herbert read by Simon Vance, Scott Brick") is None
+
+
+@pytest.mark.parametrize(
+    ("other", "name", "expected"),
+    [
+        ({}, "Dune by Frank Herbert", []),
+        ({"narrator": "Simon Vance"}, "Dune by Frank Herbert", []),
+        ({"narrator": "Simon Vance"}, "Dune by Frank Herbert read by Scott Brick", ["dune"]),
+        ({}, "Dune by Frank Herbert read by Scott Brick", []),
+        ({"narrator": ""}, "Dune by Frank Herbert read by Scott Brick", []),
+        ({"language": "german"}, "Dune by Frank Herbert [ENG / M4B]", ["dune"]),
+        ({"asin": "B0OTHER000"}, "Dune by Frank Herbert B002V1OF70", ["dune"]),
+    ],
+)
+def test_two_recordings_need_the_name_to_choose(
+    other: dict[str, str], name: str, expected: list[str]
+) -> None:
+    module = _module(DUNE, _book("second", **other))  # ty: ignore[invalid-argument-type]
+    accepted = [
+        key
+        for key in ("dune", "second")
+        if (claim := _scoped(module, name, key)) is not None
+        and module.claim_mismatch(claim, frozenset(claim.items)) is None
+        and module.claim_refusal(claim, frozenset(claim.items), TODAY) is None
+    ]
+
+    assert accepted == expected
+    discovered = _discovered(module, name)
+    # RSS grabs only a release naming one title.
+    assert (discovered if len(discovered) == 1 and discovered[0] in accepted else []) == expected
+
+
+@pytest.mark.parametrize(("narrator", "grabbed"), [("Scott Brick", 0), ("Simon Vance", 1)])
+def test_rss_sync_takes_two_recordings_only_when_the_name_chooses(
+    tmp_path: Path, narrator: str, grabbed: int
+) -> None:
+    host._reset_recordings()
+    database = tmp_path / "library.db"
+    host._configure_providers(database)
+    app = create_app(database, "api-secret", plugins=host._plugins())
+    with TestClient(app):
+        runtime = cast(Runtime, app.state.runtime)
+        descriptor = runtime.media_types.get("audiobook")
+        object.__setattr__(descriptor, "acquisition_enabled", True)
+        host._seed_dune_pair(app, tmp_path / "library")
+        second = host._dune_audiobook(asin="B0SECOND00")
+        second = replace(
+            second,
+            credits=(second.credits[0], replace(second.credits[1], name=narrator)),
+        )
+        root = str(tmp_path / "library")
+        runtime.library_writes.add_audiobook(
+            second,
+            owner="audiobook",
+            provider_instance_key="audible-test",
+            refreshed=host.NOW,
+            root_folder_key=root,
+            profile_key="audio-std",
+            path=f"{root}/Frank Herbert/Dune two",
+        )
+
+        def feed(name: str) -> None:
+            host._FEED_RELEASES = (
+                Release(name, f"http://feed.invalid/{len(name)}", protocol="torrent"),
+            )
+            runtime.rss_sync.run()
+
+        feed("Frank Herbert - Dune [M4B 64kbps]")
+        assert host._GRABBED == []
+        feed("Frank Herbert - Dune read by Scott Brick [M4B 64kbps]")
+        assert len(host._GRABBED) == grabbed
+
+
+@pytest.mark.parametrize(
+    ("title", "author", "name"),
+    [
+        ("Les Misérables", "Victor Hugo", "Les Miserables by Victor Hugo"),
+        ("The Hobbit", "J.R.R. Tolkien", "Hobbit by J R R Tolkien"),
+        ("The Hobbit", "J.R.R. Tolkien", "The Hobbit by JRR Tolkien"),
+    ],
+)
+def test_accents_initials_and_leading_article_match(title: str, author: str, name: str) -> None:
+    module = _module(_book(title=title, author=author))
+
+    assert _discovered(module, name) == ["dune"]
+    assert _refusal(module, name) is None
+
+
+@pytest.mark.parametrize(
+    ("released", "held"),
+    [
+        (TODAY - timedelta(days=1), False),
+        (TODAY, False),
+        (TODAY + timedelta(days=1), True),
+        (None, False),
+    ],
+)
+def test_future_book_is_held_back(released: date | None, held: bool) -> None:
+    book = _book(released=released)
+    module = _module(book)
+    gate = AvailabilityGate(lambda _target: None, clock=lambda: host.NOW)
+
+    assert host.NOW.date() == TODAY
+    unreleased = module.wanted_exclusions(book.target, TODAY).unreleased
+    assert unreleased == (frozenset({"default"}) if held else frozenset())
+    assert (gate.held(module, book.target) is not None) is held
+
+
+def test_names_prefer_a_stated_asin_then_narrator_then_unabridged() -> None:
+    module = _module(DUNE)
+
+    def preference(name: str) -> tuple[int, ...]:
+        claim = _scoped(module, name)
+        assert claim is not None
+        assert module.claim_pack(claim) is None
+        return module.claim_preference(claim)
+
+    assert (
+        preference("Dune B002V1OF70")
+        > preference("Dune read by Scott Brick")
+        > preference("Dune (Unabridged)")
+        > preference("Dune")
+    )
+
+
+@pytest.mark.parametrize("categories", [(2000,), (3030,), ()])
+def test_film_and_audiobook_dune_each_get_their_own_release(categories: tuple[int, ...]) -> None:
+    film = LibraryTarget("movie", "dune")
+    movie = MovieRecord(
+        film, "Dune", (), 2021, (MovieEdition(MediaItem(film, "default"), is_default=True),)
+    )
+    coordinator = ClaimCoordinator((MovieModule("movie", (movie,)), _module(DUNE)))
+
+    def owners(name: str) -> set[str]:
+        return {claim.target.owner for claim in coordinator.resolve(name, categories=categories)}
+
+    video = owners("Dune.2021.1080p.BluRay.x264-GROUP")
+    audio = owners("Frank Herbert - Dune [M4B]")
+
+    assert video <= {"movie"}
+    assert audio <= {"audiobook"}
+    assert video or categories == (3030,)
+    assert audio or categories == (2000,)

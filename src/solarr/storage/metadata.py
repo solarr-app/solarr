@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime
 from threading import Lock
 from typing import cast
 
-from sqlalchemy import ColumnElement, Engine, case, delete, func, select, update
+from sqlalchemy import ColumnElement, Engine, Select, case, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from solarr.media import LibraryTarget
@@ -438,6 +438,23 @@ class _HeldDocuments:
 
     generation: int
     rows: dict[int, tuple[int, StoredTargetMetadata | _Unreadable]]
+
+
+def alternate_titles(session: Session, owner: str, keys: Select[str]) -> dict[str, tuple[str, ...]]:
+    """The alternate titles recorded for an owner's targets under ``keys``."""
+
+    found: dict[str, tuple[str, ...]] = {}
+    for key, raw in session.execute(
+        select(TargetMetadataRow.target_key, TargetMetadataRow.result_json).where(
+            TargetMetadataRow.owner == owner, TargetMetadataRow.target_key.in_(keys)
+        )
+    ):
+        try:
+            result = _deserialize(raw, with_episodes=False)
+        except (TypeError, ValueError):
+            continue
+        found[key] = tuple(title.title for title in result.alternate_titles)
+    return found
 
 
 class TargetMetadataStore:

@@ -241,6 +241,10 @@ def _extract_audible_identity(result: MetadataResult) -> tuple[str | None, str |
     return audible_identity(result)
 
 
+def _audiobook_aliases(result: MetadataResult) -> tuple[str, ...]:
+    return distinct_aliases(result.title, (title.title for title in result.alternate_titles))
+
+
 def _default_audiobook_edition(record: AudiobookRecord) -> AudiobookEdition:
     return next(edition for edition in record.editions if edition.is_default)
 
@@ -532,7 +536,7 @@ class LibraryWriteService:
         record = AudiobookRecord(
             target,
             result.title,
-            (),
+            _audiobook_aliases(result),
             result.year,
             (default_edition,),
             author=", ".join(authors),
@@ -788,6 +792,7 @@ class LibraryWriteService:
             updated = replace(
                 record,
                 title=result.title,
+                aliases=_audiobook_aliases(result),
                 year=result.year if result.year is not None else record.year,
                 editions=updated_editions,
                 author=", ".join(authors) if authors else record.author,

@@ -15,6 +15,7 @@ from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision, normalize_title
 from solarr_plugin_api import IndexerQuery, MetadataResult
 
+from ._audiobook_matching import Book, BookIndex
 from ._audiobook_names import (
     ASIN_RE,
     ISBN_TAG_RE,
@@ -39,6 +40,7 @@ from ._naming import (
     safe_segment,
     text_value,
 )
+from .availability import Availability
 from .claims import (
     LibraryTarget,
     MediaClaim,
@@ -46,6 +48,7 @@ from .claims import (
     MonitoringChange,
     TargetEvaluation,
     TargetProvenance,
+    WantedExclusions,
 )
 from .cleanup import CleanupDescriptor
 from .content import (
@@ -701,6 +704,35 @@ def _record_identifiers(record: AudiobookRecord) -> dict[str, str]:
     return identifiers
 
 
+def _release_date(record: AudiobookRecord, edition: AudiobookEdition) -> date | None:
+    return edition.release_date or (record.release_date if edition.is_default else None)
+
+
+def _matched_book(state: _AudiobookState) -> Book:
+    record = state.record
+    default = next(edition for edition in record.editions if edition.is_default)
+    asins = (record.asin, *(edition.audible_asin for edition in record.editions))
+    released = (record.release_date, _release_date(record, default))
+    years = {found.year for found in released if found is not None}
+    return Book(
+        key=record.target.key,
+        titles=(record.title, *record.aliases),
+        authors=record.authors,
+        narrators=_record_narrators(record),
+        series=record.series,
+        series_position=record.series_position,
+        asins=frozenset(asin for value in asins if (asin := _normalize_asin(value))),
+        language=default.language,
+        abridged=record.abridged if default.abridged is None else default.abridged,
+        years=frozenset(years if record.year is None else {*years, record.year}),
+    )
+
+
+def _release_name(reading: ReleaseReading) -> ReleaseName | None:
+    detail = reading.detail
+    return detail.name if isinstance(detail, AudiobookReading) else None
+
+
 def _group_audio_paths(
     root: Path,
     paths: Sequence[Path],
@@ -773,6 +805,13 @@ class AudiobookModule:
         self._states: dict[str, _AudiobookState] = {}
         for record in records:
             self._states[record.target.key] = self._build_state(record)
+        # Built when a release name is first matched.
+        self._index: BookIndex | None = None
+
+    def _books(self) -> BookIndex:
+        if self._index is None:
+            self._index = BookIndex(map(_matched_book, self._states.values()))
+        return self._index
 
     @property
     def owner(self) -> str:
@@ -803,14 +842,13 @@ class AudiobookModule:
         asin: str | None = None
         isbn: str | None = None
         candidate_keys: set[str] = set()
-        # A release name's reading binds no title; only paths do.
-        paths = tuple(
-            reading
-            for reading in neutral
-            if not (isinstance(reading.detail, AudiobookReading) and reading.detail.name)
-        )
-        if paths:
-            for reading in paths:
+        for reading in neutral:
+            if (name := _release_name(reading)) is not None:
+                return tuple(
+                    self._states[key].record.target for key in self._books().discover(name)
+                )
+        if neutral:
+            for reading in neutral:
                 detail = reading.detail
                 if not isinstance(detail, AudiobookReading):
                     continue
@@ -819,7 +857,7 @@ class AudiobookModule:
                 if isbn is None and detail.isbn is not None:
                     isbn = detail.isbn
                 candidate_keys.update(detail.candidates)
-        else:
+        elif PurePosixPath(normalized).suffix.lower() in AUDIO_SUFFIXES:
             asin, isbn = extract_identifiers(normalized)
             found, _year = _path_candidates(PurePosixPath(normalized))
             candidate_keys.update(found)
@@ -846,7 +884,11 @@ class AudiobookModule:
         claims: set[MediaClaim] = set()
         for reading in interpretations:
             detail = reading.detail
-            if not isinstance(detail, AudiobookReading) or detail.name is not None:
+            if not isinstance(detail, AudiobookReading):
+                continue
+            if detail.name is not None:
+                if self._books().names(record.target.key, detail.name):
+                    claims.add(MediaClaim(record.target, reading, (state.default,)))
                 continue
             asin_match = (
                 detail.asin is not None and state.asin is not None and detail.asin == state.asin
@@ -893,6 +935,53 @@ class AudiobookModule:
             )
 
         return tuple(sorted((claim for claim in claims if claim.target == target), key=rank))
+
+    def claim_mismatch(self, claim: MediaClaim, requested: frozenset[MediaItem]) -> str | None:
+        del requested
+        name = _release_name(claim.reading)
+        return None if name is None else self._books().mismatch(claim.target.key, name)
+
+    def claim_refusal(
+        self, claim: MediaClaim, requested: frozenset[MediaItem], today: date
+    ) -> str | None:
+        del requested, today
+        name = _release_name(claim.reading)
+        return None if name is None else self._books().refusal(claim.target.key, name)
+
+    def claim_preference(self, claim: MediaClaim) -> tuple[int, ...]:
+        name = _release_name(claim.reading)
+        return () if name is None else self._books().preference(claim.target.key, name)
+
+    def claim_pack(self, claim: MediaClaim) -> str | None:
+        del claim
+        return None
+
+    def wanted_exclusions(self, target: LibraryTarget, today: date) -> WantedExclusions:
+        record = self._state(target).record
+        return WantedExclusions(
+            unreleased=frozenset(
+                edition.item.key
+                for edition in record.editions
+                if (released := _release_date(record, edition)) is not None and released > today
+            )
+        )
+
+    def availability(
+        self, target: LibraryTarget, metadata: MetadataResult | None, today: date
+    ) -> Availability:
+        """A book dated after ``today`` waits; there is no other stage to choose."""
+
+        record = self._state(target).record
+        default = next(edition for edition in record.editions if edition.is_default)
+        released = _release_date(record, default) or (
+            None if metadata is None else metadata.release_date
+        )
+        return Availability(
+            "released",
+            released is None or released <= today,
+            ("released",),
+            released is not None,
+        )
 
     def search_query(self, items: tuple[MediaItem, ...]) -> str:
         record = self._items_state(items).record
