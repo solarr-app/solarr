@@ -47,6 +47,8 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "/media/detail-show/s01e01.mkv",
         "/media/title-24.mkv",
         "Arrakis.mp3",
+        # The folder a recording is filed in names who read it.
+        "{Scott Brick}",
         "Blade Runner",
         "Bluray-1080p",
         "Bounded Series",

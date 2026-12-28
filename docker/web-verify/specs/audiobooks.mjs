@@ -243,7 +243,7 @@ export async function audiobooks(page, outDirectory) {
     await page.getByRole('button', { name: /^Import \d+ files$/ }).waitFor()
     await shot('import-hand-matched')
     await press(page.getByRole('button', { name: 'Import 43 files', exact: true }))
-    await page.getByText(/^Imported 43 files, already imported/).waitFor()
+    await page.getByText('Imported 43 files, already imported 0, failed 0.', { exact: true }).waitFor()
     await shot('import-done')
 
     // Two discs beside a loose file: the host is unsure, so a person takes them apart.

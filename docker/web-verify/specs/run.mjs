@@ -1608,7 +1608,7 @@ async function manualImport(page) {
   const importButton = page.getByRole('button', { name: 'Import 2 files', exact: true })
   await importButton.focus()
   await page.keyboard.press('Enter')
-  await page.getByText('Imported 1, already imported 0, failed 1.', { exact: true }).waitFor()
+  await page.getByText('Imported 1 file, already imported 0, failed 1.', { exact: true }).waitFor()
   if (readFileSync(destination, 'utf8') !== 'matched bytes') throw new Error('destination bytes differ')
   if (!existsSync(matched) || !existsSync(`${source}/extras/unknown-clip.mp4`)) throw new Error('a source file was changed')
   if (existsSync(`${library}/Verify Import Movie (2001)/Verify Import Movie (2001).mp4`)) {
