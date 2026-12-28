@@ -48,6 +48,13 @@ def normalize_asin(value: str | None) -> str | None:
     return cleaned if cleaned else None
 
 
+def tag_asin(tags: Mapping[str, str]) -> str | None:
+    """The ASIN a file's tags state; None when they state none."""
+
+    asin = normalize_asin(tags.get("asin"))
+    return asin if asin is not None and ASIN_TAG_RE.fullmatch(asin) else None
+
+
 def leading_int(text: str) -> int | None:
     match = LEADING_INT_RE.match(text)
     return int(match.group(1)) if match is not None else None

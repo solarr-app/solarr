@@ -10,8 +10,9 @@ from functools import cache, partial
 from typing import Protocol
 
 from solarr.decision import DecisionPolicy
-from solarr.formats import CustomFormat, original_language
+from solarr.formats import CustomFormat
 from solarr.host import WriteCoordinator
+from solarr.languages import original_language
 from solarr.media import LibraryTarget, ReleaseReader, VideoReleaseReader
 from solarr.quality import (
     DEFAULT_PROFILE,

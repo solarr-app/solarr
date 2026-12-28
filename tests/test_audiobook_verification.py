@@ -13,7 +13,6 @@ from solarr.media import (
     AudiobookModule,
     AudiobookRecord,
     ImportUnit,
-    ImportVerifyingModule,
     LibraryTarget,
     MediaItem,
     UnitCompleteness,
@@ -109,7 +108,8 @@ def _download(
 
 
 def _settle(book: Book, files: list[Path], facts: Mapping[Path, MediaFacts]) -> ImportUnit:
-    (unit,) = book.module.settle_units(book.items, files, facts)
+    unit = book.module.settle_units(book.items, files, facts)
+    assert unit is not None
     assert sorted(part.source for part in unit.parts) == sorted(files)
     return unit
 
@@ -402,6 +402,7 @@ NEEDS_RUNTIME = {
             )
         ),
         (["Dune Book (1 of 6).m4b"], {}, ["Dune Book (1 of 6).m4b"]),
+        (["Dune Book [1 of 6].m4b"], {}, ["Dune Book [1 of 6].m4b"]),
         (["Dune - Part 1.m4b"], {}, ["Dune - Part 1.m4b"]),
         (
             ["CD1/01 of 04.mp3", "CD1/02 of 04.mp3", "CD2/03 of 04.mp3", "CD2/04 of 04.mp3"],
@@ -482,14 +483,6 @@ def test_titled_chapters_need_a_shared_album_or_the_runtime() -> None:
     assert _settle(_book(), files, facts).completeness is AMBIGUOUS
 
 
-def test_numbered_book_files_need_the_runtime() -> None:
-    files, facts = _download(["Dune 1.m4b", "Dune 2.m4b"])
-
-    unit = _settle(_book(runtime=None), files, facts)
-
-    assert (unit.completeness, unit.reason) == (AMBIGUOUS, "it may hold more than one book")
-
-
 def test_an_unread_part_leaves_an_undecided_unit_incomplete() -> None:
     book = _book()
     files, facts = _download(CHAPTERS, unread=CHAPTERS[1:])
@@ -529,12 +522,13 @@ def test_files_that_are_not_audio_are_no_parts() -> None:
     book = _book()
     files, facts = _download(["Dune.m4b"])
 
-    (unit,) = book.module.settle_units(
+    unit = book.module.settle_units(
         book.items, [*files, ROOT / "cover.jpg", ROOT / "Dune.pdf"], facts
     )
 
+    assert unit is not None
     assert [part.source for part in unit.parts] == files
-    assert book.module.settle_units(book.items, [ROOT / "cover.jpg"], {}) == ()
+    assert book.module.settle_units(book.items, [ROOT / "cover.jpg"], {}) is None
 
 
 def _verify(
@@ -542,7 +536,8 @@ def _verify(
 ) -> tuple[str | None, str | None, str | None]:
     files = [ROOT / f"{number:02}.{suffix}" for number in range(1, len(facts) + 1)]
     probed = {path: one for path, one in zip(files, facts, strict=True)}
-    unit = book.module.settle_units(book.items, files, probed)[0]
+    unit = book.module.settle_units(book.items, files, probed)
+    assert unit is not None
     verdict = book.module.verify_unit(book.items, unit, probed, release)
     return verdict.quality, verdict.refusal, verdict.unproven
 
@@ -689,7 +684,3 @@ def test_the_parts_that_were_read_outrank_the_name() -> None:
 
     assert verdict.quality == "mp3-low"
     assert verdict.unproven == "1 of 2 files could not be read"
-
-
-def test_the_audiobook_module_verifies_imports() -> None:
-    assert isinstance(_book().module, ImportVerifyingModule)

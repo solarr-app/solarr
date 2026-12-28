@@ -7,16 +7,15 @@ books, so every doubt is an answer of its own.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from itertools import groupby, pairwise
 from pathlib import Path
 
+from solarr.languages import original_language
 from solarr.media_info import MediaFacts
 from solarr.quality import AUDIOBOOK_DEFINITIONS, grade_audio_facts
-from solarr_parser import Language
 
 from ._audiobook_files import (
-    ASIN_TAG_RE,
     DISC_FOLDER_RE,
     VOLUME_FOLDER_RE,
     chapter_name,
@@ -24,8 +23,8 @@ from ._audiobook_files import (
     disc_numbers,
     folder_disc,
     leading_int,
-    normalize_asin,
     path_order,
+    tag_asin,
     tag_int,
     words,
 )
@@ -41,7 +40,7 @@ _NO_ORDER = "the files do not say what order they go in"
 _SERIES = r"(?<![^\W_])(?<!audio[ ._-])(?:books?|bk|vol(?:ume)?)"
 #: "1 of 2", with the word before it when that says what is counted.
 _OF_RE = re.compile(
-    rf"(?:({_SERIES}|(?<![^\W_])(?:disc|disk|cd|part|pt))[ ._#(-]*)?"
+    rf"(?:({_SERIES}|(?<![^\W_])(?:disc|disk|cd|part|pt))[ ._#(\[-]*)?"
     r"(?<!\d)(\d{1,3})[ ._-]*of[ ._-]*(\d{1,3})(?!\d)",
     re.IGNORECASE,
 )
@@ -119,7 +118,7 @@ def settle(
             return unit(files, reason, undecided=not tagged)
     order = sorted(files, key=numbering.__getitem__)
 
-    if reason := _unmet_total(root, order, tags, numbering):
+    if reason := _unmet_total(root, order, tags, numbering, alike=alike):
         return unit(order, reason)
     if len(files) > 1 and not _runtime_agrees(files, facts, runtime_minutes):
         # Numbered files of one name, kept apart, may be the books of a series.
@@ -157,7 +156,7 @@ def verify(
         key=ranks.index,
         default=None,
     )
-    seconds = None if unread else sum(one.duration_seconds for one in probed)
+    seconds = _total_seconds(paths, facts)
     refusal = (
         _other_recording(probed, seconds, runtime_minutes, own_asins, in_library)
         or _other_language(probed, language)
@@ -182,11 +181,7 @@ def _other_books(root: Path, files: Sequence[Path], tags: Tags) -> str | None:
         if VOLUME_FOLDER_RE.fullmatch(folder.name):
             return "it may be one volume of several"
     folders = {collapse_book_folder(_relative_posix(root, path), DISC_FOLDER_RE) for path in files}
-    asins = {
-        asin
-        for stated in tags.values()
-        if (asin := normalize_asin(stated.get("asin"))) and ASIN_TAG_RE.fullmatch(asin)
-    }
+    asins = {asin for stated in tags.values() if (asin := tag_asin(stated))}
     albums = {words for path in files if (words := _album(tags[path]))}
     return _SEVERAL_BOOKS if max(len(folders), len(asins), len(albums)) > 1 else None
 
@@ -202,18 +197,31 @@ def _folder_names(root: Path) -> list[str]:
     return names
 
 
+def _called(
+    root: Path, path: Path, tags: Mapping[str, str], *, lone: bool
+) -> Iterator[tuple[str, str]]:
+    """What the download calls ``path``'s book, each with where it says it; the
+    title tag only of a lone file, since a chapter's names the chapter."""
+
+    for folder in _relative_posix(root, path).parts[:-1]:
+        yield "folder", folder
+    for name in _folder_names(root):
+        yield "release", name
+    yield "album", tags.get("album", "")
+    yield "file", path.stem
+    if lone:
+        yield "title", tags.get("title", "")
+
+
 def _one_piece(root: Path, path: Path, tags: Mapping[str, str], titles: Sequence[str]) -> bool:
     """Whether a lone file calls itself part 2 or later, which its title does not."""
 
     own = {int(number) for title in titles for number in _PIECE_RE.findall(title)}
-    stated = [
-        path.stem,
-        *_relative_posix(root, path).parts[:-1],
-        *_folder_names(root),
-        tags.get("album", ""),
-        tags.get("title", ""),
+    numbers = [
+        int(number)
+        for _, text in _called(root, path, tags, lone=True)
+        for number in _PIECE_RE.findall(text)
     ]
-    numbers = [int(number) for text in stated for number in _PIECE_RE.findall(text)]
     numbers.append(tag_int(tags, "disc") or 0)
     return any(number >= 2 and number not in own for number in numbers)
 
@@ -329,14 +337,14 @@ def _totals(tags: Mapping[str, str], number: str) -> set[int]:
     return {total for total in (leading_int(after), tag_int(tags, f"{number}_total")) if total}
 
 
-def _unmet_total(root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering) -> str | None:
+def _unmet_total(
+    root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering, *, alike: bool
+) -> str | None:
     """The first count of tracks, discs or parts the download states and lacks."""
 
     keys = list(numbering.values())
     discs = len({disc for disc, _ in keys if disc}) or 1
     runs_on = len({track for _, track in keys}) == len(keys)
-    # A track 0 named apart, such as opening credits, fills no chapter's place.
-    zero_counts = len({chapter_name(path)[0] for path in files}) == 1
     for path in files:
         stated = tags[path]
         if short := [total for total in _totals(stated, "disc") if discs < total]:
@@ -346,7 +354,8 @@ def _unmet_total(root: Path, files: Sequence[Path], tags: Tags, numbering: Numbe
         if runs_on:
             scopes.append(keys)
         held = {sum(track != 0 for _, track in scope) for scope in scopes}
-        if zero_counts:
+        # A track 0 named apart, such as opening credits, fills no chapter's place.
+        if alike:
             held |= {len(scope) for scope in scopes}
         for total in sorted(_totals(stated, "track")):
             if total not in held:
@@ -358,9 +367,8 @@ def _unmet_total(root: Path, files: Sequence[Path], tags: Tags, numbering: Numbe
 def _missing_part(
     root: Path, files: Sequence[Path], tags: Tags, numbering: Numbering
 ) -> str | None:
-    """The first ``n of N`` one source states and does not have whole: the
-    folders below the release, its own, the albums, the file names, and a
-    lone file's title."""
+    """The first ``n of N`` one source (see :func:`_called`) states and does
+    not have whole."""
 
     #: ``(path, (source, which count in it), word, number, total, disc)``.
     stated: list[tuple[Path, tuple[str, int], str, int, int, int]] = []
@@ -373,14 +381,8 @@ def _missing_part(
             stated.append((path, (source, place), counted, int(number), int(total), disc))
 
     for path in files:
-        for folder in _relative_posix(root, path).parts[:-1]:
-            read(path, "folder", folder)
-        for name in _folder_names(root):
-            read(path, "release", name)
-        read(path, "album", tags[path].get("album", ""))
-        read(path, "file", path.stem, numbering[path][0])
-        if len(files) == 1:
-            read(path, "title", tags[path].get("title", ""))
+        for source, text in _called(root, path, tags[path], lone=len(files) == 1):
+            read(path, source, text, numbering[path][0] if source == "file" else 0)
 
     # A count after "book" or "volume" is the series' where every file states
     # the same one; where it differs from file to file it numbers the parts.
@@ -431,13 +433,22 @@ def _duration(seconds: float) -> str:
     return f"{hours} h {minutes} min" if hours else f"{minutes} min"
 
 
+def _total_seconds(files: Sequence[Path], facts: Mapping[Path, MediaFacts]) -> float | None:
+    """How long the files run together; None unless each one's length is read."""
+
+    durations = [facts[path].duration_seconds for path in files if path in facts]
+    if len(durations) != len(files) or any(duration <= 0 for duration in durations):
+        return None
+    return sum(durations)
+
+
 def _runtime_agrees(
     files: Sequence[Path], facts: Mapping[Path, MediaFacts], runtime_minutes: int | None
 ) -> bool:
-    durations = [facts[path].duration_seconds for path in files if path in facts]
-    if not runtime_minutes or len(durations) != len(files) or min(durations) <= 0:
+    seconds = _total_seconds(files, facts)
+    if not runtime_minutes or seconds is None:
         return False
-    return _runtime_refusal(sum(durations), runtime_minutes) is None
+    return _runtime_refusal(seconds, runtime_minutes) is None
 
 
 def _other_recording(
@@ -448,8 +459,8 @@ def _other_recording(
     in_library: Callable[[str], bool],
 ) -> str | None:
     for facts in probed:
-        asin = normalize_asin(dict(facts.tags).get("asin"))
-        if asin is None or not ASIN_TAG_RE.fullmatch(asin) or asin in own:
+        asin = tag_asin(dict(facts.tags))
+        if asin is None or asin in own:
             continue
         if not in_library(asin):
             # One recording has another ASIN in each marketplace; only its
@@ -465,26 +476,14 @@ def _other_recording(
     return None
 
 
-def _language(stated: str) -> Language | None:
-    """A code or name as custom formats read one; None when it states none."""
-
-    name = stated.strip().casefold()
-    if name in ("", "und", Language.UNKNOWN, Language.ORIGINAL):
-        return None
-    try:
-        return Language(name)
-    except ValueError:
-        return Language.from_iso639(name)
-
-
 def _other_language(probed: Sequence[MediaFacts], edition: str) -> str | None:
     stated = {
         language
         for facts in probed
         for track in facts.audio
-        if (language := _language(track.language)) is not None
+        if (language := original_language(track.language)) is not None
     }
-    wanted = _language(edition)
+    wanted = original_language(edition)
     if len(stated) != 1 or wanted is None or wanted in stated:
         return None
     return f"it is in {stated.pop()}"

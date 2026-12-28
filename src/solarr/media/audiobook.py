@@ -17,7 +17,6 @@ from solarr_parser import Revision, normalize_title
 from solarr_plugin_api import SEARCH_KIND_AUDIOBOOK, IndexerQuery, MetadataResult
 
 from ._audiobook_files import (
-    ASIN_TAG_RE,
     BRACED_RE,
     BRACKETED_RE,
     CHAPTER_NUMBER_RE,
@@ -33,6 +32,7 @@ from ._audiobook_files import (
     normalize_asin,
     numbered_stem,
     path_order,
+    tag_asin,
     tag_int,
     words,
 )
@@ -641,6 +641,12 @@ def _release_date(record: AudiobookRecord, edition: AudiobookEdition) -> date | 
     return edition.release_date or (record.release_date if edition.is_default else None)
 
 
+def _abridged(record: AudiobookRecord, edition: AudiobookEdition) -> bool | None:
+    if edition.abridged is None and edition.is_default:
+        return record.abridged
+    return edition.abridged
+
+
 def _matched_book(state: _AudiobookState) -> Book:
     record = state.record
     default = _default_edition(record)
@@ -656,7 +662,7 @@ def _matched_book(state: _AudiobookState) -> Book:
         series_position=record.series_position,
         asins=frozenset(asin for value in asins if (asin := normalize_asin(value))),
         language=default.language,
-        abridged=record.abridged if default.abridged is None else default.abridged,
+        abridged=_abridged(record, default),
         years=frozenset(years if record.year is None else {*years, record.year}),
     )
 
@@ -1162,14 +1168,14 @@ class AudiobookModule:
 
     def settle_units(
         self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
-    ) -> tuple[ImportUnit, ...]:
+    ) -> ImportUnit | None:
         audio = self._content(files)
         if not audio:
-            return ()
+            return None
         root = Path(os.path.commonpath([path.parent for path in audio]))
         groups = self.group_manual_files(root, audio)
         runtime = self._edition(items).runtime_minutes
-        return (settle(root, groups, facts, runtime, self._titles(items)),)
+        return settle(root, groups, facts, runtime, self._titles(items))
 
     def verify_unit(
         self,
@@ -1180,16 +1186,13 @@ class AudiobookModule:
     ) -> UnitVerdict:
         record = self._items_state(items).record
         edition = self._edition(items)
-        abridged = edition.abridged
-        if abridged is None and edition.is_default:
-            abridged = record.abridged
         return verify(
             unit,
             facts,
             release_quality,
             runtime_minutes=edition.runtime_minutes,
             language=edition.language,
-            abridged=abridged,
+            abridged=_abridged(record, edition),
             titles=self._titles(items),
             own_asins=self._own_asins(items),
             in_library=self._books().has_asin,
@@ -1217,8 +1220,8 @@ class AudiobookModule:
         return None
 
     def contradiction(self, items: tuple[MediaItem, ...], facts: MediaFacts) -> str | None:
-        stated = normalize_asin(dict(facts.tags).get("asin"))
-        if stated is None or not ASIN_TAG_RE.fullmatch(stated):
+        stated = tag_asin(dict(facts.tags))
+        if stated is None:
             return None
         known = self._own_asins(items)
         if not known or stated in known:

@@ -35,6 +35,20 @@ from solarr.download_clients import DownloadClientService
 from solarr.events import AcquisitionUpdated, EventBus, ImportCompleted
 from solarr.files import VIDEO_SUFFIXES, ItemFile
 from solarr.host import WriteCoordinator
+from solarr.import_proof import (
+    ImportRefused,
+    Proven,
+    Stamp,
+    UnitHeld,
+    check_download,
+    judged_again,
+    named_quality,
+    no_strict_improvement,
+    require_complete,
+    require_unchanged,
+    require_visible,
+    unit_name,
+)
 from solarr.import_publication import PlannedPart, PublicationRefusedError
 from solarr.library_folders import make_folders
 from solarr.managed_paths import STAGED_SUFFIX, staged_name
@@ -53,7 +67,6 @@ from solarr.media import (
     MediaTypeModule,
     PresentableModule,
     ReleaseReading,
-    UnitCompleteness,
     classifier_for,
     describe_items,
     presented_items,
@@ -237,10 +250,6 @@ def _not_an_upgrade(
     return None
 
 
-#: A file's size and times, which differ once it is written to again.
-type _Stamp = tuple[int, int, int]
-
-
 @dataclass(frozen=True, slots=True)
 class _SourceReadings:
     """What ffprobe read of a transfer's videos, before the host write."""
@@ -253,7 +262,7 @@ class _SourceReadings:
     #: Parts of a unit of several files that no reading was had of in time.
     unread: frozenset[Path] = frozenset()
     #: Each file's size and times, taken before it was read.
-    stamps: Mapping[Path, _Stamp] = field(default_factory=dict[Path, _Stamp])
+    stamps: Mapping[Path, Stamp] = field(default_factory=dict[Path, Stamp])
 
 
 class SourceReader(Protocol):
@@ -267,95 +276,9 @@ def _no_reading(path: Path, *, timeout: float | None = None) -> MediaFacts | Non
     return None
 
 
-def _stamp(path: Path) -> _Stamp:
+def _stamp(path: Path) -> Stamp:
     status = path.stat()
     return status.st_size, status.st_mtime_ns, status.st_ctime_ns
-
-
-@dataclass(frozen=True, slots=True)
-class _Proven:
-    """A download its module has checked: what to place, and what that rests on."""
-
-    units: tuple[ImportUnit, ...]
-    name: str
-    #: Not every file could be read, so no present file may be replaced.
-    unread: bool
-    #: No file could be read, so what their suffixes say is a guess.
-    guessed: bool
-    stamps: Mapping[Path, _Stamp]
-
-
-def _require_unchanged(entry: JournalEntry, proven: _Proven) -> None:
-    """Refuse to publish a file that changed since it was read."""
-
-    for part in entry.parts:
-        probed = proven.stamps.get(Path(part.source))
-        if probed is None:
-            raise _UnitHeld(
-                Path(part.source).name, "it was not read before it was imported; reading it again"
-            )
-        status = os.stat(part.source)
-        # Not the change time: hard linking the file to stage it changes that.
-        if (
-            part.identity is None
-            or (status.st_size, status.st_mtime_ns) != probed[:2]
-            or part.identity.size != probed[0]
-        ):
-            raise _UnitHeld(
-                Path(part.source).name, "it changed while it was being imported; reading it again"
-            )
-
-
-def _no_strict_improvement(
-    policy: DecisionPolicy, incoming: ItemFile, present: ItemFile
-) -> str | None:
-    """Why files that are not what their release name said must not replace ``present``.
-
-    Equal is refused, or two such releases would take turns. With upgrades off
-    only a revision of the present quality replaces it, as at the grab.
-    """
-
-    revision = incoming.quality == present.quality and revision_key(
-        incoming.revision
-    ) > revision_key(present.revision)
-    if not policy.profile.upgrade_allowed and not revision:
-        return (
-            f"profile {policy.profile.name!r} does not allow upgrading the "
-            f"present {policy.quality_name(present)} file"
-        )
-    current = policy.grade_present(present)
-    new = policy.grade_present(incoming)
-    if current is None:
-        better = not policy.ranks_below_unlisted(incoming.quality, present.quality)
-    else:
-        better = new is not None and (
-            new.group_rank,
-            revision_key(new.revision),
-            new.format_score,
-        ) > (current.group_rank, revision_key(current.revision), current.format_score)
-    if better:
-        return None
-    return (
-        f"not an upgrade for the existing file: existing quality "
-        f"{policy.quality_name(present)}, the files are {policy.quality_name(incoming)}"
-    )
-
-
-class _ImportRefused(ValueError):
-    """The finished download must not be imported: every item's present file is
-    at least as good, or its module found it is not what was asked for.
-
-    Upstream leaves such a download in its queue, import blocked, and its queue
-    check keeps the next RSS sync from grabbing it again. Solarr fails the
-    acquisition, which frees its items, so an automatic one's release is
-    blocklisted as a release that can never import, or the next pass grabs it
-    again. A manual grab only fails: no automatic pass repeats it.
-    """
-
-    def __init__(self, message: str, files: str | None = None) -> None:
-        super().__init__(message)
-        #: The quality the files are, where verifying them refused them.
-        self.files = files
 
 
 class _SettledElsewhere(Exception):
@@ -400,62 +323,12 @@ def same_entry(old: Path, placed: Path) -> bool:
     return (first.st_dev, first.st_ino) == (second.st_dev, second.st_ino)
 
 
-class _UnitHeld(Exception):
-    """A transfer with a unit the host cannot place yet: nothing of it is."""
-
-    def __init__(self, name: str, reason: str, *, unseen: bool = False) -> None:
-        self.failure = ImportFailure(name, f"{name}: {reason}", unseen=unseen)
-        super().__init__(self.failure.reason)
-
-
 class _NeedsJournal(Exception):
     """A unit to publish through the journal, outside the host write."""
 
     def __init__(self, plan: UnitPlan) -> None:
         super().__init__(f"journaled import of {len(plan.parts)} file(s)")
         self.plan = plan
-
-
-def _unit_name(unit: ImportUnit, transfer: str) -> str:
-    """A unit as a failure names it: its representative file."""
-
-    first = unit.representative or next((part.source for part in unit.parts), None)
-    return transfer if first is None else first.name
-
-
-def _require_complete(
-    units: Sequence[ImportUnit], transfer: str, unread: frozenset[Path], *, verified: bool = False
-) -> None:
-    """Refuse a transfer with a unit that is not complete, so none is half-imported.
-
-    One still incomplete waits; one that is invalid never imports; one the
-    classifier cannot make out is a person's to import.
-    """
-
-    for unit in units:
-        incomplete = unit.completeness is UnitCompleteness.INCOMPLETE
-        left = [part.source for part in unit.parts if part.source in unread]
-        if incomplete or left:
-            name = _unit_name(unit, transfer)
-            reason = (
-                unit.reason or "the files are incomplete"
-                if incomplete
-                else f"{len(left)} of {len(unit.parts)} files are not yet read by ffprobe"
-            )
-            unseen = any(not os.path.lexists(part.source) for part in unit.parts)
-            raise _UnitHeld(name, reason, unseen=unseen)
-    for unit in units:
-        name = _unit_name(unit, transfer)
-        if unit.completeness is UnitCompleteness.INVALID:
-            raise NothingToImport(f"{name}: {unit.reason or 'the files are invalid'}")
-    for unit in units:
-        name = _unit_name(unit, transfer)
-        if unit.completeness is UnitCompleteness.AMBIGUOUS:
-            reason = f"{name}: {unit.reason or 'the files are ambiguous'}"
-            if verified:
-                # A verdict on the release, so another one is looked for.
-                raise _ImportRefused(f"{reason}; import it with manual import")
-            raise ValueError(f"{reason}; import them with manual import")
 
 
 def _unit_path(layout: ImportLayout) -> tuple[PurePosixPath, int]:
@@ -657,7 +530,7 @@ class ImportPlacement:
         # latest reason, and when it first failed in this process.
         self._incomplete: dict[str, tuple[str, float]] = {}
         # What was read of each unsettled acquisition's files.
-        self._held_media: dict[str, dict[Path, tuple[_Stamp, MediaFacts]]] = {}
+        self._held_media: dict[str, dict[Path, tuple[Stamp, MediaFacts]]] = {}
         self._root_for = root_for
         #: Unfinished imports, for startup, removal and the guards.
         self.units = UnitImports(
@@ -893,9 +766,9 @@ class ImportPlacement:
                             pre_stage_errors[(src, dst)] = error
         except _SettledElsewhere as settled:
             return settled.record
-        except _UnitHeld as held:
+        except UnitHeld as held:
             return self._hold(record, held.failure)
-        except _ImportRefused as error:
+        except ImportRefused as error:
             judged = error.files if proven is None else record.quality
             self._log_judgement(record, judged, str(error))
             if record.manual:
@@ -951,7 +824,7 @@ class ImportPlacement:
 
     def _prove(
         self, record: AcquisitionRecord, files: tuple[str, ...], readings: _SourceReadings
-    ) -> tuple[AcquisitionRecord, _Proven | None]:
+    ) -> tuple[AcquisitionRecord, Proven | None]:
         """Check a finished download against its item before anything is touched,
         where its module does that.
 
@@ -962,41 +835,21 @@ class ImportPlacement:
         module = self._module_for(record.target.owner)
         if not isinstance(module, ImportVerifyingModule):
             return record, None
-        classifier = classifier_for(module)
-        # Both again: reading the sources keeps what these raise to itself.
-        if not classifier.classify_transfer(files, requested_items=len(record.item_keys)):
-            raise NothingToImport("completed transfer contains no file to import")
-        if unseen := unseen_content(files, classifier.content_suffixes):
-            raise TransferNotVisible(unseen)
-        for path, reason in readings.refused.items():
-            # Before completeness: an unread file may leave the order unknown,
-            # which only holds. One still being written has not come this far.
-            raise NothingToImport(f"{path.name}: {reason}")
+        require_visible(record, classifier_for(module), files)
         items = tuple(item for item in module.expand(record.target) if item.key in record.item_keys)
-        units = module.settle_units(items, tuple(map(Path, files)), readings.media)
-        if not units:
-            raise NothingToImport("completed transfer contains no file to import")
-        _require_complete(units, record.query, readings.unread, verified=True)
-        unit = units[0]
-        verdict = module.verify_unit(items, unit, readings.media, self._named_quality(record))
-        name = _unit_name(unit, record.query)
-        if verdict.refusal is not None:
-            raise _ImportRefused(f"{name}: {verdict.refusal}", verdict.quality)
-        guessed = not any(part.source in readings.media for part in unit.parts)
-        proven = _Proven(units, name, verdict.unproven is not None, guessed, readings.stamps)
-        if verdict.unproven is not None:
-            logger.info("import of acquisition %s: %s", record.id, verdict.unproven)
+        named = named_quality(record, self._policy_for(record.target))
+        proven, quality = check_download(record, module, items, files, readings, named)
         self._require_unread_replaces_nothing(record, proven)
-        if verdict.quality is not None:
-            record = self._update(replace(record, quality=verdict.quality))
+        if quality is not None:
+            record = self._update(replace(record, quality=quality))
         return record, proven
 
-    def _require_unread_replaces_nothing(self, record: AcquisitionRecord, proven: _Proven) -> None:
+    def _require_unread_replaces_nothing(self, record: AcquisitionRecord, proven: Proven) -> None:
         if proven.unread and any(
             self._files.get(record.target, key) is not None for key in record.item_keys
         ):
-            raise _UnitHeld(
-                proven.name,
+            raise UnitHeld(
+                unit_name(proven.unit, record.query),
                 "the files could not be read, so nothing is replaced; check that ffprobe works",
             )
 
@@ -1007,29 +860,10 @@ class ImportPlacement:
             logger.info(
                 "import of acquisition %s: its name says %s, the files are %s: %s",
                 record.id,
-                self._named_quality(record),
+                named_quality(record, self._policy_for(record.target)),
                 files or "not judged",
                 outcome,
             )
-
-    def _judged_again(self, record: AcquisitionRecord, guessed: bool) -> bool:
-        """Whether an automatic grab's files are not what its name said, on more
-        than a guess, so it is weighed again."""
-
-        if record.manual or not isinstance(
-            self._module_for(record.target.owner), ImportVerifyingModule
-        ):
-            return False
-        named = self._named_quality(record)
-        return record.quality != named and not (guessed and named in (None, "unknown"))
-
-    def _named_quality(self, record: AcquisitionRecord) -> str | None:
-        """The quality the release's name gives, whatever its files turned out to be."""
-
-        if record.release is None:
-            return record.quality
-        reading = self._policy_for(record.target).reader.parse_title(record.release.title)
-        return None if reading is None else reading.quality_definition_id
 
     def _read_sources(self, record: AcquisitionRecord, files: tuple[str, ...]) -> _SourceReadings:
         """What ffprobe reads of the files an import will place.
@@ -1045,7 +879,7 @@ class ImportPlacement:
         proof_needed = isinstance(module, ImportVerifyingModule)
         noun = module.content_noun if isinstance(module, ImportVerifyingModule) else "video"
 
-        def kept(media: Mapping[Path, MediaFacts]) -> dict[Path, tuple[_Stamp, MediaFacts]]:
+        def kept(media: Mapping[Path, MediaFacts]) -> dict[Path, tuple[Stamp, MediaFacts]]:
             return {
                 path: (stamps[path], facts)
                 for path, facts in media.items()
@@ -1060,7 +894,7 @@ class ImportPlacement:
         # file is read however long it takes.
         several = {part.source for unit in units if len(unit.parts) > 1 for part in unit.parts}
         unread: set[Path] = set()
-        stamps: dict[Path, _Stamp] = {}
+        stamps: dict[Path, Stamp] = {}
         for unit in units:
             for part in unit.parts:
                 try:
@@ -1116,7 +950,7 @@ class ImportPlacement:
         self._held_media[record.id] = kept(media)
         return _SourceReadings(media, refused, unread=frozenset(unread), stamps=stamps)
 
-    def _still_written(self, path: Path, stamp: _Stamp) -> bool:
+    def _still_written(self, path: Path, stamp: Stamp) -> bool:
         """Whether a file changed since ``stamp`` was taken, or shortly before.
 
         A copy may restore the original's modification time when it is done,
@@ -1140,7 +974,7 @@ class ImportPlacement:
         pre_staged: dict[tuple[Path, Path], Path] | None = None,
         pre_stage_errors: dict[tuple[Path, Path], Exception] | None = None,
         defer_copy: bool = False,
-        proven: _Proven | None = None,
+        proven: Proven | None = None,
     ) -> tuple[AcquisitionRecord, tuple[_ImportOutcome, ...]]:
         """Place bytes and record their ownership as one host write.
 
@@ -1156,21 +990,22 @@ class ImportPlacement:
         self.units.refuse_held(record.target, record.item_keys)
         if proven is not None:
             self._require_unread_replaces_nothing(record, proven)
-        refused = self._import_refusals(record, guessed=proven is not None and proven.guessed)
+        refused = self._import_refusals(record, proven)
         accepted = tuple(key for key in record.item_keys if key not in refused)
         if not accepted:
             # Nothing is placed: the present files stay, and the transfer's
             # data is retained for a person to inspect (ADR-0040 Decision 4).
-            raise _ImportRefused(refusal_message(refused))
+            raise ImportRefused(refusal_message(refused))
+        if proven is not None:
+            # Settled and checked already, and always journaled: the journal
+            # keeps a file the library does not know, and recovers.
+            raise _NeedsJournal(self._plan_unit(record, layout, proven.unit, accepted, readings))
         module = self._module_for(record.target.owner)
         classifier = classifier_for(module)
-        if proven is None:
-            units = classifier.classify_transfer(files, requested_items=len(record.item_keys))
-            if not units:
-                raise NothingToImport("completed transfer contains no file to import")
-            _require_complete(units, record.query, readings.unread)
-        else:
-            units = proven.units
+        units = classifier.classify_transfer(files, requested_items=len(record.item_keys))
+        if not units:
+            raise NothingToImport("completed transfer contains no file to import")
+        require_complete(units, record.query, readings.unread)
         # Several units are a pack: each is its own items' file (ADR-0061 Decision 9).
         pack = len(units) > 1
         source = units[0].parts[0].source
@@ -1179,14 +1014,12 @@ class ImportPlacement:
             for part in units[0].parts:
                 if part.source in readings.refused:
                     raise NothingToImport(f"{part.source.name}: {readings.refused[part.source]}")
-        # The journal keeps a file the library does not know, and recovers.
-        journaled = proven is not None or self._needs_journal(record.target, units, accepted)
+        journaled = self._needs_journal(record.target, units, accepted)
         # Every video of the transfer, the ones no unit took among them.
         videos = visible_videos([Path(name) for name in files])
         names_its_own = False
-        # The names of one file among several say nothing of the items, and a
-        # checked download is its grab's.
-        if proven is None and module is not None and not pack and len(units[0].parts) == 1:
+        # The names of one file among several say nothing of the items.
+        if module is not None and not pack and len(units[0].parts) == 1:
             coordinator = ClaimCoordinator((module,))
             grabbed = _grabbed_reading(coordinator, module, record)
             claim, from_folder = _file_items(
@@ -1197,7 +1030,7 @@ class ImportPlacement:
             )
             refusal = _import_refusal(module, requested_items, claim, from_folder, source)
             if refusal is not None:
-                raise _ImportRefused(f"{source.name}: {refusal}")
+                raise ImportRefused(f"{source.name}: {refusal}")
             # A video whose own name names other items than the release is the
             # file of those it names, as one video of a pack is (upstream's
             # ``MatchesGrabSpecification``): never of every item the release
@@ -1211,8 +1044,8 @@ class ImportPlacement:
             )
         if journaled:
             if pack or names_its_own:
-                name = _unit_name(units[0], record.query)
-                raise _UnitHeld(
+                name = unit_name(units[0], record.query)
+                raise UnitHeld(
                     name,
                     "a release of several titles or items with files in parts cannot be imported",
                 )
@@ -1347,7 +1180,7 @@ class ImportPlacement:
         if len(layout.relative_files) != len(unit.parts):
             # Only the stored name of one file is left.
             name = representative.name
-            raise _UnitHeld(name, "the title's files can no longer be named")
+            raise UnitHeld(name, "the title's files can no longer be named")
         parts: list[PlannedPart] = []
         for part, relative in zip(unit.parts, layout.relative_files, strict=True):
             destination = self._destination(
@@ -1382,7 +1215,7 @@ class ImportPlacement:
         record: AcquisitionRecord,
         plan: UnitPlan,
         files: Sequence[str],
-        proven: _Proven | None,
+        proven: Proven | None,
     ) -> AcquisitionRecord:
         """Publish through the journal, under the transfer's lock and no host write."""
 
@@ -1401,7 +1234,7 @@ class ImportPlacement:
         if entry.phase == "unresolved":
             return self._unfinished(record.id, entry)
         self._note_incomplete(record.id, ())
-        if proven is not None and self._judged_again(record, proven.guessed):
+        if proven is not None and judged_again(record, proven, self._policy_for(record.target)):
             self._log_judgement(record, record.quality, "imported")
         videos = [
             _Placed(Path(part.destination), Path(part.source), plan.item_keys)
@@ -1426,20 +1259,20 @@ class ImportPlacement:
             self.units.note(record.id, problems)
 
     def _check_unit(
-        self, record: AcquisitionRecord, proven: _Proven | None, entry: JournalEntry
+        self, record: AcquisitionRecord, proven: Proven | None, entry: JournalEntry
     ) -> None:
         """What must still hold under the host write before a destination is replaced."""
 
         self._require_same_transfer(record)
         if proven is not None:
-            _require_unchanged(entry, proven)
+            require_unchanged(entry, proven)
             self._require_unread_replaces_nothing(record, proven)
-        refused = self._import_refusals(record, guessed=proven is not None and proven.guessed)
+        refused = self._import_refusals(record, proven)
         if any(key in refused for key in entry.item_keys):
             if all(key in refused for key in record.item_keys):
-                raise _ImportRefused(refusal_message(refused))
+                raise ImportRefused(refusal_message(refused))
             name = Path(entry.parts[0].source).name
-            raise _UnitHeld(name, refusal_message(refused))
+            raise UnitHeld(name, refusal_message(refused))
         for part in entry.parts:
             self.refuse_foreign(entry.target, Path(part.destination), entry.item_keys)
 
@@ -1726,7 +1559,7 @@ class ImportPlacement:
             if refusals and refusals == len(rejections):
                 # Every file that names this release's items is no upgrade:
                 # refused for good, as a single file refused for every item.
-                raise _ImportRefused("; ".join(rejections))
+                raise ImportRefused("; ".join(rejections))
             raise NothingToImport(
                 "completed transfer has no file this release's items could import from: "
                 + "; ".join(rejections)
@@ -1796,7 +1629,7 @@ class ImportPlacement:
         )
 
     def _import_refusals(
-        self, record: AcquisitionRecord, *, guessed: bool = False
+        self, record: AcquisitionRecord, proven: Proven | None = None
     ) -> dict[str, str]:
         """Each requested item the incoming file does not upgrade, with the reason."""
 
@@ -1805,7 +1638,7 @@ class ImportPlacement:
             return {}
         policy = self._policy_for(record.target)
         revision = self._revision(record, policy)
-        regraded = self._judged_again(record, guessed)
+        regraded = judged_again(record, proven, policy)
         if regraded and policy.profile.rank(record.quality) is None:
             reason = (
                 f"the files are {policy.name_of(record.quality)}, which profile "
@@ -1832,7 +1665,7 @@ class ImportPlacement:
                 parts=(),
             )
             if regraded:
-                reason = _no_strict_improvement(policy, incoming, present)
+                reason = no_strict_improvement(policy, incoming, present)
             else:
                 several = len(record.item_keys) > 1
                 reason = _not_an_upgrade(policy, incoming, present, several=several)

@@ -248,8 +248,8 @@ class ImportVerifyingModule(Protocol):
 
     def settle_units(
         self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
-    ) -> tuple[ImportUnit, ...]:
-        """The download's units, from its probed files; none when it holds no content."""
+    ) -> ImportUnit | None:
+        """The download's one unit, from its probed files; None when it holds no content."""
         ...
 
     def verify_unit(

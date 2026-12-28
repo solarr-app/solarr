@@ -618,14 +618,19 @@ def test_unread_files_are_imported_by_name_where_nothing_is_present(
     _assert_imported(book, transfer)
 
 
+def _long_settled(book: Book, transfer: Transfer) -> None:
+    """Make the files old enough to be judged as they are."""
+
+    for name in transfer.files:
+        os.utime(name, (0, 0))
+    book.runtime.imports._clock = lambda: 2**40
+
+
 def test_a_file_that_is_no_audio_keeps_the_present_one(book: Book, transfer: Transfer) -> None:
     book.present(("Dune.mp3",), "mp3-low")
     book.grab()
     transfer.probe.facts["07.mp3"] = UnreadableVideo("no streams")
-    # Long settled, so it is judged as it is.
-    for name in transfer.files:
-        os.utime(name, (0, 0))
-    book.runtime.imports._clock = lambda: 2**40
+    _long_settled(book, transfer)
 
     record = book.run()
 
@@ -825,12 +830,6 @@ def test_empty_or_partly_visible_transfer_waits_and_is_imported(
 
 
 # -- damaged and odd files ----------------------------------------------------
-
-
-def _long_settled(book: Book, transfer: Transfer) -> None:
-    for name in transfer.files:
-        os.utime(name, (0, 0))
-    book.runtime.imports._clock = lambda: 2**40
 
 
 def test_a_damaged_file_is_refused_even_where_it_leaves_the_order_unknown(
