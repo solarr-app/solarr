@@ -119,11 +119,15 @@ def test_technical_words_are_explained(name: str, left: str) -> None:
     assert _unexplained(name) == left
 
 
-@pytest.mark.parametrize("name", ["Dune Complete Saga [M4B]", "Dune Complete Books 1-6 [M4B]"])
-def test_complete_explains_nothing_beside_itself(name: str) -> None:
-    left = _unexplained(name).split()
-    assert "complete" not in left
-    assert {"saga"} <= set(left) or {"books", "1", "6"} <= set(left)
+@pytest.mark.parametrize(
+    ("name", "left"),
+    [
+        ("Dune Complete Saga [M4B]", "dune saga"),
+        ("Dune Complete Books 1-6 [M4B]", "dune books 1 6"),
+    ],
+)
+def test_complete_explains_nothing_beside_itself(name: str, left: str) -> None:
+    assert _unexplained(name) == left
 
 
 @pytest.mark.parametrize("name", ["J.R.R. Tolkien", "J R R Tolkien", "JRR Tolkien"])
@@ -180,6 +184,48 @@ def test_a_group_follows_a_technical_word() -> None:
 )
 def test_a_stated_narrator_ends_where_the_name_does(name: str, narrators: tuple[str, ...]) -> None:
     assert _read(name).narrators == narrators
+
+
+ENG, GER = (Language.ENGLISH,), (Language.GERMAN,)
+
+
+@pytest.mark.parametrize(
+    ("name", "narrators", "left", "languages", "group"),
+    [
+        ("Dune read by Scott Brick ENG MP3", ("Scott Brick",), "dune", ENG, None),
+        ("Dune.READ.BY.Scott.Brick.ENG.MP3-GRP", ("Scott Brick",), "dune", ENG, "GRP"),
+        ("Dune.READ.BY.Scott.Brick.GERMAN.MP3", ("Scott Brick",), "dune", GER, None),
+        ("Dune narrated by Scott Brick Complete [M4B]", ("Scott Brick",), "dune", (), None),
+        ("Dune read by Scott Brick WEB MP3", ("Scott Brick",), "dune", (), None),
+        ("Dune read by Scott Brick CD [M4B]", ("Scott Brick",), "dune cd", (), None),
+        ("Dune narrated by Scott Brick The Messiah", ("Scott Brick",), "dune messiah", (), None),
+        ("Dune read by the author [M4B]", (), "dune author", (), None),
+        ("Dune read by Dawn French [M4B]", ("Dawn French",), "dune", (), None),
+        ("Dune read by Cher by Weir", ("Cher",), "dune weir", (), None),
+        ("Dune read by Scott Brick & ENG MP3", ("Scott Brick",), "dune", ENG, None),
+        ("Dune.Read.By.Scott.Brick-Tribe", ("Scott Brick",), "dune", (), "Tribe"),
+        ("Dune_read_by_Scott_Brick-Tribe", ("Scott Brick",), "dune", (), "Tribe"),
+        ("Dune read by Scott Brick-Tribe", (), "dune scott brick tribe", (), None),
+        ("Dune read by Mary Robinette-Kowal", (), "dune mary robinette kowal", (), None),
+        ("Dune read by Scott Brick-GRP", ("Scott Brick",), "dune", (), "GRP"),
+        ("Dune read by Scott Brick-grp", ("Scott Brick",), "dune", (), "grp"),
+    ],
+)
+def test_a_narrator_takes_no_other_words(
+    name: str,
+    narrators: tuple[str, ...],
+    left: str,
+    languages: tuple[Language, ...],
+    group: str | None,
+) -> None:
+    reading = _read(name)
+    assert (reading.narrators, _unexplained(name)) == (narrators, left)
+    assert (reading.languages, reading.group) == (languages, group)
+
+
+@pytest.mark.parametrize("name", ["Dune WEB [M4B]", "The Web [M4B]"])
+def test_a_source_word_is_explained_only_beside_a_technical_word(name: str) -> None:
+    assert "web" in _unexplained(name).split()
 
 
 def test_identifiers_are_read() -> None:

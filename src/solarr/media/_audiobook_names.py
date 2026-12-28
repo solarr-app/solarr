@@ -77,6 +77,8 @@ _TAGS = frozenset(
 _NOISE = frozenset({"by", "complete"})
 # Explained anywhere but at the head of the title, where a library keeps them.
 _COMMON = frozenset({"a", "an", "the", "and", "of"})
+# Where a copy came from: explained only beside a technical word.
+_SOURCES = frozenset({"web", "cd", "dvd"})
 _REVISION_RE = re.compile(r"proper|(?:repack|rerip)\d*|v\d")
 _EBOOKS = frozenset({"epub", "azw", "azw3", "mobi", "pdf", "cbz", "kfx", "fb2", "djvu"})
 # ``CBR`` is also a bitrate mode and ``Lit`` a word.
@@ -219,7 +221,8 @@ def _read_context(text: str, tokens: list[_Token]) -> None:
     pending = [
         index
         for index, token in enumerate(tokens)
-        if not token.explained and (_is_contextual(token) or _language(token) is not None)
+        if not token.explained
+        and (_is_contextual(token) or token.folded in _SOURCES or _language(token) is not None)
     ]
     changed = True
     while changed:
@@ -229,7 +232,8 @@ def _read_context(text: str, tokens: list[_Token]) -> None:
             if token.explained:
                 continue
             language = _language(token) is not None
-            if token.bracket is not None or any(
+            bracketed = token.bracket is not None and token.folded not in _SOURCES
+            if bracketed or any(
                 other.technical
                 or (language and (_language(other) or _YEAR_RE.fullmatch(other.raw)))
                 for other in _beside(text, tokens, index)
@@ -259,8 +263,7 @@ def _read_group(text: str, tokens: list[_Token], narrated: set[int]) -> str | No
     # Directly after: nothing between but the hyphen and closing brackets.
     if text[before.end : match.start()].strip("])}"):
         return None
-    # ``Jean-Claude`` is one narrator, ``Scott.Brick-GRP`` a narrator and a group.
-    if not (before.technical or (index - 1 in narrated and not name.istitle())):
+    if not (before.technical or index - 1 in narrated):
         return None
     tokens[index].explained = True
     return name
@@ -277,11 +280,33 @@ def _narrator(text: str, words: list[_Token]) -> str:
     return name
 
 
+def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
+    """Whether a word cannot be part of a narrator's name."""
+
+    token = tokens[index]
+    if token.initials:
+        return False
+    if (
+        token.technical
+        or _is_contextual(token)
+        or token.folded in _COMMON | _NOISE | _SOURCES | {"read", "narrated"}
+        or any(character.isdigit() for character in token.raw)
+    ):
+        return True
+    if len(token.raw) <= 3:
+        return token.raw.isupper() and parse_languages(token.raw)[0] is not Language.UNKNOWN
+    # ``Dawn French`` is a name, ``GERMAN.MP3`` is not.
+    return _language(token) is not None and any(
+        other.technical for other in _beside(text, tokens, index)
+    )
+
+
 def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], set[int]]:
     """The narrators "read by" states, and which words are their names."""
 
     narrators: list[str] = []
     narrated: set[int] = set()
+    tail = _GROUP_RE.search(text)
     for index in range(len(tokens) - 1):
         first, by = tokens[index], tokens[index + 1]
         if first.folded not in {"read", "narrated"} or by.folded != "by":
@@ -297,25 +322,25 @@ def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], s
             allowed = r":?[\s._]*" if previous is by else r"[\s._]*|-|\s*&\s*"
             if re.fullmatch(allowed, gap) is None or token.bracket != by.bracket:
                 break
-            if token.folded == "and" or "&" in gap:
+            if token.folded == "and":
                 names.append([])
-                if token.folded == "and":
-                    previous = token
-                    position += 1
-                    continue
-            elif (
-                token.technical
-                or _is_contextual(token)
-                or any(character.isdigit() for character in token.raw)
-                or token.folded in {"read", "narrated"}
-                or (len(token.raw) > 3 and _language(token) is not None)
-            ):
+                previous = token
+                position += 1
+                continue
+            if "&" in gap:
+                names.append([])
+            if _ends_narrator(text, tokens, position):
                 break
-            # The last word behind a hyphen is the group, unless written as a name.
-            tail = _GROUP_RE.search(text)
-            if tail is not None and tail.start("group") == token.start and not token.raw.istitle():
+            name = names[-1]
+            if name and tail is not None and tail.start("group") == token.start:
+                # ``Scott.Brick-Tribe`` ends in a group. Spaced, ``Robinette-Kowal``
+                # may be the name itself: which it is cannot be told.
+                start = tokens[name[0]].start if len(name) > 1 else by.end
+                spaced = any(c.isspace() for c in text[start : previous.end])
+                if spaced and token.raw.istitle():
+                    name.clear()
                 break
-            names[-1].append(position)
+            name.append(position)
             previous = token
             position += 1
         # A run longer than a name is a name and something else: explain neither.
