@@ -157,7 +157,7 @@ one `.m4b` is a journaled unit; so is replacing one `.m4b` with 40 MP3s.
 
 The journal is a SQLite table written by `storage/import_journal.py`, created
 by migration `0062`. Each entry stores: the target, its item keys, the
-acquisition ID, the root path, and for every part its staged path, destination
+acquisition ID, the root path, and for every part its source path, staged path, destination
 path, role, position and, once staged, the filesystem identity (device, inode,
 size) of the staged file. It also stores each superseded managed part's path and the identity it had
 when the unit started. Identity is only compared during the operation. Closing an
@@ -227,9 +227,9 @@ the mix lasts, and it does not hide it.
 - Organize and library removal refuse the title, and the missing-file scan
   skips it. The refusal says an import is unfinished. This covers a single
   `.m4b` that 40 files are replacing, which Organize would otherwise rename.
-- Removing the acquisition reconciles the entry first. An entry that is still
-  `publishing` or `retiring` afterwards refuses the removal, because only going
-  forward is safe. One in `staging` is rolled back. One that is `unresolved` is
+- Removing the acquisition reconciles the entry first, which rolls `staging`
+  back. An entry still in `staging`, `publishing` or `retiring` afterwards, as
+  while the root folder is away, refuses the removal. One that is `unresolved` is
   deleted, every file is left where it is, and the transfer's data is kept even
   when its deletion was asked for; the answer says so.
 - Recovery that finds the target gone goes to `unresolved`. It never records

@@ -312,7 +312,7 @@ phase is open, `unresolved` included.
 | any open | recovery | root folder unavailable | unchanged (waits) | — |
 | unresolved | recovery | the evidence matches again | publishing | — |
 | unresolved | the acquisition is removed | — | entry deleted | every file and the transfer's data left in place |
-| publishing / retiring | the acquisition is removed | still open after reconciling | unchanged | removal refused |
+| staging / publishing / retiring | the acquisition is removed | still open after reconciling | unchanged | removal refused |
 
 **Reachable invalid states.** None yet: nothing is implemented.
 
