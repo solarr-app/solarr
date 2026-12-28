@@ -444,8 +444,13 @@ class AcquisitionStore:
             for identifier, owner, target_key, state, title, download_url in rows
         )
 
-    def records(self, acquisition_ids: Iterable[str]) -> dict[str, AcquisitionRecord]:
-        """The named records, aliases included; one that is gone is simply absent."""
+    def records(
+        self, acquisition_ids: Iterable[str], *, rejections: bool = True
+    ) -> dict[str, AcquisitionRecord]:
+        """The named records, aliases included; one that is gone is simply absent.
+
+        Without ``rejections`` each record's are left unread and empty.
+        """
 
         identifiers = [self._identifier(value) for value in acquisition_ids]
         with read_snapshot(self._engine) as session:
@@ -458,7 +463,9 @@ class AcquisitionStore:
                     )
                 ).all()
             ]
-            return {record.id: record for record in self._values(session, rows)}
+            return {
+                record.id: record for record in self._values(session, rows, rejections=rejections)
+            }
 
     def require_canonical(self, acquisition_id: str) -> None:
         with store_session(self._engine) as session:

@@ -872,7 +872,8 @@ class FileOrganizationEntryRow(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
     destination: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_device: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    source_inode: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # As text: an inode number is unsigned, and SQLite integers are signed.
+    source_inode: Mapped[str | None] = mapped_column(String, nullable=True)
     source_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_mtime_ns: Mapped[int | None] = mapped_column(Integer, nullable=True)
     phase: Mapped[str] = mapped_column(String, nullable=False)

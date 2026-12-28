@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 import sys
 import time
 from collections.abc import Callable, Coroutine, Iterator, Mapping
@@ -40,6 +41,7 @@ from solarr.queue import (
 )
 from solarr.storage import (
     AcquisitionStore,
+    CompatResourceStore,
     LibraryStore,
     StoredTargetMetadata,
     create_library_engine,
@@ -255,6 +257,100 @@ def test_compat_history_reads_only_the_page_it_answers(tmp_path: Path) -> None:
     assert large_cost == small_cost
 
 
+@pytest.mark.parametrize(
+    ("surface", "owner", "resource", "id_field"),
+    [("radarr", "movie", "movie", "movieId"), ("sonarr", "tv", "series", "seriesId")],
+)
+def test_compat_history_costs_the_same_whatever_the_page_size(
+    tmp_path: Path, surface: str, owner: str, resource: str, id_field: str
+) -> None:
+    """A page reads its acquisitions, removed entries and target ids together."""
+
+    database = tmp_path / "library.db"
+    statements: list[str] = []
+
+    def record(*args: Any) -> None:
+        if args[0].engine.url.database == str(database):
+            statements.append(args[2])
+
+    def page(size: int) -> tuple[dict[str, Any], int]:
+        statements.clear()
+        event.listen(Engine, "before_cursor_execute", record)
+        try:
+            response = client.get(
+                f"/{surface}/api/v3/history", headers=AUTH, params={"pageSize": size}
+            )
+        finally:
+            event.remove(Engine, "before_cursor_execute", record)
+        assert response.status_code == 200
+        return response.json(), len(statements)
+
+    app = create_app(database, API_KEY)
+    with TestClient(app) as client:
+        app.state.runtime.search_operations.shutdown()
+        app.state.runtime.acquisition_monitor.shutdown()
+        engine = create_library_engine(database)
+        store = AcquisitionStore(engine)
+        ids = CompatResourceStore(engine)
+        expected: list[tuple[str, int, int, list[str], str]] = []
+        for index in range(60):
+            stored = store.add(
+                AcquisitionRecord(
+                    "",
+                    LibraryTarget(owner, f"title-{index}"),
+                    ("default",),
+                    AcquisitionState.GRABBED,
+                    f"query {index}",
+                    "grabbed",
+                    format_score=index,
+                    matched_formats=("second", "first"),
+                    download_client="client",
+                    handle=f"handle-{index}",
+                ),
+                None,
+            )
+            # Every third title left the library, so nothing numbers it any more.
+            numbered = index % 3 != 0
+            remote_id = ids.allocate(surface, resource, f"{owner}/title-{index}") if numbered else 0
+            removed = index % 2 == 1
+            if removed:
+                store.remove(stored.id)
+            expected.append(
+                (
+                    f"query {index}",
+                    index,
+                    remote_id,
+                    [] if removed else ["second", "first"],
+                    "" if removed else f"handle-{index}",
+                )
+            )
+        # A removal from before migration 0052 left its transitions alone.
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "INSERT INTO acquisition_history (acquisition_id, state, message)"
+                " VALUES (9999, 'failed', 'no video file')"
+            )
+        expected.append(("", 0, 0, [], ""))
+
+        _, one = page(1)
+        _, ten = page(10)
+        whole, all_of_them = page(100)
+
+    assert whole["totalRecords"] == 61
+    assert [
+        (
+            row["sourceTitle"],
+            row["customFormatScore"],
+            row[id_field],
+            row["customFormats"],
+            row["downloadId"],
+        )
+        for row in whole["records"]
+    ] == expected
+    assert one == ten == all_of_them
+    assert not any("acquisition_rejections" in statement for statement in statements)
+
+
 def test_compat_history_refuses_a_page_that_is_not_a_number(tmp_path: Path) -> None:
     with TestClient(create_app(tmp_path / "library.db", API_KEY)) as client:
         response = client.get("/radarr/api/v3/history", headers=AUTH, params={"page": "x"})
@@ -264,25 +360,21 @@ def test_compat_history_refuses_a_page_that_is_not_a_number(tmp_path: Path) -> N
 
 
 def test_compat_history_carries_the_recorded_time_without_inventing_legacy_dates() -> None:
-    class MissingAcquisitions:
-        def get(self, _identifier: str) -> object:
-            raise LookupError
-
-        def removed(self, _identifiers: object) -> dict[str, object]:
-            return {}
-
-    writes = cast(Any, SimpleNamespace(acquisitions=MissingAcquisitions()))
     recorded = datetime(2026, 8, 25, 12, 34, 56, tzinfo=UTC)
 
     dated = _history_payload(
-        writes,
         "sonarr",
         AcquisitionTransition(1, "acq-1", AcquisitionState.GRABBED, "grabbed", recorded),
+        None,
+        None,
+        {},
     )
     undated = _history_payload(
-        writes,
         "sonarr",
         AcquisitionTransition(2, "acq-2", AcquisitionState.IMPORTED, "imported"),
+        None,
+        None,
+        {},
     )
 
     assert dated["date"] == "2026-08-25T12:34:56Z"
