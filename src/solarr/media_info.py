@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict, dataclass
@@ -82,6 +83,15 @@ _MASTERING = "Mastering display metadata"
 _LIGHT_LEVEL = "Content light level metadata"
 _COVER_ART = frozenset({"mjpeg", "png"})
 _INTERLACED = frozenset({"tt", "bb", "tb", "bt"})
+#: The only tags kept of an audio file, as ffprobe names them once their case
+#: is folded: it maps ID3 frames, MP4 atoms and Vorbis comments to these.
+_TAG_NAMES = (
+    "title", "artist", "album", "album_artist", "composer", "genre", "date",
+    "disc", "track", "asin", "isbn", "publisher", "comment",
+)  # fmt: skip
+#: Characters kept of one tag value: room for any title or list of authors and
+#: the start of a long description, while a hostile file cannot swell its row.
+_TAG_LIMIT = 1024
 _PIXEL_DEPTH_RE = re.compile(r"p(\d+)(?:le|be)?$")
 _DURATION_RE = re.compile(r"^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$")
 
@@ -140,6 +150,10 @@ class MediaFacts:
     audio: tuple[AudioTrack, ...] = ()
     #: Only streams that state a language, as upstream keeps them.
     subtitles: tuple[SubtitleTrack, ...] = ()
+    #: ``(name, value)`` for each of ``_TAG_NAMES`` the file states, from the
+    #: container, else from its first audio stream (where Ogg keeps them). A
+    #: reading stored before tags were kept has none.
+    tags: tuple[tuple[str, str], ...] = ()
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
@@ -154,6 +168,7 @@ class MediaFacts:
             VideoTrack(**video) if isinstance(video, dict) else None,
             tuple(AudioTrack(**track) for track in data.get("audio", [])),
             tuple(SubtitleTrack(**track) for track in data.get("subtitles", [])),
+            tuple((name, value) for name, value in data.get("tags", [])),
         )
 
     @classmethod
@@ -178,6 +193,8 @@ class MediaFacts:
                             return None
                     elif type(value) is not type(default):
                         return None
+            if not all(isinstance(text, str) for tag in facts.tags for text in tag):
+                return None
             return facts
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
             logger.warning("ignoring corrupt stored media facts")
@@ -217,6 +234,29 @@ def _tag(stream: Json, name: str) -> str:
         if key.casefold() == name.casefold():
             return _text(value)
     return ""
+
+
+def _tag_value(value: object) -> str:
+    """One line of bounded text from a value an untrusted file states."""
+
+    if not isinstance(value, str):
+        return ""
+    line = "".join(
+        " " if unicodedata.category(character) in ("Cc", "Cs") else character for character in value
+    )
+    return line.strip()[:_TAG_LIMIT].rstrip()
+
+
+def _kept_tags(*sections: Json) -> tuple[tuple[str, str], ...]:
+    """The listed tags; the first section to state one wins."""
+
+    found: dict[str, str] = {}
+    for section in sections:
+        for key, value in _tags(section).items():
+            name = key.casefold()
+            if name in _TAG_NAMES and name not in found and (text := _tag_value(value)):
+                found[name] = text
+    return tuple((name, found[name]) for name in _TAG_NAMES if name in found)
 
 
 def _ratio(value: object) -> float:
@@ -315,9 +355,14 @@ def _streams(document: Json, kind: str) -> list[Json]:
 
 
 def primary_video(document: Json) -> Json | None:
-    """The first video stream that is not cover art (upstream's choice)."""
+    """The first video stream that is not cover art (upstream's choice).
 
-    videos = _streams(document, "video")
+    An attached picture is never video, even when it is the only video stream:
+    an audio file with a cover has none. Among several others, upstream passes
+    over ``mjpeg``/``png`` as unflagged cover art; a lone one is footage.
+    """
+
+    videos = [stream for stream in _streams(document, "video") if not _flag(stream, "attached_pic")]
     if len(videos) <= 1:
         return videos[0] if videos else None
     return next(
@@ -363,12 +408,9 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
     frame, when :func:`needs_frame` asked for it.
     """
 
-    format_section = document.get("format")
-    container = (
-        _text(cast(Json, format_section).get("format_name"))
-        if isinstance(format_section, Mapping)
-        else ""
-    )
+    section = document.get("format")
+    format_section: Json = cast(Json, section) if isinstance(section, Mapping) else {}
+    container = _text(format_section.get("format_name"))
     video_stream = primary_video(document)
     audio_streams = _streams(document, "audio")
     video: VideoTrack | None = None
@@ -395,11 +437,7 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
             hdr_format(depth, primaries, transfer, side_data),
             any(key.casefold() == "stereo_mode" for key in _tags(video_stream)),
         )
-    general = (
-        _seconds(cast(Json, format_section).get("duration"))
-        if isinstance(format_section, Mapping)
-        else 0.0
-    )
+    general = _seconds(format_section.get("duration"))
     duration = (
         _duration(video_stream) or _duration(audio_streams[0] if audio_streams else None) or general
     )
@@ -427,7 +465,8 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
         for stream in _streams(document, "subtitle")
         if _tag(stream, "language")
     )
-    return MediaFacts(container, duration, video, audio, subtitles)
+    tags = _kept_tags(format_section, *audio_streams[:1])
+    return MediaFacts(container, duration, video, audio, subtitles, tags)
 
 
 class UnreadableVideo(ValueError):
@@ -529,11 +568,19 @@ class FfprobeReader:
             raise ValueError("ffprobe answered no JSON object")  # noqa: TRY004 -- a bad answer, not a bad argument
         return cast(Json, document)
 
-    def read(self, path: Path) -> MediaFacts:
+    def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
         """Raises ``ValueError`` (and ``OSError``, ``TimeoutExpired``) for a
-        file ffprobe could not read: ``UnreadableVideo`` when it is no video."""
+        file ffprobe could not read: ``UnreadableVideo`` when it is no video.
 
-        self._deadline = monotonic() + self._timeout
+        ``timeout`` is what a caller with a deadline has left for this file: it
+        can only shorten the reader's own limit, and when none is left the read
+        times out without running ffprobe.
+        """
+
+        limit = self._timeout if timeout is None else min(timeout, self._timeout)
+        if limit <= 0:
+            raise subprocess.TimeoutExpired(self._ffprobe, limit)
+        self._deadline = monotonic() + limit
         streams = ("-show_format", "-show_streams")
         try:
             document = self._document(path, "-probesize", "50000000", *streams)

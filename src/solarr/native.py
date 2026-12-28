@@ -367,16 +367,15 @@ def item_media_payload(
 def _media_reading_payload(
     path: str, state: str, reading: MediaInfoReading | None
 ) -> dict[str, object]:
+    facts = None if reading is None else MediaFacts.from_stored(reading.facts_json)
+    media = None if facts is None else asdict(facts)
+    if media is not None:
+        del media["tags"]  # not part of the native document
     return {
         "path": path,
         "state": state,
         "analysed": format_instant(reading.analysed_at) if reading is not None else None,
-        "media": (
-            asdict(facts)
-            if reading is not None
-            and (facts := MediaFacts.from_stored(reading.facts_json)) is not None
-            else None
-        ),
+        "media": media,
         "error": reading.error if reading is not None else None,
     }
 

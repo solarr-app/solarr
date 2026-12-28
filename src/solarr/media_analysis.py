@@ -58,7 +58,7 @@ type FileState = Literal["pending", "analysed", "failed", "skipped", "missing", 
 
 
 class Reader(Protocol):
-    def read(self, path: Path) -> MediaFacts: ...
+    def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts: ...
 
 
 class Readings(Protocol):
@@ -201,7 +201,7 @@ class MediaAnalysisService:
 
         return self.states((path,))[path][0] == "pending"
 
-    def read_source(self, path: Path) -> MediaFacts | None:
+    def read_source(self, path: Path, *, timeout: float | None = None) -> MediaFacts | None:
         """Read a file about to be imported; None when that gave no answer.
 
         Raises ``UnreadableVideo`` when ffprobe finds no media in the file.
@@ -209,6 +209,7 @@ class MediaAnalysisService:
         write, so the write never waits on ffprobe, and beside the worker
         rather than behind it, so an import never waits for a backlog. What
         it reads is not stored: the placed file's reading is the worker's.
+        ``timeout`` shortens the read for a caller with a deadline.
         """
 
         if not self._settings.enabled() or path.suffix.casefold() in SKIPPED_SUFFIXES:
@@ -217,7 +218,7 @@ class MediaAnalysisService:
         if ffprobe is None:
             return None
         try:
-            return self._reader(ffprobe).read(path)
+            return self._reader(ffprobe).read(path, timeout=timeout)
         except (InterruptedError, UnreadableVideo):
             # Shutting down says nothing of the file: the import must wait for
             # the next start, not take a name with its media facts missing.

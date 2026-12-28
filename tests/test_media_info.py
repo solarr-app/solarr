@@ -42,6 +42,8 @@ from solarr.media_info import (
     VideoTrack,
     find_ffprobe,
     hdr_format,
+    needs_frame,
+    primary_video,
     read_probe,
 )
 from solarr.routes.kernel import Runtime
@@ -174,6 +176,159 @@ def test_dolby_vision_is_named_by_its_compatibility_id(
     if plus:
         entries.append({"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"})
     assert hdr_format(10, "bt2020", "smpte2084", entries) == expected
+
+
+def _cover(index: int, codec: str = "mjpeg") -> dict[str, object]:
+    return _stream(index, "video", codec_name=codec, disposition={"attached_pic": 1})
+
+
+@pytest.mark.parametrize("codec", ["mjpeg", "png", "bmp"])
+def test_primary_video_ignores_lone_attached_pic_cover_art_stream(codec: str) -> None:
+    document: dict[str, object] = {
+        "streams": [_stream(0, "audio", codec_name="aac", duration="60"), _cover(1, codec)]
+    }
+
+    facts = read_probe(document)
+
+    assert primary_video(document) is None
+    assert facts.video is None
+    assert facts.duration_seconds == 60
+
+
+def test_primary_video_keeps_genuine_mjpeg_video_with_attached_pic_zero() -> None:
+    footage = _stream(0, "video", codec_name="mjpeg", disposition={"attached_pic": 0})
+
+    assert primary_video({"streams": [footage]}) == footage
+    # A cover beside it does not send the choice to the codec fallback.
+    assert primary_video({"streams": [footage, _cover(1, "png")]}) == footage
+
+
+def test_a_frame_is_read_from_the_video_counted_among_all_video_streams() -> None:
+    """``v:N`` in ffprobe counts cover art too."""
+
+    footage = _stream(1, "video", codec_name="hevc", color_transfer="smpte2084")
+
+    assert needs_frame({"streams": [_cover(0), footage]}) == 1
+
+
+def _tagged(
+    container: dict[str, object], *streams: dict[str, object]
+) -> tuple[tuple[str, str], ...]:
+    audio = [
+        _stream(index, "audio", codec_name="opus", tags=tags) for index, tags in enumerate(streams)
+    ]
+    return read_probe({"format": {"tags": container}, "streams": audio}).tags
+
+
+def test_read_probe_extracts_bounded_audio_tags_and_from_stored_reads_legacy_revision_2() -> None:
+    names = (
+        "title", "artist", "album", "album_artist", "composer", "genre", "date",
+        "disc", "track", "asin", "isbn", "publisher", "comment",
+    )  # fmt: skip
+    listed: dict[str, object] = {name: f"the {name}" for name in names}
+    facts = read_probe(
+        {
+            "format": {"tags": listed | {"encoder": "Lavf", "major_brand": "M4A "}},
+            "streams": [_stream(0, "audio", codec_name="aac")],
+        }
+    )
+
+    assert facts.tags == tuple((name, f"the {name}") for name in names)
+    assert MediaFacts.from_json(facts.to_json()) == facts
+    assert MediaFacts.from_stored(facts.to_json()) == facts
+    legacy = json.loads(facts.to_json())
+    del legacy["tags"]
+    stored = MediaFacts.from_stored(json.dumps(legacy))
+    assert stored is not None and stored.tags == ()
+    assert MEDIA_INFO_REVISION == 2
+
+
+def test_tag_keys_match_in_any_case_and_the_container_wins_over_the_first_audio_stream() -> None:
+    assert _tagged(
+        {"ALBUM": "Container", "Title": " ", "ASIN": "B00X"},
+        # Ogg and Opus tag the stream, not the container.
+        {"album": "Stream", "title": "Chapter 1", "ARTIST": "Author"},
+        {"genre": "Second stream"},
+    ) == (("title", "Chapter 1"), ("artist", "Author"), ("album", "Container"), ("asin", "B00X"))
+
+
+def test_tag_values_from_an_untrusted_file_are_bounded_and_cleaned() -> None:
+    tags = _tagged(
+        {
+            "title": "a\x00b\nc\x1b\ud800d",
+            "artist": 7,
+            "album": ["x"],
+            "genre": "\x00\n",
+            "comment": "  " + "long " * 100_000,
+        }
+    )
+
+    assert dict(tags).keys() == {"title", "comment"}
+    assert dict(tags)["title"] == "a b c  d"
+    assert dict(tags)["comment"] == ("long " * 205)[:1024].rstrip()
+
+
+@pytest.mark.parametrize("given,allowed", [(None, 300.0), (10.0, 10.0), (900.0, 300.0)])
+def test_a_reads_time_limit_never_exceeds_the_readers_own(
+    given: float | None, allowed: float
+) -> None:
+    limits: list[float] = []
+
+    def run(_arguments: Sequence[str], timeout: float) -> str:
+        limits.append(timeout)
+        return json.dumps(_DOCUMENT)
+
+    reader = FfprobeReader("ffprobe", run=run)
+    reader.read(Path("/m/file.mkv"), timeout=given)
+
+    assert limits[0] == pytest.approx(allowed, abs=1)
+    # One budget covers all of a file's probes.
+    assert all(limit <= limits[0] for limit in limits)
+
+
+@pytest.mark.parametrize("remaining", [0.0, -5.0])
+def test_a_spent_time_limit_times_out_without_running_ffprobe(remaining: float) -> None:
+    def run(_arguments: Sequence[str], _timeout: float) -> str:
+        raise AssertionError("ffprobe ran")
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        FfprobeReader("ffprobe", run=run).read(Path("/m/file.mkv"), timeout=remaining)
+
+
+def test_an_import_read_passes_its_time_limit_on(tmp_path: Path) -> None:
+    reader = _Reader()
+    service, _store = _analysis(tmp_path, [], reader, [datetime.now(UTC)])
+
+    service.read_source(tmp_path / "a.mkv")
+    service.read_source(tmp_path / "b.mkv", timeout=12.5)
+
+    assert reader.limits == [None, 12.5]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg and ffprobe")
+@pytest.mark.parametrize("name", ["book.mp3", "book.m4b"])
+def test_a_real_audio_file_with_cover_art_has_tags_and_no_video(tmp_path: Path, name: str) -> None:
+    cover = tmp_path / "cover.jpg"
+    book = tmp_path / name
+    ffmpeg = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi"]
+    subprocess.run(
+        [*ffmpeg, "-i", "color=s=64x64", "-frames:v", "1", str(cover)], check=True, timeout=60
+    )
+    subprocess.run(
+        [
+            *ffmpeg, "-i", "anullsrc=r=22050:cl=mono:d=0.2", "-i", str(cover),
+            "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v", "attached_pic",
+            "-metadata", "album_artist=Author", "-metadata", "track=3/40", str(book),
+        ],
+        check=True,
+        timeout=60,
+    )  # fmt: skip
+
+    facts = FfprobeReader(shutil.which("ffprobe") or "ffprobe").read(book)
+
+    assert facts.video is None
+    assert facts.audio
+    assert dict(facts.tags) == {"album_artist": "Author", "track": "3/40"}
 
 
 def test_the_reader_probes_deeper_and_reads_a_frame_as_upstream() -> None:
@@ -343,8 +498,10 @@ class _Reader:
     def __init__(self) -> None:
         self.read_paths: list[Path] = []
         self.fail = False
+        self.limits: list[float | None] = []
 
-    def read(self, path: Path) -> MediaFacts:
+    def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
+        self.limits.append(timeout)
         self.read_paths.append(path)
         if self.fail:
             raise ValueError("moov atom not found")
@@ -504,6 +661,7 @@ def test_a_titles_files_answer_their_facts_natively_and_on_the_compat_surface(
         VideoTrack("h264", width=1920, height=800, bit_depth=8, fps=23.976),
         (AudioTrack("dts", profile="DTS-HD MA", channels=6, channel_layout="5.1", language="eng"),),
         (SubtitleTrack("subrip", "spa", forced=True),),
+        (("title", "Heat"),),
     )
     with reviewed.start() as client:
         body = {
@@ -532,7 +690,7 @@ def test_a_titles_files_answer_their_facts_natively_and_on_the_compat_surface(
         before = client.get("/api/v1/library/movie/heat/media", headers=HEADERS).json()
 
         class _Fixed:
-            def read(self, path: Path) -> MediaFacts:
+            def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
                 assert path.name == "Heat (1995).mkv"
                 return facts
 
@@ -572,6 +730,8 @@ def test_a_titles_files_answer_their_facts_natively_and_on_the_compat_surface(
     assert row["state"] == "off"
     assert row["analysed"] is not None and row["error"] is None
     assert row["media"]["video"]["width"] == 1920
+    # Tags are stored for the host's own use; the native document has none.
+    assert "tags" not in row["media"] and "tags" not in row["parts"][0]["media"]
     assert row["media"]["subtitles"] == [
         {
             "codec": "subrip",
@@ -734,7 +894,7 @@ def test_sonarr_file_media_info_and_corrupt_reading_are_isolated(
         runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
 
         class Fixed:
-            def read(self, path: Path) -> MediaFacts:
+            def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
                 return _facts()
 
         runtime.media_analysis.analyse(destination, Fixed())
@@ -787,6 +947,9 @@ def test_sonarr_file_media_info_and_corrupt_reading_are_isolated(
         '{"container":"mkv","duration_seconds":60,"video":{"codec":7}}',
         '{"container":"mkv","duration_seconds":60,"audio":[{"codec":"aac","channels":"six"}]}',
         '{"container":"mkv","duration_seconds":NaN}',
+        '{"container":"mkv","duration_seconds":60,"video":null,"tags":[["title",7]]}',
+        '{"container":"mkv","duration_seconds":60,"video":null,"tags":[["title"]]}',
+        '{"container":"mkv","duration_seconds":60,"video":null,"tags":7}',
     ],
 )
 def test_corrupt_stored_facts_are_ignored(text: str) -> None:
