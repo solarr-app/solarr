@@ -3576,7 +3576,7 @@ export const messageDescriptors = {
   'unmonitorDeleted.description': defineMessage({
     id: 'unmonitorDeleted.description',
     message:
-      'When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, the episode or movie is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted.',
+      'When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, it is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted.',
   }),
   'unmonitorDeleted.pending': defineMessage({
     id: 'unmonitorDeleted.pending',
