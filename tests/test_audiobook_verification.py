@@ -679,5 +679,17 @@ def test_without_a_probe_the_name_decides(release: str | None, quality: str | No
     assert verdict.unproven == "1 of 1 files could not be read"
 
 
+def test_the_parts_that_were_read_outrank_the_name() -> None:
+    book = _book()
+    files = [ROOT / "01.mp3", ROOT / "02.mp3"]
+    facts = {files[0]: _facts(SECONDS / 2)}
+    unit = _settle(book, files, facts)
+
+    verdict = book.module.verify_unit(book.items, unit, facts, "flac")
+
+    assert verdict.quality == "mp3-low"
+    assert verdict.unproven == "1 of 2 files could not be read"
+
+
 def test_the_audiobook_module_verifies_imports() -> None:
     assert isinstance(_book().module, ImportVerifyingModule)

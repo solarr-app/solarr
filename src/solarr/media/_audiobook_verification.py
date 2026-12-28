@@ -146,10 +146,17 @@ def verify(
     paths = [part.source for part in unit.parts]
     probed = [facts[path] for path in paths if path in facts]
     unread = len(paths) - sum(one.duration_seconds > 0 for one in probed)
-    quality = None
-    if len(probed) == len(paths) or release_quality in (None, "unknown"):
-        ranks = [definition.id for definition in AUDIOBOOK_DEFINITIONS]
-        quality = min((grade_audio_facts(facts.get(path), path) for path in paths), key=ranks.index)
+    # What was read outranks the name; with nothing read the suffix is a guess,
+    # taken only where the name states no quality.
+    graded = [path for path in paths if path in facts]
+    if not graded and release_quality in (None, "unknown"):
+        graded = paths
+    ranks = [definition.id for definition in AUDIOBOOK_DEFINITIONS]
+    quality = min(
+        (grade_audio_facts(facts.get(path), path) for path in graded),
+        key=ranks.index,
+        default=None,
+    )
     seconds = None if unread else sum(one.duration_seconds for one in probed)
     refusal = (
         _other_recording(probed, seconds, runtime_minutes, own_asins, in_library)

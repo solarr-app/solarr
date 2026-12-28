@@ -241,6 +241,11 @@ class UnitVerdict:
 class ImportVerifyingModule(Protocol):
     """A module that checks a finished download before it replaces files."""
 
+    @property
+    def content_noun(self) -> str:
+        """What a message calls what its files hold, such as ``audio``."""
+        ...
+
     def settle_units(
         self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
     ) -> tuple[ImportUnit, ...]:

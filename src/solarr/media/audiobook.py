@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -708,6 +708,7 @@ class AudiobookModule:
     """Resolve audiobook paths, ABS layouts, grouping, and presentations."""
 
     content_suffixes: frozenset[str] = AUDIO_SUFFIXES
+    content_noun = "audio"
     #: Audio beside a video is its theme, soundtrack or extra.
     yields_to: frozenset[str] = VIDEO_SUFFIXES
 
@@ -1035,13 +1036,23 @@ class AudiobookModule:
             released if released is not None and released < today else None,
         )
 
+    def _content(self, files: Iterable[Path]) -> list[Path]:
+        """A transfer's audio files. A link is never followed: it could name any
+        file this host can read."""
+
+        return [
+            path
+            for path in files
+            if path.suffix.lower() in self.content_suffixes and not path.is_symlink()
+        ]
+
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int
     ) -> tuple[ImportUnit, ...]:
         if not files:
             # The client has not listed them yet.
             raise TransferNotVisible([])
-        paths = [Path(name) for name in files if Path(name).suffix.lower() in self.content_suffixes]
+        paths = self._content(map(Path, files))
         if not paths:
             return ()
         try:
@@ -1152,7 +1163,7 @@ class AudiobookModule:
     def settle_units(
         self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
     ) -> tuple[ImportUnit, ...]:
-        audio = [path for path in files if path.suffix.lower() in self.content_suffixes]
+        audio = self._content(files)
         if not audio:
             return ()
         root = Path(os.path.commonpath([path.parent for path in audio]))

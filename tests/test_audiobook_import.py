@@ -6,6 +6,7 @@ grabs take supplied releases, and a stub stands in for ffprobe.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from collections.abc import Generator, Mapping, Sequence
@@ -25,6 +26,7 @@ from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import LibraryTarget
 from solarr.media_analysis import MediaAnalysisService
 from solarr.media_info import AudioTrack, MediaFacts, UnreadableVideo
+from solarr.plugins import HostPlugins, discover_indexers
 from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.routes.kernel import Runtime
@@ -39,7 +41,7 @@ from solarr_plugin_api import (
     Release,
 )
 
-from .conftest import pipeline_plugins
+from .conftest import entry_point, pipeline_plugins
 from .fake_pipeline_plugins import PipelineDownloadClient
 from .test_multi_file_import import Crash
 
@@ -170,6 +172,17 @@ def _metadata(asin: str, title: str, author: str) -> MetadataResult:
     )
 
 
+def _profile(*qualities: str, upgrades: bool = True) -> QualityProfile:
+    return QualityProfile(
+        None,
+        "books",
+        "Books",
+        tuple(QualityGroup((name,)) for name in qualities),
+        upgrade_allowed=upgrades,
+        domain="audiobook",
+    )
+
+
 @dataclass
 class Book:
     """One audiobook in the library of one host."""
@@ -216,7 +229,16 @@ class Book:
         )
         path, size = header_of(parts)
         self.runtime.item_files.record(
-            ItemFile(None, self.target, self.item, path, quality, size=size, parts=parts)
+            ItemFile(
+                None,
+                self.target,
+                self.item,
+                path,
+                quality,
+                size=size,
+                parts=parts,
+                added=datetime.now(UTC),
+            )
         )
 
     def grab(self, title: str = FLAC_A) -> AcquisitionRecord:
@@ -261,12 +283,22 @@ class Book:
         return [entry.release.title for entry in self.runtime.blocklist.list()]
 
 
+def _plugins() -> HostPlugins:
+    """The controlled plugins, with the indexer that has a feed beside them."""
+
+    found = (
+        entry_point(name, f"tests.fake_pipeline_plugins:{name}", "solarr.indexers")
+        for name in ("indexer_definition", "feed_indexer_definition")
+    )
+    return replace(pipeline_plugins(), indexers=discover_indexers(tuple(found)))
+
+
 def _app(base: Path) -> TestClient:
     app = create_app(
         base / "library.db",
         "api-secret",
         library_root=base / "library",
-        plugins=pipeline_plugins(),
+        plugins=_plugins(),
     )
     return TestClient(app)
 
@@ -308,15 +340,7 @@ def book(tmp_path: Path, transfer: Transfer, dispatched: list[str]) -> Generator
         _enable(client)
         book = Book(tmp_path, client, LibraryTarget("audiobook", "unset"))
         book.runtime.root_folders.add(RootFolder(None, str(tmp_path / "library")))
-        book.runtime.profiles.add(
-            QualityProfile(
-                None,
-                "books",
-                "Books",
-                tuple(QualityGroup((name,)) for name in ("mp3-low", "mp3-standard", "flac")),
-                domain="audiobook",
-            )
-        )
+        book.runtime.profiles.add(_profile("mp3-low", "mp3-standard", "flac"))
         book.target = book.add(ASIN, "Dune", "Frank Herbert")
         transfer.hold(CHAPTERS, _facts())
         yield book
@@ -616,7 +640,7 @@ def test_a_file_still_being_written_waits(book: Book, transfer: Transfer) -> Non
 
     book.run()
 
-    _assert_held(book, "ffprobe finds no video in it yet")
+    _assert_held(book, "ffprobe finds no audio in it yet")
     _assert_untouched(book)
 
 
@@ -798,3 +822,216 @@ def test_empty_or_partly_visible_transfer_waits_and_is_imported(
     book.run()
 
     _assert_imported(book, transfer)
+
+
+# -- damaged and odd files ----------------------------------------------------
+
+
+def _long_settled(book: Book, transfer: Transfer) -> None:
+    for name in transfer.files:
+        os.utime(name, (0, 0))
+    book.runtime.imports._clock = lambda: 2**40
+
+
+def test_a_damaged_file_is_refused_even_where_it_leaves_the_order_unknown(
+    book: Book, transfer: Transfer
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    transfer.hold(("Arrakis.mp3", "Muaddib.mp3"), _facts(seconds=RUNTIME * 30))
+    transfer.probe.facts["Muaddib.mp3"] = UnreadableVideo("no streams")
+    _long_settled(book, transfer)
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED, record.message
+    assert "Muaddib.mp3: ffprobe finds no audio in it, so the file is damaged" in record.message
+    assert book.blocked() == [FLAC_A]
+    _assert_untouched(book)
+
+
+def test_a_symlinked_audio_file_is_skipped(book: Book, transfer: Transfer, probe: Probe) -> None:
+    secret = book.base / "secret.mp3"
+    secret.write_bytes(b"not part of the download")
+    link = transfer.folder / "99.mp3"
+    link.symlink_to(secret)
+    transfer.files = (*transfer.files, str(link))
+    book.grab()
+
+    book.run()
+
+    assert book.record().state is AcquisitionState.IMPORTED, book.record().message
+    assert len(book.recorded()) == len(CHAPTERS)
+    assert link.name not in probe.asked
+
+
+def test_a_transfer_of_nothing_but_symlinks_has_nothing_to_import(
+    book: Book, transfer: Transfer
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    secret = book.base / "secret.mp3"
+    secret.write_bytes(b"not part of the download")
+    transfer.hold(())
+    link = transfer.folder / "Dune.mp3"
+    link.symlink_to(secret)
+    transfer.files = (str(link),)
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED, record.message
+    assert "contains no file to import" in record.message
+    assert book.blocked() == [FLAC_A]
+    _assert_untouched(book)
+
+
+def test_a_file_never_stamped_is_not_called_changed(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book.grab()
+    transfer.hold(("Dune.mp3",), _facts(seconds=RUNTIME * 60))
+
+    def unreadable(_path: Path) -> None:
+        raise OSError("stat failed")
+
+    monkeypatch.setattr(acquisition_import, "_stamp", unreadable)
+
+    book.run()
+
+    _assert_held(book, "it was not read before it was imported")
+    assert "changed" not in book.record().message
+
+
+# -- judged again -------------------------------------------------------------
+
+
+def test_a_guess_from_the_suffix_blocks_nothing(book: Book, transfer: Transfer) -> None:
+    book.runtime.profiles.replace(_profile("unknown", "mp3-low", "flac"))
+    name = "Dune by Frank Herbert"
+    assert book.grab(name).quality == "unknown"
+    transfer.hold(("Dune.mp3",))
+
+    book.run()
+
+    _assert_imported(book, transfer)
+    assert book.blocked() == []
+
+
+@pytest.mark.parametrize("codec", ["flac", "mp3"])
+def test_with_upgrades_off_only_a_revision_of_the_present_quality_replaces_it(
+    book: Book, transfer: Transfer, codec: str
+) -> None:
+    book.runtime.profiles.replace(_profile("mp3-low", "mp3-standard", "flac", upgrades=False))
+    book.present(("Dune.mp3",), "mp3-standard")
+    assert book.grab("Dune by Frank Herbert [MP3] [PROPER]").quality == "mp3-standard"
+    transfer.hold(CHAPTERS, _facts(codec=codec))
+
+    record = book.run()
+
+    if codec == "mp3":
+        _assert_imported(book, transfer)
+        return
+    assert record.state is AcquisitionState.FAILED, record.message
+    assert "does not allow upgrading the present MP3 Standard" in record.message
+    _assert_untouched(book)
+
+
+def test_a_better_file_that_lands_before_publication_stays(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    stage = import_publication._stage
+
+    def arrive(*args: Any) -> Any:
+        if list(book.old) != ["Other.flac"]:
+            book.present(("Other.flac",), "flac")
+        return stage(*args)
+
+    monkeypatch.setattr(import_publication, "_stage", arrive)
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED, record.message
+    assert "not an upgrade" in record.message
+    assert book.recorded() == ["Other.flac"]
+    assert book.listing()["Other.flac"] == b"old Other.flac"
+    assert not set(book.listing()) & {Path(name).name for name in transfer.files}
+
+
+@pytest.mark.parametrize(
+    ("bitrate", "present", "said"),
+    [
+        (128_000, "mp3-low", "files are mp3-standard: imported"),
+        (64_000, "mp3-low", "files are mp3-low: not an upgrade"),
+        (0, "mp3-low", "files are mp3-standard: imported"),
+    ],
+)
+def test_a_judgement_is_logged_once(
+    book: Book,
+    transfer: Transfer,
+    caplog: pytest.LogCaptureFixture,
+    bitrate: int,
+    present: str,
+    said: str,
+) -> None:
+    book.present(("Dune.mp3",), present)
+    book.grab()
+    transfer.hold(CHAPTERS, _facts(bitrate=bitrate))
+    caplog.set_level(logging.INFO, "solarr.acquisition")
+
+    book.run()
+
+    [line] = [text for text in caplog.messages if "name says flac" in text]
+    assert said in line
+
+
+def test_a_refused_recording_is_logged_with_its_qualities(
+    book: Book, transfer: Transfer, caplog: pytest.LogCaptureFixture
+) -> None:
+    book.grab()
+    transfer.hold(("Dune.mp3",), _facts(seconds=60))
+    caplog.set_level(logging.INFO, "solarr.acquisition")
+
+    book.run()
+
+    [line] = [text for text in caplog.messages if "name says flac" in text]
+    assert "files are mp3-standard: Dune.mp3: it runs" in line
+
+
+# -- held ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("source", ["rss", "sweep"])
+def test_a_held_book_is_not_fetched_again(
+    book: Book, transfer: Transfer, dispatched: list[str], source: str
+) -> None:
+    offered = "Frank Herbert - Dune [FLAC]"
+    plugin, extra = (
+        ("example.pipeline.feed", {"feed": offered})
+        if source == "rss"
+        else ("example.pipeline.indexer", {"protocol": "torrent", "catalog": f"titles:{offered}"})
+    )
+    body = {
+        "key": "offers",
+        "name": "Offers",
+        "plugin_id": plugin,
+        "configuration": {"endpoint": "http://offers.invalid", **extra},
+    }
+    added = book.client.post("/api/v1/indexers", headers=HEADERS, json=body)
+    assert added.status_code in (200, 201), added.text
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab(MP3)
+    _no_ffprobe(transfer)
+    book.run()
+    _assert_held(book, UNPROVEN)
+    search = book.runtime.rss_sync if source == "rss" else book.runtime.search_sweep
+
+    search.run()
+
+    assert dispatched == [MP3]
+    # The same pass takes it once the held download is gone.
+    removed = book.client.delete(f"/api/v1/acquisitions/{book.acquisition}", headers=HEADERS)
+    assert removed.status_code == 200, removed.text
+    search.run()
+    assert dispatched == [MP3, offered]
