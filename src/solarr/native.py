@@ -1110,8 +1110,10 @@ def search_answer_payload(answer: SearchAnswer) -> dict[str, object]:
             metadata_candidate_payload(item, answer.held.get(item)) for item in answer.candidates
         ],
         "unavailable": [
-            {"kind": kind, "reason": reason} for kind, reason in sorted(answer.unavailable.items())
+            {"kind": kind, "reason": reason, "no_source": kind in answer.without_source}
+            for kind, reason in sorted(answer.unavailable.items())
         ],
+        "searched": list(answer.searched),
     }
 
 

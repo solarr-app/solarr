@@ -13,7 +13,7 @@ import logging
 import os
 import shutil
 import stat
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -1167,13 +1167,13 @@ class ImportPlacement:
                 part.source.suffix.lower(),
                 len(layout.target_folder.parts),
             )
-            self._refuse_foreign_destination(record.target, destination, accepted)
+            self.refuse_foreign(record.target, destination, accepted)
             parts.append(PlannedPart(part.source, destination, part.role, part.position))
         return UnitPlan(
-            record.target, accepted, self._publication_root(record.target, parts), tuple(parts)
+            record.target, accepted, self.publication_root(record.target, parts), tuple(parts)
         )
 
-    def _publication_root(self, target: LibraryTarget, parts: Sequence[PlannedPart]) -> Path:
+    def publication_root(self, target: LibraryTarget, parts: Sequence[PlannedPart]) -> Path:
         """The folder whose presence says the drive the unit goes to is there."""
 
         recorded = self._path_for(target)
@@ -1241,7 +1241,7 @@ class ImportPlacement:
             name = Path(entry.parts[0].source).name
             raise _UnitHeld(name, refusal_message(refused))
         for part in entry.parts:
-            self._refuse_foreign_destination(entry.target, Path(part.destination), entry.item_keys)
+            self.refuse_foreign(entry.target, Path(part.destination), entry.item_keys)
 
     def _require_same_transfer(self, record: AcquisitionRecord) -> None:
         """The record was read before the host write; a concurrent import or
@@ -1454,7 +1454,7 @@ class ImportPlacement:
                     if destination in planned_destinations:
                         continue
                     self.units.refuse_held(target, keys, str(destination))
-                    self._refuse_foreign_destination(target, destination, keys)
+                    self.refuse_foreign(target, destination, keys)
                     make_folders(destination.parent)
                 except (OSError, ValueError, ImportUnfinishedError):
                     continue
@@ -1504,7 +1504,7 @@ class ImportPlacement:
                     # let a later file overwrite one this import just placed.
                     raise ValueError(f"destination {destination} is already this import's file")
                 self.units.refuse_held(target, keys, str(destination))
-                self._refuse_foreign_destination(target, destination, keys)
+                self.refuse_foreign(target, destination, keys)
                 if not self._already_placed_intact(record, source, destination, keys):
                     self._place_at(
                         target,
@@ -1771,19 +1771,59 @@ class ImportPlacement:
         *,
         item_keys: tuple[str, ...] | None = None,
         folder_depth: int = 1,
+        held: bool = True,
     ) -> Path:
         """Where an import with this module layout would be filed, under this host's rules.
 
         The same folder, foreign-record and sibling-item refusals the
         completed-download import applies, exposed so a reviewed import of
         existing files names the destination an acquisition would have
-        (ADR-0047 Decision 4, ADR-0050).
+        (ADR-0047 Decision 4, ADR-0050). ``held`` is off for a publication
+        checking the names its own open journal entry holds.
         """
 
-        destination = self._destination(target, layout, suffix, folder_depth)
-        self.units.refuse_held(target, item_keys or (), str(destination))
-        self._refuse_foreign_destination(target, destination, item_keys)
+        [destination] = self.import_destinations(
+            target,
+            ((layout, suffix),),
+            item_keys=item_keys,
+            folder_depth=folder_depth,
+            held=held,
+        )
         return destination
+
+    def import_destinations(
+        self,
+        target: LibraryTarget,
+        files: Sequence[tuple[PurePosixPath, str]],
+        *,
+        item_keys: tuple[str, ...] | None = None,
+        folder_depth: int = 1,
+        held: bool = True,
+    ) -> tuple[Path, ...]:
+        """:meth:`import_destination` for each (layout, suffix) of one title's
+        files, reading what is recorded once for them all."""
+
+        destinations = tuple(
+            self._destination(target, layout, suffix, folder_depth) for layout, suffix in files
+        )
+
+        def refuse_held(destination: Path) -> None:
+            self.units.refuse_held(target, item_keys or (), str(destination))
+
+        self.refuse_foreign_each(
+            target,
+            destinations,
+            item_keys,
+            first=refuse_held if held and self.units.any_open() else None,
+        )
+        return destinations
+
+    def unfinished_manual_imports(self) -> tuple[str, ...]:
+        """The titles whose manual import stopped."""
+
+        return tuple(
+            self._title_of(target, "a removed title") for target in self.units.waiting_manual()
+        )
 
     def _destination(
         self, target: LibraryTarget, layout: PurePosixPath, suffix: str, folder_depth: int = 1
@@ -1852,7 +1892,7 @@ class ImportPlacement:
         defer_copy: bool = False,
     ) -> None:
         self.units.refuse_held(target, path=str(destination))
-        self._refuse_foreign_destination(target, destination, item_keys)
+        self.refuse_foreign(target, destination, item_keys)
         make_folders(destination.parent)
         # Importing what is already there is the same fact stated twice, not a
         # collision: an import re-run over its own result must succeed.
@@ -1875,7 +1915,7 @@ class ImportPlacement:
         else:
             _place(source, destination)
 
-    def _refuse_foreign_destination(
+    def refuse_foreign(
         self,
         target: LibraryTarget,
         destination: Path,
@@ -1898,16 +1938,33 @@ class ImportPlacement:
         because the import would hand this file to the other target's record.
         """
 
-        recorded = self._files.targets_at(str(destination))
-        foreign = tuple(other for other in recorded if other != target)
-        if not foreign:
-            self._refuse_sibling_destination(target, destination, item_keys)
-            return
-        named = ", ".join(self._title_of(other, "another title") for other in foreign)
-        raise ValueError(
-            f"destination {destination} is already the recorded file of {named}; "
-            "refusing to replace it"
-        )
+        self.refuse_foreign_each(target, (destination,), item_keys)
+
+    def refuse_foreign_each(
+        self,
+        target: LibraryTarget,
+        destinations: Sequence[Path],
+        item_keys: tuple[str, ...] | None = None,
+        *,
+        first: Callable[[Path], None] | None = None,
+    ) -> None:
+        """:meth:`refuse_foreign` for each destination in turn, after ``first``."""
+
+        holders = self._files.holders_at_each(tuple(map(str, destinations)))
+        for destination in destinations:
+            if first is not None:
+                first(destination)
+            held = holders.get(str(destination), ())
+            foreign = tuple(dict.fromkeys(other for other, _key in held if other != target))
+            if foreign:
+                named = ", ".join(self._title_of(other, "another title") for other in foreign)
+                raise ValueError(
+                    f"destination {destination} is already the recorded file of {named}; "
+                    "refusing to replace it"
+                )
+            if item_keys is not None:
+                clashing = {key for _target, key in held}.difference(item_keys)
+                self._refuse_sibling_destination(target, destination, clashing)
 
     def _title_of(self, target: LibraryTarget, unknown: str) -> str:
         """The target as a refusal names it: its title, never its key.
@@ -1926,7 +1983,7 @@ class ImportPlacement:
         return unknown if metadata is None else metadata.title
 
     def _refuse_sibling_destination(
-        self, target: LibraryTarget, destination: Path, item_keys: tuple[str, ...] | None
+        self, target: LibraryTarget, destination: Path, clashing: Collection[str]
     ) -> None:
         """Refuse an import that would replace another item's file of this target.
 
@@ -1937,14 +1994,6 @@ class ImportPlacement:
         the import fails naming the item instead, and both files stay intact.
         """
 
-        if item_keys is None:
-            return
-        wanted = set(item_keys)
-        clashing = sorted(
-            item_file.item_key
-            for item_file in self._files.list(target)
-            if str(destination) in item_file.all_paths and item_file.item_key not in wanted
-        )
         if clashing:
             items = "another item" if len(clashing) == 1 else f"{len(clashing)} other items"
             raise ValueError(

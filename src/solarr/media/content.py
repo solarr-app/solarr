@@ -64,6 +64,10 @@ class ImportUnit:
     #: Why a unit is not complete, as a person reads it.
     reason: str = ""
     representative: Path | None = None
+    #: The folder a unit of a manual import was read from, when files there
+    #: may belong to it: one the scan could not read whole is then not
+    #: imported. None when a unit is whole by itself, as a video is.
+    folder: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +87,17 @@ class ImportLayout:
 class ContentClassifier(Protocol):
     @property
     def content_suffixes(self) -> frozenset[str]: ...
+
+    @property
+    def yields_to(self) -> frozenset[str]:
+        """Suffixes of files beside which this module's files are only companions."""
+        ...
+
+    def ignored_beside(self, path: Path) -> tuple[Path, ...]:
+        """The folders that make ``path`` no file for a manual import when one
+        of them holds a file of ``yields_to``; none unless a name says it may
+        be another title's theme or the like."""
+        ...
 
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int
@@ -111,6 +126,10 @@ class ContentClassifier(Protocol):
 
     def valid_probe(self, facts: MediaFacts | None) -> str | None:
         """Why a file ffprobe read this way must not be imported, if it must not."""
+        ...
+
+    def contradiction(self, items: tuple[MediaItem, ...], facts: MediaFacts) -> str | None:
+        """Why a file tagged this way is not one of these items', if it is not."""
         ...
 
     def unit_layout(
@@ -161,6 +180,10 @@ class VideoContentClassifier:
     """The video behaviour, over the module's own ``import_layout``."""
 
     content_suffixes: frozenset[str] = VIDEO_SUFFIXES
+    yields_to: frozenset[str] = frozenset()
+
+    def ignored_beside(self, path: Path) -> tuple[Path, ...]:
+        return ()
 
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int
@@ -204,6 +227,9 @@ class VideoContentClassifier:
 
     def valid_probe(self, facts: MediaFacts | None) -> str | None:
         # A file that is no video at all is refused where it is read (ADR-0070).
+        return None
+
+    def contradiction(self, items: tuple[MediaItem, ...], facts: MediaFacts) -> str | None:
         return None
 
     def unit_layout(

@@ -15,6 +15,7 @@ import { Button, Disclosure, Fact, FactLine, Icon, MenuButton, useHeldRowFocus }
 import { ReleaseSearchDialog } from './release-candidates'
 import { SceneNumbers } from './scene-numbers'
 import { SeriesAliases } from './series-aliases'
+import { useAcquisition } from './media-kinds'
 import { itemName } from './subject'
 import { operationOverlaps } from './search-operation-status'
 import {
@@ -48,6 +49,8 @@ export function TitleSearch({ detail }: Readonly<{ detail: TargetDetail }>) {
   const statusUnavailable = !operations.isFetchedAfterMount || operations.isError
   const searchable = searchParts(detail, known)
   const search = sole === undefined ? parts : one
+  const acquires = useAcquisition()
+  if (!acquires(detail.owner)) return null
   return (
     <>
       {sole === undefined ? (

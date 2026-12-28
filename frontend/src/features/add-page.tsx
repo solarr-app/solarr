@@ -6,6 +6,7 @@ import { candidatePosterUrl } from '../api/artwork'
 import { useAddTarget, useStartSearchOperations } from '../api/mutations'
 import {
   lastAddedQuery,
+  mediaKindsQuery,
   metadataSearchQuery,
   providerInstancesQuery,
   qualityProfilesQuery,
@@ -27,12 +28,15 @@ import {
   episodeChoiceLabel,
   episodeChoices,
   kindLabel,
+  kindPlural,
   movieStages,
+  profileNeededLabel,
   sourceName,
   stageLabel,
 } from '../i18n/host-words'
-import { type Translate, useTranslate } from '../i18n/i18n-context'
+import { type Translate, useI18n, useTranslate } from '../i18n/i18n-context'
 import { useFailureMessage, usePermission } from '../shell/permissions'
+import { profilesFor } from './media-kinds'
 import { RoleRefusal } from './role-refusal'
 import { rootFolderLabel, titleWithYear } from './subject'
 import { usePageViews, useRememberPage } from '../routing/remembered'
@@ -44,6 +48,8 @@ import {
   Checkbox,
   EmptyState,
   ErrorState,
+  Fact,
+  FactLine,
   ModalDialog,
   ModalFooter,
   Panel,
@@ -148,6 +154,7 @@ export function AddPage({ onSearch, search }: AddPageProps) {
                 {(answer) => (
                   <AddResults
                     answer={answer}
+                    filtered={search.kind !== undefined}
                     focusKey={focusTarget?.question === question ? focusTarget.key : null}
                     onChoose={(candidate) => {
                       add.reset()
@@ -280,6 +287,7 @@ export function AddSearchForm({
 
 export function AddResults({
   answer,
+  filtered,
   focusKey = null,
   onChoose,
   onFocused,
@@ -288,6 +296,8 @@ export function AddResults({
   term,
 }: Readonly<{
   answer: SearchAnswer
+  /** One kind was asked for by name. */
+  filtered: boolean
   focusKey?: string | null
   onChoose: (candidate: MetadataCandidate) => void
   onFocused?: (() => void) | undefined
@@ -296,19 +306,26 @@ export function AddResults({
   staysHere?: boolean
   term: string
 }>) {
-  const t = useTranslate()
+  const { formatList, t } = useI18n()
   const canConfigure = usePermission('settings.manage')
+  const hostKinds = useQuery(mediaKindsQuery()).data
+  // A kind this host has no source for is one quiet line, unless it was asked
+  // for or nothing at all could be searched: then it is why there is no answer.
+  const someSearched =
+    answer.candidates.length > 0 || (hostKinds?.length ?? 0) > answer.unavailable.length
+  const quiet =
+    !filtered && someSearched ? answer.unavailable.filter((entry) => entry.noSource) : []
   // One message per distinct reason, naming the kinds it applies to: the same
-  // "no enabled metadata provider is configured" arriving once per media kind
-  // is one configuration problem, not two.
+  // reason arriving once per media kind is one problem, not two.
   const failures = new Map<string, string[]>()
   for (const entry of answer.unavailable) {
+    if (quiet.includes(entry)) continue
     failures.set(entry.reason, [...(failures.get(entry.reason) ?? []), kindLabel(t, entry.kind)])
   }
   // Nothing could be asked, so nothing could match. Reporting a search miss
   // beside a configuration failure puts the wrong one in front of a person --
   // and the wrong one is the one they act on.
-  const nothingAnswered = answer.unavailable.length > 0 && answer.candidates.length === 0
+  const nothingAnswered = failures.size > 0 && answer.candidates.length === 0
   return (
     <>
       {failures.size === 0 ? null : (
@@ -328,6 +345,21 @@ export function AddResults({
             </p>
           ) : null}
         </div>
+      )}
+      {quiet.length === 0 ? null : (
+        <p className="text-body-sm text-fg-muted" role="status">
+          {t('add.noSource', {
+            kinds: formatList(quiet.map((entry) => kindPlural(t, entry.kind))),
+          })}
+          {canConfigure ? (
+            <>
+              {' '}
+              <Link className="text-accent underline" to="/settings/metadata-sources">
+                {t('add.noSource.add')}
+              </Link>
+            </>
+          ) : null}
+        </p>
       )}
       {nothingAnswered ? null : answer.candidates.length === 0 ? (
         <EmptyState
@@ -401,6 +433,7 @@ function Candidate({
           <CandidateExternalLink candidate={candidate} />
           {candidate.held === null ? null : <Badge tone="ok">{t('add.owned')}</Badge>}
         </div>
+        <CandidateCredits candidate={candidate} />
         {candidate.overview.length === 0 ? null : (
           <p className="text-body-sm text-fg-secondary">{candidate.overview}</p>
         )}
@@ -438,6 +471,26 @@ function Candidate({
   )
 }
 
+/** Who wrote and read a recording, and whether it is cut, where the source says. */
+export function CandidateCredits({
+  candidate,
+}: Readonly<{
+  candidate: Pick<MetadataCandidate, 'abridged' | 'authors' | 'narrators'>
+}>) {
+  const { formatList, t } = useI18n()
+  const { abridged, authors, narrators } = candidate
+  if (authors.length === 0 && narrators.length === 0 && abridged === null) return null
+  return (
+    <FactLine className="text-body-sm">
+      {authors.length === 0 ? null : <Fact>{formatList(authors)}</Fact>}
+      {narrators.length === 0 ? null : (
+        <Fact>{t('add.narrators', { names: formatList(narrators) })}</Fact>
+      )}
+      {abridged === null ? null : <Fact>{t(abridged ? 'add.abridged' : 'add.unabridged')}</Fact>}
+    </FactLine>
+  )
+}
+
 /** External catalogue page for a lookup candidate, so a person can check it before adding. */
 export function candidateExternalLink(
   candidate: Pick<MetadataCandidate, 'id' | 'kind' | 'namespace'>,
@@ -446,6 +499,12 @@ export function candidateExternalLink(
   const namespace = candidate.namespace.toLowerCase()
   const label = sourceName(namespace)
   switch (namespace) {
+    case 'audible': {
+      // The id names its marketplace, `co.uk:B002V1OF70`; each is its own site.
+      const [region = '', asin = ''] = candidate.id.split(':')
+      if (asin === '' || !/^[a-z]+(\.[a-z]+)?$/.test(region)) return null
+      return { href: `https://www.audible.${region}/pd/${encodeURIComponent(asin)}`, label }
+    }
     case 'imdb':
       return { href: `https://www.imdb.com/title/${id}/`, label }
     case 'tmdb':
@@ -516,6 +575,8 @@ export function AddForm(props: Readonly<AddFormProps>) {
   const { kind } = props.candidate
   const folders = useQuery(rootFoldersQuery())
   const profiles = useQuery(qualityProfilesQuery())
+  // Which profiles grade this kind, and whether anything searches for it.
+  const kinds = useQuery(mediaKindsQuery())
   const remembered = usePageViews().add.kinds[kind]
   // Only a suggestion: an add does not wait for it longer than it takes to
   // fail, nor ask when the reader's own last choice is known.
@@ -524,20 +585,26 @@ export function AddForm(props: Readonly<AddFormProps>) {
   return (
     <ReadState
       data={
-        folders.data === undefined || profiles.data === undefined || suggesting
+        folders.data === undefined ||
+        profiles.data === undefined ||
+        kinds.data === undefined ||
+        suggesting
           ? undefined
-          : { folders: folders.data, profiles: profiles.data }
+          : { folders: folders.data, kinds: kinds.data, profiles: profiles.data }
       }
-      error={folders.error ?? profiles.error}
-      isPending={folders.isPending || profiles.isPending || suggesting}
+      error={folders.error ?? profiles.error ?? kinds.error}
+      isPending={folders.isPending || profiles.isPending || kinds.isPending || suggesting}
       onRetry={() => {
         void folders.refetch()
         void profiles.refetch()
+        void kinds.refetch()
       }}
       subject={t('add.destinations.pending')}
     >
-      {({ folders: rootFolders, profiles: qualityProfiles }) =>
-        rootFolders.length === 0 || qualityProfiles.length === 0 ? (
+      {({ folders: rootFolders, kinds: hostKinds, profiles: allProfiles }) => {
+        const host = hostKinds.find((one) => one.presentationKind === kind)
+        const qualityProfiles = profilesFor(allProfiles, host?.qualityDomain)
+        return rootFolders.length === 0 || qualityProfiles.length === 0 ? (
           <EmptyState
             action={
               canConfigure ? (
@@ -555,13 +622,15 @@ export function AddForm(props: Readonly<AddFormProps>) {
                 </>
               ) : undefined
             }
-            description={t(
+            description={
               rootFolders.length > 0
-                ? 'add.unconfigured.description.profile'
-                : qualityProfiles.length > 0
-                  ? 'add.unconfigured.description.rootFolder'
-                  : 'add.unconfigured.description',
-            )}
+                ? profileNeededLabel(t, kind)
+                : t(
+                    qualityProfiles.length > 0
+                      ? 'add.unconfigured.description.rootFolder'
+                      : 'add.unconfigured.description',
+                  )
+            }
             title={t('add.unconfigured')}
           />
         ) : (
@@ -570,9 +639,10 @@ export function AddForm(props: Readonly<AddFormProps>) {
             folders={rootFolders}
             initial={startingChoices(remembered, lastAdded.data, rootFolders, qualityProfiles)}
             profiles={qualityProfiles}
+            withoutSearch={props.withoutSearch === true || host?.acquisitionEnabled === false}
           />
         )
-      }
+      }}
     </ReadState>
   )
 }

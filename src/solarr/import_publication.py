@@ -2,7 +2,7 @@
 
 A unit is ``begin``-ed (its journal entry is committed before any byte is
 written), ``stage``-d under temporary names beside its destinations (slow, so
-outside the write lock), ``publish``-ed by replacing the destinations, and
+outside the write lock), ``publish``-ed under the destinations' names, and
 ``retire``-d by unlinking the files it superseded. ``reconcile`` finishes or
 undoes whatever an earlier attempt left open. Every method takes the write
 coordinator itself and commits as it goes, so none may be called inside it.
@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
-from collections.abc import Callable, Generator, Iterable, Sequence
+from collections.abc import Callable, Collection, Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,10 +34,11 @@ from solarr.storage import (
     ItemFileStore,
     JournalEntry,
     JournalPart,
+    ManualInventory,
     PartIdentity,
     SupersededPart,
 )
-from solarr.storage.import_journal import path_key
+from solarr.storage.import_journal import decode_inventory, path_key
 from solarr.transaction import commit_pending, in_write_scope
 
 __all__ = [
@@ -111,13 +112,15 @@ class ImportPublisher:
         acquisition_id: str,
         root: Path,
         parts: Sequence[PlannedPart],
+        inventory: ManualInventory | None = None,
     ) -> JournalEntry:
         """Commit a ``staging`` entry naming every temporary and destination file.
 
         What the items have recorded now is what the unit supersedes. Refuses a
         unit whose parts share a destination, or whose destination another
         item records or holds a file the unit does not replace, before anything
-        is written.
+        is written. An ``inventory`` makes it a manual import's entry, under
+        ``acquisition_id`` as its own key.
         """
 
         self._require_outside_write()
@@ -146,10 +149,15 @@ class ImportPublisher:
             # import into an empty one is not.
             if not root.is_dir() or (superseded and unavailable_root(root)):
                 raise RootUnavailableError(f"root folder {root} is not available")
+            elsewhere = self._recorded_elsewhere(
+                target,
+                item_keys,
+                [str(part.destination) for part in parts] + [old.path for old in superseded],
+            )
             for part in parts:
                 if not stat.S_ISREG(os.lstat(part.source).st_mode):
                     raise PublicationRefusedError(f"not a regular file: {part.source}")
-                if self._recorded_elsewhere(target, item_keys, str(part.destination)):
+                if str(part.destination) in elsewhere:
                     raise PublicationRefusedError(
                         f"destination {part.destination} is already the recorded file of "
                         "another item; refusing to replace it"
@@ -157,8 +165,7 @@ class ImportPublisher:
                 # Refused here too, before the files are copied beside it: the
                 # part's source stands for the staged file it will become.
                 if not self._may_take(
-                    target,
-                    item_keys,
+                    elsewhere,
                     superseded,
                     str(part.destination),
                     _look(part.destination),
@@ -184,6 +191,7 @@ class ImportPublisher:
                     for part in sorted(parts, key=lambda part: part.position)
                 ),
                 superseded,
+                inventory,
             )
 
         return self._writes.run(run)
@@ -219,7 +227,7 @@ class ImportPublisher:
         commit: CommitStep,
         check: Callable[[JournalEntry], None] | None = None,
     ) -> JournalEntry:
-        """Replace the destinations and commit the records; the entry is then ``retiring``.
+        """Publish the destinations and commit the records; the entry is then ``retiring``.
 
         ``check`` runs first, under the write lock, and only reads: raising
         there, like a destination holding a file the unit does not replace,
@@ -273,6 +281,7 @@ class ImportPublisher:
             root = Path(current.root_path)
             if unavailable_root(root):
                 return Settlement(current)
+            _drop_leftover_names(current)
             # On a mount that aliases names, an old name can be the new file's.
             removed: list[str] = []
             problems: list[str] = []
@@ -307,7 +316,7 @@ class ImportPublisher:
             # The entry still closes, since an open one blocks removing the title.
             if absent and None in published:
                 logger.info(
-                    "replaced files of acquisition %s could not be checked: %s",
+                    "replaced files of import %s could not be checked: %s",
                     current.acquisition_id,
                     ", ".join(absent),
                 )
@@ -361,21 +370,37 @@ class ImportPublisher:
         root = Path(entry.root_path)
         if not self._target_exists(entry.target):
             return self._unresolve(entry, "the title is no longer in the library")
+        if entry.inventory_json is not None:
+            # Before a file moves: without it nothing could be recorded.
+            try:
+                decode_inventory(entry.inventory_json)
+            except ValueError:
+                return self._unresolve(entry, "the import's stored details cannot be read")
         # Every part is judged before any is touched: an unresolved unit is
         # left exactly as it was found.
+        # Asked once: only a commit records anything, and this write makes it last.
+        elsewhere = self._elsewhere_of(entry)
         for part in entry.parts:
-            if self._step(entry, part) is None:
+            if self._step(entry, part, elsewhere) is None:
                 return self._unresolve(entry, _unaccounted(part))
         if entry.phase == "unresolved":
             entry = self._journal.advance(entry.id, "publishing")
             commit_pending()
         for part in entry.parts:
-            match self._step(entry, part):
-                case "replace":
-                    _replace(root, Path(part.staged), Path(part.destination))
+            match self._step(entry, part, elsewhere):
+                case "place" | "replace" as step:
+                    if not _publish(
+                        root,
+                        Path(part.staged),
+                        Path(part.destination),
+                        replacing=step == "replace",
+                    ) and (_look(part.destination) != part.identity):
+                        # One took the name since it was judged.
+                        return self._unresolve(entry, _unaccounted(part))
+                    # The staged name too, where linking left it beside the other.
+                    _drop(root, Path(part.staged))
                 case "placed":
-                    with suppress(FileNotFoundError):
-                        _unlink(root, Path(part.staged))
+                    _drop(root, Path(part.staged))
                 case None:
                     return self._unresolve(entry, _unaccounted(part))
         # The new names are durable before anything says they are there.
@@ -385,12 +410,15 @@ class ImportPublisher:
         commit(entry)
         return self._journal.advance(entry.id, "retiring")
 
-    def _step(self, entry: JournalEntry, part: JournalPart) -> Literal["placed", "replace"] | None:
+    def _step(
+        self, entry: JournalEntry, part: JournalPart, elsewhere: Collection[str]
+    ) -> Literal["placed", "place", "replace"] | None:
         """What publishing ``part`` still takes, or None when the disk does not say.
 
         The destination decides first. Holding the staged identity, it is the
         staged file's inode, so those bytes are there, whether a replace put
-        them there or the two were already links of one file.
+        them there or the two were already links of one file. ``place`` takes a
+        free name and ``replace`` the superseded file holding it.
         """
 
         found = _look(part.destination)
@@ -398,23 +426,21 @@ class ImportPublisher:
             return "placed"
         if (
             _look(part.staged) == part.identity
-            and not self._recorded_elsewhere(entry.target, entry.item_keys, part.destination)
+            and part.destination not in elsewhere
             and self._may_take(
-                entry.target,
-                entry.item_keys,
+                elsewhere,
                 entry.superseded,
                 part.destination,
                 found,
                 part.identity,
             )
         ):
-            return "replace"
+            return "place" if found is None else "replace"
         return None
 
     def _may_take(
         self,
-        target: LibraryTarget,
-        item_keys: Sequence[str],
+        elsewhere: Collection[str],
         superseded: Sequence[SupersededPart],
         destination: str,
         found: PartIdentity | None,
@@ -428,15 +454,16 @@ class ImportPublisher:
         return any(
             old.identity == found
             and path_key(old.path) == path_key(destination)
-            and not self._recorded_elsewhere(target, item_keys, old.path)
+            and old.path not in elsewhere
             for old in superseded
         )
 
     def _revalidate(self, entry: JournalEntry) -> None:
         if not self._target_exists(entry.target):
             raise LookupError("the title this import is for is no longer in the library")
+        elsewhere = self._elsewhere_of(entry)
         for part in entry.parts:
-            step = self._step(entry, part)
+            step = self._step(entry, part, elsewhere)
             if step != "placed" and _look(part.staged) != part.identity:
                 raise PublicationRefusedError(f"staged file {part.staged} changed or is gone")
             if step is None:
@@ -456,23 +483,37 @@ class ImportPublisher:
         )
 
     def _recorded_elsewhere(
-        self, target: LibraryTarget, item_keys: Sequence[str], path: str
-    ) -> bool:
-        return any(
-            record.target != target or record.item_key not in item_keys
-            for record in self._files.at_path(path)
+        self, target: LibraryTarget, item_keys: Sequence[str], paths: Sequence[str]
+    ) -> frozenset[str]:
+        """Those of ``paths`` a record of another title or item names."""
+
+        return frozenset(
+            path
+            for path, holders in self._files.holders_at_each(paths).items()
+            if any(other != target or key not in item_keys for other, key in holders)
+        )
+
+    def _elsewhere_of(self, entry: JournalEntry) -> frozenset[str]:
+        return self._recorded_elsewhere(
+            entry.target,
+            entry.item_keys,
+            [part.destination for part in entry.parts] + [old.path for old in entry.superseded],
         )
 
     def _unresolve(self, entry: JournalEntry, message: str) -> JournalEntry:
         if (entry.phase, entry.message) == ("unresolved", message):
             return entry
-        logger.warning("import of acquisition %s needs a person: %s", entry.acquisition_id, message)
+        logger.warning("import %s needs a person: %s", entry.acquisition_id, message)
         return self._journal.advance(entry.id, "unresolved", message)
 
     def _abandon(self, entry: JournalEntry, reason: str) -> None:
-        """Undo a unit that failed before publishing, as far as the disk allows now."""
+        """Undo a unit that failed before publishing, as far as the disk allows now.
+
+        What cannot be undone keeps ``reason``, so the open entry says why.
+        """
 
         if unavailable_root(Path(entry.root_path)):
+            self._journal.note_failure(entry.id, reason)
             return
         try:
             current = self._journal.get(entry.id)
@@ -483,6 +524,10 @@ class ImportPublisher:
                 _discard(entry)
         except Exception:
             logger.exception("an unfinished import was left for recovery")
+            try:
+                self._journal.note_failure(entry.id, reason)
+            except Exception:
+                logger.exception("could not note why an import is unfinished")
 
     def _roll_back(self, entry: JournalEntry, reason: str) -> JournalEntry:
         _discard(entry)
@@ -643,9 +688,56 @@ def _stage(root: Path, source: Path, staged: Path, destination: Path | None = No
     return PartIdentity(found.st_ino, found.st_size)
 
 
-def _replace(root: Path, staged: Path, destination: Path) -> None:
+def _publish(root: Path, staged: Path, destination: Path, *, replacing: bool) -> bool:
+    """Give the staged file its name; False when the name is not free after all.
+
+    Only ``replacing``, a superseded file, is ever overwritten. A free name is
+    linked, which cannot overwrite, and the caller then drops the staged one; a
+    filesystem without hard links looks and then renames.
+    """
+
     with _folder(root, destination.parent) as folder:
-        os.replace(staged.name, destination.name, src_dir_fd=folder, dst_dir_fd=folder)
+        if replacing:
+            os.replace(staged.name, destination.name, src_dir_fd=folder, dst_dir_fd=folder)
+            return True
+        try:
+            os.link(
+                staged.name,
+                destination.name,
+                src_dir_fd=folder,
+                dst_dir_fd=folder,
+                follow_symlinks=False,
+            )
+        except FileExistsError:
+            return False
+        except OSError:
+            try:
+                os.stat(destination.name, dir_fd=folder, follow_symlinks=False)
+            except FileNotFoundError:
+                os.rename(staged.name, destination.name, src_dir_fd=folder, dst_dir_fd=folder)
+                return True
+            return False
+    return True
+
+
+def _drop(root: Path, staged: Path) -> None:
+    """Unlink a staged name whose file is published; the caller syncs the folder."""
+
+    with _folder(root, staged.parent) as folder, suppress(FileNotFoundError):
+        os.unlink(staged.name, dir_fd=folder)
+
+
+def _drop_leftover_names(entry: JournalEntry) -> None:
+    """Drop a staged name still linked beside its published one, which a folder
+    that could not be synced can bring back."""
+
+    root = Path(entry.root_path)
+    for part in entry.parts:
+        try:
+            if _look(part.staged) == part.identity == _look(part.destination):
+                _drop(root, Path(part.staged))
+        except (OSError, ValueError) as error:
+            logger.warning("temporary file %s was not removed: %s", part.staged, error)
 
 
 def _unlink(root: Path, path: Path) -> None:

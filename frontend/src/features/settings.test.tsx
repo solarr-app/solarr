@@ -16,6 +16,7 @@ import { expectNoAccessibilityViolations } from '../test/axe'
 import { rootFolderUrl } from '../api/mutations'
 import { sessionKey, type Role } from '../api/queries'
 import { renderApp, sessionFor } from '../test/render'
+import { mediaKinds } from '../test/media-kinds'
 import { ProfilesPage } from './profiles-page'
 import { Route as SettingsRoute } from '../routes/settings'
 import { I18nProvider } from '../i18n/i18n-context'
@@ -46,12 +47,16 @@ type Handler = (request: Request, url: URL) => Response | Promise<Response>
 
 function stubHost(handlers: Readonly<Record<string, Handler>>): { requests: Request[] } {
   const requests: Request[] = []
+  const routes: Readonly<Record<string, Handler>> = {
+    '/api/v1/media-kinds': json(mediaKinds),
+    ...handlers,
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn((request: Request) => {
       requests.push(request.clone())
       const url = new URL(request.url)
-      const handler = handlers[url.pathname]
+      const handler = routes[url.pathname]
       if (handler === undefined)
         return Promise.resolve(Response.json({ detail: 'no route' }, { status: 404 }))
       return Promise.resolve(handler(request, url))
@@ -129,6 +134,7 @@ const hevc = {
   id: 1,
   include_when_renaming: false,
   key: 'hevc',
+  media_kinds: ['movie', 'tv'],
   name: 'HEVC',
   specifications: [
     {
@@ -455,6 +461,7 @@ test('a profile is created with the qualities, cutoff and format scores chosen',
   expect(await bodyOf(sent(requests, 'POST', '/api/v1/quality-profiles')[0])).toEqual({
     cutoff: null,
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: { hevc: 50 },
     groups: [['webdl-1080p']],
     key: null,
@@ -529,6 +536,7 @@ test('editing a profile keeps its key and preserves the groups it arrived with',
   expect(await bodyOf(sent(requests, 'PUT', '/api/v1/quality-profiles/web')[0])).toEqual({
     cutoff: 'webdl-1080p',
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: { hevc: 120 },
     groups: [['webdl-720p'], ['webdl-1080p']],
     key: 'web',
@@ -896,6 +904,7 @@ test('a stored cutoff survives a save while upgrades are off', async () => {
   expect(await bodyOf(sent(requests, 'PUT', '/api/v1/quality-profiles/archive')[0])).toEqual({
     cutoff: 'webdl-720p',
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: { hevc: 120 },
     groups: [['webdl-720p'], ['webdl-1080p']],
     key: 'archive',
@@ -1527,7 +1536,7 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
         name: /Qualities this host knows The fixed vocabulary profiles are built from/,
       }),
     )
-    const table = screen.getByRole('table', { name: 'Quality definitions' })
+    const table = screen.getByRole('table', { name: 'Video qualities' })
     expect(within(table).getAllByText('Unknown')).toHaveLength(1)
     expect(within(table).getByText('WEBDL-1080p')).toBeInTheDocument()
     expect(within(table).queryByText('M4B High (128+ kbps)')).not.toBeInTheDocument()
@@ -1546,4 +1555,111 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
   } finally {
     consoleError.mockRestore()
   }
+})
+
+const audioDefinitions = ['unknown', 'mp3-standard', 'mp3-high', 'm4b-standard', 'm4b-high'].map(
+  (id) => ({
+    domain: 'audiobook',
+    id,
+    modifier: 'none',
+    name: id.toUpperCase(),
+    resolutions: [],
+    source: 'unknown',
+  }),
+)
+
+const spoken = {
+  ...profile,
+  cutoff: 'm4b-high',
+  domain: 'audiobook',
+  format_scores: {},
+  groups: [['m4b-standard'], ['m4b-high']],
+  key: 'spoken',
+  name: 'Spoken',
+}
+
+function stubProfiles(stored: readonly unknown[]) {
+  return stubHost({
+    '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/quality-definitions': json([...definitions, ...audioDefinitions]),
+    '/api/v1/quality-profiles': (request) =>
+      request.method === 'POST' ? Response.json(spoken, { status: 201 }) : Response.json(stored),
+    '/api/v1/quality-profiles/spoken': json(spoken),
+  })
+}
+
+test('a new profile takes the qualities of the type chosen, and starts again on a switch', async () => {
+  const { requests } = stubProfiles([])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'HD-1080p' }))
+  await userEvent.click(dialog.getByRole('button', { name: /Quality type/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Audiobook' }))
+
+  // Nothing chosen for video carries over, and only audio starting points show.
+  expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('')
+  expect(dialog.queryByRole('button', { name: 'HD-1080p' })).not.toBeInTheDocument()
+  expect(dialog.queryByRole('checkbox', { name: 'WEBDL-1080p' })).not.toBeInTheDocument()
+  // A format that judges only video releases has no score to give an audiobook.
+  expect(dialog.queryByRole('spinbutton', { name: 'HEVC' })).not.toBeInTheDocument()
+  await userEvent.click(dialog.getByRole('button', { name: 'M4B' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'Save profile' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/quality-profiles')).toHaveLength(1))
+  expect(await bodyOf(sent(requests, 'POST', '/api/v1/quality-profiles')[0])).toMatchObject({
+    domain: 'audiobook',
+    groups: [['m4b-standard'], ['m4b-high']],
+    name: 'M4B',
+  })
+})
+
+test('a switch of type keeps the typed name and the upgrade choice', async () => {
+  stubProfiles([])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
+  await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Bedtime')
+  await userEvent.click(dialog.getByRole('checkbox', { name: /Allow upgrades/ }))
+  await userEvent.click(dialog.getByRole('button', { name: /Quality type/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Audiobook' }))
+
+  expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Bedtime')
+  expect(dialog.getByRole('checkbox', { name: /Allow upgrades/ })).not.toBeChecked()
+})
+
+test('a profile keeps its type through an edit and a clone', async () => {
+  const { requests } = stubProfiles([spoken])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Spoken' }))
+  expect(screen.queryByRole('button', { name: /Quality type/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toHaveTextContent('Quality type: Audiobook')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await userEvent.click(screen.getByRole('button', { name: 'More actions for Spoken' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Clone' }))
+  expect(screen.queryByRole('button', { name: /Quality type/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toHaveTextContent('Quality type: Audiobook')
+  await userEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/quality-profiles')).toHaveLength(1))
+  expect(await bodyOf(sent(requests, 'POST', '/api/v1/quality-profiles')[0])).toMatchObject({
+    domain: 'audiobook',
+    groups: [['m4b-standard'], ['m4b-high']],
+  })
+})
+
+test('each quality domain lists its own definitions, resolutions only where there are any', async () => {
+  stubProfiles([])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: /Qualities this host knows/ }))
+  const video = await screen.findByRole('table', { name: 'Video qualities' })
+  expect(within(video).getByRole('columnheader', { name: 'Resolutions' })).toBeInTheDocument()
+  const audio = screen.getByRole('table', { name: 'Audiobook qualities' })
+  expect(within(audio).getByText('M4B-HIGH')).toBeInTheDocument()
+  expect(within(audio).queryByRole('columnheader', { name: 'Resolutions' })).not.toBeInTheDocument()
 })

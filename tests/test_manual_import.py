@@ -145,6 +145,7 @@ def test_a_matched_movie_is_previewed_imported_and_a_retry_changes_nothing(
         "quality": "bluray-1080p",
         "reason": "",
         "warning": "",
+        "destinations": [],
     }
     # Scanning and previewing write nothing.
     assert not expected.exists()
@@ -475,7 +476,7 @@ def test_unsafe_paths_are_refused_per_file_and_never_followed(
         "path must be relative to the scanned folder",
         "symbolic links are not imported",
         "symbolic links are not imported",
-        "source is not a video file",
+        "source is not a media file",
         "source file no longer exists",
     ]
     assert not (host.library / "Heat (1995)").exists()

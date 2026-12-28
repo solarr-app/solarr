@@ -273,8 +273,9 @@ the source's `(device, inode, size, mtime_ns)`.
 
 The journal (`storage/import_journal.py`, migration `0062`), the publisher
 (`import_publication.py`) and their use by automatic imports
-(`unit_import.py`, `acquisition_import.py`). It is used only for a unit with
-more than one part, or one that replaces a multi-part asset. A single-file
+(`unit_import.py`, `acquisition_import.py`) and, as manual entries, by imports a
+person starts (migration `0064`). Automatic import uses it only for a unit with
+more than one part, or one that replaces a multi-part asset; a single-file
 import replacing a single file stays on section 3's path. A release of several
 titles or items in which any unit needs the journal is held: an acquisition has
 one open entry.
@@ -304,7 +305,8 @@ device number is left out, since some filesystems change it at a restart.
 - M4. Reconciliation runs at startup before `acquisition_monitor.start()`, and
   in `import_completed`, under the transfer lock, before the client's status is
   read into the acquisition. The monitor also retries entries left `retiring`
-  after their acquisition was imported. While an entry is open: a missing-file
+  after their acquisition was imported, and repeating a manual import reconciles
+  its entry first. While an entry is open: a missing-file
   scan skips its title; Organize (preview, apply, retry), library removal that
   deletes files or one item's record, and moving the title to another folder
   refuse it, saying why; stalled-download handling leaves its download alone;
@@ -317,9 +319,20 @@ device number is left out, since some filesystems change it at a restart.
 - M10. A title is removed without its files in any open phase, under its
   transfers' locks (refused while one is held): no file is touched and the
   entry is deleted in the removal's transaction. The offline CLI refuses.
-- M6. Unlike file organization (O2), publication replaces names with
-  `os.replace`, because one chapter may take another's name. The old bytes are
-  gone once that happens, which is why nothing rolls back after `publishing`.
+- M6. A free name is taken by `os.link` and the staged name then unlinked, so a
+  file that raced in is never overwritten (`unresolved`); without hard links
+  the name is checked and the file renamed. Only a recorded superseded part is
+  overwritten, with `os.replace` (unlike file organization, O2, because one
+  chapter may take another's name). Its bytes are gone once that happens, which
+  is why nothing rolls back after `publishing`. A crash between link and unlink
+  leaves both names on one file: recovery accepts the destination and unlinks
+  the staged name, and so does closing the entry.
+- M11. A manual entry has no acquisition. Its `inventory_json` is what the
+  records will say, frozen at `begin`; its retiring commit records the files
+  from it and changes no acquisition; what would be noted on one is logged and
+  returned. A lock of its own key stands for the transfer lock: the import
+  holds it from before the entry exists, and every finisher and title removal
+  takes it. Where M4 says an acquisition is left alone, there is none.
 - M7. Every staged file and its folder are fsynced before the entry can enter
   `publishing`, a linked file too, since a fresh download may not be on disk
   yet. The destination folders are fsynced before the records name the new
@@ -331,11 +344,13 @@ device number is left out, since some filesystems change it at a restart.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
-| — | `begin`: a unit with more than one part, or replacing one | root present; every destination in a folder below it, reached through no link; none another item records; each destination absent, the part's own source file, or a superseded file no other item records (else refused with nothing made or written) | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
+| — | `begin`: a unit with more than one part, or replacing one (a download's, or a person's import) | root present; every destination in a folder below it, reached through no link; none another item records; each destination absent, the part's own source file, or a superseded file no other item records (else refused with nothing made or written) | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
 | staging | a part cannot be staged, such as on a full disk | — | rolled_back | deletes its temporary names, trying every one; stays staging if one remains |
 | staging | `publish`: revalidation | all parts staged and their identities recorded; each destination absent, the staged file itself, or a superseded file no other item records | publishing | `WriteCoordinator` |
 | staging | revalidation or the caller's check refuses | — | rolled_back | nothing published; temporary names deleted |
-| publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent or a superseded part with its recorded identity | publishing (advance) | per part |
+| publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent (link, unlink) or a superseded part with its recorded identity (replace) | publishing (advance) | per part |
+| publishing | a file takes a free name between the check and the link | — | unresolved | it is not overwritten |
+| publishing / unresolved | a manual entry's inventory cannot be read | — | unresolved | before any file moves |
 | publishing | every part in place | — | retiring | one transaction (M2) |
 | retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry; unlinks nothing if a published file cannot be read; if a published file is missing and a superseded one is absent, notes that the replaced files could not be checked and logs their paths |
 | staging | recovery | — | rolled_back | deletes only its own recorded temporary names |
@@ -343,6 +358,7 @@ device number is left out, since some filesystems change it at a restart.
 | publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |
 | any open | recovery | root folder unavailable | unchanged (waits) | — |
 | unresolved | recovery | every part is accounted for again | publishing | — |
+| unresolved (manual) | the manual import is repeated | every part is accounted for again | publishing | the lock of its key |
 | unresolved | the acquisition is removed | — | entry deleted with the acquisition | every file and the transfer's data left in place, records unchanged; the answer's `left_behind` says what may be left in the folder (two releases, temporary files), `detached` that the client was not told when the data was asked to be deleted; the log has the paths |
 | any open | the title is removed without its files | no transfer of its imports is held (`409` otherwise) | entry deleted with the title | every file left in place, the paths logged |
 | staging / publishing / retiring | the acquisition is removed | reconciled first, under the transfer lock; refused if still open (`409`, compat queue and blocklist refuse before blocking) | closed, then removed; or unchanged | — |

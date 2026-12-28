@@ -278,11 +278,11 @@ test('settings the page has no words for are named by place, and a choice’s pr
     owner: 'books',
     fields: [
       {
-        key: 'author_folder',
+        key: 'omnibus_folder',
         role: 'folder',
-        value: '{Author}',
-        default: '{Author}',
-        tokens: [{ name: 'Author', numeric: false }],
+        value: '{Omnibus}',
+        default: '{Omnibus}',
+        tokens: [{ name: 'Omnibus', numeric: false }],
         choices: [],
       },
       {
@@ -312,7 +312,7 @@ test('settings the page has no words for are named by place, and a choice’s pr
   const form = await screen.findByRole('form', { name: 'Scheme 1 naming' })
   expect(within(form).getByRole('textbox', { name: 'Setting 1' })).toBeInTheDocument()
   expect(screen.getByText('Example 1')).toBeInTheDocument()
-  for (const key of ['books', 'author_folder', 'chapter_style', 'chapter']) {
+  for (const key of ['books', 'omnibus_folder', 'chapter_style', 'chapter']) {
     expect(document.body.textContent).not.toMatch(new RegExp(`\\b${key}\\b`))
   }
   const style = within(form).getByRole('button', { name: /Setting 2/ })
@@ -382,4 +382,53 @@ test('pressing Enter in an unchanged admin naming form sends no PUT', async () =
 
   expect(sent(requests, 'PUT', '/api/v1/naming/movie')).toHaveLength(0)
   expect(sent(requests, 'POST', '/api/v1/naming/movie/preview')).toHaveLength(0)
+})
+
+test('the audiobook scheme is named and words each of its templates and examples', async () => {
+  const field = (key: string, value: string) => ({
+    key,
+    role: key.endsWith('file') ? ('file' as const) : ('folder' as const),
+    value,
+    default: value,
+    tokens: [{ name: 'Book Title', numeric: false }],
+    choices: [],
+  })
+  const audiobook: NamingSchemeResponse = {
+    owner: 'audiobook',
+    fields: [
+      field('author_folder', '{Author}'),
+      field('series_folder', '{Series}'),
+      field('book_folder', '{Book Title} {{{Narrator}}}'),
+      field('series_book_folder', '{Series Position:00} - {Book Title} {{{Narrator}}}'),
+      field('single_file', '{Book Title}'),
+      field('part_file', '{Part:00} - {Book Title}'),
+    ],
+    examples: [
+      { key: 'book_folder', path: 'Frank Herbert/Dune {Scott Brick}' },
+      { key: 'series_book_folder', path: 'Frank Herbert/Dune/01 - Dune {Scott Brick}' },
+      { key: 'single_file', path: 'Frank Herbert/Dune {Scott Brick}/Dune.m4b' },
+      { key: 'part_file', path: 'Frank Herbert/Dune/01 - Dune {Scott Brick}/01 - Dune.mp3' },
+    ],
+  }
+  stubHost({ 'GET /api/v1/naming': () => Response.json({ schemes: [audiobook] }) })
+  renderApp(<NamingPage />, { initialPath: '/settings/media-management' })
+
+  const form = within(await screen.findByRole('form', { name: 'Audiobooks naming' }))
+  for (const name of [
+    'Author folder',
+    'Series folder',
+    'Book folder',
+    'Book folder in a series',
+    'Single file',
+    'Part file',
+  ]) {
+    expect(form.getByRole('textbox', { name })).toBeInTheDocument()
+  }
+  const examples = screen.getByTestId('naming-examples')
+  for (const name of ['Book folder', 'Book folder in a series', 'Single file', 'Part file']) {
+    expect(within(examples).getByText(name)).toBeInTheDocument()
+  }
+  expect(
+    within(examples).getByText('Frank Herbert/Dune {Scott Brick}/Dune.m4b'),
+  ).toBeInTheDocument()
 })

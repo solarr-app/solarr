@@ -62,11 +62,13 @@ root. That is the same authenticated trust boundary as the existing directory
 browser, which already lists any server directory. Scanning:
 
 - walks at most 8 levels below the folder and reports at most 2 000 video files
-  (`truncated` says when more exist);
+  (`truncated` says when more exist). The cap counts each kind of file by itself
+  (Decision 6); once one kind is at it, at most 2 000 more folders are read for
+  the others, and what lies past them is treated as any folder not read;
 - never follows a symbolic link, file or directory, so a link cannot pull
   content from outside the selected folder;
-- lists only regular files with the host's video suffixes
-  (`.avi .m4v .mkv .mp4 .ts .webm`, the acquisition import's set);
+- lists only regular files with a suffix a registered module takes (the
+  acquisition import's video set, and for audiobooks the audio containers);
 - reads no file contents: where a file already sits at a proposed
   destination, the scan uses the records and the inode and says the file
   is adopted only if identical; the byte comparison happens at preview and
@@ -176,6 +178,73 @@ a dialog, with the title filled in and without *Search now*, because what is
 missing is about to be imported. The folder is then read again. Corrections,
 choices and results are kept by path beside the scan, so that read loses nothing
 a person settled. Only an explicit scan starts over.
+
+### 6. Items of several files
+
+A module's content classifier says which files it takes and which of them are
+one item (ADR-0091). The scan walks for every suffix a registered module takes
+and lists each unit as one entry: `path` is its first file and `parts` lists all
+of them in order. A film or an episode is a unit of one file and is imported as
+above.
+
+A module may say its files are only companions beside another kind's. An
+audiobook yields to video. Audio is grouped as though no video were there, so a
+book always has all its discs; an entry is a companion when any of its files has
+a video in its own folder or in one between it and the scanned folder, the
+scanned folder excluded. A companion is never proposed: one that matches a title
+is listed with that match and says it lies beside a video, so a person can still
+choose it, and one that matches nothing is left out. Audio directly in a scanned
+folder that also holds a video is listed but not proposed. `theme.*`, and
+anything in a `theme-music`, `soundtrack`, `soundtracks` or `ost` folder, is not
+listed and cannot be imported where the folder holding the file, or holding that
+folder, also holds a video; elsewhere, and for a video above the scanned folder,
+these are ordinary names. The 2 000 file
+cap counts each kind by itself and companions apart: a companion past it does
+not truncate the scan, but blocks the entry it may belong to.
+
+An audiobook is a folder's audio files, `CD`, `Disc`, `Disk` and `Part` folders
+folded into it; each `.m4b` is its own book, and each `Volume` folder is one of
+several volumes, never proposed. Otherwise only the names say which files of a
+folder belong together:
+
+- files whose names differ only in numbering are one book;
+- numbered chapters are one book whatever each is called, where all say the
+  same before the number (`01 - Prologue`, `02 - The Desert`; names alone
+  cannot tell these from `01 - Book One`, `02 - Book Two`, so the review lists
+  every file);
+- chapters lying beside other files are one entry that is not proposed;
+- files lying both beside and in disc folders are one entry, not proposed unless
+  the loose ones are chapters of one book; a lone one must be numbered;
+- any other files stay apart and are not proposed;
+- `.m4b` files of one numbered name are listed apart and not proposed.
+
+A request's `path` stands for the unit the scan answered it for. Naming any
+other file of several is refused. `paths` states a person's own choice: a
+group, in their order unless the tags order every file, or one file of a unit
+the scan was unsure of. One request list may name a file once, however it
+spells it.
+
+A unit in a folder the walk could not read whole (a cap, a depth limit, an
+unreadable folder, an unreadable name, a symbolic link) is blocked, since files
+may be missing from it.
+
+Preview and import probe a unit's files within one time budget, order them by
+disc and track when every file's can be told and no two agree (by name
+otherwise), grade them, and refuse a file with no audio or one tagged with
+another recording's ASIN. Without ffprobe, or past the budget, files are
+ordered by name and graded by container.
+
+Several files are published through the journal (ADR-0091 section 4), under
+the same rule of no overwrite: a destination holding the source's very bytes is
+adopted as it is, any other file there refuses the import, and an item that
+still has any file is refused. A repeat of the request first takes up the
+unfinished import.
+
+Several files that all lie in the title's own folder already, under other names
+than the layout gives, are recorded where they are in one write: nothing is
+linked, copied or renamed, which would leave a player every chapter twice. Where
+only some lie there under other names, the import is refused until they are all
+in one place; a file already at its destination is adopted.
 
 ## Consequences
 

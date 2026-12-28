@@ -144,7 +144,10 @@ def _failed_titles(result: object) -> str | None:
 
 
 def _nothing_searched(result: object) -> str | None:
-    """No candidates because a kind could not be asked, which is not "nothing matched"."""
+    """No candidates because a kind could not be asked, which is not "nothing matched".
+
+    A kind with no source at all is no such failure where another was searched.
+    """
 
     if not isinstance(result, dict):
         return None
@@ -156,6 +159,7 @@ def _nothing_searched(result: object) -> str | None:
         cast(dict[str, object], entry).get("reason")
         for entry in cast(list[object], unavailable)
         if isinstance(entry, dict)
+        and not (fields.get("searched") and cast(dict[str, object], entry).get("no_source"))
     )
     return "; ".join(str(reason) for reason in reasons) or None
 
@@ -444,7 +448,8 @@ _MANUAL_IMPORT_FILE = Argument(
     "--file",
     "file",
     "a file, or - for stdin, holding a JSON object of folder and files, each file a path, "
-    "a target and its item_keys; scan names them",
+    "a target and its item_keys, and paths naming every file of an item of several; "
+    "scan names them",
     metavar="PATH",
     required=True,
 )
@@ -809,8 +814,7 @@ COMMANDS = (
         "GET",
         "/api/v1/metadata/search",
         "find titles to add, with the kind, namespace and id library add takes; "
-        "exits 1 if nothing matched because a kind could not be searched; "
-        "audiobooks only with --media-kind audiobook",
+        "exits 1 if nothing matched because a kind could not be searched",
         (
             Argument("query", "query", "what to search for", metavar="TERM"),
             Argument("--media-kind", "query", _MEDIA_KIND_HELP, wire="kind"),
@@ -1377,7 +1381,7 @@ COMMANDS = (
         ("manual-import", "scan"),
         "GET",
         "/api/v1/manual-import",
-        "read every video below a folder on the host and what each could be, writing nothing",
+        "read every media file below a folder on the host and what each could be, writing nothing",
         (Argument("folder", "query", "the folder, as the host sees it", metavar="PATH"),),
         wait=PLUGIN_WAIT_SECONDS,
     ),

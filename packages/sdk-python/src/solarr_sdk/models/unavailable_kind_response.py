@@ -17,15 +17,19 @@ class UnavailableKindResponse:
 
     Attributes:
         kind (str):
+        no_source (bool):
         reason (str):
     """
 
     kind: str
+    no_source: bool
     reason: str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         kind = self.kind
+
+        no_source = self.no_source
 
         reason = self.reason
 
@@ -34,6 +38,7 @@ class UnavailableKindResponse:
         field_dict.update(
             {
                 "kind": kind,
+                "no_source": no_source,
                 "reason": reason,
             }
         )
@@ -45,10 +50,13 @@ class UnavailableKindResponse:
         d = dict(src_dict)
         kind = d.pop("kind")
 
+        no_source = d.pop("no_source")
+
         reason = d.pop("reason")
 
         unavailable_kind_response = cls(
             kind=kind,
+            no_source=no_source,
             reason=reason,
         )
 

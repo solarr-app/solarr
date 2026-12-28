@@ -14,6 +14,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import * as journeys from './journeys.mjs'
+import { audiobooks } from './audiobooks.mjs'
 import { fileOrganization } from './file-organization.mjs'
 import { identifiers } from './identifiers.mjs'
 import { cleanupReview } from './cleanup-review.mjs'
@@ -852,12 +853,12 @@ async function rowGeometry(page) {
 
   // The synthetic host has no metadata provider or destinations; /add's row and
   // form geometry only needs their shapes.
-  const candidate = { held: null, id: '78', kind: 'movie', namespace: 'tmdb', original_title: '', overview: 'A blade runner hunts replicants.', poster: false, title: 'Blade Runner', year: 1982 }
+  const candidate = { held: null, id: '78', kind: 'movie', namespace: 'tmdb', original_title: '', overview: 'A blade runner hunts replicants.', poster: false, title: 'Blade Runner', year: 1982, abridged: null, authors: [], narrators: [] }
   const stubs = {
     '**/api/v1/metadata-providers': [{ config_schema_version: 1, configuration: {}, enabled: true, key: 'verify-metadata', message: null, name: 'Verify metadata', notification_events: null, plugin_id: 'verify', provenance: 'native', status: 'ok', tag_ids: [] }],
     '**/api/v1/metadata/search**': { candidates: [candidate], term: 'blade', unavailable: [] },
     '**/api/v1/root-folders': [{ id: 1, name: 'Library', path: '/library' }],
-    '**/api/v1/quality-profiles': [{ cutoff: null, cutoff_format_score: 0, format_scores: {}, groups: [['webdl-1080p']], id: 1, key: 'web', language: null, min_format_score: 0, min_upgrade_format_score: 1, name: 'Web', upgrade_allowed: true }],
+    '**/api/v1/quality-profiles': [{ cutoff: null, cutoff_format_score: 0, domain: 'video', format_scores: {}, groups: [['webdl-1080p']], id: 1, key: 'web', language: null, min_format_score: 0, min_upgrade_format_score: 1, name: 'Web', upgrade_allowed: true }],
   }
   for (const [pattern, json] of Object.entries(stubs)) {
     await page.route(pattern, (route) => (route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback()))
@@ -1285,7 +1286,7 @@ async function queueSelection(page) {
     const row = rows.find((candidate) => candidate.id === id)
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ acquisition: row, deleted_data: false, detached: '', removed: true }),
+      body: JSON.stringify({ acquisition: row, deleted_data: false, detached: '', left_behind: '', removed: true }),
     })
   })
 
@@ -1607,7 +1608,7 @@ async function manualImport(page) {
   const importButton = page.getByRole('button', { name: 'Import 2 files', exact: true })
   await importButton.focus()
   await page.keyboard.press('Enter')
-  await page.getByText('Imported 1, already imported 0, failed 1.', { exact: true }).waitFor()
+  await page.getByText('Imported 1 file, already imported 0, failed 1.', { exact: true }).waitFor()
   if (readFileSync(destination, 'utf8') !== 'matched bytes') throw new Error('destination bytes differ')
   if (!existsSync(matched) || !existsSync(`${source}/extras/unknown-clip.mp4`)) throw new Error('a source file was changed')
   if (existsSync(`${library}/Verify Import Movie (2001)/Verify Import Movie (2001).mp4`)) {
@@ -3739,6 +3740,7 @@ async function runSmoke(page) {
     'library-removal': () => libraryRemoval(page),
     'manual-import': () => manualImport(page),
     'file-organization': () => fileOrganization(page, outDirectory),
+    audiobooks: () => audiobooks(page, outDirectory),
     'cleanup-review': () => cleanupReview(page, outDirectory),
     keyboard: () => {
       if (!process.env.WEB_VERIFY_LIBRARY) throw new Error('smoke keyboard needs WEB_VERIFY_LIBRARY')

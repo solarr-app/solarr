@@ -5856,6 +5856,21 @@
             "title": "Path",
             "type": "string"
           },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
+          },
           "target": {
             "title": "Target",
             "type": "string"
@@ -5870,7 +5885,7 @@
         "type": "object"
       },
       "ManualImportFileResponse": {
-        "description": "One video file found below the scanned folder, with its reading.",
+        "description": "One importable unit below the scanned folder, with its reading.\n\nA unit is one file, or the files of one item: ``path`` is then the first,\n``size`` their total and ``parts`` lists them. ``reason`` says why a person\nmust look, when the files say so.",
         "properties": {
           "candidates": {
             "items": {
@@ -5887,6 +5902,13 @@
             ],
             "title": "Match",
             "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ManualImportPartResponse"
+            },
+            "title": "Parts",
+            "type": "array"
           },
           "path": {
             "title": "Path",
@@ -5912,6 +5934,10 @@
               }
             ]
           },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
           "size": {
             "title": "Size",
             "type": "integer"
@@ -5923,13 +5949,39 @@
           "match",
           "candidates",
           "proposal",
-          "reading"
+          "reading",
+          "parts",
+          "reason"
         ],
         "title": "ManualImportFileResponse",
         "type": "object"
       },
+      "ManualImportPartResponse": {
+        "description": "One file of an item of several, at the position it is imported at.",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "position"
+        ],
+        "title": "ManualImportPartResponse",
+        "type": "object"
+      },
       "ManualImportPreviewResponse": {
-        "description": "What importing one file as the stated items would do; nothing is written.\n\n``ready`` imports, ``already_imported`` is a no-op the host recognized, and\n``blocked`` carries the reason the import would be refused. ``warning`` is\nnon-empty when a download for these items is still in progress: it imports\nover this file later only if it is an upgrade of it.",
+        "description": "What importing one unit as the stated items would do; nothing is written.\n\n``ready`` imports, ``already_imported`` is a no-op the host recognized, and\n``blocked`` carries the reason the import would be refused. ``warning`` is\nnon-empty when a download for these items is still in progress: it imports\nover this file later only if it is an upgrade of it.",
         "properties": {
           "destination": {
             "anyOf": [
@@ -5941,6 +5993,13 @@
               }
             ],
             "title": "Destination"
+          },
+          "destinations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
           },
           "item_keys": {
             "items": {
@@ -6001,7 +6060,8 @@
           "status",
           "destination",
           "quality",
-          "reason"
+          "reason",
+          "destinations"
         ],
         "title": "ManualImportPreviewResponse",
         "type": "object"
@@ -6046,6 +6106,13 @@
             ],
             "title": "Destination"
           },
+          "destinations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
+          },
           "item_keys": {
             "items": {
               "type": "string"
@@ -6081,7 +6148,8 @@
           "item_keys",
           "status",
           "destination",
-          "message"
+          "message",
+          "destinations"
         ],
         "title": "ManualImportResultResponse",
         "type": "object"
@@ -9672,6 +9740,13 @@
             "title": "Candidates",
             "type": "array"
           },
+          "searched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Searched",
+            "type": "array"
+          },
           "term": {
             "title": "Term",
             "type": "string"
@@ -9687,7 +9762,8 @@
         "required": [
           "term",
           "candidates",
-          "unavailable"
+          "unavailable",
+          "searched"
         ],
         "title": "SearchAnswerResponse",
         "type": "object"
@@ -11571,6 +11647,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "no_source": {
+            "title": "No Source",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -11578,7 +11658,8 @@
         },
         "required": [
           "kind",
-          "reason"
+          "reason",
+          "no_source"
         ],
         "title": "UnavailableKindResponse",
         "type": "object"
@@ -19513,7 +19594,7 @@
     },
     "/api/v1/manual-import": {
       "get": {
-        "description": "Read every video file below one folder and what it could be; writes nothing.",
+        "description": "Read every media file below one folder and what it could be; writes nothing.",
         "operationId": "scanManualImport",
         "parameters": [
           {
@@ -19756,6 +19837,16 @@
               }
             },
             "description": "Nothing the request names is held."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request conflicts with what the host holds."
           },
           "413": {
             "content": {

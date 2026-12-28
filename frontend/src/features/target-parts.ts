@@ -92,6 +92,11 @@ export function wantedParts(
     .map((part) => part.items)
 }
 
+/** Whether some of the files that make the item up are gone. */
+export function isIncomplete(item: ItemRow): boolean {
+  return item.file?.incomplete === true
+}
+
 /** Whether a file is wanted for it now: out, watched, and not here. */
 export function isMissing(detail: TargetDetail, item: ItemRow): boolean {
   return item.file === null && !item.unreleased && detail.monitored && item.monitored !== false

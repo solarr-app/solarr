@@ -49,6 +49,7 @@ CHECKS = (
     "library-removal",
     "manual-import",
     "file-organization",
+    "audiobooks",
     "cleanup-review",
     "role-access",
     "health-grouping",

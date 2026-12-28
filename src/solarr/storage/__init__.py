@@ -27,6 +27,7 @@ from .import_journal import (
     JournalEntry,
     JournalPart,
     JournalPhase,
+    ManualInventory,
     PartIdentity,
     SupersededPart,
 )
@@ -100,6 +101,7 @@ __all__ = [
     "LibrarySummaryPage",
     "LibrarySummaryRecord",
     "LibrarySummaryStore",
+    "ManualInventory",
     "MediaInfoReading",
     "MediaInfoStore",
     "NativeTag",

@@ -22,11 +22,13 @@ class SearchAnswerResponse:
 
     Attributes:
         candidates (list[MetadataCandidateResponse]):
+        searched (list[str]):
         term (str):
         unavailable (list[UnavailableKindResponse]):
     """
 
     candidates: list[MetadataCandidateResponse]
+    searched: list[str]
     term: str
     unavailable: list[UnavailableKindResponse]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -40,6 +42,8 @@ class SearchAnswerResponse:
             candidates_item = candidates_item_data.to_dict()
             candidates.append(candidates_item)
 
+        searched = self.searched
+
         term = self.term
 
         unavailable = []
@@ -52,6 +56,7 @@ class SearchAnswerResponse:
         field_dict.update(
             {
                 "candidates": candidates,
+                "searched": searched,
                 "term": term,
                 "unavailable": unavailable,
             }
@@ -72,6 +77,8 @@ class SearchAnswerResponse:
 
             candidates.append(candidates_item)
 
+        searched = cast(list[str], d.pop("searched"))
+
         term = d.pop("term")
 
         unavailable = []
@@ -83,6 +90,7 @@ class SearchAnswerResponse:
 
         search_answer_response = cls(
             candidates=candidates,
+            searched=searched,
             term=term,
             unavailable=unavailable,
         )

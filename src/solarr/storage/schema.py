@@ -805,6 +805,8 @@ class ImportUnitJournalRow(Base):
     phase: Mapped[str] = mapped_column(String, nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     created: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    #: What a manual import's records will say; NULL for a download's entry.
+    inventory_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ImportUnitJournalPartRow(Base):

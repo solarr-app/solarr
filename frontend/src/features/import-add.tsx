@@ -70,6 +70,7 @@ export function AddForImport({
               {(answer) => (
                 <AddResults
                   answer={answer}
+                  filtered={kind !== undefined}
                   onChoose={(candidate) => {
                     add.reset()
                     setChosen(candidate)

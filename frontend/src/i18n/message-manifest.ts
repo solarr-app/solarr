@@ -756,9 +756,115 @@ export const messageDescriptors = {
     id: 'interface.firstDayOfWeek.locale',
     message: 'As the language does ({day})',
   }),
+  'qualityDomain.video': defineMessage({
+    id: 'qualityDomain.video',
+    message: 'Video',
+  }),
+  'qualityDomain.audiobook': defineMessage({
+    id: 'qualityDomain.audiobook',
+    message: 'Audiobook',
+  }),
+  'add.narrators': defineMessage({
+    id: 'add.narrators',
+    message: 'Read by {names}',
+  }),
+  'add.abridged': defineMessage({
+    id: 'add.abridged',
+    message: 'Abridged',
+  }),
+  'add.unabridged': defineMessage({
+    id: 'add.unabridged',
+    message: 'Unabridged',
+  }),
+  'add.unconfigured.description.profile.audiobook': defineMessage({
+    id: 'add.unconfigured.description.profile.audiobook',
+    message: 'An audiobook quality profile is needed first.',
+  }),
+  'target.item.incomplete': defineMessage({
+    id: 'target.item.incomplete',
+    message: 'Incomplete',
+  }),
+  'target.item.incomplete.count': defineMessage({
+    id: 'target.item.incomplete.count',
+    message: '{count, plural, one {# file missing} other {# files missing}}',
+  }),
+  'library.selection.profile.mixed': defineMessage({
+    id: 'library.selection.profile.mixed',
+    message: 'Select titles of one quality type to change the profile.',
+  }),
+  'profiles.domain': defineMessage({
+    id: 'profiles.domain',
+    message: 'Quality type',
+  }),
+  'profiles.domain.is': defineMessage({
+    id: 'profiles.domain.is',
+    message: 'Quality type: {domain}',
+  }),
+  'profiles.definitions.caption.domain': defineMessage({
+    id: 'profiles.definitions.caption.domain',
+    message: '{domain} qualities',
+  }),
+  'profiles.start.m4b': defineMessage({
+    id: 'profiles.start.m4b',
+    message: 'M4B',
+  }),
+  'profiles.start.mp3': defineMessage({
+    id: 'profiles.start.mp3',
+    message: 'MP3',
+  }),
+  'profiles.start.anyFormat': defineMessage({
+    id: 'profiles.start.anyFormat',
+    message: 'Any format',
+  }),
+  'naming.scheme.audiobook': defineMessage({
+    id: 'naming.scheme.audiobook',
+    message: 'Audiobooks',
+  }),
+  'naming.field.author_folder': defineMessage({
+    id: 'naming.field.author_folder',
+    message: 'Author folder',
+  }),
+  'naming.field.book_folder': defineMessage({
+    id: 'naming.field.book_folder',
+    message: 'Book folder',
+  }),
+  'naming.field.series_book_folder': defineMessage({
+    id: 'naming.field.series_book_folder',
+    message: 'Book folder in a series',
+  }),
+  'naming.field.single_file': defineMessage({
+    id: 'naming.field.single_file',
+    message: 'Single file',
+  }),
+  'naming.field.part_file': defineMessage({
+    id: 'naming.field.part_file',
+    message: 'Part file',
+  }),
+  'naming.example.book_folder': defineMessage({
+    id: 'naming.example.book_folder',
+    message: 'Book folder',
+  }),
+  'naming.example.series_book_folder': defineMessage({
+    id: 'naming.example.series_book_folder',
+    message: 'Book folder in a series',
+  }),
+  'naming.example.single_file': defineMessage({
+    id: 'naming.example.single_file',
+    message: 'Single file',
+  }),
+  'naming.example.part_file': defineMessage({
+    id: 'naming.example.part_file',
+    message: 'Part file',
+  }),
   'kind.audiobook': defineMessage({ id: 'kind.audiobook', message: 'Audiobook' }),
   'kind.movie': defineMessage({ id: 'kind.movie', message: 'Movie' }),
   'kind.series': defineMessage({ id: 'kind.series', message: 'Series' }),
+  'kind.audiobook.plural': defineMessage({
+    id: 'kind.audiobook.plural',
+    message: 'audiobooks',
+  }),
+  'kind.movie.plural': defineMessage({ id: 'kind.movie.plural', message: 'movies' }),
+  'kind.series.plural': defineMessage({ id: 'kind.series.plural', message: 'series' }),
   'mediaKind.audiobook': defineMessage({ id: 'mediaKind.audiobook', message: 'Audiobooks' }),
   'mediaKind.movie': defineMessage({ id: 'mediaKind.movie', message: 'Movies' }),
   'mediaKind.tv': defineMessage({ id: 'mediaKind.tv', message: 'Series' }),
@@ -1929,7 +2035,7 @@ export const messageDescriptors = {
   'import.description': defineMessage({
     id: 'import.description',
     message:
-      'Scan a folder on the Solarr server, review what each video file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced.',
+      'Scan a folder on the Solarr server, review what each file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced.',
   }),
   'import.folder': defineMessage({ id: 'import.folder', message: 'Folder to scan' }),
   'import.folder.hint': defineMessage({
@@ -1938,7 +2044,7 @@ export const messageDescriptors = {
   }),
   'import.browser.description': defineMessage({
     id: 'import.browser.description',
-    message: 'Choose a folder of video files to review. Solarr only reads this folder.',
+    message: 'Choose a folder of files to review. Solarr only reads this folder.',
   }),
   'import.scan': defineMessage({ id: 'import.scan', message: 'Scan folder' }),
   'import.scanning': defineMessage({ id: 'import.scanning', message: 'Scanning…' }),
@@ -1953,11 +2059,11 @@ export const messageDescriptors = {
   }),
   'import.empty.title': defineMessage({
     id: 'import.empty.title',
-    message: 'No video files found',
+    message: 'No media files found',
   }),
   'import.empty.description': defineMessage({
     id: 'import.empty.description',
-    message: 'This folder and its subfolders hold no video files Solarr can import.',
+    message: 'This folder and its subfolders hold no files Solarr can import.',
   }),
   'import.truncated': defineMessage({
     id: 'import.truncated',
@@ -1973,7 +2079,7 @@ export const messageDescriptors = {
   'import.selectReady': defineMessage({
     id: 'import.selectReady',
     message:
-      '{count, plural, one {Select the # file ready to import} other {Select all # files ready to import}}',
+      '{count, plural, =0 {No files ready to import} one {Select the # file ready to import} other {Select all # files ready to import}}',
   }),
   'import.run': defineMessage({
     id: 'import.run',
@@ -1988,7 +2094,8 @@ export const messageDescriptors = {
   }),
   'import.outcome': defineMessage({
     id: 'import.outcome',
-    message: 'Imported {imported}, already imported {already}, failed {failed}.',
+    message:
+      '{imported, plural, one {Imported # file} other {Imported # files}}, already imported {already}, failed {failed}.',
   }),
   'import.select': defineMessage({ id: 'import.select', message: 'Import {path}' }),
   'import.change': defineMessage({ id: 'import.change', message: 'Change match' }),
@@ -1997,6 +2104,7 @@ export const messageDescriptors = {
     message: 'Change match for {path}',
   }),
   'import.change.close': defineMessage({ id: 'import.change.close', message: 'Close' }),
+  'import.change.clear': defineMessage({ id: 'import.change.clear', message: 'Clear match' }),
   'import.change.close.label': defineMessage({
     id: 'import.change.close.label',
     message: 'Close match editor for {path}',
@@ -2018,6 +2126,42 @@ export const messageDescriptors = {
   }),
   'import.need.ready': defineMessage({ id: 'import.need.ready', message: 'Ready to import' }),
   'import.need.done': defineMessage({ id: 'import.need.done', message: 'Already imported' }),
+  'import.parts': defineMessage({
+    id: 'import.parts',
+    message: 'Files of {path}',
+  }),
+  'import.destination.range': defineMessage({
+    id: 'import.destination.range',
+    message: '{first} to {last}',
+  }),
+  'import.group.loose': defineMessage({
+    id: 'import.group.loose',
+    message: 'Loose files',
+  }),
+  'import.hand.hint': defineMessage({
+    id: 'import.hand.hint',
+    message: 'Tick the files that make up one title to match them together.',
+  }),
+  'import.hand.all': defineMessage({
+    id: 'import.hand.all',
+    message: 'All loose files',
+  }),
+  'import.hand.tick': defineMessage({
+    id: 'import.hand.tick',
+    message: 'Group {path}',
+  }),
+  'import.hand.match': defineMessage({
+    id: 'import.hand.match',
+    message: '{count, plural, =0 {Match selected files together} other {Match # files together}}',
+  }),
+  'import.hand.order': defineMessage({
+    id: 'import.hand.order',
+    message: 'Files in this order',
+  }),
+  'import.hand.separate': defineMessage({
+    id: 'import.hand.separate',
+    message: 'Separate these files',
+  }),
   'import.group.untitled': defineMessage({
     id: 'import.group.untitled',
     message: 'No title in the file name',
@@ -2072,11 +2216,19 @@ export const messageDescriptors = {
     message: 'Titles that match this file',
   }),
   'import.candidate': defineMessage({ id: 'import.candidate', message: 'Use {title}: {items}' }),
+  'import.candidate.folder': defineMessage({
+    id: 'import.candidate.folder',
+    message: '{label} · {folder}',
+  }),
   'import.candidate.title': defineMessage({
     id: 'import.candidate.title',
     message: 'Use {title}',
   }),
-  'import.items': defineMessage({ id: 'import.items', message: 'What this file is in {title}' }),
+  'import.items': defineMessage({
+    id: 'import.items',
+    message:
+      '{count, plural, one {What this file is in {title}} other {What these files are in {title}}}',
+  }),
   'import.items.subject': defineMessage({ id: 'import.items.subject', message: 'the items' }),
   'import.apply': defineMessage({ id: 'import.apply', message: 'Use this match' }),
   'import.apply.pending': defineMessage({ id: 'import.apply.pending', message: 'Checking…' }),
@@ -2107,7 +2259,7 @@ export const messageDescriptors = {
   'add.title': defineMessage({ id: 'add.title', message: 'Find something to add' }),
   'add.description': defineMessage({
     id: 'add.description',
-    message: 'Search by title to add a movie or series.',
+    message: 'Search by title to add it to your library.',
   }),
   'add.form.label': defineMessage({ id: 'add.form.label', message: 'Metadata search' }),
   'add.search': defineMessage({ id: 'add.search', message: 'Title' }),
@@ -2120,7 +2272,7 @@ export const messageDescriptors = {
   'add.prompt': defineMessage({ id: 'add.prompt', message: 'Search for a title' }),
   'add.prompt.description': defineMessage({
     id: 'add.prompt.description',
-    message: 'Type what it is called and search. Films and series come back together.',
+    message: 'Type what it is called and search.',
   }),
   'add.noResults': defineMessage({
     id: 'add.noResults',
@@ -2141,6 +2293,14 @@ export const messageDescriptors = {
   'add.unavailable': defineMessage({
     id: 'add.unavailable',
     message: '{kind} could not be searched',
+  }),
+  'add.noSource': defineMessage({
+    id: 'add.noSource',
+    message: 'No source for {kinds}.',
+  }),
+  'add.noSource.add': defineMessage({
+    id: 'add.noSource.add',
+    message: 'Add one',
   }),
   'add.owned': defineMessage({
     id: 'add.owned',
@@ -3422,7 +3582,7 @@ export const messageDescriptors = {
   'unmonitorDeleted.description': defineMessage({
     id: 'unmonitorDeleted.description',
     message:
-      'When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, the episode or movie is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted.',
+      'When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, it is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted.',
   }),
   'unmonitorDeleted.pending': defineMessage({
     id: 'unmonitorDeleted.pending',
@@ -3862,8 +4022,7 @@ export const messageDescriptors = {
   }),
   'profiles.formatScores.none': defineMessage({
     id: 'profiles.formatScores.none',
-    message:
-      'No custom format is defined yet. Add some under Custom formats to score releases here.',
+    message: 'No custom format applies here. Add one under Custom formats to score releases.',
   }),
   'profiles.minFormatScore': defineMessage({
     id: 'profiles.minFormatScore',

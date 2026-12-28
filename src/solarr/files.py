@@ -134,6 +134,8 @@ def paths_of(files: Iterable[ItemFile]) -> tuple[str, ...]:
 def sizes_by_path(files: Iterable[ItemFile]) -> dict[str, int]:
     """Every file the records name, each once, with its bytes (unknown as 0).
 
+    A part that is missing is not on disk and is left out.
+
     A multi-episode file is one record per episode and one file on disk, so
     the largest size stated for a path stands for it.
     """
@@ -141,5 +143,7 @@ def sizes_by_path(files: Iterable[ItemFile]) -> dict[str, int]:
     sizes: dict[str, int] = {}
     for item_file in files:
         for part in item_file.all_parts:
+            if part.missing:
+                continue
             sizes[part.path] = max(sizes.get(part.path, 0), part.size or 0)
     return sizes

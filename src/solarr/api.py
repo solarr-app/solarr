@@ -649,8 +649,6 @@ def create_app(
                                     naming.values("audiobook"), metadata
                                 )
                             ),
-                            # Until the web app can add a book.
-                            in_unfiltered_search=False,
                         ),
                         remove_target=library.remove_audiobook,
                         refresh_target=library_writes.refresh_audiobook,
@@ -1098,6 +1096,7 @@ def create_app(
                     plugin_problems=installed.problems,
                     indexer_backoff=indexers.unavailable_after_failures,
                     stuck_imports=imports.stuck_imports,
+                    manual_imports=imports.unfinished_manual_imports,
                     file_analysis=lambda: (
                         media_analysis.settings.enabled(),
                         media_analysis.ffprobe_path(),

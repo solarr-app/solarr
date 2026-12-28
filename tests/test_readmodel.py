@@ -2756,3 +2756,21 @@ def test_a_multi_part_item_reads_with_its_parts_and_its_bytes_count_once(tmp_pat
     assert [part["path"] for part in readings["s01e01"]["parts"]] == [str(first), str(shared)]
     assert readings["s01e01"]["state"] == readings["s01e01"]["parts"][0]["state"]
     assert [part["path"] for part in readings["s01e02"]["parts"]] == [str(shared)]
+
+
+def test_a_missing_part_adds_nothing_to_a_titles_size_on_disk(tmp_path: Path) -> None:
+    app = create_app(tmp_path / "library.db", "api-secret")
+    parts = (
+        ItemFilePart(str(tmp_path / "1.mkv"), size=10),
+        ItemFilePart(str(tmp_path / "2.mkv"), size=20, position=1, missing=True),
+    )
+    target = LibraryTarget("tv", "babylon-5")
+
+    with TestClient(app) as client:
+        _seed(client)
+        app.state.runtime.item_files.record(
+            ItemFile(None, target, "s01e01", parts[0].path, "hdtv-720p", size=30, parts=parts)
+        )
+        library = client.get("/api/v1/library", headers=HEADERS, params={"kind": "series"})
+
+    assert library.json()["items"][0]["size_on_disk"] == 10

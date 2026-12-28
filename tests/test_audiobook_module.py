@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path, PurePosixPath
 
@@ -30,7 +33,12 @@ from solarr.media import (
     UnitPart,
 )
 from solarr.media._naming import resolve_values
-from solarr.media_info import AudioTrack, MediaFacts, VideoTrack
+from solarr.media_info import (
+    AudioTrack,
+    FfprobeReader,
+    MediaFacts,
+    VideoTrack,
+)
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision
 from solarr_plugin_api import (
@@ -534,3 +542,258 @@ def test_a_cast_too_long_for_a_name_keeps_whole_names() -> None:
     kept = book.removeprefix("Dune {").removesuffix("}").split(", ")
     assert kept == list(_FULL_CAST[: len(kept)])
     assert 1 < len(kept) < len(_FULL_CAST)
+
+
+def _tagged(*tags: tuple[str, str]) -> MediaFacts:
+    return MediaFacts("mp3", 60.0, None, (AudioTrack("mp3", bitrate=128_000),), tags=tags)
+
+
+def _order(names: list[str], tags: Mapping[str, tuple[tuple[str, str], ...]]) -> list[str]:
+    module = AudiobookModule("audiobook", (_book(),))
+    root = Path("/incoming")
+    (unit,) = module.group_manual_files(root, [root / "Dune" / name for name in names])
+    facts = {root / "Dune" / name: _tagged(*stated) for name, stated in tags.items()}
+    ordered = module.order_unit_parts(unit, facts)
+    assert [part.position for part in ordered.parts] == list(range(1, len(names) + 1))
+    return [part.source.relative_to(root / "Dune").as_posix() for part in ordered.parts]
+
+
+TWO_DISCS = ["CD 1/a.mp3", "CD 1/b.mp3", "Disk 02/c.mp3", "Disk 02/d.mp3"]
+#: In each disc folder the names run against the tracks.
+BACKWARDS = ["CD 1/b.mp3", "CD 1/a.mp3", "Disk 02/d.mp3", "Disk 02/c.mp3"]
+
+
+@pytest.mark.parametrize(
+    ("tracks", "expected"),
+    [
+        # Tracks start over on each disc, and no file names its disc.
+        ({"a": "2", "b": "1", "c": "2", "d": "1"}, BACKWARDS),
+        # Tracks run on across the discs.
+        ({"a": "2", "b": "1", "c": "4", "d": "3"}, BACKWARDS),
+    ],
+)
+def test_a_disc_folder_stands_in_for_a_missing_disc_tag(
+    tracks: dict[str, str], expected: list[str]
+) -> None:
+    tags = {name: (("track", tracks[Path(name).stem]),) for name in TWO_DISCS}
+
+    assert _order(TWO_DISCS, tags) == expected
+
+
+def test_disc_folders_outrank_disc_tags_that_say_one_disc() -> None:
+    tracks = {"a": "2", "b": "1", "c": "2", "d": "1"}
+    tags = {name: (("disc", "1"), ("track", tracks[Path(name).stem])) for name in TWO_DISCS}
+
+    assert _order(TWO_DISCS, tags) == BACKWARDS
+
+
+@pytest.mark.parametrize(
+    "tracks",
+    [
+        # Every track says 1.
+        {"01.mp3": "1", "02.mp3": "1", "10.mp3": "1"},
+        # Two say the same.
+        {"01.mp3": "3", "02.mp3": "1", "10.mp3": "1"},
+        # Only some are tagged.
+        {"10.mp3": "1", "02.mp3": "2"},
+    ],
+)
+def test_tags_that_cannot_order_every_file_leave_the_names_order(
+    tracks: dict[str, str],
+) -> None:
+    tags = {name: (("track", track),) for name, track in tracks.items()}
+
+    assert _order(["10.mp3", "02.mp3", "01.mp3"], tags) == ["01.mp3", "02.mp3", "10.mp3"]
+
+
+def test_files_without_disc_folders_or_tags_are_never_interleaved() -> None:
+    names = ["Part A/1.mp3", "Part A/2.mp3", "Part B/1.mp3", "Part B/2.mp3"]
+    module = AudiobookModule("audiobook", (_book(),))
+    files = [Path("/incoming/Dune") / name for name in names]
+    unit = ImportUnit(tuple(UnitPart(f, "primary", n) for n, f in enumerate(files, 1)))
+    facts = {f: _tagged(("track", f.stem)) for f in files}
+
+    assert [part.source for part in module.order_unit_parts(unit, facts).parts] == files
+
+
+def _groups(names: list[str]) -> list[tuple[list[str], UnitCompleteness]]:
+    module = AudiobookModule("audiobook", (_book(),))
+    root = Path("/incoming")
+    return [
+        ([part.source.relative_to(root).as_posix() for part in unit.parts], unit.completeness)
+        for unit in module.group_manual_files(root, [root / name for name in names])
+    ]
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["01 - Dune.mp3", "02 - Dune.mp3"],
+        ["01.mp3", "02.mp3"],
+        ["0001 - Dune.mp3", "0002 - Dune.mp3"],
+        ["Dune - Chapter 1.mp3", "Dune - Chapter 2.mp3"],
+        ["Dune (1 of 2).mp3", "Dune (2 of 2).mp3"],
+        ["CD1/01 - The Desert.mp3", "CD2/01 - The Spice.mp3"],
+    ],
+)
+def test_a_set_of_chapters_in_the_scanned_folder_is_one_book(names: list[str]) -> None:
+    assert _groups(names) == [(names, UnitCompleteness.COMPLETE)]
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Dune.mp3", "Emma.mp3"],
+        ["Dune 2.mp3", "Dune.mp3"],
+        ["1984.mp3", "2001.mp3"],
+    ],
+)
+def test_different_books_lying_in_the_scanned_folder_stay_apart(names: list[str]) -> None:
+    assert _groups(names) == [([name], UnitCompleteness.AMBIGUOUS) for name in names]
+
+
+def test_a_chapter_set_beside_a_loose_book_is_told_apart_from_it() -> None:
+    assert _groups(["01 - Dune.mp3", "02 - Dune.mp3", "Emma.mp3"]) == [
+        (["01 - Dune.mp3", "02 - Dune.mp3"], UnitCompleteness.COMPLETE),
+        (["Emma.mp3"], UnitCompleteness.AMBIGUOUS),
+    ]
+
+
+@pytest.mark.parametrize("folder", ["", "Frank Herbert/Dune/"])
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["01 - Prologue.mp3", "02 - The Desert.mp3"],
+        ["01 Prologue.mp3", "02 The Desert.mp3"],
+        ["Chapter 1 - Prologue.mp3", "Chapter 2 - Dust.mp3"],
+        ["Dune 01 - Prologue.mp3", "Dune 02 - Arrakis.mp3"],
+        # Names alone cannot tell these from chapter titles.
+        ["01 - Book One.mp3", "02 - Book Two.mp3"],
+    ],
+)
+def test_numbered_chapter_titles_are_one_book(folder: str, names: list[str]) -> None:
+    paths = [folder + name for name in names]
+
+    assert _groups(paths) == [(paths, UnitCompleteness.COMPLETE)]
+
+
+@pytest.mark.parametrize("folder", ["", "Frank Herbert/"])
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Dune.mp3", "Emma.mp3"],
+        ["Catch 22.mp3", "Fahrenheit 451.mp3"],
+        ["3 Men in a Boat.mp3", "12 Angry Men.mp3"],
+    ],
+)
+def test_differently_named_files_of_any_folder_stay_apart(folder: str, names: list[str]) -> None:
+    paths = [folder + name for name in names]
+
+    assert _groups(paths) == [([path], UnitCompleteness.AMBIGUOUS) for path in paths]
+
+
+def test_chapter_titles_beside_another_file_wait_for_a_person() -> None:
+    names = ["01 - Prologue.mp3", "02 - The Desert.mp3", "Emma.mp3"]
+
+    assert _groups(names) == [
+        (names[:2], UnitCompleteness.AMBIGUOUS),
+        (names[2:], UnitCompleteness.AMBIGUOUS),
+    ]
+
+
+@pytest.mark.parametrize("folder", ["Volume", "Vol."])
+def test_volume_folders_are_volumes_and_not_discs(folder: str) -> None:
+    names = [f"Dune/{folder} 1/01.mp3", f"Dune/{folder} 2/01.mp3"]
+
+    assert _groups(names) == [([name], UnitCompleteness.AMBIGUOUS) for name in names]
+
+
+@pytest.mark.parametrize("folder", ["CD", "Disc", "Disk", "Part"])
+def test_disc_folders_stay_one_book(folder: str) -> None:
+    names = [f"Dune/{folder} 1/01.mp3", f"Dune/{folder} 2/01.mp3"]
+
+    assert _groups(names) == [(names, UnitCompleteness.COMPLETE)]
+
+
+def test_tags_that_cannot_order_every_file_keep_the_order_given() -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+    files = [Path("/incoming/Dune") / name for name in ("b.mp3", "a.mp3")]
+    unit = ImportUnit(tuple(UnitPart(f, "primary", n) for n, f in enumerate(files, 1)))
+
+    assert [part.source for part in module.order_unit_parts(unit, {}).parts] == files
+
+
+def test_a_book_yields_to_videos_and_never_takes_theme_music() -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+
+    assert ".mkv" in module.yields_to
+    film = Path("/incoming/Film")
+    assert module.ignored_beside(film / "Theme.mp3") == (film,)
+    for name in ("Theme-Music", "Soundtrack", "soundtracks", "OST"):
+        assert module.ignored_beside(film / name / "01.mp3") == (film,)
+    assert module.ignored_beside(Path("/incoming/Dune/01 - Theme.mp3")) == ()
+
+
+def test_a_single_loose_book_and_loose_m4b_books_are_complete() -> None:
+    assert _groups(["Dune.mp3"]) == [(["Dune.mp3"], UnitCompleteness.COMPLETE)]
+    assert _groups(["Dune.m4b", "Emma.m4b"]) == [
+        (["Dune.m4b"], UnitCompleteness.COMPLETE),
+        (["Emma.m4b"], UnitCompleteness.COMPLETE),
+    ]
+
+
+def test_numbered_m4b_files_of_one_name_may_be_parts_of_it() -> None:
+    names = ["Dune - Part 1.m4b", "Dune - Part 2.m4b"]
+
+    assert _groups(names) == [([name], UnitCompleteness.AMBIGUOUS) for name in names]
+
+
+def test_a_book_names_the_folder_it_was_read_from() -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+    root = Path("/incoming")
+    (unit,) = module.group_manual_files(root, [root / "Dune" / "CD1" / "01.mp3"])
+
+    assert unit.folder == root / "Dune"
+
+
+def test_a_file_tagged_as_another_recording_is_refused() -> None:
+    record = _book(asin="B002V1OF70")
+    module = AudiobookModule("audiobook", (record,))
+    items = (record.editions[0].item,)
+
+    assert module.contradiction(items, _tagged(("asin", "b002v1of70"))) is None
+    assert module.contradiction(items, _tagged()) is None
+    assert module.contradiction(items, _tagged(("asin", "not an asin"))) is None
+    said = module.contradiction(items, _tagged(("asin", "B000000001")))
+    assert said is not None
+    assert "B000000001" in said
+
+
+def test_a_part_template_must_leave_room_for_the_part_number() -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+    crowded = values | {"part_file": "x" * 240 + " {Part}"}
+
+    assert set(AUDIOBOOK_NAMING.problems(crowded)) == {"part_file"}
+    assert AUDIOBOOK_NAMING.problems(values | {"part_file": "x" * 180 + " {Part}"}) == {}
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="no ffmpeg"
+)
+@pytest.mark.parametrize("name", ["chapter.flac", "chapter.ogg"])
+def test_disc_and_track_comments_are_read_from_flac_and_ogg(tmp_path: Path, name: str) -> None:
+    path = tmp_path / name
+    subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-loglevel", "error",
+            "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono", "-t", "0.2",
+            "-metadata", "disc=2", "-metadata", "track=7", str(path),
+        ],
+        check=True,
+    )  # fmt: skip
+    ffprobe = shutil.which("ffprobe")
+    assert ffprobe is not None
+
+    tags = dict(FfprobeReader(ffprobe).read(path).tags)
+
+    assert (tags["disc"], tags["track"]) == ("2", "7")

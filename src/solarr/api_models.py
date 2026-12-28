@@ -77,6 +77,7 @@ __all__ = [
     "LibraryRowResponse",
     "ManualImportCandidateResponse",
     "ManualImportFileResponse",
+    "ManualImportPartResponse",
     "ManualImportPreviewResponse",
     "ManualImportReadingResponse",
     "ManualImportResultResponse",
@@ -1311,6 +1312,8 @@ class UnavailableKindResponse(BaseModel):
 
     kind: str
     reason: str
+    #: No enabled metadata source covers the kind at all, as opposed to one that failed.
+    no_source: bool
 
 
 class SearchAnswerResponse(BaseModel):
@@ -1319,6 +1322,8 @@ class SearchAnswerResponse(BaseModel):
     term: str
     candidates: list[MetadataCandidateResponse]
     unavailable: list[UnavailableKindResponse]
+    #: The kinds that answered.
+    searched: list[str]
 
 
 class AddedTargetResponse(BaseModel):
@@ -1833,7 +1838,7 @@ class ManualImportReadingResponse(BaseModel):
 
 
 class ManualImportPreviewResponse(BaseModel):
-    """What importing one file as the stated items would do; nothing is written.
+    """What importing one unit as the stated items would do; nothing is written.
 
     ``ready`` imports, ``already_imported`` is a no-op the host recognized, and
     ``blocked`` carries the reason the import would be refused. ``warning`` is
@@ -1849,10 +1854,25 @@ class ManualImportPreviewResponse(BaseModel):
     quality: str | None
     reason: str
     warning: str = ""
+    #: Every file's destination for an item of several; empty for one file.
+    destinations: list[str]
+
+
+class ManualImportPartResponse(BaseModel):
+    """One file of an item of several, at the position it is imported at."""
+
+    path: str
+    size: int
+    position: int
 
 
 class ManualImportFileResponse(BaseModel):
-    """One video file found below the scanned folder, with its reading."""
+    """One importable unit below the scanned folder, with its reading.
+
+    A unit is one file, or the files of one item: ``path`` is then the first,
+    ``size`` their total and ``parts`` lists them. ``reason`` says why a person
+    must look, when the files say so.
+    """
 
     path: str
     size: int
@@ -1862,6 +1882,9 @@ class ManualImportFileResponse(BaseModel):
     proposal: ManualImportPreviewResponse | None
     #: What an unmatched file says it is; null when it states no title.
     reading: ManualImportReadingResponse | None
+    #: Empty for one file.
+    parts: list[ManualImportPartResponse]
+    reason: str
 
 
 class ManualImportScanResponse(BaseModel):
@@ -1880,6 +1903,8 @@ class ManualImportResultResponse(BaseModel):
     status: Literal["imported", "already_imported", "failed"]
     destination: str | None
     message: str
+    #: As a preview's.
+    destinations: list[str]
 
 
 class ManualImportRunResponse(BaseModel):

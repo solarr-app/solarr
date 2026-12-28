@@ -80,12 +80,6 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
     assert answer.status_code == 200, answer.text
     assert answer.json() == [
         {
-            "id": "audiobook",
-            "presentation_kind": "audiobook",
-            "quality_domain": "audiobook",
-            "acquisition_enabled": False,
-        },
-        {
             "id": "movie",
             "presentation_kind": "movie",
             "quality_domain": "video",
@@ -96,6 +90,12 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
             "presentation_kind": "series",
             "quality_domain": "video",
             "acquisition_enabled": True,
+        },
+        {
+            "id": "audiobook",
+            "presentation_kind": "audiobook",
+            "quality_domain": "audiobook",
+            "acquisition_enabled": False,
         },
     ]
 

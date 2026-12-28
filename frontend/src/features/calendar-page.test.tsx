@@ -12,6 +12,7 @@ import {
 import type { CalendarSearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { CalendarPage, calendarGridQuery } from './calendar-page'
 
@@ -32,6 +33,8 @@ function stubHost(bodies: Bodies): { paths: string[] } {
     'fetch',
     vi.fn((request: Request) => {
       const url = new URL(request.url)
+      // Every host answers which media kinds it runs; what a test counts is its own reads.
+      if (url.pathname === '/api/v1/media-kinds') return Promise.resolve(Response.json(mediaKinds))
       paths.push(url.pathname + url.search)
       const body = bodies[url.pathname]
       if (body === undefined)

@@ -55,6 +55,16 @@ msgstr "{count, plural, =0 {Import selected files} one {Import # file} other {Im
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.match"
+msgstr "{count, plural, =0 {Match selected files together} other {Match # files together}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.selectReady"
+msgstr "{count, plural, =0 {No files ready to import} one {Select the # file ready to import} other {Select all # files ready to import}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.items.files.removed"
 msgstr "{count, plural, =0 {No files removed.} one {# file removed.} other {# files removed.}}"
 
@@ -182,6 +192,11 @@ msgstr "{count, plural, one {# event} other {# events}}"
 #: src/i18n/message-manifest.ts
 msgid "parse.empty.toggle"
 msgstr "{count, plural, one {# field was empty} other {# fields were empty}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.item.incomplete.count"
+msgstr "{count, plural, one {# file missing} other {# files missing}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -485,11 +500,6 @@ msgstr "{count, plural, one {Search # title} other {Search # titles}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "import.selectReady"
-msgstr "{count, plural, one {Select the # file ready to import} other {Select all # files ready to import}}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "organization.selectReady"
 msgstr "{count, plural, one {Select the # file that would move} other {Select all # files that would move}}"
 
@@ -522,6 +532,11 @@ msgstr "{count, plural, one {Unblock # release? Automatic search may choose it a
 #: src/i18n/message-manifest.ts
 msgid "removals.waiting"
 msgstr "{count, plural, one {Waiting to remove # title} other {Waiting to remove # titles}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.items"
+msgstr "{count, plural, one {What this file is in {title}} other {What these files are in {title}}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -585,6 +600,11 @@ msgstr "{days, plural, one {# day} other {# days}}, {hours, plural, one {# hour}
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.definitions.caption.domain"
+msgstr "{domain} qualities"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "removals.files"
 msgstr "{done} of {total} files deleted"
 
@@ -607,6 +627,11 @@ msgstr "{field}: {value}"
 #: src/i18n/message-manifest.ts
 msgid "target.group.counts"
 msgstr "{files}/{items} with files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.destination.range"
+msgstr "{first} to {last}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -660,6 +685,11 @@ msgstr "{implementation} was not carried, for a reason this page does not know: 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.outcome"
+msgstr "{imported, plural, one {Imported # file} other {Imported # files}}, already imported {already}, failed {failed}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.items.files.failedItem"
 msgstr "{item}: {error}"
 
@@ -677,6 +707,11 @@ msgstr "{kind}: {quality}"
 #: src/i18n/message-manifest.ts
 msgid "formats.mediaKinds.only"
 msgstr "{kinds} only"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.candidate.folder"
+msgstr "{label} · {folder}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1250,6 +1285,11 @@ msgstr "About this host"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.abridged"
+msgstr "Abridged"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.scene.read.absolute"
 msgstr "absolute {number}"
 
@@ -1520,6 +1560,11 @@ msgstr "Add an indexer"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.noSource.add"
+msgstr "Add one"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.description"
 msgstr "Add one from the plugins installed on this host."
 
@@ -1675,6 +1720,11 @@ msgstr "All existing items"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.all"
+msgstr "All loose files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind.any"
 msgstr "All media"
 
@@ -1825,6 +1875,11 @@ msgstr "An account with that username already exists."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.unconfigured.description.profile.audiobook"
+msgstr "An audiobook quality profile is needed first."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "setup.downloadClient"
 msgstr "An enabled download client, to fetch releases"
 
@@ -1932,6 +1987,11 @@ msgstr "Any event"
 #: src/i18n/message-manifest.ts
 msgid "library.files.any"
 msgstr "Any files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.anyFormat"
+msgstr "Any format"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2095,13 +2155,33 @@ msgstr "Audio: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "qualityDomain.audiobook"
+msgstr "Audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "kind.audiobook"
 msgstr "Audiobook"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "kind.audiobook.plural"
+msgstr "audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.scheme.audiobook"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "mediaKind.audiobook"
 msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.author_folder"
+msgstr "Author folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2277,6 +2357,26 @@ msgstr "Blocklist"
 #: src/i18n/message-manifest.ts
 msgid "release.blocklisted"
 msgstr "Blocklisted"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.book_folder"
+msgstr "Book folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.book_folder"
+msgstr "Book folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.series_book_folder"
+msgstr "Book folder in a series"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.series_book_folder"
+msgstr "Book folder in a series"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2471,7 +2571,7 @@ msgstr "Choose a folder"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.browser.description"
-msgstr "Choose a folder of video files to review. Solarr only reads this folder."
+msgstr "Choose a folder of files to review. Solarr only reads this folder."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2567,6 +2667,11 @@ msgstr "cleanup scan"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.pending"
 msgstr "cleanup setup"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.change.clear"
+msgstr "Clear match"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3990,6 +4095,16 @@ msgstr "Files found in {folder}. Check each match and destination; change any ma
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.order"
+msgstr "Files in this order"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.parts"
+msgstr "Files of {path}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.start.hint"
 msgstr "Fills in the form below, replacing what it holds. Upgrades start off."
 
@@ -4227,6 +4342,11 @@ msgstr "Grabbed"
 #: src/i18n/message-manifest.ts
 msgid "activity.toast.grabbed"
 msgstr "Grabbed {subject}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.tick"
+msgstr "Group {path}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4490,11 +4610,6 @@ msgstr "Imported"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "import.outcome"
-msgstr "Imported {imported}, already imported {already}, failed {failed}."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "activity.toast.imported"
 msgstr "Imported {subject}"
 
@@ -4577,6 +4692,11 @@ msgstr "Include again in cleanup review: {title}"
 #: src/i18n/message-manifest.ts
 msgid "formats.includeWhenRenaming"
 msgstr "Include when renaming"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.item.incomplete"
+msgstr "Incomplete"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4982,6 +5102,16 @@ msgstr "Log level"
 #: src/i18n/message-manifest.ts
 msgid "page.componentStates.longStrings"
 msgstr "Long strings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.group.loose"
+msgstr "Loose files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.m4b"
+msgstr "M4B"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5445,6 +5575,11 @@ msgstr "Movie folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "kind.movie.plural"
+msgstr "movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr "Movies"
 
@@ -5472,6 +5607,11 @@ msgstr "Movies and series"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.preset.all"
 msgstr "Movies, series and anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.mp3"
+msgstr "MP3"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5626,7 +5766,7 @@ msgstr "No connections yet"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "profiles.formatScores.none"
-msgstr "No custom format is defined yet. Add some under Custom formats to score releases here."
+msgstr "No custom format applies here. Add one under Custom formats to score releases."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5745,6 +5885,11 @@ msgstr "No matching download started"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.empty.title"
+msgstr "No media files found"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.mediaServer"
 msgstr "No media servers yet"
 
@@ -5840,6 +5985,11 @@ msgstr "No scan yet"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.noSource"
+msgstr "No source for {kinds}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.scope.empty"
 msgstr "No stored target matches that text."
 
@@ -5872,11 +6022,6 @@ msgstr "No title in the file name"
 #: src/i18n/message-manifest.ts
 msgid "library.empty"
 msgstr "No titles match this view."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "import.empty.title"
-msgstr "No video files found"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6415,6 +6560,16 @@ msgstr "Parse a release"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "naming.field.part_file"
+msgstr "Part file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.part_file"
+msgstr "Part file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.field.label.password"
 msgstr "Password"
 
@@ -6760,6 +6915,16 @@ msgstr "Quality sizes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.domain"
+msgstr "Quality type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.is"
+msgstr "Quality type: {domain}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.scan.state.queued"
 msgstr "Queued"
 
@@ -6822,6 +6987,11 @@ msgstr "Read a release"
 #: src/i18n/message-manifest.ts
 msgid "parse.answer.mode"
 msgstr "Read as"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.narrators"
+msgstr "Read by {names}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7761,7 +7931,7 @@ msgstr "Scan"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.description"
-msgstr "Scan a folder on the Solarr server, review what each video file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced."
+msgstr "Scan a folder on the Solarr server, review what each file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7901,7 +8071,7 @@ msgstr "Search by hand for {title}"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.description"
-msgstr "Search by title to add a movie or series."
+msgstr "Search by title to add it to your library."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8225,6 +8395,11 @@ msgstr "Select folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.profile.mixed"
+msgstr "Select titles of one quality type to change the profile."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.selection.column"
 msgstr "Selected"
 
@@ -8252,6 +8427,16 @@ msgstr "Selected downloads"
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.selection"
 msgstr "Selected folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.separate"
+msgstr "Separate these files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "kind.series.plural"
+msgstr "series"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8432,6 +8617,16 @@ msgstr "Signed in as {username}"
 #: src/i18n/message-manifest.ts
 msgid "login.submitting"
 msgstr "Signing in…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.single_file"
+msgstr "Single file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.single_file"
+msgstr "Single file"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10046,7 +10241,7 @@ msgstr "This did not parse."
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.empty.description"
-msgstr "This folder and its subfolders hold no video files Solarr can import."
+msgstr "This folder and its subfolders hold no files Solarr can import."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10172,6 +10367,11 @@ msgstr "This title has no recorded files that can be compared with its naming se
 #: src/i18n/message-manifest.ts
 msgid "target.history.pending"
 msgstr "this title's history"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.hint"
+msgstr "Tick the files that make up one title to match them together."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10371,12 +10571,17 @@ msgstr "Type a title"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.prompt.description"
-msgstr "Type what it is called and search. Films and series come back together."
+msgstr "Type what it is called and search."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "profiles.start.uhd"
 msgstr "Ultra-HD"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.unabridged"
+msgstr "Unabridged"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10690,6 +10895,11 @@ msgstr "Version {version}, real {real}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "qualityDomain.video"
+msgstr "Video"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "role.viewer"
 msgstr "Viewer"
 
@@ -10825,11 +11035,6 @@ msgstr "What the host said"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "import.items"
-msgstr "What this file is in {title}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "settings.group.essentials.description"
 msgstr "What this host needs before it can add and download titles."
 
@@ -10866,7 +11071,7 @@ msgstr "When a download or a reviewed import brings subtitle files, Solarr can p
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "unmonitorDeleted.description"
-msgstr "When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, the episode or movie is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted."
+msgstr "When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, it is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

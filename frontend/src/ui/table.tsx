@@ -292,7 +292,8 @@ function MobileDataLedger<TRow>({
             >
               <div className="flex min-w-0 items-baseline gap-3 px-3 py-2">
                 {selection.map((column) => (
-                  <div className="shrink-0" key={column.id}>
+                  // A row with no box keeps its place, in line with the others.
+                  <div className="min-w-5 shrink-0" key={column.id}>
                     {column.cell(row)}
                   </div>
                 ))}

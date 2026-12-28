@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { qualityProfilesQuery } from '../api/queries'
+import { mediaKindsQuery, qualityProfilesQuery } from '../api/queries'
 import type { LibraryRow } from '../api/reads'
 import { useBulkEdit, type BulkEditInput } from '../api/mutations'
 import { useStartRemoval } from '../api/removals'
+import { domainOfOwner, profilesFor } from './media-kinds'
 import { WriteState } from './write-state'
 import { useTranslate } from '../i18n/i18n-context'
 import {
@@ -52,8 +53,12 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
   const [reviewing, setReviewing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
+  // A profile grades one quality domain, so it cannot be given across two.
+  const kinds = useQuery(mediaKindsQuery())
+  const domains = [...new Set(selection.map((row) => domainOfOwner(kinds.data, row.owner)))]
+  const mixed = domains.length > 1
 
-  const change = input(selection, monitoring, profile)
+  const change = input(selection, monitoring, mixed ? 'unchanged' : profile)
   const states = change === null ? 0 : 1
   // The panel outlives the selection whenever it still has something to report.
   // An edit the host applied to everything clears what was selected, and going
@@ -204,12 +209,14 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
               value={monitoring}
             />
             <Select
+              description={mixed ? t('library.selection.profile.mixed') : undefined}
+              isDisabled={mixed}
               label={t('library.selection.profile')}
               onChange={setProfile}
               options={profileOptions(
                 t('library.selection.profile.unchanged'),
                 t('library.selection.profile.default'),
-                profiles.data ?? [],
+                profilesFor(profiles.data ?? [], domains[0]),
               )}
               value={profile}
             />

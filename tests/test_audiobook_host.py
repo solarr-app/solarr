@@ -720,12 +720,6 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
         assert kinds.status_code == 200, kinds.text
         assert kinds.json() == [
             {
-                "id": "audiobook",
-                "presentation_kind": "audiobook",
-                "quality_domain": "audiobook",
-                "acquisition_enabled": False,
-            },
-            {
                 "id": "movie",
                 "presentation_kind": "movie",
                 "quality_domain": "video",
@@ -736,6 +730,12 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "presentation_kind": "series",
                 "quality_domain": "video",
                 "acquisition_enabled": True,
+            },
+            {
+                "id": "audiobook",
+                "presentation_kind": "audiobook",
+                "quality_domain": "audiobook",
+                "acquisition_enabled": False,
             },
         ]
 
@@ -784,7 +784,9 @@ def _screen_plugins() -> HostPlugins:
 
 
 @pytest.mark.parametrize("with_audible", [False, True])
-def test_a_search_naming_no_kind_leaves_audiobooks_out(tmp_path: Path, with_audible: bool) -> None:
+def test_a_search_naming_no_kind_asks_for_audiobooks_too(
+    tmp_path: Path, with_audible: bool
+) -> None:
     global _METADATA_SEARCH_RESULTS
     _reset_recordings()
     database = tmp_path / "library.db"
@@ -814,10 +816,13 @@ def test_a_search_naming_no_kind_leaves_audiobooks_out(tmp_path: Path, with_audi
             return answer.json()
 
         unfiltered = search()
-        assert unfiltered["unavailable"] == []
-        assert [hit["kind"] for hit in cast(list[dict[str, str]], unfiltered["candidates"])] == [
-            "movie"
-        ]
+        missing = cast(list[dict[str, str]], unfiltered["unavailable"])
+        hits = [hit["kind"] for hit in cast(list[dict[str, str]], unfiltered["candidates"])]
+        if with_audible:
+            assert (hits, missing) == (["movie", "audiobook"], [])
+        else:
+            assert hits == ["movie"]
+            assert [entry["kind"] for entry in missing] == ["audiobook"]
 
         asked = search(kind="audiobook")
         kinds = [hit["kind"] for hit in cast(list[dict[str, str]], asked["candidates"])]

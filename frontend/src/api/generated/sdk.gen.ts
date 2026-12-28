@@ -1418,7 +1418,7 @@ export const updateTargetTags = <ThrowOnError extends boolean = false>(options: 
 /**
  * Scan Manual Import
  *
- * Read every video file below one folder and what it could be; writes nothing.
+ * Read every media file below one folder and what it could be; writes nothing.
  */
 export const scanManualImport = <ThrowOnError extends boolean = false>(options: Options<ScanManualImportData, ThrowOnError>): RequestResult<ScanManualImportResponses, ScanManualImportErrors, ThrowOnError> => (options.client ?? client).get<ScanManualImportResponses, ScanManualImportErrors, ThrowOnError>({
     security: [{ name: 'X-Api-Key', type: 'apiKey' }, {

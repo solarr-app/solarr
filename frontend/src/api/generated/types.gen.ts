@@ -3460,6 +3460,10 @@ export type ManualImportFileBody = {
      */
     path: string;
     /**
+     * Paths
+     */
+    paths?: Array<string> | null;
+    /**
      * Target
      */
     target: string;
@@ -3468,7 +3472,11 @@ export type ManualImportFileBody = {
 /**
  * ManualImportFileResponse
  *
- * One video file found below the scanned folder, with its reading.
+ * One importable unit below the scanned folder, with its reading.
+ *
+ * A unit is one file, or the files of one item: ``path`` is then the first,
+ * ``size`` their total and ``parts`` lists them. ``reason`` says why a person
+ * must look, when the files say so.
  */
 export type ManualImportFileResponse = {
     /**
@@ -3480,11 +3488,39 @@ export type ManualImportFileResponse = {
      */
     match: 'matched' | 'ambiguous' | 'unmatched';
     /**
+     * Parts
+     */
+    parts: Array<ManualImportPartResponse>;
+    /**
      * Path
      */
     path: string;
     proposal: ManualImportPreviewResponse | null;
     reading: ManualImportReadingResponse | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Size
+     */
+    size: number;
+};
+
+/**
+ * ManualImportPartResponse
+ *
+ * One file of an item of several, at the position it is imported at.
+ */
+export type ManualImportPartResponse = {
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Position
+     */
+    position: number;
     /**
      * Size
      */
@@ -3494,7 +3530,7 @@ export type ManualImportFileResponse = {
 /**
  * ManualImportPreviewResponse
  *
- * What importing one file as the stated items would do; nothing is written.
+ * What importing one unit as the stated items would do; nothing is written.
  *
  * ``ready`` imports, ``already_imported`` is a no-op the host recognized, and
  * ``blocked`` carries the reason the import would be refused. ``warning`` is
@@ -3506,6 +3542,10 @@ export type ManualImportPreviewResponse = {
      * Destination
      */
     destination: string | null;
+    /**
+     * Destinations
+     */
+    destinations: Array<string>;
     /**
      * Item Keys
      */
@@ -3562,6 +3602,10 @@ export type ManualImportResultResponse = {
      * Destination
      */
     destination: string | null;
+    /**
+     * Destinations
+     */
+    destinations: Array<string>;
     /**
      * Item Keys
      */
@@ -5779,6 +5823,10 @@ export type SearchAnswerResponse = {
      */
     candidates: Array<MetadataCandidateResponse>;
     /**
+     * Searched
+     */
+    searched: Array<string>;
+    /**
      * Term
      */
     term: string;
@@ -6954,6 +7002,10 @@ export type UnavailableKindResponse = {
      * Kind
      */
     kind: string;
+    /**
+     * No Source
+     */
+    no_source: boolean;
     /**
      * Reason
      */
@@ -11040,6 +11092,10 @@ export type PreviewManualImportErrors = {
      * Nothing the request names is held.
      */
     404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
     /**
      * The body is over the host's limit.
      */

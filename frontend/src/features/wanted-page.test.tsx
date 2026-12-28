@@ -6,6 +6,7 @@ import { useState } from 'react'
 
 import type { WantedSearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { WantedPage } from './wanted-page'
 
@@ -451,4 +452,92 @@ test('each row shows its poster thumbnail, single-episode subtitle, and wanted s
   // Single-episode series shows its episode label beneath the title.
   expect(screen.getByText('S01E01')).toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
+})
+
+test('a title the host never searches for offers no search and no place in a selection', async () => {
+  const book = row('audiobook/audiobook:v1:W1siYXVkaWJsZSIsIkIwIl1d', 'Dune', 'default', null)
+  const { requests } = stubHost({
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/search-operations': searching(),
+    '/api/v1/wanted-titles': json(
+      paged([titled([{ ...book, kind: 'audiobook' }]), titled([film])]),
+    ),
+  })
+  renderApp(<WantedPage onSearch={() => {}} search={wantedSearch} />)
+
+  expect(await screen.findByRole('link', { name: 'Dune' })).toBeInTheDocument()
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Search Dune' })).not.toBeInTheDocument(),
+  )
+  expect(screen.queryByRole('checkbox', { name: 'Select Dune' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Search.*Arrival/ })).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select every title shown' }))
+  expect(await screen.findByText('1 title selected')).toBeInTheDocument()
+  await userEvent.click(within(panel()).getByRole('button', { name: 'Search selected' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Search 1 titles?$/ }))
+  await waitFor(async () =>
+    expect(await asked(requests)).toEqual([{ items: ['cut'], target: movie }]),
+  )
+})
+
+test('movies and series stay filterable when the host’s kinds cannot be read', async () => {
+  stubHost({
+    '/api/v1/media-kinds': json({ detail: 'broken' }, 500),
+    '/api/v1/wanted-titles': json(titles),
+  })
+  renderApp(<WantedPage onSearch={() => {}} search={wantedSearch} />)
+
+  await userEvent.click(await screen.findByRole('button', { name: /Media type/ }))
+
+  expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+    'All media',
+    'Movie',
+    'Series',
+  ])
+})
+
+test('the kinds are offered in the host’s order', async () => {
+  stubHost({
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/wanted-titles': json(titles),
+  })
+  renderApp(<WantedPage onSearch={() => {}} search={wantedSearch} />)
+
+  await userEvent.click(await screen.findByRole('button', { name: /Media type/ }))
+  await screen.findByRole('option', { name: 'Audiobook' })
+
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'All media',
+    'Movie',
+    'Series',
+    'Audiobook',
+  ])
+})
+
+test('a title ticked before the kinds were known is left out if nothing searches for it', async () => {
+  const book = row('audiobook/audiobook:v1:W1siYXVkaWJsZSIsIkIwIl1d', 'Dune', 'default', null)
+  let answerKinds: (response: Response) => void = () => {}
+  const { requests } = stubHost({
+    '/api/v1/media-kinds': () =>
+      new Promise<Response>((resolve) => {
+        answerKinds = resolve
+      }),
+    '/api/v1/search-operations': searching(),
+    '/api/v1/wanted-titles': json(
+      paged([titled([{ ...book, kind: 'audiobook' }]), titled([film])]),
+    ),
+  })
+  renderApp(<WantedPage onSearch={() => {}} search={wantedSearch} />)
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select every title shown' }))
+  expect(await screen.findByText('2 titles selected')).toBeInTheDocument()
+  answerKinds(Response.json(mediaKinds))
+
+  expect(await screen.findByText('1 title selected')).toBeInTheDocument()
+  await userEvent.click(within(panel()).getByRole('button', { name: 'Search selected' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Search 1 titles?$/ }))
+  await waitFor(async () =>
+    expect(await asked(requests)).toEqual([{ items: ['cut'], target: movie }]),
+  )
 })

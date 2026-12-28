@@ -19,11 +19,13 @@ class ManualImportFileBody:
         item_keys (list[str]):
         path (str):
         target (str):
+        paths (list[str] | None | Unset):
     """
 
     item_keys: list[str]
     path: str
     target: str
+    paths: list[str] | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -32,6 +34,15 @@ class ManualImportFileBody:
         path = self.path
 
         target = self.target
+
+        paths: list[str] | None | Unset
+        if isinstance(self.paths, Unset):
+            paths = UNSET
+        elif isinstance(self.paths, list):
+            paths = self.paths
+
+        else:
+            paths = self.paths
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -42,6 +53,8 @@ class ManualImportFileBody:
                 "target": target,
             }
         )
+        if paths is not UNSET:
+            field_dict["paths"] = paths
 
         return field_dict
 
@@ -54,10 +67,28 @@ class ManualImportFileBody:
 
         target = d.pop("target")
 
+        def _parse_paths(data: object) -> list[str] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                paths_type_0 = cast(list[str], data)
+
+                return paths_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[str] | None | Unset, data)
+
+        paths = _parse_paths(d.pop("paths", UNSET))
+
         manual_import_file_body = cls(
             item_keys=item_keys,
             path=path,
             target=target,
+            paths=paths,
         )
 
         manual_import_file_body.additional_properties = d

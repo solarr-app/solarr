@@ -1,18 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { customFormatsQuery, qualityDefinitionsQuery, qualityProfilesQuery } from '../api/queries'
-import type { CustomFormatRow, QualityDefinitionRow, QualityProfileRow } from '../api/reads'
+import {
+  customFormatsQuery,
+  mediaKindsQuery,
+  qualityDefinitionsQuery,
+  qualityProfilesQuery,
+} from '../api/queries'
+import type {
+  CustomFormatRow,
+  MediaKindRow,
+  QualityDefinitionRow,
+  QualityProfileRow,
+} from '../api/reads'
 import { useRemoveQualityProfile, useSaveQualityProfile } from '../api/mutations'
 import { profileStarts, startTerms } from './profile-starts'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
+import { qualityDomainLabel } from '../i18n/host-words'
 import { useTranslate, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
 import {
   Button,
   Checkbox,
+  type Column,
   ConfirmAction,
   DataTable,
   Disclosure,
@@ -47,6 +59,8 @@ export function ProfilesPage() {
   const profiles = useQuery(qualityProfilesQuery())
   const definitions = useQuery(qualityDefinitionsQuery())
   const formats = useQuery(customFormatsQuery())
+  // Which quality domain each media kind, and so each custom format, is graded in.
+  const kinds = useQuery(mediaKindsQuery())
   const canManage = usePermission('settings.manage')
   // `null` is "no editor open". Otherwise `profile` is the row being replaced
   // — `null` for a create — and `source` is the row a clone copies its terms
@@ -76,16 +90,25 @@ export function ProfilesPage() {
             data={
               profiles.data === undefined ||
               definitions.data === undefined ||
-              formats.data === undefined
+              formats.data === undefined ||
+              kinds.data === undefined
                 ? undefined
-                : { definitions: definitions.data, formats: formats.data, profiles: profiles.data }
+                : {
+                    definitions: definitions.data,
+                    formats: formats.data,
+                    kinds: kinds.data,
+                    profiles: profiles.data,
+                  }
             }
-            error={profiles.error ?? definitions.error ?? formats.error}
-            isPending={profiles.isPending || definitions.isPending || formats.isPending}
+            error={profiles.error ?? definitions.error ?? formats.error ?? kinds.error}
+            isPending={
+              profiles.isPending || definitions.isPending || formats.isPending || kinds.isPending
+            }
             onRetry={() => {
               void profiles.refetch()
               void definitions.refetch()
               void formats.refetch()
+              void kinds.refetch()
             }}
             subject={t('profiles.pending')}
           >
@@ -106,7 +129,23 @@ export function ProfilesPage() {
           onRetry={() => void definitions.refetch()}
           subject={t('profiles.definitions.pending')}
         >
-          {(rows) => <Definitions definitions={definitionsForDomain(rows, 'video')} />}
+          {(rows) => (
+            <div className="grid gap-4">
+              {domainsOf(rows).map((domain) => (
+                <Definitions
+                  caption={
+                    domainsOf(rows).length > 1
+                      ? t('profiles.definitions.caption.domain', {
+                          domain: qualityDomainLabel(t, domain),
+                        })
+                      : t('profiles.definitions.caption')
+                  }
+                  definitions={definitionsForDomain(rows, domain)}
+                  key={domain}
+                />
+              ))}
+            </div>
+          )}
         </ReadState>
       </Disclosure>
     </div>
@@ -117,6 +156,24 @@ type Loaded = {
   profiles: readonly QualityProfileRow[]
   definitions: readonly QualityDefinitionRow[]
   formats: readonly CustomFormatRow[]
+  kinds: readonly MediaKindRow[]
+}
+
+/** The quality domains the host has definitions for, in its order. */
+function domainsOf(definitions: readonly QualityDefinitionRow[]): readonly string[] {
+  return [...new Set(definitions.map((definition) => definition.domain))]
+}
+
+/** The formats that judge releases of any media kind graded in the domain. */
+function formatsForDomain(
+  formats: readonly CustomFormatRow[],
+  kinds: readonly MediaKindRow[],
+  domain: string,
+): readonly CustomFormatRow[] {
+  const graded = new Set(
+    kinds.filter((kind) => kind.qualityDomain === domain).map((kind) => kind.id),
+  )
+  return formats.filter((format) => format.mediaKinds.some((kind) => graded.has(kind)))
 }
 
 function definitionsForDomain(
@@ -131,6 +188,7 @@ function Profiles({
   definitions,
   editing,
   formats,
+  kinds,
   onEdit: setEditing,
   profiles,
 }: Readonly<
@@ -146,9 +204,14 @@ function Profiles({
   const [removedName, setRemovedName] = useState('')
   // Choosing a starting point again resets the form as much as another one does.
   const [starts, setStarts] = useState(0)
-  const videoDefinitions = definitionsForDomain(definitions, 'video')
+  const domains = domainsOf(definitions)
+  const firstDomain = domains[0] ?? ''
   const activeDomain =
-    editing?.profile?.domain ?? editing?.source?.domain ?? editing?.start?.domain ?? 'video'
+    editing?.profile?.domain ??
+    editing?.source?.domain ??
+    editing?.start?.domain ??
+    editing?.domain ??
+    firstDomain
 
   return (
     <>
@@ -157,7 +220,8 @@ function Profiles({
           action={
             canManage ? (
               <StartingPoints
-                definitions={videoDefinitions}
+                definitions={definitionsForDomain(definitions, firstDomain)}
+                domain={firstDomain}
                 onChoose={(start) => setEditing({ profile: null, source: null, start })}
               />
             ) : undefined
@@ -187,6 +251,8 @@ function Profiles({
                 ) : null
               }
               definitions={definitionsForDomain(definitions, row.domain)}
+              // Said only where there is more than one to be.
+              domain={domains.length > 1 ? row.domain : null}
               key={row.key}
               row={row}
             />
@@ -218,10 +284,25 @@ function Profiles({
           <div className="grid gap-6">
             {editing.profile === null && editing.source === null ? (
               <EditorSection hint={t('profiles.start.hint')} isFirst title={t('profiles.start')}>
+                {domains.length > 1 ? (
+                  <Select
+                    className="max-w-md"
+                    label={t('profiles.domain')}
+                    onChange={(domain) =>
+                      setEditing({ domain, profile: null, source: null, start: null })
+                    }
+                    options={domains.map((domain) => ({
+                      id: domain,
+                      label: qualityDomainLabel(t, domain),
+                    }))}
+                    value={activeDomain}
+                  />
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   <StartingPoints
                     chosen={editing.start?.name}
-                    definitions={videoDefinitions}
+                    definitions={definitionsForDomain(definitions, activeDomain)}
+                    domain={activeDomain}
                     onChoose={(start) => {
                       setStarts((count) => count + 1)
                       setEditing({ profile: null, source: null, start })
@@ -229,10 +310,15 @@ function Profiles({
                   />
                 </div>
               </EditorSection>
+            ) : domains.length > 1 ? (
+              <p className="text-body-sm text-fg-secondary">
+                {t('profiles.domain.is', { domain: qualityDomainLabel(t, activeDomain) })}
+              </p>
             ) : null}
             <ProfileEditor
               definitions={definitionsForDomain(definitions, activeDomain)}
-              formats={formats}
+              domain={activeDomain}
+              formats={formatsForDomain(formats, kinds, activeDomain)}
               // A starting point replaces everything the form holds.
               key={starts}
               onDone={() => setEditing(null)}
@@ -252,25 +338,29 @@ function Profiles({
 function StartingPoints({
   chosen,
   definitions,
+  domain,
   onChoose,
 }: Readonly<{
   chosen?: string | undefined
+  domain: string
   definitions: readonly QualityDefinitionRow[]
   onChoose: (start: QualityProfileRow) => void
 }>) {
   const t = useTranslate()
-  return profileStarts.map((start) => {
-    const terms = startTerms(start, t(start.label), definitions)
-    return terms.groups.length === 0 ? null : (
-      <Button
-        isSelected={chosen === undefined ? undefined : chosen === terms.name}
-        key={start.id}
-        onPress={() => onChoose(terms)}
-      >
-        {terms.name}
-      </Button>
-    )
-  })
+  return profileStarts
+    .filter((start) => start.domain === domain)
+    .map((start) => {
+      const terms = startTerms(start, t(start.label), definitions)
+      return terms.groups.length === 0 ? null : (
+        <Button
+          isSelected={chosen === undefined ? undefined : chosen === terms.name}
+          key={start.id}
+          onPress={() => onChoose(terms)}
+        >
+          {terms.name}
+        </Button>
+      )
+    })
 }
 
 /**
@@ -286,10 +376,12 @@ function StartingPoints({
 function ProfileCard({
   actions,
   definitions,
+  domain,
   row,
 }: Readonly<{
   actions: React.ReactNode
   definitions: readonly QualityDefinitionRow[]
+  domain: string | null
   row: QualityProfileRow
 }>) {
   const t = useTranslate()
@@ -334,6 +426,7 @@ function ProfileCard({
         </ul>
       )}
       <FactLine>
+        {domain === null ? null : <Fact>{qualityDomainLabel(t, domain)}</Fact>}
         <Fact>
           {!row.upgradeAllowed
             ? t('profiles.upgrades.off')
@@ -379,9 +472,12 @@ type Editing = {
   profile: QualityProfileRow | null
   source: QualityProfileRow | null
   start: QualityProfileRow | null
+  /** The type chosen for a new profile; a row or starting point brings its own. */
+  domain?: string
 }
 
-type EditorProps = Editing & {
+type EditorProps = Omit<Editing, 'domain'> & {
+  domain: string
   definitions: readonly QualityDefinitionRow[]
   formats: readonly CustomFormatRow[]
   profiles: readonly QualityProfileRow[]
@@ -411,6 +507,7 @@ type EditorProps = Editing & {
  */
 function ProfileEditor({
   definitions,
+  domain,
   formats,
   onDone,
   profile,
@@ -463,6 +560,21 @@ function ProfileEditor({
   // stopped being accepted, which is a different thing from never having
   // picked one and is worth saying out loud.
   const [cutoffDropped, setCutoffDropped] = useState(false)
+  // Another type has other qualities and formats: what was chosen among them
+  // goes, and so does a starting point's name. What was typed stays.
+  const [graded, setGraded] = useState(domain)
+  const [startName] = useState(start?.name)
+  if (graded !== domain) {
+    setGraded(domain)
+    setGroups([])
+    setCutoff('')
+    setInherited(false)
+    setCutoffDropped(false)
+    setCutoffRefusal(false)
+    setFormatScores({})
+    setAnnouncement('')
+    if (name === startName) setName('')
+  }
   // Ticking a quality moves it between the ranked list and the other
   // qualities, so the checkbox a keyboard pressed is gone after the press.
   // Focus follows the quality to its checkbox in the other list, where Space
@@ -546,6 +658,7 @@ function ProfileEditor({
           {
             cutoff: cutoff === '' || cutoff === NO_CUTOFF ? null : cutoff,
             cutoffFormatScore: whole(cutoffFormatScore),
+            domain,
             existing: profile !== null,
             formatScores,
             groups,
@@ -1193,38 +1306,45 @@ function whole(value: string): number {
   return Number.isNaN(parsed) ? 0 : parsed
 }
 
-function Definitions({ definitions }: Readonly<{ definitions: readonly QualityDefinitionRow[] }>) {
+function Definitions({
+  caption,
+  definitions,
+}: Readonly<{ caption: string; definitions: readonly QualityDefinitionRow[] }>) {
   const t = useTranslate()
+  // Source, resolution and modifier are how releases with a picture differ.
+  const pictured = definitions.some((definition) => definition.resolutions.length > 0)
   return (
     <DataTable
-      caption={t('profiles.definitions.caption')}
-      columns={[
-        {
-          cell: (row: QualityDefinitionRow) => row.name,
-          header: t('profiles.definitions.column.name'),
-          id: 'name',
-          mobilePriority: 'primary',
-        },
-        {
-          cell: (row: QualityDefinitionRow) => row.source,
-          header: t('profiles.definitions.column.source'),
-          id: 'source',
-        },
-        {
-          cell: (row: QualityDefinitionRow) =>
-            row.resolutions
-              .map((value) => t('profiles.definitions.resolution', { value }))
-              .join(', '),
-          header: t('profiles.definitions.column.resolutions'),
-          id: 'resolutions',
-          numeric: true,
-        },
-        {
-          cell: (row: QualityDefinitionRow) => row.modifier,
-          header: t('profiles.definitions.column.modifier'),
-          id: 'modifier',
-        },
-      ]}
+      caption={caption}
+      columns={(
+        [
+          {
+            cell: (row: QualityDefinitionRow) => row.name,
+            header: t('profiles.definitions.column.name'),
+            id: 'name',
+            mobilePriority: 'primary',
+          },
+          {
+            cell: (row: QualityDefinitionRow) => row.source,
+            header: t('profiles.definitions.column.source'),
+            id: 'source',
+          },
+          {
+            cell: (row: QualityDefinitionRow) =>
+              row.resolutions
+                .map((value) => t('profiles.definitions.resolution', { value }))
+                .join(', '),
+            header: t('profiles.definitions.column.resolutions'),
+            id: 'resolutions',
+            numeric: true,
+          },
+          {
+            cell: (row: QualityDefinitionRow) => row.modifier,
+            header: t('profiles.definitions.column.modifier'),
+            id: 'modifier',
+          },
+        ] satisfies readonly Column<QualityDefinitionRow>[]
+      ).filter((column) => pictured || column.id === 'name')}
       rowKey={(row) => `${row.domain}:${row.id}`}
       rows={definitions}
     />

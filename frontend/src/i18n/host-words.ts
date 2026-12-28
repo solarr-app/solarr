@@ -19,11 +19,29 @@ const kindKeys: Readonly<Record<string, MessageKey>> = {
   series: 'kind.series',
 }
 
+/** The same kinds in the plural, inside a sentence. */
+const kindPluralKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'kind.audiobook.plural',
+  movie: 'kind.movie.plural',
+  series: 'kind.series.plural',
+}
+
 /** Media kinds as the host lists them (`GET /api/v1/media-kinds`): owners, not item kinds. */
 const mediaKindKeys: Readonly<Record<string, MessageKey>> = {
   audiobook: 'mediaKind.audiobook',
   movie: 'mediaKind.movie',
   tv: 'mediaKind.tv',
+}
+
+/** The families of qualities profiles are built from. A quality domain is not a media kind. */
+const qualityDomainKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'qualityDomain.audiobook',
+  video: 'qualityDomain.video',
+}
+
+/** What Add says is needed where a kind has no profile of its own to offer. */
+const profileNeededKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'add.unconfigured.description.profile.audiobook',
 }
 
 const stateKeys: Readonly<Record<string, MessageKey>> = {
@@ -194,6 +212,7 @@ export function episodeChoiceLabel(t: Translate, choice: EpisodeChoice): string 
 
 /** The catalogues a rating comes from, as they write their own names. */
 const sourceNames: Readonly<Record<string, string>> = {
+  audible: 'Audible',
   imdb: 'IMDb',
   metacritic: 'Metacritic',
   rottentomatoes: 'Rotten Tomatoes',
@@ -208,6 +227,11 @@ export function sourceName(source: string): string {
   return sourceNames[source.toLowerCase()] ?? source
 }
 
+export function kindPlural(t: Translate, kind: string): string {
+  const key = kindPluralKeys[kind]
+  return key === undefined ? kind : t(key)
+}
+
 export function kindLabel(t: Translate, kind: string): string {
   const key = kindKeys[kind]
   return key === undefined ? kind : t(key)
@@ -217,6 +241,15 @@ export function kindLabel(t: Translate, kind: string): string {
 export function mediaKindLabel(t: Translate, kind: string): string {
   const key = mediaKindKeys[kind]
   return key === undefined ? kind : t(key)
+}
+
+export function qualityDomainLabel(t: Translate, domain: string): string {
+  const key = qualityDomainKeys[domain]
+  return key === undefined ? domain : t(key)
+}
+
+export function profileNeededLabel(t: Translate, kind: string): string {
+  return t(profileNeededKeys[kind] ?? 'add.unconfigured.description.profile')
 }
 
 export function groupLabel(t: Translate, group: ItemGroupRow): string {
@@ -233,9 +266,6 @@ export function stateLabel(t: Translate, state: string): string {
 export function stateTone(state: string): StatusTone {
   return stateTones[state] ?? 'idle'
 }
-
-/** The kinds the client can offer as a filter, in the order a reader expects. */
-export const knownKinds = ['movie', 'series'] as const
 
 /** The acquisition states the queue and history can be filtered by. */
 export const knownStates = ['grabbed', 'imported', 'failed'] as const

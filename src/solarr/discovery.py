@@ -25,7 +25,7 @@ from typing import Protocol
 
 from solarr.library import RootFolderService
 from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
-from solarr.metadata import MetadataProviderService
+from solarr.metadata import MetadataProviderService, NoMetadataSource
 from solarr.plugins import ActivationError
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -104,9 +104,6 @@ class KindBinding:
     #: Alternate folder when the default destination is already held by another
     #: target; keeps collision disambiguation inside the owning media module.
     disambiguated_folder: Callable[[MetadataResult], str] | None = None
-    #: Whether a search naming no kind asks for this one too. A search naming
-    #: it always does.
-    in_unfiltered_search: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +120,10 @@ class SearchAnswer:
     unavailable: Mapping[str, str]
     #: The candidates already in the library, and the title each one is.
     held: Mapping[MetadataCandidate, LibraryTarget]
+    #: The unavailable kinds this host has no source for at all, rather than one that failed.
+    without_source: frozenset[str] = frozenset()
+    #: The kinds that answered, so no candidates means nothing matched there.
+    searched: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +182,7 @@ class DiscoveryService:
         requested = self._requested(kinds)
         per_kind: list[tuple[MetadataCandidate, ...]] = []
         unavailable: dict[str, str] = {}
+        without_source: set[str] = set()
         for kind in requested:
             try:
                 per_kind.append(
@@ -188,6 +190,8 @@ class DiscoveryService:
                 )
             except (ActivationError, LookupError, ValueError) as error:
                 unavailable[kind.value] = str(error)
+                if isinstance(error, NoMetadataSource):
+                    without_source.add(kind.value)
         held = self._held_candidates([hit for answer in per_kind for hit in answer])
         candidates = _interleaved([_once(answer, held) for answer in per_kind], bounded)
         return SearchAnswer(
@@ -195,6 +199,8 @@ class DiscoveryService:
             candidates,
             unavailable,
             {hit: held[hit] for hit in candidates if hit in held},
+            frozenset(without_source),
+            tuple(sorted(kind.value for kind in requested if kind.value not in unavailable)),
         )
 
     def _held_candidates(
@@ -285,9 +291,7 @@ class DiscoveryService:
 
     def _requested(self, kinds: Sequence[str]) -> tuple[MetadataKind, ...]:
         if not kinds:
-            return tuple(
-                kind for kind, binding in self._kinds.items() if binding.in_unfiltered_search
-            )
+            return tuple(self._kinds)
         resolved: list[MetadataKind] = []
         for name in dict.fromkeys(kinds):
             resolved.append(self._kind(name))

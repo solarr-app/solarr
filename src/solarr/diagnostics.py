@@ -715,13 +715,20 @@ def _indexer_backoff_outcome(
     )
 
 
-def _stuck_imports_outcome(stuck: Sequence[tuple[str, str]]) -> Outcome:
-    """Imports that keep failing to place a file, each by acquisition."""
+def _stuck_imports_outcome(stuck: Sequence[tuple[str, str]], manual: Sequence[str] = ()) -> Outcome:
+    """Imports that keep failing to place a file, each by acquisition, and
+    manual imports that stopped, each by title."""
 
-    if not stuck:
+    said: list[str] = []
+    if stuck:
+        named = "; ".join(f"download {identifier}: {reason}" for identifier, reason in stuck)
+        said.append(f"Imports retrying for over an hour: {named}")
+    if manual:
+        named = ", ".join(manual)
+        said.append(f"Unfinished manual imports (repeat one to finish it or see why): {named}")
+    if not said:
         return CheckStatus.OK, "No import is stuck retrying", None
-    named = "; ".join(f"download {identifier}: {reason}" for identifier, reason in stuck)
-    return CheckStatus.WARNING, f"Imports retrying for over an hour: {named}", None
+    return CheckStatus.WARNING, ". ".join(said), None
 
 
 def _file_analysis_outcome(enabled: bool, ffprobe: str | None) -> Outcome:
@@ -910,9 +917,11 @@ class DiagnosticsService:
         indexer_backoff: Callable[[], tuple[int, tuple[str, ...], bool]] | None = None,
         file_analysis: Callable[[], tuple[bool, str | None]] | None = None,
         stuck_imports: Callable[[], Sequence[tuple[str, str]]] | None = None,
+        manual_imports: Callable[[], Sequence[str]] = tuple,
     ) -> None:
         self._jobs = jobs
         self._stuck_imports = stuck_imports
+        self._manual_imports = manual_imports
         self._indexer_backoff = indexer_backoff
         self._file_analysis = file_analysis
         self._providers = providers
@@ -1082,7 +1091,9 @@ class DiagnosticsService:
             )
         if self._stuck_imports is not None:
             # Read from the import service, so it is a live fact too.
-            status, message, guidance = _stuck_imports_outcome(self._stuck_imports())
+            status, message, guidance = _stuck_imports_outcome(
+                self._stuck_imports(), self._manual_imports()
+            )
             components.append(
                 (
                     replace(

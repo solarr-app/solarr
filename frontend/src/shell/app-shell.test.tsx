@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 
+import { mediaKinds } from '../test/media-kinds'
 import { wideLayoutQuery } from '../design/use-media-query'
 import type { MessageKey } from '../i18n/catalog'
 import { loadCatalog } from '../i18n/catalog-loader'
@@ -41,6 +42,9 @@ function stubLibrary(
   const fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
     const pathname = new URL(raw, 'http://solarr.invalid').pathname
+    if (pathname === '/api/v1/media-kinds') {
+      return Promise.resolve(Response.json(mediaKinds))
+    }
     if (pathname === '/api/v1/metadata/search') {
       return Promise.resolve(Response.json({ candidates, unavailable: [] }))
     }
@@ -53,6 +57,7 @@ function stubLibrary(
           {
             cutoff: null,
             cutoff_format_score: 0,
+            domain: 'video',
             format_scores: {},
             groups: [['webdl-1080p']],
             id: 1,
@@ -100,9 +105,12 @@ function stubLibrary(
 
 function metadataCandidate(overrides: Readonly<Record<string, unknown>> = {}) {
   return {
+    abridged: null,
+    authors: [],
     held: null,
     id: '438631',
     kind: 'movie',
+    narrators: [],
     namespace: 'tmdb',
     overview: 'Paul Atreides arrives on Arrakis.',
     poster: false,
@@ -1169,3 +1177,18 @@ test('an editor is offered adding and importing but not settings', () => {
 function TabTitle() {
   return <output data-testid="tab-title">{usePageTabTitle()}</output>
 }
+
+test('the palette tells two recordings of a book apart by who reads them', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const user = userEvent.setup()
+  const recording = (id: string, narrator: string) =>
+    metadataCandidate({ id, kind: 'audiobook', namespace: 'audible', narrators: [narrator] })
+  stubLibrary([], [recording('com:A', 'Scott Brick'), recording('com:B', 'Simon Vance')])
+  renderApp(shell())
+
+  await user.click(await screen.findByRole('button', { name: /^Search/ }))
+  await user.type(screen.getByRole('combobox', { name: 'Search' }), 'du')
+
+  expect(await screen.findByRole('option', { name: /Read by Scott Brick/ })).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: /Read by Simon Vance/ })).toBeInTheDocument()
+})
