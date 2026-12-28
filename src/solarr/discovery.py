@@ -24,7 +24,7 @@ from pathlib import PurePosixPath
 from typing import Protocol
 
 from solarr.library import RootFolderService
-from solarr.media import LibraryTarget, MovieRecord, TvRecord
+from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
 from solarr.metadata import MetadataProviderService
 from solarr.plugins import ActivationError
 from solarr_plugin_api import (
@@ -70,7 +70,7 @@ class MetadataAdd(Protocol):
         path: str,
         monitored: bool = ...,
         item_monitoring: bool | Mapping[str, bool] = ...,
-    ) -> MovieRecord | TvRecord: ...
+    ) -> MovieRecord | TvRecord | AudiobookRecord: ...
 
 
 class HeldTargets(Protocol):
@@ -101,6 +101,12 @@ class KindBinding:
     monitoring_choices: (
         Mapping[str, Callable[[MetadataResult, date], Mapping[str, bool]]] | None
     ) = None
+    #: Alternate folder when the default destination is already held by another
+    #: target; keeps collision disambiguation inside the owning media module.
+    disambiguated_folder: Callable[[MetadataResult], str] | None = None
+    #: Whether a search naming no kind asks for this one too. A search naming
+    #: it always does.
+    in_unfiltered_search: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +142,7 @@ class DiscoveryService:
         kinds: Mapping[MetadataKind, KindBinding],
         held: HeldTargets,
         *,
+        path_in_use: Callable[[str], bool] | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if not kinds:
@@ -144,6 +151,7 @@ class DiscoveryService:
         self._root_folders = root_folders
         self._kinds = dict(kinds)
         self._held = held
+        self._path_in_use = path_in_use
         self._now = now
 
     @property
@@ -247,6 +255,13 @@ class DiscoveryService:
         folder = self._root_folders.get(root_folder_key)
         name = (binding.folder or _folder_name)(metadata)
         destination = path or str(PurePosixPath(folder.path) / name)
+        if (
+            not path
+            and binding.disambiguated_folder is not None
+            and self._path_in_use is not None
+            and self._path_in_use(destination)
+        ):
+            destination = str(PurePosixPath(folder.path) / binding.disambiguated_folder(metadata))
         # Resolved before the write, so an add that finds the target already
         # present can name it without depending on the failed write's result.
         existing = LibraryTarget(binding.owner, target_key_from_external_ids(metadata))
@@ -270,7 +285,9 @@ class DiscoveryService:
 
     def _requested(self, kinds: Sequence[str]) -> tuple[MetadataKind, ...]:
         if not kinds:
-            return tuple(self._kinds)
+            return tuple(
+                kind for kind, binding in self._kinds.items() if binding.in_unfiltered_search
+            )
         resolved: list[MetadataKind] = []
         for name in dict.fromkeys(kinds):
             resolved.append(self._kind(name))

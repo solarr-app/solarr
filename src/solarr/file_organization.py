@@ -19,7 +19,16 @@ from solarr.host import WriteCoordinator
 from solarr.jobs import JobService
 from solarr.library_folders import open_to_readers
 from solarr.managed_paths import open_directory_no_follow
-from solarr.media import FileFacts, LibraryTarget, MediaItem, TargetPresentation, states_media
+from solarr.media import (
+    FileFacts,
+    ImportUnit,
+    LibraryTarget,
+    MediaItem,
+    TargetPresentation,
+    UnitPart,
+    classifier_for,
+    states_media,
+)
 from solarr.queue import ImportUnfinishedError, UnfinishedImport
 from solarr.subtitle_files import renamed_subtitle, subtitles_of
 from solarr.transaction import commit_pending
@@ -137,7 +146,7 @@ class FileOrganizationService:
         module_for: Callable[[str], OrganizableModule | None],
         files_for: Callable[[LibraryTarget], tuple[ItemFile, ...]],
         location_for: Callable[[LibraryTarget], ManagedLocation | None],
-        destination_for: Callable[[LibraryTarget, PurePosixPath, str, tuple[str, ...]], Path],
+        destination_for: Callable[[LibraryTarget, PurePosixPath, str, tuple[str, ...], int], Path],
         item_changed: Callable[[LibraryTarget, str], None] = lambda _target, _item: None,
         facts_for: Callable[[ItemFile], FileFacts | None] = lambda _file: None,
         awaits_reading: Callable[[str], bool] = lambda _path: False,
@@ -270,20 +279,31 @@ class FileOrganizationService:
             identity = _identity(source_path)
             items = tuple(expanded[key] for key in item_keys)
             facts = self._facts_for(records[0])
+            classifier = classifier_for(module)
+            unit = ImportUnit((UnitPart(source_path, "primary"),))
+
+            def layout_path(file: FileFacts | None) -> PurePosixPath:
+                unit_layout = classifier.unit_layout(items, unit, file)
+                (relative,) = unit_layout.relative_files
+                return unit_layout.target_folder / relative
+
             if (
                 facts is not None
                 and facts.media is None
                 and self._awaits_reading(source)
-                and states_media(lambda file: module.import_layout(items, file), facts)
+                and states_media(layout_path, facts)
             ):
                 # Renaming now would take the media facts out of a name only
                 # to put them back once the reading lands.
                 raise ValueError("file analysis has not read this file yet; try again later")
+            layout = classifier.unit_layout(items, unit, facts)
+            (relative,) = layout.relative_files
             destination = self._destination_for(
                 target,
-                module.import_layout(items, facts),
+                layout.target_folder / relative,
                 source_path.suffix,
                 item_keys,
+                len(layout.target_folder.parts),
             )
             _relative_below(destination, Path(target_path))
             if source == str(destination):

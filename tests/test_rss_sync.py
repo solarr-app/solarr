@@ -1505,6 +1505,7 @@ def _build_domain_host(
     releases: tuple[Release, ...],
     *,
     colliding_movies: bool = False,
+    acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
 ) -> Host:
     """Host with MovieModule (Dune 2021, Your Name 2016), TvModule, and audiobook Dune."""
 
@@ -1647,6 +1648,7 @@ def _build_domain_host(
         acquisitions,
         tags.tag_ids,
         settings,
+        acquisition_enabled=acquisition_enabled,
     )
     return Host(
         sync,
@@ -1752,3 +1754,25 @@ def test_rss_same_domain_ambiguity_still_skips(tmp_path: Path) -> None:
 
     assert host.grabbed() == []
     assert "0 of 0 matches judged" in summary
+
+
+def test_rss_groups_drops_disabled_owner_claim_before_ambiguity_check(tmp_path: Path) -> None:
+    title = "Dune.2021.1080p.BluRay.x264-AUDIOBOOK"
+    release = Release(
+        title,
+        "http://feed.invalid/t/dune-both.torrent",
+        protocol="torrent",
+        categories=(2040, 3030),
+    )
+    host = _build_domain_host(
+        tmp_path,
+        (release,),
+        acquisition_enabled=lambda owner: owner != "audiobook",
+    )
+
+    modules = {module.owner: module for module in host.modules()}
+    claims = ClaimCoordinator(host.modules()).resolve(title, categories=release.categories)
+    assert {claim.target for claim in claims} == {DUNE_MOVIE, DUNE_AUDIOBOOK}
+
+    groups, _held = host.sync._groups(modules, ((release, "feed"),))
+    assert list(groups) == [(DUNE_MOVIE, ("default",))]

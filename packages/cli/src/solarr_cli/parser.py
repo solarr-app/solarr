@@ -39,6 +39,7 @@ SOURCES = (
 )
 MODIFIERS = ("none", "regional", "screener", "rawhd", "brdisk", "remux")
 INTERPRETATION_SHAPES = ("unnumbered", "season-episode", "absolute-episode", "dated-episode")
+QUALITY_DOMAINS = ("video", "audiobook")
 
 
 def build_parser(host: Host | None) -> argparse.ArgumentParser:
@@ -107,6 +108,16 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
         command = profile_actions.add_parser(action, help=action_help)
         command.add_argument("key", help="its key")
         command.add_argument("--name", required=True, help="its display name")
+        command.add_argument(
+            "--domain",
+            choices=QUALITY_DOMAINS,
+            default="video" if action == "add" else None,
+            help=(
+                "quality domain for this profile"
+                if action == "add"
+                else "quality domain for this profile; omit to keep the stored domain"
+            ),
+        )
         command.add_argument(
             "--group",
             action="append",

@@ -1453,15 +1453,16 @@ class ImportPlacement:
                     )
                     if destination in planned_destinations:
                         continue
+                    self.units.refuse_held(target, keys, str(destination))
                     self._refuse_foreign_destination(target, destination, keys)
                     make_folders(destination.parent)
-                except (OSError, ValueError):
+                except (OSError, ValueError, ImportUnfinishedError):
                     continue
                 planned_destinations.add(destination)
                 planned_keys.update(keys)
                 key = (source, destination)
                 if (
-                    same_entry(destination, source)
+                    self._already_placed_intact(record, source, destination, keys)
                     or key in pre_staged
                     or (pre_stage_errors is not None and key in pre_stage_errors)
                 ):
@@ -1502,15 +1503,18 @@ class ImportPlacement:
                     # Naming that gives two items one name (ADR-0050) must not
                     # let a later file overwrite one this import just placed.
                     raise ValueError(f"destination {destination} is already this import's file")
-                self._place_at(
-                    target,
-                    destination,
-                    source,
-                    keys,
-                    pre_staged=pre_staged,
-                    pre_stage_errors=pre_stage_errors,
-                    defer_copy=defer_copy,
-                )
+                self.units.refuse_held(target, keys, str(destination))
+                self._refuse_foreign_destination(target, destination, keys)
+                if not self._already_placed_intact(record, source, destination, keys):
+                    self._place_at(
+                        target,
+                        destination,
+                        source,
+                        keys,
+                        pre_staged=pre_staged,
+                        pre_stage_errors=pre_stage_errors,
+                        defer_copy=defer_copy,
+                    )
             except (OSError, ValueError, ImportUnfinishedError) as error:
                 # A name an unfinished import holds fails its own file only:
                 # what was already placed stays recorded.
@@ -1536,6 +1540,34 @@ class ImportPlacement:
             )
         notes.extend(rejections)
         return placed, notes, failures
+
+    def _already_placed_intact(
+        self,
+        record: AcquisitionRecord,
+        source: Path,
+        destination: Path,
+        item_keys: tuple[str, ...],
+    ) -> bool:
+        """Whether ``destination`` already holds this acquisition's regular file intact."""
+
+        try:
+            src = os.lstat(source)
+            dst = os.lstat(destination)
+        except OSError:
+            return False
+        if not (stat.S_ISREG(src.st_mode) and stat.S_ISREG(dst.st_mode)):
+            return False
+        if (src.st_dev, src.st_ino) == (dst.st_dev, dst.st_ino):
+            return True
+        if dst.st_size != src.st_size:
+            return False
+        existing = [self._files.get(record.target, key) for key in item_keys]
+        return all(
+            item_file is not None
+            and item_file.acquisition_id == record.id
+            and item_file.path == str(destination)
+            for item_file in existing
+        )
 
     def _unit_destination(
         self,

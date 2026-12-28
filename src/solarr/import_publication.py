@@ -147,6 +147,8 @@ class ImportPublisher:
             if not root.is_dir() or (superseded and unavailable_root(root)):
                 raise RootUnavailableError(f"root folder {root} is not available")
             for part in parts:
+                if not stat.S_ISREG(os.lstat(part.source).st_mode):
+                    raise PublicationRefusedError(f"not a regular file: {part.source}")
                 if self._recorded_elsewhere(target, item_keys, str(part.destination)):
                     raise PublicationRefusedError(
                         f"destination {part.destination} is already the recorded file of "
@@ -201,7 +203,9 @@ class ImportPublisher:
         try:
             identities: dict[int, PartIdentity] = {}
             for part in entry.parts:
-                identities[part.position] = _stage(root, Path(part.source), Path(part.staged))
+                identities[part.position] = _stage(
+                    root, Path(part.source), Path(part.staged), Path(part.destination)
+                )
             _sync(root, (Path(part.staged).parent for part in entry.parts))
             return self._writes.run(lambda: self._journal.record_staged(entry.id, identities))
         except Exception as error:
@@ -432,9 +436,10 @@ class ImportPublisher:
         if not self._target_exists(entry.target):
             raise LookupError("the title this import is for is no longer in the library")
         for part in entry.parts:
-            if _look(part.staged) != part.identity:
+            step = self._step(entry, part)
+            if step != "placed" and _look(part.staged) != part.identity:
                 raise PublicationRefusedError(f"staged file {part.staged} changed or is gone")
-            if self._step(entry, part) is None:
+            if step is None:
                 raise PublicationRefusedError(_in_the_way(part.destination))
 
     def _recorded(
@@ -585,9 +590,42 @@ def _look(path: str | Path) -> PartIdentity | None:
     return PartIdentity(found.st_ino, found.st_size)
 
 
-def _stage(root: Path, source: Path, staged: Path) -> PartIdentity:
-    if not stat.S_ISREG(os.lstat(source).st_mode):
+def _same_regular(source_stat: os.stat_result, destination: Path) -> os.stat_result | None:
+    """Stat result when ``destination`` is the same regular file without following links."""
+
+    try:
+        destination_stat = os.lstat(destination)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    if not stat.S_ISREG(destination_stat.st_mode):
+        return None
+    if (source_stat.st_dev, source_stat.st_ino) != (
+        destination_stat.st_dev,
+        destination_stat.st_ino,
+    ):
+        return None
+    return destination_stat
+
+
+def _stage(root: Path, source: Path, staged: Path, destination: Path | None = None) -> PartIdentity:
+    source_stat = os.lstat(source)
+    if not stat.S_ISREG(source_stat.st_mode):
         raise ValueError(f"not a regular file: {source}")
+    if destination is not None and (same := _same_regular(source_stat, destination)) is not None:
+        with _folder(root, destination.parent) as folder:
+            descriptor = os.open(destination.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=folder)
+            try:
+                found = os.fstat(descriptor)
+                if not stat.S_ISREG(found.st_mode):
+                    raise ValueError(f"not a regular file: {destination}")
+                if (found.st_dev, found.st_ino) != (same.st_dev, same.st_ino):
+                    raise PublicationRefusedError(
+                        f"destination {destination} changed while staging"
+                    )
+                fsync_where_supported(descriptor)
+            finally:
+                os.close(descriptor)
+        return PartIdentity(found.st_ino, found.st_size)
     with _folder(root, staged.parent) as folder:
         try:
             os.link(source, staged.name, dst_dir_fd=folder, follow_symlinks=False)

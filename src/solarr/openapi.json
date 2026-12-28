@@ -6231,13 +6231,28 @@
       "MediaKindResponse": {
         "description": "One media kind the host runs: the owner its titles are filed under.",
         "properties": {
+          "acquisition_enabled": {
+            "title": "Acquisition Enabled",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "presentation_kind": {
+            "title": "Presentation Kind",
+            "type": "string"
+          },
+          "quality_domain": {
+            "title": "Quality Domain",
             "type": "string"
           }
         },
         "required": [
-          "id"
+          "id",
+          "presentation_kind",
+          "quality_domain",
+          "acquisition_enabled"
         ],
         "title": "MediaKindResponse",
         "type": "object"
@@ -6264,6 +6279,24 @@
       "MetadataCandidateResponse": {
         "description": "One discovery hit as a client chooses from it.\n\n``held`` is null for a title to add; only an add turns a candidate into a\nlibrary fact. ``namespace`` and ``id`` are repeated back to the\nhost verbatim, which is what makes the add idempotent.",
         "properties": {
+          "abridged": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abridged"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Authors",
+            "type": "array"
+          },
           "held": {
             "anyOf": [
               {
@@ -6285,6 +6318,13 @@
           "namespace": {
             "title": "Namespace",
             "type": "string"
+          },
+          "narrators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Narrators",
+            "type": "array"
           },
           "original_title": {
             "title": "Original Title",
@@ -6323,7 +6363,10 @@
           "year",
           "overview",
           "poster",
-          "held"
+          "held",
+          "authors",
+          "narrators",
+          "abridged"
         ],
         "title": "MetadataCandidateResponse",
         "type": "object"
@@ -7998,6 +8041,17 @@
             "title": "Cutoff Format Score",
             "type": "integer"
           },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
           "format_scores": {
             "additionalProperties": {
               "type": "integer"
@@ -8097,6 +8151,10 @@
       "QualityDefinitionResponse": {
         "description": "One quality the host knows how to rank, as the registry states it.",
         "properties": {
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -8124,6 +8182,7 @@
         "required": [
           "id",
           "name",
+          "domain",
           "source",
           "resolutions",
           "modifier"
@@ -8148,6 +8207,10 @@
           "cutoff_format_score": {
             "title": "Cutoff Format Score",
             "type": "integer"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
           },
           "format_scores": {
             "additionalProperties": {
@@ -8213,6 +8276,7 @@
           "id",
           "key",
           "name",
+          "domain",
           "groups",
           "language",
           "format_scores",
@@ -20821,7 +20885,7 @@
     },
     "/api/v1/metadata/search": {
       "get": {
-        "description": "One search across every media kind this host can add.\n\n``kind`` narrows the search; omitting it is the unified question, and\nthe answer names any kind that could not be searched rather than\nletting a missing provider read as \"nothing matched\".",
+        "description": "One search across the media kinds this host can add.\n\n``kind`` narrows the search; omitting it is the unified question, which\nleaves audiobooks out, and\nthe answer names any kind that could not be searched rather than\nletting a missing provider read as \"nothing matched\".",
         "operationId": "searchMetadata",
         "parameters": [
           {

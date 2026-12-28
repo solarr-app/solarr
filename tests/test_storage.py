@@ -1016,3 +1016,123 @@ def test_a_file_is_read_with_its_parts_in_one_statement(tmp_path: Path) -> None:
         event.remove(engine, "before_cursor_execute", record)
     assert several.parts == parts
     engine.dispose()
+
+
+def test_migration_0063_upgrade_idempotent_and_refuses_lossy_downgrade(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    del real_migrations
+    database = tmp_path / "library.db"
+    _migrate_to(database, "0062_import_unit_journal")
+
+    config = Config()
+    config.set_main_option(
+        "script_location", str(Path(solarr.storage.database.__file__).with_name("migrations"))
+    )
+    config.set_main_option("sqlalchemy.url", f"sqlite+pysqlite:///{database.resolve()}")
+
+    # Simulate an interrupted prior run that left partial tables behind.
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE audiobook_targets (target_id INTEGER PRIMARY KEY, title VARCHAR NOT NULL)"
+        )
+        connection.execute(
+            "CREATE TABLE audiobook_authors (id INTEGER PRIMARY KEY, target_id INTEGER NOT NULL)"
+        )
+
+    command.upgrade(config, "0063_audiobook_catalog")
+
+    tables = (
+        "audiobook_targets",
+        "audiobook_authors",
+        "audiobook_editions",
+        "audiobook_edition_narrators",
+    )
+    with sqlite3.connect(database) as connection:
+        existing = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        assert set(tables) <= existing
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index' "
+                "AND tbl_name = 'audiobook_editions'"
+            ).fetchall()
+        }
+        assert "ix_audiobook_editions_audible" in indexes
+        triggers = {
+            (table, name)
+            for table, name in connection.execute(
+                "SELECT tbl_name, name FROM sqlite_master WHERE type = 'trigger'"
+            ).fetchall()
+        }
+        for table in tables:
+            for event_name in ("insert", "update", "delete"):
+                assert (table, f"catalog_generation_{table}_{event_name}") in triggers
+                assert (table, f"target_revision_{table}_{event_name}") in triggers
+
+    # Empty downgrade succeeds cleanly and drops all 4 tables and triggers.
+    command.downgrade(config, "0062_import_unit_journal")
+    with sqlite3.connect(database) as connection:
+        remaining = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        assert not (set(tables) & remaining)
+
+    # Re-upgrade and verify lossy downgrade is refused before any DDL runs.
+    command.upgrade(config, "0063_audiobook_catalog")
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        target_id = connection.execute(
+            "INSERT INTO library_targets (owner, target_key) VALUES ('audiobook', 'dune') "
+            "RETURNING id"
+        ).fetchone()[0]
+        connection.execute(
+            "INSERT INTO audiobook_targets (target_id, title) VALUES (?, 'Dune')",
+            (target_id,),
+        )
+
+    before = _everything(database)
+    with pytest.raises(RuntimeError, match="audiobook"):
+        command.downgrade(config, "0062_import_unit_journal")
+    assert _everything(database) == before
+
+
+def test_an_interrupted_0063_downgrade_can_be_run_again(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    from .conftest import downgrade_to
+
+    seeded = tmp_path / "seeded.db"
+    _migrate_to(seeded, "0063_audiobook_catalog")
+    clean = tmp_path / "clean.db"
+    shutil.copyfile(seeded, clean)
+    downgrade_to(clean, "0062_import_unit_journal")
+    expected = _everything(clean)
+
+    for step in range(1, 100):
+        database = tmp_path / f"{step}.db"
+        shutil.copyfile(seeded, database)
+        with _interrupted_at(step):
+            try:
+                downgrade_to(database, "0062_import_unit_journal")
+            except _Interrupted:
+                interrupted = True
+            else:
+                interrupted = False
+        if not interrupted:
+            break
+        downgrade_to(database, "0062_import_unit_journal")
+        assert _everything(database) == expected, f"interrupted at step {step}"
+    assert step > 4

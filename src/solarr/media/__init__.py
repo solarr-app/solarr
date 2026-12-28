@@ -9,6 +9,15 @@ from ._naming import (
     TokenRule,
     states_media,
 )
+from .audiobook import (
+    AUDIO_SUFFIXES,
+    DEFAULT_AUDIOBOOK_READER,
+    AudiobookEdition,
+    AudiobookModule,
+    AudiobookRecord,
+    AudiobookReleaseReader,
+)
+from .audiobook import NAMING as AUDIOBOOK_NAMING
 from .availability import Availability, AvailabilityGatedModule
 from .claims import (
     ClaimScopedModule,
@@ -30,6 +39,7 @@ from .content import (
     ImportLayout,
     ImportUnit,
     PartRole,
+    TitleReading,
     UnitCompleteness,
     UnitPart,
     VideoContentClassifier,
@@ -67,9 +77,16 @@ from .tv import (
 )
 
 __all__ = [
+    "AUDIOBOOK_NAMING",
+    "AUDIO_SUFFIXES",
+    "DEFAULT_AUDIOBOOK_READER",
     "DEFAULT_VIDEO_READER",
     "MOVIE_NAMING",
     "TV_NAMING",
+    "AudiobookEdition",
+    "AudiobookModule",
+    "AudiobookRecord",
+    "AudiobookReleaseReader",
     "Availability",
     "AvailabilityGatedModule",
     "ClaimCoordinator",
@@ -112,6 +129,7 @@ __all__ = [
     "TargetPresentation",
     "TargetProvenance",
     "TitleAlias",
+    "TitleReading",
     "TokenRule",
     "TvModule",
     "TvRecord",

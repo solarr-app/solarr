@@ -821,10 +821,13 @@ def test_a_symlinked_source_is_never_followed(tmp_path: Path) -> None:
     (library.transfer / "Book.m4b").symlink_to(secret)
     host = library.host()
 
-    with pytest.raises(ValueError, match="not a regular file"):
+    with pytest.raises(PublicationRefusedError, match="not a regular file"):
         host.publisher.stage(library.begin(host))
 
-    library.assert_old()
+    assert library.listing() == {**library.old, **UNMANAGED}
+    assert library.recorded(host) == list(library.old)
+    assert host.acquisitions.get(library.acquisition.id)[0].state is AcquisitionState.GRABBED
+    assert library.rows() == ([], 0)
 
 
 def test_a_title_gone_by_recovery_is_left_unresolved_with_every_file(tmp_path: Path) -> None:
@@ -1271,3 +1274,75 @@ def test_inode_numbers_past_a_signed_integer_are_kept_exactly(
         host.publisher.retire(host.publisher.publish(staged, library.commit(host)))
 
     library.assert_new()
+
+
+def test_begin_refuses_symlink_and_directory_sources_before_staging(tmp_path: Path) -> None:
+    library = Library(tmp_path, (), ONE)
+    host = library.host()
+    secret = tmp_path / "secret.m4b"
+    secret.write_bytes(b"secret")
+    symlink_src = library.transfer / "link.m4b"
+    symlink_src.symlink_to(secret)
+    dir_src = library.transfer / "dir.m4b"
+    dir_src.mkdir()
+    fifo_src = library.transfer / "fifo.m4b"
+    os.mkfifo(fifo_src)
+
+    for bad_source in (symlink_src, dir_src, fifo_src):
+        with pytest.raises(PublicationRefusedError, match="regular file"):
+            library.begin(host, [PlannedPart(bad_source, library.folder / "Book.m4b")])
+        assert library.rows() == ([], 0)
+        assert list(library.folder.glob("*.solarr-import")) == []
+
+    # Positive control: a regular source still begins normally.
+    entry = library.begin(
+        host, [PlannedPart(library.transfer / "Book.m4b", library.folder / "Book.m4b")]
+    )
+    assert entry.phase == "staging"
+
+    # Recorded-symlink destination replacement stays intact when source is regular.
+    linked_root = tmp_path / "linked-dest"
+    linked_root.mkdir()
+    linked_library, elsewhere = _linked_record(linked_root, "Book.m4b")
+    linked_host = linked_library.host()
+    linked_plan = [
+        PlannedPart(linked_library.transfer / "Book.m4b", linked_library.folder / "Book.m4b")
+    ]
+    staged = linked_host.publisher.stage(linked_library.begin(linked_host, linked_plan))
+    linked_host.publisher.retire(
+        linked_host.publisher.publish(staged, linked_library.commit(linked_host))
+    )
+    assert not (linked_library.folder / "Book.m4b").is_symlink()
+    assert (linked_library.folder / "Book.m4b").read_bytes() == b"the new file"
+    assert elsewhere.read_bytes() == b"the link's target"
+
+
+def test_already_in_place_regular_file_publishes_to_done_without_copying_when_link_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = Library(tmp_path, ONE, ())
+    destination = library.folder / "Book.m4b"
+    host = library.host()
+    copies: list[tuple[Path, Path]] = []
+
+    def forbid_link(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    def count_copy(source: Path, staged: Path) -> None:
+        copies.append((source, staged))
+        raise AssertionError("copy_regular should not be called for already-in-place file")
+
+    monkeypatch.setattr(os, "link", forbid_link)
+    monkeypatch.setattr(import_publication, "copy_regular", count_copy)
+
+    # Same regular file (same dev, ino) at source and destination.
+    plan = [PlannedPart(destination, destination)]
+    entry = library.begin(host, plan)
+    staged = host.publisher.stage(entry)
+    published = host.publisher.publish(staged, library.commit(host))
+    assert published.phase == "retiring"
+    settled = host.publisher.retire(published)
+    assert settled.entry.phase == "done"
+    assert copies == []
+    assert destination.read_bytes() == library.old["Book.m4b"]
+    assert list(library.folder.glob("*.solarr-import")) == []

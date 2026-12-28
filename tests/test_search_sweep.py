@@ -253,7 +253,16 @@ def make_sweep(
     settings = SearchSweepSettings(HostSettingsStore(engine))
     settings.update(SweepConfiguration(True, 6, budget))
     # The sweep reads only the presentation side the fake implements.
-    modules = cast("tuple[MediaTypeModule, ...]", (module,))
+    by_owner: dict[str, FakeModule] = {"tv": module}
+    for target in dates:
+        by_owner.setdefault(
+            target.owner,
+            FakeModule(
+                target.owner,
+                {t: items for t, items in dates.items() if t.owner == target.owner},
+            ),
+        )
+    modules = cast("tuple[MediaTypeModule, ...]", tuple(by_owner.values()))
     sweep = SearchSweep(
         lambda: modules,
         unmet,

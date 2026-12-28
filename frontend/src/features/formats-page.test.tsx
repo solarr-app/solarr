@@ -614,7 +614,20 @@ test('a clone is written as a new format and leaves the one it copied alone', as
 })
 
 /** The media kinds a host running both modules lists. */
-const bothKinds = json([{ id: 'movie' }, { id: 'tv' }])
+const bothKinds = json([
+  {
+    id: 'movie',
+    presentation_kind: 'movie',
+    quality_domain: 'video',
+    acquisition_enabled: true,
+  },
+  {
+    id: 'tv',
+    presentation_kind: 'series',
+    quality_domain: 'video',
+    acquisition_enabled: true,
+  },
+])
 
 /** Radarr's guide format, stored for movies alone. */
 const movieLq = {
@@ -1343,4 +1356,86 @@ test('formats hide the only-restriction badge while media-kinds is pending or fa
   renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
   const failedRow = await screen.findByTestId('format-all-video')
   expect(failedRow).not.toHaveTextContent(onlyText)
+})
+
+test('formats do not badge video-domain formats', async () => {
+  const allVideo = { ...hdBloat, key: 'all-video', media_kinds: ['movie', 'tv'], name: 'All Video' }
+  const moviesOnly = { ...movieLq, key: 'movies-only', media_kinds: ['movie'], name: 'Movies Only' }
+  const audiobooksOnly = {
+    ...movieLq,
+    id: 9,
+    key: 'audiobooks-only',
+    media_kinds: ['audiobook'],
+    name: 'Unabridged',
+  }
+  const hostKinds = json([
+    {
+      id: 'audiobook',
+      presentation_kind: 'audiobook',
+      quality_domain: 'audiobook',
+      acquisition_enabled: false,
+    },
+    {
+      id: 'movie',
+      presentation_kind: 'movie',
+      quality_domain: 'video',
+      acquisition_enabled: true,
+    },
+    {
+      id: 'tv',
+      presentation_kind: 'series',
+      quality_domain: 'video',
+      acquisition_enabled: true,
+    },
+  ])
+  const { requests } = stubHost({
+    '/api/v1/custom-formats': (request) =>
+      request.method === 'POST'
+        ? Response.json({ ...allVideo, id: 10, key: 'video-default', name: 'Video Default' })
+        : Response.json([allVideo, moviesOnly, audiobooksOnly]),
+    '/api/v1/custom-formats/translate': json({ formats: [dolbyVisionTranslated] }),
+    '/api/v1/media-kinds': hostKinds,
+    '/api/v1/quality-profiles': json(profiles),
+  })
+  const user = userEvent.setup()
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  const allVideoRow = await screen.findByTestId('format-all-video')
+  const moviesOnlyRow = screen.getByTestId('format-movies-only')
+  const audiobooksOnlyRow = screen.getByTestId('format-audiobooks-only')
+
+  expect(allVideoRow).not.toHaveTextContent(
+    label('formats.mediaKinds.only', {
+      kinds: source.formatList([label('mediaKind.movie'), label('mediaKind.tv')]),
+    }),
+  )
+  expect(moviesOnlyRow).toHaveTextContent(
+    label('formats.mediaKinds.only', { kinds: label('mediaKind.movie') }),
+  )
+  expect(audiobooksOnlyRow).toHaveTextContent(
+    label('formats.mediaKinds.only', { kinds: 'Audiobooks' }),
+  )
+
+  await user.click(screen.getByRole('button', { name: label('formats.create') }))
+  await user.type(screen.getByLabelText(label('formats.name'), { exact: false }), 'Video Default')
+  expect(screen.getByRole('checkbox', { name: label('mediaKind.movie') })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: label('mediaKind.tv') })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  await user.click(screen.getByRole('button', { name: label('formats.save') }))
+
+  expect(
+    await screen.findByText(label('formats.saved', { name: 'Video Default' })),
+  ).toBeInTheDocument()
+  expect(await sent(requests, 'POST', '/api/v1/custom-formats')).toMatchObject({
+    media_kinds: ['movie', 'tv'],
+    name: 'Video Default',
+  })
+
+  pasteDocument([dolbyVision])
+  await user.click(screen.getByRole('button', { name: label('formats.import.submit') }))
+  await screen.findByTestId('format-import-report')
+  expect(await sent(requests, 'POST', '/api/v1/custom-formats/translate')).toMatchObject({
+    media_kinds: ['movie', 'tv'],
+  })
 })

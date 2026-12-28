@@ -13,6 +13,7 @@ import {
   toCustomFormat,
   toHistoryRow,
   toLibraryRow,
+  toMediaKind,
   toPage,
   toPluginInstance,
   toPluginManifest,
@@ -35,6 +36,7 @@ import {
   type CustomFormatRow,
   type HistoryRow,
   type LibraryRow,
+  type MediaKindRow,
   type PageEnvelope,
   type PluginInstanceRow,
   type PluginManifestRow,
@@ -1050,8 +1052,8 @@ export const qualitySizesQuery = () =>
 export const mediaKindsQuery = () =>
   queryOptions({
     queryKey: ['media-kinds'] as const,
-    queryFn: async (): Promise<readonly string[]> =>
-      (await listMediaKinds(reading())).data.map((row) => row.id),
+    queryFn: async (): Promise<readonly MediaKindRow[]> =>
+      (await listMediaKinds(reading())).data.map(toMediaKind),
     staleTime: Infinity,
   })
 

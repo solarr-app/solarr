@@ -152,6 +152,7 @@ class RssSync:
         availability: AvailabilityGate | None = None,
         indexer_slots: IndexerSlots = INDEXER_SLOTS,
         pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
+        acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
     ) -> None:
         self._modules = modules
         self._pack_rule = pack_rule
@@ -162,6 +163,7 @@ class RssSync:
         self._tag_ids_for = tag_ids_for
         self._settings = settings
         self._indexer_slots = indexer_slots
+        self._acquisition_enabled = acquisition_enabled
 
     def task(self) -> ScheduledTask:
         return ScheduledTask(
@@ -186,7 +188,12 @@ class RssSync:
         request = FeedRequest(
             tuple(
                 sorted(
-                    {category for module in modules.values() for category in module.feed_categories}
+                    {
+                        category
+                        for module in modules.values()
+                        if self._acquisition_enabled(module.owner)
+                        for category in module.feed_categories
+                    }
                 )
             )
         )
@@ -346,12 +353,15 @@ class RssSync:
         for release, source in releases:
             try:
                 claims = coordinator.resolve(release.title, categories=release.categories)
-                targets = {claim.target for claim in claims}
+                enabled_claims = frozenset(
+                    claim for claim in claims if self._acquisition_enabled(claim.target.owner)
+                )
+                targets = {claim.target for claim in enabled_claims}
                 if len(targets) != 1:
                     # Nothing in the library, or more than one target: not ours to guess.
                     continue
                 (target,) = targets
-                preferred = modules[target.owner].select(target, claims)
+                preferred = modules[target.owner].select(target, enabled_claims)
             except Exception as error:  # noqa: BLE001 -- one title never ends the pass
                 logger.warning(
                     "RSS release %r was not resolved: %s", release.title, strip_urls(str(error))

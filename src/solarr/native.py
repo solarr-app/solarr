@@ -19,6 +19,7 @@ from solarr.media import (
     LibraryTarget,
     MediaClaim,
     MovieRecord,
+    ReleaseReading,
     TargetPresentation,
     TvRecord,
     item_summary,
@@ -43,7 +44,7 @@ from solarr.readmodel import (
 from solarr.search_operations import SearchOperation
 from solarr.storage import MediaInfoReading, RootFolder, StoredTargetMetadata, TargetDetails
 from solarr.upgrades import UpgradeCandidate
-from solarr_parser import ParsedRelease, Source
+from solarr_parser import Detection, Modifier, ParsedRelease, Resolution, Source, normalize_title
 from solarr_plugin_api import MetadataCandidate, PluginManifest
 
 
@@ -200,6 +201,44 @@ def interpretation_payload(release: ParsedRelease) -> dict[str, object]:
     }
 
 
+def _reading_interpretation_payload(
+    reading: ReleaseReading, shown: TargetPresentation
+) -> dict[str, object]:
+    """Project a non-video ``ReleaseReading`` into the wire interpretation shape."""
+
+    if isinstance(reading.detail, ParsedRelease):
+        return interpretation_payload(reading.detail)
+    return {
+        "release_title": reading.release_title,
+        "title": shown.title,
+        "title_without_year": shown.title,
+        "normalized_title": normalize_title(shown.title),
+        "all_titles": [shown.title],
+        "year": shown.year,
+        "quality": {
+            "source": Source.UNKNOWN.value,
+            "resolution": int(Resolution.UNKNOWN),
+            "modifier": Modifier.NONE.value,
+            "revision": {
+                "version": reading.revision.version,
+                "real": reading.revision.real,
+                "is_repack": reading.revision.is_repack,
+            },
+            "source_detection": Detection.UNKNOWN.value,
+            "resolution_detection": Detection.UNKNOWN.value,
+        },
+        "languages": [language.value for language in reading.languages],
+        "release_group": reading.release_group,
+        "release_hash": None,
+        "edition": reading.edition,
+        "episodes": None,
+        "tmdb_id": None,
+        "imdb_id": None,
+        "hardcoded_subs": None,
+        "subtitle_languages": [],
+    }
+
+
 def resolution_payload(
     release_value: str,
     neutral: tuple[ParsedRelease, ...],
@@ -223,7 +262,7 @@ def resolution_payload(
             "title": shown.title,
             "items": [item.key for item in claim.items],
             "item_labels": [labels.get(item.key, item.key) for item in claim.items],
-            "interpretation": interpretation_payload(claim.interpretation),
+            "interpretation": _reading_interpretation_payload(claim.reading, shown),
         }
 
     def claim_order(claim: MediaClaim) -> tuple[str, str, tuple[str, ...], str]:
@@ -231,7 +270,7 @@ def resolution_payload(
             claim.target.owner,
             claim.target.key,
             tuple(item.key for item in claim.items),
-            claim.interpretation.release_title,
+            claim.reading.release_title,
         )
 
     return {
@@ -304,6 +343,7 @@ def quality_definition_payload(definition: QualityDefinition) -> dict[str, objec
     return {
         "id": definition.id,
         "name": definition.name,
+        "domain": definition.domain,
         "source": definition.source.value
         if definition.source is not None
         else Source.UNKNOWN.value,
@@ -317,6 +357,7 @@ def quality_profile_payload(profile: QualityProfile) -> dict[str, object]:
         "id": profile.id,
         "key": profile.key,
         "name": profile.name,
+        "domain": profile.domain,
         "groups": [list(group.definition_ids) for group in profile.groups],
         "language": profile.language.value if profile.language is not None else None,
         "format_scores": dict(sorted(profile.format_scores.items())),
@@ -1056,6 +1097,9 @@ def metadata_candidate_payload(
         # (ADR-0038).
         "poster": bool(candidate.poster_url),
         "held": None if held is None else {"owner": held.owner, "key": held.key},
+        "authors": list(candidate.authors),
+        "narrators": list(candidate.narrators),
+        "abridged": candidate.abridged,
     }
 
 

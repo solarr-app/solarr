@@ -463,6 +463,7 @@ def test_a_declared_response_still_carries_every_field_it_did(tmp_path: Path) ->
         "id",
         "key",
         "name",
+        "domain",
         "groups",
         "language",
         "format_scores",

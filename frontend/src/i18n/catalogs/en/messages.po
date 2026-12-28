@@ -2095,6 +2095,16 @@ msgstr "Audio: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "kind.audiobook"
+msgstr "Audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.audiobook"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.title"
 msgstr "Automatic search"
 
@@ -3726,11 +3736,6 @@ msgstr "Every finished download is in use by the library."
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "formats.test.mediaKind.every"
-msgstr "Every kind"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "formats.import.mediaKind.every"
 msgstr "Every kind"
 
 #. js-lingui-explicit-id
@@ -5457,6 +5462,11 @@ msgstr "Movies"
 #: src/i18n/message-manifest.ts
 msgid "naming.scheme.movie"
 msgstr "Movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "formats.import.mediaKind.every"
+msgstr "Movies and series"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

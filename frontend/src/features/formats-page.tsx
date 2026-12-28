@@ -15,6 +15,7 @@ import type {
   CustomFormatRow,
   FormatTestResult,
   FormatVerdictRow,
+  MediaKindRow,
   QualityProfileRow,
   SpecificationRow,
 } from '../api/reads'
@@ -67,7 +68,8 @@ import {
 export function FormatsPage() {
   const t = useTranslate()
   const formats = useQuery(customFormatsQuery())
-  const knownKinds = useQuery(mediaKindsQuery()).data ?? []
+  const hostKinds = useQuery(mediaKindsQuery()).data ?? []
+  const knownKinds = videoDomainKinds(hostKinds)
   const [draft, setDraft] = useState<FormatDraft | null>(null)
   // What the last save stored, announced on the page rather than inside the
   // editor: the editor closes on success, and a confirmation that leaves with
@@ -554,7 +556,7 @@ function MediaKindsField({
   value: readonly string[]
 }>) {
   const t = useTranslate()
-  const kinds = useQuery(mediaKindsQuery()).data ?? []
+  const kinds = (useQuery(mediaKindsQuery()).data ?? []).map((kind) => kind.id)
   if (kinds.length < 2) return null
   const ticked = value.length === 0 ? kinds : kinds.filter((kind) => value.includes(kind))
   return (
@@ -698,7 +700,7 @@ function SpecificationFields({
 function ReleaseTester() {
   const t = useTranslate()
   const profiles = useQuery(qualityProfilesQuery())
-  const kinds = useQuery(mediaKindsQuery()).data ?? []
+  const kinds = (useQuery(mediaKindsQuery()).data ?? []).map((kind) => kind.id)
   const test = useTestFormats()
   const [title, setTitle] = useState('')
   const [size, setSize] = useState('')
@@ -1180,6 +1182,16 @@ function nameTaken(draft: FormatDraft, formats: readonly CustomFormatRow[]): boo
   )
 }
 
+/**
+ * Media kinds in the video quality domain, which form the default scope for
+ * custom formats and suppress the restriction badge on legacy video formats.
+ * Falls back to the full list when a response carries no video-domain entry.
+ */
+function videoDomainKinds(kinds: readonly MediaKindRow[]): readonly string[] {
+  const video = kinds.filter((kind) => kind.qualityDomain === 'video')
+  return (video.length > 0 ? video : kinds).map((kind) => kind.id)
+}
+
 /** Whether a scope covers every media kind the host runs. */
 function coversAllKinds(mediaKinds: readonly string[], knownKinds: readonly string[]): boolean {
   return knownKinds.length > 0 && knownKinds.every((kind) => mediaKinds.includes(kind))
@@ -1364,7 +1376,9 @@ function FormatImport({
   surface,
 }: Readonly<{ rows: readonly CustomFormatRow[]; surface: UpstreamSurface }>) {
   const t = useTranslate()
-  const kinds = useQuery(mediaKindsQuery()).data ?? []
+  const hostKinds = useQuery(mediaKindsQuery()).data ?? []
+  const kinds = hostKinds.map((kind) => kind.id)
+  const defaultKinds = videoDomainKinds(hostKinds)
   const translate = useTranslateCustomFormats()
   const importOne = useImportCustomFormats()
   const save = useSaveCustomFormat()
@@ -1378,8 +1392,9 @@ function FormatImport({
   const [report, setReport] = useState<readonly ImportOutcome[] | null>(null)
   const ready = text.trim().length > 0
   // A guide written for one application is usually imported for its kind, so
-  // the same names can stand beside the other's; "Every kind" sends all known kinds.
-  const mediaKinds = mediaKind.length > 0 ? [mediaKind] : [...kinds]
+  // the same names can stand beside the other's; the default scope covers the
+  // video kinds so newly registered non-video modules are not pulled in silently.
+  const mediaKinds = mediaKind.length > 0 ? [mediaKind] : [...defaultKinds]
 
   const run = async () => {
     setFailure(null)

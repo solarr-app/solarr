@@ -16,6 +16,7 @@ class QualityDefinitionResponse:
     """One quality the host knows how to rank, as the registry states it.
 
     Attributes:
+        domain (str):
         id (str):
         modifier (str):
         name (str):
@@ -23,6 +24,7 @@ class QualityDefinitionResponse:
         source (str):
     """
 
+    domain: str
     id: str
     modifier: str
     name: str
@@ -31,6 +33,8 @@ class QualityDefinitionResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        domain = self.domain
+
         id = self.id
 
         modifier = self.modifier
@@ -45,6 +49,7 @@ class QualityDefinitionResponse:
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "domain": domain,
                 "id": id,
                 "modifier": modifier,
                 "name": name,
@@ -58,6 +63,8 @@ class QualityDefinitionResponse:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         d = dict(src_dict)
+        domain = d.pop("domain")
+
         id = d.pop("id")
 
         modifier = d.pop("modifier")
@@ -69,6 +76,7 @@ class QualityDefinitionResponse:
         source = d.pop("source")
 
         quality_definition_response = cls(
+            domain=domain,
             id=id,
             modifier=modifier,
             name=name,

@@ -25,7 +25,14 @@ from solarr.media import (
     TvModule,
     TvRecord,
 )
-from solarr.media._naming import render_template, resolve_values, text_value
+from solarr.media._naming import (
+    NamingTemplateError,
+    TokenRule,
+    check_template,
+    render_template,
+    resolve_values,
+    text_value,
+)
 from solarr_parser import InterpretationShape
 
 _SHOW = LibraryTarget("tv", "the-show")
@@ -221,3 +228,39 @@ def test_tv_templates_are_refused_with_the_reason(
 def test_resolving_refuses_a_setting_no_scheme_declares() -> None:
     with pytest.raises(ValueError, match="unknown naming setting: bogus"):
         resolve_values(MOVIE_NAMING.fields, {"bogus": "x"})
+
+
+def test_braced_token_wrapper_renders_braces_only_when_non_empty() -> None:
+    rules = (TokenRule("Book Title"), TokenRule("Narrator"))
+    assert check_template("{Book Title} {{{Narrator}}}", rules) == ("booktitle", "narrator")
+    assert (
+        render_template(
+            "{Book Title} {{{Narrator}}}",
+            {"Book Title": text_value("Dune"), "Narrator": text_value("Scott Brick")},
+        )
+        == "Dune {Scott Brick}"
+    )
+    assert (
+        render_template(
+            "{Book Title} {{{Narrator}}}",
+            {"Book Title": text_value("Dune"), "Narrator": text_value("")},
+        )
+        == "Dune"
+    )
+    assert (
+        render_template(
+            "{{{Narrator}}} - {Book Title}",
+            {"Book Title": text_value("Dune"), "Narrator": text_value(None)},
+        )
+        == "Dune"
+    )
+    assert (
+        render_template(
+            "A {{{Narrator}}} - {Book Title}",
+            {"Book Title": text_value("Dune"), "Narrator": text_value(None)},
+        )
+        == "A - Dune"
+    )
+    assert render_template("{{Narrator}}", {"Narrator": text_value("Scott Brick")}) == "{Narrator}"
+    with pytest.raises(NamingTemplateError, match="malformed|unmatched"):
+        check_template("{{{Narrator}}", rules)

@@ -255,6 +255,78 @@ def test_release_categories_round_trip_across_plugin_channel(
     assert decoded[0].categories == ()
 
 
+def test_plugin_results_round_trips_audiobook_candidate_and_result() -> None:
+    from datetime import date
+
+    from solarr.plugin_results import decode_result, encode_result
+    from solarr_plugin_api import (
+        MetadataCandidate,
+        MetadataCollection,
+        MetadataCredit,
+        MetadataIdentifier,
+        MetadataKind,
+        MetadataResult,
+    )
+
+    candidate = MetadataCandidate(
+        MetadataKind.AUDIOBOOK,
+        MetadataIdentifier("audible", "B08G9PRS1K"),
+        "The Fellowship of the Ring",
+        year=2021,
+        authors=("J. R. R. Tolkien",),
+        narrators=("Andy Serkis",),
+        abridged=False,
+    )
+    encoded_candidates = encode_result("metadata provider", "search", (candidate,))
+    assert decode_result("metadata provider", "search", encoded_candidates) == (candidate,)
+
+    result = MetadataResult(
+        MetadataKind.AUDIOBOOK,
+        "The Fellowship of the Ring",
+        (MetadataIdentifier("audible", "B08G9PRS1K"),),
+        year=2021,
+        runtime_minutes=1358,
+        collection=MetadataCollection(
+            "The Lord of the Rings",
+            MetadataIdentifier("audible", "B07H2D1W3F"),
+            position="1",
+        ),
+        credits=(
+            MetadataCredit("author", "J. R. R. Tolkien"),
+            MetadataCredit("narrator", "Andy Serkis"),
+        ),
+        publisher="HarperAudio",
+        release_date=date(2021, 9, 16),
+        abridged=False,
+    )
+    encoded_result = encode_result("metadata provider", "lookup", result)
+    assert decode_result("metadata provider", "lookup", encoded_result) == result
+
+    legacy_candidate_json = (
+        '[{"kind":"movie","identifier":{"namespace":"tmdb","value":"120"},"title":"Legacy Film"}]'
+    )
+    assert decode_result("metadata provider", "search", legacy_candidate_json) == (
+        MetadataCandidate(
+            MetadataKind.MOVIE,
+            MetadataIdentifier("tmdb", "120"),
+            "Legacy Film",
+        ),
+    )
+
+    legacy_result_json = (
+        '{"kind":"movie","title":"Legacy Film",'
+        '"identifiers":[{"namespace":"tmdb","value":"120"}],'
+        '"collection":{"title":"Legacy Series",'
+        '"identifier":{"namespace":"tmdb","value":"119"}}}'
+    )
+    assert decode_result("metadata provider", "lookup", legacy_result_json) == MetadataResult(
+        MetadataKind.MOVIE,
+        "Legacy Film",
+        (MetadataIdentifier("tmdb", "120"),),
+        collection=MetadataCollection("Legacy Series", MetadataIdentifier("tmdb", "119")),
+    )
+
+
 def test_repeated_worker_exit_retains_failure_count_until_a_success(
     channel: ProcessPluginChannel,
 ) -> None:

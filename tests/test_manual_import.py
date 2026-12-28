@@ -12,6 +12,7 @@ import json
 import os
 import sqlite3
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,8 +23,11 @@ from fastapi.testclient import TestClient
 import solarr.manual_import
 from solarr.api import create_app
 from solarr.files import ItemFile, ItemFilePart, header_of
-from solarr.media import LibraryTarget
+from solarr.media import AudiobookModule, LibraryTarget
+from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
+from solarr.storage import RootFolder
+from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
 
 from .conftest import run_cli
 from .test_importers import ANIME_FORMAT
@@ -1382,3 +1386,44 @@ def test_folder_claims_parses_each_folder_once_per_domain(
 
     assert {claim.target for claim in claims} == {show}
     assert parsed_folders.count("Show Name") == 1
+
+
+def test_an_audiobook_takes_no_video_and_files_under_its_whole_folder(
+    host: Host, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
+    runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
+    runtime.root_folders.add(RootFolder(None, str(host.library)))
+    folder = host.library / "Frank Herbert" / "Dune"
+    added = runtime.library_writes.add_audiobook(
+        MetadataResult(
+            MetadataKind.AUDIOBOOK,
+            "Dune",
+            (MetadataIdentifier("audible", "com:B002V1OF70"),),
+            credits=(MetadataCredit("author", "Frank Herbert"),),
+        ),
+        owner="audiobook",
+        provider_instance_key="audible",
+        refreshed=datetime(2026, 1, 1, tzinfo=UTC),
+        root_folder_key=str(host.library),
+        profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
+        path=str(folder),
+    )
+    host.write("Dune.mkv", b"a film")
+    chosen = [
+        {
+            "path": "Dune.mkv",
+            "target": f"audiobook/{added.target.key}",
+            "item_keys": ["default"],
+        }
+    ]
+
+    [refused] = _preview(client, host.source, chosen)
+    assert refused["status"] == "blocked"
+    assert refused["reason"] == "this title does not take .mkv files"
+
+    # No suffix is both a video's and a book's, so the folder a book is filed
+    # under is only reached by letting it take this one.
+    monkeypatch.setattr(AudiobookModule, "content_suffixes", frozenset({".mkv"}))
+    [preview] = _preview(client, host.source, chosen)
+    assert preview["destination"] == str(folder / "Dune.mkv")

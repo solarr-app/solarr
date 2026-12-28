@@ -8,12 +8,14 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, and_, select, tuple_
 from sqlalchemy.orm import Session
 
 from solarr.events import EventBus, TargetAdded, TargetRefreshed
 from solarr.host import WriteCoordinator
 from solarr.media import (
+    AudiobookEdition,
+    AudiobookRecord,
     EpisodeRecord,
     LibraryTarget,
     MediaItem,
@@ -23,9 +25,11 @@ from solarr.media import (
     TvRecord,
     distinct_aliases,
 )
+from solarr.media.audiobook import audible_identity, credits_for_role, parse_audible_identifier
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, MinimumAvailability
 from solarr.media.tv import SPECIALS_SEASON, EpisodeChoice, chosen_episode, with_episodes
 from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_refusal
+from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.scene_numbering import (
     SceneNumberLookup,
     merge_scene_numbers,
@@ -43,6 +47,8 @@ from solarr.storage import (
 )
 from solarr.storage.metadata import validate_metadata_result
 from solarr.storage.schema import (
+    AudiobookEditionRow,
+    ItemRow,
     MovieTargetRow,
     QualityProfileRow,
     RootFolderRow,
@@ -213,6 +219,10 @@ def episode_monitoring(
     }
 
 
+#: Stable item key for an audiobook target's primary edition slot.
+DEFAULT_AUDIOBOOK_EDITION_KEY = "default"
+
+
 def _movie_binding_aliases(result: MetadataResult) -> tuple[str, ...]:
     """Return only aliases that add a distinct, indexable movie binding."""
 
@@ -224,6 +234,87 @@ def _series_title_aliases(result: MetadataResult) -> tuple[TitleAlias, ...]:
 
     candidates = (result.original_title, *(title.title for title in result.alternate_titles))
     return tuple(TitleAlias(title) for title in distinct_aliases(result.title, candidates))
+
+
+def _extract_audible_identity(result: MetadataResult) -> tuple[str | None, str | None]:
+    _namespace_ids(result)
+    return audible_identity(result)
+
+
+def _default_audiobook_edition(record: AudiobookRecord) -> AudiobookEdition:
+    return next(edition for edition in record.editions if edition.is_default)
+
+
+def _audiobook_identity_refusal(record: AudiobookRecord, result: MetadataResult) -> str | None:
+    default = _default_audiobook_edition(record)
+    expected_region = default.audible_region.strip().casefold() if default.audible_region else None
+    raw_expected_asin = default.audible_asin if default.audible_asin is not None else record.asin
+    expected_asin = raw_expected_asin.strip().upper() if raw_expected_asin else None
+    if expected_region is None and expected_asin is None:
+        return None
+    got_region, got_asin = _extract_audible_identity(result)
+    if (got_region, got_asin) != (expected_region, expected_asin):
+        return (
+            f"returned audible identity {got_region}:{got_asin} "
+            f"instead of {expected_region}:{expected_asin}"
+        )
+    return None
+
+
+def _audible_held(
+    session: Session,
+    owner: str,
+    identifiers: Collection[MetadataIdentifier],
+) -> dict[MetadataIdentifier, LibraryTarget]:
+    found: dict[MetadataIdentifier, LibraryTarget] = {}
+    asked: dict[tuple[str | None, str], list[MetadataIdentifier]] = {}
+    for identifier in identifiers:
+        if identifier.namespace != "audible":
+            continue
+        region, asin = parse_audible_identifier(identifier.value)
+        if asin is not None:
+            asked.setdefault((region, asin), []).append(identifier)
+    if not asked:
+        return found
+    regional_pairs = [(region, asin) for region, asin in asked if region is not None]
+    bare_asins = [asin for region, asin in asked if region is None]
+    if regional_pairs:
+        for key, region, asin in session.execute(
+            select(
+                TargetRow.target_key,
+                AudiobookEditionRow.audible_region,
+                AudiobookEditionRow.audible_asin,
+            )
+            .join(ItemRow, ItemRow.target_id == TargetRow.id)
+            .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
+            .where(
+                TargetRow.owner == owner,
+                tuple_(
+                    AudiobookEditionRow.audible_region,
+                    AudiobookEditionRow.audible_asin,
+                ).in_(regional_pairs),
+            )
+            .order_by(TargetRow.id, AudiobookEditionRow.is_default.desc())
+        ):
+            for identifier in asked.get((region, asin), ()):
+                found.setdefault(identifier, LibraryTarget(owner, key))
+    if bare_asins:
+        for key, asin in session.execute(
+            select(TargetRow.target_key, AudiobookEditionRow.audible_asin)
+            .join(ItemRow, ItemRow.target_id == TargetRow.id)
+            .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
+            .where(
+                and_(
+                    TargetRow.owner == owner,
+                    AudiobookEditionRow.audible_region.is_(None),
+                    AudiobookEditionRow.audible_asin.in_(bare_asins),
+                )
+            )
+            .order_by(TargetRow.id, AudiobookEditionRow.is_default.desc())
+        ):
+            for identifier in asked.get((None, asin), ()):
+                found.setdefault(identifier, LibraryTarget(owner, key))
+    return found
 
 
 class LibraryWriteService:
@@ -273,7 +364,12 @@ class LibraryWriteService:
                         identifier = asked.get(str(value))
                         if identifier is not None:
                             held.setdefault(identifier, LibraryTarget(owner, key))
-            unread = [one for one in identifiers if one.namespace not in _ID_COLUMNS]
+            held.update(_audible_held(session, owner, identifiers))
+            unread = [
+                one
+                for one in identifiers
+                if one.namespace not in _ID_COLUMNS and one.namespace != "audible"
+            ]
             if unread:
                 for key in session.scalars(
                     select(TargetRow.target_key)
@@ -327,6 +423,7 @@ class LibraryWriteService:
             monitored,
             _item_states(target, (item_key,), item_monitoring),
             self._library._add_movie,
+            expected_domain=VIDEO_DOMAIN,
         )
         if self._events is not None:
             self._events.publish(TargetAdded(record))
@@ -392,7 +489,73 @@ class LibraryWriteService:
             monitored,
             _item_states(target, item_keys, item_monitoring),
             self._library._add_tv,
+            expected_domain=VIDEO_DOMAIN,
             monitor_new_items=monitor_new_items,
+        )
+        if self._events is not None:
+            self._events.publish(TargetAdded(record))
+        return record
+
+    def add_audiobook(
+        self,
+        result: MetadataResult,
+        *,
+        owner: str,
+        provider_instance_key: str,
+        refreshed: datetime,
+        root_folder_key: str,
+        profile_key: str,
+        path: str,
+        monitored: bool = True,
+        item_monitoring: bool | Mapping[str, bool] = True,
+    ) -> AudiobookRecord:
+        validate_metadata_result(result)
+        if result.kind is not MetadataKind.AUDIOBOOK:
+            raise ValueError("audiobook add requires audiobook metadata")
+        target = LibraryTarget(owner, target_key_from_external_ids(result))
+        authors = credits_for_role(result, "author")
+        narrators = credits_for_role(result, "narrator")
+        audible_region, audible_asin = _extract_audible_identity(result)
+        series = "" if result.collection is None else result.collection.title
+        series_position = "" if result.collection is None else result.collection.position
+        default_edition = AudiobookEdition(
+            MediaItem(target, DEFAULT_AUDIOBOOK_EDITION_KEY),
+            is_default=True,
+            language=result.original_language,
+            abridged=result.abridged,
+            runtime_minutes=result.runtime_minutes,
+            release_date=result.release_date,
+            audible_asin=audible_asin,
+            audible_region=audible_region,
+            narrators=narrators,
+        )
+        record = AudiobookRecord(
+            target,
+            result.title,
+            (),
+            result.year,
+            (default_edition,),
+            author=", ".join(authors),
+            authors=authors,
+            narrator=", ".join(narrators),
+            series=series,
+            series_position=series_position,
+            asin=audible_asin,
+            abridged=result.abridged,
+            release_date=result.release_date,
+        )
+        self._commit(
+            record,
+            result,
+            provider_instance_key,
+            refreshed,
+            root_folder_key,
+            profile_key,
+            path,
+            monitored,
+            _item_states(target, (DEFAULT_AUDIOBOOK_EDITION_KEY,), item_monitoring),
+            self._library._add_audiobook,
+            expected_domain=AUDIOBOOK_DOMAIN,
         )
         if self._events is not None:
             self._events.publish(TargetAdded(record))
@@ -555,6 +718,104 @@ class LibraryWriteService:
             self._events.publish(TargetRefreshed(target))
         return outcome
 
+    def refresh_audiobook(
+        self, target: LibraryTarget, fetch: CatalogFetch, refreshed: datetime
+    ) -> RefreshOutcome:
+        """Read an audiobook recording again while keeping secondary editions intact.
+
+        Refuses any answer whose Audible ``(region, asin)`` disagrees with the
+        target's default edition, preserving recording-per-target identity
+        (ADR-0089).
+        """
+
+        held = self._library.audiobook_record(target)
+        held_default = _default_audiobook_edition(held)
+        stored = self._metadata.get(target)
+        primary_asin = held_default.audible_asin or held.asin
+        primary_audible = (
+            f"{held_default.audible_region}:{primary_asin}"
+            if primary_asin is not None and held_default.audible_region
+            else primary_asin
+        )
+        provider, result = fetch(
+            MetadataKind.AUDIOBOOK,
+            _lookup_identifiers(
+                stored.result.identifiers if stored is not None else (),
+                (("audible", primary_audible),),
+            ),
+            None if stored is None else stored.provider_instance_key,
+            lambda answer: _audiobook_identity_refusal(held, answer),
+            _always_native,
+        )
+        validate_metadata_result(result)
+        if result.kind is not MetadataKind.AUDIOBOOK:
+            raise ValueError("audiobook refresh requires audiobook metadata")
+        metadata = StoredTargetMetadata(target, result, provider, refreshed)
+        changed = False
+        title = held.title
+
+        def run() -> None:
+            nonlocal changed, title
+            record = self._library.audiobook_record(target)
+            refusal = _audiobook_identity_refusal(record, result)
+            if refusal is not None:
+                raise RefreshRefusedError(f"metadata provider {provider} {refusal}")
+            default = _default_audiobook_edition(record)
+            authors = credits_for_role(result, "author")
+            narrators = credits_for_role(result, "narrator")
+            audible_region, audible_asin = _extract_audible_identity(result)
+            updated_default = replace(
+                default,
+                language=result.original_language or default.language,
+                abridged=result.abridged if result.abridged is not None else default.abridged,
+                runtime_minutes=(
+                    result.runtime_minutes
+                    if result.runtime_minutes is not None
+                    else default.runtime_minutes
+                ),
+                release_date=(
+                    result.release_date if result.release_date is not None else default.release_date
+                ),
+                audible_asin=audible_asin if audible_asin is not None else default.audible_asin,
+                audible_region=(
+                    audible_region if audible_region is not None else default.audible_region
+                ),
+                narrators=narrators if narrators else default.narrators,
+            )
+            updated_editions = tuple(
+                updated_default if edition.is_default else edition for edition in record.editions
+            )
+            updated = replace(
+                record,
+                title=result.title,
+                year=result.year if result.year is not None else record.year,
+                editions=updated_editions,
+                author=", ".join(authors) if authors else record.author,
+                authors=authors or record.authors,
+                narrator=", ".join(updated_default.narrators),
+                series=(
+                    result.collection.title if result.collection is not None else record.series
+                ),
+                series_position=(
+                    result.collection.position
+                    if result.collection is not None
+                    else record.series_position
+                ),
+                asin=updated_default.audible_asin,
+                abridged=updated_default.abridged,
+                release_date=updated_default.release_date,
+            )
+            changed, title = updated != record, updated.title
+            with store_session(self._engine) as session, session.begin():
+                if changed:
+                    self._library._replace_audiobook(session, updated)
+                self._metadata._record(session, self._keeping_language(metadata))
+
+        self._writes.run(run)
+        if changed and self._events is not None:
+            self._events.publish(TargetRefreshed(target))
+        return RefreshOutcome(target, title, 0, 0)
+
     def _keeping_language(self, metadata: StoredTargetMetadata) -> StoredTargetMetadata:
         """A refresh whose provider states no original language keeps the held one.
 
@@ -571,7 +832,7 @@ class LibraryWriteService:
     def _episode(target: LibraryTarget, value: EpisodeMetadata) -> EpisodeRecord:
         return _episode_record(target, value)
 
-    def _commit[RecordT: MovieRecord | TvRecord](
+    def _commit[RecordT: MovieRecord | TvRecord | AudiobookRecord](
         self,
         record: RecordT,
         result: MetadataResult,
@@ -584,6 +845,7 @@ class LibraryWriteService:
         item_states: tuple[ItemMonitoring, ...],
         add_aggregate: Callable[[Session, RecordT], None],
         *,
+        expected_domain: str,
         monitor_new_items: bool = True,
     ) -> None:
         target = record.target
@@ -613,7 +875,9 @@ class LibraryWriteService:
                 self._details._record(session, details)
                 if not monitor_new_items:
                     self._details._set_monitor_new_items(session, target, False)
-                self._profiles._assign(session, target, profile_key)
+                self._profiles._assign(
+                    session, target, profile_key, expected_domain=expected_domain
+                )
                 for state in item_states:
                     self._monitoring._record(session, state)
                 self._metadata._record(session, metadata)

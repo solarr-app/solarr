@@ -1,0 +1,1152 @@
+"""Pure in-memory audiobook work, edition, naming, and classifier module."""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from pathlib import Path, PurePosixPath
+
+from solarr.managed_paths import STAGED_SUFFIX_BYTES
+from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
+from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
+from solarr_parser import Revision, normalize_title
+from solarr_plugin_api import IndexerQuery, MetadataResult
+
+from ._naming import (
+    CLEANING_FIELDS,
+    Cleaning,
+    FileFacts,
+    NamingExample,
+    NamingField,
+    TokenRule,
+    Value,
+    check_fields,
+    cleaning_of,
+    number_value,
+    render_segment,
+    resolve_values,
+    safe_segment,
+    text_value,
+)
+from .claims import (
+    LibraryTarget,
+    MediaClaim,
+    MediaItem,
+    MonitoringChange,
+    TargetEvaluation,
+    TargetProvenance,
+)
+from .cleanup import CleanupDescriptor
+from .content import (
+    ImportLayout,
+    ImportUnit,
+    TitleReading,
+    UnitCompleteness,
+    UnitPart,
+    _relative_posix,
+)
+from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
+from .reader import ReleaseReader, ReleaseReading
+
+#: What a reader calls one of these targets. A presentation word, not identity.
+PRESENTATION_KIND = "audiobook"
+
+#: Audio containers accepted for audiobook transfers and manual imports.
+AUDIO_SUFFIXES = frozenset(
+    {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac", ".wma", ".wav", ".aiff", ".aif"}
+)
+
+AUTHOR_FOLDER = "author_folder"
+SERIES_FOLDER = "series_folder"
+BOOK_FOLDER = "book_folder"
+SERIES_BOOK_FOLDER = "series_book_folder"
+SINGLE_FILE = "single_file"
+PART_FILE = "part_file"
+
+_NATURAL_TOKEN_RE = re.compile(r"(\d+)")
+_NUMERIC_POSITION_RE = re.compile(r"^(\d+)(\.\d+)?$")
+_LEADING_INT_RE = re.compile(r"^\s*(\d+)")
+_PART_FOLDER_RE = re.compile(
+    r"^(?:disc|disk|cd|part|pt|vol(?:ume)?)[ ._-]*\d+$",
+    re.IGNORECASE,
+)
+_GENERIC_TRACK_STEM_RE = re.compile(
+    r"^(?:(?:track|chapter|ch|part|pt|disc|disk|cd)[ ._-]*)?\d+(?:[ ._-]*of[ ._-]*\d+)?$",
+    re.IGNORECASE,
+)
+_BRACED_RE = re.compile(r"\{([^}]*)\}")
+_BRACKETED_RE = re.compile(r"\[([^\]]*)\]")
+_YEAR_PAREN_RE = re.compile(r"\((\d{4})\)")
+_LEADING_POS_RE = re.compile(r"^\s*\d+(?:\.\d+)?\s*[-–.]\s+")
+_ASIN_RE = re.compile(r"(?<![A-Za-z0-9])(B0[A-Z0-9]{8})(?![A-Za-z0-9])", re.IGNORECASE)
+_ISBN_TAG_RE = re.compile(r"(?:isbn[-_ :]*)(97[89][\d-]{10,16}|\d[\d-]{8,12}[\dXx])", re.IGNORECASE)
+_ISBN13_RE = re.compile(r"(?<!\d)(97[89]\d{10})(?!\d)")
+
+
+def _natural_key(text: str) -> tuple[tuple[int, int | str], ...]:
+    parts: list[tuple[int, int | str]] = []
+    for chunk in _NATURAL_TOKEN_RE.split(text.casefold()):
+        if not chunk:
+            continue
+        if chunk.isdigit():
+            parts.append((0, int(chunk)))
+        else:
+            parts.append((1, chunk))
+    return tuple(parts)
+
+
+def _normalize_isbn(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = re.sub(r"[^0-9Xx]", "", value).upper()
+    return cleaned if len(cleaned) in {10, 13} else None
+
+
+def _normalize_asin(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip().upper()
+    return cleaned if cleaned else None
+
+
+def parse_audible_identifier(value: str) -> tuple[str | None, str | None]:
+    """Split an Audible ``<region>:<asin>`` (or bare ``<asin>``) identifier."""
+
+    if ":" in value:
+        region, asin = value.split(":", 1)
+        norm_region = region.strip().casefold() or None
+        return norm_region, _normalize_asin(asin)
+    return None, _normalize_asin(value)
+
+
+def credits_for_role(metadata: MetadataResult, role: str) -> tuple[str, ...]:
+    """Return distinct non-blank credit names matching ``role``, preserving order."""
+
+    folded = role.casefold()
+    names = [credit.name.strip() for credit in metadata.credits if credit.role.casefold() == folded]
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
+def audible_identity(metadata: MetadataResult) -> tuple[str | None, str | None]:
+    """Return the ``(region, asin)`` pair from Audible or fallback ASIN identifiers."""
+
+    for identifier in metadata.identifiers:
+        if identifier.namespace.casefold() == "audible":
+            region, asin = parse_audible_identifier(identifier.value)
+            if asin is not None:
+                return region, asin
+    for identifier in metadata.identifiers:
+        if identifier.namespace.casefold() == "asin":
+            region, asin = parse_audible_identifier(identifier.value)
+            if asin is not None:
+                return region, asin
+    return None, None
+
+
+def _tag_int(tags: Mapping[str, str], key: str) -> int | None:
+    raw = tags.get(key)
+    if not raw:
+        return None
+    match = _LEADING_INT_RE.match(raw)
+    return int(match.group(1)) if match is not None else None
+
+
+def _collapse_book_folder(rel: PurePosixPath) -> PurePosixPath:
+    parts = list(rel.parts[:-1])
+    while parts and _PART_FOLDER_RE.fullmatch(parts[-1]):
+        parts.pop()
+    return PurePosixPath(*parts) if parts else PurePosixPath(".")
+
+
+def _extract_identifiers(text: str) -> tuple[str | None, str | None]:
+    asin_match = _ASIN_RE.search(text)
+    asin = asin_match.group(1).upper() if asin_match is not None else None
+    isbn: str | None = None
+    isbn_match = _ISBN_TAG_RE.search(text) or _ISBN13_RE.search(text)
+    if isbn_match is not None:
+        isbn = _normalize_isbn(isbn_match.group(1))
+    return asin, isbn
+
+
+def _clean_segment_title(segment: str) -> tuple[str, int | None, tuple[str, ...]]:
+    """Strip narrator braces, bracket tags, years, and leading numbering from one segment."""
+
+    extras: list[str] = []
+    for bracket in _BRACKETED_RE.findall(segment):
+        item = bracket.strip()
+        if item and not _ASIN_RE.fullmatch(item) and not _ISBN_TAG_RE.fullmatch(item):
+            extras.append(item)
+    year_match = _YEAR_PAREN_RE.search(segment)
+    year = int(year_match.group(1)) if year_match is not None else None
+    cleaned = _BRACED_RE.sub(" ", segment)
+    cleaned = _BRACKETED_RE.sub(" ", cleaned)
+    cleaned = _YEAR_PAREN_RE.sub(" ", cleaned)
+    cleaned = _LEADING_POS_RE.sub("", cleaned)
+    cleaned = " ".join(cleaned.replace("_", " ").split()).strip(" -–.")
+    return cleaned, year, tuple(extras)
+
+
+def _segment_candidates(segment: str) -> tuple[tuple[str, ...], int | None]:
+    if _PART_FOLDER_RE.fullmatch(segment.strip()):
+        return (), None
+    cleaned, year, extras = _clean_segment_title(segment)
+    found: list[str] = []
+    if (
+        cleaned
+        and not _GENERIC_TRACK_STEM_RE.fullmatch(cleaned)
+        and any(c.isalpha() for c in cleaned)
+    ):
+        found.append(cleaned)
+        if " - " in cleaned:
+            for piece in cleaned.split(" - "):
+                trimmed = piece.strip()
+                if (
+                    trimmed
+                    and not _GENERIC_TRACK_STEM_RE.fullmatch(trimmed)
+                    and any(c.isalpha() for c in trimmed)
+                ):
+                    found.append(trimmed)
+    found.extend(extras)
+    return tuple(dict.fromkeys(found)), year
+
+
+def _path_candidates(pure: PurePosixPath) -> tuple[tuple[str, ...], int | None]:
+    candidates: list[str] = []
+    year: int | None = None
+    for segment in (pure.stem, *reversed(pure.parts[:-1])):
+        found, seg_year = _segment_candidates(segment)
+        if year is None and seg_year is not None:
+            year = seg_year
+        for item in found:
+            key = normalize_title(item)
+            if key:
+                candidates.append(key)
+    return tuple(dict.fromkeys(candidates)), year
+
+
+@dataclass(frozen=True, slots=True)
+class AudiobookReading:
+    """Opaque audiobook path-reading payload carried on ``ReleaseReading.detail``."""
+
+    path: str
+    candidates: tuple[str, ...]
+    year: int | None = None
+    asin: str | None = None
+    isbn: str | None = None
+
+
+class AudiobookReleaseReader:
+    """``ReleaseReader`` for audiobooks: matches audio paths only, ignores video releases."""
+
+    @property
+    def domain(self) -> str:
+        return AUDIOBOOK_DOMAIN
+
+    def parse_title(self, title: str) -> ReleaseReading | None:
+        del title
+        return None
+
+    def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+        del release_value
+        return ()
+
+    def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
+        normalized = path.replace("\\", "/")
+        pure = PurePosixPath(normalized)
+        if pure.suffix.lower() not in AUDIO_SUFFIXES:
+            return ()
+        asin, isbn = _extract_identifiers(normalized)
+        unique, year = _path_candidates(pure)
+        detail = AudiobookReading(normalized, unique, year=year, asin=asin, isbn=isbn)
+        return (
+            ReleaseReading(
+                release_title=normalized,
+                quality_definition_id=None,
+                revision=Revision(),
+                languages=(),
+                release_group=None,
+                edition=None,
+                detail=detail,
+            ),
+        )
+
+    def fallback_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
+        del release_value
+        return ()
+
+    def parse_with_context(self, release_value: str, context: object) -> tuple[ReleaseReading, ...]:
+        del release_value, context
+        return ()
+
+    def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]:
+        del context
+        return self.parse_path_candidates(path)
+
+    def release_group(self, title: str) -> str | None:
+        del title
+        return None
+
+
+#: Shared default audiobook reader.
+DEFAULT_AUDIOBOOK_READER = AudiobookReleaseReader()
+
+
+@dataclass(frozen=True, slots=True)
+class AudiobookEdition:
+    item: MediaItem
+    aliases: tuple[str, ...] = ()
+    is_default: bool = False
+    language: str = ""
+    abridged: bool | None = None
+    runtime_minutes: int | None = None
+    release_date: date | None = None
+    audible_asin: str | None = None
+    audible_region: str | None = None
+    narrators: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class AudiobookRecord:
+    """In-memory audiobook record; publisher lives on ``target_metadata``."""
+
+    target: LibraryTarget
+    title: str
+    aliases: tuple[str, ...]
+    year: int | None
+    editions: tuple[AudiobookEdition, ...]
+    author: str = ""
+    narrator: str = ""
+    series: str = ""
+    series_position: str = ""
+    asin: str | None = None
+    isbn: str | None = None
+    abridged: bool | None = None
+    release_date: date | None = None
+    #: One entry per author: a name may hold a comma, so ``author`` is not split.
+    authors: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.authors and self.author.strip():
+            object.__setattr__(self, "authors", (self.author,))
+        if not self.title.strip():
+            raise ValueError("audiobook title must be non-blank")
+        if not self.editions:
+            raise ValueError("audiobook target must expand to at least one item")
+        item_keys: set[str] = set()
+        default_count = 0
+        for edition in self.editions:
+            if edition.item.target != self.target:
+                raise ValueError("audiobook edition item belongs to another target")
+            if edition.item.key in item_keys:
+                raise ValueError("duplicate audiobook item key")
+            item_keys.add(edition.item.key)
+            if edition.is_default:
+                default_count += 1
+        if default_count != 1:
+            raise ValueError("audiobook target must have exactly one default edition")
+
+
+@dataclass(frozen=True, slots=True)
+class _AudiobookState:
+    record: AudiobookRecord
+    default: MediaItem
+    editions: dict[str, MediaItem]
+    title_bindings: frozenset[str]
+    asin: str | None
+    isbn: str | None
+
+
+def _series_position_value(position: str) -> Value:
+    text = position.strip()
+
+    def render(custom: str | None) -> str:
+        if not text:
+            return ""
+        match = _NUMERIC_POSITION_RE.fullmatch(text)
+        if match is None:
+            return text
+        width = len(custom) if custom else 1
+        whole = f"{int(match.group(1)):0{width}d}"
+        fraction = match.group(2) or ""
+        return f"{whole}{fraction}"
+
+    return render
+
+
+#: A file or folder name is one path segment, kept within 255 bytes.
+_MAX_SEGMENT_BYTES = 255
+#: Room in a folder name for the `` [region-asin]`` that tells two recordings apart.
+_FOLDER_BYTES = _MAX_SEGMENT_BYTES - 32
+#: Room in a file name for its extension and for the name an import stages it under.
+_FILE_BYTES = _MAX_SEGMENT_BYTES - max(map(len, AUDIO_SUFFIXES)) - STAGED_SUFFIX_BYTES
+#: A full cast is named in a folder only as far as this.
+_NAMES_BYTES = 100
+#: The tokens whose text gives way when a name is too long.
+_SHRINKABLE = ("Book Title", "Series", "Narrator", "Author")
+
+
+def _byte_length(text: str) -> int:
+    return len(text.encode())
+
+
+def _byte_cut(text: str, limit: int) -> str:
+    """``text`` within ``limit`` bytes, cut at a character boundary."""
+
+    return text.encode()[: max(0, limit)].decode(errors="ignore")
+
+
+def _whole_names(names: Sequence[str]) -> str:
+    """As many whole names as fit, or the first one cut to fit."""
+
+    joined = names[0] if names else ""
+    for name in names[1:]:
+        longer = f"{joined}, {name}"
+        if _byte_length(longer) > _NAMES_BYTES:
+            break
+        joined = longer
+    if _byte_length(joined) <= _NAMES_BYTES:
+        return joined
+    return _byte_cut(joined, _NAMES_BYTES).rstrip(" ,.")
+
+
+def _render_fitted(
+    template: str, values: Mapping[str, Value], cleaning: Cleaning, limit: int
+) -> str:
+    """One path segment within ``limit`` bytes, its longest texts shortened first.
+
+    The values give way rather than the finished name, so what a template puts
+    after them, such as a part number, is kept.
+    """
+
+    fitted = dict(values)
+    name = render_segment(template, fitted, cleaning)
+    while (excess := _byte_length(name) - limit) > 0:
+        texts = {token: fitted[token](None) for token in _SHRINKABLE}
+        longest = max(texts, key=lambda token: _byte_length(texts[token]))
+        text = texts[longest]
+        if len(text) <= 1:
+            # The template's own text is too long.
+            return safe_segment(_byte_cut(name, limit))
+        shorter = _byte_cut(text, _byte_length(text) - excess).rstrip(" ,.")
+        fitted[longest] = text_value(shorter or text[0])
+        name = render_segment(template, fitted, cleaning)
+    return name
+
+
+def _audiobook_values(
+    *,
+    title: str,
+    year: int | None,
+    authors: Sequence[str],
+    narrators: Sequence[str],
+    series: str,
+    series_position: str,
+    identifiers: Mapping[str, str],
+) -> dict[str, Value]:
+    return {
+        "Author": text_value(_whole_names(authors)),
+        "Series": text_value(series),
+        "Series Position": _series_position_value(series_position),
+        "Book Title": text_value(title),
+        "Narrator": text_value(_whole_names(narrators)),
+        "Year": text_value(None if year is None else str(year)),
+        "Asin": text_value(identifiers.get("asin")),
+        "Isbn": text_value(identifiers.get("isbn")),
+    }
+
+
+def _record_narrators(record: AudiobookRecord) -> tuple[str, ...]:
+    """The default recording's narrators, one entry each."""
+
+    default = next((edition for edition in record.editions if edition.is_default), None)
+    if default is not None and default.narrators:
+        return default.narrators
+    return (record.narrator,) if record.narrator.strip() else ()
+
+
+def _record_identifiers(record: AudiobookRecord) -> dict[str, str]:
+    identifiers: dict[str, str] = {}
+    if record.asin:
+        identifiers["asin"] = record.asin
+    if record.isbn:
+        identifiers["isbn"] = record.isbn
+    return identifiers
+
+
+def _group_audio_paths(
+    root: Path, paths: Sequence[Path], *, split_m4b: bool
+) -> list[tuple[UnitPart, ...]]:
+    groups: dict[tuple[PurePosixPath, str | None], list[Path]] = {}
+    for path in paths:
+        rel = _relative_posix(root, path)
+        book_dir = _collapse_book_folder(rel)
+        key = (
+            book_dir,
+            rel.as_posix().casefold() if split_m4b and path.suffix.lower() == ".m4b" else None,
+        )
+        groups.setdefault(key, []).append(path)
+    ordered_groups = sorted(
+        groups.items(),
+        key=lambda item: (
+            _natural_key(item[0][0].as_posix()),
+            "" if item[0][1] is None else item[0][1],
+        ),
+    )
+    result: list[tuple[UnitPart, ...]] = []
+    for _key, members in ordered_groups:
+        sorted_members = sorted(
+            members,
+            key=lambda path: tuple(
+                _natural_key(part) for part in _relative_posix(root, path).parts
+            ),
+        )
+        result.append(
+            tuple(
+                UnitPart(member, "primary", position=index)
+                for index, member in enumerate(sorted_members, start=1)
+            )
+        )
+    return result
+
+
+class AudiobookModule:
+    """Resolve audiobook paths, ABS layouts, grouping, and presentations."""
+
+    content_suffixes: frozenset[str] = AUDIO_SUFFIXES
+
+    def __init__(
+        self,
+        owner: str,
+        records: tuple[AudiobookRecord, ...],
+        naming: Mapping[str, str] | None = None,
+        *,
+        reader: ReleaseReader = DEFAULT_AUDIOBOOK_READER,
+    ) -> None:
+        if not owner.strip():
+            raise ValueError("module owner must be non-blank")
+        self._owner = owner
+        self._reader = reader
+        self._naming = resolve_values(NAMING.fields, naming)
+        self._states: dict[str, _AudiobookState] = {}
+        for record in records:
+            self._states[record.target.key] = self._build_state(record)
+
+    @property
+    def owner(self) -> str:
+        return self._owner
+
+    @property
+    def reader(self) -> ReleaseReader:
+        return self._reader
+
+    @property
+    def feed_categories(self) -> tuple[int, ...]:
+        """Newznab Audio/Audiobook category."""
+
+        return (3030,)
+
+    def targets(self) -> tuple[LibraryTarget, ...]:
+        return tuple(state.record.target for state in self._states.values())
+
+    def parser_context(self, target: LibraryTarget) -> object:
+        return self._state(target).record.title
+
+    def possible_targets(
+        self, release_value: str, neutral: tuple[ReleaseReading, ...]
+    ) -> tuple[LibraryTarget, ...]:
+        normalized = release_value.replace("\\", "/")
+        if PurePosixPath(normalized).suffix.lower() in VIDEO_SUFFIXES:
+            return ()
+        asin: str | None = None
+        isbn: str | None = None
+        candidate_keys: set[str] = set()
+        if neutral:
+            for reading in neutral:
+                detail = reading.detail
+                if not isinstance(detail, AudiobookReading):
+                    continue
+                if asin is None and detail.asin is not None:
+                    asin = detail.asin
+                if isbn is None and detail.isbn is not None:
+                    isbn = detail.isbn
+                candidate_keys.update(detail.candidates)
+        else:
+            asin, isbn = _extract_identifiers(normalized)
+            found, _year = _path_candidates(PurePosixPath(normalized))
+            candidate_keys.update(found)
+        matched: list[LibraryTarget] = []
+        for state in self._states.values():
+            if (
+                (asin is not None and state.asin == asin)
+                or (isbn is not None and state.isbn == isbn)
+                or bool(candidate_keys & state.title_bindings)
+            ):
+                matched.append(state.record.target)
+        return tuple(matched)
+
+    def expand(self, target: LibraryTarget) -> tuple[MediaItem, ...]:
+        return tuple(edition.item for edition in self._state(target).record.editions)
+
+    def claims(
+        self,
+        evaluation: TargetEvaluation,
+        interpretations: tuple[ReleaseReading, ...],
+    ) -> frozenset[MediaClaim]:
+        state = self._state(evaluation.target)
+        record = state.record
+        claims: set[MediaClaim] = set()
+        for reading in interpretations:
+            detail = reading.detail
+            if not isinstance(detail, AudiobookReading):
+                continue
+            asin_match = (
+                detail.asin is not None and state.asin is not None and detail.asin == state.asin
+            )
+            isbn_match = (
+                detail.isbn is not None and state.isbn is not None and detail.isbn == state.isbn
+            )
+            id_match = asin_match or isbn_match
+            if detail.asin is not None and state.asin is not None and not asin_match:
+                continue
+            if detail.isbn is not None and state.isbn is not None and not isbn_match:
+                continue
+            if (
+                not id_match
+                and detail.year is not None
+                and record.year is not None
+                and detail.year != record.year
+            ):
+                continue
+            candidate_set = frozenset(detail.candidates)
+            title_match = bool(candidate_set & state.title_bindings)
+            scoped_bare = evaluation.provenance is TargetProvenance.SCOPED and not detail.candidates
+            if not id_match and not title_match and not scoped_bare:
+                continue
+            item = state.default
+            for key in detail.candidates:
+                matched_edition = state.editions.get(key)
+                if matched_edition is not None:
+                    item = matched_edition
+                    break
+            claims.add(MediaClaim(record.target, reading, (item,)))
+        return frozenset(claims)
+
+    def select(
+        self, target: LibraryTarget, claims: frozenset[MediaClaim]
+    ) -> tuple[MediaClaim, ...]:
+        state = self._state(target)
+        named = frozenset(state.editions.values())
+
+        def rank(claim: MediaClaim) -> tuple[int, tuple[str, ...]]:
+            return (
+                0 if any(item in named for item in claim.items) else 1,
+                tuple(sorted(item.key for item in claim.items)),
+            )
+
+        return tuple(sorted((claim for claim in claims if claim.target == target), key=rank))
+
+    def search_query(self, items: tuple[MediaItem, ...]) -> str:
+        record = self._items_state(items).record
+        return f"{record.author} {record.title}".strip() if record.author else record.title
+
+    def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
+        return (IndexerQuery(self.search_query(items), self.feed_categories),)
+
+    def import_layout(
+        self, items: tuple[MediaItem, ...], file: FileFacts | None = None
+    ) -> PurePosixPath:
+        del file
+        if len(items) != 1:
+            raise ValueError("an audiobook import covers exactly one item")
+        record = self._items_state(items).record
+        folder, values, cleaning = self._layout_context(record)
+        return PurePosixPath(folder) / _render_fitted(
+            self._naming[SINGLE_FILE], values, cleaning, _FILE_BYTES
+        )
+
+    def unit_layout(
+        self, items: tuple[MediaItem, ...], unit: ImportUnit, file: FileFacts | None = None
+    ) -> ImportLayout:
+        del file
+        if len(items) != 1:
+            raise ValueError("an audiobook import covers exactly one item")
+        record = self._items_state(items).record
+        folder, values, cleaning = self._layout_context(record)
+        target_folder = PurePosixPath(folder)
+        if not unit.parts:
+            return ImportLayout(target_folder, ())
+        if len(unit.parts) == 1:
+            name = _render_fitted(self._naming[SINGLE_FILE], values, cleaning, _FILE_BYTES)
+            return ImportLayout(target_folder, (PurePosixPath(name),))
+        relative_files: list[PurePosixPath] = []
+        for index, part in enumerate(unit.parts, start=1):
+            number = part.position if part.position > 0 else index
+            part_values = {**values, "Part": number_value(number)}
+            relative_files.append(
+                PurePosixPath(
+                    _render_fitted(self._naming[PART_FILE], part_values, cleaning, _FILE_BYTES)
+                )
+            )
+        return ImportLayout(target_folder, tuple(relative_files))
+
+    def runtime_minutes(
+        self, items: tuple[MediaItem, ...], metadata: MetadataResult | None
+    ) -> int | None:
+        self._items_state(items)
+        if metadata is None or not metadata.runtime_minutes:
+            return None
+        return metadata.runtime_minutes
+
+    def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
+        return ()
+
+    def presentations(self) -> tuple[TargetPresentation, ...]:
+        return tuple(self._presentation(state.record) for state in self._states.values())
+
+    def presentation(self, target: LibraryTarget) -> TargetPresentation:
+        return self._presentation(self._state(target).record)
+
+    @staticmethod
+    def _presentation(record: AudiobookRecord) -> TargetPresentation:
+        return TargetPresentation(
+            record.target,
+            PRESENTATION_KIND,
+            record.title,
+            sort_key(record.title),
+            record.year,
+            tuple(
+                ItemPresentation(
+                    edition.item,
+                    record.title
+                    if edition.is_default
+                    else (edition.aliases[0] if edition.aliases else edition.item.key),
+                    (index,),
+                )
+                for index, edition in enumerate(record.editions)
+            ),
+        )
+
+    def lost_file_monitoring(
+        self, target: LibraryTarget, item_keys: frozenset[str]
+    ) -> MonitoringChange:
+        editions = self._state(target).record.editions
+        default = {edition.item.key for edition in editions if edition.is_default}
+        return MonitoringChange(
+            False if item_keys & default else None,
+            {key: False for key in sorted(item_keys - default)},
+        )
+
+    def library_facts(
+        self,
+        target: LibraryTarget,
+        metadata: MetadataResult | None,
+        unmonitored: frozenset[str],
+        today: date,
+    ) -> TargetFacts:
+        del unmonitored
+        record = self._state(target).record
+        origin = "" if metadata is None else metadata.publisher
+        released = record.release_date or (None if metadata is None else metadata.release_date)
+        return TargetFacts(
+            origin,
+            released if released is not None and released >= today else None,
+            released if released is not None and released < today else None,
+        )
+
+    def classify_transfer(
+        self, files: Sequence[str], *, requested_items: int
+    ) -> tuple[ImportUnit, ...]:
+        paths = [Path(name) for name in files if Path(name).suffix.lower() in self.content_suffixes]
+        if not paths:
+            return ()
+        try:
+            root = Path(os.path.commonpath([path.parent for path in paths]))
+        except ValueError:
+            root = paths[0].parent
+        grouped = _group_audio_paths(root, paths, split_m4b=requested_items > 1)
+        if requested_items <= 1:
+            m4b_files = [path for path in paths if path.suffix.lower() == ".m4b"]
+            if len(m4b_files) > 1 or len(grouped) > 1:
+                all_parts = tuple(
+                    UnitPart(part.source, "primary", position=index)
+                    for index, part in enumerate(
+                        (part for group in grouped for part in group), start=1
+                    )
+                )
+                reason = (
+                    "transfer contains multiple .m4b audiobook files"
+                    if len(m4b_files) > 1
+                    else "transfer contains multiple audiobook folders"
+                )
+                return (
+                    ImportUnit(
+                        all_parts,
+                        UnitCompleteness.AMBIGUOUS,
+                        reason,
+                        representative=all_parts[0].source,
+                    ),
+                )
+        return tuple(
+            ImportUnit(parts, UnitCompleteness.COMPLETE, representative=parts[0].source)
+            for parts in grouped
+        )
+
+    def group_manual_files(self, root: Path, files: Sequence[Path]) -> tuple[ImportUnit, ...]:
+        audio = [path for path in files if path.suffix.lower() in self.content_suffixes]
+        if not audio:
+            return ()
+        grouped = _group_audio_paths(root, audio, split_m4b=True)
+        return tuple(
+            ImportUnit(parts, UnitCompleteness.COMPLETE, representative=parts[0].source)
+            for parts in grouped
+        )
+
+    def order_unit_parts(self, unit: ImportUnit, facts: Mapping[Path, MediaFacts]) -> ImportUnit:
+        if len(unit.parts) <= 1:
+            return unit
+        tag_map: dict[Path, tuple[int | None, int | None]] = {}
+        any_tag = False
+        for part in unit.parts:
+            media = facts.get(part.source)
+            tags = (
+                {name.casefold(): value for name, value in media.tags} if media is not None else {}
+            )
+            disc = _tag_int(tags, "disc")
+            track = _tag_int(tags, "track")
+            if disc is not None or track is not None:
+                any_tag = True
+            tag_map[part.source] = (disc, track)
+        if not any_tag:
+            return unit
+
+        def sort_key(
+            part: UnitPart,
+        ) -> tuple[int, int, int, tuple[tuple[int, int | str], ...]]:
+            disc, track = tag_map[part.source]
+            has_tag = disc is not None or track is not None
+            return (
+                0 if has_tag else 1,
+                disc if disc is not None else 0,
+                track if track is not None else 0,
+                _natural_key(part.source.as_posix()),
+            )
+
+        ordered = sorted(unit.parts, key=sort_key)
+        renumbered = tuple(
+            replace(part, position=index) for index, part in enumerate(ordered, start=1)
+        )
+        return replace(unit, parts=renumbered, representative=renumbered[0].source)
+
+    def unmatched_title_reading(self, root: Path, unit: ImportUnit) -> TitleReading | None:
+        source = unit.representative or (unit.parts[0].source if unit.parts else None)
+        if source is None:
+            return None
+        rel = _relative_posix(root, source)
+        title: str | None = None
+        year: int | None = None
+        for segment in (rel.stem, *reversed(rel.parts[:-1]), root.name):
+            if not segment or _PART_FOLDER_RE.fullmatch(segment):
+                continue
+            cleaned, seg_year, _extras = _clean_segment_title(segment)
+            if year is None and seg_year is not None:
+                year = seg_year
+            if (
+                title is None
+                and cleaned
+                and not _GENERIC_TRACK_STEM_RE.fullmatch(cleaned)
+                and any(char.isalpha() for char in cleaned)
+            ):
+                title = cleaned
+            if title is not None and year is not None:
+                break
+        return None if title is None else TitleReading(title, year)
+
+    def grade_manual_unit(
+        self,
+        unit: ImportUnit,
+        reading: ReleaseReading | None,
+        facts: Mapping[Path, MediaFacts],
+    ) -> tuple[str, Revision]:
+        del reading
+        path = unit.representative or (unit.parts[0].source if unit.parts else Path())
+        media = facts.get(path)
+        if media is None:
+            for part in unit.parts:
+                if part.source in facts:
+                    path = part.source
+                    media = facts[part.source]
+                    break
+        return grade_audio_facts(media, path), Revision()
+
+    def valid_probe(self, facts: MediaFacts | None) -> str | None:
+        if facts is not None and not facts.audio:
+            return "file contains no audio stream"
+        return None
+
+    def _layout_context(self, record: AudiobookRecord) -> tuple[str, dict[str, Value], Cleaning]:
+        cleaning = cleaning_of(self._naming)
+        folder = NAMING.folder_name(
+            self._naming,
+            title=record.title,
+            year=record.year,
+            authors=record.authors,
+            narrators=_record_narrators(record),
+            series=record.series,
+            series_position=record.series_position,
+            identifiers=_record_identifiers(record),
+        )
+        values = _audiobook_values(
+            title=record.title,
+            year=record.year,
+            authors=record.authors,
+            narrators=_record_narrators(record),
+            series=record.series,
+            series_position=record.series_position,
+            identifiers=_record_identifiers(record),
+        )
+        return folder, values, cleaning
+
+    def _items_state(self, items: tuple[MediaItem, ...]) -> _AudiobookState:
+        if not items:
+            raise ValueError("at least one item is required")
+        targets = {item.target for item in items}
+        if len(targets) != 1:
+            raise ValueError("items belong to more than one target")
+        state = self._state(items[0].target)
+        known = {edition.item for edition in state.record.editions}
+        for item in items:
+            if item not in known:
+                raise LookupError("an item is not part of this audiobook")
+        return state
+
+    def _state(self, target: LibraryTarget) -> _AudiobookState:
+        if target.owner != self.owner:
+            raise ValueError("target belongs to another module")
+        try:
+            return self._states[target.key]
+        except KeyError as error:
+            raise LookupError("this title is not in the library") from error
+
+    def _build_state(self, record: AudiobookRecord) -> _AudiobookState:
+        if record.target.owner != self.owner:
+            raise ValueError("audiobook record target belongs to another module")
+        if record.target.key in self._states:
+            raise ValueError(f"duplicate target key: {record.target.key!r}")
+        default: MediaItem | None = None
+        edition_index: dict[str, MediaItem] = {}
+        bindings: set[str] = set()
+        title_key = normalize_title(record.title)
+        if title_key:
+            bindings.add(title_key)
+        for alias in record.aliases:
+            key = normalize_title(alias)
+            if not key:
+                raise ValueError("audiobook alias must be non-blank")
+            bindings.add(key)
+        for edition in record.editions:
+            if edition.is_default:
+                default = edition.item
+            for alias in edition.aliases:
+                key = normalize_title(alias)
+                if not key:
+                    raise ValueError("edition alias must be non-blank")
+                if key in edition_index:
+                    raise ValueError(f"ambiguous edition binding: {alias!r}")
+                edition_index[key] = edition.item
+        assert default is not None
+        return _AudiobookState(
+            record=record,
+            default=default,
+            editions=edition_index,
+            title_bindings=frozenset(bindings),
+            asin=_normalize_asin(record.asin),
+            isbn=_normalize_isbn(record.isbn),
+        )
+
+
+_FOLDER_TOKENS = (
+    TokenRule("Author"),
+    TokenRule("Series"),
+    TokenRule("Series Position", numeric=True),
+    TokenRule("Book Title"),
+    TokenRule("Narrator"),
+    TokenRule("Year"),
+    TokenRule("Asin"),
+    TokenRule("Isbn"),
+)
+_FILE_TOKENS = (
+    *_FOLDER_TOKENS,
+    TokenRule("Part", numeric=True),
+)
+
+_SAMPLE_TARGET = LibraryTarget("naming-sample", "audiobook")
+_SAMPLE_STANDALONE = AudiobookRecord(
+    _SAMPLE_TARGET,
+    "Dune",
+    (),
+    1965,
+    (AudiobookEdition(MediaItem(_SAMPLE_TARGET, "default"), is_default=True),),
+    author="Frank Herbert",
+    narrator="Scott Brick",
+    asin="B002V1OF70",
+)
+_SAMPLE_SERIES_TARGET = LibraryTarget("naming-sample", "audiobook-series")
+_SAMPLE_SERIES = AudiobookRecord(
+    _SAMPLE_SERIES_TARGET,
+    "Dune",
+    (),
+    1965,
+    (AudiobookEdition(MediaItem(_SAMPLE_SERIES_TARGET, "default"), is_default=True),),
+    author="Frank Herbert",
+    narrator="Scott Brick",
+    series="Dune Chronicles",
+    series_position="1",
+    asin="B002V1OF70",
+)
+
+
+class AudiobookNaming:
+    """Audiobookshelf-compatible naming scheme for audiobooks."""
+
+    fields: tuple[NamingField, ...] = (
+        NamingField(AUTHOR_FOLDER, "folder", "{Author}", _FOLDER_TOKENS),
+        NamingField(SERIES_FOLDER, "folder", "{Series}", _FOLDER_TOKENS),
+        NamingField(BOOK_FOLDER, "folder", "{Book Title} {{{Narrator}}}", _FOLDER_TOKENS),
+        NamingField(
+            SERIES_BOOK_FOLDER,
+            "folder",
+            "{Series Position:00} - {Book Title} {{{Narrator}}}",
+            _FOLDER_TOKENS,
+        ),
+        NamingField(SINGLE_FILE, "file", "{Book Title}", _FILE_TOKENS),
+        NamingField(PART_FILE, "file", "{Part:00} - {Book Title}", _FILE_TOKENS),
+        *CLEANING_FIELDS,
+    )
+
+    def problems(self, values: Mapping[str, str]) -> dict[str, str]:
+        used, problems = check_fields(self.fields, values)
+        tokens = {key: frozenset(names) for key, names in used.items()}
+        requirements = {
+            AUTHOR_FOLDER: ("author", "must contain {Author}"),
+            SERIES_FOLDER: ("series", "must contain {Series}"),
+            BOOK_FOLDER: ("booktitle", "must contain {Book Title}"),
+            SERIES_BOOK_FOLDER: ("booktitle", "must contain {Book Title}"),
+            SINGLE_FILE: ("booktitle", "must contain {Book Title}"),
+            PART_FILE: ("part", "must contain {Part}"),
+        }
+        for key, (required, message) in requirements.items():
+            if key in tokens and required not in tokens[key]:
+                problems[key] = message
+        if problems:
+            return problems
+        try:
+            self.examples(values)
+        except ValueError as error:
+            problems[BOOK_FOLDER] = str(error)
+        return problems
+
+    def examples(self, values: Mapping[str, str]) -> tuple[NamingExample, ...]:
+        module = AudiobookModule(_SAMPLE_TARGET.owner, (_SAMPLE_STANDALONE, _SAMPLE_SERIES), values)
+        standalone_folder = self.folder_name(
+            values,
+            title=_SAMPLE_STANDALONE.title,
+            year=_SAMPLE_STANDALONE.year,
+            authors=_SAMPLE_STANDALONE.authors,
+            narrators=_record_narrators(_SAMPLE_STANDALONE),
+            series="",
+            series_position="",
+            identifiers=_record_identifiers(_SAMPLE_STANDALONE),
+        )
+        series_folder = self.folder_name(
+            values,
+            title=_SAMPLE_SERIES.title,
+            year=_SAMPLE_SERIES.year,
+            authors=_SAMPLE_SERIES.authors,
+            narrators=_record_narrators(_SAMPLE_SERIES),
+            series=_SAMPLE_SERIES.series,
+            series_position=_SAMPLE_SERIES.series_position,
+            identifiers=_record_identifiers(_SAMPLE_SERIES),
+        )
+        single = module.unit_layout(
+            (_SAMPLE_STANDALONE.editions[0].item,),
+            ImportUnit((UnitPart(Path("Dune.m4b"), "primary", position=1),)),
+        )
+        parts = module.unit_layout(
+            (_SAMPLE_SERIES.editions[0].item,),
+            ImportUnit(
+                (
+                    UnitPart(Path("01.mp3"), "primary", position=1),
+                    UnitPart(Path("02.mp3"), "primary", position=2),
+                )
+            ),
+        )
+        return (
+            NamingExample("book_folder", standalone_folder),
+            NamingExample("series_book_folder", series_folder),
+            NamingExample(
+                "single_file",
+                str(PurePosixPath(single.target_folder, f"{single.relative_files[0]}.m4b")),
+            ),
+            NamingExample(
+                "part_file",
+                str(PurePosixPath(parts.target_folder, f"{parts.relative_files[0]}.mp3")),
+            ),
+        )
+
+    def metadata_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
+        collection = metadata.collection
+        _region, asin = audible_identity(metadata)
+        return self.folder_name(
+            values,
+            title=metadata.title,
+            year=metadata.year,
+            authors=credits_for_role(metadata, "author"),
+            narrators=credits_for_role(metadata, "narrator"),
+            series="" if collection is None else collection.title,
+            series_position="" if collection is None else collection.position,
+            # What the stored record names its folder from, so both agree.
+            identifiers={} if asin is None else {"asin": asin},
+        )
+
+    def disambiguated_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
+        folder = self.metadata_folder(values, metadata)
+        region, asin = audible_identity(metadata)
+        if not asin:
+            return folder
+        suffix = f"{region}-{asin}" if region else asin
+        pure = PurePosixPath(folder)
+        return pure.with_name(f"{pure.name} [{suffix}]").as_posix()
+
+    def folder_name(
+        self,
+        values: Mapping[str, str],
+        *,
+        title: str,
+        year: int | None,
+        authors: Sequence[str] = (),
+        narrators: Sequence[str] = (),
+        series: str = "",
+        series_position: str = "",
+        identifiers: Mapping[str, str] | None = None,
+    ) -> str:
+        cleaning = cleaning_of(values)
+        tokens = _audiobook_values(
+            title=title,
+            year=year,
+            authors=authors,
+            narrators=narrators,
+            series=series,
+            series_position=series_position,
+            identifiers={} if identifiers is None else identifiers,
+        )
+        fields: list[str] = [AUTHOR_FOLDER] if authors else []
+        fields += [SERIES_FOLDER, SERIES_BOOK_FOLDER] if series.strip() else [BOOK_FOLDER]
+        return PurePosixPath(
+            *(_render_fitted(values[field], tokens, cleaning, _FOLDER_BYTES) for field in fields)
+        ).as_posix()
+
+
+NAMING = AudiobookNaming()

@@ -106,7 +106,7 @@ export function ProfilesPage() {
           onRetry={() => void definitions.refetch()}
           subject={t('profiles.definitions.pending')}
         >
-          {(rows) => <Definitions definitions={rows} />}
+          {(rows) => <Definitions definitions={definitionsForDomain(rows, 'video')} />}
         </ReadState>
       </Disclosure>
     </div>
@@ -117,6 +117,13 @@ type Loaded = {
   profiles: readonly QualityProfileRow[]
   definitions: readonly QualityDefinitionRow[]
   formats: readonly CustomFormatRow[]
+}
+
+function definitionsForDomain(
+  definitions: readonly QualityDefinitionRow[],
+  domain: string,
+): readonly QualityDefinitionRow[] {
+  return definitions.filter((definition) => definition.domain === domain)
 }
 
 function Profiles({
@@ -139,6 +146,9 @@ function Profiles({
   const [removedName, setRemovedName] = useState('')
   // Choosing a starting point again resets the form as much as another one does.
   const [starts, setStarts] = useState(0)
+  const videoDefinitions = definitionsForDomain(definitions, 'video')
+  const activeDomain =
+    editing?.profile?.domain ?? editing?.source?.domain ?? editing?.start?.domain ?? 'video'
 
   return (
     <>
@@ -147,7 +157,7 @@ function Profiles({
           action={
             canManage ? (
               <StartingPoints
-                definitions={definitions}
+                definitions={videoDefinitions}
                 onChoose={(start) => setEditing({ profile: null, source: null, start })}
               />
             ) : undefined
@@ -176,7 +186,7 @@ function Profiles({
                   />
                 ) : null
               }
-              definitions={definitions}
+              definitions={definitionsForDomain(definitions, row.domain)}
               key={row.key}
               row={row}
             />
@@ -211,7 +221,7 @@ function Profiles({
                 <div className="flex flex-wrap gap-2">
                   <StartingPoints
                     chosen={editing.start?.name}
-                    definitions={definitions}
+                    definitions={videoDefinitions}
                     onChoose={(start) => {
                       setStarts((count) => count + 1)
                       setEditing({ profile: null, source: null, start })
@@ -221,7 +231,7 @@ function Profiles({
               </EditorSection>
             ) : null}
             <ProfileEditor
-              definitions={definitions}
+              definitions={definitionsForDomain(definitions, activeDomain)}
               formats={formats}
               // A starting point replaces everything the form holds.
               key={starts}
@@ -1215,7 +1225,7 @@ function Definitions({ definitions }: Readonly<{ definitions: readonly QualityDe
           id: 'modifier',
         },
       ]}
-      rowKey={(row) => row.id}
+      rowKey={(row) => `${row.domain}:${row.id}`}
       rows={definitions}
     />
   )

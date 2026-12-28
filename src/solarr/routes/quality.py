@@ -40,7 +40,9 @@ from solarr.native import (
 )
 from solarr.profiles import QualitySizeService, SizeChange, name_slug
 from solarr.quality import (
+    DEFAULT_AUDIOBOOK_PROFILE_KEY,
     DEFAULT_PROFILE_KEY,
+    VIDEO_DOMAIN,
     QualityGroup,
     QualityProfile,
     QualityProfileInUseError,
@@ -64,7 +66,7 @@ def _titled(host: Runtime, release: str, media_kind: str | None) -> TargetPresen
 
     modules = {
         module.owner: module
-        for module in (host.library.movie_module("movie"), host.library.tv_module("tv"))
+        for module in host.media_types.modules()
         if media_kind is None or module.owner == media_kind
     }
     claims = ClaimCoordinator(tuple(modules.values())).resolve(release)
@@ -158,11 +160,16 @@ def _format_export_payload(report: FormatExport) -> dict[str, object]:
     }
 
 
+_RESERVED_PROFILE_KEYS = frozenset({DEFAULT_PROFILE_KEY, DEFAULT_AUDIOBOOK_PROFILE_KEY})
+
+
 class ProfileBody(BaseModel):
     #: Omitted on create, the host derives it from ``name`` (see ``_free_key``).
     key: str | None = None
     name: str
     groups: list[list[str]]
+    #: Omitted on create, defaults to ``video``; omitted on update, keeps the stored domain.
+    domain: str | None = None
     language: str | None = None
     format_scores: dict[str, int] = Field(default_factory=dict[str, int])
     min_format_score: int = 0
@@ -353,7 +360,12 @@ def _add_named[ItemT](
     return add(_free_key(name, taken(), fallback))
 
 
-def _profile(body: ProfileBody, key: str) -> QualityProfile:
+def _validate_domain(host: Runtime, domain: str) -> None:
+    if domain not in host.profiles.domains:
+        raise ValueError(f"unknown quality domain: {domain!r}")
+
+
+def _profile(body: ProfileBody, key: str, *, default_domain: str = VIDEO_DOMAIN) -> QualityProfile:
     return QualityProfile(
         None,
         key,
@@ -366,6 +378,7 @@ def _profile(body: ProfileBody, key: str) -> QualityProfile:
         body.cutoff_format_score,
         body.upgrade_allowed,
         body.min_upgrade_format_score,
+        domain=default_domain if body.domain is None else body.domain,
     )
 
 
@@ -418,7 +431,8 @@ def build_router() -> APIRouter:
     def list_quality_definitions(host: RuntimeDep) -> list[dict[str, object]]:
         return [
             quality_definition_payload(definition)
-            for definition in host.profiles.registry.definitions
+            for domain in host.profiles.domains
+            for definition in host.profiles.registry_for(domain).definitions
         ]
 
     @router.get(
@@ -511,7 +525,10 @@ def build_router() -> APIRouter:
     )
     def add_profile(body: ProfileBody, host: RuntimeDep) -> dict[str, object]:
         try:
+            _validate_domain(host, VIDEO_DOMAIN if body.domain is None else body.domain)
             if body.key:
+                if body.key == DEFAULT_AUDIOBOOK_PROFILE_KEY:
+                    raise ValueError(f"quality profile key {body.key!r} is reserved")
                 return quality_profile_payload(
                     host.profiles.add(_profile(body, body.key), distinct_name=True)
                 )
@@ -519,7 +536,7 @@ def build_router() -> APIRouter:
                 body.name,
                 "profile",
                 lambda: (
-                    frozenset(item.key for item in host.profiles.list()) | {DEFAULT_PROFILE_KEY}
+                    frozenset(item.key for item in host.profiles.list()) | _RESERVED_PROFILE_KEYS
                 ),
                 lambda key: host.profiles.add(_profile(body, key), distinct_name=True),
             )
@@ -558,8 +575,13 @@ def build_router() -> APIRouter:
         if body.key not in (None, key):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "path and body keys differ")
         try:
+            held = host.profiles.get(key)
+            if body.domain is not None:
+                _validate_domain(host, body.domain)
             return quality_profile_payload(
-                host.profiles.replace(_profile(body, key), distinct_name=True)
+                host.profiles.replace(
+                    _profile(body, key, default_domain=held.domain), distinct_name=True
+                )
             )
         except (LookupError, TypeError, ValueError) as error:
             raise problem(error) from None

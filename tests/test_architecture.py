@@ -22,7 +22,7 @@ PUBLIC_PARSER_NAMES = frozenset(solarr_parser.__all__)
 
 # Media-type modules own the TV/movie differences, so they alone may decide on
 # owner values. Every other application source is core and must stay neutral.
-MEDIA_TYPE_SOURCES = frozenset({"media/movie.py", "media/tv.py"})
+MEDIA_TYPE_SOURCES = frozenset({"media/audiobook.py", "media/movie.py", "media/tv.py"})
 
 OWNER_FIELD = "owner"
 

@@ -113,20 +113,10 @@ class NamingService:
 
         return self._writes.run(write)
 
-    def folder_name(
-        self, owner: str, title: str, year: int | None, identifiers: Mapping[str, str]
-    ) -> str:
+    def metadata_folder(self, owner: str, metadata: MetadataResult) -> str:
         """The folder a new target of ``owner`` is filed under, by current settings."""
 
-        return self._scheme(owner).folder_name(self.values(owner), title, year, identifiers)
-
-    def metadata_folder(self, owner: str, metadata: MetadataResult) -> str:
-        """:meth:`folder_name` for a work as a metadata provider resolved it."""
-
-        identifiers: dict[str, str] = {}
-        for identifier in metadata.identifiers:
-            identifiers.setdefault(identifier.namespace.casefold(), identifier.value)
-        return self.folder_name(owner, metadata.title, metadata.year, identifiers)
+        return self._scheme(owner).metadata_folder(self.values(owner), metadata)
 
     def _scheme(self, owner: str) -> NamingScheme:
         try:

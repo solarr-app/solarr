@@ -326,6 +326,8 @@ class SearchSweep:
         in_flight: set[tuple[LibraryTarget, str]] = set()
         held: dict[tuple[LibraryTarget, str], Availability] = {}
         for unmet in self._upgrades.monitored_cutoff_unmet():
+            if unmet.target.owner not in modules:
+                continue
             if not unmet.upgradable:
                 # Wanted lists it, as upstream does, but no grab may replace
                 # the file its profile keeps.

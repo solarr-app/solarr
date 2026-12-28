@@ -29,6 +29,8 @@ _TRAVERSE = os.O_PATH if sys.platform == "linux" else os.O_RDONLY
 
 #: What ``staged_name`` adds to a destination's name.
 STAGED_SUFFIX = re.compile(r"\.[0-9a-f]{32}\.solarr-import")
+#: Its length, for a name that has to leave room for it.
+STAGED_SUFFIX_BYTES = len(f".{uuid4().hex}.solarr-import")
 
 
 def staged_name(destination: Path) -> Path:

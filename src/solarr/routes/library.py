@@ -233,7 +233,15 @@ def build_router() -> APIRouter:
         module is one more entry here.
         """
 
-        return [{"id": kind} for kind in host.formats.known_media_kinds()]
+        return [
+            {
+                "id": descriptor.owner,
+                "presentation_kind": descriptor.presentation_kind,
+                "quality_domain": descriptor.quality_domain,
+                "acquisition_enabled": descriptor.acquisition_enabled,
+            }
+            for descriptor in sorted(host.media_types.descriptors, key=lambda item: item.owner)
+        ]
 
     @router.get(
         "/api/v1/library/{owner}/{key}",

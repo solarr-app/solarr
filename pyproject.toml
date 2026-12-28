@@ -35,6 +35,7 @@ qbittorrent = "solarr.builtins.qbittorrent:definition"
 sabnzbd = "solarr.builtins.sabnzbd:definition"
 
 [project.entry-points."solarr.metadata_providers"]
+audible = "solarr.builtins.audible:definition"
 tmdb = "solarr.builtins.tmdb:definition"
 tvdb = "solarr.builtins.tvdb:definition"
 tvmaze = "solarr.builtins.tvmaze:definition"

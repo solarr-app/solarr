@@ -1279,7 +1279,9 @@ def test_wanted_tells_a_missing_file_from_one_below_its_cutoff(host: Host) -> No
     host.indexer()
     movie, _placed = _imported_file(host, "blade")
     series = _add_found(host, "breaking")["target"]
-    ids = [row["id"] for row in host.json("quality-profile", "definitions")]
+    ids = [
+        row["id"] for row in host.json("quality-profile", "definitions") if row["domain"] == "video"
+    ]
     groups = [word for identifier in ids for word in ("--group", identifier)]
     host.json("quality-profile", "add", "best", "--name", "Best", *groups, "--cutoff", ids[-1])
     host.json("quality-profile", "assign", "best", "--target", movie)
@@ -1919,3 +1921,52 @@ def test_a_series_update_changes_only_the_monitoring_it_states(host: Host) -> No
     host.json("series", "update", "show", *title, *episodes, "--unmonitored-episode", "S01E03")
 
     assert monitored() == {"s01e01": True, "s01e02": False, "s01e03": False}
+
+
+def test_cli_quality_profile_audiobook_domain_round_trip(host: Host) -> None:
+    video_default = host.json(
+        "quality-profile", "add", "video-cli", "--name", "Video CLI", "--group", "bluray-1080p"
+    )
+    assert video_default["domain"] == "video"
+
+    created = host.json(
+        "quality-profile",
+        "add",
+        "audio-cli",
+        "--name",
+        "Audio CLI",
+        "--domain",
+        "audiobook",
+        "--group",
+        "m4b-standard",
+        "--group",
+        "m4b-high",
+    )
+    assert created["domain"] == "audiobook"
+
+    updated = host.json(
+        "quality-profile",
+        "update",
+        "audio-cli",
+        "--name",
+        "Audio CLI Updated",
+        "--group",
+        "m4b-high",
+        "--group",
+        "flac",
+    )
+    assert updated["domain"] == "audiobook"
+    assert updated["name"] == "Audio CLI Updated"
+
+    mismatched = host.cli(
+        "quality-profile",
+        "update",
+        "audio-cli",
+        "--name",
+        "Audio CLI Bad",
+        "--domain",
+        "video",
+        "--group",
+        "bluray-1080p",
+    )
+    assert mismatched.returncode == 1

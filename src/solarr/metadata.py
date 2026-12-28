@@ -131,7 +131,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         return tuple(found)
 
     def resolve(self, request: MetadataLookup) -> MetadataResult | None:
-        """Resolve through the first configured provider declaring the exact capability set."""
+        """Resolve through configured providers in priority order declaring the exact capability set."""
 
         _key, result = self.resolve_with_provider(request)
         return result
@@ -139,8 +139,10 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
     def resolve_with_provider(self, request: MetadataLookup) -> tuple[str, MetadataResult | None]:
         """Resolve and retain the configured instance that supplied the facts.
 
-        May repeat an answer of the last few minutes. A refresh asks through
-        ``lookup``, which always goes to the source.
+        Tries each capable instance in order until one returns a match, falling
+        back to ``(keys[0], None)`` when none do. May repeat an answer of the
+        last few minutes. A refresh asks through ``lookup``, which always goes
+        to the source.
         """
 
         required = frozenset({"lookup", request.kind.value, request.identifier.namespace})
@@ -150,8 +152,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
                 "no enabled metadata provider is configured for "
                 f"{request.kind.value}/{request.identifier.namespace} lookup"
             )
-        key = keys[0]
-        return key, self._remembered(key, request, self.lookup)
+        for key in keys:
+            result = self._remembered(key, request, self.lookup)
+            if result is not None:
+                return key, result
+        return keys[0], None
 
     def _remembered[RequestT, AnswerT](
         self, key: str, request: RequestT, ask: Callable[[str, RequestT], AnswerT]

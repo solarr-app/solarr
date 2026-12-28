@@ -46,7 +46,7 @@ def _keys() -> list[str]:
 def test_the_tripwire_pattern_matches_every_key_the_host_builds(path: Path) -> None:
     pattern = _pattern(path)
     keys = _keys()
-    assert {key.split(":", 1)[0] for key in keys} == {"series", "movie", "item"}
+    assert {key.split(":", 1)[0] for key in keys} == {"audiobook", "series", "movie", "item"}
     for key in keys:
         # As shown bare, and as a native target reference `owner/key`.
         assert pattern.search(key) is not None, key

@@ -23,6 +23,7 @@ class ProfileBody:
         name (str):
         cutoff (None | str | Unset):
         cutoff_format_score (int | Unset):  Default: 0.
+        domain (None | str | Unset):
         format_scores (ProfileBodyFormatScores | Unset):
         key (None | str | Unset):
         language (None | str | Unset):
@@ -35,6 +36,7 @@ class ProfileBody:
     name: str
     cutoff: None | str | Unset = UNSET
     cutoff_format_score: int | Unset = 0
+    domain: None | str | Unset = UNSET
     format_scores: ProfileBodyFormatScores | Unset = UNSET
     key: None | str | Unset = UNSET
     language: None | str | Unset = UNSET
@@ -61,6 +63,12 @@ class ProfileBody:
             cutoff = self.cutoff
 
         cutoff_format_score = self.cutoff_format_score
+
+        domain: None | str | Unset
+        if isinstance(self.domain, Unset):
+            domain = UNSET
+        else:
+            domain = self.domain
 
         format_scores: dict[str, Any] | Unset = UNSET
         if not isinstance(self.format_scores, Unset):
@@ -96,6 +104,8 @@ class ProfileBody:
             field_dict["cutoff"] = cutoff
         if cutoff_format_score is not UNSET:
             field_dict["cutoff_format_score"] = cutoff_format_score
+        if domain is not UNSET:
+            field_dict["domain"] = domain
         if format_scores is not UNSET:
             field_dict["format_scores"] = format_scores
         if key is not UNSET:
@@ -136,6 +146,15 @@ class ProfileBody:
 
         cutoff_format_score = d.pop("cutoff_format_score", UNSET)
 
+        def _parse_domain(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        domain = _parse_domain(d.pop("domain", UNSET))
+
         _format_scores = d.pop("format_scores", UNSET)
         format_scores: ProfileBodyFormatScores | Unset
         if isinstance(_format_scores, Unset):
@@ -172,6 +191,7 @@ class ProfileBody:
             name=name,
             cutoff=cutoff,
             cutoff_format_score=cutoff_format_score,
+            domain=domain,
             format_scores=format_scores,
             key=key,
             language=language,

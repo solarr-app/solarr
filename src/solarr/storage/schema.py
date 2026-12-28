@@ -187,6 +187,58 @@ class TvAbsoluteLocatorRow(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class AudiobookTargetRow(Base):
+    __tablename__ = "audiobook_targets"
+
+    target_id: Mapped[int] = mapped_column(
+        ForeignKey("library_targets.id", ondelete="CASCADE"), primary_key=True
+    )
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    year: Mapped[int | None] = mapped_column(Integer)
+    series_name: Mapped[str | None] = mapped_column(String)
+    series_position: Mapped[str | None] = mapped_column(String)
+
+
+class AudiobookAuthorRow(Base):
+    __tablename__ = "audiobook_authors"
+    __table_args__ = (UniqueConstraint("target_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target_id: Mapped[int] = mapped_column(
+        ForeignKey("audiobook_targets.target_id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AudiobookEditionRow(Base):
+    __tablename__ = "audiobook_editions"
+    __table_args__ = (Index("ix_audiobook_editions_audible", "audible_region", "audible_asin"),)
+
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("media_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    language: Mapped[str | None] = mapped_column(String)
+    abridged: Mapped[bool | None] = mapped_column(Boolean)
+    runtime_minutes: Mapped[int | None] = mapped_column(Integer)
+    release_date: Mapped[date | None] = mapped_column(Date)
+    audible_asin: Mapped[str | None] = mapped_column(String)
+    audible_region: Mapped[str | None] = mapped_column(String)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class AudiobookEditionNarratorRow(Base):
+    __tablename__ = "audiobook_edition_narrators"
+    __table_args__ = (UniqueConstraint("item_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("audiobook_editions.item_id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class CatalogGenerationRow(Base):
     """Change counters, one per row, that triggers advance.
 

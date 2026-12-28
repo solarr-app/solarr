@@ -505,3 +505,84 @@ def test_unexpected_execution_error_terminates_domain_and_retry_recovers(tmp_pat
     assert completed["state"] == "completed"
     assert not host.source.exists()
     assert destination.read_bytes() == b"managed episode pack"
+
+
+def test_organize_single_file_with_multi_segment_target_folder_previews_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections.abc import Sequence
+    from pathlib import PurePosixPath
+
+    from solarr.media import (
+        FileFacts,
+        ImportLayout,
+        ImportUnit,
+        MediaItem,
+        TvModule,
+        UnitPart,
+    )
+
+    def classify(
+        _module: TvModule, files: Sequence[str], *, requested_items: int
+    ) -> tuple[ImportUnit, ...]:
+        del requested_items
+        return tuple(ImportUnit((UnitPart(Path(name), "primary"),)) for name in files)
+
+    def layout(
+        _module: TvModule,
+        items: tuple[MediaItem, ...],
+        unit: ImportUnit,
+        file: FileFacts | None = None,
+    ) -> ImportLayout:
+        del items, unit, file
+        return ImportLayout(
+            PurePosixPath("Authors", "Frank Herbert", "Dune"),
+            (PurePosixPath("Dune"),),
+        )
+
+    monkeypatch.setattr(TvModule, "classify_transfer", classify, raising=False)
+    monkeypatch.setattr(TvModule, "unit_layout", layout, raising=False)
+    monkeypatch.setattr(
+        TvModule,
+        "valid_probe",
+        lambda _module, _facts: None,
+        raising=False,
+    )
+
+    host = SafetyHost.create(tmp_path)
+    nested_target = host.library / "Authors" / "Frank Herbert" / "Dune"
+    filed = nested_target / "Dune.mkv"
+    with host.start() as client:
+        host.seed(client)
+        nested_target.mkdir(parents=True)
+        host.source.replace(filed)
+        engine = create_library_engine(host.database)
+        try:
+            TargetDetailStore(engine).record(
+                TargetDetails(TARGET, path=str(nested_target), root_folder=str(host.library))
+            )
+            files = ItemFileStore(engine)
+            for existing in files.list(TARGET):
+                files.record(
+                    ItemFile(
+                        existing.id,
+                        existing.target,
+                        existing.item_key,
+                        str(filed),
+                        existing.quality,
+                        existing.revision,
+                        existing.size,
+                        existing.format_score,
+                        existing.release_title,
+                        existing.acquisition_id,
+                    )
+                )
+        finally:
+            engine.dispose()
+
+        preview = _preview_response(client)
+
+    assert len(preview["entries"]) == 1
+    entry = preview["entries"][0]
+    assert entry["status"] == "unchanged"
+    assert entry["destination"] == str(filed)
