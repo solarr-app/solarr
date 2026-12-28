@@ -1170,10 +1170,10 @@ class ImportPlacement:
             self._refuse_foreign_destination(record.target, destination, accepted)
             parts.append(PlannedPart(part.source, destination, part.role, part.position))
         return UnitPlan(
-            record.target, accepted, self._publication_root(record.target, parts), tuple(parts)
+            record.target, accepted, self.publication_root(record.target, parts), tuple(parts)
         )
 
-    def _publication_root(self, target: LibraryTarget, parts: Sequence[PlannedPart]) -> Path:
+    def publication_root(self, target: LibraryTarget, parts: Sequence[PlannedPart]) -> Path:
         """The folder whose presence says the drive the unit goes to is there."""
 
         recorded = self._path_for(target)
@@ -1771,17 +1771,20 @@ class ImportPlacement:
         *,
         item_keys: tuple[str, ...] | None = None,
         folder_depth: int = 1,
+        held: bool = True,
     ) -> Path:
         """Where an import with this module layout would be filed, under this host's rules.
 
         The same folder, foreign-record and sibling-item refusals the
         completed-download import applies, exposed so a reviewed import of
         existing files names the destination an acquisition would have
-        (ADR-0047 Decision 4, ADR-0050).
+        (ADR-0047 Decision 4, ADR-0050). ``held`` is off for a publication
+        checking the names its own open journal entry holds.
         """
 
         destination = self._destination(target, layout, suffix, folder_depth)
-        self.units.refuse_held(target, item_keys or (), str(destination))
+        if held:
+            self.units.refuse_held(target, item_keys or (), str(destination))
         self._refuse_foreign_destination(target, destination, item_keys)
         return destination
 

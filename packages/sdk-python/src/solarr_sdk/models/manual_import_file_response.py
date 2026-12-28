@@ -14,6 +14,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.manual_import_candidate_response import ManualImportCandidateResponse
+    from ..models.manual_import_part_response import ManualImportPartResponse
     from ..models.manual_import_preview_response import ManualImportPreviewResponse
     from ..models.manual_import_reading_response import ManualImportReadingResponse
 
@@ -23,22 +24,30 @@ T = TypeVar("T", bound="ManualImportFileResponse")
 
 @_attrs_define
 class ManualImportFileResponse:
-    """One video file found below the scanned folder, with its reading.
+    """One importable unit below the scanned folder, with its reading.
 
-    Attributes:
-        candidates (list[ManualImportCandidateResponse]):
-        match (ManualImportFileResponseMatch):
-        path (str):
-        proposal (ManualImportPreviewResponse | None):
-        reading (ManualImportReadingResponse | None):
-        size (int):
+    A unit is one file, or the files of one item: ``path`` is then the first,
+    ``size`` their total and ``parts`` lists them. ``reason`` says why a person
+    must look, when the files say so.
+
+        Attributes:
+            candidates (list[ManualImportCandidateResponse]):
+            match (ManualImportFileResponseMatch):
+            parts (list[ManualImportPartResponse]):
+            path (str):
+            proposal (ManualImportPreviewResponse | None):
+            reading (ManualImportReadingResponse | None):
+            reason (str):
+            size (int):
     """
 
     candidates: list[ManualImportCandidateResponse]
     match: ManualImportFileResponseMatch
+    parts: list[ManualImportPartResponse]
     path: str
     proposal: ManualImportPreviewResponse | None
     reading: ManualImportReadingResponse | None
+    reason: str
     size: int
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -46,6 +55,7 @@ class ManualImportFileResponse:
         from ..models.manual_import_candidate_response import (
             ManualImportCandidateResponse,  # noqa: PLC0415
         )
+        from ..models.manual_import_part_response import ManualImportPartResponse  # noqa: PLC0415
         from ..models.manual_import_preview_response import ManualImportPreviewResponse  # noqa: PLC0415
         from ..models.manual_import_reading_response import ManualImportReadingResponse  # noqa: PLC0415
 
@@ -55,6 +65,11 @@ class ManualImportFileResponse:
             candidates.append(candidates_item)
 
         match: str = self.match
+
+        parts = []
+        for parts_item_data in self.parts:
+            parts_item = parts_item_data.to_dict()
+            parts.append(parts_item)
 
         path = self.path
 
@@ -70,6 +85,8 @@ class ManualImportFileResponse:
         else:
             reading = self.reading
 
+        reason = self.reason
+
         size = self.size
 
         field_dict: dict[str, Any] = {}
@@ -78,9 +95,11 @@ class ManualImportFileResponse:
             {
                 "candidates": candidates,
                 "match": match,
+                "parts": parts,
                 "path": path,
                 "proposal": proposal,
                 "reading": reading,
+                "reason": reason,
                 "size": size,
             }
         )
@@ -92,6 +111,7 @@ class ManualImportFileResponse:
         from ..models.manual_import_candidate_response import (
             ManualImportCandidateResponse,  # noqa: PLC0415
         )
+        from ..models.manual_import_part_response import ManualImportPartResponse  # noqa: PLC0415
         from ..models.manual_import_preview_response import ManualImportPreviewResponse  # noqa: PLC0415
         from ..models.manual_import_reading_response import ManualImportReadingResponse  # noqa: PLC0415
 
@@ -106,6 +126,13 @@ class ManualImportFileResponse:
             candidates.append(candidates_item)
 
         match = check_manual_import_file_response_match(d.pop("match"))
+
+        parts = []
+        _parts = d.pop("parts")
+        for parts_item_data in _parts:
+            parts_item = ManualImportPartResponse.from_dict(parts_item_data)
+
+            parts.append(parts_item)
 
         path = d.pop("path")
 
@@ -139,14 +166,18 @@ class ManualImportFileResponse:
 
         reading = _parse_reading(d.pop("reading"))
 
+        reason = d.pop("reason")
+
         size = d.pop("size")
 
         manual_import_file_response = cls(
             candidates=candidates,
             match=match,
+            parts=parts,
             path=path,
             proposal=proposal,
             reading=reading,
+            reason=reason,
             size=size,
         )
 

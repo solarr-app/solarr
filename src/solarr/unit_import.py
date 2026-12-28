@@ -457,6 +457,17 @@ class UnitImports:
                 f"an earlier import of these files is unfinished ({waiting(entry)})"
             )
 
+    def waiting_manual(self) -> tuple[tuple[str, str], ...]:
+        """Each title whose manual import stopped, with why; such an entry has
+        no queue entry to say it."""
+
+        return tuple(
+            (f"{entry.target.owner}/{entry.target.key}", waiting(entry))
+            for entry in self._journal.open_entries()
+            # One running just now has no message yet.
+            if entry.is_manual and (entry.phase == "unresolved" or entry.message)
+        )
+
     def open_entries(self) -> tuple[JournalEntry, ...]:
         return self._journal.open_entries()
 

@@ -65,8 +65,8 @@ browser, which already lists any server directory. Scanning:
   (`truncated` says when more exist);
 - never follows a symbolic link, file or directory, so a link cannot pull
   content from outside the selected folder;
-- lists only regular files with the host's video suffixes
-  (`.avi .m4v .mkv .mp4 .ts .webm`, the acquisition import's set);
+- lists only regular files with a suffix a registered module takes (the
+  acquisition import's video set, and for audiobooks the audio containers);
 - reads no file contents: where a file already sits at a proposed
   destination, the scan uses the records and the inode and says the file
   is adopted only if identical; the byte comparison happens at preview and
@@ -176,6 +176,42 @@ a dialog, with the title filled in and without *Search now*, because what is
 missing is about to be imported. The folder is then read again. Corrections,
 choices and results are kept by path beside the scan, so that read loses nothing
 a person settled. Only an explicit scan starts over.
+
+### 6. Items of several files
+
+A module's content classifier says which files it takes and which of them are
+one item (ADR-0091). The scan walks for every suffix a registered module takes
+and lists each unit as one entry: `path` is its first file and `parts` lists all
+of them in order. A film or an episode is a unit of one file and is imported as
+above.
+
+An audiobook is a folder's audio files, disc folders (`CD 1`, `Disc 2`) folded
+into it; each `.m4b` is its own book. In the scanned folder itself nothing but
+the names says which files belong together, so:
+
+- files whose names differ only in numbering are one book;
+- numbered files with different names are one entry that is not proposed;
+- any other files stay apart and are not proposed;
+- `.m4b` files of one numbered name are listed apart and not proposed.
+
+A request's `path` stands for the unit the scan answered it for. Naming any
+other file of several is refused. `paths` states a group a person made instead.
+One request list may name a file once, however it spells it.
+
+A unit in a folder the walk could not read whole (a cap, a depth limit, an
+unreadable folder, an unreadable name, a symbolic link) is blocked, since files
+may be missing from it.
+
+Preview and import probe a unit's files within one time budget, order them by
+disc and track when every file's can be told and no two agree (by name
+otherwise), grade them, and refuse a file with no audio or one tagged with
+another recording's ASIN. Without ffprobe, or past the budget, files are
+ordered by name and graded by container.
+
+Several files are published through the journal (ADR-0091 section 4), under
+the same rule of no overwrite: a file already at a destination is adopted only
+when it is the source itself, and an item that still has any file is refused. A
+repeat of the request first takes up the unfinished import.
 
 ## Consequences
 

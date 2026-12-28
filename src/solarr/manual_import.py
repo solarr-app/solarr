@@ -8,7 +8,8 @@ and its labels from the module's presentation. Nothing here names a kind.
 The host never changes a source file and never replaces anything already at a
 destination. Every decision is made from the filesystem and the item file
 records, which is what makes a repeated request complete an interrupted one
-instead of duplicating it.
+instead of duplicating it. An item of several files is published through the
+import journal (ADR-0091), whose open entry a repeat takes up first.
 """
 
 from __future__ import annotations
@@ -16,27 +17,30 @@ from __future__ import annotations
 import filecmp
 import logging
 import os
-import re
 import stat
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import cache, partial
 from pathlib import Path, PurePosixPath
 from threading import Lock
+from time import monotonic
 from typing import Literal, Protocol
 
 from solarr.acquisition import AcquisitionService
 from solarr.acquisition_content import non_sample_videos
 from solarr.acquisition_contract import AcquirableModule
-from solarr.acquisition_import import ImportPlacement
+from solarr.acquisition_import import SOURCE_READ_BUDGET, ImportPlacement, SourceReader
 from solarr.decision import DecisionPolicy
 from solarr.files import VIDEO_SUFFIXES, ItemFile
 from solarr.formats import ReleaseContext
 from solarr.host import WriteCoordinator
+from solarr.import_publication import PlannedPart
 from solarr.library_folders import make_folders
 from solarr.managed_paths import copy_regular, staged_name
 from solarr.media import (
     ClaimCoordinator,
+    ContentClassifier,
     ImportUnit,
     ItemGroup,
     LibraryTarget,
@@ -46,12 +50,16 @@ from solarr.media import (
     ReleaseReading,
     TargetPresentation,
     TitleReading,
+    UnitCompleteness,
+    UnitPart,
     classifier_for,
     item_summary,
     states_media,
 )
 from solarr.media_info import MediaFacts, UnreadableVideo
 from solarr.queue import AcquisitionRecord, ImportUnfinishedError
+from solarr.storage import JournalEntry, ManualInventory
+from solarr.storage.import_journal import path_key
 from solarr.subtitle_files import (
     ExtraFileConfiguration,
     is_regular_file,
@@ -59,8 +67,9 @@ from solarr.subtitle_files import (
     place_subtitles,
 )
 from solarr.transaction import commit_pending
+from solarr.unit_import import UnitPlan, waiting
 from solarr.upgrades import ItemFileService
-from solarr_parser import Revision, parse_candidates, parse_path_candidates
+from solarr_parser import Revision
 
 __all__ = [
     "ImportRequest",
@@ -71,6 +80,7 @@ __all__ = [
     "MatchCandidate",
     "ScanResult",
     "ScannedFile",
+    "ScannedPart",
     "SelectionPreview",
     "TitleReading",
 ]
@@ -80,13 +90,6 @@ logger = logging.getLogger(__name__)
 MAX_DEPTH = 8
 MAX_FILES = 2_000
 UNKNOWN_QUALITY = "unknown"
-
-#: A title folder as either application names one: the title, then its year.
-_FOLDER_TITLE = re.compile(r"(?P<title>.+?)(?:[ ._]\((?P<year>\d{4})\))?")
-#: A folder that divides a title, whose own name is never one.
-_PART_FOLDER = re.compile(
-    r"(?:season|series|staffel|saison|temporada|s)?[ ._-]*\d+|specials?|extras?", re.IGNORECASE
-)
 
 MatchState = Literal["matched", "ambiguous", "unmatched"]
 PreviewStatus = Literal["ready", "already_imported", "blocked"]
@@ -130,11 +133,27 @@ class SelectionPreview:
     reason: str
     #: Set when a download for these items is still in progress.
     warning: str = ""
+    #: Where each file of a several-file import goes, in the order of its
+    #: parts; empty for one file. ``destination`` is the first of them.
+    destinations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ScannedPart:
+    """One file of a unit of several, at the position it would be imported."""
+
+    path: str
+    size: int
+    position: int
 
 
 @dataclass(frozen=True, slots=True)
 class ScannedFile:
+    """One importable unit: a file, or the files that are imported together."""
+
+    #: The file, or the first of several.
     path: str
+    #: Of all the files.
     size: int
     match: MatchState
     candidates: tuple[MatchCandidate, ...]
@@ -142,6 +161,10 @@ class ScannedFile:
     proposal: SelectionPreview | None
     #: What an unmatched file says it is, for adding the title it belongs to.
     reading: TitleReading | None = None
+    #: Empty for one file.
+    parts: tuple[ScannedPart, ...] = ()
+    #: Why a person must look before this is imported, when the files say so.
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,11 +176,16 @@ class ScanResult:
 
 @dataclass(frozen=True, slots=True)
 class ImportRequest:
-    """One reviewed file: a path relative to the scanned folder and its items."""
+    """One reviewed unit: a path relative to the scanned folder and its items.
+
+    ``paths`` names every file of a unit a person grouped, ``path`` among
+    them. Without it, ``path`` stands for the unit the scan answered it for.
+    """
 
     path: str
     target: LibraryTarget
     item_keys: tuple[str, ...]
+    paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,14 +196,17 @@ class ImportResult:
     status: ResultStatus
     destination: str | None
     message: str
+    #: As a preview's: every file's, for a several-file import.
+    destinations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class _Plan:
     """A validated selection, ready to be placed and recorded."""
 
-    source: Path
-    destination: Path
+    #: The files in their final order, and where each goes.
+    unit: ImportUnit
+    destinations: tuple[Path, ...]
     target: LibraryTarget
     items: tuple[MediaItem, ...]
     quality: str
@@ -185,6 +216,53 @@ class _Plan:
     unverified_destination: bool = False
     #: What the file's name was rendered from, kept for the check under the write.
     media: MediaFacts | None = None
+    #: What was probed of a unit's files, kept for the same check.
+    facts: Mapping[Path, MediaFacts] | None = None
+
+    @property
+    def source(self) -> Path:
+        return self.unit.parts[0].source
+
+    @property
+    def destination(self) -> Path:
+        return self.destinations[0]
+
+    @property
+    def several(self) -> tuple[str, ...]:
+        """Every destination of a several-file import; empty for one file."""
+
+        paths = tuple(map(str, self.destinations))
+        return paths if len(paths) > 1 else ()
+
+
+@dataclass(frozen=True, slots=True)
+class _Kind:
+    """The modules that take the same files, and how those files are grouped."""
+
+    classifier: ContentClassifier
+    modules: dict[str, ImportableModule]
+
+
+@dataclass(frozen=True, slots=True)
+class _Folder:
+    """What a walk of the scanned folder found, and what it could not read."""
+
+    files: tuple[Path, ...]
+    truncated: bool
+    #: Each folder holding something that was not read, and what that was.
+    unread: Mapping[Path, str]
+    #: The walk stopped at its cap: anything may be missing anywhere.
+    capped: bool
+
+    def missing(self, folder: Path) -> str | None:
+        """Why the files at and below ``folder`` may not be all there are."""
+
+        if self.capped:
+            return f"the scan stopped at {MAX_FILES} files; scan a smaller folder"
+        why = next(
+            (why for where, why in self.unread.items() if where.is_relative_to(folder)), None
+        )
+        return None if why is None else f"this folder holds {why}, so files may be missing"
 
 
 class _Refused(Exception):
@@ -214,8 +292,8 @@ def _folder(value: str) -> Path:
     return candidate
 
 
-def _source(folder: Path, relative: str) -> Path:
-    """The regular video file ``relative`` names below ``folder``, links refused."""
+def _source(folder: Path, relative: str, suffixes: frozenset[str]) -> Path:
+    """The regular media file ``relative`` names below ``folder``, links refused."""
 
     parts = PurePosixPath(relative).parts
     if not relative or "\x00" in relative or PurePosixPath(relative).is_absolute():
@@ -238,8 +316,8 @@ def _source(folder: Path, relative: str) -> Path:
             raise _Refused("source file no longer exists")
         if last and not stat.S_ISREG(mode):
             raise _Refused("source is not a regular file")
-    if current.suffix.lower() not in VIDEO_SUFFIXES:
-        raise _Refused("source is not a video file")
+    if current.suffix.lower() not in suffixes:
+        raise _Refused("source is not a media file")
     return current
 
 
@@ -304,7 +382,7 @@ class ManualImportService:
         roots: Callable[[], tuple[Path, ...]],
         *,
         extra_files: Callable[[], ExtraFileConfiguration] | None = None,
-        read_source: Callable[[Path], MediaFacts | None] = lambda _path: None,
+        read_source: SourceReader = lambda _path, /, *, timeout=None: None,
     ) -> None:
         # What ffprobe says of a file being named (ADR-0050 Decision 10).
         self._read_source = read_source
@@ -324,38 +402,86 @@ class ManualImportService:
 
     def scan(self, folder: str) -> ScanResult:
         root = _folder(folder)
-        paths, truncated = self._walk(root)
-        by_owner = self._by_owner()
-        coordinator = ClaimCoordinator(tuple(by_owner.values()))
+        modules = self._by_owner()
+        walk = self._walk(root, _suffixes(modules))
         live = self._acquisitions.live()
-        scanned: list[ScannedFile] = []
-        for path in paths:
-            relative = path.relative_to(root).as_posix()
-            candidates = self._candidates(coordinator, by_owner, root, relative)
-            size = path.stat(follow_symlinks=False).st_size
-            if len(candidates) != 1:
-                match: MatchState = "ambiguous" if candidates else "unmatched"
-                reading = None if candidates else _title_reading(root, relative)
-                scanned.append(ScannedFile(relative, size, match, candidates, None, reading))
-                continue
-            chosen = next(iter(candidates))
-            proposal = self._preview(
+        units = [
+            (unit, kind)
+            for kind in _kinds(modules)
+            for unit in kind.classifier.group_manual_files(
                 root,
-                ImportRequest(relative, chosen.target, chosen.item_keys),
-                by_owner,
-                live,
-                compare=False,
+                [
+                    path
+                    for path in walk.files
+                    if path.suffix.lower() in kind.classifier.content_suffixes
+                ],
             )
-            scanned.append(ScannedFile(relative, size, "matched", candidates, proposal))
-        return ScanResult(str(root), tuple(scanned), truncated)
+        ]
+        coordinators: dict[int, ClaimCoordinator] = {}
+        scanned: list[ScannedFile] = []
+        for unit, kind in sorted(units, key=lambda found: found[0].parts[0].source):
+            coordinator = coordinators.setdefault(
+                id(kind), ClaimCoordinator(tuple(kind.modules.values()))
+            )
+            scanned.append(self._scanned(root, unit, kind, coordinator, modules, walk, live))
+        return ScanResult(str(root), tuple(scanned), walk.truncated)
+
+    def _scanned(
+        self,
+        root: Path,
+        unit: ImportUnit,
+        kind: _Kind,
+        coordinator: ClaimCoordinator,
+        modules: dict[str, ImportableModule],
+        walk: _Folder,
+        live: Sequence[AcquisitionRecord],
+    ) -> ScannedFile:
+        paths = tuple(part.source.relative_to(root).as_posix() for part in unit.parts)
+        sizes = [part.source.stat(follow_symlinks=False).st_size for part in unit.parts]
+        several = len(paths) > 1
+        parts = (
+            tuple(
+                ScannedPart(path, size, part.position)
+                for path, size, part in zip(paths, sizes, unit.parts, strict=True)
+            )
+            if several
+            else ()
+        )
+        candidates = self._candidates(coordinator, kind.modules, root, paths[0], several=several)
+        reading = None if candidates else kind.classifier.unmatched_title_reading(root, unit)
+        reason = unit.reason
+        if unit.folder is not None:
+            reason = walk.missing(unit.folder) or reason
+        match: MatchState = "unmatched"
+        proposal = None
+        if candidates:
+            match = "ambiguous"
+            if len(candidates) == 1 and unit.completeness is UnitCompleteness.COMPLETE:
+                match = "matched"
+                chosen = candidates[0]
+                request = ImportRequest(
+                    paths[0], chosen.target, chosen.item_keys, paths if several else ()
+                )
+                proposal = self._preview(
+                    root,
+                    request,
+                    modules,
+                    live,
+                    lambda: self._resolve(root, request, modules, lambda: walk),
+                    compare=False,
+                )
+        return ScannedFile(
+            paths[0], sum(sizes), match, candidates, proposal, reading, parts, reason
+        )
 
     def _by_owner(self) -> dict[str, ImportableModule]:
         # Built once per operation: a module is a snapshot of its whole library.
         return {module.owner: module for module in self._modules()}
 
     @staticmethod
-    def _walk(root: Path) -> tuple[list[Path], bool]:
+    def _walk(root: Path, suffixes: frozenset[str]) -> _Folder:
         found: list[Path] = []
+        unread: dict[Path, str] = {}
         truncated = False
         pending: list[tuple[Path, int]] = [(root, 0)]
         while pending:
@@ -366,34 +492,45 @@ class ManualImportService:
             except OSError:
                 # An unreadable subfolder costs its own files, not the scan.
                 truncated = True
+                unread[directory if directory == root else directory.parent] = (
+                    "a folder that cannot be read"
+                )
                 continue
             subfolders: list[Path] = []
             for entry in listed:
+                suffix = Path(entry.name).suffix.lower()
                 try:
                     if entry.is_symlink():
+                        if suffix in suffixes or entry.is_dir():
+                            unread[directory] = "a symbolic link, which is not imported"
                         continue
-                    if entry.is_dir(follow_symlinks=False):
-                        if depth + 1 <= MAX_DEPTH:
-                            subfolders.append(Path(entry.path))
-                        else:
-                            truncated = True
+                    folder = entry.is_dir(follow_symlinks=False)
+                    if not folder and suffix not in suffixes:
                         continue
-                    if not entry.is_file(follow_symlinks=False):
+                    if not folder and not entry.is_file(follow_symlinks=False):
+                        unread[directory] = "something that is not a regular file"
                         continue
                 except OSError:
-                    continue
-                if Path(entry.name).suffix.lower() not in VIDEO_SUFFIXES:
+                    unread[directory] = "a file that cannot be read"
                     continue
                 try:
                     entry.name.encode("utf-8")
                 except UnicodeEncodeError:
                     truncated = True
+                    unread[directory] = "a name that cannot be read"
+                    continue
+                if folder:
+                    if depth + 1 <= MAX_DEPTH:
+                        subfolders.append(Path(entry.path))
+                    else:
+                        truncated = True
+                        unread[directory] = "folders nested too deep to read"
                     continue
                 if len(found) == MAX_FILES:
-                    return sorted(found), True
+                    return _Folder(tuple(sorted(found)), True, unread, True)
                 found.append(Path(entry.path))
             pending.extend((folder, depth + 1) for folder in reversed(subfolders))
-        return sorted(found), truncated
+        return _Folder(tuple(sorted(found)), truncated, unread, False)
 
     @staticmethod
     def _candidates(
@@ -401,8 +538,14 @@ class ManualImportService:
         modules: dict[str, ImportableModule],
         root: Path,
         relative: str,
+        *,
+        several: bool = False,
     ) -> tuple[MatchCandidate, ...]:
         views = _views(root, relative)
+        if several:
+            # A chapter's own name may be another title's, so the folder of
+            # several files speaks first.
+            views = (_folder_view(root, relative), *views)
         claims: frozenset[MediaClaim] = frozenset()
         for view in views:
             claims = coordinator.resolve_path(view)
@@ -439,7 +582,16 @@ class ManualImportService:
         root = _folder(folder)
         modules = self._by_owner()
         live = self._acquisitions.live()
-        return tuple(self._preview(root, request, modules, live) for request in requests)
+        units = self._resolve_all(root, requests, modules)
+        if any(
+            request.paths or (isinstance(unit, ImportUnit) and len(unit.parts) > 1)
+            for request, unit in zip(requests, units, strict=True)
+        ):
+            _refuse_overlaps(root, requests, units)
+        return tuple(
+            self._preview(root, request, modules, live, partial(_resolved, unit))
+            for request, unit in zip(requests, units, strict=True)
+        )
 
     def _preview(
         self,
@@ -447,11 +599,12 @@ class ManualImportService:
         request: ImportRequest,
         modules: dict[str, ImportableModule],
         live: Sequence[AcquisitionRecord],
+        unit: Callable[[], ImportUnit],
         *,
         compare: bool = True,
     ) -> SelectionPreview:
         try:
-            plan = self._plan(root, request, modules, compare=compare)
+            plan = self._plan(root, request, modules, unit(), compare=compare)
         except _Refused as refusal:
             return SelectionPreview(
                 request.path, request.target, request.item_keys, "blocked", None, None, str(refusal)
@@ -469,36 +622,271 @@ class ManualImportService:
             if plan.unverified_destination
             else "",
             "" if plan.already_imported else _live_warning(plan, live),
+            plan.several,
         )
+
+    # -- what a request names ------------------------------------------------
+
+    def _resolve_all(
+        self, root: Path, requests: Sequence[ImportRequest], modules: dict[str, ImportableModule]
+    ) -> tuple[ImportUnit | _Refused, ...]:
+        walk = cache(partial(self._walk, root, _suffixes(modules)))
+        units: list[ImportUnit | _Refused] = []
+        for request in requests:
+            try:
+                units.append(self._resolve(root, request, modules, walk))
+            except _Refused as refusal:
+                units.append(refusal)
+        return tuple(units)
+
+    def _resolve(
+        self,
+        root: Path,
+        request: ImportRequest,
+        modules: dict[str, ImportableModule],
+        walk: Callable[[], _Folder],
+    ) -> ImportUnit:
+        """The files a request stands for, checked, and grouped as a scan would.
+
+        One path names the unit a scan answered it for, so a single chapter of
+        several is never imported as the whole.
+        """
+
+        members = request.paths or (request.path,)
+        if PurePosixPath(request.path) not in map(PurePosixPath, members):
+            raise _Refused("path must be one of paths")
+        sources = [_source(root, member, _suffixes(modules)) for member in members]
+        module = modules.get(request.target.owner)
+        if module is None:
+            raise _Refused(f"no media module owns targets of kind {request.target.owner!r}")
+        classifier = classifier_for(module)
+        for source in sources:
+            if source.suffix.lower() not in classifier.content_suffixes:
+                raise _Refused(f"this title does not take {source.suffix.lower()} files")
+        alone = classifier.group_manual_files(root, sources)
+        if len(sources) > 1:
+            return self._grouped(sources, alone, walk)
+        [unit] = alone
+        if unit.folder is None:
+            return unit
+        found = walk()
+        holding = next(
+            (
+                one
+                for one in classifier.group_manual_files(
+                    root,
+                    [
+                        path
+                        for path in found.files
+                        if path.suffix.lower() in classifier.content_suffixes
+                    ],
+                )
+                if any(part.source == sources[0] for part in one.parts)
+            ),
+            None,
+        )
+        if holding is None:
+            raise _Refused("the scan did not reach this file; scan a folder nearer to it")
+        unit = holding
+        if len(unit.parts) > 1:
+            if unit.parts[0].source != sources[0]:
+                raise _Refused("this is one of several files; import them together")
+            if unit.completeness is not UnitCompleteness.COMPLETE:
+                raise _Refused(unit.reason)
+        if unit.folder is not None and (why := found.missing(unit.folder)) is not None:
+            raise _Refused(why)
+        return unit
+
+    @staticmethod
+    def _grouped(
+        sources: Sequence[Path], units: Sequence[ImportUnit], walk: Callable[[], _Folder]
+    ) -> ImportUnit:
+        """The one unit a person made of several files."""
+
+        folders = [unit.folder for unit in units if unit.folder is not None]
+        if len(folders) != len(units):
+            raise _Refused("this title takes one file at a time")
+        for folder in folders:
+            if (why := walk().missing(folder)) is not None:
+                raise _Refused(why)
+        parts = tuple(
+            UnitPart(source, "primary", position=index)
+            for index, source in enumerate(
+                (part.source for unit in units for part in unit.parts), start=1
+            )
+        )
+        return ImportUnit(
+            parts,
+            representative=parts[0].source,
+            folder=Path(os.path.commonpath(folders)),
+        )
+
+    # -- planning ------------------------------------------------------------
+
+    def _probe(
+        self, unit: ImportUnit, classifier: ContentClassifier, items: tuple[MediaItem, ...]
+    ) -> dict[Path, MediaFacts]:
+        """What ffprobe says of a unit's files, as far as the budget reaches.
+
+        Refuses a file that must not be imported as these items. A file not
+        read is imported unchecked and ordered by name.
+        """
+
+        facts: dict[Path, MediaFacts] = {}
+        deadline = monotonic() + SOURCE_READ_BUDGET
+        for part in unit.parts:
+            left = deadline - monotonic()
+            if left <= 0:
+                logger.warning("file analysis budget spent; %s is imported unread", part.source)
+                continue
+            name = part.source.name
+            try:
+                read = self._read_source(part.source, timeout=left)
+            except UnreadableVideo:
+                raise _Refused(f"{name}: ffprobe finds no media in it") from None
+            except InterruptedError:
+                raise _Refused("the host is shutting down; retry after it restarts") from None
+            if (why := classifier.valid_probe(read)) is not None:
+                raise _Refused(f"{name}: {why}")
+            if read is None:
+                continue
+            if (why := classifier.contradiction(items, read)) is not None:
+                raise _Refused(f"{name}: {why}")
+            facts[part.source] = read
+        return facts
 
     def _plan(
         self,
         root: Path,
         request: ImportRequest,
         modules: dict[str, ImportableModule],
+        unit: ImportUnit,
         *,
         compare: bool = True,
         media: MediaFacts | None = None,
+        facts: Mapping[Path, MediaFacts] | None = None,
         read_media: bool = True,
     ) -> _Plan:
         """``read_media`` is off under the host write, which is handed the
         reading its plan was frozen with. A scan (``compare`` off) reads no
         file contents either (ADR-0047 Decision 2)."""
 
-        source = _source(root, request.path)
-        module = modules.get(request.target.owner)
-        if module is None:
-            raise _Refused(f"no media module owns targets of kind {request.target.owner!r}")
+        module = modules[request.target.owner]
         classifier = classifier_for(module)
-        if source.suffix.lower() not in classifier.content_suffixes:
-            raise _Refused(f"this title does not take {source.suffix.lower()} files")
         items = self._items(module, request)
+        # A unit read from a folder is probed, ordered and graded as a whole.
+        grouped = unit.folder is not None
+        if grouped:
+            if facts is None:
+                facts = self._probe(unit, classifier, items) if compare else {}
+            unit = classifier.order_unit_parts(unit, facts)
+        source = unit.parts[0].source
         reading = self._reading(module, root, request)
-        quality = self._quality(request.target, reading, source)
-        revision = reading.revision if reading is not None else Revision()
+        if grouped:
+            quality, revision = classifier.grade_manual_unit(unit, reading, facts or {})
+        else:
+            quality = self._quality(request.target, reading, source)
+            revision = reading.revision if reading is not None else Revision()
+        if len(unit.parts) == 1:
+            destination, media, unread = self._file_destination(
+                module,
+                request.target,
+                items,
+                source,
+                quality,
+                revision,
+                compare=compare,
+                media=media,
+                read_media=read_media,
+            )
+            destinations = (destination,)
+        else:
+            destinations = self._unit_destinations(classifier, request.target, items, unit)
+            unread = False
+        for destination in destinations:
+            if not self._covered(destination):
+                raise _Refused(f"destination {destination} is outside every root folder")
+
+        recorded = [self._files.get(request.target, item.key) for item in items]
+        names = set(map(str, destinations))
+        occupied = [os.path.lexists(destination) for destination in destinations]
+        all_recorded = all(
+            existing is not None and set(existing.all_paths) == names for existing in recorded
+        )
+        sources = [part.source for part in unit.parts]
+        if compare:
+            same = [
+                there and _same_content(one, destination)
+                for there, one, destination in zip(occupied, sources, destinations, strict=True)
+            ]
+        else:
+            # A scan reads no file contents (ADR-0047 Decision 2): the records
+            # and the inode stand in for the byte comparison an import makes.
+            same = [
+                there and (_same_file(one, destination) or (all_recorded and destination.is_file()))
+                for there, one, destination in zip(occupied, sources, destinations, strict=True)
+            ]
+        complete = all(same)
+        already = complete and all_recorded
+        if not already:
+            for existing in recorded:
+                if (
+                    existing is not None
+                    and not unread
+                    and not (complete and set(existing.all_paths) == names)
+                    and (held := _present(existing)) is not None
+                ):
+                    label = _item_label(module, request.target, existing.item_key)
+                    raise _Refused(_taken(label, existing, held, source))
+        deferred = False
+        for there, matches, one, destination in zip(
+            occupied, same, sources, destinations, strict=True
+        ):
+            # Several files are published by name, so only the source itself
+            # can already stand at one; a single file may adopt an equal copy.
+            if not there or already or (matches and len(sources) == 1):
+                continue
+            if len(sources) > 1 and _same_file(one, destination):
+                continue
+            if not compare and not matches:
+                deferred = True
+                continue
+            raise _Refused(
+                f"a different file already exists at {destination}; refusing to overwrite it"
+            )
+        return _Plan(
+            unit,
+            destinations,
+            request.target,
+            items,
+            quality,
+            revision,
+            already,
+            deferred,
+            media,
+            facts,
+        )
+
+    def _file_destination(
+        self,
+        module: ImportableModule,
+        target: LibraryTarget,
+        items: tuple[MediaItem, ...],
+        source: Path,
+        quality: str,
+        revision: Revision,
+        *,
+        compare: bool,
+        media: MediaFacts | None,
+        read_media: bool,
+    ) -> tuple[Path, MediaFacts | None, bool]:
+        """Where one file goes, what its name was rendered from, and whether
+        that name may still change once the file is read."""
+
+        classifier = classifier_for(module)
         # The file is recorded with its own name as the release title, so it
         # is named from the same facts it will be graded on (ADR-0050 Decision 9).
-        facts = self._policy_for(request.target).naming_facts(
+        facts = self._policy_for(target).naming_facts(
             quality, revision, source.name, source.stat(follow_symlinks=False).st_size
         )
         if (
@@ -521,7 +909,7 @@ class ManualImportService:
             # How much of the layout the title's recorded folder stands for.
             folder = classifier.unit_layout(items, ImportUnit(()), facts).target_folder
             destination = self._imports.import_destination(
-                request.target,
+                target,
                 module.import_layout(items, facts),
                 source.suffix.lower(),
                 item_keys=tuple(item.key for item in items),
@@ -529,25 +917,6 @@ class ManualImportService:
             )
         except (LookupError, ValueError, ImportUnfinishedError) as error:
             raise _Refused(str(error)) from None
-        if not self._covered(destination):
-            raise _Refused(f"destination {destination} is outside every root folder")
-
-        recorded = [self._files.get(request.target, item.key) for item in items]
-        occupied = os.path.lexists(destination)
-        all_recorded = all(
-            existing is not None and existing.all_paths == (str(destination),)
-            for existing in recorded
-        )
-        if compare:
-            same = occupied and _same_content(source, destination)
-        else:
-            # A scan reads no file contents (ADR-0047 Decision 2): the records
-            # and the inode stand in for the byte comparison an import makes.
-            same = occupied and (
-                _same_file(source, destination) or (all_recorded and destination.is_file())
-            )
-        deferred = occupied and not same and not compare
-        already = same and all_recorded
         # A scan reads no contents, so a name stating media facts is not the
         # file's real name yet, and a recorded file elsewhere proves nothing.
         unread = (
@@ -555,23 +924,35 @@ class ManualImportService:
             and facts is not None
             and states_media(lambda file: module.import_layout(items, file), facts)
         )
-        if not already:
-            for existing in recorded:
-                if (
-                    existing is not None
-                    and not unread
-                    and not (same and existing.all_paths == (str(destination),))
-                    and (held := _present(existing)) is not None
-                ):
-                    label = _item_label(module, request.target, existing.item_key)
-                    raise _Refused(_taken(label, existing, held, source))
-            if occupied and not same and not deferred:
-                raise _Refused(
-                    f"a different file already exists at {destination}; refusing to overwrite it"
+        return destination, media, unread
+
+    def _unit_destinations(
+        self,
+        classifier: ContentClassifier,
+        target: LibraryTarget,
+        items: tuple[MediaItem, ...],
+        unit: ImportUnit,
+        *,
+        held: bool = True,
+    ) -> tuple[Path, ...]:
+        """Where each file of a several-file unit goes. ``held`` is off for the
+        unit's own publication, whose open entry holds these names."""
+
+        try:
+            layout = classifier.unit_layout(items, unit)
+            return tuple(
+                self._imports.import_destination(
+                    target,
+                    layout.target_folder / name,
+                    part.source.suffix.lower(),
+                    item_keys=tuple(item.key for item in items),
+                    folder_depth=len(layout.target_folder.parts),
+                    held=held,
                 )
-        return _Plan(
-            source, destination, request.target, items, quality, revision, already, deferred, media
-        )
+                for part, name in zip(unit.parts, layout.relative_files, strict=True)
+            )
+        except (LookupError, ValueError, ImportUnfinishedError) as error:
+            raise _Refused(str(error)) from None
 
     @staticmethod
     def _items(module: ImportableModule, request: ImportRequest) -> tuple[MediaItem, ...]:
@@ -633,7 +1014,7 @@ class ManualImportService:
     # -- import ------------------------------------------------------------
 
     def run(self, folder: str, requests: Sequence[ImportRequest]) -> tuple[ImportResult, ...]:
-        """Import each reviewed file independently and report every one."""
+        """Import each reviewed unit independently and report every one."""
 
         root = _folder(folder)
         sources = [PurePosixPath(request.path).as_posix() for request in requests]
@@ -641,38 +1022,79 @@ class ManualImportService:
             raise ValueError("a file may be imported only once per request")
         with self._serial:
             modules = self._by_owner()
-            return tuple(self._import(root, request, modules) for request in requests)
+            units = self._resolve_all(root, requests, modules)
+            _refuse_overlaps(root, requests, units)
+            return tuple(
+                self._import(root, request, modules, unit)
+                for request, unit in zip(requests, units, strict=True)
+            )
 
     def _import(
-        self, root: Path, request: ImportRequest, modules: dict[str, ImportableModule]
+        self,
+        root: Path,
+        request: ImportRequest,
+        modules: dict[str, ImportableModule],
+        unit: ImportUnit | _Refused,
     ) -> ImportResult:
-        def failed(message: str, destination: Path | None = None) -> ImportResult:
+        def failed(message: str, plan: _Plan | None = None) -> ImportResult:
             return ImportResult(
                 request.path,
                 request.target,
                 request.item_keys,
                 "failed",
-                None if destination is None else str(destination),
+                None if plan is None else str(plan.destination),
                 message,
+                () if plan is None else plan.several,
             )
 
-        try:
-            plan = self._plan(root, request, modules)
-        except _Refused as refusal:
-            return failed(str(refusal))
-        if plan.already_imported:
-            # A retry still brings the subtitles a first attempt did not.
-            notes = self._writes.run(
-                lambda: self._import_subtitles(root, plan, modules.get(plan.target.owner))
-            )
+        def done(status: ResultStatus, plan: _Plan, message: str) -> ImportResult:
             return ImportResult(
                 request.path,
                 request.target,
                 request.item_keys,
-                "already_imported",
+                status,
                 str(plan.destination),
+                message,
+                plan.several,
+            )
+
+        # Before anything is planned: an unfinished import holds these items,
+        # and repeating it is how it is finished.
+        left = self._imports.units.reconcile_manual(request.target, request.item_keys)
+        if left is not None:
+            return failed(f"an earlier import of these files is unfinished ({waiting(left)})")
+        try:
+            if isinstance(unit, _Refused):
+                raise unit
+            plan = self._plan(root, request, modules, unit)
+        except _Refused as refusal:
+            return failed(str(refusal))
+        # Subtitle files belong to a video, which is never read from a folder.
+        video = plan.unit.folder is None
+        if plan.already_imported:
+            # A retry still brings the subtitles a first attempt did not.
+            notes = (
+                self._writes.run(
+                    lambda: self._import_subtitles(root, plan, modules.get(plan.target.owner))
+                )
+                if video
+                else []
+            )
+            return done(
+                "already_imported",
+                plan,
                 "; ".join(("already imported at this destination", *notes)),
             )
+        if len(plan.destinations) > 1:
+            try:
+                entry, left_behind = self._publish_unit(plan)
+            except (_Refused, LookupError, ValueError) as error:
+                return failed(str(error), plan)
+            except OSError as error:
+                return failed(f"import failed: {error.strerror or error}", plan)
+            if entry.phase not in ("done", "retiring"):
+                return failed(waiting(entry), plan)
+            return done("imported", plan, "; ".join(("imported", *left_behind)))
         try:
             created = make_folders(plan.destination.parent)
             staged: Path | None = None
@@ -701,27 +1123,64 @@ class ManualImportService:
                 _remove_empty(created)
                 raise
         except _Refused as refusal:
-            return failed(str(refusal), plan.destination)
+            return failed(str(refusal), plan)
         except OSError as error:
-            return failed(f"import failed: {error.strerror or error}", plan.destination)
+            return failed(f"import failed: {error.strerror or error}", plan)
         # Under the host write, so a deletion or organize of the video cannot
         # run between the check that it is still the one published and the
         # subtitles placed beside it.
         notes = self._writes.run(
             lambda: (
                 self._import_subtitles(root, plan, modules.get(plan.target.owner))
-                if _still_published(plan.destination, staged_identity)
+                if video and _still_published(plan.destination, staged_identity)
                 else []
             )
         )
-        return ImportResult(
-            request.path,
-            request.target,
-            request.item_keys,
-            "imported",
-            str(plan.destination),
-            "; ".join(("imported", *notes)),
+        return done("imported", plan, "; ".join(("imported", *notes)))
+
+    def _publish_unit(self, plan: _Plan) -> tuple[JournalEntry, tuple[str, ...]]:
+        """Publish several files through the journal; the entry, and what was left."""
+
+        identities = [_regular_identity(part.source) for part in plan.unit.parts]
+        parts = tuple(
+            PlannedPart(part.source, destination, part.role, part.position)
+            for part, destination in zip(plan.unit.parts, plan.destinations, strict=True)
         )
+
+        def check(entry: JournalEntry) -> None:
+            # The only thing between a person's import and the files the items
+            # already have, which the publication would remove as replaced.
+            for old in entry.superseded:
+                if os.path.lexists(old.path):
+                    raise _Refused(
+                        f"this title already has a file at {old.path}; "
+                        "remove it before importing another"
+                    )
+            if [_regular_identity(part.source) for part in plan.unit.parts] != identities:
+                raise _Refused("a source changed while the files were staged; retry")
+            module = self._by_owner()[plan.target.owner]
+            current = self._unit_destinations(
+                classifier_for(module), plan.target, plan.items, plan.unit, held=False
+            )
+            if current != plan.destinations:
+                raise _Refused("the import target changed while the files were staged; retry")
+
+        folder = plan.unit.folder
+        publication = self._imports.units.publish_manual(
+            UnitPlan(
+                plan.target,
+                tuple(item.key for item in plan.items),
+                self._imports.publication_root(plan.target, parts),
+                parts,
+            ),
+            ManualInventory(
+                plan.quality,
+                plan.revision,
+                (plan.source if folder is None else folder).name,
+            ),
+            check,
+        )
+        return publication.entry, publication.notes
 
     def _import_subtitles(
         self, root: Path, plan: _Plan, module: ImportableModule | None
@@ -797,7 +1256,15 @@ class ManualImportService:
         source_identity: tuple[int, int, int, int],
         staged_identity: tuple[int, int, int, int],
     ) -> None:
-        current = self._plan(root, request, self._by_owner(), media=frozen.media, read_media=False)
+        current = self._plan(
+            root,
+            request,
+            self._by_owner(),
+            frozen.unit,
+            media=frozen.media,
+            facts=frozen.facts,
+            read_media=False,
+        )
         if current.destination != frozen.destination or current.source != frozen.source:
             raise _Refused("the import target changed while the file was staged; retry")
         if _regular_identity(current.source) != source_identity:
@@ -881,6 +1348,59 @@ def _live_warning(plan: _Plan, live: Sequence[AcquisitionRecord]) -> str:
         "a download for these items is still in progress; "
         "when it completes it replaces this file only if it is an upgrade"
     )
+
+
+def _kinds(modules: Mapping[str, ImportableModule]) -> tuple[_Kind, ...]:
+    """The modules by the files they take."""
+
+    kinds: dict[frozenset[str], _Kind] = {}
+    for owner, module in modules.items():
+        classifier = classifier_for(module)
+        kind = kinds.setdefault(classifier.content_suffixes, _Kind(classifier, {}))
+        kind.modules[owner] = module
+    return tuple(kinds.values())
+
+
+def _suffixes(modules: Mapping[str, ImportableModule]) -> frozenset[str]:
+    """Every suffix a registered module takes."""
+
+    return frozenset[str]().union(*(kind.classifier.content_suffixes for kind in _kinds(modules)))
+
+
+def _resolved(unit: ImportUnit | _Refused) -> ImportUnit:
+    if isinstance(unit, _Refused):
+        raise unit
+    return unit
+
+
+def _refuse_overlaps(
+    root: Path, requests: Sequence[ImportRequest], units: Sequence[ImportUnit | _Refused]
+) -> None:
+    """Refuse a request list that names one file twice, however it spells it."""
+
+    taken: dict[str, list[str]] = {}
+    for request, unit in zip(requests, units, strict=True):
+        if isinstance(unit, ImportUnit):
+            named = [part.source.relative_to(root).as_posix() for part in unit.parts]
+            # A person's list is also checked as written: grouping merges none.
+            named = list(request.paths) or named
+        else:
+            named = list(request.paths) or [request.path]
+        for one in named:
+            path = PurePosixPath(one).as_posix()
+            # Equal but for case or Unicode form is one file only where the
+            # mount says so.
+            alike = taken.setdefault(path_key(path), [])
+            if any(path == other or _same_file(root / path, root / other) for other in alike):
+                raise ValueError("a file may be imported only once per request")
+            alike.append(path)
+
+
+def _folder_view(root: Path, relative: str) -> str:
+    """The path of ``relative``'s folder, under a file name that says nothing."""
+
+    path = PurePosixPath(relative)
+    return (PurePosixPath(root.name) / path.parent / f"1{path.suffix}").as_posix()
 
 
 def _views(root: Path, relative: str) -> tuple[str, ...]:
@@ -1034,30 +1554,6 @@ def _item_label(module: ImportableModule, target: LibraryTarget, key: str) -> st
                 return item.label
             return f"{presentation.title} — {item.label}"
     return "this item"
-
-
-def _title_reading(root: Path, relative: str) -> TitleReading | None:
-    """The title an unmatched file states, its nearest folders standing in for a bare name."""
-
-    path = PurePosixPath(relative)
-    for name in (path.name, *reversed(path.parts[:-1]), root.name):
-        for parsed in parse_path_candidates(name) if name == path.name else parse_candidates(name):
-            if parsed.title_without_year:
-                return TitleReading(parsed.title_without_year, parsed.year)
-    # ``Dark (2017)/Season 01/02.mkv``: a plain title is no release name. With
-    # neither a year nor seasons below it, a folder may as well be ``movies``.
-    below = ""
-    for name in reversed(path.parts[:-1]):
-        plain = _FOLDER_TITLE.fullmatch(name)
-        if (
-            plain is not None
-            and not _PART_FOLDER.fullmatch(name)
-            and (plain["year"] or _PART_FOLDER.fullmatch(below))
-        ):
-            title = " ".join(re.split(r"[ ._]+", plain["title"])).strip()
-            return TitleReading(title, int(plain["year"]) if plain["year"] else None)
-        below = name
-    return None
 
 
 def _candidate(presentation: TargetPresentation, keys: tuple[str, ...]) -> MatchCandidate:

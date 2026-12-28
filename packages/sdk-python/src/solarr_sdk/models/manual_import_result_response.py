@@ -21,6 +21,7 @@ class ManualImportResultResponse:
 
     Attributes:
         destination (None | str):
+        destinations (list[str]):
         item_keys (list[str]):
         message (str):
         path (str):
@@ -29,6 +30,7 @@ class ManualImportResultResponse:
     """
 
     destination: None | str
+    destinations: list[str]
     item_keys: list[str]
     message: str
     path: str
@@ -39,6 +41,8 @@ class ManualImportResultResponse:
     def to_dict(self) -> dict[str, Any]:
         destination: None | str
         destination = self.destination
+
+        destinations = self.destinations
 
         item_keys = self.item_keys
 
@@ -55,6 +59,7 @@ class ManualImportResultResponse:
         field_dict.update(
             {
                 "destination": destination,
+                "destinations": destinations,
                 "item_keys": item_keys,
                 "message": message,
                 "path": path,
@@ -76,6 +81,8 @@ class ManualImportResultResponse:
 
         destination = _parse_destination(d.pop("destination"))
 
+        destinations = cast(list[str], d.pop("destinations"))
+
         item_keys = cast(list[str], d.pop("item_keys"))
 
         message = d.pop("message")
@@ -88,6 +95,7 @@ class ManualImportResultResponse:
 
         manual_import_result_response = cls(
             destination=destination,
+            destinations=destinations,
             item_keys=item_keys,
             message=message,
             path=path,

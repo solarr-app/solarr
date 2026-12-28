@@ -444,7 +444,8 @@ _MANUAL_IMPORT_FILE = Argument(
     "--file",
     "file",
     "a file, or - for stdin, holding a JSON object of folder and files, each file a path, "
-    "a target and its item_keys; scan names them",
+    "a target and its item_keys, and paths naming every file of an item of several; "
+    "scan names them",
     metavar="PATH",
     required=True,
 )
@@ -1377,7 +1378,7 @@ COMMANDS = (
         ("manual-import", "scan"),
         "GET",
         "/api/v1/manual-import",
-        "read every video below a folder on the host and what each could be, writing nothing",
+        "read every media file below a folder on the host and what each could be, writing nothing",
         (Argument("folder", "query", "the folder, as the host sees it", metavar="PATH"),),
         wait=PLUGIN_WAIT_SECONDS,
     ),

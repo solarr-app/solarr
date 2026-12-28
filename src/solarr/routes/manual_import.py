@@ -22,6 +22,10 @@ class ManualImportFileBody(BaseModel):
     path: str
     target: str
     item_keys: list[str]
+    #: Every file of an item of several, ``path`` among them, when a person
+    #: groups them; without it ``path`` stands for the files the scan put
+    #: together.
+    paths: list[str] | None = Field(default=None, min_length=1)
 
 
 class ManualImportBody(BaseModel):
@@ -58,6 +62,7 @@ def _manual_preview(preview: SelectionPreview) -> wire.ManualImportPreviewRespon
         quality=preview.quality,
         reason=preview.reason,
         warning=preview.warning,
+        destinations=list(preview.destinations),
     )
 
 
@@ -66,7 +71,12 @@ def build_router() -> APIRouter:
 
     def manual_import_requests(body: ManualImportBody) -> tuple[ImportRequest, ...]:
         return tuple(
-            ImportRequest(file.path, parse_target(file.target), tuple(file.item_keys))
+            ImportRequest(
+                file.path,
+                parse_target(file.target),
+                tuple(file.item_keys),
+                tuple(file.paths or ()),
+            )
             for file in body.files
         )
 
@@ -87,7 +97,7 @@ def build_router() -> APIRouter:
         response_model=wire.ManualImportScanResponse,
     )
     def scan_manual_import(folder: str, host: RuntimeDep) -> wire.ManualImportScanResponse:
-        """Read every video file below one folder and what it could be; writes nothing."""
+        """Read every media file below one folder and what it could be; writes nothing."""
 
         try:
             scan = host.manual_imports.scan(folder)
@@ -110,6 +120,13 @@ def build_router() -> APIRouter:
                             title=item.reading.title, year=item.reading.year
                         )
                     ),
+                    parts=[
+                        wire.ManualImportPartResponse(
+                            path=part.path, size=part.size, position=part.position
+                        )
+                        for part in item.parts
+                    ],
+                    reason=item.reason,
                 )
                 for item in scan.files
             ],
@@ -130,6 +147,8 @@ def build_router() -> APIRouter:
             previews = host.manual_imports.preview(body.folder, requests)
         except (InvalidImportFolder, OSError) as error:
             raise manual_import_folder_problem(error) from None
+        except ValueError as error:
+            raise problem(error) from None
         return [_manual_preview(preview) for preview in previews]
 
     @router.post(
@@ -159,6 +178,7 @@ def build_router() -> APIRouter:
                     status=result.status,
                     destination=result.destination,
                     message=result.message,
+                    destinations=list(result.destinations),
                 )
                 for result in results
             ],

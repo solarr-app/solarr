@@ -100,7 +100,7 @@ def sync_detailed(
 ) -> Response[HTTPValidationError | Problem | ManualImportScanResponse | Problem]:
     """Scan Manual Import
 
-     Read every video file below one folder and what it could be; writes nothing.
+     Read every media file below one folder and what it could be; writes nothing.
 
     Args:
         folder (str):
@@ -131,7 +131,7 @@ def sync(
 ) -> HTTPValidationError | Problem | ManualImportScanResponse | Problem | None:
     """Scan Manual Import
 
-     Read every video file below one folder and what it could be; writes nothing.
+     Read every media file below one folder and what it could be; writes nothing.
 
     Args:
         folder (str):
@@ -157,7 +157,7 @@ async def asyncio_detailed(
 ) -> Response[HTTPValidationError | Problem | ManualImportScanResponse | Problem]:
     """Scan Manual Import
 
-     Read every video file below one folder and what it could be; writes nothing.
+     Read every media file below one folder and what it could be; writes nothing.
 
     Args:
         folder (str):
@@ -186,7 +186,7 @@ async def asyncio(
 ) -> HTTPValidationError | Problem | ManualImportScanResponse | Problem | None:
     """Scan Manual Import
 
-     Read every video file below one folder and what it could be; writes nothing.
+     Read every media file below one folder and what it could be; writes nothing.
 
     Args:
         folder (str):

@@ -1098,6 +1098,7 @@ def create_app(
                     plugin_problems=installed.problems,
                     indexer_backoff=indexers.unavailable_after_failures,
                     stuck_imports=imports.stuck_imports,
+                    manual_imports=imports.units.waiting_manual,
                     file_analysis=lambda: (
                         media_analysis.settings.enabled(),
                         media_analysis.ffprobe_path(),

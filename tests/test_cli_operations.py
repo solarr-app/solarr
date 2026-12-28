@@ -28,13 +28,18 @@ from solarr import __version__
 from solarr.api import create_app
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins.registry import ActivationError
+from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
+from solarr.routes.kernel import Runtime
 from solarr_plugin_api import (
     ActivityItem,
     ActivitySnapshot,
     ActivityTarget,
     DownloadRequest,
+    MetadataCredit,
     MetadataIdentifier,
+    MetadataKind,
     MetadataQuery,
+    MetadataResult,
 )
 
 from .cli_process import CliProcess
@@ -87,6 +92,7 @@ class Host:
 
     process: CliProcess
     environment: dict[str, str]
+    runtime: Runtime
 
     def cli(self, *arguments: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         # Another process: the host runs in this one, and ``run_cli`` swaps the
@@ -172,7 +178,8 @@ def host(tmp_path: Path, cli_process: CliProcess) -> Generator[Host]:
             for path, body in seeds:
                 api.post(path, json=body).raise_for_status()
             environment = {**os.environ, "SOLARR_URL": url, "SOLARR_API_KEY": API_KEY}
-            yield Host(url, channel, api, cli_process, environment)
+            runtime = cast(Runtime, app.state.runtime)
+            yield Host(url, channel, api, cli_process, environment, runtime)
     finally:
         server.should_exit = True
         thread.join(timeout=30)
@@ -1333,6 +1340,46 @@ def test_files_a_person_reviewed_are_imported_through_the_cli(host: Host, tmp_pa
     assert partly.returncode == 1
     assert json.loads(partly.stdout)["failed"] == 1
     assert partly.stderr.startswith("error: Other.mkv: ")
+
+
+def test_an_audiobook_of_chapters_is_imported_through_the_cli(host: Host, tmp_path: Path) -> None:
+    host.runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
+    root = host.json("root-folder", "list")[0]["path"]
+    added = host.runtime.library_writes.add_audiobook(
+        MetadataResult(
+            MetadataKind.AUDIOBOOK,
+            "Dune",
+            (MetadataIdentifier("audible", "com:B002V1OF70"),),
+            credits=(MetadataCredit("author", "Frank Herbert"),),
+        ),
+        owner="audiobook",
+        provider_instance_key="audible",
+        refreshed=datetime(2026, 1, 1, tzinfo=UTC),
+        root_folder_key=root,
+        profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
+        path=f"{root}/Frank Herbert/Dune",
+    )
+    incoming = tmp_path / "incoming"
+    (incoming / "Dune").mkdir(parents=True)
+    for number in (1, 2):
+        (incoming / "Dune" / f"0{number} - Dune.mp3").write_bytes(b"chapter")
+
+    [unit] = host.json("manual-import", "scan", str(incoming))["files"]
+    paths = [part["path"] for part in unit["parts"]]
+    assert paths == ["Dune/01 - Dune.mp3", "Dune/02 - Dune.mp3"]
+    chosen = {
+        "path": paths[0],
+        "paths": paths,
+        "target": f"audiobook/{added.target.key}",
+        "item_keys": ["default"],
+    }
+    selection = json.dumps({"folder": str(incoming), "files": [chosen]})
+
+    [preview] = host.json("manual-import", "preview", "--file", "-", stdin=selection)
+    assert len(preview["destinations"]) == 2
+    [result] = host.json("manual-import", "run", "--file", "-", stdin=selection)["results"]
+    assert result["destinations"] == preview["destinations"]
+    assert [Path(path).read_bytes() for path in result["destinations"]] == [b"chapter"] * 2
 
 
 def test_names_are_previewed_saved_and_applied_through_the_cli(host: Host) -> None:

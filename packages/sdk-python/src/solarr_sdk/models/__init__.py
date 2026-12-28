@@ -186,6 +186,7 @@ from .manual_import_candidate_response import ManualImportCandidateResponse
 from .manual_import_file_body import ManualImportFileBody
 from .manual_import_file_response import ManualImportFileResponse
 from .manual_import_file_response_match import ManualImportFileResponseMatch
+from .manual_import_part_response import ManualImportPartResponse
 from .manual_import_preview_response import ManualImportPreviewResponse
 from .manual_import_preview_response_status import ManualImportPreviewResponseStatus
 from .manual_import_reading_response import ManualImportReadingResponse
@@ -556,6 +557,7 @@ __all__ = (
     "ManualImportFileBody",
     "ManualImportFileResponse",
     "ManualImportFileResponseMatch",
+    "ManualImportPartResponse",
     "ManualImportPreviewResponse",
     "ManualImportPreviewResponseStatus",
     "ManualImportReadingResponse",
