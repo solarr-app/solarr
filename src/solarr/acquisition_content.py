@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import re
 import stat
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from solarr.media_info import VIDEO_SUFFIXES
@@ -199,18 +199,18 @@ def content_files(files: Sequence[str]) -> list[Path]:
     return candidates
 
 
-def unseen_videos(files: Sequence[str]) -> list[Path]:
-    """The videos of a transfer that are not there for this host."""
+def unseen_content(files: Sequence[str], suffixes: Collection[str]) -> list[Path]:
+    """The transfer's files of ``suffixes`` that are not there for this host."""
 
     return [
         path
         for path in map(Path, files)
-        if path.suffix.lower() in VIDEO_SUFFIXES and not os.path.lexists(path)
+        if path.suffix.lower() in suffixes and not os.path.lexists(path)
     ]
 
 
 class TransferNotVisible(ValueError):
-    """The client names videos that are not there for this host.
+    """The client names files to import that are not there for this host.
 
     The client's paths are valid only where it and the host see one folder under
     one path (ADR-0021 Decision 1). A missing folder is that mistake, and a

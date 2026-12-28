@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 
+from solarr.acquisition_content import TransferNotVisible
 from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
@@ -1037,6 +1038,9 @@ class AudiobookModule:
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int
     ) -> tuple[ImportUnit, ...]:
+        if not files:
+            # The client has not listed them yet.
+            raise TransferNotVisible([])
         paths = [Path(name) for name in files if Path(name).suffix.lower() in self.content_suffixes]
         if not paths:
             return ()

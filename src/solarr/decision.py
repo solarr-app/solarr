@@ -593,10 +593,15 @@ class DecisionPolicy:
     def quality_name(self, present: ItemFile) -> str:
         """The file's quality as the registry names it, or its key when it knows none."""
 
+        return self.name_of(present.quality)
+
+    def name_of(self, quality: str) -> str:
+        """A quality as the registry names it, or its key when it knows none."""
+
         try:
-            return self._registry.get(present.quality).name
+            return self._registry.get(quality).name
         except LookupError:
-            return present.quality
+            return quality
 
 
 def revision_bar(

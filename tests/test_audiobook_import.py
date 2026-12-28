@@ -1,0 +1,800 @@
+"""An audiobook download replaces files only once its own were proven (ADR-0091).
+
+One real host: real files, database, journal and download client. Automatic
+grabs take supplied releases, and a stub stands in for ffprobe.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from solarr import acquisition_import, import_publication
+from solarr.api import create_app
+from solarr.download_clients import DownloadClientService
+from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.media import LibraryTarget
+from solarr.media_analysis import MediaAnalysisService
+from solarr.media_info import AudioTrack, MediaFacts, UnreadableVideo
+from solarr.quality import QualityGroup, QualityProfile
+from solarr.queue import AcquisitionRecord, AcquisitionState
+from solarr.routes.kernel import Runtime
+from solarr.storage import RootFolder
+from solarr.unit_import import UnitImports, UnitPlan
+from solarr_plugin_api import (
+    DownloadState,
+    MetadataCredit,
+    MetadataIdentifier,
+    MetadataKind,
+    MetadataResult,
+    Release,
+)
+
+from .conftest import pipeline_plugins
+from .fake_pipeline_plugins import PipelineDownloadClient
+from .test_multi_file_import import Crash
+
+HEADERS = {"X-Api-Key": "api-secret"}
+NOW = datetime(2026, 6, 1, tzinfo=UTC)
+#: Forty chapters of half an hour: the recording runs twenty hours.
+RUNTIME = 1200
+CHAPTERS = tuple(f"{number:02}.mp3" for number in range(1, 41))
+CHAPTER_SECONDS = 1800.0
+ASIN = "B002V1OF70"
+OTHER_ASIN = "B00OTHER00"
+FLAC_A = "Dune by Frank Herbert [FLAC]"
+FLAC_B = "Frank Herbert - Dune [FLAC]"
+MP3 = "Dune by Frank Herbert [MP3]"
+UNMANAGED = {"cover.jpg": b"cover"}
+UNPROVEN = "the files could not be read, so nothing is replaced; check that ffprobe works"
+
+
+def _facts(
+    seconds: float = CHAPTER_SECONDS,
+    bitrate: int = 128_000,
+    tags: Mapping[str, str] | None = None,
+    codec: str = "mp3",
+) -> MediaFacts:
+    return MediaFacts(
+        codec,
+        seconds,
+        None,
+        (AudioTrack(codec, bitrate=bitrate),),
+        tags=tuple((tags or {}).items()),
+    )
+
+
+@dataclass
+class Probe:
+    """What the stub ffprobe says, by file name; a missing name is unread."""
+
+    facts: dict[str, MediaFacts | UnreadableVideo] = field(
+        default_factory=dict[str, "MediaFacts | UnreadableVideo"]
+    )
+    asked: list[str] = field(default_factory=list[str])
+
+    def read(self, path: Path) -> MediaFacts | None:
+        self.asked.append(path.name)
+        found = self.facts.get(path.name)
+        if isinstance(found, UnreadableVideo):
+            raise found
+        return found
+
+
+@dataclass
+class Transfer:
+    """What the download client holds of the one transfer."""
+
+    folder: Path
+    probe: Probe
+    files: tuple[str, ...] = ()
+
+    def hold(self, names: Sequence[str], facts: MediaFacts | None = None) -> None:
+        if self.folder.exists():
+            shutil.rmtree(self.folder)
+        self.folder.mkdir(parents=True)
+        self.probe.facts.clear()
+        for name in names:
+            path = self.folder / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(f"new {name} and longer".encode())
+            if facts is not None:
+                self.probe.facts[path.name] = facts
+        self.files = tuple(str(self.folder / name) for name in names)
+
+    def contents(self) -> dict[str, bytes]:
+        return {Path(name).name: Path(name).read_bytes() for name in self.files}
+
+
+@pytest.fixture
+def probe(monkeypatch: pytest.MonkeyPatch) -> Probe:
+    probe = Probe()
+
+    def read_source(
+        _service: MediaAnalysisService, path: Path, *, timeout: float | None = None
+    ) -> MediaFacts | None:
+        del timeout
+        return probe.read(path)
+
+    monkeypatch.setattr(MediaAnalysisService, "read_source", read_source)
+    return probe
+
+
+@pytest.fixture
+def transfer(tmp_path: Path, probe: Probe, monkeypatch: pytest.MonkeyPatch) -> Transfer:
+    transfer = Transfer(tmp_path / "downloads" / "Dune", probe)
+    status = DownloadClientService.download_status_with_timeout
+
+    def listed(service: DownloadClientService, key: str, handle: Any, **kwargs: Any) -> Any:
+        found = status(service, key, handle, **kwargs)
+        return replace(found, state=DownloadState.COMPLETED, files=transfer.files)
+
+    monkeypatch.setattr(DownloadClientService, "download_status_with_timeout", listed)
+    return transfer
+
+
+@pytest.fixture
+def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every release handed to the download client."""
+
+    found: list[str] = []
+    add = PipelineDownloadClient.add
+
+    def capture(client: PipelineDownloadClient, request: Any) -> Any:
+        found.append(request.release.title)
+        return add(client, request)
+
+    monkeypatch.setattr(PipelineDownloadClient, "add", capture)
+    return found
+
+
+def _metadata(asin: str, title: str, author: str) -> MetadataResult:
+    return MetadataResult(
+        kind=MetadataKind.AUDIOBOOK,
+        title=title,
+        year=1965,
+        identifiers=(MetadataIdentifier("audible", f"com:{asin}"),),
+        credits=(MetadataCredit("author", author), MetadataCredit("narrator", "Scott Brick")),
+        release_date=date(2007, 1, 2),
+        abridged=False,
+        runtime_minutes=RUNTIME,
+    )
+
+
+@dataclass
+class Book:
+    """One audiobook in the library of one host."""
+
+    base: Path
+    client: TestClient
+    target: LibraryTarget
+    old: dict[str, bytes] = field(default_factory=dict[str, bytes])
+    acquisition: str = ""
+    item: str = "default"
+
+    @property
+    def runtime(self) -> Runtime:
+        return self.client.app.state.runtime  # ty: ignore[missing-attribute]
+
+    @property
+    def folder(self) -> Path:
+        details = self.runtime.details.get(self.target)
+        assert details is not None and details.path is not None
+        return Path(details.path)
+
+    def add(self, asin: str, title: str, author: str) -> LibraryTarget:
+        library = self.base / "library"
+        return self.runtime.library_writes.add_audiobook(
+            _metadata(asin, title, author),
+            owner="audiobook",
+            provider_instance_key="audible",
+            refreshed=NOW,
+            root_folder_key=str(library),
+            profile_key="books",
+            path=f"{library}/{author}/{title}",
+        ).target
+
+    def present(self, names: Sequence[str], quality: str = "mp3-standard") -> None:
+        """Record ``names`` as the book's file."""
+
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.old = {name: f"old {name}".encode() for name in names}
+        for name, content in {**self.old, **UNMANAGED}.items():
+            (self.folder / name).write_bytes(content)
+        parts = tuple(
+            ItemFilePart(str(self.folder / name), "primary", len(self.old[name]), position)
+            for position, name in enumerate(names)
+        )
+        path, size = header_of(parts)
+        self.runtime.item_files.record(
+            ItemFile(None, self.target, self.item, path, quality, size=size, parts=parts)
+        )
+
+    def grab(self, title: str = FLAC_A) -> AcquisitionRecord:
+        """An automatic grab of the one release on offer."""
+
+        release = Release(
+            title, f"http://controlled.invalid/{title}", size=700, seeders=10, protocol="torrent"
+        )
+        result = self.runtime.acquisitions.run_automatic(
+            self.target, (self.item,), candidates=((release, "indexer"),)
+        )
+        self.acquisition = result.record.id
+        return result.record
+
+    def manual(self, title: str = FLAC_A) -> AcquisitionRecord:
+        release = Release(
+            title, f"http://controlled.invalid/{title}", size=700, seeders=10, protocol="torrent"
+        )
+        record = self.runtime.acquisitions.grab(self.target, (self.item,), release, "indexer")
+        self.acquisition = record.id
+        return record
+
+    def run(self) -> AcquisitionRecord:
+        return self.runtime.imports.import_completed(self.acquisition)
+
+    def record(self) -> AcquisitionRecord:
+        return self.runtime.acquisitions.get(self.acquisition)
+
+    def file(self) -> ItemFile | None:
+        return self.runtime.item_files.get(self.target, self.item)
+
+    def recorded(self) -> list[str]:
+        found = self.file()
+        return [] if found is None else [Path(path).name for path in found.all_paths]
+
+    def listing(self) -> dict[str, bytes]:
+        if not self.folder.exists():
+            return {}
+        return {path.name: path.read_bytes() for path in sorted(self.folder.iterdir())}
+
+    def blocked(self) -> list[str]:
+        return [entry.release.title for entry in self.runtime.blocklist.list()]
+
+
+def _app(base: Path) -> TestClient:
+    app = create_app(
+        base / "library.db",
+        "api-secret",
+        library_root=base / "library",
+        plugins=pipeline_plugins(),
+    )
+    return TestClient(app)
+
+
+def _enable(client: TestClient) -> None:
+    runtime = cast(Runtime, client.app.state.runtime)  # ty: ignore[missing-attribute]
+    object.__setattr__(runtime.media_types.get("audiobook"), "acquisition_enabled", True)
+
+
+@pytest.fixture
+def book(tmp_path: Path, transfer: Transfer, dispatched: list[str]) -> Generator[Book]:
+    (tmp_path / "library").mkdir()
+    with _app(tmp_path) as client:
+        for path, body in (
+            (
+                "/api/v1/indexers",
+                {
+                    "key": "indexer",
+                    "name": "Controlled indexer",
+                    "plugin_id": "example.pipeline.indexer",
+                    "configuration": {
+                        "endpoint": "http://controlled.invalid",
+                        "protocol": "torrent",
+                    },
+                },
+            ),
+            (
+                "/api/v1/download-clients",
+                {
+                    "key": "client",
+                    "name": "Client",
+                    "plugin_id": "example.pipeline.client",
+                    "configuration": {"directory": str(tmp_path / "client")},
+                },
+            ),
+        ):
+            answered = client.post(path, headers=HEADERS, json=body)
+            assert answered.status_code in (200, 201), answered.text
+        _enable(client)
+        book = Book(tmp_path, client, LibraryTarget("audiobook", "unset"))
+        book.runtime.root_folders.add(RootFolder(None, str(tmp_path / "library")))
+        book.runtime.profiles.add(
+            QualityProfile(
+                None,
+                "books",
+                "Books",
+                tuple(QualityGroup((name,)) for name in ("mp3-low", "mp3-standard", "flac")),
+                domain="audiobook",
+            )
+        )
+        book.target = book.add(ASIN, "Dune", "Frank Herbert")
+        transfer.hold(CHAPTERS, _facts())
+        yield book
+
+
+@contextmanager
+def _restarted(book: Book) -> Generator[Book]:
+    book.client.__exit__(None, None, None)
+    with _app(book.base) as client:
+        _enable(client)
+        yield replace(book, client=client)
+
+
+def _assert_untouched(book: Book) -> None:
+    assert book.listing() == {**book.old, **UNMANAGED}
+    assert book.recorded() == list(book.old)
+
+
+def _assert_imported(book: Book, transfer: Transfer) -> None:
+    assert book.record().state is AcquisitionState.IMPORTED, book.record().message
+    found = book.file()
+    assert found is not None and len(found.all_paths) == len(transfer.files)
+    placed = sorted(Path(path).read_bytes() for path in found.all_paths)
+    assert placed == sorted(transfer.contents().values())
+    managed = {path for path in book.listing() if path not in UNMANAGED}
+    assert managed == {Path(path).name for path in found.all_paths}
+
+
+def _assert_held(book: Book, reason: str) -> None:
+    record = book.record()
+    assert record.state is AcquisitionState.GRABBED, record.message
+    assert [failure.reason for failure in record.import_failures] != []
+    assert reason in record.import_failures[0].reason
+
+
+# -- quality ------------------------------------------------------------------
+
+
+def test_quality_is_what_the_files_are(book: Book, transfer: Transfer) -> None:
+    assert book.grab().quality == "flac"
+    transfer.hold(CHAPTERS, _facts(bitrate=64_000))
+
+    book.run()
+
+    _assert_imported(book, transfer)
+    assert book.record().quality == "mp3-low"
+    found = book.file()
+    assert found is not None and found.quality == "mp3-low"
+
+
+def test_disallowed_quality_is_refused_on_a_first_import(book: Book, transfer: Transfer) -> None:
+    book.grab()
+    transfer.hold(CHAPTERS, _facts(codec="aac"))
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED
+    assert "AAC/M4A Standard, which profile 'Books' does not allow" in record.message
+    assert book.blocked() == [FLAC_A]
+    assert book.listing() == {} and book.file() is None
+
+
+@pytest.mark.parametrize("present", [None, "m4b-high"], ids=["nothing", "unlisted-m4b"])
+def test_two_mislabelled_releases_do_not_alternate(
+    book: Book, transfer: Transfer, dispatched: list[str], present: str | None
+) -> None:
+    if present is not None:
+        book.present(("Dune.m4b",), present)
+    low = _facts(bitrate=64_000)
+
+    book.grab(FLAC_A)
+    transfer.hold(CHAPTERS, low)
+    first = book.run()
+    book.grab(FLAC_B)
+    transfer.hold(CHAPTERS, low)
+    second = book.run()
+
+    assert second.state is AcquisitionState.FAILED
+    assert "not an upgrade for the existing file" in second.message
+    if present is None:
+        assert first.state is AcquisitionState.IMPORTED
+        assert book.blocked() == [FLAC_B]
+        held = book.listing()
+        # A once more is taken by the search, which knows names only, and is
+        # refused here: the two never take turns.
+        book.grab(FLAC_A)
+        transfer.hold(CHAPTERS, low)
+        assert book.run().state is AcquisitionState.FAILED
+        assert book.listing() == held
+        assert sorted(book.blocked()) == sorted([FLAC_A, FLAC_B])
+    else:
+        assert first.state is AcquisitionState.FAILED
+        assert sorted(book.blocked()) == sorted([FLAC_A, FLAC_B])
+        _assert_untouched(book)
+        assert dispatched == [FLAC_A, FLAC_B]
+
+
+def test_restart_after_the_quality_is_stored_judges_it_the_same(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    transfer.hold(CHAPTERS, _facts(bitrate=64_000))
+
+    def stop(*_args: object, **_kwargs: object) -> None:
+        raise Crash
+
+    with monkeypatch.context() as patched:
+        patched.setattr(UnitImports, "refuse_held", stop)
+        with pytest.raises(Crash):
+            book.run()
+    assert book.record().quality == "mp3-low"
+
+    with _restarted(book) as again:
+        # The monitor may have imported it on start.
+        with suppress(ValueError):
+            again.run()
+        record = again.record()
+
+        assert record.state is AcquisitionState.FAILED
+        assert "not an upgrade" in record.message
+        _assert_untouched(again)
+
+
+def test_a_strictly_better_quality_than_the_present_file_still_replaces_it(
+    book: Book, transfer: Transfer
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+
+    book.run()
+
+    _assert_imported(book, transfer)
+    assert book.record().quality == "mp3-standard"
+
+
+# -- refusals -----------------------------------------------------------------
+
+
+def _one_long_file(transfer: Transfer) -> str:
+    transfer.hold(("Dune.mp3",), _facts(seconds=5 * 3600))
+    return "may be abridged or incomplete"
+
+
+def _short_a_chapter(transfer: Transfer) -> str:
+    transfer.hold(CHAPTERS[:39])
+    for number, name in enumerate(CHAPTERS[:39], start=1):
+        tags = {"track": f"{number}/40", "album": "Dune"}
+        transfer.probe.facts[name] = _facts(tags=tags)
+    return "it states 40 tracks"
+
+
+def _two_books(transfer: Transfer) -> str:
+    transfer.hold(CHAPTERS)
+    for number, name in enumerate(CHAPTERS):
+        album = "Dune" if number < 20 else "Dune Messiah"
+        transfer.probe.facts[name] = _facts(tags={"album": album})
+    return "it may hold more than one book"
+
+
+@pytest.mark.parametrize("download", [_one_long_file, _short_a_chapter, _two_books])
+def test_wrong_or_partial_download_never_touches_present_files(
+    book: Book, transfer: Transfer, download: Any
+) -> None:
+    book.present(CHAPTERS)
+    book.grab()
+    reason = download(transfer)
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED
+    assert reason in record.message
+    assert book.blocked() == [FLAC_A]
+    _assert_untouched(book)
+    assert book.runtime.imports.units.open_entry(book.acquisition) is None
+    assert Path(transfer.files[0]).exists()
+
+
+def test_another_books_asin_in_the_files_is_refused(book: Book, transfer: Transfer) -> None:
+    book.add(OTHER_ASIN, "Dune Messiah", "Frank Herbert")
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    transfer.hold(("Dune.mp3",), _facts(seconds=RUNTIME * 60, tags={"asin": OTHER_ASIN}))
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED
+    assert f"another recording (ASIN {OTHER_ASIN})" in record.message
+    _assert_untouched(book)
+
+
+def test_manual_grab_fails_without_a_block(book: Book, transfer: Transfer) -> None:
+    book.present(CHAPTERS)
+    book.manual()
+    _two_books(transfer)
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED
+    assert record.message.endswith("it may hold more than one book; import it with manual import")
+    assert book.blocked() == []
+    _assert_untouched(book)
+
+
+def test_manual_grab_keeps_todays_rule_and_stores_the_quality(
+    book: Book, transfer: Transfer
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.manual()
+    transfer.hold(CHAPTERS, _facts(bitrate=64_000))
+
+    book.run()
+
+    _assert_imported(book, transfer)
+    assert book.record().quality == "mp3-low"
+
+
+# -- unread -------------------------------------------------------------------
+
+
+def _no_ffprobe(transfer: Transfer) -> None:
+    transfer.hold(CHAPTERS)
+
+
+def _one_part_of_forty(transfer: Transfer) -> None:
+    transfer.hold(CHAPTERS, _facts())
+    del transfer.probe.facts["07.mp3"]
+
+
+def _a_single_file(transfer: Transfer) -> None:
+    transfer.hold(("Dune.mp3",))
+
+
+UNREAD = [_no_ffprobe, _one_part_of_forty, _a_single_file]
+
+
+@pytest.mark.parametrize("download", UNREAD)
+def test_unread_files_never_replace_present_ones(
+    book: Book,
+    transfer: Transfer,
+    dispatched: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    download: Any,
+) -> None:
+    monkeypatch.setattr(acquisition_import, "STUCK_IMPORT_AFTER", 0.0)
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab(MP3)
+    download(transfer)
+
+    book.run()
+
+    _assert_held(book, UNPROVEN)
+    _assert_untouched(book)
+    assert book.blocked() == []
+    [(stuck, reason)] = book.runtime.imports.stuck_imports()
+    assert stuck == book.acquisition and UNPROVEN in reason
+    # It stays in the queue, so nothing else is fetched for the book.
+    assert [record.id for record in book.runtime.acquisitions.live()] == [book.acquisition]
+    assert dispatched == [MP3]
+    removed = book.client.delete(f"/api/v1/acquisitions/{book.acquisition}", headers=HEADERS)
+    assert removed.status_code == 200, removed.text
+    assert not book.runtime.acquisitions.live()
+    _assert_untouched(book)
+
+
+@pytest.mark.parametrize("download", UNREAD)
+def test_unread_files_are_imported_by_name_where_nothing_is_present(
+    book: Book, transfer: Transfer, download: Any
+) -> None:
+    book.grab(MP3)
+    download(transfer)
+
+    book.run()
+
+    _assert_imported(book, transfer)
+
+
+def test_a_file_that_is_no_audio_keeps_the_present_one(book: Book, transfer: Transfer) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    transfer.probe.facts["07.mp3"] = UnreadableVideo("no streams")
+    # Long settled, so it is judged as it is.
+    for name in transfer.files:
+        os.utime(name, (0, 0))
+    book.runtime.imports._clock = lambda: 2**40
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED, record.message
+    _assert_untouched(book)
+
+
+def test_a_file_still_being_written_waits(book: Book, transfer: Transfer) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    transfer.probe.facts["07.mp3"] = UnreadableVideo("no streams")
+
+    book.run()
+
+    _assert_held(book, "ffprobe finds no video in it yet")
+    _assert_untouched(book)
+
+
+def test_unproven_import_yields_to_a_file_that_arrived_meanwhile(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book.grab(MP3)
+    _no_ffprobe(transfer)
+    stage = import_publication._stage
+
+    def arrive(*args: Any) -> Any:
+        if not book.old:
+            book.present(("Other.mp3",), "mp3-high")
+        return stage(*args)
+
+    monkeypatch.setattr(import_publication, "_stage", arrive)
+
+    book.run()
+
+    _assert_held(book, UNPROVEN)
+    assert book.blocked() == []
+    _assert_untouched(book)
+
+
+def test_repaired_ffprobe_ends_the_hold(book: Book, transfer: Transfer, probe: Probe) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab(MP3)
+    transfer.hold(("Dune.mp3",), _facts(seconds=0.0))
+    book.run()
+    _assert_held(book, UNPROVEN)
+    _assert_untouched(book)
+
+    probe.facts["Dune.mp3"] = _facts(seconds=RUNTIME * 60)
+    book.run()
+
+    _assert_imported(book, transfer)
+
+
+# -- while it happens ---------------------------------------------------------
+
+
+def _by_copy(source: Path, other: Path) -> None:
+    os.replace(other, source)
+
+
+def _by_link(source: Path, other: Path) -> None:
+    source.unlink()
+    os.link(other, source)
+
+
+@pytest.mark.parametrize("swap", [_by_copy, _by_link])
+@pytest.mark.parametrize("moment", ["before-the-journal", "before-staging"])
+def test_file_changed_after_probing_is_read_again(
+    book: Book,
+    transfer: Transfer,
+    probe: Probe,
+    monkeypatch: pytest.MonkeyPatch,
+    swap: Any,
+    moment: str,
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    source = Path(transfer.files[6])
+    other = transfer.folder.parent / "other.mp3"
+    other.write_bytes(b"another recording, not the one that was read")
+    owner, name = (
+        (UnitImports, "publish")
+        if moment == "before-the-journal"
+        else (import_publication, "_stage")
+    )
+    real = getattr(owner, name)
+    done: list[bool] = []
+
+    def changed(*args: Any) -> Any:
+        if not done:
+            done.append(True)
+            swap(source, other)
+        return real(*args)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(owner, name, changed)
+        book.run()
+
+    _assert_held(book, "it changed while it was being imported")
+    _assert_untouched(book)
+    assert book.runtime.imports.units.open_entry(book.acquisition) is None
+    asked = probe.asked.count(source.name)
+
+    book.run()
+
+    assert probe.asked.count(source.name) == asked + 1
+    _assert_imported(book, transfer)
+
+
+@pytest.mark.parametrize("names", [("Dune.mp3",), CHAPTERS], ids=["one", "several"])
+def test_unknown_file_at_the_destination_is_kept(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch, names: tuple[str, ...]
+) -> None:
+    book.grab()
+    transfer.hold(names, _facts(seconds=RUNTIME * 60 / len(names)))
+    plans: list[UnitPlan] = []
+
+    def plan_only(_units: UnitImports, _record: object, plan: UnitPlan, _check: object) -> None:
+        plans.append(plan)
+        raise Crash
+
+    with monkeypatch.context() as patched:
+        patched.setattr(UnitImports, "publish", plan_only)
+        with pytest.raises(Crash):
+            book.run()
+    taken = plans[0].parts[-1].destination
+    taken.parent.mkdir(parents=True, exist_ok=True)
+    taken.write_bytes(b"not Solarr's")
+
+    book.run()
+
+    _assert_held(book, "holds a file this import does not replace")
+    assert book.listing() == {taken.name: b"not Solarr's"}
+    assert book.file() is None
+
+
+@pytest.mark.parametrize("boundary", ["stored", "staged", "replaced-one"])
+def test_crash_points(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch, boundary: str
+) -> None:
+    book.present(CHAPTERS, "mp3-low")
+    book.grab()
+    calls: list[object] = []
+    owner, name, after = {
+        "stored": (UnitImports, "publish", 0),
+        "staged": (import_publication, "_publish", 0),
+        "replaced-one": (import_publication, "_publish", 1),
+    }[boundary]
+    real = getattr(owner, name)
+
+    def stop(*args: Any, **kwargs: Any) -> Any:
+        calls.append(args)
+        if len(calls) > after:
+            raise Crash
+        return real(*args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(owner, name, stop)
+        with pytest.raises(Crash):
+            book.run()
+    assert book.record().quality == "mp3-standard"
+    assert book.recorded() == list(book.old)
+
+    with _restarted(book) as again:
+        again.run()
+
+        _assert_imported(again, transfer)
+        assert again.runtime.imports.units.open_entry(again.acquisition) is None
+
+
+@pytest.mark.parametrize("listed", ["none", "one-short"])
+def test_empty_or_partly_visible_transfer_waits_and_is_imported(
+    book: Book, transfer: Transfer, listed: str
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    files = transfer.files
+    late = Path(files[6])
+    if listed == "none":
+        transfer.files = ()
+    else:
+        late.rename(late.with_suffix(".part"))
+
+    book.run()
+
+    record = book.record()
+    assert record.state is AcquisitionState.GRABBED, record.message
+    assert [failure.unseen for failure in record.import_failures] == [True]
+    _assert_untouched(book)
+
+    transfer.files = files
+    if listed == "one-short":
+        late.with_suffix(".part").rename(late)
+    book.run()
+
+    _assert_imported(book, transfer)
