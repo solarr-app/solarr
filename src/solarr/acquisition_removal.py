@@ -324,13 +324,15 @@ class AcquisitionRemoval:
             names = () if current.telemetry is None else current.telemetry.file_names
             endings = tuple(f"/{name.lstrip('/')}".casefold() for name in names)
             named = "" if current.telemetry is None or names else current.telemetry.name
-            for row in recorded:
-                path = row.path.casefold()
+            for recorded_path in (path for row in recorded for path in row.all_paths):
+                path = recorded_path.casefold()
                 if (endings and path.endswith(endings)) or (
                     # Without file names, the transfer's own file or folder.
                     named and f"/{named}/".casefold() in f"{path}/"
                 ):
-                    return f"left in the download client: its file {row.path} is a library file"
+                    return (
+                        f"left in the download client: its file {recorded_path} is a library file"
+                    )
             items = {(record.target, key) for record in settled for key in record.item_keys}
             if not names and any((row.target, row.item_key) in items for row in recorded):
                 return (
@@ -353,9 +355,9 @@ class AcquisitionRemoval:
         """
 
         recorded: dict[str, list[str]] = {}
-        for item_file in self._files.list():
-            name = Path(item_file.path).name.casefold()
-            recorded.setdefault(name, []).append(item_file.path)
+        for library_path in self.library_paths():
+            name = Path(library_path).name.casefold()
+            recorded.setdefault(name, []).append(library_path)
         for path in transfer_files:
             for candidate in recorded.get(Path(path).name.casefold(), ()):
                 if candidate == path or (
@@ -371,9 +373,11 @@ class AcquisitionRemoval:
         return self._store.sharing(client, handle)
 
     def library_paths(self) -> tuple[str, ...]:
-        """Every recorded library file's path."""
+        """Every recorded library file's path, each part of each item once."""
 
-        return tuple(item_file.path for item_file in self._files.list())
+        return tuple(
+            dict.fromkeys(path for item_file in self._files.list() for path in item_file.all_paths)
+        )
 
     def imported_transfer_keys(self) -> tuple[tuple[str, str], ...]:
         """Each (client, handle) an imported entry is still bound to."""

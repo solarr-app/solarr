@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
@@ -17,8 +17,9 @@ from solarr.cleanup import (
     CleanupInventory,
     CleanupService,
     IdentityRelation,
+    _inventory_identity,
 )
-from solarr.files import ItemFile
+from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.host import WriteCoordinator
 from solarr.jobs import JobService, JobState
 from solarr.media import CleanupDescriptor, CleanupItem, LibraryTarget, MediaItem
@@ -1142,3 +1143,69 @@ def test_migration_0053_backfills_casefolded_title_sort_and_handles_legacy_scans
     # Downgrade and re-upgrade stay clean.
     command.downgrade(config, "0052_removed_acquisitions")
     command.upgrade(config, "head")
+
+
+def test_cleanup_inventory_hash_is_unchanged_for_single_part_and_invalidates_on_secondary_part_change() -> (
+    None
+):
+    descriptor = _descriptor(
+        "show", "42", items=(CleanupItem("e1", (1, 1)), CleanupItem("e2", (1, 2)))
+    )
+    target = descriptor.target
+    path = "/library/show/e1e2.mkv"
+    shared = tuple(
+        ItemFile(
+            number,
+            target,
+            f"e{number}",
+            path,
+            "bluray-1080p",
+            size=100,
+            parts=(ItemFilePart(path, size=100),),
+        )
+        for number in (1, 2)
+    )
+    # Computed by the code before item files had parts: review state keeps its hash.
+    before = "51f19a7e45c2bb19d636bedcb1ed36fba4570205af9c8f22da47c7b0edc7ee0a"
+
+    assert _inventory_identity(descriptor, shared) == before
+
+    def with_second(second: ItemFilePart) -> str:
+        parts = (ItemFilePart(path, size=100), second)
+        _path, size = header_of(parts)
+        return _inventory_identity(
+            descriptor, (replace(shared[0], size=size, parts=parts), shared[1])
+        )
+
+    recorded = ItemFilePart("/library/show/2.mp3", size=5, position=1)
+    identities = {
+        with_second(recorded),
+        with_second(replace(recorded, path="/library/show/3.mp3")),
+        with_second(replace(recorded, size=6)),
+        with_second(replace(recorded, missing=True)),
+    }
+    assert len(identities) == 4
+    assert before not in identities
+
+
+def test_bytes_and_files_count_each_part_path_once(tmp_path: Path) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    show = _descriptor("show", "1")
+    one = ItemFilePart("/library/show/1.mp3", size=10)
+    shared = ItemFilePart("/library/show/2.mp3", size=20, position=1)
+    files: dict[LibraryTarget, tuple[ItemFile, ...]] = {
+        show.target: (
+            ItemFile(
+                1, show.target, "episode-1", one.path, "unknown", size=30, parts=(one, shared)
+            ),
+            ItemFile(2, show.target, "episode-2", shared.path, "unknown", size=20, parts=(shared,)),
+        )
+    }
+    snapshot = ActivitySnapshot(now, ("user",), (_remote("1", now),))
+    service, jobs = _service(tmp_path / "cleanup.sqlite", (show,), snapshot, files, ["v1"])
+    try:
+        scan_id = _run(service, jobs)
+        [row] = service.candidates(scan_id, status="all").items
+        assert (row.size_bytes, row.file_count) == (30, 2)
+    finally:
+        jobs.shutdown()

@@ -19,7 +19,14 @@ from solarr.media import LibraryTarget
 from solarr.media_info import VIDEO_SUFFIXES
 from solarr_parser import Revision
 
-__all__ = ["VIDEO_SUFFIXES", "ItemFile", "ItemFilePart", "PartRole", "header_of"]
+__all__ = [
+    "VIDEO_SUFFIXES",
+    "ItemFile",
+    "ItemFilePart",
+    "PartRole",
+    "header_of",
+    "sizes_by_path",
+]
 
 PartRole = Literal["primary", "supplemental"]
 
@@ -87,16 +94,16 @@ class ItemFile:
     parts: tuple[ItemFilePart, ...] = ()
 
     @property
+    def all_parts(self) -> tuple[ItemFilePart, ...]:
+        return self.parts or (ItemFilePart(self.path, "primary", self.size),)
+
+    @property
     def all_paths(self) -> tuple[str, ...]:
-        return tuple(part.path for part in self.parts) if self.parts else (self.path,)
+        return tuple(part.path for part in self.all_parts)
 
     @property
     def primary_parts(self) -> tuple[ItemFilePart, ...]:
-        return (
-            tuple(part for part in self.parts if part.role == "primary")
-            if self.parts
-            else (ItemFilePart(self.path, "primary", self.size),)
-        )
+        return tuple(part for part in self.all_parts if part.role == "primary")
 
     @property
     def incomplete(self) -> bool:
@@ -118,3 +125,17 @@ class ItemFile:
         # and compared against UTC instants it cannot be ordered with.
         if self.added is not None and self.added.utcoffset() is None:
             raise ValueError("item file added instant must carry a time zone")
+
+
+def sizes_by_path(files: Iterable[ItemFile]) -> dict[str, int]:
+    """Every file the records name, each once, with its bytes (unknown as 0).
+
+    A multi-episode file is one record per episode and one file on disk, so
+    the largest size stated for a path stands for it.
+    """
+
+    sizes: dict[str, int] = {}
+    for item_file in files:
+        for part in item_file.all_parts:
+            sizes[part.path] = max(sizes.get(part.path, 0), part.size or 0)
+    return sizes

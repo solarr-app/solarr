@@ -6,12 +6,15 @@ files: "used" is decided by the bytes on disk, not by what the host recorded.
 
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from solarr.files import ItemFilePart, header_of
 from solarr.plugin_channel import ScriptedCall
 from solarr.queue import AcquisitionState
 from solarr.unused_transfers import NOT_OWN, UNSCOPED, UNSEEN, _unseen
@@ -241,3 +244,27 @@ def test_an_empty_or_repeated_selection_is_refused(client: TestClient) -> None:
     assert repeated.status_code in {400, 422}
     assert "unique" in repeated.text
     assert reader.status_code == 401
+
+
+def test_unused_transfers_treats_transfer_as_used_when_only_part_39_is_hardlinked(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _acquisition, handle, payload, library_file = _imported(client, tmp_path)
+    _copied(library_file)
+    files = _runtime(client).item_files
+    [recorded] = files.list()
+    parts = []
+    for number in range(1, 41):
+        chapter = library_file.parent / f"{number:02}.mp3"
+        if number == 39:
+            os.link(payload, chapter)
+        else:
+            chapter.write_bytes(b"chapter")
+        parts.append(ItemFilePart(str(chapter), position=number - 1))
+    path, size = header_of(parts)
+    files.record(replace(recorded, path=path, size=size, parts=tuple(parts)))
+
+    assert _unused(client)["transfers"] == []
+    [answer] = _remove(client, ("client", handle))["outcomes"]
+    assert answer["error"] == "a library file uses it"
+    assert payload.is_file()

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
-from solarr.files import ItemFile
+from solarr.files import ItemFile, sizes_by_path
 from solarr.host import WriteCoordinator
 from solarr.jobs import JobService
 from solarr.media import CleanupDescriptor, CleanupModule, LibraryTarget
@@ -510,11 +510,9 @@ class CleanupService:
         threshold: int,
     ) -> CleanupCandidate:
         identity = _inventory_identity(descriptor, files)
-        sizes_by_path: dict[str, int] = {}
-        for row in files:
-            sizes_by_path[row.path] = max(sizes_by_path.get(row.path, 0), row.size or 0)
-        size = sum(sizes_by_path.values())
-        file_count = len({row.path for row in files})
+        sizes = sizes_by_path(files)
+        size = sum(sizes.values())
+        file_count = len(sizes)
 
         def result(
             status: CandidateVerdict,
@@ -675,6 +673,16 @@ def _inventory_identity(descriptor: CleanupDescriptor, files: Sequence[ItemFile]
         "items": sorted((row.key, row.locator) for row in descriptor.items),
         "files": sorted((row.id, row.item_key, row.path, row.size) for row in files),
     }
+    # Only where an item has several parts: a one-part item hashes as it did
+    # before there were parts, so existing review state stays current (ADR-0091).
+    parts = sorted(
+        (row.id, part.path, part.size, part.missing)
+        for row in files
+        if len(row.parts) > 1
+        for part in row.parts
+    )
+    if parts:
+        document["parts"] = parts
     raw = json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from math import ceil
@@ -12,7 +12,7 @@ from sqlalchemy import ColumnElement, Engine, case, delete, exists, func, insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from solarr.files import ItemFile
+from solarr.files import ItemFile, sizes_by_path
 from solarr.library_search import library_match_rank
 from solarr.media import (
     LibraryFactsModule,
@@ -88,13 +88,6 @@ def _text_sort(value: str) -> str | None:
     return " ".join(value.casefold().split()) or None
 
 
-def _size_on_disk(files: Iterable[ItemFile]) -> int:
-    sizes: dict[str, int] = {}
-    for item_file in files:
-        sizes[item_file.path] = max(sizes.get(item_file.path, 0), item_file.size or 0)
-    return sum(sizes.values())
-
-
 def _has_poster(summary: MetadataResult | None) -> bool:
     return summary is not None and any(
         image.kind == "poster" and image.remote_url for image in summary.images
@@ -157,7 +150,7 @@ def _summary_values(
         "item_count": len(presentation.items),
         "file_count": sum(1 for item in presentation.items if item.item.key in present),
         "missing_count": len(absent),
-        "size_bytes": _size_on_disk(present.values()),
+        "size_bytes": sum(sizes_by_path(present.values()).values()),
         "has_remote_poster": _has_poster(summary),
         "status": status,
         "status_sort": _text_sort(status),
