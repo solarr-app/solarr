@@ -74,6 +74,7 @@ from solarr.discovery import DiscoveryService, KindBinding
 from solarr.download_clients import DownloadClientService
 from solarr.events import EventBus, EventSubscription, ImportCompleted, ItemFileChanged
 from solarr.file_organization import FileOrganizationService, ManagedLocation
+from solarr.files import paths_of
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
 from solarr.host import DatabaseLease, HostApiKey, WriteCoordinator
 from solarr.indexers import IndexerService
@@ -701,12 +702,9 @@ def create_app(
             # host write by its own worker and an hourly pass.
             media_analysis = MediaAnalysisService(
                 MediaInfoStore(engine),
-                lambda: {path for item_file in files.list() for path in item_file.all_paths},
-                lambda target, item_keys: tuple(
-                    path
-                    for key in item_keys
-                    if (present := files.get(target, key)) is not None
-                    for path in present.all_paths
+                lambda: paths_of(files.list()),
+                lambda target, item_keys: paths_of(
+                    present for key in item_keys if (present := files.get(target, key)) is not None
                 ),
                 MediaAnalysisSettings(HostSettingsStore(engine)),
             )

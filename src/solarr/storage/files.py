@@ -226,7 +226,7 @@ class ItemFileStore:
                 native_target_key(item_file.target.owner, item_file.target.key),
                 item_file.item_key,
             )
-            return self._value(session, row)
+            return _read_files(session, ItemFileRow.id == row.id)[0]
 
     def mark_parts_missing(
         self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
@@ -278,8 +278,7 @@ class ItemFileStore:
         """The present file, or None: an item without one is normal, not missing."""
 
         with read_snapshot(self._engine) as session:
-            row = session.scalar(select(ItemFileRow).where(*self._match(target, item_key)))
-            return self._value(session, row) if row is not None else None
+            return next(iter(_read_files(session, *self._match(target, item_key))), None)
 
     def targets_at(self, path: str) -> tuple[LibraryTarget, ...]:
         """Every target with a present file that has a part at ``path``.
@@ -340,21 +339,4 @@ class ItemFileStore:
             ItemFileRow.owner == target.owner,
             ItemFileRow.target_key == target.key,
             ItemFileRow.item_key == item_key,
-        )
-
-    @staticmethod
-    def _value(session: Session, row: ItemFileRow) -> ItemFile:
-        return ItemFile(
-            row.id,
-            LibraryTarget(row.owner, row.target_key),
-            row.item_key,
-            row.path,
-            row.quality_definition_id,
-            Revision(row.revision_version, row.revision_real, row.revision_is_repack),
-            row.size,
-            row.format_score,
-            row.release_title,
-            row.acquisition_id,
-            None if row.added is None else row.added.replace(tzinfo=UTC),
-            tuple(read_parts(session, ItemFileRow.id == row.id).get(row.id, ())),
         )

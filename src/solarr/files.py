@@ -25,6 +25,7 @@ __all__ = [
     "ItemFilePart",
     "PartRole",
     "header_of",
+    "paths_of",
     "sizes_by_path",
 ]
 
@@ -125,6 +126,12 @@ class ItemFile:
         # and compared against UTC instants it cannot be ordered with.
         if self.added is not None and self.added.utcoffset() is None:
             raise ValueError("item file added instant must carry a time zone")
+
+
+def paths_of(files: Iterable[ItemFile]) -> tuple[str, ...]:
+    """Every path the records name, each once, in the records' and parts' order."""
+
+    return tuple(dict.fromkeys(path for item_file in files for path in item_file.all_paths))
 
 
 def sizes_by_path(files: Iterable[ItemFile]) -> dict[str, int]:

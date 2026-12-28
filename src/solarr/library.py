@@ -657,9 +657,9 @@ class TargetRemovalService:
                 recorded.setdefault(path, item_file.item_key)
         report = on_file or (lambda _done, _total: None)
         report(0, len(recorded))
-        cleared: dict[str, tuple[str, ...]] = {}
+        checked: dict[str, tuple[tuple[str, ...], bool]] = {}
         for done, (path, item) in enumerate(tuple(recorded.items())[:-1], start=1):
-            if self._writes.run(partial(self._unlink_recorded, target, item, path, cleared)):
+            if self._writes.run(partial(self._unlink_recorded, target, item, path, checked)):
                 unlinked.add((item, path))
             report(done, len(recorded))
             sleep(_BETWEEN_FILES_SECONDS)
@@ -669,23 +669,27 @@ class TargetRemovalService:
         target: LibraryTarget,
         item: str,
         path: str,
-        cleared: dict[str, tuple[str, ...]],
+        checked: dict[str, tuple[tuple[str, ...], bool]],
     ) -> bool:
         """Unlink one file unless an import replaced it since it was listed.
 
         Before an item's first file goes, all of its parts are checked for
-        another title sharing them; ``cleared`` remembers the parts that
-        passed, so they are not all checked again for every one of them.
+        another title sharing them; ``checked`` remembers each item's parts and
+        whether they passed, so they are not all checked again for every one of
+        them. A refused item is left to the final pass.
         """
 
         current = self._item_files.get(target, item)
         if current is None or path not in current.all_paths:
             return False
-        if cleared.get(item) != current.all_paths:
+        paths = current.all_paths
+        previous = checked.get(item)
+        if previous is None or previous[0] != paths:
             _referenced, refused = self._sharing(target, current, allow_target_siblings=True)
-            if refused:
-                return False
-            cleared[item] = current.all_paths
+            previous = checked[item] = (paths, not refused)
+        if not previous[1]:
+            return False
+        # Another host write may have come between: the part is looked at again.
         try:
             references = self._other_references(target, item, path, allow_target_siblings=True)
         except ValueError:
@@ -822,12 +826,11 @@ class TargetRemovalService:
         gone = {
             part.path for part in outcome.parts if part.status in ("deleted", "already_missing")
         }
-        if gone:
-            parts = tuple(
-                replace(part, missing=True) if part.path in gone else part
-                for part in item_file.parts
-            )
-            self._item_files.record(replace(item_file, parts=parts))
+        self._item_files.mark_parts_missing(
+            item_file.target,
+            item_file.item_key,
+            gone | {part.path for part in item_file.all_parts if part.missing},
+        )
 
     def _other_references(
         self,

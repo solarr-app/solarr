@@ -18,6 +18,7 @@ from solarr.acquisition_contract import TransferLifecycle
 from solarr.acquisition_import import same_entry
 from solarr.download_clients import DownloadClientService
 from solarr.events import AcquisitionRemoved, AcquisitionUpdated, EventBus
+from solarr.files import paths_of
 from solarr.host import WriteCoordinator
 from solarr.plugins import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState, QueueEntryNotDropped
@@ -375,9 +376,7 @@ class AcquisitionRemoval:
     def library_paths(self) -> tuple[str, ...]:
         """Every recorded library file's path, each part of each item once."""
 
-        return tuple(
-            dict.fromkeys(path for item_file in self._files.list() for path in item_file.all_paths)
-        )
+        return paths_of(self._files.list())
 
     def imported_transfer_keys(self) -> tuple[tuple[str, str], ...]:
         """Each (client, handle) an imported entry is still bound to."""
