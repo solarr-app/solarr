@@ -981,3 +981,38 @@ def test_a_migration_interrupted_at_any_step_after_its_first_ddl_can_be_run_agai
         migrate(database)
         assert _everything(database) == expected, f"interrupted at step {step}"
     assert step > 4
+
+
+def test_a_file_is_read_with_its_parts_in_one_statement(tmp_path: Path) -> None:
+    engine = create_library_engine(tmp_path / "library.db")
+    migrate(tmp_path / "library.db")
+    store = ItemFileStore(engine)
+    target = LibraryTarget("movie", "book")
+    parts = tuple(
+        ItemFilePart(f"/books/{number:02}.mp3", size=number, position=number, missing=number == 2)
+        for number in range(3)
+    )
+    path, size = header_of(parts)
+    several = store.record(
+        ItemFile(None, target, "default", path, "Unknown", size=size, parts=parts)
+    )
+    single = store.record(ItemFile(None, target, "other", "/books/other.mkv", "Unknown", size=4))
+    statements: list[str] = []
+
+    def record(_connection: object, _cursor: object, statement: str, *_rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        for read, expected in (
+            (lambda: store.list(target), (several, single)),
+            (lambda: (store.get(target, "default"),), (several,)),
+            (lambda: store.at_path("/books/01.mp3"), (several,)),
+        ):
+            statements.clear()
+            assert read() == expected
+            assert len(statements) == 1, statements
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert several.parts == parts
+    engine.dispose()

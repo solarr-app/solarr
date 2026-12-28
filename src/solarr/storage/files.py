@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC
+from itertools import groupby
+from operator import attrgetter
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -24,7 +26,6 @@ from .projection import (
     retire_item_files,
 )
 from .schema import ItemFilePartRow, ItemFileRow
-from .snapshot import read_snapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,10 +102,11 @@ def holds_path(path: str) -> ColumnElement[bool]:
 
 
 def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile, ...]:
-    """Files as columns rather than mapped rows.
+    """Files as columns rather than mapped rows, each with its parts.
 
     Every whole-library list reads every file; hydrating a row object for
-    each was most of that read on a large library.
+    each was most of that read on a large library. One statement, so a file
+    and its parts are of the same moment without a transaction around them.
     """
 
     statement = (
@@ -123,32 +125,52 @@ def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile
             ItemFileRow.release_title,
             ItemFileRow.acquisition_id,
             ItemFileRow.added,
+            ItemFilePartRow.path.label("part_path"),
+            ItemFilePartRow.role.label("part_role"),
+            ItemFilePartRow.size.label("part_size"),
+            ItemFilePartRow.position.label("part_position"),
+            ItemFilePartRow.missing.label("part_missing"),
         )
+        .outerjoin(ItemFilePartRow, ItemFilePartRow.item_file_id == ItemFileRow.id)
         .where(*where)
-        .order_by(ItemFileRow.id)
+        .order_by(ItemFileRow.id, ItemFilePartRow.position)
     )
     targets: dict[tuple[str, str], LibraryTarget] = {}
-    parts = read_parts(session, *where)
-    return tuple(
-        ItemFile(
-            row.id,
-            targets.get((row.owner, row.target_key))
-            or targets.setdefault(
-                (row.owner, row.target_key), LibraryTarget(row.owner, row.target_key)
-            ),
-            row.item_key,
-            row.path,
-            row.quality_definition_id,
-            Revision(row.revision_version, row.revision_real, row.revision_is_repack),
-            row.size,
-            row.format_score,
-            row.release_title,
-            row.acquisition_id,
-            None if row.added is None else row.added.replace(tzinfo=UTC),
-            tuple(parts.get(row.id, ())),
+    files: list[ItemFile] = []
+    for _, rows in groupby(session.execute(statement), key=attrgetter("id")):
+        held = list(rows)
+        row = held[0]
+        files.append(
+            ItemFile(
+                row.id,
+                targets.get((row.owner, row.target_key))
+                or targets.setdefault(
+                    (row.owner, row.target_key), LibraryTarget(row.owner, row.target_key)
+                ),
+                row.item_key,
+                row.path,
+                row.quality_definition_id,
+                Revision(row.revision_version, row.revision_real, row.revision_is_repack),
+                row.size,
+                row.format_score,
+                row.release_title,
+                row.acquisition_id,
+                None if row.added is None else row.added.replace(tzinfo=UTC),
+                tuple(
+                    # The column is written only from ``PartRole`` values.
+                    ItemFilePart(
+                        part.part_path,
+                        cast(PartRole, part.part_role),
+                        part.part_size,
+                        part.part_position,
+                        part.part_missing,
+                    )
+                    for part in held
+                    if part.part_path is not None
+                ),
+            )
         )
-        for row in session.execute(statement).all()
-    )
+    return tuple(files)
 
 
 class ItemFileStore:
@@ -277,7 +299,7 @@ class ItemFileStore:
     def get(self, target: LibraryTarget, item_key: str) -> ItemFile | None:
         """The present file, or None: an item without one is normal, not missing."""
 
-        with read_snapshot(self._engine) as session:
+        with store_session(self._engine) as session:
             return next(iter(_read_files(session, *self._match(target, item_key))), None)
 
     def targets_at(self, path: str) -> tuple[LibraryTarget, ...]:
@@ -302,7 +324,7 @@ class ItemFileStore:
     def at_path(self, path: str) -> tuple[ItemFile, ...]:
         """Every item file record with a part at ``path``, ordered by record id."""
 
-        with read_snapshot(self._engine) as session:
+        with store_session(self._engine) as session:
             return _read_files(session, holds_path(path))
 
     def list(
@@ -311,7 +333,7 @@ class ItemFileStore:
         """One target's files, one owner's, or every file, in record order."""
 
         if target is not None:
-            with read_snapshot(self._engine) as session:
+            with store_session(self._engine) as session:
                 return _read_files(
                     session,
                     ItemFileRow.owner == target.owner,
