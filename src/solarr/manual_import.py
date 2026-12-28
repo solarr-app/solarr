@@ -562,10 +562,8 @@ class ManualImportService:
                     and not (same and existing.all_paths == (str(destination),))
                     and (held := _present(existing)) is not None
                 ):
-                    raise _Refused(
-                        f"{_item_label(module, request.target, existing.item_key)} already "
-                        f"has a file at {held}; remove it before importing another"
-                    )
+                    label = _item_label(module, request.target, existing.item_key)
+                    raise _Refused(_taken(label, existing, held, source))
             if occupied and not same and not deferred:
                 raise _Refused(
                     f"a different file already exists at {destination}; refusing to overwrite it"
@@ -827,9 +825,7 @@ class ManualImportService:
                 label = (
                     "this item" if module is None else _item_label(module, plan.target, item.key)
                 )
-                raise _Refused(
-                    f"{label} already has a file at {held}; remove it before importing another"
-                )
+                raise _Refused(_taken(label, existing, held, plan.source))
         size = plan.destination.stat().st_size
         for item in plan.items:
             self._files.record(
@@ -854,6 +850,16 @@ def _present(item_file: ItemFile) -> str | None:
     item taken, since recording another file would orphan it (ADR-0091)."""
 
     return next(filter(os.path.lexists, item_file.all_paths), None)
+
+
+def _taken(label: str, existing: ItemFile, held: str, source: Path) -> str:
+    """Why an item that has a file, ``held`` among them, does not take ``source``."""
+
+    paths = existing.all_paths
+    if len(paths) > 1 and any(_same_file(source, Path(path)) for path in paths):
+        # Naming a file to remove would invite deleting a part of the item.
+        return f"{label} already has this file as one of several"
+    return f"{label} already has a file at {held}; remove it before importing another"
 
 
 def _live_warning(plan: _Plan, live: Sequence[AcquisitionRecord]) -> str:

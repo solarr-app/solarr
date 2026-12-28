@@ -553,7 +553,12 @@ def test_an_item_of_several_files_is_not_replaced_though_its_first_file_is_gone(
     [previewed] = _preview(client, source, request)
     [result] = _run(client, source, request)["results"]
 
-    refusal = f"Heat already has a file at {second}; remove it before importing another"
+    refusal = (
+        f"Heat already has a file at {second}; remove it before importing another"
+        if chosen == "elsewhere"
+        # Removing what the message names would delete a part of the item.
+        else "Heat already has this file as one of several"
+    )
     assert (previewed["status"], previewed["reason"]) == ("blocked", refusal)
     assert (result["status"], result["message"]) == ("failed", refusal)
     assert sorted(entry.name for entry in folder.iterdir()) == ["03.mkv", "Heat (1995).mkv"]
