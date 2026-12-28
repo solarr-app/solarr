@@ -24,13 +24,14 @@ _SOURCES = (
     ("tmdb", "TMDB", "org.solarr.tmdb", True),
     ("tvdb", "TheTVDB", "org.solarr.tvdb", False),
     ("tvmaze", "TVmaze", "org.solarr.tvmaze", True),
+    ("audible", "Audible", "org.solarr.audible", False),
 )
 
 
 def offer_default_metadata_sources(
     engine: Engine, writes: WriteCoordinator, providers: MetadataProviderService
 ) -> bool:
-    """Give a new host TMDB, TheTVDB and TVmaze, so movies and series can be found at once.
+    """Give a new host TMDB, TheTVDB, TVmaze and Audible, so titles can be found at once.
 
     Offered once: the marker keeps a removed source removed, even on a host that
     looks new again. A build with no shared TheTVDB key offers the other two. One
