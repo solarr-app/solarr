@@ -14,6 +14,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import * as journeys from './journeys.mjs'
+import { audiobooks } from './audiobooks.mjs'
 import { fileOrganization } from './file-organization.mjs'
 import { identifiers } from './identifiers.mjs'
 import { cleanupReview } from './cleanup-review.mjs'
@@ -3739,6 +3740,7 @@ async function runSmoke(page) {
     'library-removal': () => libraryRemoval(page),
     'manual-import': () => manualImport(page),
     'file-organization': () => fileOrganization(page, outDirectory),
+    audiobooks: () => audiobooks(page, outDirectory),
     'cleanup-review': () => cleanupReview(page, outDirectory),
     keyboard: () => {
       if (!process.env.WEB_VERIFY_LIBRARY) throw new Error('smoke keyboard needs WEB_VERIFY_LIBRARY')

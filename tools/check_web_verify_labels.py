@@ -46,6 +46,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
     {
         "/media/detail-show/s01e01.mkv",
         "/media/title-24.mkv",
+        "Arrakis.mp3",
         "Blade Runner",
         "Bluray-1080p",
         "Bounded Series",
@@ -57,6 +58,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "controlled detail refusal",
         "controlled partial refusal",
         "Detail Show",
+        "Dune",
         "Episode 1",
         "Episode 3",
         "Episode 20",
@@ -64,10 +66,12 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "Web",
         "extras/unknown-clip.mp4",
         "folder does not exist",
+        "Full Cast",
         "Library title 1",
         "Library title 15",
         "Library title 24",
         "Library title 5",
+        "Michael Kramer",
         "Queue title 1",
         "Queue title 3",
         "Queue title 20",
@@ -77,6 +81,9 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "S01E01",
         "SABnzbd",
         "SDTV",
+        "The Way of Kings",
+        "Spoken word",
+        "Scott Brick",
         "the present WEBDL-1080p file already meets the cutoff",
         "Server URL",
         "Verify Alias Holder",
@@ -91,6 +98,8 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
 UNCHECKED: frozenset[str] = frozenset(
     {
         # Fixture names joined with copy.
+        "^No source for movies",
+        r"\{Full Cast\}",
         "${library}/Verify Import Movie (2001)/Verify Import Movie (2001).mp4",
         "^(Retry|Remove|Block release:) Queue title 1",
         "Queue title 1 — ",
