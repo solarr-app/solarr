@@ -253,6 +253,16 @@ def test_tag_keys_match_in_any_case_and_the_container_wins_over_the_first_audio_
     ) == (("title", "Chapter 1"), ("artist", "Author"), ("album", "Container"), ("asin", "B00X"))
 
 
+def test_an_ogg_file_with_cover_art_keeps_its_stream_tags() -> None:
+    stream = _stream(0, "audio", codec_name="opus", tags={"title": "Chapter 1"})
+    document: dict[str, object] = {
+        "format": {"format_name": "ogg"},
+        "streams": [stream, _cover(1)],
+    }
+
+    assert read_probe(document).tags == (("title", "Chapter 1"),)
+
+
 @pytest.mark.parametrize(
     "container,video",
     [("matroska,webm", False), ("matroska,webm", True), ("ogg", True), ("mp3", False)],
