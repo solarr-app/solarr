@@ -570,11 +570,11 @@ class ManualImportService:
                     existing is not None
                     and not unread
                     and not (same and existing.all_paths == (str(destination),))
-                    and any(map(os.path.lexists, existing.all_paths))
+                    and (held := _present(existing)) is not None
                 ):
                     raise _Refused(
                         f"{_item_label(module, request.target, existing.item_key)} already "
-                        f"has a file at {existing.path}; remove it before importing another"
+                        f"has a file at {held}; remove it before importing another"
                     )
             if occupied and not same and not deferred:
                 raise _Refused(
@@ -831,15 +831,14 @@ class ManualImportService:
             if (
                 existing is not None
                 and existing.all_paths != (str(plan.destination),)
-                and any(map(os.path.lexists, existing.all_paths))
+                and (held := _present(existing)) is not None
             ):
                 module = self._by_owner().get(plan.target.owner)
                 label = (
                     "this item" if module is None else _item_label(module, plan.target, item.key)
                 )
                 raise _Refused(
-                    f"{label} already has a file at {existing.path}; "
-                    "remove it before importing another"
+                    f"{label} already has a file at {held}; remove it before importing another"
                 )
         size = plan.destination.stat().st_size
         for item in plan.items:
@@ -858,6 +857,13 @@ class ManualImportService:
                     datetime.now(UTC),
                 )
             )
+
+
+def _present(item_file: ItemFile) -> str | None:
+    """The first of the item's files still on disk: any one of several keeps the
+    item taken, since recording another file would orphan it (ADR-0091)."""
+
+    return next(filter(os.path.lexists, item_file.all_paths), None)
 
 
 def _live_warning(plan: _Plan, live: Sequence[AcquisitionRecord]) -> str:

@@ -16,10 +16,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import solarr.manual_import
 from solarr.api import create_app
+from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.media import LibraryTarget
+from solarr.routes.kernel import Runtime
 
 from .conftest import run_cli
 from .test_importers import ANIME_FORMAT
@@ -517,6 +521,43 @@ def test_an_item_with_a_different_existing_file_is_not_replaced(
     assert not (host.library / "Heat (1995)" / "Heat (1995).mp4").exists()
     [recorded] = _item_files(client)
     assert recorded["path"] == str(existing)
+
+
+@pytest.mark.parametrize("chosen", ["elsewhere", "own part"])
+def test_an_item_of_several_files_is_not_replaced_though_its_first_file_is_gone(
+    host: Host, client: TestClient, chosen: str
+) -> None:
+    folder = host.library / "Heat (1995)"
+    folder.mkdir()
+    first, second, third = (folder / name for name in ("01.mkv", "Heat (1995).mkv", "03.mkv"))
+    for part in (second, third):
+        part.write_bytes(part.name.encode())
+    parts = tuple(
+        ItemFilePart(str(path), size=10, position=position)
+        for position, path in enumerate((first, second, third))
+    )
+    path, size = header_of(parts)
+    runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
+    target = LibraryTarget("movie", "heat")
+    recorded = runtime.item_files.record(
+        ItemFile(None, target, "default", path, "Unknown", size=size, parts=parts)
+    )
+    if chosen == "elsewhere":
+        host.write("Heat.1995.1080p.BluRay.mp4", b"another")
+        source, name = host.source, "Heat.1995.1080p.BluRay.mp4"
+    else:
+        # Its bytes are at the destination already, but the item is more than it.
+        source, name = folder, second.name
+    request = [{"path": name, "target": "movie/heat", "item_keys": ["default"]}]
+
+    [previewed] = _preview(client, source, request)
+    [result] = _run(client, source, request)["results"]
+
+    refusal = f"Heat already has a file at {second}; remove it before importing another"
+    assert (previewed["status"], previewed["reason"]) == ("blocked", refusal)
+    assert (result["status"], result["message"]) == ("failed", refusal)
+    assert sorted(entry.name for entry in folder.iterdir()) == ["03.mkv", "Heat (1995).mkv"]
+    assert runtime.item_files.get(target, "default") == recorded
 
 
 def test_a_file_already_at_its_destination_is_adopted_in_place(
