@@ -251,7 +251,9 @@ test('a scan proposes matches, previews destinations and imports only the chosen
   await expectNoAccessibilityViolations(container)
 
   await user.click(screen.getByRole('button', { name: 'Import 2 files' }))
-  expect(await screen.findByText('Imported 1, already imported 0, failed 1.')).toBeInTheDocument()
+  expect(
+    await screen.findByText('Imported 1 file, already imported 0, failed 1.'),
+  ).toBeInTheDocument()
   const [posted] = sent(requests, 'POST', '/api/v1/manual-import')
   expect(await posted?.json()).toEqual({
     files: [
@@ -387,6 +389,35 @@ test('a correction the host refuses says why and leaves the file unselected', as
   ).toBeInTheDocument()
   expect(within(row('holiday.mp4')).getByText(/^default already has a file at/)).toBeInTheDocument()
   expect(screen.getByRole('checkbox', { name: 'Import holiday.mp4' })).toBeDisabled()
+})
+
+test('a film matched by hand is no longer called unmatched, and its match can be cleared', async () => {
+  stubHost({
+    '/api/v1/library': json({
+      ...libraryDune,
+      items: [{ ...libraryDune.items[0], kind: 'movie', owner: 'movie', target: 'movie/dune' }],
+    }),
+    '/api/v1/library/movie/dune': json(movieDetail('dune', 'Dune', 1965)),
+    '/api/v1/manual-import': json({ ...scan, files: [scan.files[3]] }),
+    '/api/v1/manual-import/preview': json([
+      preview('holiday.mp4', 'movie/dune', ['default'], '/media/movies/Dune (1965)/Dune.mkv'),
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  expect(screen.getByRole('checkbox', { name: 'No files ready to import' })).toBeDisabled()
+  expect(screen.getByText(/Nothing in the library matches/)).toBeInTheDocument()
+
+  await details(user, 'holiday.mp4')
+  await chooseDune(user)
+  expect(await screen.findByRole('button', { name: 'Import 1 file' })).toBeEnabled()
+  expect(screen.queryByText(/Nothing in the library matches/)).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Clear match' }))
+  expect(screen.getByRole('checkbox', { name: 'Import holiday.mp4' })).toBeDisabled()
+  expect(screen.getByText(/Nothing in the library matches/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Find a library title')).toBeInTheDocument()
 })
 
 test('an empty folder and an unreadable folder each say what happened', async () => {
@@ -593,11 +624,16 @@ const libraryDune = {
   total: 1,
 }
 
-function outcome(path: string, destinations: readonly string[], over: object = {}) {
+function outcome(
+  path: string,
+  destinations: readonly string[],
+  over: { message?: string; status?: string } = {},
+) {
+  const failed = over.status === 'failed' ? 1 : 0
   return {
     already_imported: 0,
-    failed: 0,
-    imported: 1,
+    failed,
+    imported: 1 - failed,
     results: [
       {
         destination: destinations[0],
@@ -663,10 +699,13 @@ test('a book of many files is one row that lists them and is imported with every
   expect(screen.getAllByText('/library/Frank Herbert/Dune')).toHaveLength(2)
   expect(screen.getByText('01 - Dune.mp3 to 40 - Dune.mp3')).toBeInTheDocument()
   expect(screen.queryByText(shelved[1] ?? '')).not.toBeInTheDocument()
+  // A book the host proposed is not taken apart.
+  expect(screen.queryByRole('button', { name: 'Separate these files' })).not.toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
 
   await user.click(screen.getByRole('button', { name: 'Import 40 files' }))
   expect(await screen.findByText('the import is unfinished; repeat it')).toBeInTheDocument()
+  expect(screen.getByText('Imported 0 files, already imported 0, failed 40.')).toBeInTheDocument()
   const [posted] = sent(requests, 'POST', '/api/v1/manual-import')
   expect(await posted?.json()).toEqual({
     files: [{ item_keys: ['default'], path: first, paths: chapters, target: BOOK }],
@@ -791,6 +830,8 @@ test('loose files are ticked and matched together, in the natural order of their
 
   // One row now, chosen for import.
   expect(await screen.findByRole('checkbox', { name: `Import ${lead}` })).toBeChecked()
+  expect(screen.queryByText(/Nothing in the library matches/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Add / })).not.toBeInTheDocument()
   expect(screen.getAllByRole('row')).toHaveLength(2)
   expect(within(row(lead)).getByText('3 files')).toBeInTheDocument()
   const [asked] = sent(requests, 'POST', '/api/v1/manual-import/preview')
@@ -802,6 +843,9 @@ test('loose files are ticked and matched together, in the natural order of their
 
   await user.click(screen.getByRole('button', { name: 'Import 3 files' }))
   expect(await screen.findByText('Imported')).toBeInTheDocument()
+  expect(screen.getByText('Imported 3 files, already imported 0, failed 0.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Dune 3 files .* 3 imported$/ })).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'No files ready to import' })).toBeDisabled()
   const [posted] = sent(requests, 'POST', '/api/v1/manual-import')
   expect(await posted?.json()).toEqual(body)
 })
@@ -834,6 +878,9 @@ test('a group made by hand can be taken apart again', async () => {
 
   expect(screen.getByRole('checkbox', { name: `Group ${paths[0]}` })).not.toBeChecked()
   expect(screen.getByRole('checkbox', { name: `Group ${paths[1]}` })).not.toBeChecked()
+  // The detail stayed open, and offers a match for the file it now is.
+  expect(screen.getByLabelText('Find a library title')).toBeInTheDocument()
+  expect(screen.getByText(/Nothing in the library matches/)).toBeInTheDocument()
 })
 
 test('a book added from its files matches, keeps what was settled and drops the ticks', async () => {
@@ -860,6 +907,7 @@ test('a book added from its files matches, keeps what was settled and drops the 
               : {}),
           }),
           ...others.map((path) => loose(path)),
+          unit(['tape/01.mp3', 'tape/02.mp3'], { reason: UNSURE }),
         ],
       })
     },
@@ -915,6 +963,9 @@ test('a book added from its files matches, keeps what was settled and drops the 
   await unfold(user, /^Movies/)
   await user.click(screen.getByRole('checkbox', { name: `Import ${heatPath}` }))
   await user.click(screen.getByRole('checkbox', { name: `Group ${others[0]}` }))
+  await details(user, 'tape/01.mp3')
+  await user.click(screen.getByRole('button', { name: 'Separate these files' }))
+  expect(screen.getByRole('checkbox', { name: 'Group tape/02.mp3' })).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Add this title: Dune' }))
   const dialog = within(await screen.findByRole('dialog'))
@@ -924,10 +975,152 @@ test('a book added from its files matches, keeps what was settled and drops the 
   expect(await screen.findByText('Dune (1965) was added.')).toBeInTheDocument()
   expect(screen.getByRole('checkbox', { name: `Import ${heatPath}` })).not.toBeChecked()
   expect(screen.getByRole('checkbox', { name: `Group ${others[0]}` })).not.toBeChecked()
+  // Read again, the folder is grouped as the host groups it.
+  expect(screen.queryByRole('checkbox', { name: 'Group tape/02.mp3' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Import 2 files' }))
   const [posted] = sent(requests, 'POST', '/api/v1/manual-import')
   expect(await posted?.json()).toEqual({
     files: [{ item_keys: ['default'], path: paths[0], paths, target: BOOK }],
     folder: FOLDER,
   })
+})
+
+test.each([
+  {
+    name: 'discs beside a loose file',
+    unsure: ['Dune/CD1/01.mp3', 'Dune/CD2/01.mp3', 'Dune/Interview.mp3'],
+    singles: [] as string[],
+    ticked: ['Dune/CD1/01.mp3', 'Dune/CD2/01.mp3'],
+  },
+  {
+    name: 'chapters beside loose files of their folder',
+    unsure: ['Dune/01.mp3', 'Dune/02.mp3'],
+    singles: ['Dune/Epilogue.mp3', 'Dune/Prologue.mp3'],
+    ticked: ['Dune/01.mp3', 'Dune/02.mp3', 'Dune/Epilogue.mp3', 'Dune/Prologue.mp3'],
+  },
+])('an unsure unit is taken apart and matched as chosen: $name', async (made) => {
+  const lead = made.ticked[0] ?? ''
+  const { requests } = stubHost({
+    '/api/v1/library': json(libraryDune),
+    '/api/v1/library/audiobook/dune': json(bookDetail()),
+    '/api/v1/manual-import': json({
+      folder: FOLDER,
+      truncated: false,
+      files: [
+        unit(made.unsure, { reason: UNSURE, reading: { title: 'Dune', year: null } }),
+        ...made.singles.map((path) => loose(path)),
+      ],
+    }),
+    '/api/v1/manual-import/preview': json([
+      preview(lead, BOOK, ['default'], '/library/Dune/1.mp3'),
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+
+  await details(user, made.unsure[0] ?? '')
+  await user.click(screen.getByRole('button', { name: 'Separate these files' }))
+  // Every file is a row of one group, to be ticked; focus follows the lead.
+  const every = [...made.unsure, ...made.singles]
+  for (const path of every) {
+    expect(screen.getByRole('checkbox', { name: `Group ${path}` })).not.toBeChecked()
+  }
+  expect(screen.getAllByRole('table')).toHaveLength(1)
+  expect(screen.getByRole('checkbox', { name: `Group ${made.unsure[0]}` })).toHaveFocus()
+  expect(screen.getByLabelText('Find a library title')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Separate these files' })).not.toBeInTheDocument()
+  // Ticked in reverse, matched in the order of the names.
+  for (const path of [...made.ticked].reverse()) {
+    await user.click(screen.getByRole('checkbox', { name: `Group ${path}` }))
+  }
+  await user.click(
+    screen.getByRole('button', { name: `Match ${made.ticked.length} files together` }),
+  )
+  const editor = screen.getByRole('list', { name: 'Files in this order' }).parentElement
+  if (editor === null) throw new Error('no editor')
+  await user.type(within(editor).getByLabelText('Find a library title'), 'Dune')
+  await user.click(await screen.findByRole('option', { name: /Dune \(1965\)/ }))
+  await user.click(await within(editor).findByRole('checkbox', { name: 'Dune' }))
+  await user.click(within(editor).getByRole('button', { name: 'Use this match' }))
+
+  expect(await screen.findByRole('checkbox', { name: `Import ${lead}` })).toBeChecked()
+  const [asked] = sent(requests, 'POST', '/api/v1/manual-import/preview')
+  expect(await asked?.json()).toEqual({
+    files: [{ item_keys: ['default'], path: lead, paths: made.ticked, target: BOOK }],
+    folder: FOLDER,
+  })
+})
+
+test('a match the host refuses leaves a loose file to be grouped', async () => {
+  const paths = ['Dune/Arrakis.mp3', 'Dune/Prologue.mp3']
+  const first = paths[0] ?? ''
+  stubHost({
+    '/api/v1/library': json(libraryDune),
+    '/api/v1/library/audiobook/dune': json(bookDetail()),
+    '/api/v1/manual-import': json({
+      folder: FOLDER,
+      truncated: false,
+      files: paths.map((path) => loose(path)),
+    }),
+    '/api/v1/manual-import/preview': json([
+      {
+        ...preview(first, BOOK, ['default'], ''),
+        destination: null,
+        reason: 'the book already has files',
+        status: 'blocked',
+      },
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  await details(user, first)
+  await chooseDune(user)
+
+  expect(
+    await screen.findByText('This match cannot be imported: the book already has files'),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: `Group ${first}` })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Clear match' }))
+  expect(screen.queryByText(/the book already has files/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('checkbox', { name: 'All loose files' }))
+  expect(screen.getByRole('button', { name: 'Match 2 files together' })).toBeEnabled()
+})
+
+test('a row grouped past the row limit does not take the focus later', async () => {
+  const candidates = [book(), { ...book(), key: 'other', target: 'audiobook/other' }]
+  const settled = Array.from({ length: 50 }, (_, index) =>
+    loose(`a/${String(index).padStart(2, '0')}.mp3`, {
+      candidates,
+      match: 'ambiguous',
+      reason: '',
+    }),
+  )
+  const paths = ['z/1.mp3', 'z/2.mp3']
+  stubHost({
+    '/api/v1/library': json(libraryDune),
+    '/api/v1/library/audiobook/dune': json(bookDetail()),
+    '/api/v1/manual-import': json({
+      folder: FOLDER,
+      truncated: false,
+      files: [...settled, ...paths.map((path) => loose(path, { candidates, match: 'ambiguous' }))],
+    }),
+    '/api/v1/manual-import/preview': json([
+      preview(paths[0] ?? '', BOOK, ['default'], '/library/Dune/1.mp3'),
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  // Both loose files are past the rows shown; they are ticked and matched as one.
+  await user.click(screen.getByRole('checkbox', { name: 'All loose files' }))
+  await user.click(screen.getByRole('button', { name: 'Match 2 files together' }))
+  await chooseDune(user)
+  expect(await screen.findByRole('button', { name: 'Import 2 files' })).toBeEnabled()
+  const more = screen.getByRole('button', { name: 'Show 1 more file' })
+  // The row is not on screen, so focus goes to what would show it.
+  expect(more).toHaveFocus()
+  await user.click(more)
+  expect(screen.getByRole('checkbox', { name: `Import ${paths[0]}` })).not.toHaveFocus()
 })

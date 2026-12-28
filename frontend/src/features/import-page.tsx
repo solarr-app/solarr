@@ -41,6 +41,8 @@ import {
   fileCount,
   importGroups,
   isLoose,
+  isUnsureUnit,
+  separate,
   type ImportGroup,
   type ImportNeed,
 } from './import-groups'
@@ -248,10 +250,16 @@ function Review({
   const failure = useFailureMessage()
   const run = useRunManualImport()
   const [corrections, setCorrections] = useState<Readonly<Record<string, Choice>>>({})
+  // The units a person took apart, by first path.
+  const [apart, setApart] = useState<ReadonlySet<string>>(new Set())
   // Hand-made rows, by first path. One whose files the folder no longer lists
   // one by one is forgotten with its match.
   const { choices, merged, taken } = useMemo(() => {
-    const listed = new Map(scan.files.map((file) => [file.path, file]))
+    const listed = new Map(
+      scan.files
+        .flatMap((file) => (apart.has(file.path) ? separate(file) : [file]))
+        .map((file) => [file.path, file]),
+    )
     const choices = initialChoices(scan)
     const merged = new Map<string, ManualImportFileResponse>()
     const taken = new Set<string>()
@@ -271,7 +279,7 @@ function Review({
       for (const member of members.slice(1)) taken.add(member.path)
     }
     return { choices, merged, taken }
-  }, [corrections, scan])
+  }, [apart, corrections, scan])
   // Counts the times the folder was read again: nothing ticked survives one.
   const [epoch, setEpoch] = useState(0)
   // Everything that can be imported is chosen until a person says otherwise.
@@ -281,7 +289,7 @@ function Review({
   const [adding, setAdding] = useState<ImportGroup | null>(null)
   const [added, setAdded] = useState<{ title: string; isReading: boolean } | null>(null)
   const heading = useRef<HTMLSpanElement>(null)
-  const scanned = useMemo(() => importGroups(t, scan.files), [scan.files, t])
+  const scanned = useMemo(() => importGroups(t, scan.files, apart), [apart, scan.files, t])
   const groups = scanned.flatMap((group) => {
     const files = group.files.flatMap((file) =>
       taken.has(file.path) ? [] : [merged.get(file.path) ?? file],
@@ -313,9 +321,29 @@ function Review({
   const chosen = ready.filter((file) => isChosen(file.path))
   const countOf = (rows: readonly ManualImportFileResponse[]) =>
     rows.reduce((sum, file) => sum + fileCount(file), 0)
+  // Read again, a folder is grouped as the host groups it, except where
+  // something was settled for one of a unit's files.
   const rescan = () => {
     setEpoch((count) => count + 1)
+    setApart((current) => {
+      const settled = scan.files.filter(
+        (file) =>
+          current.has(file.path) &&
+          file.parts.some(
+            (part) => corrections[part.path] !== undefined || results[part.path] !== undefined,
+          ),
+      )
+      return new Set(settled.map((file) => file.path))
+    })
     return onRescan()
+  }
+  /** Drop what a person settled about one row. */
+  const forget = (path: string) => {
+    const without = <T,>(kept: Readonly<Record<string, T>>) =>
+      Object.fromEntries(Object.entries(kept).filter(([key]) => key !== path))
+    setCorrections(without)
+    setResults(without)
+    setPicks(without)
   }
   const pick = (files: readonly ManualImportFileResponse[], on: boolean) =>
     setPicks((current) => ({
@@ -353,9 +381,13 @@ function Review({
   const groupView = (group: ImportGroup) => {
     const open = group.files.filter((file) => importable(file.path))
     const picked = open.filter((file) => isChosen(file.path))
-    const statuses = group.files.map((file) => results[file.path]?.status)
-    const failed = statuses.filter((status) => status === 'failed').length
-    const imported = statuses.filter((status) => status === 'imported').length
+    const filesWith = (status: ManualImportResultResponse['status']) =>
+      countOf(group.files.filter((file) => results[file.path]?.status === status))
+    const failed = filesWith('failed')
+    const imported = filesWith('imported')
+    const unsettled = group.files.filter((file) => choices[file.path]?.preview.status !== 'ready')
+    // Said only while no file of the group has been given a title.
+    const isUnmatched = group.unmatched !== null && unsettled.length === group.files.length
     const folder = commonFolder(
       group.files.flatMap((file) => choices[file.path]?.preview.destination ?? []),
     )
@@ -363,7 +395,7 @@ function Review({
       <Disclosure
         actions={
           <>
-            {group.unmatched === null ? null : (
+            {group.unmatched === null || unsettled.length === 0 ? null : (
               <Button
                 {...(group.unmatched.reading === null
                   ? {}
@@ -401,7 +433,7 @@ function Review({
         label={group.label}
         onExpandedChange={(open) => setFolds((current) => ({ ...current, [group.id]: open }))}
         status={
-          group.unmatched !== null ? (
+          isUnmatched ? (
             <p className="px-2 text-body-sm text-fg-secondary">{t('import.group.unmatched')}</p>
           ) : folder === null || group.need === 'done' ? null : (
             <p className="px-2 text-body-sm text-fg-muted">
@@ -424,11 +456,11 @@ function Review({
             pick([file], true)
           }}
           onPick={(file, on) => pick([file], on)}
+          isCorrected={(path) => corrections[path] !== undefined}
+          onClear={(file) => forget(file.path)}
           onSeparate={(file) => {
-            const without = <T,>(kept: Readonly<Record<string, T>>) =>
-              Object.fromEntries(Object.entries(kept).filter(([path]) => path !== file.path))
-            setCorrections(without)
-            setResults(without)
+            if (!choices[file.path]?.byHand) setApart((current) => new Set([...current, file.path]))
+            forget(file.path)
           }}
           results={results}
           to={folder}
@@ -484,11 +516,7 @@ function Review({
           outcome={
             run.data === undefined ? null : (
               <p className="text-body">
-                {t('import.outcome', {
-                  already: run.data.already_imported,
-                  failed: run.data.failed,
-                  imported: run.data.imported,
-                })}
+                {t('import.outcome', resultFiles(run.data.results, run.variables?.files ?? []))}
               </p>
             )
           }
@@ -522,6 +550,23 @@ function Review({
   )
 }
 
+/** The outcome in files, as the button counts them: the host answers per request. */
+function resultFiles(
+  results: readonly ManualImportResultResponse[],
+  requested: readonly Readonly<{ path: string; paths?: readonly string[] | undefined }>[],
+) {
+  const sizes = new Map(requested.map((file) => [file.path, file.paths?.length ?? 1]))
+  const count = (status: ManualImportResultResponse['status']) =>
+    results
+      .filter((result) => result.status === status)
+      .reduce((sum, result) => sum + (sizes.get(result.path) ?? 1), 0)
+  return {
+    already: count('already_imported'),
+    failed: count('failed'),
+    imported: count('imported'),
+  }
+}
+
 function Truncated() {
   const t = useTranslate()
   return (
@@ -538,8 +583,11 @@ type GroupFilesProps = {
   group: ImportGroup
   importable: (path: string) => boolean
   isChosen: (path: string) => boolean
+  /** Whether a person gave this row its match. */
+  isCorrected: (path: string) => boolean
   isDisabled: boolean
   onChoose: (file: ManualImportFileResponse, choice: Choice) => void
+  onClear: (file: ManualImportFileResponse) => void
   onPick: (file: ManualImportFileResponse, on: boolean) => void
   onSeparate: (file: ManualImportFileResponse) => void
   results: Readonly<Record<string, ManualImportResultResponse>>
@@ -555,8 +603,10 @@ function GroupFiles({
   group,
   importable,
   isChosen,
+  isCorrected,
   isDisabled,
   onChoose,
+  onClear,
   onPick,
   onSeparate,
   results,
@@ -582,8 +632,12 @@ function GroupFiles({
     epoch,
     paths: new Set(),
   })
+  // A match the host refused is no match: the file can still be grouped.
   const loose = group.files.filter(
-    (file) => isLoose(file) && choices[file.path] === undefined && results[file.path] === undefined,
+    (file) =>
+      isLoose(file) &&
+      (choices[file.path]?.preview.status ?? 'blocked') === 'blocked' &&
+      results[file.path] === undefined,
   )
   const groupable = loose.length > 1 ? new Set(loose.map((file) => file.path)) : null
   const ticked =
@@ -598,18 +652,24 @@ function GroupFiles({
     }
     setTicks({ epoch, paths: next })
   }
-  // The control pressed to group or separate goes with the press; focus
+  // The control pressed to group, separate or clear goes with the press; focus
   // follows to the row that resulted.
   const container = useRef<HTMLDivElement>(null)
-  const follow = useRef<string | null>(null)
+  const follow = useRef<{ path: string; on: 'box' | 'details' } | null>(null)
   useEffect(() => {
-    if (follow.current === null) return
-    const box = container.current?.querySelector<HTMLInputElement>(
-      `[data-row="${CSS.escape(follow.current)}"] input`,
-    )
-    if (!box) return
+    const next = follow.current
+    if (next === null) return
     follow.current = null
-    box.focus()
+    const target =
+      next.on === 'box'
+        ? container.current?.querySelector<HTMLElement>(
+            `[data-row="${CSS.escape(next.path)}"] input`,
+          )
+        : container.current?.querySelector<HTMLElement>(
+            `button[aria-label="${CSS.escape(t('import.details.label', { path: next.path }))}"]`,
+          )
+    // A row past the limit is not drawn; what would show it takes the focus.
+    ;(target ?? container.current?.querySelector<HTMLElement>('[data-more] button'))?.focus()
   })
 
   return (
@@ -622,7 +682,7 @@ function GroupFiles({
           isDisabled={isDisabled}
           onAll={(on) => tick([...groupable], on)}
           onChoose={(lead, choice) => {
-            follow.current = lead.path
+            follow.current = { on: 'box', path: lead.path }
             onChoose(lead, choice)
             setTicks({ epoch, paths: new Set() })
           }}
@@ -705,11 +765,21 @@ function GroupFiles({
               folder={folder}
               isDisabled={isDisabled}
               onChoose={(choice) => onChoose(file, choice)}
+              onClear={
+                isCorrected(file.path) &&
+                !choices[file.path]?.byHand &&
+                results[file.path]?.status !== 'imported'
+                  ? () => {
+                      follow.current = { on: 'details', path: file.path }
+                      onClear(file)
+                    }
+                  : null
+              }
               onSeparate={
-                choices[file.path]?.byHand &&
+                (choices[file.path]?.byHand || isUnsureUnit(file)) &&
                 (results[file.path] === undefined || results[file.path]?.status === 'failed')
                   ? () => {
-                      follow.current = file.path
+                      follow.current = { on: 'box', path: file.path }
                       onSeparate(file)
                     }
                   : null
@@ -723,7 +793,7 @@ function GroupFiles({
         rows={group.files.slice(0, shown)}
       />
       {more > 0 ? (
-        <div>
+        <div data-more>
           <Button onPress={() => setLimit(group.files.length)} variant="ghost">
             {t('import.group.more', { count: more })}
           </Button>
@@ -907,6 +977,7 @@ function FileDetail({
   folder,
   isDisabled,
   onChoose,
+  onClear,
   onSeparate,
   quality,
 }: Readonly<{
@@ -915,14 +986,17 @@ function FileDetail({
   folder: string
   isDisabled: boolean
   onChoose: (choice: Choice) => void
-  /** Present for files a person put together. */
+  /** Present for a match a person gave one row. */
+  onClear: (() => void) | null
+  /** Present for files put together, by a person or by a host unsure of them. */
   onSeparate: (() => void) | null
   quality: string | null
 }>) {
   const t = useTranslate()
   const { formatFileSize } = useI18n()
-  // A file with no match has nothing to show but the way to give it one.
-  const [editing, setEditing] = useState(choice === undefined)
+  const [editing, setEditing] = useState(false)
+  // A cleared match leaves nothing picked in the editor.
+  const [cleared, setCleared] = useState(0)
   const several = file.parts.length > 1
   const partsFolder = several ? commonFolder(file.parts.map((part) => part.path)) : null
   const destinations = choice?.preview.destinations ?? []
@@ -971,7 +1045,7 @@ function FileDetail({
         </div>
       )}
       {choice === undefined ? null : (
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button
             aria-expanded={editing}
             aria-label={t(editing ? 'import.change.close.label' : 'import.change.label', {
@@ -982,16 +1056,32 @@ function FileDetail({
           >
             {t(editing ? 'import.change.close' : 'import.change')}
           </Button>
+          {onClear === null ? null : (
+            <Button
+              isDisabled={isDisabled}
+              onPress={() => {
+                setEditing(false)
+                setCleared(cleared + 1)
+                onClear()
+              }}
+            >
+              {t('import.change.clear')}
+            </Button>
+          )}
         </div>
       )}
-      {editing ? (
+      {/* A file with no match has nothing to show but the way to give it one. */}
+      {editing || choice === undefined ? (
         <MatchEditor
           choice={choice}
           file={file}
           folder={folder}
+          // Another set of files is another match.
+          key={`${cleared}:${fileCount(file)}`}
           onChoose={(next) => {
             onChoose({ ...next, byHand: choice?.byHand })
-            if (next.preview.status !== 'blocked') setEditing(false)
+            // A refused match keeps the editor, which says why.
+            setEditing(next.preview.status === 'blocked')
           }}
         />
       ) : null}

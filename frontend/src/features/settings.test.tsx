@@ -47,12 +47,16 @@ type Handler = (request: Request, url: URL) => Response | Promise<Response>
 
 function stubHost(handlers: Readonly<Record<string, Handler>>): { requests: Request[] } {
   const requests: Request[] = []
+  const routes: Readonly<Record<string, Handler>> = {
+    '/api/v1/media-kinds': json(mediaKinds),
+    ...handlers,
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn((request: Request) => {
       requests.push(request.clone())
       const url = new URL(request.url)
-      const handler = handlers[url.pathname]
+      const handler = routes[url.pathname]
       if (handler === undefined)
         return Promise.resolve(Response.json({ detail: 'no route' }, { status: 404 }))
       return Promise.resolve(handler(request, url))
@@ -396,7 +400,6 @@ test('a root folder the host refuses reports the host’s own words', async () =
 test('quality profiles are read with the definitions that name them', async () => {
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
   })
@@ -427,7 +430,6 @@ test('quality profiles are read with the definitions that name them', async () =
 test('a profile is created with the qualities, cutoff and format scores chosen', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -474,7 +476,6 @@ test('a profile is created with the qualities, cutoff and format scores chosen',
 test('a host with no profile saves one from a ready-made starting point', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -516,7 +517,6 @@ test('a host with no profile saves one from a ready-made starting point', async 
 test('editing a profile keeps its key and preserves the groups it arrived with', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json({ ...profile, name: 'Web 1080p' }),
@@ -551,7 +551,6 @@ test('editing a profile keeps its key and preserves the groups it arrived with',
 test('a profile in use cannot be removed, and the host says why', async () => {
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json(
@@ -573,7 +572,6 @@ test('a profile in use cannot be removed, and the host says why', async () => {
 test('a profile cannot silently commit to the cutoff it happens to be showing', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([]),
   })
@@ -891,7 +889,6 @@ test('a stored cutoff survives a save while upgrades are off', async () => {
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -935,7 +932,6 @@ test('enabling upgrades over an inherited cutoff will not save until one is chos
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -975,7 +971,6 @@ test('thinking better of enabling upgrades leaves the stored cutoff alone', asyn
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -1066,7 +1061,6 @@ test('a TRaSH-style profile is grouped in the browser and reads back the same', 
   let stored: Record<string, unknown> | null = null
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': async (request) => {
       if (request.method !== 'POST') {
@@ -1118,7 +1112,6 @@ test('a TRaSH-style profile is grouped in the browser and reads back the same', 
 test('a quality joins a group, leaves it again, and never leaves the profile', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json(profile),
@@ -1147,7 +1140,6 @@ test('a quality joins a group, leaves it again, and never leaves the profile', a
 test('ungrouping ranks every member of a group separately, in place', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([grouped]),
     '/api/v1/quality-profiles/web': json(grouped),
@@ -1174,7 +1166,6 @@ test('grouping and accepting are the same list, with the cutoff never off screen
   // is no control that changes what the other controls are.
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([grouped]),
   })
@@ -1205,7 +1196,6 @@ test('ticking or unticking a quality keeps keyboard focus on that quality', asyn
   // quality instead, where Space undoes the change.
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
   })
@@ -1236,7 +1226,6 @@ test('dropping one member of a group keeps focus on that quality', async () => {
   // The member's menu leaves with it, so the menu cannot take focus back.
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([grouped]),
   })
@@ -1257,7 +1246,6 @@ test('keyboard and drag reordering move whole rank entries and announce where th
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([reorderable]),
     '/api/v1/quality-profiles/web': json(reorderable),
@@ -1306,7 +1294,6 @@ test('dropping the quality the cutoff named makes the cutoff a decision again', 
   // chose, so the save refuses until somebody picks one that exists.
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json(profile),
@@ -1336,7 +1323,6 @@ test('dropping the quality the cutoff named makes the cutoff a decision again', 
 test('a cloned profile is created under a name of its own and leaves the source alone', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -1391,7 +1377,6 @@ test('a newly accepted quality ranks where the host orders it, not where it was 
   // ticked last; the host's definition order says it is the lesser quality.
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -1432,7 +1417,6 @@ test('turning upgrades back off never restores a cutoff the profile stopped acce
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -1460,7 +1444,6 @@ test('deleting a profile keeps focus on the next profile card instead of documen
   let current = [profile, second]
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': () => Response.json(current),
     '/api/v1/quality-profiles/web': (request) => {
@@ -1541,7 +1524,6 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
   try {
     stubHost({
       '/api/v1/custom-formats': json([hevc]),
-      '/api/v1/media-kinds': json(mediaKinds),
       '/api/v1/quality-definitions': json(multiDomainDefinitions),
       '/api/v1/quality-profiles': json([profile]),
     })
@@ -1599,7 +1581,6 @@ const spoken = {
 function stubProfiles(stored: readonly unknown[]) {
   return stubHost({
     '/api/v1/custom-formats': json([hevc]),
-    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json([...definitions, ...audioDefinitions]),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST' ? Response.json(spoken, { status: 201 }) : Response.json(stored),

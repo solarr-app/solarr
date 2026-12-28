@@ -2079,7 +2079,7 @@ export const messageDescriptors = {
   'import.selectReady': defineMessage({
     id: 'import.selectReady',
     message:
-      '{count, plural, one {Select the # file ready to import} other {Select all # files ready to import}}',
+      '{count, plural, =0 {No files ready to import} one {Select the # file ready to import} other {Select all # files ready to import}}',
   }),
   'import.run': defineMessage({
     id: 'import.run',
@@ -2094,7 +2094,8 @@ export const messageDescriptors = {
   }),
   'import.outcome': defineMessage({
     id: 'import.outcome',
-    message: 'Imported {imported}, already imported {already}, failed {failed}.',
+    message:
+      '{imported, plural, one {Imported # file} other {Imported # files}}, already imported {already}, failed {failed}.',
   }),
   'import.select': defineMessage({ id: 'import.select', message: 'Import {path}' }),
   'import.change': defineMessage({ id: 'import.change', message: 'Change match' }),
@@ -2103,6 +2104,7 @@ export const messageDescriptors = {
     message: 'Change match for {path}',
   }),
   'import.change.close': defineMessage({ id: 'import.change.close', message: 'Close' }),
+  'import.change.clear': defineMessage({ id: 'import.change.clear', message: 'Clear match' }),
   'import.change.close.label': defineMessage({
     id: 'import.change.close.label',
     message: 'Close match editor for {path}',

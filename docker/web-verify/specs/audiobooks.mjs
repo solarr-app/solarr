@@ -8,6 +8,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { dirname } from 'node:path'
 
 import { stack } from './journeys.mjs'
 import { open } from './quality.mjs'
@@ -209,7 +210,9 @@ export async function audiobooks(page, outDirectory) {
     const byHand = async (pictures) => {
       await press(together)
       await focused('grouping')
-      const search = page.getByLabel('Find a library title')
+      // A detail left open below has an editor of its own.
+      const editor = page.getByRole('list', { name: 'Files in this order', exact: true }).locator('..')
+      const search = editor.getByLabel('Find a library title')
       await search.waitFor()
       if (pictures) await shot('import-hand-editor')
       await search.focus()
@@ -223,10 +226,10 @@ export async function audiobooks(page, outDirectory) {
         await page.keyboard.press('ArrowDown')
       }
       await page.keyboard.press('Enter')
-      const item = page.getByRole('checkbox', { name: 'Dune', exact: true })
+      const item = editor.getByRole('checkbox', { name: 'Dune', exact: true })
       await item.waitFor()
       if (!await item.isChecked()) await press(item, 'Space')
-      await press(page.getByRole('button', { name: 'Use this match', exact: true }))
+      await press(editor.getByRole('button', { name: 'Use this match', exact: true }))
       await focused('matching')
     }
     await byHand(true)
@@ -240,8 +243,41 @@ export async function audiobooks(page, outDirectory) {
     await page.getByRole('button', { name: /^Import \d+ files$/ }).waitFor()
     await shot('import-hand-matched')
     await press(page.getByRole('button', { name: 'Import 43 files', exact: true }))
-    await page.getByText(/^Imported \d+, already imported/).waitFor()
+    await page.getByText(/^Imported 43 files, already imported/).waitFor()
     await shot('import-done')
+
+    // Two discs beside a loose file: the host is unsure, so a person takes them apart.
+    const unsure = `${library}/unsure-source`
+    const parts = ['Dune/CD1/01.mp3', 'Dune/CD2/01.mp3', 'Dune/Interview.mp3']
+    for (const part of parts) {
+      mkdirSync(dirname(`${unsure}/${part}`), { recursive: true })
+      writeFileSync(`${unsure}/${part}`, mp3(`unsure ${part}`))
+    }
+    await page.getByLabel('Folder to scan').fill(unsure)
+    await press(page.getByLabel('Folder to scan'))
+    await page.getByRole('button', { name: `Details and match for ${parts[0]}`, exact: true }).waitFor()
+    await shot('import-unsure')
+    await press(page.getByRole('button', { name: `Details and match for ${parts[0]}`, exact: true }))
+    await press(page.getByRole('button', { name: 'Separate these files', exact: true }))
+    for (const part of parts) await page.getByRole('checkbox', { name: `Group ${part}`, exact: true }).waitFor()
+    await focused('separating a unit')
+    await shot('import-unsure-separated')
+    for (const part of parts.slice(0, 2)) {
+      await press(page.getByRole('checkbox', { name: `Group ${part}`, exact: true }), 'Space')
+    }
+    await press(page.getByRole('button', { name: 'Match 2 files together', exact: true }))
+    // The open detail of the first file has an editor of its own.
+    const grouped = page.getByRole('list', { name: 'Files in this order', exact: true }).locator('..')
+    await grouped.getByLabel('Find a library title').focus()
+    await page.keyboard.type('Dune')
+    await page.getByRole('option', { name: /\{Scott Brick\}/ }).click()
+    const recorded = grouped.getByRole('checkbox', { name: 'Dune', exact: true })
+    await recorded.waitFor()
+    if (!await recorded.isChecked()) await press(recorded, 'Space')
+    await press(grouped.getByRole('button', { name: 'Use this match', exact: true }))
+    await page.getByRole('button', { name: 'Import 2 files', exact: true }).waitFor()
+    await focused('regrouping')
+    await shot('import-unsure-regrouped')
 
     // One chapter goes missing and the title says so.
     const files = (await send('GET', `/item-files?target=audiobook/${saga.key}`))[0]

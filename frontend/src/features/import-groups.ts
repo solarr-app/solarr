@@ -52,6 +52,16 @@ export function isLoose(file: ManualImportFileResponse): boolean {
   return file.parts.length === 0 && file.proposal === null && file.reason !== ''
 }
 
+/** A unit the host would not decide about, whose files a person may take apart. */
+export function isUnsureUnit(file: ManualImportFileResponse): boolean {
+  return file.parts.length > 1 && file.proposal === null && file.reason !== ''
+}
+
+/** A unit taken apart: each of its files as a loose row. */
+export function separate(file: ManualImportFileResponse): ManualImportFileResponse[] {
+  return file.parts.map((part) => ({ ...file, parts: [], path: part.path, size: part.size }))
+}
+
 function folderOf(path: string): string {
   return path.slice(0, Math.max(0, path.lastIndexOf('/')))
 }
@@ -133,23 +143,49 @@ function placeOf(t: Translate, file: ManualImportFileResponse): Place {
  * From what the scan answered and never from the corrections made since: a file
  * that moved to another group as it was corrected would take the row, and the
  * focus, out from under the person correcting it.
+ *
+ * ``apart`` names the units a person took apart. Their files stay in the unit's
+ * group, joined there by the loose files of its folder that match nothing, so
+ * that any of them can be ticked together.
  */
 export function importGroups(
   t: Translate,
   files: readonly ManualImportFileResponse[],
+  apart: ReadonlySet<string>,
 ): readonly ImportGroup[] {
   const groups = new Map<string, Place & ImportGroup & { files: ManualImportFileResponse[] }>()
   const loose = looseFolders(files)
+  // Where the files of the units taken apart go, by the folder of each unit.
+  const homes = new Map<string, Place>()
+  for (const file of files) {
+    if (!apart.has(file.path)) continue
+    const home = commonFolder(file.parts.map((part) => part.path)) ?? ''
+    if (!homes.has(home)) homes.set(home, { ...placeOf(t, file), isMixed: true })
+  }
+  const placed = (file: ManualImportFileResponse): Place => {
+    if (apart.has(file.path)) {
+      const home = homes.get(commonFolder(file.parts.map((part) => part.path)) ?? '')
+      if (home !== undefined) return home
+    }
+    if (!isLoose(file) || file.candidates.length > 0) return placeOf(t, file)
+    const folder = folderOf(file.path)
+    const together = loose.get(folder)
+    return (
+      homes.get(folder) ??
+      (together === undefined ? placeOf(t, file) : loosePlace(t, folder, together))
+    )
+  }
   for (const file of files) {
     const need = needOf(file)
-    const together =
-      isLoose(file) && file.candidates.length === 0 ? loose.get(folderOf(file.path)) : undefined
-    const place =
-      together === undefined ? placeOf(t, file) : loosePlace(t, folderOf(file.path), together)
+    const place = placed(file)
+    const rows = apart.has(file.path) ? separate(file) : [file]
     const id = `${need}:${place.key}`
     const group = groups.get(id)
-    if (group === undefined) groups.set(id, { ...place, files: [file], id, need })
-    else group.files.push(file)
+    if (group === undefined) groups.set(id, { ...place, files: rows, id, need })
+    else {
+      group.files.push(...rows)
+      group.isMixed ||= place.isMixed
+    }
   }
   for (const group of groups.values()) {
     if (group.files.some(isLoose)) group.files.sort(byName)

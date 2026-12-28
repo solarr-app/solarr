@@ -60,6 +60,11 @@ msgstr "{count, plural, =0 {Match selected files together} other {Match # files 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.selectReady"
+msgstr "{count, plural, =0 {No files ready to import} one {Select the # file ready to import} other {Select all # files ready to import}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.items.files.removed"
 msgstr "{count, plural, =0 {No files removed.} one {# file removed.} other {# files removed.}}"
 
@@ -495,11 +500,6 @@ msgstr "{count, plural, one {Search # title} other {Search # titles}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "import.selectReady"
-msgstr "{count, plural, one {Select the # file ready to import} other {Select all # files ready to import}}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "organization.selectReady"
 msgstr "{count, plural, one {Select the # file that would move} other {Select all # files that would move}}"
 
@@ -682,6 +682,11 @@ msgstr "{implementation} states a value this host will not accept."
 #: src/i18n/message-manifest.ts
 msgid "formats.transfer.loss.unrecognised"
 msgstr "{implementation} was not carried, for a reason this page does not know: {reason}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.outcome"
+msgstr "{imported, plural, one {Imported # file} other {Imported # files}}, already imported {already}, failed {failed}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2660,6 +2665,11 @@ msgstr "cleanup setup"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.change.clear"
+msgstr "Clear match"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.selection.clear"
 msgstr "Clear selection"
 
@@ -4592,11 +4602,6 @@ msgstr "Imported"
 #: src/i18n/message-manifest.ts
 msgid "import.result.imported"
 msgstr "Imported"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "import.outcome"
-msgstr "Imported {imported}, already imported {already}, failed {failed}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
