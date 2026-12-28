@@ -64,6 +64,10 @@ class ImportUnit:
     #: Why a unit is not complete, as a person reads it.
     reason: str = ""
     representative: Path | None = None
+    #: The folder a unit of a manual import was read from, when files there
+    #: may belong to it: one the scan could not read whole is then not
+    #: imported. None when a unit is whole by itself, as a video is.
+    folder: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +115,10 @@ class ContentClassifier(Protocol):
 
     def valid_probe(self, facts: MediaFacts | None) -> str | None:
         """Why a file ffprobe read this way must not be imported, if it must not."""
+        ...
+
+    def contradiction(self, items: tuple[MediaItem, ...], facts: MediaFacts) -> str | None:
+        """Why a file tagged this way is not one of these items', if it is not."""
         ...
 
     def unit_layout(
@@ -204,6 +212,9 @@ class VideoContentClassifier:
 
     def valid_probe(self, facts: MediaFacts | None) -> str | None:
         # A file that is no video at all is refused where it is read (ADR-0070).
+        return None
+
+    def contradiction(self, items: tuple[MediaItem, ...], facts: MediaFacts) -> str | None:
         return None
 
     def unit_layout(

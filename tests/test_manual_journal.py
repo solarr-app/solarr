@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable, Generator
 from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Any, override
+from typing import Any, cast, override
 
 import pytest
 
@@ -518,11 +518,12 @@ def test_an_unresolved_import_also_names_giving_up(tmp_path: Path) -> None:
         {"quality": None},
         {"release_title": None},
         {"format_score": True},
-        {"revision": Revision(1.5)},  # ty: ignore[invalid-argument-type]
+        {"revision": Revision(cast(int, 1.5))},
     ],
 )
 def test_an_inventory_that_could_not_be_read_back_is_never_made(fields: dict[str, Any]) -> None:
-    given = {"quality": "mp3-128", "revision": Revision(), "release_title": "Dune"} | fields
+    given: dict[str, Any] = {"quality": "mp3-128", "revision": Revision(), "release_title": "Dune"}
+    given |= fields
 
     with pytest.raises(ValueError, match="import inventory"):
         ManualInventory(**given)

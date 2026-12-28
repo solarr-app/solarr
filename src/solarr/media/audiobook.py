@@ -84,6 +84,11 @@ _LEADING_POS_RE = re.compile(r"^\s*\d+(?:\.\d+)?\s*[-–.]\s+")
 _ASIN_RE = re.compile(r"(?<![A-Za-z0-9])(B0[A-Z0-9]{8})(?![A-Za-z0-9])", re.IGNORECASE)
 _ISBN_TAG_RE = re.compile(r"(?:isbn[-_ :]*)(97[89][\d-]{10,16}|\d[\d-]{8,12}[\dXx])", re.IGNORECASE)
 _ISBN13_RE = re.compile(r"(?<!\d)(97[89]\d{10})(?!\d)")
+_ASIN_TAG_RE = re.compile(r"[A-Z0-9]{10}")
+_OF_RE = re.compile(r"(?<=\d)[ ._-]*of[ ._-]*(?=\d)")
+#: A chapter's or disc's number; four digits and more are a title or a year.
+_CHAPTER_NUMBER_RE = re.compile(r"(?<!\d)\d{1,3}(?!\d)")
+_CHAPTER_WORD_RE = re.compile(r"(?<![^\W\d_])(?:track|chapter|ch|part|pt|disc|disk|cd)(?![^\W\d_])")
 
 
 def _natural_key(text: str) -> tuple[tuple[int, int | str], ...]:
@@ -159,6 +164,117 @@ def _collapse_book_folder(rel: PurePosixPath) -> PurePosixPath:
     while parts and _PART_FOLDER_RE.fullmatch(parts[-1]):
         parts.pop()
     return PurePosixPath(*parts) if parts else PurePosixPath(".")
+
+
+def _chapter_name(path: Path) -> tuple[str, tuple[int, ...]]:
+    """A file's name without its numbering, and the numbers it was numbered with."""
+
+    stem = _YEAR_PAREN_RE.sub(" ", _BRACKETED_RE.sub(" ", _BRACED_RE.sub(" ", path.stem)))
+    stem = _OF_RE.sub(" ", stem.casefold())
+    numbers = tuple(int(number) for number in _CHAPTER_NUMBER_RE.findall(stem))
+    rest = _CHAPTER_WORD_RE.sub(" ", _CHAPTER_NUMBER_RE.sub(" ", stem))
+    return " ".join(re.split(r"[\W_]+", rest)).strip(), numbers
+
+
+def _folder_disc(path: Path) -> int | None:
+    """The disc its nearest disc folder (``CD 1``, ``Disc 2``) names."""
+
+    for name in reversed(path.parent.parts):
+        if _PART_FOLDER_RE.fullmatch(name):
+            return int(re.findall(r"\d+", name)[-1])
+    return None
+
+
+def _path_order(path: Path) -> tuple[tuple[tuple[int, int | str], ...], ...]:
+    return tuple(_natural_key(part) for part in path.parts)
+
+
+def _disc_numbers(tagged: Sequence[int | None], folders: Sequence[int | None]) -> list[int] | None:
+    """One disc for every file, or None when they cannot all be told.
+
+    A tag says it, unless the folders tell discs apart that the tags do not.
+    """
+
+    from_tags = [disc for disc in tagged if disc is not None]
+    from_folders = [disc for disc in folders if disc is not None]
+    if len(from_tags) == len(tagged) and (len(set(from_tags)) > 1 or len(set(folders)) <= 1):
+        return from_tags
+    if len(from_folders) == len(folders):
+        return from_folders
+    if not from_tags and not from_folders:
+        return [0] * len(tagged)
+    return None
+
+
+def _manual_units(root: Path, files: Sequence[Path]) -> list[ImportUnit]:
+    """The books below ``root``, a folder being one.
+
+    Lying directly in the scanned folder, where nothing else says so, files are
+    one book only when their names differ in their numbering alone. Numbered
+    files of different names are one unit a person must confirm, and any other
+    file beside them stays apart, so two books never become one.
+    """
+
+    units: list[ImportUnit] = []
+    loose: list[Path] = []
+    m4b: dict[tuple[Path, str], list[ImportUnit]] = {}
+    for parts in _group_audio_paths(root, files, split_m4b=True):
+        first = parts[0].source
+        folder = root / _collapse_book_folder(_relative_posix(root, first))
+        unit = ImportUnit(parts, representative=first, folder=folder)
+        if first.suffix.lower() == ".m4b":
+            name, numbers = _chapter_name(first)
+            if numbers or first.parent != folder:
+                m4b.setdefault((folder, name), []).append(unit)
+            else:
+                units.append(unit)
+        elif folder == root and all(part.source.parent == root for part in parts):
+            loose.extend(part.source for part in parts)
+        else:
+            units.append(unit)
+    for alike in m4b.values():
+        if len(alike) > 1:
+            alike = [
+                replace(
+                    unit,
+                    completeness=UnitCompleteness.AMBIGUOUS,
+                    reason="this may be one part of the book; check before importing it",
+                )
+                for unit in alike
+            ]
+        units.extend(alike)
+    units.extend(_loose_units(root, loose))
+    return sorted(units, key=lambda unit: _path_order(unit.parts[0].source))
+
+
+def _loose_units(root: Path, files: Sequence[Path]) -> list[ImportUnit]:
+    def unit(members: Sequence[Path], reason: str = "") -> ImportUnit:
+        parts = tuple(
+            UnitPart(path, "primary", position=index)
+            for index, path in enumerate(sorted(members, key=_path_order), start=1)
+        )
+        completeness = UnitCompleteness.AMBIGUOUS if reason else UnitCompleteness.COMPLETE
+        return ImportUnit(parts, completeness, reason, representative=parts[0].source, folder=root)
+
+    if len(files) <= 1:
+        return [unit(files)] if files else []
+    names = {path: _chapter_name(path) for path in files}
+    books: dict[str, list[Path]] = {}
+    for path, (name, _numbers) in names.items():
+        books.setdefault(name, []).append(path)
+    numbering = [numbers for _name, numbers in names.values()]
+    if len(books) == len(files) and all(numbering) and len(set(numbering)) == len(files):
+        return [unit(files, "these may be several books; name the files of one")]
+    units: list[ImportUnit] = []
+    for members in books.values():
+        if len(members) > 1 and all(names[path][1] for path in members):
+            units.append(unit(members))
+        else:
+            units.extend(
+                unit((path,), "other books may lie here; check that this is a whole one")
+                for path in members
+            )
+    return units
 
 
 def _extract_identifiers(text: str) -> tuple[str | None, str | None]:
@@ -456,6 +572,26 @@ def _audiobook_values(
         "Asin": text_value(identifiers.get("asin")),
         "Isbn": text_value(identifiers.get("isbn")),
     }
+
+
+def _leaves_part_room(values: Mapping[str, str]) -> bool:
+    """Whether a part's file name fits with every title cut to one letter.
+
+    Past that the name is cut from its end, and a part may lose its number.
+    """
+
+    shortest = _audiobook_values(
+        title="x",
+        year=2000,
+        authors=("x",),
+        narrators=("x",),
+        series="x",
+        series_position="99",
+        identifiers={"asin": "B000000000", "isbn": "9780000000000"},
+    )
+    shortest["Part"] = number_value(9999)
+    name = render_segment(values[PART_FILE], shortest, cleaning_of(values))
+    return _byte_length(name) <= _FILE_BYTES
 
 
 def _record_narrators(record: AudiobookRecord) -> tuple[str, ...]:
@@ -796,45 +932,29 @@ class AudiobookModule:
 
     def group_manual_files(self, root: Path, files: Sequence[Path]) -> tuple[ImportUnit, ...]:
         audio = [path for path in files if path.suffix.lower() in self.content_suffixes]
-        if not audio:
-            return ()
-        grouped = _group_audio_paths(root, audio, split_m4b=True)
-        return tuple(
-            ImportUnit(parts, UnitCompleteness.COMPLETE, representative=parts[0].source)
-            for parts in grouped
-        )
+        return tuple(_manual_units(root, audio))
 
     def order_unit_parts(self, unit: ImportUnit, facts: Mapping[Path, MediaFacts]) -> ImportUnit:
+        """By disc and track when every file's can be told and no two agree,
+        else by name. Partial tags would interleave discs."""
+
         if len(unit.parts) <= 1:
             return unit
-        tag_map: dict[Path, tuple[int | None, int | None]] = {}
-        any_tag = False
-        for part in unit.parts:
-            media = facts.get(part.source)
-            tags = (
-                {name.casefold(): value for name, value in media.tags} if media is not None else {}
-            )
-            disc = _tag_int(tags, "disc")
-            track = _tag_int(tags, "track")
-            if disc is not None or track is not None:
-                any_tag = True
-            tag_map[part.source] = (disc, track)
-        if not any_tag:
-            return unit
-
-        def sort_key(
-            part: UnitPart,
-        ) -> tuple[int, int, int, tuple[tuple[int, int | str], ...]]:
-            disc, track = tag_map[part.source]
-            has_tag = disc is not None or track is not None
-            return (
-                0 if has_tag else 1,
-                disc if disc is not None else 0,
-                track if track is not None else 0,
-                _natural_key(part.source.as_posix()),
-            )
-
-        ordered = sorted(unit.parts, key=sort_key)
+        ordered = sorted(unit.parts, key=lambda part: _path_order(part.source))
+        tags = [
+            {} if (media := facts.get(part.source)) is None else dict(media.tags)
+            for part in ordered
+        ]
+        discs = _disc_numbers(
+            [_tag_int(stated, "disc") for stated in tags],
+            [_folder_disc(part.source) for part in ordered],
+        )
+        tracks = [track for stated in tags if (track := _tag_int(stated, "track")) is not None]
+        if discs is not None and len(tracks) == len(ordered):
+            keys = list(zip(discs, tracks, strict=True))
+            if len(set(keys)) == len(keys):
+                ranked = sorted(zip(keys, ordered, strict=True), key=lambda pair: pair[0])
+                ordered = [part for _key, part in ranked]
         renumbered = tuple(
             replace(part, position=index) for index, part in enumerate(ordered, start=1)
         )
@@ -847,7 +967,9 @@ class AudiobookModule:
         rel = _relative_posix(root, source)
         title: str | None = None
         year: int | None = None
-        for segment in (rel.stem, *reversed(rel.parts[:-1]), root.name):
+        # A chapter's own name is no book's, where a folder names the book.
+        stem = "" if len(unit.parts) > 1 and len(rel.parts) > 1 else rel.stem
+        for segment in (stem, *reversed(rel.parts[:-1]), root.name):
             if not segment or _PART_FOLDER_RE.fullmatch(segment):
                 continue
             cleaned, seg_year, _extras = _clean_segment_title(segment)
@@ -885,6 +1007,22 @@ class AudiobookModule:
         if facts is not None and not facts.audio:
             return "file contains no audio stream"
         return None
+
+    def contradiction(self, items: tuple[MediaItem, ...], facts: MediaFacts) -> str | None:
+        record = self._items_state(items).record
+        stated = _normalize_asin(dict(facts.tags).get("asin"))
+        if stated is None or not _ASIN_TAG_RE.fullmatch(stated):
+            return None
+        known = {_normalize_asin(record.asin)}
+        known |= {
+            _normalize_asin(edition.audible_asin)
+            for edition in record.editions
+            if edition.item in items
+        }
+        known.discard(None)
+        if not known or stated in known:
+            return None
+        return f"it is tagged as another recording (ASIN {stated})"
 
     def _layout_context(self, record: AudiobookRecord) -> tuple[str, dict[str, Value], Cleaning]:
         cleaning = cleaning_of(self._naming)
@@ -1043,6 +1181,8 @@ class AudiobookNaming:
         if problems:
             return problems
         try:
+            if not _leaves_part_room(values):
+                return {PART_FILE: "leaves no room for {Part} in a file name"}
             self.examples(values)
         except ValueError as error:
             problems[BOOK_FOLDER] = str(error)
