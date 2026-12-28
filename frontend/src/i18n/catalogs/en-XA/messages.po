@@ -185,6 +185,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.item.incomplete.count"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.fact.files"
 msgstr ""
 
@@ -581,6 +586,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "system.host.uptime.days"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.definitions.caption.domain"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -1250,6 +1260,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.abridged"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.scene.read.absolute"
 msgstr ""
 
@@ -1825,6 +1840,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.unconfigured.description.profile.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "setup.downloadClient"
 msgstr ""
 
@@ -1931,6 +1951,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "library.files.any"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.anyFormat"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2095,12 +2120,27 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "qualityDomain.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "kind.audiobook"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "naming.scheme.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "mediaKind.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.author_folder"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2276,6 +2316,26 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "release.blocklisted"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.book_folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.book_folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.series_book_folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.series_book_folder"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4580,6 +4640,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.item.incomplete"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.kind.indexer"
 msgstr ""
 
@@ -4981,6 +5046,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "page.componentStates.longStrings"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.m4b"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5471,6 +5541,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.preset.all"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.mp3"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6415,6 +6490,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "naming.field.part_file"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.part_file"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.field.label.password"
 msgstr ""
 
@@ -6760,6 +6845,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.domain"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.scan.state.queued"
 msgstr ""
 
@@ -6821,6 +6911,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "parse.answer.mode"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.narrators"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -8225,6 +8320,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.profile.mixed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.selection.column"
 msgstr ""
 
@@ -8431,6 +8531,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "login.submitting"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.single_file"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.single_file"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10380,6 +10490,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.unabridged"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.status.unavailable"
 msgstr ""
 
@@ -10686,6 +10801,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "parse.revision"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "qualityDomain.video"
 msgstr ""
 
 #. js-lingui-explicit-id

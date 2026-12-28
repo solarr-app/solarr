@@ -185,6 +185,11 @@ msgstr "{count, plural, one {# field was empty} other {# fields were empty}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.item.incomplete.count"
+msgstr "{count, plural, one {# file missing} other {# files missing}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.fact.files"
 msgstr "{count, plural, one {# file} other {# files}}"
 
@@ -582,6 +587,11 @@ msgstr "{date}: {count, plural, one {# dated release} other {# dated releases}}"
 #: src/i18n/message-manifest.ts
 msgid "system.host.uptime.days"
 msgstr "{days, plural, one {# day} other {# days}}, {hours, plural, one {# hour} other {# hours}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.definitions.caption.domain"
+msgstr "{domain} qualities"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1250,6 +1260,11 @@ msgstr "About this host"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.abridged"
+msgstr "Abridged"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.scene.read.absolute"
 msgstr "absolute {number}"
 
@@ -1825,6 +1840,11 @@ msgstr "An account with that username already exists."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.unconfigured.description.profile.audiobook"
+msgstr "An audiobook quality profile is needed first."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "setup.downloadClient"
 msgstr "An enabled download client, to fetch releases"
 
@@ -1932,6 +1952,11 @@ msgstr "Any event"
 #: src/i18n/message-manifest.ts
 msgid "library.files.any"
 msgstr "Any files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.anyFormat"
+msgstr "Any format"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2095,13 +2120,28 @@ msgstr "Audio: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "qualityDomain.audiobook"
+msgstr "Audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "kind.audiobook"
 msgstr "Audiobook"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "naming.scheme.audiobook"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "mediaKind.audiobook"
 msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.author_folder"
+msgstr "Author folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2277,6 +2317,26 @@ msgstr "Blocklist"
 #: src/i18n/message-manifest.ts
 msgid "release.blocklisted"
 msgstr "Blocklisted"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.book_folder"
+msgstr "Book folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.book_folder"
+msgstr "Book folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.series_book_folder"
+msgstr "Book folder in a series"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.series_book_folder"
+msgstr "Book folder in a series"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4580,6 +4640,11 @@ msgstr "Include when renaming"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.item.incomplete"
+msgstr "Incomplete"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.kind.indexer"
 msgstr "Indexer"
 
@@ -4982,6 +5047,11 @@ msgstr "Log level"
 #: src/i18n/message-manifest.ts
 msgid "page.componentStates.longStrings"
 msgstr "Long strings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.start.m4b"
+msgstr "M4B"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5475,6 +5545,11 @@ msgstr "Movies, series and anime"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.start.mp3"
+msgstr "MP3"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.example.multi_episode"
 msgstr "Multi-episode file"
 
@@ -5626,7 +5701,7 @@ msgstr "No connections yet"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "profiles.formatScores.none"
-msgstr "No custom format is defined yet. Add some under Custom formats to score releases here."
+msgstr "No custom format applies here. Add one under Custom formats to score releases."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6415,6 +6490,16 @@ msgstr "Parse a release"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "naming.field.part_file"
+msgstr "Part file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.part_file"
+msgstr "Part file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.field.label.password"
 msgstr "Password"
 
@@ -6760,6 +6845,11 @@ msgstr "Quality sizes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.domain"
+msgstr "Quality type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.scan.state.queued"
 msgstr "Queued"
 
@@ -6822,6 +6912,11 @@ msgstr "Read a release"
 #: src/i18n/message-manifest.ts
 msgid "parse.answer.mode"
 msgstr "Read as"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.narrators"
+msgstr "Read by {names}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7901,7 +7996,7 @@ msgstr "Search by hand for {title}"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.description"
-msgstr "Search by title to add a movie or series."
+msgstr "Search by title to add it to your library."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8225,6 +8320,11 @@ msgstr "Select folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.profile.mixed"
+msgstr "Select titles of one quality type to change the profile."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.selection.column"
 msgstr "Selected"
 
@@ -8432,6 +8532,16 @@ msgstr "Signed in as {username}"
 #: src/i18n/message-manifest.ts
 msgid "login.submitting"
 msgstr "Signing in…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.field.single_file"
+msgstr "Single file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "naming.example.single_file"
+msgstr "Single file"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10371,12 +10481,17 @@ msgstr "Type a title"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.prompt.description"
-msgstr "Type what it is called and search. Films and series come back together."
+msgstr "Type what it is called and search."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "profiles.start.uhd"
 msgstr "Ultra-HD"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.unabridged"
+msgstr "Unabridged"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10687,6 +10802,11 @@ msgstr "Version"
 #: src/i18n/message-manifest.ts
 msgid "parse.revision"
 msgstr "Version {version}, real {real}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "qualityDomain.video"
+msgstr "Video"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

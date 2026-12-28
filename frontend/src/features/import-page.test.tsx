@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { ImportPage } from './import-page'
 
@@ -442,6 +443,9 @@ test('a title nobody has is added from its files, which then match, and nothing 
           id: '371980',
           kind: 'series',
           namespace: 'tvdb',
+          abridged: null,
+          authors: [],
+          narrators: [],
           original_title: '',
           overview: '',
           poster: false,
@@ -456,6 +460,7 @@ test('a title nobody has is added from its files, which then match, and nothing 
       {
         cutoff: null,
         cutoff_format_score: 0,
+        domain: 'video',
         format_scores: {},
         groups: [['webdl-1080p']],
         id: 1,
@@ -467,6 +472,7 @@ test('a title nobody has is added from its files, which then match, and nothing 
         upgrade_allowed: true,
       },
     ]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/root-folders': json([{ id: 1, name: 'Library', path: '/library' }]),
     '/api/v1/library': () => {
       isHeld = true

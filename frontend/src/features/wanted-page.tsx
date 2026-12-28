@@ -19,6 +19,7 @@ import {
   type WantedTitle,
 } from '../api/reads'
 import { FilterBar, KindFilter } from './filters'
+import { useAcquisition } from './media-kinds'
 import { EmptyLibrary } from './empty-library'
 import { ReadState } from './read-state'
 import { useResponsivePaging } from './responsive-paging'
@@ -225,16 +226,19 @@ function Rows({
   statusUnavailable,
 }: Readonly<RowsProps>) {
   const t = useTranslate()
+  const acquires = useAcquisition()
   if (page.items.length === 0) return <NothingWanted scope={scope} />
   const chosen = new Set(selected.map((row) => row.target))
-  const wholePage = page.items.every((row) => chosen.has(row.target))
+  // Selecting is for searching: a title nothing is searched for has neither.
+  const searchable = page.items.filter((row) => acquires(row.owner))
+  const wholePage = searchable.every((row) => chosen.has(row.target))
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
           {t('wanted.total', { count: page.total })}
         </p>
-        {onSelect === null ? null : (
+        {onSelect === null || searchable.length === 0 ? null : (
           <Checkbox
             isSelected={wholePage}
             label={t('wanted.selection.selectAll')}
@@ -244,7 +248,7 @@ function Rows({
               // pages survives paging back and forth.
               const listed = new Set(page.items.map((row) => row.target))
               const others = selected.filter((row) => !listed.has(row.target))
-              onSelect(select ? [...others, ...page.items] : others)
+              onSelect(select ? [...others, ...searchable] : others)
             }}
           />
         )}
@@ -255,20 +259,21 @@ function Rows({
         columns={(
           [
             {
-              cell: (row: WantedTitle) => (
-                <Checkbox
-                  isSelected={chosen.has(row.target)}
-                  label={t('wanted.selection.select', { title: row.title })}
-                  labelHidden
-                  onChange={(select) => {
-                    onSelect?.(
-                      select
-                        ? [...selected, row]
-                        : selected.filter((other) => other.target !== row.target),
-                    )
-                  }}
-                />
-              ),
+              cell: (row: WantedTitle) =>
+                !acquires(row.owner) ? null : (
+                  <Checkbox
+                    isSelected={chosen.has(row.target)}
+                    label={t('wanted.selection.select', { title: row.title })}
+                    labelHidden
+                    onChange={(select) => {
+                      onSelect?.(
+                        select
+                          ? [...selected, row]
+                          : selected.filter((other) => other.target !== row.target),
+                      )
+                    }}
+                  />
+                ),
               header: t('wanted.selection.column'),
               id: 'selected',
               mobilePriority: 'primary',
@@ -326,14 +331,15 @@ function Rows({
               mobilePriority: 'hidden',
             },
             {
-              cell: (row: WantedTitle) => (
-                <TitleSearch
-                  operations={operations}
-                  row={row}
-                  scope={scope}
-                  statusUnavailable={statusUnavailable}
-                />
-              ),
+              cell: (row: WantedTitle) =>
+                !acquires(row.owner) ? null : (
+                  <TitleSearch
+                    operations={operations}
+                    row={row}
+                    scope={scope}
+                    statusUnavailable={statusUnavailable}
+                  />
+                ),
               header: t('wanted.column.actions'),
               id: 'actions',
               mobilePriority: 'primary',

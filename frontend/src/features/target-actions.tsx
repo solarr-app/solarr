@@ -13,6 +13,7 @@ import {
 import { searchOperationsQuery } from '../api/queries'
 import { useStartRemoval } from '../api/removals'
 import type { FileRemovalResult, SearchOperation, TargetDetail } from '../api/reads'
+import { useAcquisition } from './media-kinds'
 import { ReleaseSearchDialog } from './release-candidates'
 import { WriteState } from './write-state'
 import { operationOverlaps, SearchOperationStatus } from './search-operation-status'
@@ -455,6 +456,7 @@ export function AcquisitionActions({
   const t = useTranslate()
   const canManage = usePermission('library.manage')
   const search = useStartSearchOperation()
+  const acquires = useAcquisition()(detail.owner)
   // Held here rather than in the toolbar: a write's outcome must outlive the
   // selection it was made from, and must not reappear for the next one.
   const monitoring = useSetMonitoring()
@@ -492,30 +494,36 @@ export function AcquisitionActions({
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                isDisabled={!chosen || statusUnavailable || blocked}
-                isPending={search.isPending}
-                onPress={() =>
-                  search.mutate({ items: [...items], key: detail.key, owner: detail.owner })
-                }
-                variant="primary"
-              >
-                {t('target.search')}
-              </Button>
-              <Button
-                isDisabled={!chosen}
-                onPress={() => {
-                  setManual(items)
-                  setPicking(true)
-                }}
-                variant="secondary"
-              >
-                {t('target.manualSearch')}
-              </Button>
+              {acquires ? (
+                <>
+                  <Button
+                    isDisabled={!chosen || statusUnavailable || blocked}
+                    isPending={search.isPending}
+                    onPress={() =>
+                      search.mutate({ items: [...items], key: detail.key, owner: detail.owner })
+                    }
+                    variant="primary"
+                  >
+                    {t('target.search')}
+                  </Button>
+                  <Button
+                    isDisabled={!chosen}
+                    onPress={() => {
+                      setManual(items)
+                      setPicking(true)
+                    }}
+                    variant="secondary"
+                  >
+                    {t('target.manualSearch')}
+                  </Button>
+                </>
+              ) : null}
               <ItemsMonitoring detail={detail} items={items} monitoring={monitoring} />
               <ItemsFileRemoval detail={detail} items={items} removal={removal} />
             </div>
-            <p className="text-body-sm text-fg-secondary">{t('search.selection.scope')}</p>
+            {acquires ? (
+              <p className="text-body-sm text-fg-secondary">{t('search.selection.scope')}</p>
+            ) : null}
           </SelectionToolbar>
           <WriteState
             error={search.error}
@@ -811,7 +819,8 @@ export function GroupSearch({ detail, group, items, text }: GroupSearchProps) {
   const canManage = usePermission('library.manage')
   const search = useStartSearchOperation()
   const operations = useQuery(searchOperationsQuery([detail.target]))
-  if (!canManage) return null
+  const acquires = useAcquisition()
+  if (!canManage || !acquires(detail.owner)) return null
   const blocked = (operations.data ?? []).some((operation) =>
     operationOverlaps(operation, detail.target, items),
   )
@@ -856,6 +865,8 @@ export type ItemSearchProps = {
 export function ItemSearch({ detail, isDisabled, item, label }: ItemSearchProps) {
   const t = useTranslate()
   const search = useStartSearchOperation()
+  const acquires = useAcquisition()
+  if (!acquires(detail.owner)) return null
   return (
     <div className="grid gap-1">
       <Tooltip label={t('target.search')}>

@@ -26,6 +26,17 @@ const mediaKindKeys: Readonly<Record<string, MessageKey>> = {
   tv: 'mediaKind.tv',
 }
 
+/** The families of qualities profiles are built from. A quality domain is not a media kind. */
+const qualityDomainKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'qualityDomain.audiobook',
+  video: 'qualityDomain.video',
+}
+
+/** What Add says is needed where a kind has no profile of its own to offer. */
+const profileNeededKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'add.unconfigured.description.profile.audiobook',
+}
+
 const stateKeys: Readonly<Record<string, MessageKey>> = {
   failed: 'state.failed',
   grabbed: 'state.grabbed',
@@ -194,6 +205,7 @@ export function episodeChoiceLabel(t: Translate, choice: EpisodeChoice): string 
 
 /** The catalogues a rating comes from, as they write their own names. */
 const sourceNames: Readonly<Record<string, string>> = {
+  audible: 'Audible',
   imdb: 'IMDb',
   metacritic: 'Metacritic',
   rottentomatoes: 'Rotten Tomatoes',
@@ -219,6 +231,15 @@ export function mediaKindLabel(t: Translate, kind: string): string {
   return key === undefined ? kind : t(key)
 }
 
+export function qualityDomainLabel(t: Translate, domain: string): string {
+  const key = qualityDomainKeys[domain]
+  return key === undefined ? domain : t(key)
+}
+
+export function profileNeededLabel(t: Translate, kind: string): string {
+  return t(profileNeededKeys[kind] ?? 'add.unconfigured.description.profile')
+}
+
 export function groupLabel(t: Translate, group: ItemGroupRow): string {
   const key = groupKeys[group.kind]
   if (key === undefined) return group.label
@@ -233,9 +254,6 @@ export function stateLabel(t: Translate, state: string): string {
 export function stateTone(state: string): StatusTone {
   return stateTones[state] ?? 'idle'
 }
-
-/** The kinds the client can offer as a filter, in the order a reader expects. */
-export const knownKinds = ['movie', 'series'] as const
 
 /** The acquisition states the queue and history can be filtered by. */
 export const knownStates = ['grabbed', 'imported', 'failed'] as const

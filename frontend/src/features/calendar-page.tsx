@@ -8,6 +8,7 @@ import { calendarQuery, targetQuery } from '../api/queries'
 import type { CalendarRow, CalendarWindow } from '../api/reads'
 import { useMediaQuery } from '../design/use-media-query'
 import { FilterBar, KindFilter, MonitoredFilter } from './filters'
+import { useAcquisition } from './media-kinds'
 import { ReadState } from './read-state'
 import { itemName } from './subject'
 import { WriteState } from './write-state'
@@ -594,7 +595,8 @@ function CalendarSearchAction({
   const queryClient = useQueryClient()
   const search = useStartSearchOperation()
   const [resolving, setResolving] = useState(false)
-  if (row.state !== 'missing' && row.state !== 'awaiting') return null
+  const acquires = useAcquisition()
+  if ((row.state !== 'missing' && row.state !== 'awaiting') || !acquires(row.owner)) return null
   const subject = row.label === row.title ? row.title : `${row.title} ${row.label}`
   const start = async () => {
     let itemKey = row.item

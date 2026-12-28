@@ -756,6 +756,102 @@ export const messageDescriptors = {
     id: 'interface.firstDayOfWeek.locale',
     message: 'As the language does ({day})',
   }),
+  'qualityDomain.video': defineMessage({
+    id: 'qualityDomain.video',
+    message: 'Video',
+  }),
+  'qualityDomain.audiobook': defineMessage({
+    id: 'qualityDomain.audiobook',
+    message: 'Audiobook',
+  }),
+  'add.narrators': defineMessage({
+    id: 'add.narrators',
+    message: 'Read by {names}',
+  }),
+  'add.abridged': defineMessage({
+    id: 'add.abridged',
+    message: 'Abridged',
+  }),
+  'add.unabridged': defineMessage({
+    id: 'add.unabridged',
+    message: 'Unabridged',
+  }),
+  'add.unconfigured.description.profile.audiobook': defineMessage({
+    id: 'add.unconfigured.description.profile.audiobook',
+    message: 'An audiobook quality profile is needed first.',
+  }),
+  'target.item.incomplete': defineMessage({
+    id: 'target.item.incomplete',
+    message: 'Incomplete',
+  }),
+  'target.item.incomplete.count': defineMessage({
+    id: 'target.item.incomplete.count',
+    message: '{count, plural, one {# file missing} other {# files missing}}',
+  }),
+  'library.selection.profile.mixed': defineMessage({
+    id: 'library.selection.profile.mixed',
+    message: 'Select titles of one quality type to change the profile.',
+  }),
+  'profiles.domain': defineMessage({
+    id: 'profiles.domain',
+    message: 'Quality type',
+  }),
+  'profiles.definitions.caption.domain': defineMessage({
+    id: 'profiles.definitions.caption.domain',
+    message: '{domain} qualities',
+  }),
+  'profiles.start.m4b': defineMessage({
+    id: 'profiles.start.m4b',
+    message: 'M4B',
+  }),
+  'profiles.start.mp3': defineMessage({
+    id: 'profiles.start.mp3',
+    message: 'MP3',
+  }),
+  'profiles.start.anyFormat': defineMessage({
+    id: 'profiles.start.anyFormat',
+    message: 'Any format',
+  }),
+  'naming.scheme.audiobook': defineMessage({
+    id: 'naming.scheme.audiobook',
+    message: 'Audiobooks',
+  }),
+  'naming.field.author_folder': defineMessage({
+    id: 'naming.field.author_folder',
+    message: 'Author folder',
+  }),
+  'naming.field.book_folder': defineMessage({
+    id: 'naming.field.book_folder',
+    message: 'Book folder',
+  }),
+  'naming.field.series_book_folder': defineMessage({
+    id: 'naming.field.series_book_folder',
+    message: 'Book folder in a series',
+  }),
+  'naming.field.single_file': defineMessage({
+    id: 'naming.field.single_file',
+    message: 'Single file',
+  }),
+  'naming.field.part_file': defineMessage({
+    id: 'naming.field.part_file',
+    message: 'Part file',
+  }),
+  'naming.example.book_folder': defineMessage({
+    id: 'naming.example.book_folder',
+    message: 'Book folder',
+  }),
+  'naming.example.series_book_folder': defineMessage({
+    id: 'naming.example.series_book_folder',
+    message: 'Book folder in a series',
+  }),
+  'naming.example.single_file': defineMessage({
+    id: 'naming.example.single_file',
+    message: 'Single file',
+  }),
+  'naming.example.part_file': defineMessage({
+    id: 'naming.example.part_file',
+    message: 'Part file',
+  }),
   'kind.audiobook': defineMessage({ id: 'kind.audiobook', message: 'Audiobook' }),
   'kind.movie': defineMessage({ id: 'kind.movie', message: 'Movie' }),
   'kind.series': defineMessage({ id: 'kind.series', message: 'Series' }),
@@ -2107,7 +2203,7 @@ export const messageDescriptors = {
   'add.title': defineMessage({ id: 'add.title', message: 'Find something to add' }),
   'add.description': defineMessage({
     id: 'add.description',
-    message: 'Search by title to add a movie or series.',
+    message: 'Search by title to add it to your library.',
   }),
   'add.form.label': defineMessage({ id: 'add.form.label', message: 'Metadata search' }),
   'add.search': defineMessage({ id: 'add.search', message: 'Title' }),
@@ -2120,7 +2216,7 @@ export const messageDescriptors = {
   'add.prompt': defineMessage({ id: 'add.prompt', message: 'Search for a title' }),
   'add.prompt.description': defineMessage({
     id: 'add.prompt.description',
-    message: 'Type what it is called and search. Films and series come back together.',
+    message: 'Type what it is called and search.',
   }),
   'add.noResults': defineMessage({
     id: 'add.noResults',
@@ -3862,8 +3958,7 @@ export const messageDescriptors = {
   }),
   'profiles.formatScores.none': defineMessage({
     id: 'profiles.formatScores.none',
-    message:
-      'No custom format is defined yet. Add some under Custom formats to score releases here.',
+    message: 'No custom format applies here. Add one under Custom formats to score releases.',
   }),
   'profiles.minFormatScore': defineMessage({
     id: 'profiles.minFormatScore',

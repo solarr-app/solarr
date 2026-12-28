@@ -18,12 +18,18 @@ import { WriteState } from './write-state'
 
 /** Owner and setting words the host sends as keys; the page owns their labels. */
 const schemeTitles: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'naming.scheme.audiobook',
   movie: 'naming.scheme.movie',
   tv: 'naming.scheme.tv',
 }
 
 const fieldLabels: Readonly<Record<string, MessageKey>> = {
   anime_episode: 'naming.field.anime_episode',
+  author_folder: 'naming.field.author_folder',
+  book_folder: 'naming.field.book_folder',
+  part_file: 'naming.field.part_file',
+  series_book_folder: 'naming.field.series_book_folder',
+  single_file: 'naming.field.single_file',
   colon_replacement: 'naming.field.colon_replacement',
   daily_episode: 'naming.field.daily_episode',
   movie_file: 'naming.field.movie_file',
@@ -39,6 +45,10 @@ const fieldLabels: Readonly<Record<string, MessageKey>> = {
 const exampleLabels: Readonly<Record<string, MessageKey>> = {
   anime_episode: 'naming.example.anime_episode',
   anime_multi_episode: 'naming.example.anime_multi_episode',
+  book_folder: 'naming.example.book_folder',
+  part_file: 'naming.example.part_file',
+  series_book_folder: 'naming.example.series_book_folder',
+  single_file: 'naming.example.single_file',
   daily_episode: 'naming.example.daily_episode',
   episode: 'naming.example.episode',
   movie: 'naming.example.movie',

@@ -11,6 +11,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
+import { mediaKinds } from '../test/media-kinds'
 import { AppearanceProvider } from '../design/appearance-context'
 import { I18nProvider } from '../i18n/i18n-context'
 import { Route as LibraryRoute } from './library.index'
@@ -68,6 +69,7 @@ function stubHost() {
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
       if (url.pathname === '/api/v1/session') return Response.json(remembered)
+      if (url.pathname === '/api/v1/media-kinds') return Response.json(mediaKinds)
       if (url.pathname === '/api/v1/library/fields') {
         return Response.json([field('title', 'text'), field('size', 'bytes', true)])
       }

@@ -7,6 +7,7 @@ import { noPageViews } from '../api/queries'
 import { librarySearchDefaults, type AddSearch } from '../routing/state'
 import { resolveLibrary } from '../routing/remembered'
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { AddPage, candidateExternalLink } from './add-page'
 import { LibraryPage } from './library-page'
@@ -31,7 +32,9 @@ function stubHost(handlers: Readonly<Record<string, Handler>>): { requests: Requ
     vi.fn((request: Request) => {
       requests.push(request)
       const url = new URL(request.url)
-      const handler = handlers[url.pathname]
+      const handler =
+        handlers[url.pathname] ??
+        (url.pathname === '/api/v1/media-kinds' ? json(mediaKinds) : undefined)
       if (handler === undefined)
         return Promise.resolve(Response.json({ detail: 'no' }, { status: 404 }))
       return Promise.resolve(handler(request, url))
@@ -53,6 +56,9 @@ const candidates = {
       id: '78',
       kind: 'movie',
       namespace: 'tmdb',
+      abridged: null,
+      authors: [],
+      narrators: [],
       original_title: 'Blade Runner',
       overview: 'A blade runner hunts replicants.',
       poster: true,
@@ -64,6 +70,9 @@ const candidates = {
       id: '81189',
       kind: 'series',
       namespace: 'tvdb',
+      abridged: null,
+      authors: [],
+      narrators: [],
       original_title: '',
       overview: 'A chemistry teacher changes careers.',
       poster: false,
@@ -82,6 +91,7 @@ const webProfile = {
   format_scores: {},
   groups: [['webdl-1080p']],
   id: 1,
+  domain: 'video',
   key: 'web',
   language: null,
   min_format_score: 0,
@@ -839,4 +849,153 @@ test('changing query or kind does not steal focus back to a previously added tit
   act(() => setSearch({ kind: 'movie', query: 'blade' }))
   await screen.findByRole('link', { name: 'Open Blade Runner (1982)' })
   expect(input).toHaveFocus()
+})
+
+const dune = {
+  abridged: false,
+  authors: ['Frank Herbert'],
+  held: null,
+  id: 'co.uk:B002V1OF70',
+  kind: 'audiobook',
+  narrators: ['Scott Brick', 'Simon Vance'],
+  namespace: 'audible',
+  original_title: '',
+  overview: 'A desert planet.',
+  poster: false,
+  title: 'Dune',
+  year: 2007,
+}
+
+const audiobookProfile = {
+  ...webProfile,
+  domain: 'audiobook',
+  groups: [['m4b-high']],
+  key: 'spoken',
+  name: 'Spoken',
+}
+
+test('an audiobook is told apart by who wrote and read it, and links to Audible', async () => {
+  stubHost({
+    '/api/v1/metadata/search': json({ candidates: [dune], term: 'dune', unavailable: [] }),
+  })
+
+  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/add',
+  })
+
+  const list = await screen.findByTestId('add-candidates')
+  expect(list).toHaveTextContent('Audiobook')
+  expect(within(list).getByText('Frank Herbert')).toBeInTheDocument()
+  expect(within(list).getByText('Read by Scott Brick, Simon Vance')).toBeInTheDocument()
+  expect(within(list).getByText('Unabridged')).toBeInTheDocument()
+  expect(within(list).getByRole('link', { name: /Audible/ })).toHaveAttribute(
+    'href',
+    'https://www.audible.co.uk/pd/B002V1OF70',
+  )
+})
+
+test('an audiobook add offers only audiobook profiles and no search', async () => {
+  let body: unknown
+  const { requests } = stubHost({
+    ...destinations,
+    '/api/v1/library': async (request) => {
+      body = await request.json()
+      return Response.json(
+        {
+          created: true,
+          key: 'audiobook:v1:x',
+          kind: 'audiobook',
+          owner: 'audiobook',
+          target: 'audiobook/audiobook:v1:x',
+        },
+        { status: 201 },
+      )
+    },
+    '/api/v1/metadata/search': json({ candidates: [dune], term: 'dune', unavailable: [] }),
+    '/api/v1/quality-profiles': json([webProfile, audiobookProfile]),
+  })
+
+  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/add',
+  })
+  await choose('Add Dune (2007)')
+
+  const profile = await screen.findByRole('button', { name: /Quality profile/ })
+  expect(profile).toHaveTextContent('Spoken')
+  await userEvent.click(profile)
+  expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+    'Spoken',
+  ])
+  await userEvent.keyboard('{Escape}')
+  // Nothing searches for audiobooks yet, so no search is offered or started.
+  expect(screen.queryByRole('checkbox', { name: /Search/ })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+  expect(await screen.findByText('Added to your library.')).toBeInTheDocument()
+  expect(body).toMatchObject({ kind: 'audiobook', profile: 'spoken' })
+  expect(requests.filter((request) => request.url.includes('search-operations'))).toHaveLength(0)
+})
+
+test('an audiobook add says which quality profile is missing and links to add one', async () => {
+  stubHost({
+    ...destinations,
+    '/api/v1/metadata/search': json({ candidates: [dune], term: 'dune', unavailable: [] }),
+  })
+
+  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/add',
+  })
+  await choose('Add Dune (2007)')
+
+  expect(
+    await screen.findByText('An audiobook quality profile is needed first.'),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Add a quality profile' })).toHaveAttribute(
+    'href',
+    '/settings/profiles',
+  )
+})
+
+test('filtering on audiobooks with no source for them says so and links to the sources', async () => {
+  const { requests } = stubHost({
+    '/api/v1/metadata/search': json({
+      candidates: [],
+      term: 'dune',
+      unavailable: [
+        {
+          kind: 'audiobook',
+          reason: 'no enabled metadata provider is configured for audiobook search',
+        },
+      ],
+    }),
+  })
+
+  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: 'audiobook', query: 'dune' }} />, {
+    initialPath: '/add',
+  })
+
+  expect(await screen.findByText('Audiobook could not be searched')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Configure metadata providers' })).toHaveAttribute(
+    'href',
+    '/settings/metadata-sources',
+  )
+  expect(requests.some((request) => request.url.includes('kind=audiobook'))).toBe(true)
+})
+
+test('the kinds that can be narrowed to are the ones the host lists', async () => {
+  stubHost({ '/api/v1/media-kinds': json(mediaKinds) })
+  const onSearch = vi.fn()
+
+  renderApp(<AddPage onSearch={onSearch} search={{ kind: undefined, query: undefined }} />, {
+    initialPath: '/add',
+  })
+
+  await userEvent.click(await screen.findByRole('button', { name: /Media type/ }))
+  expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+    'All media',
+    'Movie',
+    'Series',
+    'Audiobook',
+  ])
+  await userEvent.click(screen.getByRole('option', { name: 'Audiobook' }))
+  expect(onSearch).toHaveBeenCalledWith({ kind: 'audiobook' })
 })

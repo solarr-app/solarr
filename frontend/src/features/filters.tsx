@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'
 
-import { targetQuery } from '../api/queries'
+import { mediaKindsQuery, targetQuery } from '../api/queries'
 import { useMediaQuery } from '../design/use-media-query'
-import { kindLabel, knownKinds, knownStates, stateLabel } from '../i18n/host-words'
+import { kindLabel, knownStates, stateLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { Button, Icon, narrowDataQuery, Select, type SelectOption } from '../ui'
 import {
@@ -220,9 +220,13 @@ export type KindFilterProps = {
 
 export function KindFilter({ onChange, value }: KindFilterProps) {
   const t = useTranslate()
+  const hostKinds = useQuery(mediaKindsQuery()).data ?? []
   const options: SelectOption<string>[] = [
     { id: ANY, label: t('filter.kind.any') },
-    ...knownKinds.map((kind) => ({ id: kind, label: kindLabel(t, kind) })),
+    ...[...new Set(hostKinds.map((kind) => kind.presentationKind))].map((kind) => ({
+      id: kind,
+      label: kindLabel(t, kind),
+    })),
   ]
   // A kind that arrived from a link but is not one we offer stays selectable,
   // so the URL and the control never disagree about what is being shown.

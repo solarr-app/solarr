@@ -10,6 +10,7 @@ import type {
 } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { narrowDataQuery } from '../ui'
 import { CalendarPage } from './calendar-page'
@@ -324,6 +325,7 @@ test('a library search is submitted, not typed into the URL on every keystroke',
 
 test('the library kind filter is operable by keyboard and reports the host word', async () => {
   stubHost({
+    '/api/v1/media-kinds': mediaKinds,
     '/api/v1/library': { items: [libraryRow(0)], page: 1, page_size: 50, pages: 1, total: 1 },
   })
   const onSearch = vi.fn()

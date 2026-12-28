@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { sceneNumbersQuery } from '../api/scene-numbers'
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { TargetPage } from './target-page'
 
@@ -60,6 +61,7 @@ function profile(key: string, name: string) {
   return {
     cutoff: null,
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: {},
     groups: [['webdl-1080p']],
     id: 1,
@@ -82,6 +84,7 @@ const item = {
     quality: 'webdl-1080p',
     release_title: 'B5.S01E01',
     size: 1_500_000_000,
+    incomplete: false,
     parts: [
       {
         path: '/tv/b5/s01e01.mkv',
@@ -1693,4 +1696,90 @@ test('saving tags keeps the popover open and retains focus off document.body', a
   await waitFor(() => expect(save).toHaveAttribute('aria-disabled', 'true'))
   expect(screen.getByRole('dialog', { name: 'Tags' })).toBeInTheDocument()
   expect(document.activeElement).not.toBe(document.body)
+})
+
+/** A book of forty chapters, the last one gone from disk. */
+function book(overrides: Readonly<Record<string, unknown>> = {}) {
+  const parts = Array.from({ length: 40 }, (_unused, index) => ({
+    missing: index === 39,
+    path: `/books/dune/${index + 1}.mp3`,
+    position: index + 1,
+    role: 'primary',
+    size: 1_073_741_824,
+  }))
+  const chapter = {
+    ...item,
+    dated: null,
+    file: {
+      incomplete: true,
+      parts,
+      path: '/books/dune/1.mp3',
+      quality: 'mp3-high',
+      release_title: '',
+      size: 40 * 1_073_741_824,
+    },
+    key: 'default',
+    label: 'Dune',
+    ordering: [1],
+  }
+  return target({
+    effective_profile: 'spoken',
+    items: [chapter],
+    key: 'dune',
+    kind: 'audiobook',
+    owner: 'audiobook',
+    target: 'audiobook/dune',
+    title: 'Dune',
+    ...overrides,
+  })
+}
+
+test('a book with a chapter gone reads as incomplete, and says which file', async () => {
+  stubHost({
+    '/api/v1/library/audiobook/dune': book(),
+    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/quality-profiles': [
+      profile('any', 'Any'),
+      { ...profile('spoken', 'Spoken'), domain: 'audiobook' },
+    ],
+  })
+  renderApp(<TargetPage itemKey="dune" owner="audiobook" />)
+
+  const panel = await screen.findByRole('region', { name: 'File' })
+  expect(within(panel).getByText('Incomplete')).toBeInTheDocument()
+  expect(within(panel).getByText('1 file missing')).toBeInTheDocument()
+  // What is on disk, not what the record once held.
+  expect(within(panel).getByText(/39GB/)).toBeInTheDocument()
+  expect(within(panel).queryByText(/40GB/)).not.toBeInTheDocument()
+  expect(panel).toHaveAttribute('data-tone', 'attention')
+  const missing = within(panel).getByText('Missing').closest('dt')?.nextElementSibling
+  expect(missing).toHaveTextContent('/books/dune/40.mp3')
+  expect(missing).not.toHaveTextContent('/books/dune/39.mp3')
+  // Nothing searches for audiobooks yet.
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument(),
+  )
+  expect(screen.queryByRole('button', { name: 'Search by hand' })).not.toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: /Quality profile/ }))
+  expect(await screen.findByRole('option', { name: 'Spoken' })).toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'Any' })).not.toBeInTheDocument()
+})
+
+test('items the host never searches for keep monitoring and files, with no search', async () => {
+  const chapters = book().items[0]!
+  stubHost({
+    '/api/v1/library/audiobook/dune': book({
+      item_count: 2,
+      items: [chapters, { ...chapters, file: null, key: 'second', label: 'Second edition' }],
+      missing_count: 1,
+    }),
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  renderApp(<TargetPage itemKey="dune" owner="audiobook" />)
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Choose Dune' }))
+  expect(await screen.findByRole('button', { name: 'Unmonitor' })).toBeInTheDocument()
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /^Search/ })).not.toBeInTheDocument(),
+  )
 })

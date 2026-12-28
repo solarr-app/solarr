@@ -1167,6 +1167,8 @@ export type QualityProfileInput = {
   /** Empty on a create: the host derives the key from the name. */
   key: string
   name: string
+  /** The quality domain its definitions come from. */
+  domain: string
   groups: readonly (readonly string[])[]
   language: string | null
   formatScores: Readonly<Record<string, number>>
@@ -1183,6 +1185,7 @@ function profileBody(input: QualityProfileInput) {
   return {
     cutoff: input.cutoff,
     cutoff_format_score: input.cutoffFormatScore,
+    domain: input.domain,
     format_scores: { ...input.formatScores },
     groups: input.groups.map((group) => [...group]),
     key: input.key === '' ? null : input.key,

@@ -317,7 +317,16 @@ export type ItemFileRow = {
   size: number | null
   releaseTitle: string
   /** Every file of the item; two items can name the same one. */
-  parts: readonly { path: string; size: number | null }[]
+  parts: readonly {
+    path: string
+    size: number | null
+    /** A supplemental file is a companion of the item, not its content. */
+    role: 'primary' | 'supplemental'
+    /** Not at its path when the host last looked. */
+    missing: boolean
+  }[]
+  /** Some of the item's primary files are missing. */
+  incomplete: boolean
 }
 
 /**
@@ -647,6 +656,10 @@ export type MetadataCandidate = {
   overview: string
   /** Whether this host can serve cover art for the candidate (ADR-0038). */
   poster: boolean
+  /** Who made a recording, which tells two of one book apart; empty where unsaid. */
+  authors: readonly string[]
+  narrators: readonly string[]
+  abridged: boolean | null
   /** The library title it already is, or null for one to add. */
   held: { owner: string; key: string } | null
 }
@@ -935,7 +948,13 @@ function toItemFile(file: ItemFileResponse): ItemFileRow {
     quality: file.quality,
     releaseTitle: file.release_title,
     size: file.size,
-    parts: file.parts.map((part) => ({ path: part.path, size: part.size })),
+    incomplete: file.incomplete,
+    parts: file.parts.map((part) => ({
+      missing: part.missing,
+      path: part.path,
+      role: part.role,
+      size: part.size,
+    })),
   }
 }
 
@@ -1189,6 +1208,9 @@ export function toHistoryRow(row: HistoryRowResponse): HistoryRow {
 
 export function toMetadataCandidate(row: MetadataCandidateResponse): MetadataCandidate {
   return {
+    abridged: row.abridged,
+    authors: row.authors,
+    narrators: row.narrators,
     held: row.held,
     id: row.id,
     kind: row.kind,

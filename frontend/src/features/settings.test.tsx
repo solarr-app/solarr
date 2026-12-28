@@ -16,6 +16,7 @@ import { expectNoAccessibilityViolations } from '../test/axe'
 import { rootFolderUrl } from '../api/mutations'
 import { sessionKey, type Role } from '../api/queries'
 import { renderApp, sessionFor } from '../test/render'
+import { mediaKinds } from '../test/media-kinds'
 import { ProfilesPage } from './profiles-page'
 import { Route as SettingsRoute } from '../routes/settings'
 import { I18nProvider } from '../i18n/i18n-context'
@@ -129,6 +130,7 @@ const hevc = {
   id: 1,
   include_when_renaming: false,
   key: 'hevc',
+  media_kinds: ['movie', 'tv'],
   name: 'HEVC',
   specifications: [
     {
@@ -394,6 +396,7 @@ test('a root folder the host refuses reports the host’s own words', async () =
 test('quality profiles are read with the definitions that name them', async () => {
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
   })
@@ -424,6 +427,7 @@ test('quality profiles are read with the definitions that name them', async () =
 test('a profile is created with the qualities, cutoff and format scores chosen', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -455,6 +459,7 @@ test('a profile is created with the qualities, cutoff and format scores chosen',
   expect(await bodyOf(sent(requests, 'POST', '/api/v1/quality-profiles')[0])).toEqual({
     cutoff: null,
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: { hevc: 50 },
     groups: [['webdl-1080p']],
     key: null,
@@ -469,6 +474,7 @@ test('a profile is created with the qualities, cutoff and format scores chosen',
 test('a host with no profile saves one from a ready-made starting point', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -510,6 +516,7 @@ test('a host with no profile saves one from a ready-made starting point', async 
 test('editing a profile keeps its key and preserves the groups it arrived with', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json({ ...profile, name: 'Web 1080p' }),
@@ -529,6 +536,7 @@ test('editing a profile keeps its key and preserves the groups it arrived with',
   expect(await bodyOf(sent(requests, 'PUT', '/api/v1/quality-profiles/web')[0])).toEqual({
     cutoff: 'webdl-1080p',
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: { hevc: 120 },
     groups: [['webdl-720p'], ['webdl-1080p']],
     key: 'web',
@@ -543,6 +551,7 @@ test('editing a profile keeps its key and preserves the groups it arrived with',
 test('a profile in use cannot be removed, and the host says why', async () => {
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json(
@@ -564,6 +573,7 @@ test('a profile in use cannot be removed, and the host says why', async () => {
 test('a profile cannot silently commit to the cutoff it happens to be showing', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([]),
   })
@@ -881,6 +891,7 @@ test('a stored cutoff survives a save while upgrades are off', async () => {
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -896,6 +907,7 @@ test('a stored cutoff survives a save while upgrades are off', async () => {
   expect(await bodyOf(sent(requests, 'PUT', '/api/v1/quality-profiles/archive')[0])).toEqual({
     cutoff: 'webdl-720p',
     cutoff_format_score: 0,
+    domain: 'video',
     format_scores: { hevc: 120 },
     groups: [['webdl-720p'], ['webdl-1080p']],
     key: 'archive',
@@ -923,6 +935,7 @@ test('enabling upgrades over an inherited cutoff will not save until one is chos
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -962,6 +975,7 @@ test('thinking better of enabling upgrades leaves the stored cutoff alone', asyn
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -1052,6 +1066,7 @@ test('a TRaSH-style profile is grouped in the browser and reads back the same', 
   let stored: Record<string, unknown> | null = null
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': async (request) => {
       if (request.method !== 'POST') {
@@ -1103,6 +1118,7 @@ test('a TRaSH-style profile is grouped in the browser and reads back the same', 
 test('a quality joins a group, leaves it again, and never leaves the profile', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json(profile),
@@ -1131,6 +1147,7 @@ test('a quality joins a group, leaves it again, and never leaves the profile', a
 test('ungrouping ranks every member of a group separately, in place', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([grouped]),
     '/api/v1/quality-profiles/web': json(grouped),
@@ -1157,6 +1174,7 @@ test('grouping and accepting are the same list, with the cutoff never off screen
   // is no control that changes what the other controls are.
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([grouped]),
   })
@@ -1187,6 +1205,7 @@ test('ticking or unticking a quality keeps keyboard focus on that quality', asyn
   // quality instead, where Space undoes the change.
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
   })
@@ -1217,6 +1236,7 @@ test('dropping one member of a group keeps focus on that quality', async () => {
   // The member's menu leaves with it, so the menu cannot take focus back.
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([grouped]),
   })
@@ -1237,6 +1257,7 @@ test('keyboard and drag reordering move whole rank entries and announce where th
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([reorderable]),
     '/api/v1/quality-profiles/web': json(reorderable),
@@ -1285,6 +1306,7 @@ test('dropping the quality the cutoff named makes the cutoff a decision again', 
   // chose, so the save refuses until somebody picks one that exists.
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([profile]),
     '/api/v1/quality-profiles/web': json(profile),
@@ -1314,6 +1336,7 @@ test('dropping the quality the cutoff named makes the cutoff a decision again', 
 test('a cloned profile is created under a name of its own and leaves the source alone', async () => {
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -1368,6 +1391,7 @@ test('a newly accepted quality ranks where the host orders it, not where it was 
   // ticked last; the host's definition order says it is the lesser quality.
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': (request) =>
       request.method === 'POST'
@@ -1408,6 +1432,7 @@ test('turning upgrades back off never restores a cutoff the profile stopped acce
   }
   const { requests } = stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': json([archive]),
     '/api/v1/quality-profiles/archive': json(archive),
@@ -1435,6 +1460,7 @@ test('deleting a profile keeps focus on the next profile card instead of documen
   let current = [profile, second]
   stubHost({
     '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
     '/api/v1/quality-definitions': json(definitions),
     '/api/v1/quality-profiles': () => Response.json(current),
     '/api/v1/quality-profiles/web': (request) => {
@@ -1515,6 +1541,7 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
   try {
     stubHost({
       '/api/v1/custom-formats': json([hevc]),
+      '/api/v1/media-kinds': json(mediaKinds),
       '/api/v1/quality-definitions': json(multiDomainDefinitions),
       '/api/v1/quality-profiles': json([profile]),
     })
@@ -1527,7 +1554,7 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
         name: /Qualities this host knows The fixed vocabulary profiles are built from/,
       }),
     )
-    const table = screen.getByRole('table', { name: 'Quality definitions' })
+    const table = screen.getByRole('table', { name: 'Video qualities' })
     expect(within(table).getAllByText('Unknown')).toHaveLength(1)
     expect(within(table).getByText('WEBDL-1080p')).toBeInTheDocument()
     expect(within(table).queryByText('M4B High (128+ kbps)')).not.toBeInTheDocument()
@@ -1546,4 +1573,95 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
   } finally {
     consoleError.mockRestore()
   }
+})
+
+const audioDefinitions = ['unknown', 'mp3-standard', 'mp3-high', 'm4b-standard', 'm4b-high'].map(
+  (id) => ({
+    domain: 'audiobook',
+    id,
+    modifier: 'none',
+    name: id.toUpperCase(),
+    resolutions: [],
+    source: 'unknown',
+  }),
+)
+
+const spoken = {
+  ...profile,
+  cutoff: 'm4b-high',
+  domain: 'audiobook',
+  format_scores: {},
+  groups: [['m4b-standard'], ['m4b-high']],
+  key: 'spoken',
+  name: 'Spoken',
+}
+
+function stubProfiles(stored: readonly unknown[]) {
+  return stubHost({
+    '/api/v1/custom-formats': json([hevc]),
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/quality-definitions': json([...definitions, ...audioDefinitions]),
+    '/api/v1/quality-profiles': (request) =>
+      request.method === 'POST' ? Response.json(spoken, { status: 201 }) : Response.json(stored),
+    '/api/v1/quality-profiles/spoken': json(spoken),
+  })
+}
+
+test('a new profile takes the qualities of the type chosen, and starts again on a switch', async () => {
+  const { requests } = stubProfiles([])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'HD-1080p' }))
+  await userEvent.click(dialog.getByRole('button', { name: /Quality type/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Audiobook' }))
+
+  // Nothing chosen for video carries over, and only audio starting points show.
+  expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('')
+  expect(dialog.queryByRole('button', { name: 'HD-1080p' })).not.toBeInTheDocument()
+  expect(dialog.queryByRole('checkbox', { name: 'WEBDL-1080p' })).not.toBeInTheDocument()
+  // A format that judges only video releases has no score to give an audiobook.
+  expect(dialog.queryByRole('spinbutton', { name: 'HEVC' })).not.toBeInTheDocument()
+  await userEvent.click(dialog.getByRole('button', { name: 'M4B' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'Save profile' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/quality-profiles')).toHaveLength(1))
+  expect(await bodyOf(sent(requests, 'POST', '/api/v1/quality-profiles')[0])).toMatchObject({
+    domain: 'audiobook',
+    groups: [['m4b-standard'], ['m4b-high']],
+    name: 'M4B',
+  })
+})
+
+test('a profile keeps its type through an edit and a clone', async () => {
+  const { requests } = stubProfiles([spoken])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Spoken' }))
+  expect(screen.queryByRole('button', { name: /Quality type/ })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await userEvent.click(screen.getByRole('button', { name: 'More actions for Spoken' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Clone' }))
+  expect(screen.queryByRole('button', { name: /Quality type/ })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/quality-profiles')).toHaveLength(1))
+  expect(await bodyOf(sent(requests, 'POST', '/api/v1/quality-profiles')[0])).toMatchObject({
+    domain: 'audiobook',
+    groups: [['m4b-standard'], ['m4b-high']],
+  })
+})
+
+test('each quality domain lists its own definitions, resolutions only where there are any', async () => {
+  stubProfiles([])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: /Qualities this host knows/ }))
+  const video = await screen.findByRole('table', { name: 'Video qualities' })
+  expect(within(video).getByRole('columnheader', { name: 'Resolutions' })).toBeInTheDocument()
+  const audio = screen.getByRole('table', { name: 'Audiobook qualities' })
+  expect(within(audio).getByText('M4B-HIGH')).toBeInTheDocument()
+  expect(within(audio).queryByRole('columnheader', { name: 'Resolutions' })).not.toBeInTheDocument()
 })

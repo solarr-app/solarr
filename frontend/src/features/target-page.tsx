@@ -8,13 +8,14 @@ import {
   useSaveTargetTags,
   useSetAvailability,
 } from '../api/mutations'
-import { qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
+import { mediaKindsQuery, qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
 import type { TargetAvailability, TargetDetail } from '../api/reads'
 import { stageLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../shell/page-title'
 import { usePermission } from '../shell/permissions'
 import { Button, LongText, OptionsPopover, Panel, Poster, Select } from '../ui'
+import { domainOfOwner, profilesFor } from './media-kinds'
 import { ReadState } from './read-state'
 import { titleWithYear } from './subject'
 import { TagChoices } from './tag-choices'
@@ -282,14 +283,16 @@ function ProfileControl({ detail }: Readonly<{ detail: TargetDetail }>) {
   const profiles = useQuery(qualityProfilesQuery())
   const save = useSaveQualityProfileAssignment()
   const known = profiles.data ?? []
+  const kinds = useQuery(mediaKindsQuery())
+  const offered = profilesFor(known, domainOfOwner(kinds.data, detail.owner))
   const assigned = detail.assignedProfile
   // The host states assignments as profile keys. A key whose profile this page
   // has not read is shown as itself rather than hidden: an assignment to a
   // profile the list does not carry is a fact worth seeing, not a blank.
   const name = (key: string): string => known.find((row) => row.key === key)?.name ?? key
   const assignedOption =
-    assigned !== null && !known.some((profile) => profile.key === assigned)
-      ? [{ id: assigned, label: assigned }]
+    assigned !== null && !offered.some((profile) => profile.key === assigned)
+      ? [{ id: assigned, label: name(assigned) }]
       : []
 
   return (
@@ -315,7 +318,7 @@ function ProfileControl({ detail }: Readonly<{ detail: TargetDetail }>) {
                   : t('target.profile.default'),
             },
             ...assignedOption,
-            ...known.map((profile) => ({ id: profile.key, label: profile.name })),
+            ...offered.map((profile) => ({ id: profile.key, label: profile.name })),
           ]}
           value={assigned ?? INHERIT}
         />

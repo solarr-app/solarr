@@ -6,7 +6,12 @@ import { candidatePosterUrl, targetPosterUrl } from '../api/artwork'
 import { useAddTarget } from '../api/mutations'
 import { libraryQuery, metadataSearchQuery, sessionQuery, type Permission } from '../api/queries'
 import type { MetadataCandidate } from '../api/reads'
-import { AddForm, CandidateExternalLink, useSearchAdded } from '../features/add-page'
+import {
+  AddForm,
+  CandidateCredits,
+  CandidateExternalLink,
+  useSearchAdded,
+} from '../features/add-page'
 import { settingsGroups, visibleSettingsGroups } from '../features/settings-sections'
 import { titleWithYear } from '../features/subject'
 import { kindLabel } from '../i18n/host-words'
@@ -62,7 +67,15 @@ const routeKeywords: Readonly<Record<string, readonly string[]>> = {
   '/system/events': ['logs', 'diagnostics', 'errors'],
   '/system/parse': ['parser', 'release parser', 'test release'],
   '/settings/media-management': ['naming', 'root folder', 'root folders', 'folders', 'rename'],
-  '/settings/metadata-sources': ['tmdb', 'tvdb', 'tvmaze', 'thexem', 'xem', 'scene numbering'],
+  '/settings/metadata-sources': [
+    'tmdb',
+    'tvdb',
+    'tvmaze',
+    'audible',
+    'thexem',
+    'xem',
+    'scene numbering',
+  ],
   '/settings/indexers': ['prowlarr', 'torznab', 'newznab'],
   '/settings/download-clients': [
     'qbittorrent',
@@ -612,6 +625,7 @@ export function ShellCommandPalette({ isWide, sections }: Readonly<ShellCommandP
                   <Badge>{kindLabel(t, adding.kind)}</Badge>
                   <CandidateExternalLink candidate={adding} />
                 </div>
+                <CandidateCredits candidate={adding} />
                 {adding.overview.length === 0 ? null : (
                   <p className="line-clamp-2 text-body-sm text-fg-secondary">{adding.overview}</p>
                 )}

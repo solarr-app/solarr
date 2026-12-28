@@ -8,6 +8,7 @@ import { REMOVAL_POLL_MS } from '../api/removals'
 import type { LibrarySearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { removal, removalTitle } from '../test/removal'
+import { mediaKinds } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { LibraryPage } from './library-page'
 
@@ -90,6 +91,7 @@ const profiles = [
     cutoff: null,
     cutoff_format_score: 0,
     format_scores: {},
+    domain: 'video',
     groups: [['webdl-1080p']],
     id: 1,
     key: 'web',
@@ -506,4 +508,58 @@ test('an in-flight bulk edit blocks dismissal, surfaces errors after close, and 
     'Leave monitoring alone',
   )
   expect(within(editor).queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('titles graded in different quality domains keep monitoring but not one profile', async () => {
+  const mixed = {
+    ...library,
+    items: [
+      library.items[0]!,
+      { ...row('audiobook:v1:x', 'Dune', 'audiobook'), kind: 'audiobook' },
+    ],
+  }
+  const { requests } = stubHost({
+    '/api/v1/library': json(mixed),
+    '/api/v1/library/bulk-edit': json({ applied: 2, failed: 0, outcomes: [] }),
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
+
+  await selectEverything()
+  const editor = await openEditor()
+  await waitFor(() =>
+    expect(within(editor).getByRole('button', { name: /Quality profile/ })).toBeDisabled(),
+  )
+  expect(
+    within(editor).getByText('Select titles of one quality type to change the profile.'),
+  ).toBeInTheDocument()
+  await userEvent.click(within(editor).getByRole('button', { name: /Monitoring/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Stop monitoring them' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Review the change' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Apply to 2 titles' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/library/bulk-edit')).toHaveLength(1))
+  expect(await sent(requests, 'POST', '/api/v1/library/bulk-edit')[0]?.json()).toEqual({
+    monitored: false,
+    targets: ['movie/movie:v1:W1sidG1kYiIsIjc4Il1d', 'audiobook/audiobook:v1:x'],
+  })
+})
+
+test('a selection is offered the profiles of its own quality domain', async () => {
+  stubHost({
+    '/api/v1/library': json(library),
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/quality-profiles': json([
+      ...profiles,
+      { ...profiles[0], domain: 'audiobook', key: 'spoken', name: 'Spoken' },
+    ]),
+  })
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
+
+  await selectEverything()
+  const editor = await openEditor()
+  await userEvent.click(within(editor).getByRole('button', { name: /Quality profile/ }))
+  await screen.findByRole('option', { name: 'Web' })
+  expect(screen.queryByRole('option', { name: 'Spoken' })).not.toBeInTheDocument()
 })

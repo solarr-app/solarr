@@ -26,7 +26,7 @@ import { mediaSummary } from './media-summary'
 import { useResponsivePaging } from './responsive-paging'
 import { operationOverlaps, SearchOperationStatus } from './search-operation-status'
 import { itemName } from './subject'
-import { isMissing, sectionsOf, type ItemSection } from './target-parts'
+import { isIncomplete, isMissing, sectionsOf, type ItemSection } from './target-parts'
 import {
   AcquisitionActions,
   GroupMonitoring,
@@ -56,7 +56,8 @@ function openedSection(sections: readonly ItemSection[]): ItemSection | undefine
 /**
  * What the files these items actually have add up to, or null when saying.
  *
- * A file two items share, as a double episode does, is counted once.
+ * A file two items share, as a double episode does, is counted once, and one
+ * that is missing is not counted: it is not on disk.
  *
  * Null unless every present file reports a size. The host records a file whose
  * size it was never told, and adding up the ones it does know produces a number
@@ -66,7 +67,11 @@ function openedSection(sections: readonly ItemSection[]): ItemSection | undefine
 export function sizeOnDisk(items: readonly ItemRow[]): number | null {
   const files = items.flatMap((item) => (item.file === null ? [] : [item.file]))
   if (files.length === 0 || files.some((file) => file.size === null)) return null
-  const sizes = new Map(files.flatMap((file) => file.parts.map((part) => [part.path, part.size])))
+  const sizes = new Map(
+    files.flatMap((file) =>
+      file.parts.filter((part) => !part.missing).map((part) => [part.path, part.size]),
+    ),
+  )
   return [...sizes.values()].reduce<number>((total, size) => total + (size ?? 0), 0)
 }
 
@@ -147,7 +152,10 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
         outcome={fileRemoval}
       />
 
-      <Panel title={t('target.items.title')} tone={detail.missingCount > 0 ? 'attention' : 'ok'}>
+      <Panel
+        title={t('target.items.title')}
+        tone={detail.missingCount > 0 || detail.items.some(isIncomplete) ? 'attention' : 'ok'}
+      >
         {detail.items.length === 0 ? (
           <EmptyState title={t('target.empty')} />
         ) : (
@@ -267,7 +275,10 @@ export function TargetFile({
   const media = useItemMedia(detail)
   const operations = useQuery(searchOperationsQuery([detail.target]))
   return (
-    <Panel title={t('target.column.file')} tone={isMissing(detail, item) ? 'attention' : 'ok'}>
+    <Panel
+      title={t('target.column.file')}
+      tone={isMissing(detail, item) || isIncomplete(item) ? 'attention' : 'ok'}
+    >
       <SearchOperationStatus
         error={operations.error}
         isPending={!operations.isFetchedAfterMount}
@@ -385,7 +396,7 @@ function Section({
   const size = sizeOnDisk(items)
   const present = items.filter((item) => item.file !== null).length
   const total = items.length
-  const hasMissing = items.some((item) => isMissing(detail, item))
+  const hasMissing = items.some((item) => isMissing(detail, item) || isIncomplete(item))
   const downloading = items.filter((item) => item.acquisitionState === 'grabbed').length
   const unreleased = items.filter((item) => item.unreleased && item.file === null).length
   const monitoredKeys = items.filter((item) => item.monitored !== false).map((item) => item.key)
@@ -604,13 +615,27 @@ export function ItemState({ detail, row }: Readonly<{ detail: TargetDetail; row:
   const t = useTranslate()
   const { formatFileSize } = useI18n()
   const qualityName = useQualityName()
+  // The record's size counts files that are gone; an incomplete item has less.
+  const size = isIncomplete(row) ? sizeOnDisk([row]) : (row.file?.size ?? null)
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5">
+      {isIncomplete(row) ? (
+        <>
+          <span className="font-medium text-status-attention">{t('target.item.incomplete')}</span>
+          <span className="text-status-attention">
+            {t('target.item.incomplete.count', {
+              count:
+                row.file?.parts.filter((part) => part.missing && part.role === 'primary').length ??
+                0,
+            })}
+          </span>
+        </>
+      ) : null}
       {row.file !== null ? (
         <span>
-          {row.file.size === null
+          {size === null
             ? qualityName(row.file.quality)
-            : `${qualityName(row.file.quality)} · ${formatFileSize(row.file.size)}`}
+            : `${qualityName(row.file.quality)} · ${formatFileSize(size)}`}
         </span>
       ) : isMissing(detail, row) ? (
         <span className="font-medium text-status-attention">{t('target.item.missing')}</span>
@@ -649,6 +674,7 @@ function ItemFileDetail({
   const t = useTranslate()
   const { locale } = useI18n()
   const media = mediaLines(t, locale, reading)
+  const gone = file.parts.filter((part) => part.missing)
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-3 rounded-sm bg-surface-sunken p-panel">
       <dl className="grid min-w-0 flex-1 basis-80 gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[auto_minmax(0,1fr)]">
@@ -672,6 +698,15 @@ function ItemFileDetail({
         <ItemFact label={t('target.path')}>
           <span className="font-mono wrap-anywhere">{file.path}</span>
         </ItemFact>
+        {gone.length === 0 ? null : (
+          <ItemFact label={t('target.item.missing')}>
+            {gone.map((part) => (
+              <span className="block font-mono wrap-anywhere" key={part.path}>
+                {part.path}
+              </span>
+            ))}
+          </ItemFact>
+        )}
       </dl>
       <div className="sm:-my-1.5">
         <ItemFileRemoval
