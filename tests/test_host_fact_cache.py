@@ -67,6 +67,18 @@ def test_file_writes_are_seen(tmp_path: Path) -> None:
     assert store.present() == {}
 
 
+def test_a_write_to_a_part_alone_is_seen(tmp_path: Path) -> None:
+    engine, database = _engine(tmp_path)
+    store = ItemFileStore(engine)
+    store.record(_file(SERIES, "s01e01", "/tv/One Piece/1.mkv"))
+    assert store.present()[SERIES]["s01e01"].incomplete is False
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE item_file_parts SET missing = 1")
+
+    assert store.present()[SERIES]["s01e01"].incomplete is True
+
+
 def test_detail_writes_are_seen(tmp_path: Path) -> None:
     engine, database = _engine(tmp_path)
     store = TargetDetailStore(engine)
@@ -116,7 +128,12 @@ def test_host_fact_tables_keep_their_generation_triggers(tmp_path: Path) -> None
             "SELECT tbl_name, sql FROM sqlite_master WHERE type = 'trigger'"
         ).fetchall()
 
-    counters = {"item_files": 3, "target_details": 4, "item_monitoring": 5}
+    counters = {
+        "item_files": 3,
+        "item_file_parts": 3,
+        "target_details": 4,
+        "item_monitoring": 5,
+    }
     found = {
         (table, event)
         for table, sql in triggers

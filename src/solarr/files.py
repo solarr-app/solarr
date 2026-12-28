@@ -12,12 +12,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 from solarr.media import LibraryTarget
 from solarr.media_info import VIDEO_SUFFIXES
 from solarr_parser import Revision
 
-__all__ = ["VIDEO_SUFFIXES", "ItemFile"]
+__all__ = ["VIDEO_SUFFIXES", "ItemFile", "ItemFilePart", "PartRole"]
+
+PartRole = Literal["primary", "supplemental"]
+
+
+@dataclass(frozen=True, slots=True)
+class ItemFilePart:
+    """One physical file of an item (ADR-0091).
+
+    A supplemental part is a companion: it moves and goes with the item but
+    carries no quality and does not make it incomplete.
+    """
+
+    path: str
+    role: PartRole = "primary"
+    size: int | None = None
+    position: int = 0
+    missing: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.path.strip():
+            raise ValueError("item file part path must be non-blank")
+        if self.size is not None and self.size < 0:
+            raise ValueError("item file part size cannot be negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +65,25 @@ class ItemFile:
     # write without it keeps the stored instant, so a rename or rescan does
     # not make an old file new.
     added: datetime | None = None
+    # In position order. Then ``path`` is the first primary part's and ``size``
+    # their total; the store derives both. Empty means ``path`` is the one file.
+    parts: tuple[ItemFilePart, ...] = ()
+
+    @property
+    def all_paths(self) -> tuple[str, ...]:
+        return tuple(part.path for part in self.parts) if self.parts else (self.path,)
+
+    @property
+    def primary_parts(self) -> tuple[ItemFilePart, ...]:
+        return (
+            tuple(part for part in self.parts if part.role == "primary")
+            if self.parts
+            else (ItemFilePart(self.path, "primary", self.size),)
+        )
+
+    @property
+    def incomplete(self) -> bool:
+        return any(part.missing for part in self.primary_parts)
 
     def __post_init__(self) -> None:
         for value, label in (

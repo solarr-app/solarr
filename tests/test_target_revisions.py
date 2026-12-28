@@ -89,6 +89,10 @@ WATCHED = {
         "WHERE t.target_key = 'b')"
     ),
     "item_files": "UPDATE item_files SET path = path WHERE target_key = 'b'",
+    "item_file_parts": (
+        "UPDATE item_file_parts SET path = path "
+        "WHERE item_file_id IN (SELECT id FROM item_files WHERE target_key = 'b')"
+    ),
     "target_details": "UPDATE target_details SET path = path WHERE target_key = 'b'",
     "item_monitoring": "UPDATE item_monitoring SET monitored = monitored WHERE target_key = 'b'",
     "target_metadata": "UPDATE target_metadata SET provider_instance_key = provider_instance_key WHERE target_key = 'b'",

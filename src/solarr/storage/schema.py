@@ -712,6 +712,27 @@ class ItemFileRow(Base):
     added: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class ItemFilePartRow(Base):
+    """One physical file of an item file record (ADR-0091)."""
+
+    __tablename__ = "item_file_parts"
+    __table_args__ = (
+        UniqueConstraint("item_file_id", "position"),
+        UniqueConstraint("item_file_id", "path"),
+        Index("ix_item_file_parts_path", "path"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_file_id: Mapped[int] = mapped_column(
+        ForeignKey("item_files.id", ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+    role: Mapped[str] = mapped_column(String, nullable=False)
+    size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    missing: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
 class FileOrganizationOperationRow(Base):
     """One durable target-scoped managed-file organization manifest."""
 

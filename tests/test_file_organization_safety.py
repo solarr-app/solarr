@@ -7,7 +7,9 @@ assert both the bytes left on disk and the complete grouped ItemFile state.
 
 from __future__ import annotations
 
+import errno
 import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,11 +20,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from sqlalchemy.exc import DatabaseError
 
 import solarr.file_organization
 import solarr.manual_import
 from solarr.api import create_app
-from solarr.files import ItemFile
+from solarr.file_organization import ManagedLocation, OrganizationEntry
+from solarr.files import ItemFile, ItemFilePart
 from solarr.media import LibraryTarget
 from solarr.storage import (
     FileOrganizationStore,
@@ -32,8 +36,11 @@ from solarr.storage import (
     TargetDetails,
     TargetDetailStore,
     create_library_engine,
+    migrate,
 )
 from solarr.storage.schema import FileOrganizationEntryRow
+
+from .conftest import allow_writes, downgrade_to, refuse_writes
 
 HEADERS = {"X-Api-Key": "api-secret"}
 TARGET = LibraryTarget("tv", "show")
@@ -664,3 +671,151 @@ def test_manual_import_publication_waits_for_organization_record_commit(
     assert {record.path for record in records[:2]} == {str(organized)}
     [third] = [record for record in records if record.item_key == "s01e03"]
     assert Path(third.path).read_bytes() == b"third episode"
+
+
+def _query(database: Path, sql: str) -> list[tuple[Any, ...]]:
+    with sqlite3.connect(database) as connection:
+        return connection.execute(sql).fetchall()
+
+
+def _unfinished(
+    host: SafetyHost, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> tuple[dict[str, Any], tuple[ItemFile, ...]]:
+    """An operation whose one entry failed while in ``phase``."""
+
+    original_publish = solarr.file_organization._link_no_follow
+
+    def publish_then_fail(
+        source: Path,
+        destination: Path,
+        target_root: Path,
+        identity: solarr.file_organization.FileIdentity,
+    ) -> None:
+        original_publish(source, destination, target_root, identity)
+        raise OSError(errno.EIO, "simulated publication failure")
+
+    def fail_unlink(path: Path, identity: solarr.file_organization.FileIdentity) -> None:
+        raise OSError(errno.EIO, "simulated cleanup failure")
+
+    with host.start() as client:
+        original = host.seed(client)
+        operation = _preview(client)
+        if phase == "publishing":
+            monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_fail)
+        else:
+            monkeypatch.setattr(solarr.file_organization, "_unlink_no_follow", fail_unlink)
+        _apply(client, operation)
+        finished = _terminal(client, operation["id"])
+    monkeypatch.undo()
+    assert finished["state"] == "partial", finished
+    assert _query(host.database, "SELECT phase FROM file_organization_entries") == [(phase,)]
+    return operation, original
+
+
+@pytest.mark.parametrize("phase", ["publishing", "recorded"])
+@pytest.mark.parametrize("state", ["partial", "interrupted"])
+def test_migration_0061_refuses_active_org_op_before_ddl_and_allows_retrying_interrupted_and_partial(
+    host: SafetyHost,
+    monkeypatch: pytest.MonkeyPatch,
+    real_migrations: None,
+    state: str,
+    phase: str,
+) -> None:
+    del real_migrations
+    operation, original = _unfinished(host, monkeypatch, phase)
+    destination = Path(operation["entries"][0]["destination"])
+    downgrade_to(host.database, "0060_quality_domains_and_format_scope")
+
+    for active in ("queued", "running"):
+        _query(host.database, f"UPDATE file_organization_operations SET state = '{active}'")
+        with pytest.raises(RuntimeError, match="start the previous version once to finish"):
+            migrate(host.database)
+        assert _query(host.database, "SELECT version_num FROM alembic_version") == [
+            ("0060_quality_domains_and_format_scope",)
+        ]
+        assert not _query(
+            host.database, "SELECT name FROM sqlite_master WHERE name = 'item_file_parts'"
+        )
+
+    _query(host.database, f"UPDATE file_organization_operations SET state = '{state}'")
+    migrate(host.database)
+
+    with host.start() as upgraded:
+        assert _operation(upgraded, operation["id"])["state"] == state
+        retried = upgraded.post(
+            f"/api/v1/file-organization/{operation['id']}/retry", headers=HEADERS
+        )
+        assert retried.status_code == 202, retried.text
+        completed = _terminal(upgraded, operation["id"])
+
+    assert completed["state"] == "completed", completed
+    assert not host.source.exists()
+    assert destination.read_bytes() == b"managed episode pack"
+    _assert_grouped_records(host, destination, original)
+    assert _query(host.database, "SELECT DISTINCT path FROM item_file_parts") == [
+        (str(destination),)
+    ]
+
+
+# With the first-part holder, one header's path moves; without it no header does,
+# so only the parts can say whether a move has landed.
+@pytest.mark.parametrize("first_part_holder", [True, False])
+def test_file_organization_commit_repath_updates_header_and_part_path_atomically(
+    tmp_path: Path, first_part_holder: bool
+) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        files = ItemFileStore(engine)
+        store = FileOrganizationStore(engine)
+        old, new, other = "/tv/show/old.mkv", "/tv/show/new.mkv", "/tv/show/first.mkv"
+        # One episode's only file, and the second of another episode's two.
+        for item, parts in (
+            ("s01e01", (ItemFilePart(old, size=3),)),
+            ("s01e02", (ItemFilePart(other, size=1), ItemFilePart(old, size=3, position=1))),
+        ):
+            files.record(ItemFile(None, TARGET, item, old, "unknown", parts=parts))
+        if not first_part_holder:
+            files.forget(TARGET, "s01e01")
+        records = files.list(TARGET)
+        items = tuple(record.item_key for record in records)
+        entry = OrganizationEntry(
+            "entry",
+            items,
+            items,
+            old,
+            new,
+            "ready",
+            "",
+            tuple(record.id for record in records if record.id is not None),
+            tuple(solarr.file_organization._record_snapshot(record) for record in records),
+        )
+        operation = store.create(TARGET, ManagedLocation("/tv/show", "/tv", "/tv"), (entry,)).id
+        store.mark_publishing(operation, "entry")
+
+        def paths() -> list[tuple[str, int | None, tuple[str, ...]]]:
+            return [(file.path, file.size, file.all_paths) for file in files.list(TARGET)]
+
+        moved: list[tuple[str, int | None, tuple[str, ...]]] = (
+            [(new, 3, (new,))] if first_part_holder else []
+        )
+        moved.append((other, 4, (other, new)))
+        before = paths()
+        refuse_writes(database, "item_file_parts", "database write failed")
+        with pytest.raises(DatabaseError, match="database write failed"):
+            store.commit_repath(operation, "entry")
+        assert paths() == before
+        assert store.get(operation).entries[0].phase == "publishing"
+        allow_writes(database, "item_file_parts")
+
+        # Repeated, as recovery repeats a commit that landed.
+        for _ in range(2):
+            store.validate_entry(operation, "entry")
+            store.commit_repath(operation, "entry")
+            assert paths() == moved
+        assert store.get(operation).entries[0].phase == "recorded"
+        assert store.paths_at(new) == (TARGET,)
+        assert store.paths_at(old) == ()
+    finally:
+        engine.dispose()
