@@ -206,16 +206,23 @@ The Newznab/Torznab adapters gain the field `audiobook_categories` ("Audiobook c
 ```python
 @dataclass(frozen=True, slots=True)
 class UnitVerdict:
-    quality: str | None = None   # what the files are; None keeps the release's
-    refusal: str | None = None   # why they are not the requested item's
+    quality: str | None = None  # what the files are; None keeps the release's
+    refusal: str | None = None  # why they are not the requested item's
     unproven: str | None = None  # what could not be read, so nothing may be replaced
+
 
 @runtime_checkable
 class ImportVerifyingModule(Protocol):
-    def settle_units(self, items: tuple[MediaItem, ...], files: Sequence[Path],
-                     facts: Mapping[Path, MediaFacts]) -> tuple[ImportUnit, ...]: ...
-    def verify_unit(self, items: tuple[MediaItem, ...], unit: ImportUnit,
-                    facts: Mapping[Path, MediaFacts], release_quality: str | None) -> UnitVerdict: ...
+    def settle_units(
+        self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
+    ) -> tuple[ImportUnit, ...]: ...
+    def verify_unit(
+        self,
+        items: tuple[MediaItem, ...],
+        unit: ImportUnit,
+        facts: Mapping[Path, MediaFacts],
+        release_quality: str | None,
+    ) -> UnitVerdict: ...
 ```
 
 **Rules for `settle_units`** (after probing; today `classify_transfer` calls `01, 03`, `Book A, Book B` and `Volume 1, Volume 2` complete)
