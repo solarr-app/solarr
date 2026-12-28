@@ -19,7 +19,7 @@
   2. Keep issued `compat_resource_ids`, retire replaced ones, never reuse one.
   3. Carry both `catalog_generation` counter 3 (`host_fact_generation_*`) and counter 6 (`target_revision_*`) triggers on `item_files` and `item_file_parts`, created **after** the backfill so existing targets are not stamped during migration.
   4. Keep probed `media_info` keyed solely by path (never duplicate `media_info_json` onto parts); leave video subtitles read from disk (ADR-0069, ADR-0070).
-  5. Run the migration `0061` active-work guard **before** the first `CREATE TABLE` (SQLite DDL survives rollback) and block only on genuinely active operations (`state IN ('queued', 'running')` or unresolved `publishing`/`recorded` entries), with an actionable recovery message ("start the previous version once to finish or reconcile organization"). Do **not** brick startup on resting `interrupted` or `partial` rows; verify pre-0061 `partial` and `interrupted` ops remain retryable after upgrade. Reject lossy downgrade once multi-part rows exist.
+  5. Run the migration `0061` active-work guard **before** the first `CREATE TABLE` (SQLite DDL survives rollback) and block only on genuinely active operations (`state IN ('queued', 'running')`, whatever the entry phases; a failed move rests in `publishing` inside a `partial` operation that startup never revisits), with an actionable recovery message ("start the previous version once to finish or reconcile organization"). Do **not** brick startup on resting `interrupted` or `partial` rows; verify pre-0061 `partial` and `interrupted` ops remain retryable after upgrade. Reject lossy downgrade once multi-part rows exist.
   6. Qualify migration `0061` on a copied populated database (human-fetched snapshot via `tools/prod_snapshot.py fetch` per `docs/development.md:99-125`, plus seeded multi-episode and pre-0061 `partial`/`interrupted` org fixtures).
 - **No `if is_tv:` or media-kind branches in core** (`tests/test_architecture.py` stays green).
 - **Preserve existing single-file & multi-episode video behavior, Sonarr/Radarr compat (byte-identical inventory hash in `cleanup.py` for 1-part items), and independent TV season-pack imports.**
@@ -65,7 +65,7 @@
   - Authoritative `item_file_parts` child table (`position`, `path`, `role`, `size`, `missing`; no stored `relative_path`) with header `path` = first primary part and header `size` = total.
   - Complete `incomplete` semantics across Wanted/RSS (counts as present so mount glitches never re-download), API/UI (surfaced flag), import (`_not_an_upgrade` already accepts equal quality), removal (missing parts report `already_missing`), and automatic repair (deferred to Plan 4).
   - Forward-only multi-part publication journal (`staging → publishing → retiring → done`, plus `unresolved` review state; rollback only from `staging`; clarifies crash-recovery consistency vs. external media server observation during execution).
-  - Exact reading of ADR-0081 invariant 5 (`queued`/`running`/unresolved `publishing`/`recorded` block migration `0061`; resting `interrupted`/`partial` stay retryable).
+  - Exact reading of ADR-0081 invariant 5 (`queued`/`running` operations block migration `0061`; resting `interrupted`/`partial` never block and stay retryable).
   - Managed companion vs. unmanaged sidecar rules (covers/`metadata.json` untouched on upgrade/removal).
 - [ ] **Step 2:** Update ADR-0081 pointer, `docs/adr/README.md`, and `docs/state-machines.md`.
 - [ ] **Step 3:** Run `uv run --no-sync pytest -m reads_docs -v` and commit `docs(adr): supersede ADR-0081 with multi-file item assets (ADR-0091)`.
@@ -121,7 +121,7 @@
           return any(part.missing for part in self.primary_parts)
   ```
 - Migration `0061` exact order:
-  1. **Guard BEFORE any DDL:** query `file_organization_operations` / `file_organization_entries`; refuse with actionable `RuntimeError` if any op is `state IN ('queued', 'running')` OR has an entry in `phase IN ('publishing', 'recorded')`.
+  1. **Guard BEFORE any DDL:** query `file_organization_operations`; refuse with actionable `RuntimeError` if any op is `state IN ('queued', 'running')`. Resting `partial`/`interrupted` ops never block, even with an entry in `publishing` or `recorded` (ADR-0091 section 5).
   2. Create `item_file_parts(id, item_file_id FK -> item_files.id ON DELETE CASCADE, position, path, role, size NULL, missing)` with `UniqueConstraint("item_file_id", "position")`, `UniqueConstraint("item_file_id", "path")`, and `Index("ix_item_file_parts_path", "path")`.
   3. Backfill 1 primary part (`position=0, role='primary', missing=0`) per existing `item_files` row without touching `compat_resource_ids`.
   4. **After backfill:** create `catalog_generation` counter 3 (`host_fact_generation_item_file_parts_*`) and counter 6 (`target_revision_item_file_parts_*` joining `item_files`) triggers for `INSERT`, `UPDATE`, `DELETE`.
@@ -308,6 +308,7 @@
   - `INVALID` → `_fail_and_block`
   - `AMBIGUOUS` → fail **without** blocklisting, with a manual-import message
 - **Protection of pending journal sources:** `acquisition_removal.py` and `unused_transfers.py` treat active journal source paths as protected until reconciled.
+- **ADR-0091 section 4 is the binding contract** for everything the bullets above leave open: journal rows committed before the first staged byte; the ordered destination-first recovery decision; `retiring` always reaching `done`; `unresolved` being open and re-checked by every reconcile; reconciling before an import attempt with an open entry; Organize (`file_organization.py`), library removal (`library.py`), other imports and the missing-file scan refusing or skipping a title with an open entry; and what removing the acquisition does in each phase.
 - **Sibling collision & superseded checks (`acquisition_import.py:932-936`, `:1594-1595`):** compare against every part path, not only header `path`.
 
 - [ ] **Step 1:** Write failing tests in `tests/test_multi_file_import.py` (using a synthetic multi-part module + injected probe fixtures):
@@ -317,6 +318,11 @@
   - `test_crash_in_staging_rolls_back_leaving_existing_asset_intact`
   - `test_crash_mid_publishing_reconciles_forward_including_same_inode_and_unmounted_root_guard`
   - `test_crash_in_retiring_after_db_commit_finishes_unlinking_old_parts_on_startup_without_duplicate_events`
+  - `test_retiring_reaches_done_when_a_chapter_name_is_reused`
+  - `test_recovery_never_replaces_a_foreign_file_and_finishes_once_it_is_moved_away`
+  - `test_crash_while_copying_parts_leaves_no_temporary_files_after_recovery`
+  - `test_open_entry_refuses_organize_library_removal_and_other_imports`
+  - `test_removing_the_acquisition_of_an_unresolved_entry_drops_it_and_leaves_every_file`
 - [ ] **Step 2:** Verify RED.
 - [ ] **Step 3:** Implement migration `0062`, `ImportJournalStore`, journaled multi-part publication, startup reconciliation before monitor start, and completeness routing.
 - [ ] **Step 4:** Run tests + mutation checks (crash phases, unmanaged sidecar preservation, single-item multi-part guard) + `ty` + `ruff` + commit.

@@ -41,8 +41,8 @@ Current code, checked: `ItemFile` (`src/solarr/files.py`) holds one `path`,
 move one header path inside one transaction. `missing_files` forgets a record
 only while its root is present and no organization or removal runs for the
 title (`_busy`). Import places one file per entry (`_place_and_persist_import`) and then
-writes its records one item at a time (`_record_files`), followed by a
-separate `store.update`.
+writes its records and the acquisition's state in one commit, before it unlinks
+superseded files.
 Migration `0060` is the newest. None of the contracts below exists yet.
 
 ## Decision
@@ -125,10 +125,12 @@ Each consumer's rule:
 - **API and UI.** Native payloads add an `incomplete` boolean and a `parts`
   list with each part's `missing` flag. The UI shows the flag. Compat payloads
   gain no new fields.
-- **Import.** An incomplete item does not refuse an import. `_not_an_upgrade`
+- **Completed-download import.** An incomplete item does not refuse it. `_not_an_upgrade`
   already accepts a file equal on quality, revision and custom-format score
   (ADR-0040), so a complete same-quality replacement restores the missing
   parts. A lower-quality set is still refused.
+- **Manual import.** It refuses an item while any recorded part is still on
+  disk, whichever part that is, as it refuses an item with a file today.
 - **Removal.** Removing an item deletes its present primary and companion
   parts. A missing part reports `already_missing`. If one part cannot be
   deleted, the record keeps ownership of every surviving part.
@@ -151,50 +153,55 @@ one `.m4b` is a journaled unit; so is replacing one `.m4b` with 40 MP3s.
   person, and its files stay protected from removal and unused-transfer cleanup
   until resolved. There are two ways out. Reconciliation checks the evidence
   again each time it runs, so moving a foreign file away lets publication
-  finish. Removing the acquisition drops the journal entry and leaves every
-  file where it is.
+  finish. Removing the acquisition deletes the entry (see "Other paths").
 
 The journal is a SQLite table written by `storage/import_journal.py`, created
 by migration `0062`. Each entry stores: the target, its item keys, the
 acquisition ID, the root path, and for every part its staged path, destination
-path and the expected filesystem identity (device, inode, size) of the staged
-file. It also stores each superseded managed part's path and the identity it had
+path, role, position and, once staged, the filesystem identity (device, inode,
+size) of the staged file. It also stores each superseded managed part's path and the identity it had
 when the unit started. Identity is only compared during the operation. Closing an
 entry deletes its part rows and the identities with them. It is never an
 asset's ID (requirement 1 below).
 
-**Staging.** Every part is written under a Solarr-owned temporary name in its
-destination folder, so each publish is a same-filesystem `os.replace`. Before
-the journal leaves `staging`, under `WriteCoordinator`, each destination must be
-either absent or a managed part that this unit replaces. A foreign file found
-here refuses the import, and the entry goes to `rolled_back`: nothing has been
-published. Recovery from `staging` deletes only the staged temporary files whose
-identity matches the journal, then goes to `rolled_back`.
+**Staging.** The entry, with every planned temporary and destination name, is
+committed before the first byte is written. Every part is then written under
+its Solarr-owned temporary name in its destination folder, so each publish is a
+same-filesystem `os.replace`. Identities are recorded once all parts are
+staged. Before the entry leaves `staging`, under `WriteCoordinator`, each
+destination must be either absent or a managed part that this unit replaces. A
+foreign file found here refuses the import, and the entry goes to
+`rolled_back`: nothing has been published. Recovery from `staging` deletes the
+recorded temporary names, half-written ones included, then goes to
+`rolled_back`. The names are unique to the entry, so nothing else can be there.
 
 **Publishing: forward only.** Once `publishing` is committed, no rollback is
 taken, even after a crash. `os.replace` can overwrite a name that another
 chapter needs (`01.mp3`), so the old bytes are gone. Recovery completes the
-remaining parts from the recorded staged files:
+remaining parts from the recorded staged files. The destination decides, checked in this order for each part:
 
-- staged file present with its recorded identity: `os.replace` it onto its
-  destination;
-- staged file gone, destination has the staged identity: the part is done;
-- same inode at staged and destination names (an `os.replace` that was a
-  no-op): unlink the redundant staged name;
-- destination is a superseded managed part with its recorded identity: expected,
-  so replace it;
-- anything else at a destination: `unresolved`.
+1. The destination has the staged file's identity: the part is in place. Unlink
+   the staged name if it is still there, which happens when both names were one
+   inode and `os.replace` did nothing.
+2. The staged file is present with its recorded identity, and the destination
+   is absent or is a superseded managed part with its recorded identity:
+   `os.replace` the staged file onto it.
+3. Anything else, such as a foreign file at the destination or no staged file
+   left: `unresolved`. Nothing is replaced or deleted.
 
 If the root folder is unavailable (`_unavailable(root)` reports it unmounted),
-recovery waits and changes nothing.
+recovery waits and changes nothing, in every open phase.
 
 **Retiring: one transaction.** The inventory update (`ItemFileStore.record` for
 the item keys), the acquisition's transition to `imported`, and the journal's
 move to `retiring` commit in **one SQLite transaction**. No other commit comes
 between them. Only after that commit are the superseded managed parts unlinked.
 A superseded path is unlinked only if no current record names it and its
-identity still matches the one recorded. Recovery in `retiring` does only this
-unlinking, then moves to `done`.
+identity still matches the one recorded. Any other superseded path is skipped:
+a reused `01.mp3` now belongs to the new set. The entry then moves to `done`
+either way. An unlink that fails is noted on the acquisition, as for a
+single-file upgrade today, and does not keep the entry open. Recovery in
+`retiring` does only this unlinking.
 
 **Open and closed.** `done` and `rolled_back` close an entry; its row stays as
 the record of the outcome. An entry in any other phase, `unresolved` included,
@@ -213,25 +220,36 @@ scans during `publishing` can see a mixed folder. Solarr cannot prevent that,
 because the filesystem is not atomic across files. The journal bounds how long
 the mix lasts, and it does not hide it.
 
-**Other paths.** `acquisition_removal.py` and `unused_transfers.py` treat
-the source and staged paths of an open entry as protected: they neither delete
-nor flag them until it is closed. A journaled unit's commit
-is one transaction, unlike the per-record writes of a single-file import.
+**Other paths.** While an entry is open:
+
+- `acquisition_removal.py` and `unused_transfers.py` treat its source and
+  staged paths as protected: they neither delete nor flag them.
+- Organize and library removal refuse the title, and the missing-file scan
+  skips it. The refusal says an import is unfinished. This covers a single
+  `.m4b` that 40 files are replacing, which Organize would otherwise rename.
+- Removing the acquisition reconciles the entry first. An entry that is still
+  `publishing` or `retiring` afterwards refuses the removal, because only going
+  forward is safe. One in `staging` is rolled back. One that is `unresolved` is
+  deleted, every file is left where it is, and the transfer's data is kept even
+  when its deletion was asked for; the answer says so.
+- Recovery that finds the target gone goes to `unresolved`. It never records
+  files for a title that no longer exists.
 
 ### 5. Migration `0061` guard (ADR-0081 invariant 5, read exactly)
 
 `0061` checks before its first DDL statement, because SQLite DDL is not rolled
-back. It refuses to start only when:
+back. It refuses to start only when an organization operation is `queued` or
+`running`. The refusal names the recovery: "start the previous version once to
+finish or reconcile organization." That start reconciles exactly those two
+states, so it always clears the refusal.
 
-- an organization operation is `queued` or `running`, or
-- any organization entry is in phase `publishing` or `recorded`, which is an
-  unresolved move.
+`partial` and `interrupted` operations do not block, whatever phase their
+entries are in. A move that fails keeps its entry in `publishing`, and startup
+never revisits a resting operation, so blocking on the phase would refuse the
+upgrade with no way out. Their retry (`partial`/`interrupted → queued`) works
+after the upgrade, because `validate_entry` and `commit_repath` keep header and
+part in step and the frozen record snapshots keep their keys.
 
-The refusal names the recovery: "start the previous version once to finish or
-reconcile organization."
-
-Operations in `partial` or `interrupted` with entries in any other phase do not
-block startup. Their retry (`partial`/`interrupted → queued`) keeps working.
 The downgrade of `0061` refuses if any header has more than one part, because a
 second path cannot be kept in one column. Otherwise it drops the triggers and
 the table.
@@ -240,8 +258,8 @@ the table.
 
 - **Managed part.** A path recorded in `item_file_parts`. Import places it,
   upgrade retires superseded ones, and removal or organization moves or unlinks
-  it. Each of these acts only on recorded paths, and only after checking the file
-  against the recorded identity.
+  it. Each of these acts only on recorded paths, and only after its own checks
+  of the file at that moment (ADR-0081, Consequences).
 - **Managed companion.** A part with role `supplemental`. It is recorded, moves
   and is removed with its item, carries no quality and does not count toward
   `incomplete`. Plan 2 writes primary parts only. The role exists so a later
@@ -279,8 +297,8 @@ ADR-0081 listed six requirements for any later split. Each one holds here:
    `tags` field and `MEDIA_INFO_REVISION` is not bumped. Subtitles are read from
    disk (ADR-0069, ADR-0070).
 5. **Start only with no unfinished organization.** Section 5 gives the exact
-   reading. Queued, running, and unresolved `publishing`/`recorded` entries
-   block. Resting `interrupted` and `partial` operations do not.
+   reading: `queued` and `running` operations block; resting `interrupted` and
+   `partial` operations do not, and stay retryable.
 6. **Qualified on a copy of real data.** Before merge, `0061` runs on a copied,
    populated database (a snapshot fetched as `docs/development.md` describes).
    The qualification also uses seeded multi-episode and pre-`0061`

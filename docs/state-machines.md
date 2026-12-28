@@ -290,8 +290,8 @@ phase is open, `unresolved` included.
   never touched.
 - M4. Reconciliation runs at startup before `acquisition_monitor.start()`, and
   before an import attempt whose acquisition has an open entry. While an entry
-  is open, a missing-file scan skips its title and no other import starts for
-  its items.
+  is open, a missing-file scan skips its title, Organize and library removal
+  refuse it, and no other import starts for its items.
 - M5. The source and staged paths of an open entry are protected in
   `acquisition_removal.py` and `unused_transfers.py`.
 - M6. Unlike file organization (O2), publication replaces names with
@@ -300,17 +300,19 @@ phase is open, `unresolved` included.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
-| — | a unit with more than one part, or replacing one | — | staging | parts written under temporary names in their destination folders; journal row committed |
-| staging | revalidation before publishing | each destination absent or a managed part this unit replaces | publishing | `WriteCoordinator` |
+| — | a unit with more than one part, or replacing one | — | staging | journal rows with every planned name committed first; then parts written under those temporary names in their destination folders |
+| staging | revalidation before publishing | all parts staged and their identities recorded; each destination absent or a managed part this unit replaces | publishing | `WriteCoordinator` |
 | staging | revalidation finds a foreign file | — | rolled_back | nothing published; staged files removed by identity |
-| publishing | each part | staged file's identity, or destination already holding it | publishing (advance) | per part |
+| publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent or a superseded part with its recorded identity | publishing (advance) | per part |
 | publishing | every part in place | — | retiring | one transaction (M2) |
-| retiring | after that commit | superseded path unnamed and identity matches | done | unlink, then close the entry |
-| staging | recovery | staged identity matches | rolled_back | deletes only its own staged files |
+| retiring | after that commit | — | done | unlinks each superseded path that no record names and whose identity matches, skips the rest, then closes the entry |
+| staging | recovery | — | rolled_back | deletes only its own recorded temporary names |
 | publishing | recovery finds no matching evidence | a foreign file at a destination, or a missing staged file with no matching destination | unresolved | nothing deleted |
-| publishing / retiring | recovery | root folder unavailable | unchanged (waits) | — |
+| publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |
+| any open | recovery | root folder unavailable | unchanged (waits) | — |
 | unresolved | recovery | the evidence matches again | publishing | — |
-| unresolved | the acquisition is removed | — | entry dropped | every file left in place |
+| unresolved | the acquisition is removed | — | entry deleted | every file and the transfer's data left in place |
+| publishing / retiring | the acquisition is removed | still open after reconciling | unchanged | removal refused |
 
 **Reachable invalid states.** None yet: nothing is implemented.
 
