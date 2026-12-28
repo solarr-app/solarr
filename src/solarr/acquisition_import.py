@@ -296,7 +296,7 @@ _NEVER_PLACED = frozenset(
 )
 
 
-def _os_reason(error: OSError | ValueError) -> str:
+def _os_reason(error: Exception) -> str:
     """An error's text, the same for every attempt: a staged name differs in each."""
 
     return STAGED_SUFFIX.sub("", str(error))
@@ -1511,7 +1511,9 @@ class ImportPlacement:
                     pre_stage_errors=pre_stage_errors,
                     defer_copy=defer_copy,
                 )
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, ImportUnfinishedError) as error:
+                # A name an unfinished import holds fails its own file only:
+                # what was already placed stays recorded.
                 failures.append(ImportFailure(source.name, _os_reason(error)))
                 continue
             taken.update(keys)

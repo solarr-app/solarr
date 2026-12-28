@@ -26,7 +26,13 @@ from solarr.events import EventBus, ImportCompleted
 from solarr.files import ItemFile
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TitleAlias, TvRecord
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage import (
+    ImportJournalStore,
+    LibraryStore,
+    create_library_engine,
+    migrate,
+)
+from solarr.storage.import_journal import JournalPart
 from solarr.subtitle_files import ExtraFileConfiguration
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
@@ -438,6 +444,38 @@ def test_a_file_that_cannot_be_placed_keeps_the_acquisition_grabbed_and_retries(
     # The retry announces only the file it newly placed.
     assert [event.record.item_keys for event in events[9:]] == [("s01e03",)]
     assert len(events) == 10
+
+
+def test_a_destination_an_unfinished_import_holds_fails_only_its_own_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline, _events = _pipeline(tmp_path)
+    record = _grab(pipeline)
+    _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
+    held = _season(pipeline) / "Pack Show - S01E05.mkv"
+    journal = ImportJournalStore(create_library_engine(tmp_path / "library.db"))
+    entry = journal.create(
+        LibraryTarget("movie", "other"),
+        ("other",),
+        "another download",
+        str(pipeline.library_root),
+        (JournalPart(str(tmp_path / "other"), f"{held}.staged", str(held), "primary", 0),),
+        (),
+    )
+
+    waiting = pipeline.imports.import_completed(record.id)
+
+    assert waiting.state is AcquisitionState.GRABBED
+    (failure,) = waiting.import_failures
+    assert failure.reason.startswith("an earlier import of these files is unfinished")
+    # The others are placed and recorded, the ones after it too.
+    assert sorted(_paths(pipeline)) == sorted(set(_KEYS) - {"s01e05"})
+    assert not held.exists()
+
+    journal.advance(entry.id, "rolled_back")
+
+    assert pipeline.imports.import_completed(record.id).state is AcquisitionState.IMPORTED
+    assert sorted(_paths(pipeline)) == list(_KEYS)
 
 
 def test_an_import_that_keeps_failing_is_logged_once_and_named_after_an_hour(
