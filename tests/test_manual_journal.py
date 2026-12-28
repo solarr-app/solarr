@@ -495,3 +495,53 @@ def test_the_downgrade_refuses_only_while_a_manual_entry_is_open(
         columns = {row[1] for row in connection.execute("PRAGMA table_info(import_unit_journals)")}
     assert "inventory_json" not in columns
     database.migrate(library.database)
+
+
+def test_an_unresolved_import_also_names_giving_up(tmp_path: Path) -> None:
+    library = _book(tmp_path)
+    patched = _foreign_at(17)
+    try:
+        published = _publish(_units(library), library)
+    finally:
+        patched.undo()
+
+    said = waiting(published.entry)
+
+    assert "repeat the manual import" in said
+    assert "remove the title without its files" in said
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"quality": " "},
+        {"quality": None},
+        {"release_title": None},
+        {"format_score": True},
+        {"revision": Revision(1.5)},  # ty: ignore[invalid-argument-type]
+    ],
+)
+def test_an_inventory_that_could_not_be_read_back_is_never_made(fields: dict[str, Any]) -> None:
+    given = {"quality": "mp3-128", "revision": Revision(), "release_title": "Dune"} | fields
+
+    with pytest.raises(ValueError, match="import inventory"):
+        ManualInventory(**given)
+
+
+def test_an_entry_left_in_staging_says_why_and_to_repeat(tmp_path: Path) -> None:
+    library = _book(tmp_path)
+
+    def stubborn(_entry: JournalEntry) -> None:
+        raise PermissionError("temporaries are stuck")
+
+    def check(_entry: JournalEntry) -> None:
+        raise PublicationRefusedError("not this one")
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(import_publication, "_discard", stubborn)
+        left = _publish(_units(library), library, check).entry
+
+    said = waiting(left)
+    assert left.phase == "staging"
+    assert "not this one" in said
+    assert "repeat the manual import" in said

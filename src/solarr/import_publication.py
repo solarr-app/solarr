@@ -492,9 +492,13 @@ class ImportPublisher:
         return self._journal.advance(entry.id, "unresolved", message)
 
     def _abandon(self, entry: JournalEntry, reason: str) -> None:
-        """Undo a unit that failed before publishing, as far as the disk allows now."""
+        """Undo a unit that failed before publishing, as far as the disk allows now.
+
+        What cannot be undone keeps ``reason``, so the open entry says why.
+        """
 
         if unavailable_root(Path(entry.root_path)):
+            self._journal.note_failure(entry.id, reason)
             return
         try:
             current = self._journal.get(entry.id)
@@ -505,6 +509,10 @@ class ImportPublisher:
                 _discard(entry)
         except Exception:
             logger.exception("an unfinished import was left for recovery")
+            try:
+                self._journal.note_failure(entry.id, reason)
+            except Exception:
+                logger.exception("could not note why an import is unfinished")
 
     def _roll_back(self, entry: JournalEntry, reason: str) -> JournalEntry:
         _discard(entry)

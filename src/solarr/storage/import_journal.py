@@ -95,6 +95,22 @@ class ManualInventory:
     release_title: str
     format_score: int = 0
 
+    def __post_init__(self) -> None:
+        # What cannot be read back is never written: an entry holding it would
+        # publish nothing and record nothing.
+        revision = self.revision
+        if not (
+            isinstance(self.quality, str)
+            and self.quality.strip()
+            and isinstance(self.release_title, str)
+            and all(
+                type(number) is int
+                for number in (self.format_score, revision.version, revision.real)
+            )
+            and type(revision.is_repack) is bool
+        ):
+            raise ValueError("an import inventory field has the wrong type")
+
 
 def encode_inventory(inventory: ManualInventory) -> str:
     revision = inventory.revision
@@ -113,18 +129,13 @@ def decode_inventory(document: str) -> ManualInventory:
 
     try:
         value = json.loads(document)
-        quality, title = value["quality"], value["release_title"]
-        score = value["format_score"]
         version, real, repack = value["revision"]
-        if not (
-            isinstance(quality, str)
-            and quality.strip()
-            and isinstance(title, str)
-            and all(type(number) is int for number in (score, version, real))
-            and type(repack) is bool
-        ):
-            raise ValueError("a field has the wrong type")
-        return ManualInventory(quality, Revision(version, real, repack), title, score)
+        return ManualInventory(
+            value["quality"],
+            Revision(version, real, repack),
+            value["release_title"],
+            value["format_score"],
+        )
     except (KeyError, TypeError, ValueError, RecursionError) as error:
         raise ValueError(f"unreadable import inventory: {error}") from error
 
@@ -293,13 +304,13 @@ class ImportJournalStore:
             return self._value(session, row)
 
     def note_failure(self, entry_id: int, message: str) -> None:
-        """Keep why a ``publishing`` or ``retiring`` entry stopped; its next
+        """Keep why an open entry that is not ``unresolved`` stopped; its next
         move replaces it."""
 
         with store_session(self._engine) as session, session.begin():
             acquire_write_lock(session)
             row = self._row(session, entry_id)
-            if row.phase in ("publishing", "retiring"):
+            if row.phase in ("staging", "publishing", "retiring"):
                 row.message = message
 
     def delete(self, entry_id: int, *, title_removed: bool = False) -> None:

@@ -73,7 +73,9 @@ def waiting(entry: JournalEntry) -> str:
         except ValueError:
             way_out = "Remove the title without its files, then import it again"
         else:
-            way_out = "Clear that, then repeat the manual import"
+            way_out = (
+                "Clear that, then repeat the manual import, or remove the title without its files"
+            )
         return f"the import needs a person: {entry.message}. {way_out}"
     if entry.phase == "unresolved":
         return (
