@@ -13,7 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,12 +23,17 @@ from typing import cast
 
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 
+from solarr.api import create_app
 from solarr.compat.media_info import audio_codec, media_info_resource, video_codec
+from solarr.files import ItemFile, ItemFilePart
+from solarr.media import LibraryTarget
 from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
 from solarr.media_info import (
     FFPROBE_ENVIRONMENT,
+    MEDIA_INFO_REVISION,
     AudioTrack,
     FfprobeReader,
     MediaFacts,
@@ -550,6 +555,15 @@ def test_a_titles_files_answer_their_facts_natively_and_on_the_compat_surface(
             "analysed": None,
             "media": None,
             "error": None,
+            "parts": [
+                {
+                    "path": result["destination"],
+                    "state": "off",
+                    "analysed": None,
+                    "media": None,
+                    "error": None,
+                }
+            ],
         }
     ]
     assert native.status_code == 200, native.text
@@ -882,3 +896,36 @@ def test_pruning_does_not_see_readings_newer_than_managed_snapshot(tmp_path: Pat
     )
     assert service.run_scheduled(_RUNNING) == "queued 0 files for a check"
     assert store.all() == {reading.path: reading}
+
+
+def test_media_analysis_pruning_and_callbacks_cover_every_part_path(tmp_path: Path) -> None:
+    # Imports and record changes queue files only on a host that runs its tasks.
+    app = create_app(tmp_path / "host.db", "api-secret", scheduled_tasks=True)
+    target = LibraryTarget("movie", "film")
+    parts = (ItemFilePart("/media/1.mkv"), ItemFilePart("/media/2.mkv", position=1))
+    store = MediaInfoStore(create_library_engine(tmp_path / "host.db"))
+    submitted: list[tuple[str, ...]] = []
+    changed = Event()
+
+    def submit(paths: Iterable[str]) -> None:
+        submitted.append(tuple(paths))
+        changed.set()
+
+    with TestClient(app):
+        runtime = app.state.runtime
+        analysis = runtime.media_analysis
+        analysis.submit = submit
+        runtime.item_files.record(
+            ItemFile(None, target, "default", "/media/1.mkv", "bluray-1080p", parts=parts)
+        )
+        assert changed.wait(5)
+        for path in ("/media/1.mkv", "/media/2.mkv", "/media/gone.mkv"):
+            store.save(
+                MediaInfoReading(
+                    path, 1, 1, MEDIA_INFO_REVISION, datetime.now(UTC), None, "unreadable"
+                )
+            )
+        analysis.run_scheduled(_RUNNING)
+
+    assert submitted == [("/media/1.mkv", "/media/2.mkv")]
+    assert set(store.all()) == {"/media/1.mkv", "/media/2.mkv"}

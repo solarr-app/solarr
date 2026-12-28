@@ -14,7 +14,7 @@ from sqlalchemy import Engine, event
 
 import solarr.library
 from solarr.api import create_app
-from solarr.files import ItemFile
+from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.host import WriteCoordinator
 from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
 from solarr.media import (
@@ -443,6 +443,7 @@ def test_native_api_defaults_to_preservation_and_bulk_reports_physical_deletion(
         "record_removed": True,
         "status": "preserved",
         "error": None,
+        "parts": [{"path": str(media), "status": "preserved", "error": None}],
     }
     assert media.exists() is False
     assert removed.json()["removed"] == 1 and removed.json()["failed"] == 0
@@ -636,3 +637,165 @@ def test_a_removal_stopped_between_files_can_be_finished_later(tmp_path: Path) -
 
     assert removals.remove_owned(SERIES, delete_files=True).removed is True
     assert second.exists() is False
+
+
+def _multi_part(files: ItemFileService, target: LibraryTarget, item: str, *paths: Path) -> ItemFile:
+    for path in paths:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"part")
+    parts = tuple(
+        ItemFilePart(str(path), size=4, position=index) for index, path in enumerate(paths)
+    )
+    path, size = header_of(parts)
+    return files.record(ItemFile(None, target, item, path, "hdtv-720p", size=size, parts=parts))
+
+
+def _chapters(tmp_path: Path) -> list[Path]:
+    return [tmp_path / "media" / "Show" / f"{number}.mp3" for number in (1, 2, 3)]
+
+
+def _refuse_unlink(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    unlink = os.unlink
+
+    def refuse(path: str, *, dir_fd: int | None = None) -> None:
+        if path == name:
+            raise PermissionError(f"permission denied: {name!r}")
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(solarr.library.os, "unlink", refuse)
+
+
+@pytest.mark.parametrize("other", (SERIES, MOVIE), ids=("sibling", "title"))
+def test_single_item_removal_refuses_before_unlinking_when_secondary_part_is_shared(
+    tmp_path: Path, other: LibraryTarget
+) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    first, second, shared = _chapters(tmp_path)
+    recorded = _multi_part(files, SERIES, "s01e01", first, second, shared)
+    _multi_part(files, other, "s01e02" if other == SERIES else "default", shared)
+
+    outcome = removals.remove_item_file(SERIES, "s01e01", delete_file=True)
+
+    assert (outcome.status, outcome.record_removed) == ("failed", False)
+    assert outcome.error is not None and str(shared) in outcome.error
+    assert [part.status for part in outcome.parts] == ["preserved", "preserved", "failed"]
+    assert first.exists() and second.exists() and shared.exists()
+    assert files.get(SERIES, "s01e01") == recorded
+
+
+def test_whole_target_removal_refuses_an_item_before_unlinking_any_of_its_shared_parts(
+    tmp_path: Path,
+) -> None:
+    removals, library, files, _writes = _service(tmp_path)
+    first, second, shared = _chapters(tmp_path)
+    recorded = _multi_part(files, SERIES, "s01e01", first, second, shared)
+    _multi_part(files, MOVIE, "default", shared)
+
+    outcome = removals.remove_owned(SERIES, delete_files=True)
+
+    assert outcome.removed is False
+    assert first.exists() and second.exists() and shared.exists()
+    assert files.get(SERIES, "s01e01") == recorded
+    assert library.tv_record(SERIES).title == "Show"
+
+
+@pytest.mark.parametrize("whole", (False, True), ids=("item", "title"))
+def test_multi_part_removal_retains_surviving_parts_and_marks_unlinked_parts_missing_on_midway_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, whole: bool
+) -> None:
+    removals, library, files, _writes = _service(tmp_path)
+    first, second, third = _chapters(tmp_path)
+    recorded = _multi_part(files, SERIES, "s01e01", first, second, third)
+    cover = first.parent / "cover.jpg"
+    cover.write_bytes(b"art")
+    with monkeypatch.context() as patched:
+        _refuse_unlink(patched, "2.mp3")
+        if whole:
+            title = removals.remove_owned(SERIES, delete_files=True)
+            assert title.removed is False
+            [outcome] = title.files
+        else:
+            outcome = removals.remove_item_file(SERIES, "s01e01", delete_file=True)
+
+    assert (outcome.status, outcome.record_removed) == ("failed", False)
+    assert outcome.error is not None and str(second) in outcome.error
+    assert [(part.path, part.status) for part in outcome.parts] == [
+        (str(first), "deleted"),
+        (str(second), "failed"),
+        (str(third), "deleted"),
+    ]
+    held = files.get(SERIES, "s01e01")
+    assert held is not None
+    assert (held.id, held.path, held.size) == (recorded.id, str(first), 12)
+    assert [(part.path, part.missing) for part in held.parts] == [
+        (str(first), True),
+        (str(second), False),
+        (str(third), True),
+    ]
+    assert library.tv_record(SERIES).title == "Show"
+
+    # Asked again, it finishes: what is gone says so, and the folder keeps its cover.
+    again = removals.remove_item_file(SERIES, "s01e01", delete_file=True)
+
+    assert (again.status, again.record_removed) == ("deleted", True)
+    assert [part.status for part in again.parts] == [
+        "already_missing",
+        "deleted",
+        "already_missing",
+    ]
+    assert files.get(SERIES, "s01e01") is None
+    assert cover.read_bytes() == b"art"
+
+
+def test_a_multi_part_item_with_nothing_left_on_disk_is_already_missing(tmp_path: Path) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    first, second, third = _chapters(tmp_path)
+    _multi_part(files, SERIES, "s01e01", first, second, third)
+    for path in (first, second, third):
+        path.unlink()
+
+    outcome = removals.remove_item_file(SERIES, "s01e01", delete_file=True)
+
+    assert (outcome.status, outcome.record_removed) == ("already_missing", True)
+    assert [part.status for part in outcome.parts] == ["already_missing"] * 3
+
+
+def test_a_multi_part_item_of_a_title_goes_one_part_per_host_write(tmp_path: Path) -> None:
+    removals, library, files, writes = _service(tmp_path)
+    first, second, third = _chapters(tmp_path)
+    _multi_part(files, SERIES, "s01e01", first, second, third)
+    seen: list[tuple[int, int, bool, int]] = []
+
+    def on_file(done: int, total: int) -> None:
+        landed = Event()
+        Thread(target=lambda: writes.run(landed.set), daemon=True).start()
+        assert landed.wait(5)
+        held = files.get(SERIES, "s01e01")
+        assert held is not None
+        # The record still owns every part, and claims none of them gone.
+        assert not held.incomplete
+        seen.append((done, total, third.exists(), len(held.parts)))
+
+    outcome = removals.remove_owned(SERIES, delete_files=True, on_file=on_file)
+
+    assert seen == [(0, 3, True, 3), (1, 3, True, 3), (2, 3, True, 3)]
+    assert outcome.removed is True
+    [file] = outcome.files
+    assert (file.status, [part.status for part in file.parts]) == ("deleted", ["deleted"] * 3)
+    assert not first.parent.exists() or not any(first.parent.iterdir())
+    with pytest.raises(LookupError):
+        library.tv_record(SERIES)
+
+
+def test_two_items_sharing_every_part_go_with_their_title(tmp_path: Path) -> None:
+    removals, _library, files, _writes = _service(tmp_path)
+    first, second, _third = _chapters(tmp_path)
+    _multi_part(files, SERIES, "s01e01", first, second)
+    _multi_part(files, SERIES, "s01e02", first, second)
+
+    outcome = removals.remove_owned(SERIES, delete_files=True)
+
+    assert outcome.removed is True
+    assert [file.status for file in outcome.files] == ["deleted", "already_missing"]
+    assert not first.exists() and not second.exists()

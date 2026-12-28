@@ -701,11 +701,12 @@ def create_app(
             # host write by its own worker and an hourly pass.
             media_analysis = MediaAnalysisService(
                 MediaInfoStore(engine),
-                lambda: {item_file.path for item_file in files.list()},
+                lambda: {path for item_file in files.list() for path in item_file.all_paths},
                 lambda target, item_keys: tuple(
-                    present.path
+                    path
                     for key in item_keys
                     if (present := files.get(target, key)) is not None
+                    for path in present.all_paths
                 ),
                 MediaAnalysisSettings(HostSettingsStore(engine)),
             )

@@ -12,6 +12,10 @@ from ..models.removed_item_file_response_status import (
 )
 from ..types import UNSET, Unset
 
+if TYPE_CHECKING:
+    from ..models.part_removal_outcome_response import PartRemovalOutcomeResponse
+
+
 T = TypeVar("T", bound="RemovedItemFileResponse")
 
 
@@ -21,6 +25,7 @@ class RemovedItemFileResponse:
 
     Attributes:
         item (str):
+        parts (list[PartRemovalOutcomeResponse]):
         path (str):
         record_removed (bool):
         removed (bool):
@@ -29,6 +34,7 @@ class RemovedItemFileResponse:
     """
 
     item: str
+    parts: list[PartRemovalOutcomeResponse]
     path: str
     record_removed: bool
     removed: bool
@@ -37,7 +43,14 @@ class RemovedItemFileResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.part_removal_outcome_response import PartRemovalOutcomeResponse  # noqa: PLC0415
+
         item = self.item
+
+        parts = []
+        for parts_item_data in self.parts:
+            parts_item = parts_item_data.to_dict()
+            parts.append(parts_item)
 
         path = self.path
 
@@ -58,6 +71,7 @@ class RemovedItemFileResponse:
         field_dict.update(
             {
                 "item": item,
+                "parts": parts,
                 "path": path,
                 "record_removed": record_removed,
                 "removed": removed,
@@ -71,8 +85,17 @@ class RemovedItemFileResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.part_removal_outcome_response import PartRemovalOutcomeResponse  # noqa: PLC0415
+
         d = dict(src_dict)
         item = d.pop("item")
+
+        parts = []
+        _parts = d.pop("parts")
+        for parts_item_data in _parts:
+            parts_item = PartRemovalOutcomeResponse.from_dict(parts_item_data)
+
+            parts.append(parts_item)
 
         path = d.pop("path")
 
@@ -93,6 +116,7 @@ class RemovedItemFileResponse:
 
         removed_item_file_response = cls(
             item=item,
+            parts=parts,
             path=path,
             record_removed=record_removed,
             removed=removed,

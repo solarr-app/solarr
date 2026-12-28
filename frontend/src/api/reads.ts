@@ -315,6 +315,8 @@ export type ItemFileRow = {
   /** Null where the host recorded a file whose size it was never told. */
   size: number | null
   releaseTitle: string
+  /** Every file of the item; two items can name the same one. */
+  parts: readonly { path: string; size: number | null }[]
 }
 
 /**
@@ -918,6 +920,7 @@ function toItemFile(file: ItemFileResponse): ItemFileRow {
     quality: file.quality,
     releaseTitle: file.release_title,
     size: file.size,
+    parts: file.parts.map((part) => ({ path: part.path, size: part.size })),
   }
 }
 

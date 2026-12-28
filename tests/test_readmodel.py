@@ -24,7 +24,7 @@ from sqlalchemy.engine import Engine
 from solarr.api import create_app
 from solarr.api_models import RejectedReleaseResponse
 from solarr.artwork import LocalPosterIndex
-from solarr.files import ItemFile
+from solarr.files import ItemFile, ItemFilePart
 from solarr.formats import CustomFormat, ReleaseTitleSpecification
 from solarr.library import LibraryDetailService
 from solarr.media import LibraryTarget, MediaItem
@@ -2715,3 +2715,44 @@ def test_sql_summary_mid_transaction_and_revision_rollback_rebuild(tmp_path: Pat
 
         rebuilt = rt.reads.library()
         assert rebuilt.total == 2
+
+
+def test_a_multi_part_item_reads_with_its_parts_and_its_bytes_count_once(tmp_path: Path) -> None:
+    app = create_app(tmp_path / "library.db", "api-secret")
+    folder = tmp_path / "show"
+    folder.mkdir()
+    first, shared = folder / "1.mkv", folder / "2.mkv"
+    first.write_bytes(b"x" * 10)
+    shared.write_bytes(b"x" * 20)
+    one = ItemFilePart(str(first), size=10)
+    two = ItemFilePart(str(shared), size=20, position=1, missing=True)
+    target = LibraryTarget("tv", "babylon-5")
+
+    with TestClient(app) as client:
+        _seed(client)
+        runtime = app.state.runtime
+        runtime.item_files.record(
+            ItemFile(None, target, "s01e01", str(first), "hdtv-720p", size=30, parts=(one, two))
+        )
+        runtime.item_files.record(
+            ItemFile(None, target, "s01e02", str(shared), "hdtv-720p", size=20)
+        )
+        library = client.get("/api/v1/library", headers=HEADERS, params={"kind": "series"})
+        shown = client.get("/api/v1/item-files/tv/babylon-5/s01e01", headers=HEADERS)
+        single = client.get("/api/v1/item-files/tv/babylon-5/s01e02", headers=HEADERS)
+        media = client.get("/api/v1/library/tv/babylon-5/media", headers=HEADERS)
+
+    assert library.json()["items"][0]["size_on_disk"] == 30
+    assert shown.json()["incomplete"] is True
+    assert shown.json()["parts"] == [
+        {"path": str(first), "role": "primary", "size": 10, "position": 0, "missing": False},
+        {"path": str(shared), "role": "primary", "size": 20, "position": 1, "missing": True},
+    ]
+    assert single.json()["incomplete"] is False
+    assert [part["path"] for part in single.json()["parts"]] == [str(shared)]
+    readings = {row["item"]: row for row in media.json()}
+    # One row per item, its first part standing for it, and every part beneath.
+    assert readings["s01e01"]["path"] == str(first)
+    assert [part["path"] for part in readings["s01e01"]["parts"]] == [str(first), str(shared)]
+    assert readings["s01e01"]["state"] == readings["s01e01"]["parts"][0]["state"]
+    assert [part["path"] for part in readings["s01e02"]["parts"]] == [str(shared)]

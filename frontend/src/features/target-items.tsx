@@ -56,6 +56,8 @@ function openedSection(sections: readonly ItemSection[]): ItemSection | undefine
 /**
  * What the files these items actually have add up to, or null when saying.
  *
+ * A file two items share, as a double episode does, is counted once.
+ *
  * Null unless every present file reports a size. The host records a file whose
  * size it was never told, and adding up the ones it does know produces a number
  * smaller than the truth — printed under "On disk" that is not a partial answer,
@@ -64,7 +66,8 @@ function openedSection(sections: readonly ItemSection[]): ItemSection | undefine
 export function sizeOnDisk(items: readonly ItemRow[]): number | null {
   const files = items.flatMap((item) => (item.file === null ? [] : [item.file]))
   if (files.length === 0 || files.some((file) => file.size === null)) return null
-  return files.reduce((total, file) => total + (file.size ?? 0), 0)
+  const sizes = new Map(files.flatMap((file) => file.parts.map((part) => [part.path, part.size])))
+  return [...sizes.values()].reduce<number>((total, size) => total + (size ?? 0), 0)
 }
 
 /**

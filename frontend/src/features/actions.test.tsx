@@ -176,6 +176,15 @@ function storedFile(itemKey: string) {
     release_title: `Babylon.5.${itemKey.toUpperCase()}`,
     revision: { is_repack: false, real: 0, version: 1 },
     size: 1_400_000_000,
+    parts: [
+      {
+        path: `/tv/babylon-5/${itemKey}.mkv`,
+        role: 'primary',
+        size: 1_400_000_000,
+        position: 0,
+        missing: false,
+      },
+    ],
     target: 'tv/babylon-5',
   }
 }
@@ -663,6 +672,15 @@ test.each([
             release_title: 'Babylon.5.S01E01',
             revision: { is_repack: false, real: 0, version: 1 },
             size: 1_400_000_000,
+            parts: [
+              {
+                path: '/tv/babylon-5/s01e01.mkv',
+                role: 'primary',
+                size: 1_400_000_000,
+                position: 0,
+                missing: false,
+              },
+            ],
             target: 'tv/babylon-5',
           },
           monitored: false,
@@ -713,6 +731,15 @@ test.each([
             release_title: 'Babylon.5.S01E02',
             revision: { is_repack: false, real: 0, version: 1 },
             size: 1_400_000_000,
+            parts: [
+              {
+                path: '/tv/babylon-5/s01e02.mkv',
+                role: 'primary',
+                size: 1_400_000_000,
+                position: 0,
+                missing: false,
+              },
+            ],
             target: 'tv/babylon-5',
           },
           monitored: false,
@@ -1898,6 +1925,15 @@ test('removing an item file asks first and can be abandoned with Escape', async 
           release_title: 'Babylon.5.S01E01',
           revision: { is_repack: false, real: 0, version: 1 },
           size: 1_400_000_000,
+          parts: [
+            {
+              path: '/tv/babylon-5/s01e01.mkv',
+              role: 'primary',
+              size: 1_400_000_000,
+              position: 0,
+              missing: false,
+            },
+          ],
           target: 'tv/babylon-5',
         },
         label: 'S01E01',

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Annotated, Any, override
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Security, status
@@ -426,4 +426,5 @@ def file_removal_payload(outcome: FileRemovalOutcome) -> dict[str, object]:
         "record_removed": outcome.record_removed,
         "status": outcome.status,
         "error": outcome.error,
+        "parts": [asdict(part) for part in outcome.parts],
     }

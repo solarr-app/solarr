@@ -370,6 +370,15 @@ test('a target detail page joins its facts and bounds a long item list', async (
             quality: 'webdl-1080p',
             release_title: 'B5.S01E01',
             size: 1_500_000_000,
+            parts: [
+              {
+                path: '/tv/b5/s01e01.mkv',
+                role: 'primary',
+                size: 1_500_000_000,
+                position: 0,
+                missing: false,
+              },
+            ],
           }
         : null,
     group: null,
@@ -437,6 +446,15 @@ function seasonItem(season: number, number: number, hasFile: boolean) {
           quality: 'webdl-1080p',
           release_title: `B5.${key}`,
           size: 1_000_000_000,
+          parts: [
+            {
+              path: `/tv/b5/${key}.mkv`,
+              role: 'primary',
+              size: 1_000_000_000,
+              position: 0,
+              missing: false,
+            },
+          ],
         }
       : null,
     group:
@@ -973,6 +991,15 @@ const wantedEpisode = {
     release_title: 'B5.S01E01.720p',
     revision: { version: 1, real: 0, is_repack: false },
     size: 900_000_000,
+    parts: [
+      {
+        path: '/tv/b5/s01e01.mkv',
+        role: 'primary',
+        size: 900_000_000,
+        position: 0,
+        missing: false,
+      },
+    ],
     target: 'tv/babylon-5',
   },
   profile: 'web',

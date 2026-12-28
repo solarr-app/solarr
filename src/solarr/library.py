@@ -346,14 +346,50 @@ FileRemovalStatus = Literal["preserved", "deleted", "already_missing", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
+class PartRemovalOutcome:
+    """The physical result for one file of an item."""
+
+    path: str
+    status: FileRemovalStatus
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class FileRemovalOutcome:
-    """The durable and physical result for one managed item file."""
+    """The durable and physical result for one managed item file.
+
+    ``status`` and ``error`` sum up ``parts``: failed if any part failed, else
+    deleted if any was. ``path`` is the item's header path.
+    """
 
     item: str
     path: str
     record_removed: bool
     status: FileRemovalStatus
     error: str | None = None
+    parts: tuple[PartRemovalOutcome, ...] = ()
+
+
+def _removal_outcome(
+    item_file: ItemFile, parts: tuple[PartRemovalOutcome, ...]
+) -> FileRemovalOutcome:
+    """One item's outcome from its parts', the record not yet forgotten."""
+
+    failed = tuple(part for part in parts if part.status == "failed")
+    status: FileRemovalStatus = (
+        "failed"
+        if failed
+        else "deleted"
+        if any(part.status == "deleted" for part in parts)
+        else "already_missing"
+    )
+    # With several parts, the error has to say which of them it is about.
+    error = "; ".join(
+        f"{part.path}: {part.error}" if len(parts) > 1 else f"{part.error}" for part in failed
+    )
+    return FileRemovalOutcome(
+        item_file.item_key, item_file.path, False, status, error or None, parts
+    )
 
 
 #: Told how many of a title's recorded files were handled, and of how many.
@@ -553,13 +589,13 @@ class TargetRemovalService:
                 raise LookupError("no file is recorded for this item")
             if not delete_file:
                 self._item_files.forget(target, item)
-                return FileRemovalOutcome(item, item_file.path, True, "preserved")
-            outcome = self._delete_file(
-                target, item_file.item_key, item_file.path, allow_target_siblings=False
-            )
+                kept = tuple(PartRemovalOutcome(path, "preserved") for path in item_file.all_paths)
+                return FileRemovalOutcome(item, item_file.path, True, "preserved", parts=kept)
+            outcome = self._delete_item_file(target, item_file, allow_target_siblings=False)
             if outcome.status != "failed":
                 self._item_files.forget(target, item)
                 return replace(outcome, record_removed=True)
+            self._keep_survivors(item_file, outcome)
             return outcome
 
         return self._writes.run(run)
@@ -604,34 +640,56 @@ class TargetRemovalService:
     ) -> None:
         """Unlink all but the last of a title's files, one host write at a time.
 
-        The last goes with the title in the pass that follows, so a title with
-        one file leaves no gap for an import to land in. Every record stays:
-        one forgotten here would make its item look missing, and an automatic
-        search could download it again before the title is gone. The missing-file
-        scan leaves a title in :meth:`removing` alone for the same reason. What
-        fails is left to that pass too, which tries it again and reports it.
-        Adds the item and path of each file to ``unlinked`` as it goes, which
-        says what is gone if this stops midway.
+        Every part of every item is a file of its own, one named by two items
+        counted once. The last goes with the title in the pass that follows, so
+        a title with one file leaves no gap for an import to land in. Every
+        record stays: one forgotten here would make its item look missing, and
+        an automatic search could download it again before the title is gone.
+        The missing-file scan leaves a title in :meth:`removing` alone for the
+        same reason. What fails is left to that pass too, which tries it again
+        and reports it. Adds the item and path of each file to ``unlinked`` as
+        it goes, which says what is gone if this stops midway.
         """
 
-        recorded = self._item_files.list(target)
+        recorded: dict[str, str] = {}
+        for item_file in self._item_files.list(target):
+            for path in item_file.all_paths:
+                recorded.setdefault(path, item_file.item_key)
         report = on_file or (lambda _done, _total: None)
         report(0, len(recorded))
-        for done, item_file in enumerate(recorded[:-1], start=1):
-            if self._writes.run(partial(self._unlink_recorded, target, item_file)):
-                unlinked.add((item_file.item_key, item_file.path))
+        cleared: dict[str, tuple[str, ...]] = {}
+        for done, (path, item) in enumerate(tuple(recorded.items())[:-1], start=1):
+            if self._writes.run(partial(self._unlink_recorded, target, item, path, cleared)):
+                unlinked.add((item, path))
             report(done, len(recorded))
             sleep(_BETWEEN_FILES_SECONDS)
 
-    def _unlink_recorded(self, target: LibraryTarget, item_file: ItemFile) -> bool:
-        """Unlink one file unless an import replaced it since it was listed."""
+    def _unlink_recorded(
+        self,
+        target: LibraryTarget,
+        item: str,
+        path: str,
+        cleared: dict[str, tuple[str, ...]],
+    ) -> bool:
+        """Unlink one file unless an import replaced it since it was listed.
 
-        item, path = item_file.item_key, item_file.path
+        Before an item's first file goes, all of its parts are checked for
+        another title sharing them; ``cleared`` remembers the parts that
+        passed, so they are not all checked again for every one of them.
+        """
+
         current = self._item_files.get(target, item)
-        if current is None or current.path != path:
+        if current is None or path not in current.all_paths:
             return False
-        outcome = self._delete_file(target, item, path, allow_target_siblings=True)
-        return outcome.status == "deleted"
+        try:
+            if cleared.get(item) != current.all_paths:
+                for part in current.all_paths:
+                    self._other_references(target, item, part, allow_target_siblings=True)
+                cleared[item] = current.all_paths
+            references = self._other_references(target, item, path, allow_target_siblings=True)
+        except ValueError:
+            return False
+        return self._delete_file(target, path, referenced=bool(references)).status == "deleted"
 
     def _delete_target_files(
         self, target: LibraryTarget, unlinked: set[tuple[str, str]]
@@ -645,25 +703,85 @@ class TargetRemovalService:
         """
 
         outcomes: list[FileRemovalOutcome] = []
+        kept: list[tuple[ItemFile, FileRemovalOutcome]] = []
         handled: set[str] = set()
         for item_file in self._item_files.list(target):
-            item, path = item_file.item_key, item_file.path
-            outcome = self._delete_file(
-                target, item, path, allow_target_siblings=True, handled=handled
+            item = item_file.item_key
+            outcome = self._delete_item_file(
+                target, item_file, allow_target_siblings=True, handled=handled, unlinked=unlinked
             )
-            if outcome.status != "failed":
+            unlinked.update((item, part.path) for part in outcome.parts if part.status == "deleted")
+            if outcome.status == "failed":
+                kept.append((item_file, outcome))
+            else:
                 handled.add(item)
-                status = "deleted" if (item, path) in unlinked else outcome.status
-                outcome = replace(outcome, status=status, record_removed=True)
-            if outcome.status == "deleted":
-                unlinked.add((item, path))
+                outcome = replace(outcome, record_removed=True)
             outcomes.append(outcome)
-        if len(handled) < len(outcomes):
+        if kept:
             for item in handled:
                 self._item_files.forget(target, item)
+            for item_file, outcome in kept:
+                self._keep_survivors(item_file, outcome)
         return tuple(outcomes)
 
-    def _delete_file(
+    def _delete_item_file(
+        self,
+        target: LibraryTarget,
+        item_file: ItemFile,
+        *,
+        allow_target_siblings: bool,
+        handled: Collection[str] = (),
+        unlinked: Collection[tuple[str, str]] = (),
+    ) -> FileRemovalOutcome:
+        """Delete every part of one item, or none of them when one is shared.
+
+        A part that fails does not stop the others. ``handled`` items of the
+        title no longer count as naming a part, and a part ``unlinked`` earlier
+        in this removal is reported deleted.
+        """
+
+        item = item_file.item_key
+        referenced: dict[str, bool] = {}
+        refused: dict[str, str] = {}
+        for path in item_file.all_paths:
+            try:
+                references = self._other_references(
+                    target,
+                    item,
+                    path,
+                    allow_target_siblings=allow_target_siblings,
+                    handled=handled,
+                )
+                referenced[path] = bool(references)
+            except (LookupError, OSError, ValueError) as error:
+                refused[path] = str(error)
+        parts: list[PartRemovalOutcome] = []
+        for path in item_file.all_paths:
+            if path in refused:
+                part = PartRemovalOutcome(path, "failed", refused[path])
+            elif refused:
+                part = PartRemovalOutcome(path, "preserved")
+            else:
+                part = self._delete_file(target, path, referenced=referenced[path])
+            if part.status != "failed" and (item, path) in unlinked:
+                part = replace(part, status="deleted")
+            parts.append(part)
+        return _removal_outcome(item_file, tuple(parts))
+
+    def _keep_survivors(self, item_file: ItemFile, outcome: FileRemovalOutcome) -> None:
+        """Flag what a failed removal did delete; the record keeps every part."""
+
+        gone = {
+            part.path for part in outcome.parts if part.status in ("deleted", "already_missing")
+        }
+        if gone:
+            parts = tuple(
+                replace(part, missing=True) if part.path in gone else part
+                for part in item_file.parts
+            )
+            self._item_files.record(replace(item_file, parts=parts))
+
+    def _other_references(
         self,
         target: LibraryTarget,
         item: str,
@@ -671,31 +789,34 @@ class TargetRemovalService:
         *,
         allow_target_siblings: bool,
         handled: Collection[str] = (),
-    ) -> FileRemovalOutcome:
-        """``handled`` items of the title no longer count as naming the file."""
+    ) -> tuple[ItemFile, ...]:
+        """The other records naming ``recorded``; raises when one of them holds it."""
 
+        references = tuple(
+            existing
+            for existing in self._item_files.at_path(recorded)
+            if existing.target != target
+            or (existing.item_key != item and existing.item_key not in handled)
+        )
+        if any(reference.target != target for reference in references) or (
+            references and not allow_target_siblings
+        ):
+            raise ValueError(f"managed file path is shared by another record: {recorded!r}")
+        return references
+
+    def _delete_file(
+        self, target: LibraryTarget, recorded: str, *, referenced: bool
+    ) -> PartRemovalOutcome:
         try:
-            references = tuple(
-                existing
-                for existing in self._item_files.at_path(recorded)
-                if existing.target != target
-                or (existing.item_key != item and existing.item_key not in handled)
-            )
-            if any(reference.target != target for reference in references) or (
-                references and not allow_target_siblings
-            ):
-                raise ValueError(f"managed file path is shared by another record: {recorded!r}")
             removed = self._unlink_authorized(target, recorded)
-            if not references:
+            if not referenced:
                 # While a sibling item still names the file, its own turn
                 # takes the subtitles. One left behind is logged; the video
                 # is gone, so the outcome is still the video's.
                 self.remove_subtitles(target, recorded)
-            if not removed:
-                return FileRemovalOutcome(item, recorded, False, "already_missing")
-            return FileRemovalOutcome(item, recorded, False, "deleted")
+            return PartRemovalOutcome(recorded, "deleted" if removed else "already_missing")
         except (LookupError, OSError, ValueError) as error:
-            return FileRemovalOutcome(item, recorded, False, "failed", str(error))
+            return PartRemovalOutcome(recorded, "failed", str(error))
 
     def _unlink_authorized(self, target: LibraryTarget, recorded: str) -> bool:
         """Unlink below an opened root without following mutable descendant links."""

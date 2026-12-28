@@ -145,8 +145,12 @@ from .instance_update_body_configuration import InstanceUpdateBodyConfiguration
 from .interface_preferences_patch import InterfacePreferencesPatch
 from .interface_preferences_response import InterfacePreferencesResponse
 from .interpretation_response import InterpretationResponse
+from .item_file_part_response import ItemFilePartResponse
+from .item_file_part_response_role import ItemFilePartResponseRole
 from .item_file_response import ItemFileResponse
 from .item_group_response import ItemGroupResponse
+from .item_media_part_response import ItemMediaPartResponse
+from .item_media_part_response_state import ItemMediaPartResponseState
 from .item_media_response import ItemMediaResponse
 from .item_media_response_state import ItemMediaResponseState
 from .item_row_response import ItemRowResponse
@@ -235,6 +239,8 @@ from .page_envelope_wanted_title_response import PageEnvelopeWantedTitleResponse
 from .page_views_model import PageViewsModel
 from .parsed_episodes_response import ParsedEpisodesResponse
 from .parsed_quality_response import ParsedQualityResponse
+from .part_removal_outcome_response import PartRemovalOutcomeResponse
+from .part_removal_outcome_response_status import PartRemovalOutcomeResponseStatus
 from .password_change_body import PasswordChangeBody
 from .plugin_instance_response import PluginInstanceResponse
 from .plugin_instance_response_configuration import PluginInstanceResponseConfiguration
@@ -513,8 +519,12 @@ __all__ = (
     "InterfacePreferencesPatch",
     "InterfacePreferencesResponse",
     "InterpretationResponse",
+    "ItemFilePartResponse",
+    "ItemFilePartResponseRole",
     "ItemFileResponse",
     "ItemGroupResponse",
+    "ItemMediaPartResponse",
+    "ItemMediaPartResponseState",
     "ItemMediaResponse",
     "ItemMediaResponseState",
     "ItemRowResponse",
@@ -597,6 +607,8 @@ __all__ = (
     "PageViewsModel",
     "ParsedEpisodesResponse",
     "ParsedQualityResponse",
+    "PartRemovalOutcomeResponse",
+    "PartRemovalOutcomeResponseStatus",
     "PasswordChangeBody",
     "PluginInstanceResponse",
     "PluginInstanceResponseConfiguration",
