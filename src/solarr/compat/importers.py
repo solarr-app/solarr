@@ -45,7 +45,7 @@ from solarr.media import (
 )
 from solarr.naming import NamingService
 from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.quality import VIDEO_DOMAIN, QualityGroup, QualityProfile
 from solarr.scene_numbering import merge_scene_numbers, select_differing_scene_numbers
 from solarr.storage import (
     ImportMappingStore,
@@ -640,7 +640,7 @@ class UpstreamImporter:
                 source_id,
                 name,
                 slug,
-                [(item.key, item.name) for item in profiles],
+                [(item.key, item.name) for item in profiles if item.domain == VIDEO_DOMAIN],
                 report,
             )
             key = existing or _free_key({item.key for item in profiles}, slug, source, source_id)

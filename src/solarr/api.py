@@ -948,8 +948,8 @@ def create_app(
                 module_for,
                 item_files.list,
                 organization_location,
-                lambda target, layout, suffix, item_keys: imports.import_destination(
-                    target, layout, suffix, item_keys=item_keys
+                lambda target, layout, suffix, item_keys, folder_depth: imports.import_destination(
+                    target, layout, suffix, item_keys=item_keys, folder_depth=folder_depth
                 ),
                 lambda target, item_key: events.publish(ItemFileChanged(target, item_key)),
                 imports.stored_file_facts,

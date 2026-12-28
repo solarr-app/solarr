@@ -1122,3 +1122,210 @@ def test_media_analysis_pruning_and_callbacks_cover_every_part_path(tmp_path: Pa
 
     assert submitted == [("/media/1.mkv", "/media/2.mkv")]
     assert set(store.all()) == {"/media/1.mkv", "/media/2.mkv"}
+
+
+def _mp4_box(box_type: bytes, payload: bytes) -> bytes:
+    import struct
+
+    return struct.pack(">I4s", 8 + len(payload), box_type) + payload
+
+
+def _mp4_full_box(box_type: bytes, version_flags: int, payload: bytes) -> bytes:
+    import struct
+
+    return _mp4_box(box_type, struct.pack(">I", version_flags) + payload)
+
+
+def _iter_mp4_boxes(data: bytes) -> list[tuple[bytes, int, int, bytes]]:
+    import struct
+
+    boxes: list[tuple[bytes, int, int, bytes]] = []
+    offset = 0
+    while offset < len(data):
+        size, box_type = struct.unpack_from(">I4s", data, offset)
+        header = 8
+        if size == 1:
+            size = struct.unpack_from(">Q", data, offset + 8)[0]
+            header = 16
+        elif size == 0:
+            size = len(data) - offset
+        boxes.append((box_type, offset, size, data[offset + header : offset + size]))
+        offset += size
+    return boxes
+
+
+def _append_itunes_asin_atom(path: Path, asin: str) -> None:
+    import struct
+
+    raw = path.read_bytes()
+    top = _iter_mp4_boxes(raw)
+    names = [name for name, _, _, _ in top]
+    assert names.index(b"moov") > names.index(b"mdat"), "expected moov after mdat"
+    freeform = _mp4_box(
+        b"----",
+        _mp4_full_box(b"mean", 0, b"com.apple.iTunes")
+        + _mp4_full_box(b"name", 0, b"ASIN")
+        + _mp4_full_box(b"data", 1, struct.pack(">I", 0) + asin.encode("utf-8")),
+    )
+
+    def patch_ilst(ilst_payload: bytes) -> bytes:
+        return _mp4_box(b"ilst", ilst_payload + freeform)
+
+    def patch_meta(meta_payload: bytes) -> bytes:
+        header = meta_payload[:4]
+        children = _iter_mp4_boxes(meta_payload[4:])
+        patched: list[bytes] = []
+        found = False
+        for btype, _off, _sz, body in children:
+            if btype == b"ilst":
+                patched.append(patch_ilst(body))
+                found = True
+            else:
+                patched.append(_mp4_box(btype, body))
+        if not found:
+            patched.append(patch_ilst(b""))
+        return _mp4_box(b"meta", header + b"".join(patched))
+
+    def patch_udta(udta_payload: bytes) -> bytes:
+        children = _iter_mp4_boxes(udta_payload)
+        patched: list[bytes] = []
+        found = False
+        for btype, _off, _sz, body in children:
+            if btype == b"meta":
+                patched.append(patch_meta(body))
+                found = True
+            else:
+                patched.append(_mp4_box(btype, body))
+        if not found:
+            hdlr = _mp4_full_box(
+                b"hdlr", 0, struct.pack(">I4s", 0, b"mdir") + b"\x00" * 12 + b"\x00"
+            )
+            patched.append(patch_meta(struct.pack(">I", 0) + hdlr))
+        return _mp4_box(b"udta", b"".join(patched))
+
+    def patch_moov(moov_payload: bytes) -> bytes:
+        children = _iter_mp4_boxes(moov_payload)
+        patched: list[bytes] = []
+        found = False
+        for btype, _off, _sz, body in children:
+            if btype == b"udta":
+                patched.append(patch_udta(body))
+                found = True
+            else:
+                patched.append(_mp4_box(btype, body))
+        if not found:
+            patched.append(patch_udta(b""))
+        return _mp4_box(b"moov", b"".join(patched))
+
+    rebuilt = b"".join(
+        patch_moov(body) if btype == b"moov" else _mp4_box(btype, body)
+        for btype, _off, _sz, body in top
+    )
+    path.write_bytes(rebuilt)
+
+
+def test_read_probe_extracts_chapters_and_normalizes_m4b_asin_aliases() -> None:
+    calls: list[Sequence[str]] = []
+
+    def run(arguments: Sequence[str], _timeout: float) -> str:
+        calls.append(arguments)
+        return json.dumps(
+            {
+                "format": {
+                    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+                    "duration": "120.0",
+                    "tags": {"audible_asin": "B00AUDIBLE"},
+                },
+                "streams": [
+                    _stream(0, "audio", codec_name="aac", channels=1, channel_layout="mono")
+                ],
+                "chapters": [{"id": 0}, {"id": 1}, {"id": 2}],
+            }
+        )
+
+    facts = FfprobeReader("ffprobe", run=run).read(Path("/books/dune.m4b"))
+
+    assert "-show_chapters" in calls[0]
+    assert facts.chapters == 3
+    assert dict(facts.tags)["asin"] == "B00AUDIBLE"
+    assert MEDIA_INFO_REVISION == 2
+    assert MediaFacts.from_json(facts.to_json()) == facts
+    assert MediaFacts.from_stored(facts.to_json()) == facts
+
+    cdek = read_probe(
+        {
+            "format": {"tags": {"CDEK": "B00CDEK123"}},
+            "streams": [_stream(0, "audio", codec_name="aac")],
+        }
+    )
+    assert dict(cdek.tags)["asin"] == "B00CDEK123"
+    assert cdek.chapters == 0
+
+    direct = read_probe(
+        {
+            "format": {"tags": {"ASIN": "B00DIRECT1"}},
+            "streams": [_stream(0, "audio", codec_name="aac")],
+        }
+    )
+    assert dict(direct.tags)["asin"] == "B00DIRECT1"
+
+    legacy = json.loads(facts.to_json())
+    del legacy["chapters"]
+    restored = MediaFacts.from_stored(json.dumps(legacy))
+    assert restored is not None
+    assert restored.chapters == 0
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg and ffprobe")
+def test_ffprobe_reads_real_m4b_with_itunes_freeform_asin_atom_and_chapters(
+    tmp_path: Path,
+) -> None:
+    metadata = tmp_path / "chapters.txt"
+    metadata.write_text(
+        ";FFMETADATA1\n"
+        "[CHAPTER]\n"
+        "TIMEBASE=1/1000\n"
+        "START=0\n"
+        "END=100\n"
+        "title=Chapter 1\n"
+        "[CHAPTER]\n"
+        "TIMEBASE=1/1000\n"
+        "START=100\n"
+        "END=200\n"
+        "title=Chapter 2\n",
+        encoding="utf-8",
+    )
+    book = tmp_path / "book.m4b"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=22050:cl=mono:d=0.2",
+            "-i",
+            str(metadata),
+            "-map",
+            "0:a",
+            "-map_metadata",
+            "1",
+            "-map_chapters",
+            "1",
+            "-c:a",
+            "aac",
+            str(book),
+        ],
+        check=True,
+        timeout=60,
+    )
+    _append_itunes_asin_atom(book, "B002V02KPU")
+
+    facts = FfprobeReader(shutil.which("ffprobe") or "ffprobe").read(book)
+
+    assert facts.video is None
+    assert facts.audio
+    assert facts.chapters >= 1
+    assert dict(facts.tags)["asin"] == "B002V02KPU"

@@ -12,10 +12,20 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from solarr_parser import Language, Modifier, Quality, Resolution, Source
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from solarr.media_info import MediaFacts
+
 __all__ = [
+    "AUDIOBOOK_DEFINITIONS",
+    "AUDIOBOOK_DOMAIN",
+    "DEFAULT_AUDIOBOOK_PROFILE",
+    "DEFAULT_AUDIOBOOK_PROFILE_KEY",
     "DEFAULT_DEFINITIONS",
     "DEFAULT_PROFILE",
     "DEFAULT_PROFILE_KEY",
@@ -26,10 +36,13 @@ __all__ = [
     "QualityProfile",
     "QualityProfileInUseError",
     "QualityRegistry",
+    "grade_audio_facts",
 ]
 
 #: Quality domain shared by the built-in video media types (movies and TV).
 VIDEO_DOMAIN = "video"
+#: Quality domain used by audiobooks.
+AUDIOBOOK_DOMAIN = "audiobook"
 
 
 class QualityProfileInUseError(Exception):
@@ -143,6 +156,17 @@ DEFAULT_DEFINITIONS: tuple[QualityDefinition, ...] = (
     ),
     QualityDefinition("raw-hd", "Raw-HD", Source.TV, _HD, Modifier.RAWHD),
     QualityDefinition("br-disk", "BR-DISK", Source.BLURAY, _HD, Modifier.BRDISK),
+)
+
+AUDIOBOOK_DEFINITIONS: tuple[QualityDefinition, ...] = (
+    QualityDefinition("unknown", "Unknown", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("mp3-low", "MP3 Low (<96 kbps)", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("mp3-standard", "MP3 Standard (96-191 kbps)", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("mp3-high", "MP3 High (192+ kbps)", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("aac-standard", "AAC/M4A Standard", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("m4b-standard", "M4B Standard (<128 kbps)", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("m4b-high", "M4B High (128+ kbps)", domain=AUDIOBOOK_DOMAIN),
+    QualityDefinition("flac", "FLAC Lossless", domain=AUDIOBOOK_DOMAIN),
 )
 
 
@@ -275,6 +299,50 @@ DEFAULT_PROFILE = QualityProfile(
     tuple(QualityGroup((definition_id,)) for definition_id in _DEFAULT_PROFILE_DEFINITIONS),
 )
 
+DEFAULT_AUDIOBOOK_PROFILE_KEY = "default-audiobook"
+
+DEFAULT_AUDIOBOOK_PROFILE = QualityProfile(
+    None,
+    DEFAULT_AUDIOBOOK_PROFILE_KEY,
+    "Any Audiobook",
+    tuple(
+        QualityGroup((definition.id,))
+        for definition in AUDIOBOOK_DEFINITIONS
+        if definition.id != "unknown"
+    ),
+    domain=AUDIOBOOK_DOMAIN,
+)
+
+
+def grade_audio_facts(facts: MediaFacts | None, path: Path) -> str:
+    """Map probed audio facts (or container suffix) to an audiobook definition id."""
+
+    suffix = path.suffix.lower()
+    if facts is not None and facts.audio:
+        track = facts.audio[0]
+        codec = track.codec.casefold()
+        bitrate = track.bitrate
+        if codec in {"flac", "alac"} or suffix == ".flac":
+            return "flac"
+        if suffix == ".m4b":
+            return "m4b-high" if bitrate >= 128_000 else "m4b-standard"
+        if codec == "mp3" or suffix == ".mp3":
+            if bitrate >= 192_000:
+                return "mp3-high"
+            if bitrate == 0 or bitrate >= 96_000:
+                return "mp3-standard"
+            return "mp3-low"
+        if codec in {"aac", "opus", "vorbis"} or suffix in {".m4a", ".aac", ".opus", ".ogg"}:
+            return "aac-standard"
+        return "unknown"
+    return {
+        ".flac": "flac",
+        ".m4b": "m4b-standard",
+        ".m4a": "aac-standard",
+        ".aac": "aac-standard",
+        ".mp3": "mp3-standard",
+    }.get(suffix, "unknown")
+
 
 class QualityRegistry:
     """The ordered quality definitions one domain recognizes."""
@@ -360,7 +428,13 @@ class QualityCatalog:
         domains: Mapping[str, tuple[QualityRegistry, QualityProfile]] | None = None,
     ) -> None:
         entries = (
-            {VIDEO_DOMAIN: (QualityRegistry(), DEFAULT_PROFILE)}
+            {
+                VIDEO_DOMAIN: (QualityRegistry(), DEFAULT_PROFILE),
+                AUDIOBOOK_DOMAIN: (
+                    QualityRegistry(AUDIOBOOK_DEFINITIONS, domain=AUDIOBOOK_DOMAIN),
+                    DEFAULT_AUDIOBOOK_PROFILE,
+                ),
+            }
             if domains is None
             else dict(domains)
         )
@@ -389,7 +463,13 @@ class QualityCatalog:
         """Catalog containing the default built-in quality domains."""
 
         video_registry = QualityRegistry() if registry is None else registry
-        return cls({VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE)})
+        audiobook_registry = QualityRegistry(AUDIOBOOK_DEFINITIONS, domain=AUDIOBOOK_DOMAIN)
+        return cls(
+            {
+                VIDEO_DOMAIN: (video_registry, DEFAULT_PROFILE),
+                AUDIOBOOK_DOMAIN: (audiobook_registry, DEFAULT_AUDIOBOOK_PROFILE),
+            }
+        )
 
     @property
     def domains(self) -> tuple[str, ...]:

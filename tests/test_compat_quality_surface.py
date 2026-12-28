@@ -1083,3 +1083,110 @@ def test_non_video_quality_profile_does_not_project_to_sonarr_or_radarr(
     for surface in ("sonarr", "radarr"):
         listed = _get(client, f"/{surface}/api/v3/qualityprofile")
         assert [row["name"] for row in listed] == ["Video-Hd"]
+
+
+def test_upstream_importer_does_not_recover_non_video_quality_profile(
+    tmp_path: Path,
+) -> None:
+    from solarr.compat.importers import SONARR, UpstreamImporter
+    from solarr.library import LibraryDetailService, RootFolderService
+    from solarr.naming import NamingService
+    from solarr.profiles import QualityProfileService
+    from solarr.quality import QualityGroup, QualityProfile
+    from solarr.storage import (
+        ImportMappingStore,
+        ItemMonitoringStore,
+        LibraryStore,
+        QualityProfileStore,
+        RootFolderStore,
+        TargetDetailStore,
+        migrate,
+    )
+    from solarr.storage.naming import NamingSettingsStore
+    from solarr.upgrades import ItemFileService
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    writes = WriteCoordinator()
+    registry = QualityRegistry()
+    try:
+        profile_store = QualityProfileStore(engine)
+        profile_store.add(
+            QualityProfile(
+                None,
+                "hd-1080p",
+                "HD-1080p",
+                (QualityGroup(("m4b-high",)),),
+                domain="audiobook",
+            )
+        )
+        upstream = tmp_path / "sonarr.db"
+        connection = sqlite3.connect(upstream)
+        try:
+            connection.execute(
+                "CREATE TABLE CustomFormats (Id INTEGER PRIMARY KEY, Name TEXT, Specifications TEXT)"
+            )
+            connection.execute(
+                "CREATE TABLE QualityProfiles ("
+                "Id INTEGER PRIMARY KEY, Name TEXT, Cutoff INTEGER, Items TEXT, "
+                "MinFormatScore INTEGER, CutoffFormatScore INTEGER, "
+                "UpgradeAllowed INTEGER, FormatItems TEXT)"
+            )
+            connection.execute(
+                "INSERT INTO QualityProfiles VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    1,
+                    "HD-1080p",
+                    7,
+                    json.dumps(
+                        [
+                            {
+                                "quality": {"id": 7, "name": "Bluray-1080p"},
+                                "items": [],
+                                "allowed": True,
+                            }
+                        ]
+                    ),
+                    0,
+                    0,
+                    1,
+                    "[]",
+                ),
+            )
+            connection.execute(
+                "CREATE TABLE Series (Id INTEGER PRIMARY KEY, Title TEXT, Path TEXT)"
+            )
+            connection.execute("CREATE TABLE Episodes (SeriesId INTEGER)")
+            connection.execute(
+                "CREATE TABLE EpisodeFiles ("
+                "Id INTEGER PRIMARY KEY, SeriesId INTEGER, RelativePath TEXT, "
+                "Size INTEGER, Quality TEXT, SceneName TEXT)"
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        from solarr.storage import ItemFileStore
+
+        importer = UpstreamImporter(
+            LibraryStore(engine=engine),
+            QualityProfileService(registry, profile_store, writes),
+            CustomFormatService(CustomFormatStore(engine), writes),
+            ItemFileService(ItemFileStore(engine), writes),
+            ImportMappingStore(engine),
+            RootFolderService(RootFolderStore(engine), writes),
+            LibraryDetailService(TargetDetailStore(engine), ItemMonitoringStore(engine), writes),
+            NamingService({}, NamingSettingsStore(engine), writes),
+            recover_unmapped=True,
+        )
+        report = importer.run(SONARR, upstream)
+
+        # The audiobook profile must be left untouched; Sonarr gets its own video profile.
+        assert profile_store.get("hd-1080p").domain == "audiobook"
+        video_profile = profile_store.get("hd-1080p-sonarr")
+        assert video_profile.domain == "video"
+        assert video_profile.definition_ids == {"bluray-1080p"}
+        assert all(note.kind != "recovered" for note in report.notes)
+    finally:
+        engine.dispose()

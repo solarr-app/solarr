@@ -89,6 +89,10 @@ _TAG_NAMES = (
     "title", "artist", "album", "album_artist", "composer", "genre", "date",
     "disc", "track", "asin", "isbn", "publisher", "comment",
 )  # fmt: skip
+_TAG_ALIASES = {
+    "audible_asin": "asin",
+    "cdek": "asin",
+}
 #: Characters kept of one tag value: room for any title or list of authors and
 #: the start of a long description, while a hostile file cannot swell its row.
 _TAG_LIMIT = 1024
@@ -154,6 +158,8 @@ class MediaFacts:
     #: container, else in an Ogg audio file from its first audio stream. A
     #: reading stored before tags were kept has none.
     tags: tuple[tuple[str, str], ...] = ()
+    #: Number of chapters reported by ffprobe (``-show_chapters``).
+    chapters: int = 0
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
@@ -169,6 +175,7 @@ class MediaFacts:
             tuple(AudioTrack(**track) for track in data.get("audio", [])),
             tuple(SubtitleTrack(**track) for track in data.get("subtitles", [])),
             tuple((name, value) for name, value in data.get("tags", [])),
+            data.get("chapters", 0),
         )
 
     @classmethod
@@ -179,6 +186,8 @@ class MediaFacts:
         try:
             facts = cls.from_json(text)
             if not isinstance(facts.container, str) or not math.isfinite(facts.duration_seconds):
+                return None
+            if type(facts.chapters) is not int or facts.chapters < 0:
                 return None
             for track, template in (
                 *(([(facts.video, VideoTrack(""))]) if facts.video is not None else []),
@@ -255,7 +264,8 @@ def _kept_tags(*sections: Json) -> tuple[tuple[str, str], ...]:
     found: dict[str, str] = {}
     for section in sections:
         for key, value in _tags(section).items():
-            name = key.casefold()
+            raw = key.casefold()
+            name = _TAG_ALIASES.get(raw, raw)
             if name in _TAG_NAMES and name not in found and (text := _tag_value(value)):
                 found[name] = text
     return tuple((name, found[name]) for name in _TAG_NAMES if name in found)
@@ -471,7 +481,13 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
     # stream's tags name the track ("Commentary"), not the file.
     stream_comments = audio_streams[:1] if container == "ogg" and video_stream is None else []
     tags = _kept_tags(format_section, *stream_comments)
-    return MediaFacts(container, duration, video, audio, subtitles, tags)
+    raw_chapters = document.get("chapters")
+    chapters = (
+        sum(1 for entry in cast(list[object], raw_chapters) if isinstance(entry, dict))
+        if isinstance(raw_chapters, list)
+        else 0
+    )
+    return MediaFacts(container, duration, video, audio, subtitles, tags, chapters)
 
 
 class UnreadableVideo(ValueError):
@@ -586,7 +602,7 @@ class FfprobeReader:
         if limit <= 0:
             raise subprocess.TimeoutExpired(self._ffprobe, limit)
         self._deadline = monotonic() + limit
-        streams = ("-show_format", "-show_streams")
+        streams = ("-show_format", "-show_streams", "-show_chapters")
         try:
             document = self._document(path, "-probesize", "50000000", *streams)
         except ValueError as error:

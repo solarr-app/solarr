@@ -437,3 +437,91 @@ def test_effective_uses_per_domain_default_profile(tmp_path: Path) -> None:
         }
     finally:
         engine.dispose()
+
+
+def test_quality_catalog_default_exposes_video_and_audiobook_domains() -> None:
+    from solarr.quality import (
+        AUDIOBOOK_DEFINITIONS,
+        AUDIOBOOK_DOMAIN,
+        DEFAULT_AUDIOBOOK_PROFILE,
+        DEFAULT_AUDIOBOOK_PROFILE_KEY,
+        VIDEO_DOMAIN,
+        QualityCatalog,
+    )
+
+    catalog = QualityCatalog.default()
+
+    assert catalog.domains == (VIDEO_DOMAIN, AUDIOBOOK_DOMAIN)
+    assert AUDIOBOOK_DOMAIN == "audiobook"
+    assert DEFAULT_AUDIOBOOK_PROFILE_KEY == "default-audiobook"
+    assert catalog.default_profile(VIDEO_DOMAIN) == DEFAULT_PROFILE
+    assert catalog.default_profile(AUDIOBOOK_DOMAIN) == DEFAULT_AUDIOBOOK_PROFILE
+    assert DEFAULT_AUDIOBOOK_PROFILE.key == DEFAULT_AUDIOBOOK_PROFILE_KEY
+    assert DEFAULT_AUDIOBOOK_PROFILE.domain == AUDIOBOOK_DOMAIN
+
+    audio_registry = catalog.registry(AUDIOBOOK_DOMAIN)
+    assert audio_registry.definitions == AUDIOBOOK_DEFINITIONS
+    assert [definition.id for definition in AUDIOBOOK_DEFINITIONS] == [
+        "unknown",
+        "mp3-low",
+        "mp3-standard",
+        "mp3-high",
+        "aac-standard",
+        "m4b-standard",
+        "m4b-high",
+        "flac",
+    ]
+    assert all(definition.domain == AUDIOBOOK_DOMAIN for definition in AUDIOBOOK_DEFINITIONS)
+    assert "unknown" not in DEFAULT_AUDIOBOOK_PROFILE.definition_ids
+    assert set(DEFAULT_AUDIOBOOK_PROFILE.definition_ids) == {
+        "mp3-low",
+        "mp3-standard",
+        "mp3-high",
+        "aac-standard",
+        "m4b-standard",
+        "m4b-high",
+        "flac",
+    }
+
+
+def test_grade_audio_facts_ranks_flac_m4b_aac_and_mp3_bitrates() -> None:
+    from solarr.media_info import AudioTrack, MediaFacts
+    from solarr.quality import AUDIOBOOK_DEFINITIONS, AUDIOBOOK_DOMAIN, grade_audio_facts
+
+    registry = QualityRegistry(AUDIOBOOK_DEFINITIONS, domain=AUDIOBOOK_DOMAIN)
+
+    def facts(codec: str, bitrate: int) -> MediaFacts:
+        return MediaFacts("mp4", 3600.0, None, (AudioTrack(codec, bitrate=bitrate),))
+
+    mp3_low = grade_audio_facts(facts("mp3", 64_000), Path("book.mp3"))
+    mp3_std = grade_audio_facts(facts("mp3", 128_000), Path("book.mp3"))
+    mp3_high = grade_audio_facts(facts("mp3", 192_000), Path("book.mp3"))
+    aac_std = grade_audio_facts(facts("aac", 96_000), Path("book.m4a"))
+    m4b_std = grade_audio_facts(facts("aac", 64_000), Path("book.m4b"))
+    m4b_high = grade_audio_facts(facts("aac", 128_000), Path("book.m4b"))
+    flac = grade_audio_facts(facts("flac", 500_000), Path("book.flac"))
+
+    assert (mp3_low, mp3_std, mp3_high, aac_std, m4b_std, m4b_high, flac) == (
+        "mp3-low",
+        "mp3-standard",
+        "mp3-high",
+        "aac-standard",
+        "m4b-standard",
+        "m4b-high",
+        "flac",
+    )
+    assert (
+        registry.rank(mp3_low)
+        < registry.rank(mp3_std)
+        < registry.rank(mp3_high)
+        < registry.rank(aac_std)
+        < registry.rank(m4b_std)
+        < registry.rank(m4b_high)
+        < registry.rank(flac)
+    )
+    # Missing probe falls back to container suffix, or unknown when unrecognized.
+    assert grade_audio_facts(None, Path("book.flac")) == "flac"
+    assert grade_audio_facts(None, Path("book.m4b")) == "m4b-standard"
+    assert grade_audio_facts(None, Path("book.m4a")) == "aac-standard"
+    assert grade_audio_facts(None, Path("book.mp3")) == "mp3-standard"
+    assert grade_audio_facts(None, Path("book.bin")) == "unknown"
