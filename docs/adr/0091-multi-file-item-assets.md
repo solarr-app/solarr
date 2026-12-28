@@ -1,6 +1,6 @@
 # ADR-0091: multi-file item assets, `incomplete` files and the publication journal
 
-- Status: accepted; implemented for automatic import and for the journal half of manual import (no built-in media type yet has units of several files; organizing them is not yet supported)
+- Status: accepted; implemented for automatic import and for manual import, unit selection included (audiobooks have units of several files; organizing them is not yet supported)
 - Amended: 2026-12-28, journal entries of manual imports (section 4, "Manual entries"), and publishing a free name by hard link instead of `os.replace` (section 4, "Publishing")
 - Date: 2026-12-28
 - Scope: the file-record model (`item_files` header and `item_file_parts`), what
@@ -342,8 +342,10 @@ the table.
 - **Organize.** A preview of a multi-part item is blocked, with the explicit
   reason that grouped organization of several files is not yet supported. The
   blocking reason stays until grouped organization lands.
-- **Manual import.** Plan 2 keeps service-level part checks for multi-part units
-  in `manual_import.py`. Unit selection in the API and UI comes in Plan 3.
+- **Manual import.** A scan lists a unit of several files as one entry with its
+  parts, and preview and import take its `paths`. The host checks the parts in
+  `manual_import.py` and accepts any list of them, so the web UI can take apart
+  a unit the host is unsure of and match loose files together.
 
 ## Requirements from ADR-0081
 
