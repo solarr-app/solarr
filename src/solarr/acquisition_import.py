@@ -1282,6 +1282,8 @@ class ImportPlacement:
                 format_score=record.format_score,
                 release_title=release.title,
                 acquisition_id=record.id,
+                # The present file's parts do not add up to the release's size.
+                parts=(),
             )
             reason = _not_an_upgrade(policy, incoming, present, several=len(record.item_keys) > 1)
             if reason is not None:

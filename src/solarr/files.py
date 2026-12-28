@@ -10,6 +10,7 @@ title rather than read back out of this record.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -18,7 +19,7 @@ from solarr.media import LibraryTarget
 from solarr.media_info import VIDEO_SUFFIXES
 from solarr_parser import Revision
 
-__all__ = ["VIDEO_SUFFIXES", "ItemFile", "ItemFilePart", "PartRole"]
+__all__ = ["VIDEO_SUFFIXES", "ItemFile", "ItemFilePart", "PartRole", "header_of"]
 
 PartRole = Literal["primary", "supplemental"]
 
@@ -44,6 +45,21 @@ class ItemFilePart:
             raise ValueError("item file part size cannot be negative")
 
 
+def header_of(parts: Iterable[ItemFilePart]) -> tuple[str, int | None]:
+    """The path and size an item file with ``parts`` has.
+
+    The path is the first primary part's by position; parts with none are
+    refused. The size is the sum of every part's, or None if any is unknown.
+    """
+
+    ordered = sorted(parts, key=lambda part: part.position)
+    path = next((part.path for part in ordered if part.role == "primary"), None)
+    if path is None:
+        raise ValueError("an item file needs a primary part")
+    sizes = [part.size for part in ordered if part.size is not None]
+    return path, sum(sizes) if len(sizes) == len(ordered) else None
+
+
 @dataclass(frozen=True, slots=True)
 class ItemFile:
     id: int | None
@@ -65,8 +81,9 @@ class ItemFile:
     # write without it keeps the stored instant, so a rename or rescan does
     # not make an old file new.
     added: datetime | None = None
-    # In position order. Then ``path`` is the first primary part's and ``size``
-    # their total; the store derives both. Empty means ``path`` is the one file.
+    # In position order. Then ``path`` and ``size`` must be what ``header_of``
+    # makes of them, so changing either means changing the parts too. Empty
+    # means ``path`` is the one file.
     parts: tuple[ItemFilePart, ...] = ()
 
     @property
@@ -95,6 +112,8 @@ class ItemFile:
                 raise ValueError(f"item file {label} must be non-blank")
         if self.size is not None and self.size < 0:
             raise ValueError("item file size cannot be negative")
+        if self.parts and (self.path, self.size) != header_of(self.parts):
+            raise ValueError("item file path or size disagrees with its parts")
         # A naive instant would be read as the host's local time when stored,
         # and compared against UTC instants it cannot be ordered with.
         if self.added is not None and self.added.utcoffset() is None:

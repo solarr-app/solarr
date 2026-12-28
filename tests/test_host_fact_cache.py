@@ -58,9 +58,9 @@ def test_file_writes_are_seen(tmp_path: Path) -> None:
     assert set(store.present()[SERIES]) == {"s01e02"}
 
     with sqlite3.connect(database) as connection:
-        connection.execute("UPDATE item_files SET path = '/elsewhere.mkv'")
-    assert store.present()[SERIES]["s01e02"].path == "/elsewhere.mkv"
-    assert [item.path for item in store.list()] == ["/elsewhere.mkv"]
+        connection.execute("UPDATE item_files SET release_title = 'Elsewhere'")
+    assert store.present()[SERIES]["s01e02"].release_title == "Elsewhere"
+    assert [item.release_title for item in store.list()] == ["Elsewhere"]
 
     with sqlite3.connect(database) as connection:
         connection.execute("DELETE FROM item_files")

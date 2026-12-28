@@ -14,7 +14,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine
 
 import solarr.storage.database
-from solarr.files import ItemFile, ItemFilePart
+from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import (
     ClaimCoordinator,
     EpisodeRecord,
@@ -724,6 +724,12 @@ def test_migration_0061_backfills_single_and_shared_multi_episode_files_preservi
     engine = create_library_engine(database)
     try:
         assert [file.id for file in ItemFileStore(engine).at_path("/tv/Show/double.mkv")] == [7, 8]
+        # A size never known stays readable, as the part and the header agree.
+        assert [(file.id, file.size) for file in ItemFileStore(engine).list()] == [
+            (4, None),
+            (7, 10),
+            (8, 10),
+        ]
     finally:
         engine.dispose()
 
@@ -759,8 +765,8 @@ BOOK = LibraryTarget("movie", "book")
 
 
 def _book(*parts: ItemFilePart, item_key: str = "main") -> ItemFile:
-    # The header names a part no caller passed: the store derives its own.
-    return ItemFile(None, BOOK, item_key, "/ignored", "unknown", size=999, parts=parts)
+    path, size = header_of(parts)
+    return ItemFile(None, BOOK, item_key, path, "unknown", size=size, parts=parts)
 
 
 def test_item_file_store_round_trips_multi_part_item_and_resolves_targets_at_any_part(
@@ -839,6 +845,67 @@ def test_a_header_needs_a_primary_part(tmp_path: Path) -> None:
         store = ItemFileStore(engine)
         with pytest.raises(ValueError, match="primary part"):
             store.record(_book(ItemFilePart("/books/cover.pdf", "supplemental")))
+        with pytest.raises(ValueError, match="primary part"):
+            ItemFile(
+                None,
+                BOOK,
+                "main",
+                "/books/cover.pdf",
+                "unknown",
+                parts=(ItemFilePart("/books/cover.pdf", "supplemental"),),
+            )
         assert store.list() == ()
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("path", "size"),
+    [
+        ("/books/2.mp3", 30),
+        ("/books/cover.pdf", 30),
+        ("/books/1.mp3", 10),
+        ("/books/1.mp3", None),
+    ],
+)
+def test_a_header_that_disagrees_with_its_parts_is_refused(path: str, size: int | None) -> None:
+    parts = (
+        ItemFilePart("/books/2.mp3", size=20, position=2),
+        ItemFilePart("/books/1.mp3", size=10, position=1),
+        ItemFilePart("/books/cover.pdf", "supplemental", 0, 0),
+    )
+    ItemFile(None, BOOK, "main", "/books/1.mp3", "unknown", size=30, parts=parts)
+
+    with pytest.raises(ValueError, match="disagrees with its parts"):
+        ItemFile(None, BOOK, "main", path, "unknown", size=size, parts=parts)
+
+
+def test_recording_an_identical_file_again_changes_nothing(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+
+    def stamps() -> list[list[tuple[object, ...]]]:
+        return [
+            _rows(database, "SELECT * FROM catalog_generation WHERE id IN (3, 6) ORDER BY id"),
+            _rows(database, "SELECT * FROM target_revisions"),
+            _rows(database, "SELECT * FROM item_file_parts"),
+        ]
+
+    try:
+        store = ItemFileStore(engine)
+        several = _book(
+            ItemFilePart("/books/1.mp3", size=1),
+            ItemFilePart("/books/2.mp3", position=1),
+        )
+        single = ItemFile(None, BOOK, "other", "/books/other.m4b", "unknown", size=5)
+        for item_file in (several, single):
+            recorded = store.record(item_file)
+            before = stamps()
+
+            store.record(item_file)
+            store.record(recorded)
+
+            assert stamps() == before
     finally:
         engine.dispose()

@@ -11,7 +11,7 @@ from typing import Any, cast
 from sqlalchemy import ColumnElement, CursorResult, Engine, delete, select
 from sqlalchemy.orm import Session, aliased
 
-from solarr.files import ItemFile, ItemFilePart, PartRole
+from solarr.files import ItemFile, ItemFilePart, PartRole, header_of
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 from solarr_parser import Revision
@@ -65,16 +65,6 @@ def _assembled(entries: Sequence[tuple[LibraryTarget, Mapping[str, ItemFile]]]) 
         key=_stored_id,
     )
     return _HeldFiles(tuple(files), MappingProxyType(by_target))
-
-
-def header_of(parts: Sequence[ItemFilePart]) -> tuple[str, int | None]:
-    """The header's path and size for ``parts``, given in position order."""
-
-    path = next((part.path for part in parts if part.role == "primary"), None)
-    if path is None:
-        raise ValueError("an item file needs a primary part")
-    sizes = [part.size for part in parts if part.size is not None]
-    return path, sum(sizes) if len(sizes) == len(parts) else None
 
 
 def read_parts(session: Session, *where: ColumnElement[bool]) -> dict[int, list[ItemFilePart]]:
@@ -172,8 +162,8 @@ class ItemFileStore:
     def record(self, item_file: ItemFile) -> ItemFile:
         """Write the present file, replacing whatever the item had before.
 
-        Its parts replace the stored ones, and the header's path and size come
-        from them. Without parts, ``path`` and ``size`` are the one primary part.
+        Its parts replace the stored ones where they differ. Without parts,
+        ``path`` and ``size`` are the one primary part.
 
         An import is the item's new truth rather than an addition to it, so
         this is one operation instead of an add-or-replace pair the callers
@@ -212,19 +202,25 @@ class ItemFileStore:
             if item_file.added is not None:
                 row.added = item_file.added.astimezone(UTC).replace(tzinfo=None)
             session.flush()
-            session.execute(delete(ItemFilePartRow).where(ItemFilePartRow.item_file_id == row.id))
-            session.add_all(
-                ItemFilePartRow(
-                    item_file_id=row.id,
-                    position=part.position,
-                    path=part.path,
-                    role=part.role,
-                    size=part.size,
-                    missing=part.missing,
+            # Rewriting equal parts would move the change counters, and a
+            # repeated import would make every reader read every target again.
+            stored = read_parts(session, ItemFileRow.id == row.id).get(row.id, [])
+            if tuple(stored) != parts:
+                session.execute(
+                    delete(ItemFilePartRow).where(ItemFilePartRow.item_file_id == row.id)
                 )
-                for part in parts
-            )
-            session.flush()
+                session.add_all(
+                    ItemFilePartRow(
+                        item_file_id=row.id,
+                        position=part.position,
+                        path=part.path,
+                        role=part.role,
+                        size=part.size,
+                        missing=part.missing,
+                    )
+                    for part in parts
+                )
+                session.flush()
             project_item_file(
                 session,
                 native_target_key(item_file.target.owner, item_file.target.key),

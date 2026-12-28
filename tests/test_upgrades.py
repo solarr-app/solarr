@@ -565,7 +565,14 @@ def test_item_files_round_trip_and_one_item_keeps_one_file(tmp_path: Path) -> No
     # keeps the stored instant.
     added = datetime(2026, 10, 1, 12, tzinfo=UTC)
     files.record(replace(second, added=added))
-    renamed = files.record(replace(second, path="/library/renamed.mkv"))
+    renamed = files.record(
+        replace(
+            second,
+            path="/library/renamed.mkv",
+            parts=(replace(second.parts[0], path="/library/renamed.mkv"),),
+        )
+    )
+    assert renamed.path == "/library/renamed.mkv"
     assert renamed.added == added
     # A naive instant cannot be ordered against UTC ones, so it is refused.
     with pytest.raises(ValueError, match="must carry a time zone"):

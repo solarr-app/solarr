@@ -5,7 +5,9 @@ holds their names, and every existing record gets the one primary part it
 already describes. The stamping triggers (catalog counters 3 and 6, migrations
 0041 and 0051) are created after that backfill, so no existing target is
 stamped. A later migration that rebuilds this table drops them and must create
-them again.
+them again. One that batch-rebuilds ``item_files`` must drop the
+``target_revision_item_file_parts_*`` triggers first and create them again
+afterwards, because they read that table.
 
 SQLite DDL is not rolled back, so the upgrade refuses before its first statement
 while an organization operation is still ``queued`` or ``running``.

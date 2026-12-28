@@ -26,7 +26,7 @@ import solarr.file_organization
 import solarr.manual_import
 from solarr.api import create_app
 from solarr.file_organization import ManagedLocation, OrganizationEntry
-from solarr.files import ItemFile, ItemFilePart
+from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import LibraryTarget
 from solarr.storage import (
     FileOrganizationStore,
@@ -775,7 +775,8 @@ def test_file_organization_commit_repath_updates_header_and_part_path_atomically
             ("s01e01", (ItemFilePart(old, size=3),)),
             ("s01e02", (ItemFilePart(other, size=1), ItemFilePart(old, size=3, position=1))),
         ):
-            files.record(ItemFile(None, TARGET, item, old, "unknown", parts=parts))
+            path, size = header_of(parts)
+            files.record(ItemFile(None, TARGET, item, path, "unknown", size=size, parts=parts))
         if not first_part_holder:
             files.forget(TARGET, "s01e01")
         records = files.list(TARGET)

@@ -22,11 +22,12 @@ from solarr.file_organization import (
     OrganizationEntry,
     OrganizationOperation,
 )
+from solarr.files import header_of
 from solarr.jobs import JobState
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 
-from .files import header_of, holds_path, read_parts
+from .files import holds_path, read_parts
 from .projection import native_target_key, project_item_file
 from .schema import (
     FileOrganizationEntryRow,
