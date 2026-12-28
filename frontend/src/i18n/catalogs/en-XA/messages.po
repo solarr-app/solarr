@@ -55,6 +55,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.match"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.items.files.removed"
 msgstr ""
 
@@ -530,6 +535,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.items"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.toggle.active"
 msgstr ""
 
@@ -616,6 +626,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.group.counts"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.destination.range"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -1691,6 +1706,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.monitoring.preset.all"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.all"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4060,6 +4080,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.order"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.parts"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.start.hint"
 msgstr ""
 
@@ -4296,6 +4326,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "activity.toast.grabbed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.tick"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5056,6 +5091,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "page.componentStates.longStrings"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.group.loose"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5835,6 +5875,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.empty.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.mediaServer"
 msgstr ""
 
@@ -5966,11 +6011,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "library.empty"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "import.empty.title"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -8380,6 +8420,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.separate"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "kind.series.plural"
 msgstr ""
 
@@ -10315,6 +10360,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.hint"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.qualities.hint"
 msgstr ""
 
@@ -10971,11 +11021,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "history.detail.message"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "import.items"
 msgstr ""
 
 #. js-lingui-explicit-id

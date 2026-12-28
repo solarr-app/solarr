@@ -1856,6 +1856,8 @@ export type ManualImportFile = {
   path: string
   target: string
   itemKeys: readonly string[]
+  /** Every file of an item of several, ``path`` among them, in import order. */
+  paths?: readonly string[] | undefined
 }
 
 export type ManualImportInput = {
@@ -1869,6 +1871,7 @@ function manualImportBody(input: ManualImportInput) {
     files: input.files.map((file) => ({
       item_keys: [...file.itemKeys],
       path: file.path,
+      ...(file.paths === undefined ? {} : { paths: [...file.paths] }),
       target: file.target,
     })),
   }

@@ -38,7 +38,9 @@ import { AddForImport } from './import-add'
 import {
   candidateTitle,
   commonFolder,
+  fileCount,
   importGroups,
+  isLoose,
   type ImportGroup,
   type ImportNeed,
 } from './import-groups'
@@ -58,6 +60,8 @@ type Choice = {
   /** What the match names beside its title; empty when the title says it. */
   itemSummary: string
   preview: ManualImportPreviewResponse
+  /** The files a person put together, in order; the scan lists them apart. */
+  byHand?: readonly string[] | undefined
 }
 
 const resultTone: Record<ManualImportResultResponse['status'], StatusTone> = {
@@ -70,6 +74,31 @@ const resultLabel: Record<ManualImportResultResponse['status'], MessageKey> = {
   already_imported: 'import.result.already',
   failed: 'import.result.failed',
   imported: 'import.result.imported',
+}
+
+/** What a request has to name beside ``path``: nothing for a single file. */
+function pathsOf(file: ManualImportFileResponse): readonly string[] | undefined {
+  return file.parts.length > 1 ? file.parts.map((part) => part.path) : undefined
+}
+
+/** Several one-file rows as the one row a person made of them. */
+function together(members: readonly ManualImportFileResponse[]): ManualImportFileResponse | null {
+  const [lead] = members
+  if (lead === undefined) return null
+  const candidates = new Map(
+    members.flatMap((member) => member.candidates.map((found) => [found.target, found])),
+  )
+  return {
+    ...lead,
+    candidates: [...candidates.values()],
+    parts: members.map((member, index) => ({
+      path: member.path,
+      position: index + 1,
+      size: member.size,
+    })),
+    reason: '',
+    size: members.reduce((sum, member) => sum + member.size, 0),
+  }
 }
 
 function initialChoices(scan: ManualImportScanResponse): Record<string, Choice> {
@@ -219,7 +248,32 @@ function Review({
   const failure = useFailureMessage()
   const run = useRunManualImport()
   const [corrections, setCorrections] = useState<Readonly<Record<string, Choice>>>({})
-  const choices = useMemo(() => ({ ...initialChoices(scan), ...corrections }), [corrections, scan])
+  // Hand-made rows, by first path. One whose files the folder no longer lists
+  // one by one is forgotten with its match.
+  const { choices, merged, taken } = useMemo(() => {
+    const listed = new Map(scan.files.map((file) => [file.path, file]))
+    const choices = initialChoices(scan)
+    const merged = new Map<string, ManualImportFileResponse>()
+    const taken = new Set<string>()
+    for (const [path, choice] of Object.entries(corrections)) {
+      if (!choice.byHand) {
+        choices[path] = choice
+        continue
+      }
+      const members = choice.byHand.flatMap((member) => {
+        const file = listed.get(member)
+        return file === undefined || file.parts.length > 0 ? [] : [file]
+      })
+      const row = members.length === choice.byHand.length ? together(members) : null
+      if (row === null) continue
+      choices[path] = choice
+      merged.set(path, row)
+      for (const member of members.slice(1)) taken.add(member.path)
+    }
+    return { choices, merged, taken }
+  }, [corrections, scan])
+  // Counts the times the folder was read again: nothing ticked survives one.
+  const [epoch, setEpoch] = useState(0)
   // Everything that can be imported is chosen until a person says otherwise.
   const [picks, setPicks] = useState<Readonly<Record<string, boolean>>>({})
   const [results, setResults] = useState<Readonly<Record<string, ManualImportResultResponse>>>({})
@@ -227,7 +281,14 @@ function Review({
   const [adding, setAdding] = useState<ImportGroup | null>(null)
   const [added, setAdded] = useState<{ title: string; isReading: boolean } | null>(null)
   const heading = useRef<HTMLSpanElement>(null)
-  const groups = useMemo(() => importGroups(t, scan.files), [scan.files, t])
+  const scanned = useMemo(() => importGroups(t, scan.files), [scan.files, t])
+  const groups = scanned.flatMap((group) => {
+    const files = group.files.flatMap((file) =>
+      taken.has(file.path) ? [] : [merged.get(file.path) ?? file],
+    )
+    return files.length === 0 ? [] : [{ ...group, files }]
+  })
+  const files = groups.flatMap((group) => group.files)
 
   // The group whose title was just added goes once its files match, and the
   // button that had the focus with it.
@@ -247,9 +308,15 @@ function Review({
   const importable = (path: string) =>
     choices[path]?.preview.status === 'ready' &&
     (results[path] === undefined || results[path].status === 'failed')
-  const ready = scan.files.filter((file) => importable(file.path))
+  const ready = files.filter((file) => importable(file.path))
   const isChosen = (path: string) => importable(path) && (picks[path] ?? true)
   const chosen = ready.filter((file) => isChosen(file.path))
+  const countOf = (rows: readonly ManualImportFileResponse[]) =>
+    rows.reduce((sum, file) => sum + fileCount(file), 0)
+  const rescan = () => {
+    setEpoch((count) => count + 1)
+    return onRescan()
+  }
   const pick = (files: readonly ManualImportFileResponse[], on: boolean) =>
     setPicks((current) => ({
       ...current,
@@ -263,7 +330,14 @@ function Review({
           const choice = choices[file.path]
           return choice === undefined
             ? []
-            : [{ itemKeys: choice.itemKeys, path: file.path, target: choice.target }]
+            : [
+                {
+                  itemKeys: choice.itemKeys,
+                  path: file.path,
+                  paths: pathsOf(file),
+                  target: choice.target,
+                },
+              ]
         }),
         folder: scan.folder,
       },
@@ -313,7 +387,7 @@ function Review({
           </>
         }
         hint={[
-          t('import.group.files', { count: group.files.length }),
+          t('import.group.files', { count: countOf(group.files) }),
           formatFileSize(group.files.reduce((sum, file) => sum + file.size, 0)),
           imported === 0 ? null : t('import.group.imported', { count: imported }),
           failed === 0 ? null : t('import.group.failed', { count: failed }),
@@ -339,6 +413,7 @@ function Review({
       >
         <GroupFiles
           choices={choices}
+          epoch={epoch}
           folder={scan.folder}
           group={group}
           importable={importable}
@@ -349,6 +424,12 @@ function Review({
             pick([file], true)
           }}
           onPick={(file, on) => pick([file], on)}
+          onSeparate={(file) => {
+            const without = <T,>(kept: Readonly<Record<string, T>>) =>
+              Object.fromEntries(Object.entries(kept).filter(([path]) => path !== file.path))
+            setCorrections(without)
+            setResults(without)
+          }}
           results={results}
           to={folder}
         />
@@ -372,7 +453,7 @@ function Review({
             isDisabled={ready.length === 0 || run.isPending}
             isIndeterminate={chosen.length > 0 && chosen.length < ready.length}
             isSelected={ready.length > 0 && chosen.length === ready.length}
-            label={t('import.selectReady', { count: ready.length })}
+            label={t('import.selectReady', { count: countOf(ready) })}
             onChange={(on) => pick(ready, on)}
           />
           <Button
@@ -381,7 +462,7 @@ function Review({
             onPress={start}
             variant="primary"
           >
-            {t(run.isPending ? 'import.running' : 'import.run', { count: chosen.length })}
+            {t(run.isPending ? 'import.running' : 'import.run', { count: countOf(chosen) })}
           </Button>
         </div>
         <p className="text-body-sm text-fg empty:hidden" role="status">
@@ -392,7 +473,7 @@ function Review({
         {rescanError === null ? null : (
           <ErrorState
             description={failure(rescanError, t('state.error.title'))}
-            onRetry={() => void onRescan()}
+            onRetry={() => void rescan()}
           />
         )}
         <WriteState
@@ -431,7 +512,7 @@ function Review({
           onAdded={(title) => {
             setAdding(null)
             setAdded({ isReading: true, title })
-            void onRescan().finally(() => setAdded({ isReading: false, title }))
+            void rescan().finally(() => setAdded({ isReading: false, title }))
           }}
           onClose={() => setAdding(null)}
           reading={adding.unmatched?.reading ?? null}
@@ -452,6 +533,7 @@ function Truncated() {
 
 type GroupFilesProps = {
   choices: Readonly<Record<string, Choice>>
+  epoch: number
   folder: string
   group: ImportGroup
   importable: (path: string) => boolean
@@ -459,6 +541,7 @@ type GroupFilesProps = {
   isDisabled: boolean
   onChoose: (file: ManualImportFileResponse, choice: Choice) => void
   onPick: (file: ManualImportFileResponse, on: boolean) => void
+  onSeparate: (file: ManualImportFileResponse) => void
   results: Readonly<Record<string, ManualImportResultResponse>>
   /** The folder every destination is in, which the group's line shows. */
   to: string | null
@@ -467,6 +550,7 @@ type GroupFilesProps = {
 /** One line per file; its path, destination and match editor are a fold away. */
 function GroupFiles({
   choices,
+  epoch,
   folder,
   group,
   importable,
@@ -474,6 +558,7 @@ function GroupFiles({
   isDisabled,
   onChoose,
   onPick,
+  onSeparate,
   results,
   to,
 }: Readonly<GroupFilesProps>) {
@@ -491,21 +576,83 @@ function GroupFiles({
     1 + group.files.findLastIndex((file) => results[file.path]?.status === 'failed'),
   )
   const more = group.files.length - shown
+
+  // Loose files ticked to be matched as one, until the folder is read again.
+  const [ticks, setTicks] = useState<{ epoch: number; paths: ReadonlySet<string> }>({
+    epoch,
+    paths: new Set(),
+  })
+  const loose = group.files.filter(
+    (file) => isLoose(file) && choices[file.path] === undefined && results[file.path] === undefined,
+  )
+  const groupable = loose.length > 1 ? new Set(loose.map((file) => file.path)) : null
+  const ticked =
+    ticks.epoch === epoch && groupable !== null
+      ? loose.filter((file) => ticks.paths.has(file.path))
+      : []
+  const tick = (paths: readonly string[], on: boolean) => {
+    const next = new Set(ticked.map((file) => file.path))
+    for (const path of paths) {
+      if (on) next.add(path)
+      else next.delete(path)
+    }
+    setTicks({ epoch, paths: next })
+  }
+  // The control pressed to group or separate goes with the press; focus
+  // follows to the row that resulted.
+  const container = useRef<HTMLDivElement>(null)
+  const follow = useRef<string | null>(null)
+  useEffect(() => {
+    if (follow.current === null) return
+    const box = container.current?.querySelector<HTMLInputElement>(
+      `[data-row="${CSS.escape(follow.current)}"] input`,
+    )
+    if (!box) return
+    follow.current = null
+    box.focus()
+  })
+
   return (
-    <>
+    <div className="grid gap-2" ref={container}>
+      {groupable === null ? null : (
+        <HandGroup
+          files={ticked}
+          folder={folder}
+          isAll={ticked.length === loose.length}
+          isDisabled={isDisabled}
+          onAll={(on) => tick([...groupable], on)}
+          onChoose={(lead, choice) => {
+            follow.current = lead.path
+            onChoose(lead, choice)
+            setTicks({ epoch, paths: new Set() })
+          }}
+        />
+      )}
       <DataTable
         caption={group.label}
         columns={
           [
             {
               cell: (file) => (
-                <Checkbox
-                  isDisabled={!importable(file.path) || isDisabled}
-                  isSelected={isChosen(file.path)}
-                  label={t('import.select', { path: file.path })}
-                  labelHidden
-                  onChange={(on) => onPick(file, on)}
-                />
+                <span data-row={file.path}>
+                  {groupable?.has(file.path) ? (
+                    <Checkbox
+                      isDisabled={isDisabled}
+                      isSelected={ticked.some((one) => one.path === file.path)}
+                      label={t('import.hand.tick', { path: file.path })}
+                      labelHidden
+                      onChange={(on) => tick([file.path], on)}
+                    />
+                  ) : (
+                    <Checkbox
+                      isDisabled={!importable(file.path) || isDisabled}
+                      isSelected={isChosen(file.path)}
+                      label={t('import.select', { path: file.path })}
+                      labelHidden
+                      onChange={(on) => onPick(file, on)}
+                    />
+                  )}
+                </span>
               ),
               header: t('import.column.select'),
               id: 'selected',
@@ -513,11 +660,7 @@ function GroupFiles({
               role: 'selection',
             },
             {
-              cell: (file) => (
-                <span className="font-mono text-body-sm [overflow-wrap:anywhere]">
-                  {file.path.split('/').at(-1)}
-                </span>
-              ),
+              cell: (file) => <FileName file={file} />,
               header: t('import.column.file'),
               id: 'file',
               mobilePriority: 'primary',
@@ -562,6 +705,15 @@ function GroupFiles({
               folder={folder}
               isDisabled={isDisabled}
               onChoose={(choice) => onChoose(file, choice)}
+              onSeparate={
+                choices[file.path]?.byHand &&
+                (results[file.path] === undefined || results[file.path]?.status === 'failed')
+                  ? () => {
+                      follow.current = file.path
+                      onSeparate(file)
+                    }
+                  : null
+              }
               quality={qualityOf(file)}
             />
           ),
@@ -577,7 +729,100 @@ function GroupFiles({
           </Button>
         </div>
       ) : null}
-    </>
+    </div>
+  )
+}
+
+/** A row's name: its file, or the folder and number of the files it stands for. */
+function FileName({ file }: Readonly<{ file: ManualImportFileResponse }>) {
+  const t = useTranslate()
+  const several = file.parts.length > 1
+  const name =
+    (several ? commonFolder(file.parts.map((part) => part.path)) : null) ??
+    file.path.split('/').at(-1)
+  return (
+    <span className="grid min-w-0 gap-0.5">
+      <span className="font-mono text-body-sm [overflow-wrap:anywhere]">{name}</span>
+      {several ? (
+        <span className="text-body-sm text-fg-muted">
+          {t('import.group.files', { count: file.parts.length })}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+/** The ticked loose files of a group, matched as the one title they are. */
+function HandGroup({
+  files,
+  folder,
+  isAll,
+  isDisabled,
+  onAll,
+  onChoose,
+}: Readonly<{
+  files: readonly ManualImportFileResponse[]
+  folder: string
+  isAll: boolean
+  isDisabled: boolean
+  onAll: (on: boolean) => void
+  onChoose: (lead: ManualImportFileResponse, choice: Choice) => void
+}>) {
+  const t = useTranslate()
+  const [isOpen, setOpen] = useState(false)
+  const orderId = useId()
+  const row = files.length > 1 ? together(files) : null
+  return (
+    <div className="grid gap-2">
+      <p className="text-body-sm text-fg-secondary">{t('import.hand.hint')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Checkbox
+          isDisabled={isDisabled}
+          isIndeterminate={files.length > 0 && !isAll}
+          isSelected={isAll}
+          label={t('import.hand.all')}
+          onChange={onAll}
+        />
+        <Button
+          aria-expanded={isOpen && row !== null}
+          isDisabled={row === null || isDisabled}
+          onPress={() => setOpen(!isOpen)}
+        >
+          {t('import.hand.match', { count: row === null ? 0 : files.length })}
+        </Button>
+      </div>
+      {isOpen && row !== null ? (
+        <div className="grid gap-2">
+          <p className="text-label text-fg-secondary" id={orderId}>
+            {t('import.hand.order')}
+          </p>
+          <ol
+            aria-labelledby={orderId}
+            className="max-h-48 list-decimal overflow-y-auto ps-8 font-mono text-body-sm"
+            tabIndex={0}
+          >
+            {files.map((file) => (
+              <li className="[overflow-wrap:anywhere]" key={file.path}>
+                {file.path.split('/').at(-1)}
+              </li>
+            ))}
+          </ol>
+          <MatchEditor
+            choice={undefined}
+            file={row}
+            folder={folder}
+            // Other files are another match: nothing chosen for these carries over.
+            key={files.map((file) => file.path).join('\n')}
+            onChoose={(choice) => {
+              // A refused group stays apart, with the reason here.
+              if (choice.preview.status === 'blocked') return
+              setOpen(false)
+              onChoose(row, { ...choice, byHand: files.map((file) => file.path) })
+            }}
+          />
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -598,16 +843,30 @@ function FileMatch({
   const t = useTranslate()
   const preview = choice?.preview
   // Below the folder the group names; a name alone in it says nothing new.
-  const place =
-    to === undefined || !preview?.destination
+  // Several files are named by the folder they all go to.
+  const destinations = preview?.destinations ?? []
+  const destination =
+    destinations.length > 1 ? `${commonFolder(destinations) ?? ''}/` : (preview?.destination ?? '')
+  const below =
+    to === undefined || destination === ''
       ? ''
       : to === null
-        ? preview.destination
-        : preview.destination.slice(to.length + 1)
+        ? destination
+        : destination.slice(to.length + 1)
+  const place = below.replace(/\/$/, '')
   if (choice === undefined) {
+    // What the host says of files it would not decide about stands for the
+    // general words; "No match" is still worth saying.
     return (
-      <span className="text-body-sm text-fg-secondary">
-        {t(file.match === 'ambiguous' ? 'import.as.ambiguous' : 'import.as.none')}
+      <span className="grid min-w-0 gap-0.5 text-body-sm text-fg-secondary">
+        {file.match === 'ambiguous' && file.reason !== '' ? null : (
+          <span>{t(file.match === 'ambiguous' ? 'import.as.ambiguous' : 'import.as.none')}</span>
+        )}
+        {file.reason === '' ? null : (
+          <span className="inline-block [overflow-wrap:anywhere] first-letter:uppercase">
+            {file.reason}
+          </span>
+        )}
       </span>
     )
   }
@@ -618,7 +877,7 @@ function FileMatch({
           ? itemSubject(choice.title, choice.itemSummary)
           : choice.itemSummary}
       </span>
-      {place.includes('/') ? (
+      {(destinations.length > 1 ? place !== '' : place.includes('/')) ? (
         <span className="text-body-sm text-fg-muted">
           {t('import.group.to')} <span className="font-mono [overflow-wrap:anywhere]">{place}</span>
         </span>
@@ -648,6 +907,7 @@ function FileDetail({
   folder,
   isDisabled,
   onChoose,
+  onSeparate,
   quality,
 }: Readonly<{
   choice: Choice | undefined
@@ -655,30 +915,61 @@ function FileDetail({
   folder: string
   isDisabled: boolean
   onChoose: (choice: Choice) => void
+  /** Present for files a person put together. */
+  onSeparate: (() => void) | null
   quality: string | null
 }>) {
   const t = useTranslate()
   const { formatFileSize } = useI18n()
   // A file with no match has nothing to show but the way to give it one.
   const [editing, setEditing] = useState(choice === undefined)
+  const several = file.parts.length > 1
+  const partsFolder = several ? commonFolder(file.parts.map((part) => part.path)) : null
+  const destinations = choice?.preview.destinations ?? []
   return (
     <div className="grid gap-3">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-body-sm">
         <dt className="text-fg-muted">{t('import.column.file')}</dt>
-        <dd className="min-w-0 font-mono [overflow-wrap:anywhere]">{file.path}</dd>
+        <dd className="min-w-0 font-mono [overflow-wrap:anywhere]">{partsFolder ?? file.path}</dd>
         {choice?.preview.destination ? (
           <>
             <dt className="text-fg-muted">{t('import.destination')}</dt>
             <dd className="min-w-0 font-mono [overflow-wrap:anywhere]">
-              {choice.preview.destination}
+              {destinations.length > 1 ? (
+                <>
+                  <span className="block">{commonFolder(destinations)}</span>
+                  <span className="block text-fg-secondary">
+                    {t('import.destination.range', {
+                      first: destinations[0]?.split('/').at(-1) ?? '',
+                      last: destinations.at(-1)?.split('/').at(-1) ?? '',
+                    })}
+                  </span>
+                </>
+              ) : (
+                choice.preview.destination
+              )}
             </dd>
           </>
         ) : null}
         <dt className="text-fg-muted">{t('import.column.size')}</dt>
         <dd className="min-w-0">
-          {[formatFileSize(file.size), quality].filter((part) => part !== null).join(' · ')}
+          {[
+            several ? t('import.group.files', { count: file.parts.length }) : null,
+            formatFileSize(file.size),
+            quality,
+          ]
+            .filter((part) => part !== null)
+            .join(' · ')}
         </dd>
       </dl>
+      {several ? <Parts file={file} folder={partsFolder} /> : null}
+      {onSeparate === null ? null : (
+        <div>
+          <Button isDisabled={isDisabled} onPress={onSeparate}>
+            {t('import.hand.separate')}
+          </Button>
+        </div>
+      )}
       {choice === undefined ? null : (
         <div>
           <Button
@@ -699,10 +990,50 @@ function FileDetail({
           file={file}
           folder={folder}
           onChoose={(next) => {
-            onChoose(next)
+            onChoose({ ...next, byHand: choice?.byHand })
             if (next.preview.status !== 'blocked') setEditing(false)
           }}
         />
+      ) : null}
+    </div>
+  )
+}
+
+/** How many of a row's files are listed before the rest are asked for. */
+const PARTS_SHOWN = 100
+
+/** The files one row stands for, in the order they are listed. */
+function Parts({
+  file,
+  folder,
+}: Readonly<{ file: ManualImportFileResponse; folder: string | null }>) {
+  const t = useTranslate()
+  const { formatFileSize } = useI18n()
+  const [isWhole, setWhole] = useState(false)
+  const shown = isWhole ? file.parts : file.parts.slice(0, PARTS_SHOWN)
+  const more = file.parts.length - shown.length
+  return (
+    <div className="grid gap-1">
+      <ol
+        aria-label={t('import.parts', { path: file.path })}
+        className="max-h-64 list-decimal overflow-y-auto ps-8 text-body-sm"
+        tabIndex={0}
+      >
+        {shown.map((part) => (
+          <li key={part.path}>
+            <span className="font-mono [overflow-wrap:anywhere]">
+              {folder === null ? part.path : part.path.slice(folder.length + 1)}
+            </span>{' '}
+            <span className="whitespace-nowrap text-fg-muted">{formatFileSize(part.size)}</span>
+          </li>
+        ))}
+      </ol>
+      {more > 0 ? (
+        <div>
+          <Button onPress={() => setWhole(true)} variant="ghost">
+            {t('import.group.more', { count: more })}
+          </Button>
+        </div>
       ) : null}
     </div>
   )
@@ -749,7 +1080,12 @@ function MatchEditor({
     preview.mutate(
       {
         files: [
-          { itemKeys: items.map((item) => item.key), path: file.path, target: target.target },
+          {
+            itemKeys: items.map((item) => item.key),
+            path: file.path,
+            paths: pathsOf(file),
+            target: target.target,
+          },
         ],
         folder,
       },
@@ -804,7 +1140,7 @@ function MatchEditor({
       {target === null ? null : (
         <div className="grid gap-2">
           <p className="text-label text-fg-secondary" id={itemsId}>
-            {t('import.items', { title: target.title })}
+            {t('import.items', { count: fileCount(file), title: target.title })}
           </p>
           <ReadState
             data={detail.data}

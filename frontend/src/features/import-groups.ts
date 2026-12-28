@@ -35,6 +35,58 @@ export function candidateTitle(candidate: ManualImportCandidateResponse): string
 
 type Place = Omit<ImportGroup, 'files' | 'id' | 'need'> & { key: string; order: number }
 
+const collator = new Intl.Collator(undefined, { numeric: true })
+
+/** File names in the order a person counts them: 2 before 10. */
+export function byName(left: ManualImportFileResponse, right: ManualImportFileResponse): number {
+  return collator.compare(left.path, right.path)
+}
+
+/** How many files a row stands for. */
+export function fileCount(file: ManualImportFileResponse): number {
+  return file.parts.length || 1
+}
+
+/** A lone file the host would not decide about, which a person may group with others. */
+export function isLoose(file: ManualImportFileResponse): boolean {
+  return file.parts.length === 0 && file.proposal === null && file.reason !== ''
+}
+
+function folderOf(path: string): string {
+  return path.slice(0, Math.max(0, path.lastIndexOf('/')))
+}
+
+/**
+ * The folders holding several loose files nobody has a title for. Their names
+ * each read as another title, so the folder is what they have in common.
+ */
+function looseFolders(files: readonly ManualImportFileResponse[]) {
+  const held = new Map<string, ManualImportFileResponse[]>()
+  for (const file of files) {
+    if (!isLoose(file) || file.candidates.length > 0) continue
+    const folder = folderOf(file.path)
+    held.set(folder, [...(held.get(folder) ?? []), file])
+  }
+  return new Map([...held].filter(([, loose]) => loose.length > 1))
+}
+
+function loosePlace(
+  t: Translate,
+  folder: string,
+  files: readonly ManualImportFileResponse[],
+): Place {
+  const [first, ...rest] = files.map((file) => file.reading)
+  // A title to add is offered only where every file says the same one.
+  const shared = rest.every((reading) => reading?.title === first?.title) ? (first ?? null) : null
+  return {
+    isMixed: true,
+    key: `loose:${folder}`,
+    label: folder === '' ? t('import.group.loose') : folder,
+    order: 0,
+    unmatched: { reading: shared },
+  }
+}
+
 function placeOf(t: Translate, file: ManualImportFileResponse): Place {
   const [candidate, ...others] = file.candidates
   if (candidate === undefined) {
@@ -87,13 +139,20 @@ export function importGroups(
   files: readonly ManualImportFileResponse[],
 ): readonly ImportGroup[] {
   const groups = new Map<string, Place & ImportGroup & { files: ManualImportFileResponse[] }>()
+  const loose = looseFolders(files)
   for (const file of files) {
     const need = needOf(file)
-    const place = placeOf(t, file)
+    const together =
+      isLoose(file) && file.candidates.length === 0 ? loose.get(folderOf(file.path)) : undefined
+    const place =
+      together === undefined ? placeOf(t, file) : loosePlace(t, folderOf(file.path), together)
     const id = `${need}:${place.key}`
     const group = groups.get(id)
     if (group === undefined) groups.set(id, { ...place, files: [file], id, need })
     else group.files.push(file)
+  }
+  for (const group of groups.values()) {
+    if (group.files.some(isLoose)) group.files.sort(byName)
   }
   return [...groups.values()].sort(
     (left, right) =>

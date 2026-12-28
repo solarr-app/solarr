@@ -55,6 +55,11 @@ msgstr "{count, plural, =0 {Import selected files} one {Import # file} other {Im
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.match"
+msgstr "{count, plural, =0 {Match selected files together} other {Match # files together}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.items.files.removed"
 msgstr "{count, plural, =0 {No files removed.} one {# file removed.} other {# files removed.}}"
 
@@ -530,6 +535,11 @@ msgstr "{count, plural, one {Waiting to remove # title} other {Waiting to remove
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.items"
+msgstr "{count, plural, one {What this file is in {title}} other {What these files are in {title}}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.toggle.active"
 msgstr "{count} active"
 
@@ -617,6 +627,11 @@ msgstr "{field}: {value}"
 #: src/i18n/message-manifest.ts
 msgid "target.group.counts"
 msgstr "{files}/{items} with files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.destination.range"
+msgstr "{first} to {last}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1695,6 +1710,11 @@ msgstr "All existing items"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.all"
+msgstr "All loose files"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind.any"
 msgstr "All media"
 
@@ -2541,7 +2561,7 @@ msgstr "Choose a folder"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.browser.description"
-msgstr "Choose a folder of video files to review. Solarr only reads this folder."
+msgstr "Choose a folder of files to review. Solarr only reads this folder."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4060,6 +4080,16 @@ msgstr "Files found in {folder}. Check each match and destination; change any ma
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.hand.order"
+msgstr "Files in this order"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.parts"
+msgstr "Files of {path}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.start.hint"
 msgstr "Fills in the form below, replacing what it holds. Upgrades start off."
 
@@ -4297,6 +4327,11 @@ msgstr "Grabbed"
 #: src/i18n/message-manifest.ts
 msgid "activity.toast.grabbed"
 msgstr "Grabbed {subject}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.tick"
+msgstr "Group {path}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5057,6 +5092,11 @@ msgstr "Log level"
 #: src/i18n/message-manifest.ts
 msgid "page.componentStates.longStrings"
 msgstr "Long strings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.group.loose"
+msgstr "Loose files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5835,6 +5875,11 @@ msgstr "No matching download started"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.empty.title"
+msgstr "No media files found"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.mediaServer"
 msgstr "No media servers yet"
 
@@ -5967,11 +6012,6 @@ msgstr "No title in the file name"
 #: src/i18n/message-manifest.ts
 msgid "library.empty"
 msgstr "No titles match this view."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "import.empty.title"
-msgstr "No video files found"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7881,7 +7921,7 @@ msgstr "Scan"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.description"
-msgstr "Scan a folder on the Solarr server, review what each video file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced."
+msgstr "Scan a folder on the Solarr server, review what each file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8377,6 +8417,11 @@ msgstr "Selected downloads"
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.selection"
 msgstr "Selected folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.separate"
+msgstr "Separate these files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10186,7 +10231,7 @@ msgstr "This did not parse."
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.empty.description"
-msgstr "This folder and its subfolders hold no video files Solarr can import."
+msgstr "This folder and its subfolders hold no files Solarr can import."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10312,6 +10357,11 @@ msgstr "This title has no recorded files that can be compared with its naming se
 #: src/i18n/message-manifest.ts
 msgid "target.history.pending"
 msgstr "this title's history"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "import.hand.hint"
+msgstr "Tick the files that make up one title to match them together."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10972,11 +11022,6 @@ msgstr "What matching each custom format is worth. Positive scores prefer a rele
 #: src/i18n/message-manifest.ts
 msgid "history.detail.message"
 msgstr "What the host said"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "import.items"
-msgstr "What this file is in {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

@@ -265,7 +265,9 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   then one folded line per title and season with its count, size and destination
   folder. A file is one row; its path, destination and match editor are its detail.
   Files nobody has a title for offer *Add this title* in place, and adding it loses
-  nothing already settled (ADR-0047).
+  nothing already settled (ADR-0047). A title of several files is one row, with their
+  number and size and, in its detail, the files in order; loose files the host would
+  not decide about are ticked within their group and matched as one.
 - **Settings refuse a mistake where it is made**. A root folder is added only
   if the host can write in it, and the refusal says why; an optional field most people
   want set starts filled in on a new provider (ADR-0065 `suggested`) and says what

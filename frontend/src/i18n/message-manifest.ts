@@ -2035,7 +2035,7 @@ export const messageDescriptors = {
   'import.description': defineMessage({
     id: 'import.description',
     message:
-      'Scan a folder on the Solarr server, review what each video file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced.',
+      'Scan a folder on the Solarr server, review what each file is, then import the files you choose. Files are hard-linked or copied into the library: the originals are never moved or changed, and nothing already in the library is replaced.',
   }),
   'import.folder': defineMessage({ id: 'import.folder', message: 'Folder to scan' }),
   'import.folder.hint': defineMessage({
@@ -2044,7 +2044,7 @@ export const messageDescriptors = {
   }),
   'import.browser.description': defineMessage({
     id: 'import.browser.description',
-    message: 'Choose a folder of video files to review. Solarr only reads this folder.',
+    message: 'Choose a folder of files to review. Solarr only reads this folder.',
   }),
   'import.scan': defineMessage({ id: 'import.scan', message: 'Scan folder' }),
   'import.scanning': defineMessage({ id: 'import.scanning', message: 'Scanning…' }),
@@ -2059,11 +2059,11 @@ export const messageDescriptors = {
   }),
   'import.empty.title': defineMessage({
     id: 'import.empty.title',
-    message: 'No video files found',
+    message: 'No media files found',
   }),
   'import.empty.description': defineMessage({
     id: 'import.empty.description',
-    message: 'This folder and its subfolders hold no video files Solarr can import.',
+    message: 'This folder and its subfolders hold no files Solarr can import.',
   }),
   'import.truncated': defineMessage({
     id: 'import.truncated',
@@ -2124,6 +2124,42 @@ export const messageDescriptors = {
   }),
   'import.need.ready': defineMessage({ id: 'import.need.ready', message: 'Ready to import' }),
   'import.need.done': defineMessage({ id: 'import.need.done', message: 'Already imported' }),
+  'import.parts': defineMessage({
+    id: 'import.parts',
+    message: 'Files of {path}',
+  }),
+  'import.destination.range': defineMessage({
+    id: 'import.destination.range',
+    message: '{first} to {last}',
+  }),
+  'import.group.loose': defineMessage({
+    id: 'import.group.loose',
+    message: 'Loose files',
+  }),
+  'import.hand.hint': defineMessage({
+    id: 'import.hand.hint',
+    message: 'Tick the files that make up one title to match them together.',
+  }),
+  'import.hand.all': defineMessage({
+    id: 'import.hand.all',
+    message: 'All loose files',
+  }),
+  'import.hand.tick': defineMessage({
+    id: 'import.hand.tick',
+    message: 'Group {path}',
+  }),
+  'import.hand.match': defineMessage({
+    id: 'import.hand.match',
+    message: '{count, plural, =0 {Match selected files together} other {Match # files together}}',
+  }),
+  'import.hand.order': defineMessage({
+    id: 'import.hand.order',
+    message: 'Files in this order',
+  }),
+  'import.hand.separate': defineMessage({
+    id: 'import.hand.separate',
+    message: 'Separate these files',
+  }),
   'import.group.untitled': defineMessage({
     id: 'import.group.untitled',
     message: 'No title in the file name',
@@ -2182,7 +2218,11 @@ export const messageDescriptors = {
     id: 'import.candidate.title',
     message: 'Use {title}',
   }),
-  'import.items': defineMessage({ id: 'import.items', message: 'What this file is in {title}' }),
+  'import.items': defineMessage({
+    id: 'import.items',
+    message:
+      '{count, plural, one {What this file is in {title}} other {What these files are in {title}}}',
+  }),
   'import.items.subject': defineMessage({ id: 'import.items.subject', message: 'the items' }),
   'import.apply': defineMessage({ id: 'import.apply', message: 'Use this match' }),
   'import.apply.pending': defineMessage({ id: 'import.apply.pending', message: 'Checking…' }),
