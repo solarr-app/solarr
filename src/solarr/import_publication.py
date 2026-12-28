@@ -1,0 +1,509 @@
+"""Publish an import unit of several files so a crash never mixes its records (ADR-0091).
+
+A unit is ``begin``-ed (its journal entry is committed before any byte is
+written), ``stage``-d under temporary names beside its destinations (slow, so
+outside the write lock), ``publish``-ed by replacing the destinations, and
+``retire``-d by unlinking the files it superseded. ``reconcile`` finishes or
+undoes whatever an earlier attempt left open. Every method takes the write
+coordinator itself and commits as it goes, so none may be called inside it.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import stat
+from collections.abc import Callable, Generator, Iterable, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from solarr.host import WriteCoordinator
+from solarr.library_folders import make_folders
+from solarr.managed_paths import copy_regular, open_directory_no_follow, unavailable_root
+from solarr.media import LibraryTarget, PartRole
+from solarr.storage import (
+    ImportJournalStore,
+    ItemFileStore,
+    JournalEntry,
+    JournalPart,
+    PartIdentity,
+    SupersededPart,
+)
+from solarr.storage.import_journal import path_key
+from solarr.transaction import commit_pending, in_write_scope
+
+__all__ = [
+    "CommitStep",
+    "ImportPublisher",
+    "PlannedPart",
+    "PublicationRefusedError",
+    "RootUnavailableError",
+    "Settlement",
+]
+
+logger = logging.getLogger(__name__)
+
+#: Writes the unit's records and its acquisition's state from the entry, in the
+#: transaction that moves the entry to ``retiring``. It must not commit.
+type CommitStep = Callable[[JournalEntry], None]
+
+#: Stands for a name that holds something other than a regular file.
+_NOT_A_FILE = PartIdentity(-1, -1, -1)
+
+
+class PublicationRefusedError(ValueError):
+    """A unit that must not be published; nothing of it was."""
+
+
+class RootUnavailableError(OSError):
+    """The root folder looks unmounted: nothing was changed."""
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedPart:
+    """One file of a unit to publish."""
+
+    source: Path
+    destination: Path
+    role: PartRole = "primary"
+    position: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Settlement:
+    """Where an entry got to, and what became of the files it superseded."""
+
+    entry: JournalEntry
+    removed: tuple[str, ...] = ()
+    #: One note for each superseded file that could not be removed.
+    problems: tuple[str, ...] = ()
+
+
+class ImportPublisher:
+    def __init__(
+        self,
+        journal: ImportJournalStore,
+        files: ItemFileStore,
+        writes: WriteCoordinator,
+        target_exists: Callable[[LibraryTarget], bool],
+    ) -> None:
+        self._journal = journal
+        self._files = files
+        self._writes = writes
+        self._target_exists = target_exists
+
+    def begin(
+        self,
+        target: LibraryTarget,
+        item_keys: Sequence[str],
+        acquisition_id: str,
+        root: Path,
+        parts: Sequence[PlannedPart],
+    ) -> JournalEntry:
+        """Commit a ``staging`` entry naming every temporary and destination file.
+
+        What the items have recorded now is what the unit supersedes. Refuses a
+        unit whose parts share a destination, or whose destination another
+        item records, before anything is written.
+        """
+
+        self._require_outside_write()
+        if not item_keys or not any(part.role == "primary" for part in parts):
+            raise ValueError("a unit needs items and a primary file")
+        if len({part.position for part in parts}) != len(parts):
+            raise ValueError("a unit's files need distinct positions")
+        if len({path_key(str(part.destination)) for part in parts}) != len(parts):
+            raise PublicationRefusedError("two files of this import would take one name")
+        for part in parts:
+            _below(part.destination, root)
+
+        def run() -> JournalEntry:
+            if not self._target_exists(target):
+                raise LookupError("the title this import is for is no longer in the library")
+            superseded = self._recorded(target, item_keys)
+            # An empty root with files on record is an unmounted drive. A first
+            # import into an empty one is not.
+            if not root.is_dir() or (superseded and unavailable_root(root)):
+                raise RootUnavailableError(f"root folder {root} is not available")
+            for part in parts:
+                if self._recorded_elsewhere(target, item_keys, str(part.destination)):
+                    raise PublicationRefusedError(
+                        f"destination {part.destination} is already the recorded file of "
+                        "another item; refusing to replace it"
+                    )
+            # Before the entry exists, so that its root is never found empty
+            # once it does, which recovery would take for unmounted.
+            _make_folders(root, {part.destination.parent for part in parts})
+            return self._journal.create(
+                target,
+                item_keys,
+                acquisition_id,
+                str(root),
+                tuple(
+                    JournalPart(
+                        str(part.source),
+                        str(
+                            part.destination.with_name(
+                                f"{part.destination.name}.{uuid4().hex}.solarr-import"
+                            )
+                        ),
+                        str(part.destination),
+                        part.role,
+                        part.position,
+                    )
+                    for part in sorted(parts, key=lambda part: part.position)
+                ),
+                superseded,
+            )
+
+        return self._writes.run(run)
+
+    def stage(self, entry: JournalEntry) -> JournalEntry:
+        """Put every file under its temporary name, durably, and note its identity.
+
+        A hard link where the source shares the destination's filesystem, else a
+        copy. An error undoes the unit (``rolled_back``).
+        """
+
+        self._require_outside_write()
+        entry = self._journal.get(entry.id)
+        if entry.phase != "staging":
+            raise ValueError(f"import journal entry is {entry.phase}; it cannot be staged")
+        root = Path(entry.root_path)
+        try:
+            identities: dict[int, PartIdentity] = {}
+            for part in entry.parts:
+                identities[part.position] = _stage(root, Path(part.source), Path(part.staged))
+            _sync(root, (Path(part.staged).parent for part in entry.parts))
+            return self._writes.run(lambda: self._journal.record_staged(entry.id, identities))
+        except Exception as error:
+            reason = str(error)
+            self._writes.run(lambda: self._abandon(entry, reason))
+            raise
+
+    def publish(
+        self,
+        entry: JournalEntry,
+        commit: CommitStep,
+        check: Callable[[JournalEntry], None] | None = None,
+    ) -> JournalEntry:
+        """Replace the destinations and commit the records; the entry is then ``retiring``.
+
+        ``check`` runs first, under the write lock, and only reads: raising
+        there, like a destination holding a file the unit does not replace,
+        rolls the unit back and is raised on. From ``publishing`` on nothing
+        rolls back; an error leaves the entry for ``reconcile``, and a file
+        that cannot be accounted for leaves it ``unresolved``.
+        """
+
+        self._require_outside_write()
+        refused: list[Exception] = []
+
+        def run() -> JournalEntry:
+            current = self._journal.get(entry.id)
+            if current.phase != "staging" or any(part.identity is None for part in current.parts):
+                raise ValueError("only a staged import can be published")
+            root = Path(current.root_path)
+            if reason := unavailable_root(root):
+                raise RootUnavailableError(reason)
+            try:
+                self._revalidate(current)
+                if check is not None:
+                    check(current)
+            except Exception as error:  # noqa: BLE001 -- raised once the rollback commits
+                refused.append(error)
+                self._abandon(current, str(error))
+                return current
+            current = self._journal.advance(current.id, "publishing")
+            commit_pending()
+            return self._forward(current, commit)
+
+        published = self._writes.run(run)
+        if refused:
+            raise refused[0]
+        return published
+
+    def retire(self, entry: JournalEntry) -> Settlement:
+        """Unlink the superseded files and close the entry as ``done``.
+
+        A file is unlinked only while no record names it and it is still the
+        one the unit found. What cannot be unlinked is noted and left.
+        """
+
+        self._require_outside_write()
+
+        def run() -> Settlement:
+            current = self._journal.get(entry.id)
+            if not current.is_open:
+                return Settlement(current)
+            if current.phase != "retiring":
+                raise ValueError(f"import journal entry is {current.phase}; it cannot be retired")
+            root = Path(current.root_path)
+            if unavailable_root(root):
+                return Settlement(current)
+            # On a mount that aliases names, an old name can be the new file's.
+            published = {_look(part.destination) for part in current.parts}
+            removed: list[str] = []
+            problems: list[str] = []
+            for old in current.superseded:
+                if old.identity is None or self._files.targets_at(old.path):
+                    continue
+                try:
+                    found = _look(old.path)
+                    if found != old.identity or found in published:
+                        continue
+                    _unlink(root, Path(old.path))
+                    removed.append(old.path)
+                except (OSError, ValueError) as error:
+                    logger.warning("superseded file %s was not removed: %s", old.path, error)
+                    problems.append(f"superseded file {old.path} was not removed: {error}")
+            closed = self._journal.advance(current.id, "done", "; ".join(problems))
+            return Settlement(closed, tuple(removed), tuple(problems))
+
+        return self._writes.run(run)
+
+    def reconcile(self, entry: JournalEntry, commit: CommitStep) -> Settlement:
+        """Take an open entry as far as the disk allows.
+
+        ``staging`` is undone, ``publishing`` and ``unresolved`` go forward and
+        ``retiring`` finishes. Nothing changes while the root folder is away.
+        """
+
+        self._require_outside_write()
+
+        def run() -> JournalEntry:
+            current = self._journal.get(entry.id)
+            if not current.is_open or unavailable_root(Path(current.root_path)):
+                return current
+            if current.phase == "staging":
+                return self._roll_back(current, "interrupted before publishing")
+            if current.phase == "retiring":
+                return current
+            return self._forward(current, commit)
+
+        current = self._writes.run(run)
+        return self.retire(current) if current.phase == "retiring" else Settlement(current)
+
+    def _forward(self, entry: JournalEntry, commit: CommitStep) -> JournalEntry:
+        """Publish what is left of a ``publishing`` or ``unresolved`` entry."""
+
+        root = Path(entry.root_path)
+        if not self._target_exists(entry.target):
+            return self._unresolve(entry, "the title is no longer in the library")
+        # Every part is judged before any is touched: an unresolved unit is
+        # left exactly as it was found.
+        for part in entry.parts:
+            if self._step(entry, part) is None:
+                return self._unresolve(entry, _unaccounted(part))
+        if entry.phase == "unresolved":
+            entry = self._journal.advance(entry.id, "publishing")
+            commit_pending()
+        for part in entry.parts:
+            match self._step(entry, part):
+                case "replace":
+                    _replace(root, Path(part.staged), Path(part.destination))
+                case "placed":
+                    with suppress(FileNotFoundError):
+                        _unlink(root, Path(part.staged))
+                case None:
+                    return self._unresolve(entry, _unaccounted(part))
+        # The new names are durable before anything says they are there.
+        _sync(root, (Path(part.destination).parent for part in entry.parts))
+        # One transaction: nothing has been written since the last commit, and
+        # the run that ends next commits the records and the phase together.
+        commit(entry)
+        return self._journal.advance(entry.id, "retiring")
+
+    def _step(self, entry: JournalEntry, part: JournalPart) -> Literal["placed", "replace"] | None:
+        """What publishing ``part`` still takes, or None when the disk does not say.
+
+        The destination decides first. Holding the staged identity, it is the
+        staged file's inode, so those bytes are there, whether a replace put
+        them there or the two were already links of one file.
+        """
+
+        found = _look(part.destination)
+        if found == part.identity:
+            return "placed"
+        if (
+            _look(part.staged) == part.identity
+            and not self._recorded_elsewhere(entry.target, entry.item_keys, part.destination)
+            and (found is None or self._replaces(entry, part.destination, found))
+        ):
+            return "replace"
+        return None
+
+    def _replaces(self, entry: JournalEntry, destination: str, found: PartIdentity) -> bool:
+        """Whether ``found`` at ``destination`` is a file this unit alone supersedes."""
+
+        return any(
+            old.identity == found
+            and path_key(old.path) == path_key(destination)
+            and not self._recorded_elsewhere(entry.target, entry.item_keys, old.path)
+            for old in entry.superseded
+        )
+
+    def _revalidate(self, entry: JournalEntry) -> None:
+        if not self._target_exists(entry.target):
+            raise LookupError("the title this import is for is no longer in the library")
+        for part in entry.parts:
+            if _look(part.staged) != part.identity:
+                raise PublicationRefusedError(f"staged file {part.staged} changed or is gone")
+            if self._step(entry, part) is None:
+                raise PublicationRefusedError(
+                    f"destination {part.destination} holds a file this import does not replace"
+                )
+
+    def _recorded(
+        self, target: LibraryTarget, item_keys: Sequence[str]
+    ) -> tuple[SupersededPart, ...]:
+        paths: dict[str, None] = {}
+        for key in item_keys:
+            if (record := self._files.get(target, key)) is not None:
+                paths.update(dict.fromkeys(record.all_paths))
+        found = ((path, _look(path)) for path in paths)
+        return tuple(
+            SupersededPart(path, None if identity == _NOT_A_FILE else identity)
+            for path, identity in found
+        )
+
+    def _recorded_elsewhere(
+        self, target: LibraryTarget, item_keys: Sequence[str], path: str
+    ) -> bool:
+        return any(
+            record.target != target or record.item_key not in item_keys
+            for record in self._files.at_path(path)
+        )
+
+    def _unresolve(self, entry: JournalEntry, message: str) -> JournalEntry:
+        if (entry.phase, entry.message) == ("unresolved", message):
+            return entry
+        logger.warning("import of acquisition %s needs a person: %s", entry.acquisition_id, message)
+        return self._journal.advance(entry.id, "unresolved", message)
+
+    def _abandon(self, entry: JournalEntry, reason: str) -> None:
+        """Undo a unit that failed before publishing, as far as the disk allows now."""
+
+        if unavailable_root(Path(entry.root_path)):
+            return
+        try:
+            current = self._journal.get(entry.id)
+            if current.phase == "staging":
+                self._roll_back(entry, reason)
+            elif not current.is_open:
+                # Undone by someone else while this attempt still wrote.
+                _discard(entry)
+        except Exception:
+            logger.exception("an unfinished import was left for recovery")
+
+    def _roll_back(self, entry: JournalEntry, reason: str) -> JournalEntry:
+        _discard(entry)
+        return self._journal.advance(entry.id, "rolled_back", reason)
+
+    @staticmethod
+    def _require_outside_write() -> None:
+        if in_write_scope():
+            raise RuntimeError("import publication commits its own writes; call it outside one")
+
+
+def _unaccounted(part: JournalPart) -> str:
+    return (
+        f"cannot publish {part.destination}: it holds another file, "
+        "or the staged file is gone or changed"
+    )
+
+
+def _below(path: Path, root: Path) -> tuple[str, ...]:
+    """The segments of ``path`` under ``root``, refusing anything outside it."""
+
+    if not path.is_absolute() or ".." in path.parts or not path.is_relative_to(root):
+        raise ValueError(f"managed file is outside its root folder: {path}")
+    return path.relative_to(root).parts
+
+
+@contextmanager
+def _folder(root: Path, folder: Path) -> Generator[int]:
+    """``folder`` under ``root``, following no link below the root (ADR-0045)."""
+
+    parts = () if folder == root else _below(folder, root)
+    descriptor = open_directory_no_follow(root.resolve())
+    try:
+        for part in parts:
+            following = os.open(
+                part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor
+            )
+            os.close(descriptor)
+            descriptor = following
+        yield descriptor
+    finally:
+        os.close(descriptor)
+
+
+def _sync(root: Path, folders: Iterable[Path]) -> None:
+    for folder in dict.fromkeys(folders):
+        with _folder(root, folder) as descriptor:
+            os.fsync(descriptor)
+
+
+def _make_folders(root: Path, folders: Iterable[Path]) -> None:
+    for folder in folders:
+        made = make_folders(folder)
+        # Also checks the chain before anything is written into it.
+        with _folder(root, folder):
+            pass
+        _sync(root, (path.parent for path in made))
+
+
+def _look(path: str | Path) -> PartIdentity | None:
+    """What is at ``path``, links not followed; None when nothing is."""
+
+    try:
+        found = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    if not stat.S_ISREG(found.st_mode):
+        return _NOT_A_FILE
+    return PartIdentity(found.st_dev, found.st_ino, found.st_size)
+
+
+def _stage(root: Path, source: Path, staged: Path) -> PartIdentity:
+    if not stat.S_ISREG(os.lstat(source).st_mode):
+        raise ValueError(f"not a regular file: {source}")
+    with _folder(root, staged.parent) as folder:
+        try:
+            os.link(source, staged.name, dst_dir_fd=folder, follow_symlinks=False)
+        except OSError:
+            copy_regular(source, staged)
+        descriptor = os.open(staged.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=folder)
+        try:
+            found = os.fstat(descriptor)
+            if not stat.S_ISREG(found.st_mode):
+                raise ValueError(f"not a regular file: {source}")
+            # A linked download may not be on disk yet either.
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    return PartIdentity(found.st_dev, found.st_ino, found.st_size)
+
+
+def _replace(root: Path, staged: Path, destination: Path) -> None:
+    with _folder(root, destination.parent) as folder:
+        os.replace(staged.name, destination.name, src_dir_fd=folder, dst_dir_fd=folder)
+
+
+def _unlink(root: Path, path: Path) -> None:
+    with _folder(root, path.parent) as folder:
+        os.unlink(path.name, dir_fd=folder)
+        os.fsync(folder)
+
+
+def _discard(entry: JournalEntry) -> None:
+    """Delete an entry's temporary files, which nothing else can be named."""
+
+    root = Path(entry.root_path)
+    for part in entry.parts:
+        with suppress(FileNotFoundError):
+            _unlink(root, Path(part.staged))

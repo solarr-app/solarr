@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+import shutil
+import stat
 import sys
 from pathlib import Path
 
-__all__ = ["open_directory_no_follow"]
+__all__ = ["copy_regular", "open_directory_no_follow", "unavailable_root"]
 
 # Ancestors are only traversed, so they need search permission, not read. Shared
 # hosts commonly mark a parent such as `/home10` `--x` for other users; opening
@@ -38,3 +40,33 @@ def open_directory_no_follow(path: Path) -> int:
     except BaseException:
         os.close(descriptor)
         raise
+
+
+def unavailable_root(root: Path) -> str | None:
+    """Why a root folder looks unmounted, as upstream's scan checks it."""
+
+    try:
+        with os.scandir(root) as entries:
+            if next(entries, None) is None:
+                return f"its root folder {root} is empty"
+    except (FileNotFoundError, NotADirectoryError):
+        return f"its root folder {root} does not exist"
+    except OSError as error:
+        return f"its root folder {root} cannot be read: {error.strerror or error}"
+    return None
+
+
+def copy_regular(source: Path, staged: Path) -> None:
+    """Copy a regular ``source`` file to ``staged`` without following symlinks."""
+
+    if not stat.S_ISREG(os.lstat(source).st_mode):
+        raise ValueError("not a regular file")
+    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(descriptor, "rb") as reader:
+        if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
+            raise ValueError("not a regular file")
+        with open(staged, "xb") as writer:
+            shutil.copyfileobj(reader, writer, 1024 * 1024)
+    shutil.copystat(source, staged, follow_symlinks=False)
+    if not stat.S_ISREG(os.lstat(staged).st_mode):
+        raise ValueError("not a regular file")

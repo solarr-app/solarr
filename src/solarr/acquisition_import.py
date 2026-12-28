@@ -36,6 +36,7 @@ from solarr.events import AcquisitionUpdated, EventBus, ImportCompleted
 from solarr.files import VIDEO_SUFFIXES, ItemFile
 from solarr.host import WriteCoordinator
 from solarr.library_folders import make_folders
+from solarr.managed_paths import copy_regular as _copy_regular
 from solarr.media import (
     ClaimCoordinator,
     ContentClassifier,
@@ -343,10 +344,12 @@ def _unit_path(layout: ImportLayout) -> tuple[PurePosixPath, int]:
     return layout.target_folder / relative, len(layout.target_folder.parts)
 
 
-def _stored_layout(stored: PurePosixPath) -> ImportLayout:
-    """The name a release was grabbed with: its title folder is one segment."""
+def _stored_layout(stored: PurePosixPath, folder_depth: int) -> ImportLayout:
+    """The name a release was grabbed with, split after its title folder."""
 
-    return ImportLayout(PurePosixPath(*stored.parts[:1]), (PurePosixPath(*stored.parts[1:]),))
+    return ImportLayout(
+        PurePosixPath(*stored.parts[:folder_depth]), (PurePosixPath(*stored.parts[folder_depth:]),)
+    )
 
 
 class _NeedsCopy(Exception):
@@ -355,22 +358,6 @@ class _NeedsCopy(Exception):
     def __init__(self, pairs: tuple[tuple[Path, Path], ...]) -> None:
         super().__init__(f"copy required for {len(pairs)} file(s)")
         self.pairs = pairs
-
-
-def _copy_regular(source: Path, staged: Path) -> None:
-    """Copy a regular ``source`` file to ``staged`` without following symlinks."""
-
-    if not stat.S_ISREG(os.lstat(source).st_mode):
-        raise ValueError("not a regular file")
-    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(descriptor, "rb") as reader:
-        if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
-            raise ValueError("not a regular file")
-        with open(staged, "xb") as writer:
-            shutil.copyfileobj(reader, writer, 1024 * 1024)
-    shutil.copystat(source, staged, follow_symlinks=False)
-    if not stat.S_ISREG(os.lstat(staged).st_mode):
-        raise ValueError("not a regular file")
 
 
 def _stage_copy_regular(source: Path, destination: Path) -> Path:
@@ -1394,7 +1381,7 @@ class ImportPlacement:
 
         module = self._module_for(record.target.owner)
         if module is None:
-            return _stored_layout(stored)
+            return _stored_layout(stored, self._store.folder_depth(record.id))
         try:
             expanded = {item.key: item for item in module.expand(record.target)}
             return classifier_for(module).unit_layout(
@@ -1403,7 +1390,7 @@ class ImportPlacement:
                 self.file_facts(record.target, record.quality, record.release, media=media),
             )
         except (LookupError, ValueError):
-            return _stored_layout(stored)
+            return _stored_layout(stored, self._store.folder_depth(record.id))
 
     def stored_file_facts(self, item_file: ItemFile) -> FileFacts | None:
         """The facts a recorded file's name may state (organize, ADR-0050 Decision 9)."""

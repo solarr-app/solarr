@@ -22,6 +22,14 @@ from .files import ItemFileStore
 from .folders import RootFolder, RootFolderStore, normalize_root_path
 from .formats import CustomFormatStore
 from .host_settings import HostSettingsStore
+from .import_journal import (
+    ImportJournalStore,
+    JournalEntry,
+    JournalPart,
+    JournalPhase,
+    PartIdentity,
+    SupersededPart,
+)
 from .imports import ImportMappingStore
 from .jobs import JobStore
 from .library_summaries import LibrarySummaryPage, LibrarySummaryRecord, LibrarySummaryStore
@@ -79,11 +87,15 @@ __all__ = [
     "CustomFormatStore",
     "FileOrganizationStore",
     "HostSettingsStore",
+    "ImportJournalStore",
     "ImportMappingStore",
     "ItemFileStore",
     "ItemMonitoring",
     "ItemMonitoringStore",
     "JobStore",
+    "JournalEntry",
+    "JournalPart",
+    "JournalPhase",
     "LibraryStore",
     "LibrarySummaryPage",
     "LibrarySummaryRecord",
@@ -92,6 +104,7 @@ __all__ = [
     "MediaInfoStore",
     "NativeTag",
     "OwnerStorageAdapter",
+    "PartIdentity",
     "PluginInstance",
     "PluginInstanceStore",
     "ProviderStatus",
@@ -106,6 +119,7 @@ __all__ = [
     "SearchSweepStore",
     "StoredTargetMetadata",
     "SupersededAcquisitionError",
+    "SupersededPart",
     "SweepBackoff",
     "TagReferencedError",
     "TagReferences",

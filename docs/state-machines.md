@@ -266,55 +266,79 @@ the source's `(device, inode, size, mtime_ns)`.
 
 ---
 
-## 5a. Multi-part publication journal (planned, ADR-0091)
+## 5a. Multi-part publication journal (ADR-0091)
 
-**Not implemented.** The journal will live in `storage/import_journal.py`, with
-its table created by migration `0062`. It is used only for a unit with more than
+**The import pipeline does not use it yet.** The journal
+(`storage/import_journal.py`, migration `0062`) and the publisher
+(`import_publication.py`) are built. Nothing in the running app opens an entry,
+reconciles one at startup or looks for one: M4, M5, the removal rows of the
+table and the recording of records and acquisition state (the publisher's
+commit step) wait for that wiring. It is used only for a unit with more than
 one part, or one that replaces a multi-part asset. A single-file import stays on
 section 3's path.
 
 **States.** `phase`: `staging → publishing → retiring → done`, plus
 `rolled_back` (reachable only from `staging`) and `unresolved` (recovery found
-evidence it cannot match). `done` and `rolled_back` close an entry; every other
-phase is open, `unresolved` included.
+evidence it cannot match). `done` and `rolled_back` close an entry and delete
+its part rows; every other phase is open, `unresolved` included.
+`ImportJournalStore` refuses any other move, and a second open entry for one
+acquisition, item or path.
 
-**Invariants (planned).**
+**Invariants.**
 
 - M1. Once `publishing` commits, nothing rolls back, even after a crash.
   Recovery completes the remaining parts from the recorded staged files.
 - M2. The inventory update, the acquisition's transition to `imported` and the
   move to `retiring` commit in one SQLite transaction. No unlink happens before
   that commit.
-- M3. A superseded part is unlinked only if no current record names its path and
-  its identity still matches. Unmanaged files (`cover.jpg`, `metadata.json`) are
-  never touched.
-- M4. Reconciliation runs at startup before `acquisition_monitor.start()`, and
-  before an import attempt whose acquisition has an open entry. While an entry
-  is open, a missing-file scan skips its title, Organize and library removal
-  refuse it, and no other import starts for its items.
-- M5. The source and staged paths of an open entry are protected in
+- M3. A superseded part is unlinked only if no current record names its path,
+  its identity still matches and it is not the same file as a published one (a
+  mount that aliases names would delete the new file). Unmanaged files
+  (`cover.jpg`, `metadata.json`) are never touched, and no folder is removed.
+- M4. (wiring) Reconciliation runs at startup before
+  `acquisition_monitor.start()`, and before an import attempt whose acquisition
+  has an open entry. While an entry is open, a missing-file scan skips its
+  title, Organize and library removal refuse it, and no other import starts for
+  its items.
+- M5. (wiring) The source and staged paths of an open entry are protected in
   `acquisition_removal.py` and `unused_transfers.py`.
 - M6. Unlike file organization (O2), publication replaces names with
   `os.replace`, because one chapter may take another's name. The old bytes are
   gone once that happens, which is why nothing rolls back after `publishing`.
+- M7. Every staged file and its folder are fsynced before the entry can enter
+  `publishing`, a linked file too, since a fresh download may not be on disk
+  yet. The destination folders are fsynced before the records name the new
+  files.
+- M8. Destinations of one unit differ even ignoring case and Unicode form.
+- M9. The destination folders are made before the entry is committed, so a root
+  folder holding an open entry is empty only when its drive is away.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
-| — | a unit with more than one part, or replacing one | — | staging | journal rows with every planned name committed first; then parts written under those temporary names in their destination folders |
-| staging | revalidation before publishing | all parts staged and their identities recorded; each destination absent or a managed part this unit replaces | publishing | `WriteCoordinator` |
-| staging | revalidation finds a foreign file | — | rolled_back | nothing published; staged files removed by identity |
+| — | `begin`: a unit with more than one part, or replacing one | root present; no destination another item records | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
+| staging | a part cannot be staged, such as on a full disk | — | rolled_back | deletes its temporary names |
+| staging | `publish`: revalidation | all parts staged and their identities recorded; each destination absent, the staged file itself, or a superseded file no other item records | publishing | `WriteCoordinator` |
+| staging | revalidation or the caller's check refuses | — | rolled_back | nothing published; temporary names deleted |
 | publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent or a superseded part with its recorded identity | publishing (advance) | per part |
 | publishing | every part in place | — | retiring | one transaction (M2) |
-| retiring | after that commit | — | done | unlinks each superseded path that no record names and whose identity matches, skips the rest, then closes the entry |
+| retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry |
 | staging | recovery | — | rolled_back | deletes only its own recorded temporary names |
-| publishing | recovery finds no matching evidence | a foreign file at a destination, or a missing staged file with no matching destination | unresolved | nothing deleted |
+| publishing | recovery finds no matching evidence for any part | a foreign file at a destination, or a missing or changed staged file with no matching destination | unresolved | every part is judged first, so nothing is replaced or deleted |
 | publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |
 | any open | recovery | root folder unavailable | unchanged (waits) | — |
-| unresolved | recovery | the evidence matches again | publishing | — |
-| unresolved | the acquisition is removed | — | entry deleted | every file and the transfer's data left in place |
-| staging / publishing / retiring | the acquisition is removed | still open after reconciling | unchanged | removal refused |
+| unresolved | recovery | every part is accounted for again | publishing | — |
+| unresolved | (wiring) the acquisition is removed | — | entry deleted | every file and the transfer's data left in place |
+| staging / publishing / retiring | (wiring) the acquisition is removed | still open after reconciling | unchanged | removal refused |
 
-**Reachable invalid states.** None yet: nothing is implemented.
+An error other than a refusal once `publishing` has committed, such as a denied
+rename or a failing commit step, leaves the entry open for the next
+reconciliation.
+
+**Reachable invalid states.** A media server that scans during `publishing` can
+see old and new files together. A device number that changes across a restart
+(some network and copy-on-write filesystems) leaves an interrupted entry
+`unresolved` with nothing deleted. A crash between making the destination
+folders and committing the entry leaves them empty.
 
 ---
 
@@ -355,9 +379,10 @@ catalog refresh (ADR-0078).
 | incomplete | scan finds a part back | scan allowed | present (or still incomplete) | that part's flag cleared |
 
 A scan is allowed when the title has a root folder that is present and not
-empty, and no organization, removal or unfinished import (section 5a) names the
-title. The root folder and these operations are checked again, and each record
-and its parts read again, under the `WriteCoordinator` hold that writes.
+empty, and no organization or removal names the title. An unfinished import
+(section 5a) will block it too once the pipeline uses the journal. The root
+folder and these operations are checked again, and each record and its parts
+read again, under the `WriteCoordinator` hold that writes.
 
 **Reachable invalid states.** Two records can rest flagged in every primary
 part. A removal that deleted every primary part and failed on a supplemental one

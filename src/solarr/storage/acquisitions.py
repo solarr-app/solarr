@@ -69,14 +69,29 @@ class AcquisitionStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def add(self, record: AcquisitionRecord, layout: PurePosixPath | None) -> AcquisitionRecord:
-        """Persist a new acquisition, and its first transition, under one id."""
+    def add(
+        self,
+        record: AcquisitionRecord,
+        layout: PurePosixPath | None,
+        *,
+        folder_depth: int | None = None,
+    ) -> AcquisitionRecord:
+        """Persist a new acquisition, and its first transition, under one id.
+
+        ``folder_depth`` is how many leading segments of ``layout`` are the
+        title's folder, from the ``ImportLayout`` it was chosen with; None
+        means one.
+        """
 
         with store_session(self._engine) as session, session.begin():
-            return self._insert(session, record, layout)
+            return self._insert(session, record, layout, folder_depth)
 
     def resolve_or_add(
-        self, record: AcquisitionRecord, layout: PurePosixPath | None
+        self,
+        record: AcquisitionRecord,
+        layout: PurePosixPath | None,
+        *,
+        folder_depth: int | None = None,
     ) -> tuple[AcquisitionRecord, bool]:
         """Bind an active client handle once, or return its exact owner."""
 
@@ -85,7 +100,7 @@ class AcquisitionStore:
             or record.download_client is None
             or record.handle is None
         ):
-            return self.add(record, layout), True
+            return self.add(record, layout, folder_depth=folder_depth), True
         with store_session(self._engine) as session, session.begin():
             binding = session.get(ActiveTransferRow, (record.download_client, record.handle))
             if binding is not None:
@@ -129,7 +144,7 @@ class AcquisitionStore:
                     )
                 )
                 return existing, False
-            stored = self._insert(session, record, layout)
+            stored = self._insert(session, record, layout, folder_depth)
             session.add(
                 ActiveTransferRow(
                     download_client_key=record.download_client,
@@ -140,7 +155,11 @@ class AcquisitionStore:
             return stored, True
 
     def _insert(
-        self, session: Session, record: AcquisitionRecord, layout: PurePosixPath | None
+        self,
+        session: Session,
+        record: AcquisitionRecord,
+        layout: PurePosixPath | None,
+        folder_depth: int | None,
     ) -> AcquisitionRecord:
         row = AcquisitionRow(
             owner=record.target.owner,
@@ -152,6 +171,7 @@ class AcquisitionStore:
             quality_definition_id=record.quality,
             format_score=record.format_score,
             layout=str(layout) if layout is not None else None,
+            layout_folder_depth=folder_depth,
             superseded_by=None,
             superseded_at=None,
             superseded_reason=None,
@@ -305,6 +325,15 @@ class AcquisitionStore:
             return self._value(session, row), (
                 PurePosixPath(row.layout) if row.layout is not None else None
             )
+
+    def folder_depth(self, acquisition_id: str) -> int:
+        """How many leading segments of the stored layout are the title's folder."""
+
+        with read_snapshot(self._engine) as session:
+            row = session.get(AcquisitionRow, self._identifier(acquisition_id))
+            if row is None:
+                raise LookupError("this download is no longer recorded")
+            return row.layout_folder_depth or 1
 
     def list(
         self,
@@ -542,6 +571,7 @@ class AcquisitionStore:
                     and value.release == canonical.release
                     and value.files == canonical.files
                     and row.layout == candidates[0].layout
+                    and row.layout_folder_depth == candidates[0].layout_folder_depth
                     for row, value in zip(candidates[1:], values[1:], strict=True)
                 )
                 report: dict[str, object] = {

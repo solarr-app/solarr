@@ -231,6 +231,12 @@ def store_session(engine: Engine) -> Session:
     return scope.session(engine)
 
 
+def in_write_scope() -> bool:
+    """Whether this thread is inside a write scope."""
+
+    return _scope.get() is not None
+
+
 def scope_connection(engine: Engine) -> Connection | None:
     """The current write scope's connection to ``engine``, if one is open."""
 

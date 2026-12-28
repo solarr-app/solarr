@@ -22,6 +22,7 @@ from typing import Protocol
 from solarr.diagnostics import SettingValues
 from solarr.files import ItemFile
 from solarr.host import WriteCoordinator
+from solarr.managed_paths import unavailable_root
 from solarr.media import LibraryTarget, LostFileModule, MonitoringChange
 from solarr.storage import RootFolder, TargetDetails
 
@@ -120,7 +121,7 @@ class MissingFileScan:
             root = Path(self._root_folder(details.root_folder).path)
         except LookupError:
             return ScanOutcome(skipped="its root folder is not configured")
-        unavailable = _unavailable(root)
+        unavailable = unavailable_root(root)
         if unavailable is not None:
             return ScanOutcome(skipped=unavailable)
         busy = self._busy(target)
@@ -155,7 +156,7 @@ class MissingFileScan:
 
         # The wait for the write can be long (an import copies under it): a
         # drive unmounted meanwhile must not read as every file deleted.
-        unavailable = _unavailable(root)
+        unavailable = unavailable_root(root)
         if unavailable is not None:
             return ScanOutcome(skipped=unavailable)
         # Either may have started while waiting for the write lock.
@@ -208,20 +209,6 @@ def _monitoring(
     if isinstance(module, LostFileModule):
         return module.lost_file_monitoring(target, keys)
     return MonitoringChange(None, {key: False for key in sorted(keys)})
-
-
-def _unavailable(root: Path) -> str | None:
-    """Why a root folder looks unmounted, as upstream's scan checks it."""
-
-    try:
-        with os.scandir(root) as entries:
-            if next(entries, None) is None:
-                return f"its root folder {root} is empty"
-    except (FileNotFoundError, NotADirectoryError):
-        return f"its root folder {root} does not exist"
-    except OSError as error:
-        return f"its root folder {root} cannot be read: {error.strerror or error}"
-    return None
 
 
 def _absent(path: str) -> bool | None:
