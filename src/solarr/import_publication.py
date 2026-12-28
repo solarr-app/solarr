@@ -116,7 +116,8 @@ class ImportPublisher:
 
         What the items have recorded now is what the unit supersedes. Refuses a
         unit whose parts share a destination, or whose destination another
-        item records, before anything is written.
+        item records or holds a file the unit does not replace, before anything
+        is written.
         """
 
         self._require_outside_write()
@@ -151,6 +152,17 @@ class ImportPublisher:
                         f"destination {part.destination} is already the recorded file of "
                         "another item; refusing to replace it"
                     )
+                # Refused here too, before the files are copied beside it: the
+                # part's source stands for the staged file it will become.
+                if not self._may_take(
+                    target,
+                    item_keys,
+                    superseded,
+                    str(part.destination),
+                    _look(part.destination),
+                    _look(part.source),
+                ):
+                    raise PublicationRefusedError(_in_the_way(part.destination))
             # Before the entry exists, so that its root is never found empty
             # once it does, which recovery would take for unmounted.
             _make_folders(root, {part.destination.parent for part in parts})
@@ -260,6 +272,7 @@ class ImportPublisher:
             # On a mount that aliases names, an old name can be the new file's.
             removed: list[str] = []
             problems: list[str] = []
+            absent: list[str] = []
             superseded = current.superseded
             try:
                 published = {_look(part.destination) for part in current.parts}
@@ -273,6 +286,8 @@ class ImportPublisher:
                     continue
                 try:
                     found = _look(old.path)
+                    if found is None:
+                        absent.append(old.path)
                     if found != old.identity or found in published:
                         continue
                     if os.path.islink(old.path):
@@ -283,6 +298,16 @@ class ImportPublisher:
                 except (OSError, ValueError) as error:
                     logger.warning("superseded file %s was not removed: %s", old.path, error)
                     problems.append(f"superseded file {old.path} was not removed: {error}")
+            # A new file gone too means the title's folder is not all there, as
+            # with one of its mounts away: absent then does not mean removed.
+            # The entry still closes, since an open one blocks removing the title.
+            if absent and None in published:
+                logger.info(
+                    "replaced files of acquisition %s could not be checked: %s",
+                    current.acquisition_id,
+                    ", ".join(absent),
+                )
+                problems.append("the replaced files could not be checked and may still be there")
             closed = self._journal.advance(current.id, "done", "; ".join(problems))
             return Settlement(closed, tuple(removed), tuple(problems))
 
@@ -370,19 +395,37 @@ class ImportPublisher:
         if (
             _look(part.staged) == part.identity
             and not self._recorded_elsewhere(entry.target, entry.item_keys, part.destination)
-            and (found is None or self._replaces(entry, part.destination, found))
+            and self._may_take(
+                entry.target,
+                entry.item_keys,
+                entry.superseded,
+                part.destination,
+                found,
+                part.identity,
+            )
         ):
             return "replace"
         return None
 
-    def _replaces(self, entry: JournalEntry, destination: str, found: PartIdentity) -> bool:
-        """Whether ``found`` at ``destination`` is a file this unit alone supersedes."""
+    def _may_take(
+        self,
+        target: LibraryTarget,
+        item_keys: Sequence[str],
+        superseded: Sequence[SupersededPart],
+        destination: str,
+        found: PartIdentity | None,
+        own: PartIdentity | None,
+    ) -> bool:
+        """Whether a unit's file may take ``destination``, which holds ``found``:
+        nothing, the file ``own`` itself, or one this unit alone supersedes."""
 
+        if found is None or found == own:
+            return True
         return any(
             old.identity == found
             and path_key(old.path) == path_key(destination)
-            and not self._recorded_elsewhere(entry.target, entry.item_keys, old.path)
-            for old in entry.superseded
+            and not self._recorded_elsewhere(target, item_keys, old.path)
+            for old in superseded
         )
 
     def _revalidate(self, entry: JournalEntry) -> None:
@@ -392,9 +435,7 @@ class ImportPublisher:
             if _look(part.staged) != part.identity:
                 raise PublicationRefusedError(f"staged file {part.staged} changed or is gone")
             if self._step(entry, part) is None:
-                raise PublicationRefusedError(
-                    f"destination {part.destination} holds a file this import does not replace"
-                )
+                raise PublicationRefusedError(_in_the_way(part.destination))
 
     def _recorded(
         self, target: LibraryTarget, item_keys: Sequence[str]
@@ -466,6 +507,10 @@ def left_behind(entry: JournalEntry) -> tuple[tuple[str, ...], tuple[str, ...]]:
         tuple(part.destination for part in entry.parts if published(part)),
         tuple(part.staged for part in entry.parts if away or os.path.lexists(part.staged)),
     )
+
+
+def _in_the_way(destination: str | Path) -> str:
+    return f"destination {destination} holds a file this import does not replace"
 
 
 def _unaccounted(part: JournalPart) -> str:

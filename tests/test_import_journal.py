@@ -1212,9 +1212,15 @@ def test_a_recorded_link_under_another_name_is_kept_and_noted(tmp_path: Path) ->
 
 def test_a_link_nothing_records_is_never_replaced(tmp_path: Path) -> None:
     library = _library(tmp_path, "1-to-40")
-    (library.folder / "17.mp3").symlink_to(library.folder / "cover.jpg")
     host = library.host()
+    link = library.folder / "17.mp3"
+    link.symlink_to(library.folder / "cover.jpg")
+    with pytest.raises(PublicationRefusedError, match="17.mp3"):
+        library.begin(host)
+    link.unlink()
     entry = host.publisher.stage(library.begin(host))
+    # One that appears once staged.
+    link.symlink_to(library.folder / "cover.jpg")
 
     with pytest.raises(PublicationRefusedError, match="17.mp3"):
         host.publisher.publish(entry, library.commit(host))

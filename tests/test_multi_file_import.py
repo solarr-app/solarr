@@ -12,6 +12,7 @@ A crash is a ``BaseException`` raised at one boundary of the publisher.
 from __future__ import annotations
 
 import errno
+import logging
 import os
 import shutil
 import sqlite3
@@ -618,6 +619,108 @@ def test_crash_while_copying_parts_leaves_no_temporary_files_after_recovery(
 
     with _restarted(book) as again:
         assert again.listing() == UNMANAGED
+
+
+def _journal_rows(book: Book) -> list[str]:
+    with sqlite3.connect(book.host.library.parent / "library.db") as connection:
+        found = connection.execute("SELECT phase FROM import_unit_journals ORDER BY id").fetchall()
+    return [phase for (phase,) in found]
+
+
+def test_a_foreign_file_in_the_way_copies_nothing_and_adds_no_rows(
+    host: Host, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = _book(host, transfer)
+    foreign = book.folder / "40.mp3"
+    foreign.write_bytes(b"someone else's")
+    link = os.link
+    copied: list[Path] = []
+    copy = import_publication.copy_regular
+
+    def another_device(source: Any, destination: Any, **kwargs: Any) -> None:
+        if str(source).startswith(str(transfer.folder)):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        link(source, destination, **kwargs)
+
+    def counted(source: Path, destination: Path) -> None:
+        copied.append(source)
+        copy(source, destination)
+
+    monkeypatch.setattr(os, "link", another_device)
+    monkeypatch.setattr(import_publication, "copy_regular", counted)
+
+    for _poll in range(3):
+        book.runtime.acquisition_monitor.reconcile()
+
+    held = book.record()
+    assert held.state is AcquisitionState.GRABBED
+    assert f"destination {foreign} holds a file this import does not replace" in held.message
+    assert (copied, _journal_rows(book)) == ([], [])
+    assert book.listing() == {"40.mp3": b"someone else's", **UNMANAGED}
+    foreign.unlink()
+
+    book.runtime.acquisition_monitor.reconcile()
+
+    _assert_imported(book, transfer)
+    assert len(copied) == 40
+
+
+def test_the_transfers_own_file_already_at_its_destination_is_not_in_the_way(
+    host: Host, transfer: Transfer
+) -> None:
+    book = _book(host, transfer)
+    os.link(transfer.files[6], book.folder / "07.mp3")
+
+    book.run()
+
+    _assert_imported(book, transfer)
+
+
+def test_a_lasting_staging_error_keeps_one_rolled_back_entry(
+    host: Host, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = _book(host, transfer)
+
+    def full(*_args: Any) -> Any:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(import_publication, "_stage", full)
+        for _poll in range(3):
+            assert book.run().state is AcquisitionState.GRABBED
+            assert _journal_rows(book) == ["rolled_back"]
+
+    book.run()
+
+    _assert_imported(book, transfer)
+    assert _journal_rows(book) == ["done"]
+
+
+def test_replaced_files_that_cannot_be_looked_for_are_noted(
+    host: Host,
+    transfer: Transfer,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The title's own mount is away once published, the root around it is not."""
+
+    book = _book(host, transfer, ("a.mp3", "b.mp3"))
+    _interrupt(book, monkeypatch, "retiring")
+    folder = book.folder
+    away = host.library.parent / "away"
+    (folder.parent / "another title").mkdir()
+    folder.rename(away)
+
+    with caplog.at_level(logging.INFO):
+        book.runtime.acquisition_monitor.reconcile()
+
+    assert book.open_phase() is None
+    assert book.record().message == (
+        "import complete; the replaced files could not be checked and may still be there"
+    )
+    assert f"{folder / 'a.mp3'}, {folder / 'b.mp3'}" in caplog.text
+    away.rename(folder)
+    assert {"a.mp3", "b.mp3"} <= set(book.listing())
 
 
 # -- what an open entry holds -------------------------------------------------

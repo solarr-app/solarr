@@ -168,15 +168,18 @@ runs, and identity is compared only under recorded names. Identity is only
 compared during the operation. Closing an entry deletes its part rows and the
 identities with them. It is never an asset's ID (requirement 1 below).
 
-**Staging.** The entry, with every planned temporary and destination name, is
-committed before the first byte is written. Every part is then written under
+**Staging.** A destination that holds a file the unit does not replace refuses
+the import before an entry is made or a byte written, so a download held for it
+is not copied again at every poll. The entry, with every planned temporary and
+destination name, is committed before the first byte is written. Every part is then written under
 its Solarr-owned temporary name in its destination folder, so each publish is a
 same-filesystem `os.replace`. Identities are recorded once all parts are
 staged. Before the entry leaves `staging`, under `WriteCoordinator`, each
 destination must be absent, a managed part that this unit replaces, or already
 the staged file (a file imported onto itself, or a download already linked
 there), which counts as in place. A foreign file found here refuses the import, and the entry goes to
-`rolled_back`: nothing has been published. Recovery from `staging` deletes the
+`rolled_back`: nothing has been published. This check under the lock is the one
+that counts. Recovery from `staging` deletes the
 recorded temporary names, half-written ones included, then goes to
 `rolled_back`. The names are unique to the entry, so nothing else can be there.
 
@@ -209,11 +212,16 @@ a reused `01.mp3` now belongs to the new set. A superseded name that is the same
 file as a published one is kept too, since on a mount that aliases names
 unlinking it would delete the new file. The entry then moves to `done`
 either way. An unlink that fails is noted on the acquisition, as for a
-single-file upgrade today, and does not keep the entry open. Recovery in
+single-file upgrade today, and does not keep the entry open. If a published
+destination is missing at that moment, as with one mount of the title's folder
+away, a superseded path found absent is not known to be gone: the entry still
+closes, the acquisition notes that the replaced files could not be checked and
+may still be there, and their paths are logged. Recovery in
 `retiring` does only this unlinking.
 
 **Open and closed.** `done` and `rolled_back` close an entry; its row stays as
-the record of the outcome. An entry in any other phase, `unresolved` included,
+the record of the outcome, except that a download keeps one `rolled_back` entry:
+beginning again replaces it. An entry in any other phase, `unresolved` included,
 is open. While an entry is open, no other import starts for its items.
 
 **When reconciliation runs.** At startup, in `api.py`, before

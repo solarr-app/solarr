@@ -284,7 +284,8 @@ one open entry.
 evidence it cannot match). `done` and `rolled_back` close an entry and delete
 its part rows; every other phase is open, `unresolved` included.
 `ImportJournalStore` refuses any other move, and a second open entry for one
-acquisition, item or path. A file's identity here is its inode and size; the
+acquisition, item or path. A download keeps one `rolled_back` entry: its next
+`begin` replaces it, and `done` entries are kept. A file's identity here is its inode and size; the
 device number is left out, since some filesystems change it at a restart.
 
 **Invariants.**
@@ -330,13 +331,13 @@ device number is left out, since some filesystems change it at a restart.
 
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
-| — | `begin`: a unit with more than one part, or replacing one | root present; every destination in a folder below it, reached through no link; none another item records | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
+| — | `begin`: a unit with more than one part, or replacing one | root present; every destination in a folder below it, reached through no link; none another item records; each destination absent, the part's own source file, or a superseded file no other item records (else refused with nothing made or written) | staging | journal rows with every planned name committed before any file is written; then parts linked or copied under those temporary names, outside the write lock |
 | staging | a part cannot be staged, such as on a full disk | — | rolled_back | deletes its temporary names, trying every one; stays staging if one remains |
 | staging | `publish`: revalidation | all parts staged and their identities recorded; each destination absent, the staged file itself, or a superseded file no other item records | publishing | `WriteCoordinator` |
 | staging | revalidation or the caller's check refuses | — | rolled_back | nothing published; temporary names deleted |
 | publishing | each part | destination already holds the staged identity; else staged identity matches and the destination is absent or a superseded part with its recorded identity | publishing (advance) | per part |
 | publishing | every part in place | — | retiring | one transaction (M2) |
-| retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry; unlinks nothing if a published file cannot be read |
+| retiring | after that commit | — | done | unlinks each superseded path M3 allows, skips the rest, notes a failed unlink on the entry; unlinks nothing if a published file cannot be read; if a published file is missing and a superseded one is absent, notes that the replaced files could not be checked and logs their paths |
 | staging | recovery | — | rolled_back | deletes only its own recorded temporary names |
 | publishing | recovery finds no matching evidence for any part | a foreign file at a destination, or a missing or changed staged file with no matching destination | unresolved | every part is judged first, so nothing is replaced or deleted |
 | publishing | recovery finds the target gone | — | unresolved | nothing recorded or deleted |

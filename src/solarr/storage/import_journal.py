@@ -126,7 +126,10 @@ class ImportJournalStore:
         parts: Sequence[JournalPart],
         superseded: Sequence[SupersededPart],
     ) -> JournalEntry:
-        """Open a ``staging`` entry, or refuse one that overlaps an open entry."""
+        """Open a ``staging`` entry, or refuse one that overlaps an open entry.
+
+        It replaces the download's earlier ``rolled_back`` entry.
+        """
 
         with store_session(self._engine) as session, session.begin():
             acquire_write_lock(session)
@@ -140,6 +143,14 @@ class ImportJournalStore:
                     raise ImportJournalConflictError(
                         "an earlier import of these files is unfinished"
                     )
+            # A download held for a lasting reason begins again at every poll:
+            # only its latest rolled back attempt is kept.
+            session.execute(
+                delete(ImportUnitJournalRow).where(
+                    ImportUnitJournalRow.acquisition_id == acquisition_id,
+                    ImportUnitJournalRow.phase == "rolled_back",
+                )
+            )
             row = ImportUnitJournalRow(
                 owner=target.owner,
                 target_key=target.key,
