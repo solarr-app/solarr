@@ -983,20 +983,32 @@ class ManualImportService:
         """Each file's path in the title's folder, when all of them lie there
         already under names the layout would not give them; else None.
 
-        Placing them would leave every file there twice.
+        Placing them would leave every file there twice, so a unit only partly
+        there under such names is refused.
         """
 
         folder = destinations[0].parent
         if any(folder == root for root in self._roots()):
             return None
-        present: list[Path] = []
+        present: list[Path | None] = []
         for part in unit.parts:
             # By identity: the folder may be scanned under another spelling.
             above = next((one for one in part.source.parents if _same_folder(one, folder)), None)
-            if above is None:
-                return None
-            present.append(folder / part.source.relative_to(above))
-        return None if tuple(present) == destinations else tuple(present)
+            present.append(None if above is None else folder / part.source.relative_to(above))
+        inside = tuple(path for path in present if path is not None)
+        if inside == destinations:
+            return None
+        if len(inside) == len(present):
+            return inside
+        if any(
+            path is not None and path != destination
+            for path, destination in zip(present, destinations, strict=True)
+        ):
+            raise _Refused(
+                "some of these files are already in the title's folder under other names; "
+                "put all the files in one place first"
+            )
+        return None
 
     def _refuse_unrecordable(
         self, target: LibraryTarget, items: tuple[MediaItem, ...], paths: Sequence[Path]
@@ -1030,6 +1042,11 @@ class ManualImportService:
         self._items(module, request)
         if reason := self._imports.units.busy(plan.target):
             raise _Refused(reason)
+        current = self._unit_destinations(
+            classifier_for(module), plan.target, plan.items, plan.unit
+        )
+        if self._present_paths(plan.unit, current) != plan.destinations:
+            raise _Refused("the import target changed while the files were checked; retry")
         self._refuse_unrecordable(plan.target, plan.items, plan.destinations)
         if [_regular_identity(path) for path in plan.destinations] != list(identities):
             raise _Refused("a file changed while it was checked; retry")

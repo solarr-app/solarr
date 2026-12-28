@@ -239,7 +239,9 @@ unfinished import.
 
 Several files that all lie in the title's own folder already, under other names
 than the layout gives, are recorded where they are in one write: nothing is
-linked, copied or renamed, which would leave a player every chapter twice.
+linked, copied or renamed, which would leave a player every chapter twice. Where
+only some lie there under other names, the import is refused until they are all
+in one place; a file already at its destination is adopted.
 
 ## Consequences
 

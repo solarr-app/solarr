@@ -993,17 +993,35 @@ def test_chapters_in_the_books_folder_keep_the_order_their_tags_give(
     assert result["destinations"] == [str(path) for path in files[::-1]]
 
 
-def test_files_only_partly_in_the_books_folder_are_copied_in(host: Host, book: Book) -> None:
-    paths, _files = _shelved(book, 1)
-    host.write("library/elsewhere.mp3", b"x")
-    outside = host.library / "elsewhere.mp3"
-    outside.write_bytes(b"chapter 2")
+def test_files_only_partly_in_the_books_folder_are_refused(host: Host, book: Book) -> None:
+    paths, files = _shelved(book, 1)
+    (host.library / "elsewhere.mp3").write_bytes(b"chapter 2")
     group = [paths[0], "elsewhere.mp3"]
+
+    [preview] = _preview(book.client, host.library, [book.chosen(group[0], group)])
+    [result] = _run(book.client, host.library, [book.chosen(group[0], group)])["results"]
+
+    assert (preview["status"], result["status"]) == ("blocked", "failed")
+    assert "in one place first" in preview["reason"]
+    assert result["message"] == preview["reason"]
+    assert list(book.folder.iterdir()) == files
+    assert book.recorded() == []
+
+
+def test_a_file_already_at_its_destination_is_adopted_beside_one_outside(
+    host: Host, book: Book
+) -> None:
+    book.folder.mkdir(parents=True)
+    first, second = book.destinations(2)
+    first.write_bytes(b"chapter 1")
+    (host.library / "02 - Dune.mp3").write_bytes(b"chapter 2")
+    group = [first.relative_to(host.library).as_posix(), "02 - Dune.mp3"]
 
     [result] = _run(book.client, host.library, [book.chosen(group[0], group)])["results"]
 
     assert result["status"] == "imported", result["message"]
-    assert result["destinations"] == [str(path) for path in book.destinations(2)]
+    assert result["destinations"] == [str(first), str(second)]
+    assert sorted(book.folder.iterdir()) == [first, second]
 
 
 @pytest.mark.parametrize(
@@ -1014,6 +1032,7 @@ def test_files_only_partly_in_the_books_folder_are_copied_in(host: Host, book: B
         ("recorded", "another title"),
         ("unfinished", "unfinished"),
         ("busy", "being organized"),
+        ("retargeted", "target changed"),
     ],
 )
 def test_recording_in_place_holds_only_while_nothing_has_changed(
@@ -1043,6 +1062,13 @@ def test_recording_in_place_holds_only_while_nothing_has_changed(
                     None,
                     datetime.now(UTC),
                 )
+            )
+        elif meanwhile == "retargeted":
+            elsewhere = book.host.library / "Elsewhere"
+            monkeypatch.setattr(
+                book.service._imports,
+                "import_destination",
+                lambda _target, name, suffix, **_kwargs: elsewhere / f"{name.name}{suffix}",
             )
         elif meanwhile == "busy":
             reason = "the title's files are being organized"
