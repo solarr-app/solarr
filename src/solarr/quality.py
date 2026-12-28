@@ -36,6 +36,7 @@ __all__ = [
     "QualityProfile",
     "QualityProfileInUseError",
     "QualityRegistry",
+    "grade_audio_bitrate",
     "grade_audio_facts",
 ]
 
@@ -301,17 +302,26 @@ DEFAULT_PROFILE = QualityProfile(
 
 DEFAULT_AUDIOBOOK_PROFILE_KEY = "default-audiobook"
 
+# ``unknown`` is ranked, and ranked lowest: many audiobook releases state no format.
 DEFAULT_AUDIOBOOK_PROFILE = QualityProfile(
     None,
     DEFAULT_AUDIOBOOK_PROFILE_KEY,
     "Any Audiobook",
-    tuple(
-        QualityGroup((definition.id,))
-        for definition in AUDIOBOOK_DEFINITIONS
-        if definition.id != "unknown"
-    ),
+    tuple(QualityGroup((definition.id,)) for definition in AUDIOBOOK_DEFINITIONS),
     domain=AUDIOBOOK_DOMAIN,
 )
+
+
+def grade_audio_bitrate(container: str, bitrate: int) -> str:
+    """The definition of an ``m4b`` or ``mp3`` at ``bitrate`` bits a second; 0 is unstated."""
+
+    if container == "m4b":
+        return "m4b-high" if bitrate >= 128_000 else "m4b-standard"
+    if bitrate >= 192_000:
+        return "mp3-high"
+    if bitrate == 0 or bitrate >= 96_000:
+        return "mp3-standard"
+    return "mp3-low"
 
 
 def grade_audio_facts(facts: MediaFacts | None, path: Path) -> str:
@@ -325,13 +335,9 @@ def grade_audio_facts(facts: MediaFacts | None, path: Path) -> str:
         if codec in {"flac", "alac"} or suffix == ".flac":
             return "flac"
         if suffix == ".m4b":
-            return "m4b-high" if bitrate >= 128_000 else "m4b-standard"
+            return grade_audio_bitrate("m4b", bitrate)
         if codec == "mp3" or suffix == ".mp3":
-            if bitrate >= 192_000:
-                return "mp3-high"
-            if bitrate == 0 or bitrate >= 96_000:
-                return "mp3-standard"
-            return "mp3-low"
+            return grade_audio_bitrate("mp3", bitrate)
         if codec in {"aac", "opus", "vorbis"} or suffix in {".m4a", ".aac", ".opus", ".ogg"}:
             return "aac-standard"
         return "unknown"

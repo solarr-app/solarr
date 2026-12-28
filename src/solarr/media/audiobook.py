@@ -15,6 +15,14 @@ from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision, normalize_title
 from solarr_plugin_api import IndexerQuery, MetadataResult
 
+from ._audiobook_names import (
+    ASIN_RE,
+    ISBN_TAG_RE,
+    ReleaseName,
+    extract_identifiers,
+    normalize_isbn,
+    read_release_name,
+)
 from ._naming import (
     CLEANING_FIELDS,
     Cleaning,
@@ -88,9 +96,6 @@ _BRACED_RE = re.compile(r"\{([^}]*)\}")
 _BRACKETED_RE = re.compile(r"\[([^\]]*)\]")
 _YEAR_PAREN_RE = re.compile(r"\((\d{4})\)")
 _LEADING_POS_RE = re.compile(r"^\s*\d+(?:\.\d+)?\s*[-–.]\s+")
-_ASIN_RE = re.compile(r"(?<![A-Za-z0-9])(B0[A-Z0-9]{8})(?![A-Za-z0-9])", re.IGNORECASE)
-_ISBN_TAG_RE = re.compile(r"(?:isbn[-_ :]*)(97[89][\d-]{10,16}|\d[\d-]{8,12}[\dXx])", re.IGNORECASE)
-_ISBN13_RE = re.compile(r"(?<!\d)(97[89]\d{10})(?!\d)")
 _ASIN_TAG_RE = re.compile(r"[A-Z0-9]{10}")
 _OF_RE = re.compile(r"(?<=\d)[ ._-]*of[ ._-]*(?=\d)")
 #: A chapter's or disc's number: up to three digits, or four padded with a zero.
@@ -109,13 +114,6 @@ def _natural_key(text: str) -> tuple[tuple[int, int | str], ...]:
         else:
             parts.append((1, chunk))
     return tuple(parts)
-
-
-def _normalize_isbn(value: str | None) -> str | None:
-    if value is None:
-        return None
-    cleaned = re.sub(r"[^0-9Xx]", "", value).upper()
-    return cleaned if len(cleaned) in {10, 13} else None
 
 
 def _normalize_asin(value: str | None) -> str | None:
@@ -361,23 +359,13 @@ def _folder_units(folder: Path, files: Sequence[Path]) -> list[ImportUnit]:
     return units
 
 
-def _extract_identifiers(text: str) -> tuple[str | None, str | None]:
-    asin_match = _ASIN_RE.search(text)
-    asin = asin_match.group(1).upper() if asin_match is not None else None
-    isbn: str | None = None
-    isbn_match = _ISBN_TAG_RE.search(text) or _ISBN13_RE.search(text)
-    if isbn_match is not None:
-        isbn = _normalize_isbn(isbn_match.group(1))
-    return asin, isbn
-
-
 def _clean_segment_title(segment: str) -> tuple[str, int | None, tuple[str, ...]]:
     """Strip narrator braces, bracket tags, years, and leading numbering from one segment."""
 
     extras: list[str] = []
     for bracket in _BRACKETED_RE.findall(segment):
         item = bracket.strip()
-        if item and not _ASIN_RE.fullmatch(item) and not _ISBN_TAG_RE.fullmatch(item):
+        if item and not ASIN_RE.fullmatch(item) and not ISBN_TAG_RE.fullmatch(item):
             extras.append(item)
     year_match = _YEAR_PAREN_RE.search(segment)
     year = int(year_match.group(1)) if year_match is not None else None
@@ -429,36 +417,53 @@ def _path_candidates(pure: PurePosixPath) -> tuple[tuple[str, ...], int | None]:
 
 @dataclass(frozen=True, slots=True)
 class AudiobookReading:
-    """Opaque audiobook path-reading payload carried on ``ReleaseReading.detail``."""
+    """Opaque audiobook payload carried on ``ReleaseReading.detail``.
+
+    A release name's reading carries ``name`` and no path candidates.
+    """
 
     path: str
     candidates: tuple[str, ...]
     year: int | None = None
     asin: str | None = None
     isbn: str | None = None
+    name: ReleaseName | None = None
 
 
 class AudiobookReleaseReader:
-    """``ReleaseReader`` for audiobooks: matches audio paths only, ignores video releases."""
+    """``ReleaseReader`` for audiobooks: audio paths and release names, never video ones."""
 
     @property
     def domain(self) -> str:
         return AUDIOBOOK_DOMAIN
 
     def parse_title(self, title: str) -> ReleaseReading | None:
-        del title
-        return None
+        name = read_release_name(title)
+        if name is None:
+            return None
+        detail = AudiobookReading(
+            title, (), year=name.year, asin=name.asin, isbn=name.isbn, name=name
+        )
+        return ReleaseReading(
+            release_title=title,
+            quality_definition_id=name.quality,
+            revision=name.revision,
+            languages=name.languages,
+            release_group=name.group,
+            edition=None,
+            detail=detail,
+        )
 
     def parse_candidates(self, release_value: str) -> tuple[ReleaseReading, ...]:
-        del release_value
-        return ()
+        reading = self.parse_title(release_value)
+        return () if reading is None else (reading,)
 
     def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
         normalized = path.replace("\\", "/")
         pure = PurePosixPath(normalized)
         if pure.suffix.lower() not in AUDIO_SUFFIXES:
             return ()
-        asin, isbn = _extract_identifiers(normalized)
+        asin, isbn = extract_identifiers(normalized)
         unique, year = _path_candidates(pure)
         detail = AudiobookReading(normalized, unique, year=year, asin=asin, isbn=isbn)
         return (
@@ -478,16 +483,16 @@ class AudiobookReleaseReader:
         return ()
 
     def parse_with_context(self, release_value: str, context: object) -> tuple[ReleaseReading, ...]:
-        del release_value, context
-        return ()
+        del context
+        return self.parse_candidates(release_value)
 
     def parse_path_with_context(self, path: str, context: object) -> tuple[ReleaseReading, ...]:
         del context
         return self.parse_path_candidates(path)
 
     def release_group(self, title: str) -> str | None:
-        del title
-        return None
+        name = read_release_name(title)
+        return None if name is None else name.group
 
 
 #: Shared default audiobook reader.
@@ -798,8 +803,14 @@ class AudiobookModule:
         asin: str | None = None
         isbn: str | None = None
         candidate_keys: set[str] = set()
-        if neutral:
-            for reading in neutral:
+        # A release name's reading binds no title; only paths do.
+        paths = tuple(
+            reading
+            for reading in neutral
+            if not (isinstance(reading.detail, AudiobookReading) and reading.detail.name)
+        )
+        if paths:
+            for reading in paths:
                 detail = reading.detail
                 if not isinstance(detail, AudiobookReading):
                     continue
@@ -809,7 +820,7 @@ class AudiobookModule:
                     isbn = detail.isbn
                 candidate_keys.update(detail.candidates)
         else:
-            asin, isbn = _extract_identifiers(normalized)
+            asin, isbn = extract_identifiers(normalized)
             found, _year = _path_candidates(PurePosixPath(normalized))
             candidate_keys.update(found)
         matched: list[LibraryTarget] = []
@@ -835,7 +846,7 @@ class AudiobookModule:
         claims: set[MediaClaim] = set()
         for reading in interpretations:
             detail = reading.detail
-            if not isinstance(detail, AudiobookReading):
+            if not isinstance(detail, AudiobookReading) or detail.name is not None:
                 continue
             asin_match = (
                 detail.asin is not None and state.asin is not None and detail.asin == state.asin
@@ -1200,7 +1211,7 @@ class AudiobookModule:
             editions=edition_index,
             title_bindings=frozenset(bindings),
             asin=_normalize_asin(record.asin),
-            isbn=_normalize_isbn(record.isbn),
+            isbn=normalize_isbn(record.isbn),
         )
 
 
