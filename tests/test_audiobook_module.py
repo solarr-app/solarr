@@ -1,0 +1,359 @@
+"""Unit tests for AudiobookModule, AudiobookReleaseReader, and ABS naming."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path, PurePosixPath
+
+import pytest
+
+from solarr.acquisition_contract import HostMediaModule
+from solarr.media import (
+    AUDIO_SUFFIXES,
+    AUDIOBOOK_NAMING,
+    AudiobookEdition,
+    AudiobookModule,
+    AudiobookRecord,
+    AudiobookReleaseReader,
+    ClaimCoordinator,
+    ContentClassifier,
+    ImportLayout,
+    ImportUnit,
+    LibraryTarget,
+    MediaItem,
+    MovieEdition,
+    MovieModule,
+    MovieRecord,
+    TitleReading,
+    UnitCompleteness,
+    UnitPart,
+)
+from solarr.media._naming import resolve_values
+from solarr.media_info import AudioTrack, MediaFacts, VideoTrack
+from solarr.quality import AUDIOBOOK_DOMAIN
+from solarr_parser import Revision
+from solarr_plugin_api import (
+    MetadataCollection,
+    MetadataCredit,
+    MetadataIdentifier,
+    MetadataKind,
+    MetadataResult,
+)
+
+
+def _book(
+    key: str = "dune",
+    title: str = "Dune",
+    *,
+    author: str = "Frank Herbert",
+    narrator: str = "Scott Brick",
+    series: str = "",
+    series_position: str = "",
+    year: int | None = 1965,
+    asin: str | None = "B002V1OF70",
+    isbn: str | None = None,
+    release_date: date | None = date(1965, 8, 1),
+    aliases: tuple[str, ...] = (),
+    extra_editions: tuple[tuple[str, tuple[str, ...]], ...] = (),
+) -> AudiobookRecord:
+    target = LibraryTarget("audiobook", key)
+    editions = (
+        AudiobookEdition(MediaItem(target, "default"), is_default=True),
+        *(
+            AudiobookEdition(MediaItem(target, edition_key), edition_aliases)
+            for edition_key, edition_aliases in extra_editions
+        ),
+    )
+    return AudiobookRecord(
+        target=target,
+        title=title,
+        aliases=aliases,
+        year=year,
+        editions=editions,
+        author=author,
+        narrator=narrator,
+        series=series,
+        series_position=series_position,
+        asin=asin,
+        isbn=isbn,
+        release_date=release_date,
+    )
+
+
+def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
+    assert AUDIO_SUFFIXES == frozenset(
+        {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac", ".wma", ".wav", ".aiff", ".aif"}
+    )
+    assert not hasattr(AudiobookRecord, "publisher")
+
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+    assert values["author_folder"] == "{Author}"
+    assert values["series_folder"] == "{Series}"
+    assert values["book_folder"] == "{Book Title} {{{Narrator}}}"
+    assert values["series_book_folder"] == "{Series Position:00} - {Book Title} {{{Narrator}}}"
+    assert values["single_file"] == "{Book Title}"
+    assert values["part_file"] == "{Part:00} - {Book Title}"
+    assert AUDIOBOOK_NAMING.problems(values) == {}
+
+    series_book = _book(
+        series="Dune Chronicles",
+        series_position="1",
+        narrator="Scott Brick",
+    )
+    fractional = _book(
+        key="dune-1-5",
+        title="Dune Short",
+        series="Dune Chronicles",
+        series_position="1.5",
+        narrator="Scott Brick",
+    )
+    standalone_narrated = _book(
+        key="stand-1", title="The Dragon in the Sea", narrator="Scott Brick"
+    )
+    standalone_plain = _book(key="stand-2", title="The Dragon in the Sea", narrator="")
+
+    module = AudiobookModule(
+        "audiobook", (series_book, fractional, standalone_narrated, standalone_plain)
+    )
+    assert module.import_layout((series_book.editions[0].item,)) == PurePosixPath(
+        "Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick}/Dune"
+    )
+    assert module.import_layout((fractional.editions[0].item,)) == PurePosixPath(
+        "Frank Herbert/Dune Chronicles/01.5 - Dune Short {Scott Brick}/Dune Short"
+    )
+    assert module.import_layout((standalone_narrated.editions[0].item,)) == PurePosixPath(
+        "Frank Herbert/The Dragon in the Sea {Scott Brick}/The Dragon in the Sea"
+    )
+    assert module.import_layout((standalone_plain.editions[0].item,)) == PurePosixPath(
+        "Frank Herbert/The Dragon in the Sea/The Dragon in the Sea"
+    )
+
+    multi_unit = ImportUnit(
+        (
+            UnitPart(Path("/dl/01.mp3"), "primary", position=1),
+            UnitPart(Path("/dl/02.mp3"), "primary", position=2),
+        )
+    )
+    assert module.unit_layout((series_book.editions[0].item,), multi_unit) == ImportLayout(
+        PurePosixPath("Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick}"),
+        (PurePosixPath("01 - Dune"), PurePosixPath("02 - Dune")),
+    )
+    assert module.unit_layout((series_book.editions[0].item,), ImportUnit(())) == ImportLayout(
+        PurePosixPath("Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick}"),
+        (),
+    )
+
+    meta = MetadataResult(
+        kind=MetadataKind.AUDIOBOOK,
+        title="Dune Messiah",
+        identifiers=(MetadataIdentifier("asin", "B000000001"),),
+        credits=(
+            MetadataCredit("author", "Frank Herbert"),
+            MetadataCredit("narrator", "Scott Brick"),
+        ),
+        collection=MetadataCollection(
+            "Dune Chronicles", MetadataIdentifier("series", "dune"), position="2"
+        ),
+    )
+    assert (
+        AUDIOBOOK_NAMING.metadata_folder(values, meta)
+        == "Frank Herbert/Dune Chronicles/02 - Dune Messiah {Scott Brick}"
+    )
+
+    bad_part = resolve_values(AUDIOBOOK_NAMING.fields, {"part_file": "{Book Title}"})
+    assert "Part" in AUDIOBOOK_NAMING.problems(bad_part)["part_file"]
+
+    target = LibraryTarget("audiobook", "invalid")
+    with pytest.raises(ValueError, match="at least one item"):
+        AudiobookRecord(target, "Empty", (), None, ())
+    with pytest.raises(ValueError, match="exactly one default"):
+        AudiobookRecord(target, "None", (), None, (AudiobookEdition(MediaItem(target, "a")),))
+    with pytest.raises(ValueError, match="exactly one default"):
+        AudiobookRecord(
+            target,
+            "Two",
+            (),
+            None,
+            (
+                AudiobookEdition(MediaItem(target, "a"), is_default=True),
+                AudiobookEdition(MediaItem(target, "b"), is_default=True),
+            ),
+        )
+    with pytest.raises(ValueError, match="duplicate"):
+        AudiobookRecord(
+            target,
+            "Dup",
+            (),
+            None,
+            (
+                AudiobookEdition(MediaItem(target, "a"), is_default=True),
+                AudiobookEdition(MediaItem(target, "a")),
+            ),
+        )
+
+
+def test_audiobook_classifier_groups_and_orders_chapters_naturally_and_refines_with_tags(
+    tmp_path: Path,
+) -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+    assert isinstance(module, ContentClassifier)
+    assert module.content_suffixes == AUDIO_SUFFIXES
+
+    book_dir = tmp_path / "Dune"
+    disc1 = book_dir / "Disc 1"
+    disc2 = book_dir / "Disc 2"
+    files = [
+        disc2 / "1.mp3",
+        disc1 / "10.mp3",
+        disc1 / "2.mp3",
+        disc1 / "1.mp3",
+        book_dir / "cover.jpg",
+        book_dir / "metadata.json",
+    ]
+    for number in range(3, 10):
+        files.append(disc1 / f"{number}.mp3")
+
+    units = module.group_manual_files(tmp_path, files)
+    assert len(units) == 1
+    expected_paths = [*(disc1 / f"{n}.mp3" for n in range(1, 11)), disc2 / "1.mp3"]
+    assert [part.source for part in units[0].parts] == expected_paths
+    assert [part.position for part in units[0].parts] == list(range(1, 12))
+    assert units[0].representative == disc1 / "1.mp3"
+
+    facts = {
+        disc1 / "1.mp3": MediaFacts(
+            "mp3",
+            60.0,
+            None,
+            (AudioTrack("mp3", bitrate=128_000),),
+            tags=(("disc", "2/2"), ("track", "1/1")),
+        ),
+        disc2 / "1.mp3": MediaFacts(
+            "mp3",
+            60.0,
+            None,
+            (AudioTrack("mp3", bitrate=128_000),),
+            tags=(("disc", "1/2"), ("track", "1/10")),
+        ),
+        disc1 / "2.mp3": MediaFacts(
+            "mp3",
+            60.0,
+            None,
+            (AudioTrack("mp3", bitrate=128_000),),
+            tags=(("disc", "1/2"), ("track", "2/10")),
+        ),
+    }
+    subset = ImportUnit(
+        (
+            UnitPart(disc1 / "1.mp3", "primary", position=1),
+            UnitPart(disc1 / "2.mp3", "primary", position=2),
+            UnitPart(disc2 / "1.mp3", "primary", position=3),
+        ),
+        representative=disc1 / "1.mp3",
+    )
+    ordered = module.order_unit_parts(subset, facts)
+    assert [part.source for part in ordered.parts] == [
+        disc2 / "1.mp3",
+        disc1 / "2.mp3",
+        disc1 / "1.mp3",
+    ]
+    assert [part.position for part in ordered.parts] == [1, 2, 3]
+    assert ordered.representative == disc2 / "1.mp3"
+
+    multi_m4b = [str(tmp_path / "Book One.m4b"), str(tmp_path / "Book Two.m4b")]
+    classified = module.classify_transfer(multi_m4b, requested_items=1)
+    assert len(classified) == 1
+    assert classified[0].completeness is UnitCompleteness.AMBIGUOUS
+    assert "m4b" in classified[0].reason.casefold()
+
+
+def test_audiobook_classifier_valid_probe_rejects_audio_less_files() -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+    assert module.valid_probe(None) is None
+    assert module.valid_probe(MediaFacts("mp4", 30.0, VideoTrack("h264"), audio=())) is not None
+    assert module.valid_probe(MediaFacts("mp3", 30.0, None, audio=())) is not None
+    assert module.valid_probe(MediaFacts("mp3", 30.0, None, audio=(AudioTrack("mp3"),))) is None
+
+
+def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path: Path) -> None:
+    dune = _book(
+        extra_editions=(("graphic-audio", ("Graphic Audio",)),),
+        release_date=date(2026, 6, 1),
+    )
+    movie_target = LibraryTarget("movie", "dune-movie")
+    movie = MovieRecord(
+        movie_target,
+        "Dune",
+        (),
+        2021,
+        (MovieEdition(MediaItem(movie_target, "default"), is_default=True),),
+    )
+
+    reader = AudiobookReleaseReader()
+    assert reader.domain == AUDIOBOOK_DOMAIN
+    assert reader.parse_title("Dune.2021.1080p.BluRay.x264-GROUP") is None
+    assert reader.parse_candidates("Dune.2021.1080p.BluRay.x264-GROUP") == ()
+    assert reader.parse_path_candidates("Dune.2021.1080p.BluRay.mkv") == ()
+
+    module = AudiobookModule("audiobook", (dune,), reader=reader)
+    movie_module = MovieModule("movie", (movie,))
+    host_module: HostMediaModule = module
+    assert host_module.owner == "audiobook"
+    assert module.feed_categories == (3030,)
+    assert module.expand(dune.target) == (dune.editions[0].item, dune.editions[1].item)
+
+    (presentation,) = module.presentations()
+    assert presentation.kind == "audiobook"
+    assert presentation.title == "Dune"
+    assert [item.label for item in presentation.items] == ["Dune", "Graphic Audio"]
+
+    default_lost = module.lost_file_monitoring(dune.target, frozenset({"default"}))
+    assert default_lost.target is False
+    assert default_lost.items == {}
+    edition_lost = module.lost_file_monitoring(dune.target, frozenset({"graphic-audio"}))
+    assert edition_lost.target is None
+    assert edition_lost.items == {"graphic-audio": False}
+
+    meta = MetadataResult(
+        kind=MetadataKind.AUDIOBOOK,
+        title="Dune",
+        identifiers=(MetadataIdentifier("asin", "B002V1OF70"),),
+        publisher="Macmillan Audio",
+    )
+    facts_before = module.library_facts(dune.target, meta, frozenset(), date(2026, 5, 1))
+    assert facts_before.origin == "Macmillan Audio"
+    assert facts_before.upcoming == date(2026, 6, 1)
+    assert facts_before.latest is None
+    facts_after = module.library_facts(dune.target, meta, frozenset(), date(2026, 7, 1))
+    assert facts_after.upcoming is None
+    assert facts_after.latest == date(2026, 6, 1)
+
+    coordinator = ClaimCoordinator((movie_module, module))
+    audio_claims = coordinator.resolve_path("Frank Herbert/Dune {Scott Brick}/01 - Dune.mp3")
+    assert {claim.target for claim in audio_claims} == {dune.target}
+    video_claims = coordinator.resolve_path("Dune.2021.1080p.BluRay.mkv")
+    assert {claim.target for claim in video_claims} == {movie_target}
+    video_release_claims = coordinator.resolve("Dune.2021.1080p.BluRay.x264-GROUP")
+    assert {claim.target for claim in video_release_claims} == {movie_target}
+    edition_claims = coordinator.resolve_path("Dune [Graphic Audio]/Dune.m4b")
+    selected = module.select(dune.target, edition_claims)
+    assert selected[0].items == (dune.editions[1].item,)
+
+    reading = module.unmatched_title_reading(
+        tmp_path,
+        ImportUnit(
+            (UnitPart(tmp_path / "Foundation (1951)" / "Disc 1" / "01.mp3", "primary"),),
+            representative=tmp_path / "Foundation (1951)" / "Disc 1" / "01.mp3",
+        ),
+    )
+    assert reading == TitleReading("Foundation", 1951)
+
+    m4b = tmp_path / "Dune.m4b"
+    m4b_facts = MediaFacts("mp4", 3600.0, None, (AudioTrack("aac", bitrate=160_000),))
+    quality_id, revision = module.grade_manual_unit(
+        ImportUnit((UnitPart(m4b, "primary"),), representative=m4b),
+        None,
+        {m4b: m4b_facts},
+    )
+    assert quality_id == "m4b-high"
+    assert revision == Revision()

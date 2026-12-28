@@ -44,6 +44,7 @@ from solarr.media import (
     PresentableModule,
     ReleaseReading,
     TargetPresentation,
+    TitleReading,
     item_summary,
     states_media,
 )
@@ -112,14 +113,6 @@ class MatchCandidate:
     item_summary: str
     #: The section every matched item sits in; ``None`` when there is not one.
     group: ItemGroup | None
-
-
-@dataclass(frozen=True, slots=True)
-class TitleReading:
-    """The title a file's name or folder states, whether or not it is in the library."""
-
-    title: str
-    year: int | None
 
 
 @dataclass(frozen=True, slots=True)

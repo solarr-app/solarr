@@ -51,6 +51,7 @@ from ._naming import (
     cleaning_of,
     file_values,
     media_values,
+    metadata_identifiers,
     number_value,
     quality_values,
     render_segment,
@@ -2046,6 +2047,11 @@ class TvNaming:
             tuple(episode.item for episode in record.episodes[:count]), _SAMPLE_FILE
         )
         return str(PurePosixPath(folder, *layout.parts[1:-1], layout.parts[-1] + _SAMPLE_SUFFIX))
+
+    def metadata_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
+        return self.folder_name(
+            values, metadata.title, metadata.year, metadata_identifiers(metadata)
+        )
 
     def folder_name(
         self,

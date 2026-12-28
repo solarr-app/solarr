@@ -39,6 +39,7 @@ from ._naming import (
     file_values,
     media_3d_value,
     media_values,
+    metadata_identifiers,
     quality_values,
     render_segment,
     resolve_values,
@@ -711,6 +712,11 @@ class MovieNaming:
             path = PurePosixPath(folder, *layout.parts[1:-1], layout.parts[-1] + _SAMPLE_SUFFIX)
             examples.append(NamingExample(key, str(path)))
         return tuple(examples)
+
+    def metadata_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
+        return self.folder_name(
+            values, metadata.title, metadata.year, metadata_identifiers(metadata)
+        )
 
     def folder_name(
         self,

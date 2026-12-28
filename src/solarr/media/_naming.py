@@ -34,6 +34,7 @@ from solarr.media_info import (
     video_codec,
 )
 from solarr_parser import Language
+from solarr_plugin_api import MetadataResult
 
 _FORBIDDEN = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
@@ -512,7 +513,7 @@ def render_template(
 
 #: Where a token rendered empty, until the separators it stranded are tidied.
 _EMPTY = "\x01"
-_STRANDED = re.compile(r"[- ._]*(?:\x01[- ._]*)+")
+_STRANDED = re.compile(r"[- ._]*(?:(?:\{\x01\}|\x01)[- ._]*)+")
 _REPEATED = re.compile(r"([- ._])\1+")
 
 
@@ -520,14 +521,15 @@ def _tidy(match: re.Match[str]) -> str:
     """Upstream's ``FileNameCleanupRegex`` and ``TrimSeparatorsRegex`` around an empty token.
 
     ``S01E01 - {Episode Title} {Quality Full}`` with neither known is
-    ``S01E01``, and ``.{Episode.Title}.`` leaves one dot. Only separators an
-    empty token stranded are touched, so a name that lost no token keeps its
-    own punctuation (``Who Are You...`` stays as written).
+    ``S01E01``, ``{Book Title} {{{Narrator}}}`` with no narrator is
+    ``{Book Title}``, and ``.{Episode.Title}.`` leaves one dot. Only
+    separators an empty token stranded are touched, so a name that lost no
+    token keeps its own punctuation (``Who Are You...`` stays as written).
     """
 
     if match.start() == 0 or match.end() == len(match.string):
         return ""
-    return _REPEATED.sub(r"\1", match.group().replace(_EMPTY, ""))
+    return _REPEATED.sub(r"\1", match.group().replace(f"{{{_EMPTY}}}", "").replace(_EMPTY, ""))
 
 
 def render_segment(
@@ -538,11 +540,20 @@ def render_segment(
     return safe_segment(render_template(text, values, cleaning))
 
 
+def metadata_identifiers(metadata: MetadataResult) -> dict[str, str]:
+    """First identifier value per case-folded namespace."""
+
+    identifiers: dict[str, str] = {}
+    for identifier in metadata.identifiers:
+        identifiers.setdefault(identifier.namespace.casefold(), identifier.value)
+    return identifiers
+
+
 class NamingScheme(Protocol):
     """What a media module declares about its configurable naming (ADR-0050).
 
     ``values`` is always a complete set, one entry per declared field, as
-    :func:`resolve_values` produces it. ``folder_name`` is the folder a new
+    :func:`resolve_values` produces it. ``metadata_folder`` is the folder a new
     target is filed under; ``examples`` render sample destinations through the
     same code the module's ``import_layout`` uses, so a preview cannot drift
     from what an import writes.
@@ -555,13 +566,7 @@ class NamingScheme(Protocol):
 
     def examples(self, values: Mapping[str, str]) -> tuple[NamingExample, ...]: ...
 
-    def folder_name(
-        self,
-        values: Mapping[str, str],
-        title: str,
-        year: int | None,
-        identifiers: Mapping[str, str],
-    ) -> str: ...
+    def metadata_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str: ...
 
 
 def resolve_values(
