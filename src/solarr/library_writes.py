@@ -25,7 +25,7 @@ from solarr.media import (
     TvRecord,
     distinct_aliases,
 )
-from solarr.media.audiobook import parse_audible_identifier
+from solarr.media.audiobook import audible_identity, credits_for_role, parse_audible_identifier
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, MinimumAvailability
 from solarr.media.tv import SPECIALS_SEASON, EpisodeChoice, chosen_episode, with_episodes
 from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_refusal
@@ -236,23 +236,9 @@ def _series_title_aliases(result: MetadataResult) -> tuple[TitleAlias, ...]:
     return tuple(TitleAlias(title) for title in distinct_aliases(result.title, candidates))
 
 
-def _credits_for_role(result: MetadataResult, role: str) -> tuple[str, ...]:
-    folded = role.casefold()
-    names = [credit.name.strip() for credit in result.credits if credit.role.casefold() == folded]
-    return tuple(dict.fromkeys(name for name in names if name))
-
-
 def _extract_audible_identity(result: MetadataResult) -> tuple[str | None, str | None]:
-    for identifier in result.identifiers:
-        if identifier.namespace.casefold() == "audible":
-            region, asin = parse_audible_identifier(identifier.value)
-            if asin is not None:
-                return region, asin
-    identifiers = _namespace_ids(result)
-    raw_asin = identifiers.get("asin")
-    if raw_asin is None:
-        return None, None
-    return parse_audible_identifier(raw_asin)
+    _namespace_ids(result)
+    return audible_identity(result)
 
 
 def _default_audiobook_edition(record: AudiobookRecord) -> AudiobookEdition:
@@ -527,8 +513,8 @@ class LibraryWriteService:
         if result.kind is not MetadataKind.AUDIOBOOK:
             raise ValueError("audiobook add requires audiobook metadata")
         target = LibraryTarget(owner, target_key_from_external_ids(result))
-        authors = _credits_for_role(result, "author")
-        narrators = _credits_for_role(result, "narrator")
+        authors = credits_for_role(result, "author")
+        narrators = credits_for_role(result, "narrator")
         audible_region, audible_asin = _extract_audible_identity(result)
         series = "" if result.collection is None else result.collection.title
         series_position = "" if result.collection is None else result.collection.position
@@ -774,8 +760,8 @@ class LibraryWriteService:
             if refusal is not None:
                 raise RefreshRefusedError(f"metadata provider {provider} {refusal}")
             default = _default_audiobook_edition(record)
-            authors = _credits_for_role(result, "author")
-            narrators = _credits_for_role(result, "narrator")
+            authors = credits_for_role(result, "author")
+            narrators = credits_for_role(result, "narrator")
             audible_region, audible_asin = _extract_audible_identity(result)
             updated_default = replace(
                 default,

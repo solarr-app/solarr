@@ -314,9 +314,11 @@ def _seed_dune_pair(app: FastAPI, root_path: Path) -> tuple[LibraryTarget, Libra
 
 
 def _reset_recordings() -> None:
-    global _METADATA_SEARCH_RESULTS
+    global _FEED_RELEASES, _SEARCH_RELEASES, _METADATA_SEARCH_RESULTS
     _FEED_REQUESTS.clear()
     _SEARCH_QUERIES.clear()
+    _FEED_RELEASES = ()
+    _SEARCH_RELEASES = ()
     _GRABBED.clear()
     _METADATA_CATALOG.clear()
     _METADATA_SEARCH_RESULTS = ()
@@ -488,7 +490,9 @@ def test_audiobook_targets_and_profiles_never_leak_to_sonarr_or_radarr_compat(
             leaked = connection.execute(
                 "SELECT surface, resource, remote_id, native_key FROM compat_resource_ids "
                 "WHERE native_key LIKE 'audiobook/%' "
-                "OR native_key IN ('audio-std', 'audio-hq', 'default-audiobook')"
+                "OR native_key = ? "
+                "OR native_key IN ('audio-std', 'audio-hq', 'default-audiobook')",
+                (audiobook_target.key,),
             ).fetchall()
         assert leaked == []
 

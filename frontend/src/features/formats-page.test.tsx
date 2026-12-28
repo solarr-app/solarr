@@ -1358,7 +1358,7 @@ test('formats hide the only-restriction badge while media-kinds is pending or fa
   expect(failedRow).not.toHaveTextContent(onlyText)
 })
 
-test('test_formats_page_does_not_badge_video_domain_formats', async () => {
+test('formats do not badge video-domain formats', async () => {
   const allVideo = { ...hdBloat, key: 'all-video', media_kinds: ['movie', 'tv'], name: 'All Video' }
   const moviesOnly = { ...movieLq, key: 'movies-only', media_kinds: ['movie'], name: 'Movies Only' }
   const audiobooksOnly = {

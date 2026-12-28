@@ -30,7 +30,7 @@ from solarr.media import (
 )
 from solarr.media._naming import resolve_values
 from solarr.media_info import AudioTrack, MediaFacts, VideoTrack
-from solarr.quality import AUDIOBOOK_DOMAIN
+from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision
 from solarr_plugin_api import (
     MetadataCollection,
@@ -149,6 +149,8 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
         identifiers=(MetadataIdentifier("asin", "B000000001"),),
         credits=(
             MetadataCredit("author", "Frank Herbert"),
+            MetadataCredit("author", "Frank Herbert"),
+            MetadataCredit("narrator", "Scott Brick"),
             MetadataCredit("narrator", "Scott Brick"),
         ),
         collection=MetadataCollection(
@@ -276,6 +278,15 @@ def test_audiobook_classifier_groups_and_orders_chapters_naturally_and_refines_w
     assert classified[0].completeness is UnitCompleteness.AMBIGUOUS
     assert "m4b" in classified[0].reason.casefold()
 
+    disc_m4b = module.group_manual_files(
+        tmp_path,
+        [book_dir / "Disc 1" / "Book.m4b", book_dir / "Disc 2" / "Book.m4b"],
+    )
+    assert [[part.source for part in unit.parts] for unit in disc_m4b] == [
+        [book_dir / "Disc 1" / "Book.m4b"],
+        [book_dir / "Disc 2" / "Book.m4b"],
+    ]
+
 
 def test_audiobook_classifier_valid_probe_rejects_audio_less_files() -> None:
     module = AudiobookModule("audiobook", (_book(),))
@@ -358,6 +369,17 @@ def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path:
     )
     assert reading == TitleReading("Foundation", 1951)
 
+    parent_year = module.unmatched_title_reading(
+        tmp_path,
+        ImportUnit(
+            (UnitPart(tmp_path / "Foundation (1951)" / "Foundation.m4b", "primary"),),
+            representative=tmp_path / "Foundation (1951)" / "Foundation.m4b",
+        ),
+    )
+    assert parent_year == TitleReading("Foundation", 1951)
+
+    assert module.possible_targets("Dune.m4b", ()) == (dune.target,)
+
     m4b = tmp_path / "Dune.m4b"
     m4b_facts = MediaFacts("mp4", 3600.0, None, (AudioTrack("aac", bitrate=160_000),))
     quality_id, revision = module.grade_manual_unit(
@@ -367,3 +389,16 @@ def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path:
     )
     assert quality_id == "m4b-high"
     assert revision == Revision()
+
+    fallback_mp3 = tmp_path / "01.mp3"
+    mp3_facts = MediaFacts("mp3", 60.0, None, (AudioTrack("mp3", bitrate=128_000),))
+    fallback_quality, _fallback_rev = module.grade_manual_unit(
+        ImportUnit(
+            (UnitPart(m4b, "primary", position=1), UnitPart(fallback_mp3, "primary", position=2)),
+            representative=m4b,
+        ),
+        None,
+        {fallback_mp3: mp3_facts},
+    )
+    assert fallback_quality == grade_audio_facts(mp3_facts, fallback_mp3)
+    assert fallback_quality != grade_audio_facts(mp3_facts, m4b)

@@ -246,12 +246,13 @@ class TargetDetailStore:
         """Whether any stored target already uses ``path``."""
 
         normalized = path.rstrip("/") or path
+        candidates = (
+            (path, normalized) if normalized == "/" else (path, normalized, f"{normalized}/")
+        )
         with store_session(self._engine) as session:
             return (
                 session.scalar(
-                    select(TargetDetailRow.id)
-                    .where(TargetDetailRow.path.in_((path, normalized, f"{normalized}/")))
-                    .limit(1)
+                    select(TargetDetailRow.id).where(TargetDetailRow.path.in_(candidates)).limit(1)
                 )
                 is not None
             )

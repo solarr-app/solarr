@@ -39,7 +39,14 @@ from .claims import (
     TargetProvenance,
 )
 from .cleanup import CleanupDescriptor
-from .content import ImportLayout, ImportUnit, TitleReading, UnitCompleteness, UnitPart
+from .content import (
+    ImportLayout,
+    ImportUnit,
+    TitleReading,
+    UnitCompleteness,
+    UnitPart,
+    _relative_posix,
+)
 from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
 from .reader import ReleaseReader, ReleaseReading
 
@@ -114,17 +121,27 @@ def parse_audible_identifier(value: str) -> tuple[str | None, str | None]:
     return None, _normalize_asin(value)
 
 
-def _audible_region_asin(metadata: MetadataResult) -> tuple[str | None, str | None]:
+def credits_for_role(metadata: MetadataResult, role: str) -> tuple[str, ...]:
+    """Return distinct non-blank credit names matching ``role``, preserving order."""
+
+    folded = role.casefold()
+    names = [credit.name.strip() for credit in metadata.credits if credit.role.casefold() == folded]
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
+def audible_identity(metadata: MetadataResult) -> tuple[str | None, str | None]:
+    """Return the ``(region, asin)`` pair from Audible or fallback ASIN identifiers."""
+
     for identifier in metadata.identifiers:
         if identifier.namespace.casefold() == "audible":
             region, asin = parse_audible_identifier(identifier.value)
-            if asin:
+            if asin is not None:
                 return region, asin
     for identifier in metadata.identifiers:
         if identifier.namespace.casefold() == "asin":
-            asin = _normalize_asin(identifier.value)
-            if asin:
-                return None, asin
+            region, asin = parse_audible_identifier(identifier.value)
+            if asin is not None:
+                return region, asin
     return None, None
 
 
@@ -134,12 +151,6 @@ def _tag_int(tags: Mapping[str, str], key: str) -> int | None:
         return None
     match = _LEADING_INT_RE.match(raw)
     return int(match.group(1)) if match is not None else None
-
-
-def _relative_posix(root: Path, path: Path) -> PurePosixPath:
-    if path.is_relative_to(root):
-        return PurePosixPath(*path.relative_to(root).parts)
-    return PurePosixPath(*path.parts)
 
 
 def _collapse_book_folder(rel: PurePosixPath) -> PurePosixPath:
@@ -201,6 +212,20 @@ def _segment_candidates(segment: str) -> tuple[tuple[str, ...], int | None]:
     return tuple(dict.fromkeys(found)), year
 
 
+def _path_candidates(pure: PurePosixPath) -> tuple[tuple[str, ...], int | None]:
+    candidates: list[str] = []
+    year: int | None = None
+    for segment in (pure.stem, *reversed(pure.parts[:-1])):
+        found, seg_year = _segment_candidates(segment)
+        if year is None and seg_year is not None:
+            year = seg_year
+        for item in found:
+            key = normalize_title(item)
+            if key:
+                candidates.append(key)
+    return tuple(dict.fromkeys(candidates)), year
+
+
 @dataclass(frozen=True, slots=True)
 class AudiobookReading:
     """Opaque audiobook path-reading payload carried on ``ReleaseReading.detail``."""
@@ -233,18 +258,7 @@ class AudiobookReleaseReader:
         if pure.suffix.lower() not in AUDIO_SUFFIXES:
             return ()
         asin, isbn = _extract_identifiers(normalized)
-        candidates: list[str] = []
-        year: int | None = None
-        segments = (pure.stem, *reversed(pure.parts[:-1]))
-        for segment in segments:
-            found, seg_year = _segment_candidates(segment)
-            if year is None and seg_year is not None:
-                year = seg_year
-            for item in found:
-                key = normalize_title(item)
-                if key:
-                    candidates.append(key)
-        unique = tuple(dict.fromkeys(candidates))
+        unique, year = _path_candidates(pure)
         detail = AudiobookReading(normalized, unique, year=year, asin=asin, isbn=isbn)
         return (
             ReleaseReading(
@@ -397,7 +411,7 @@ def _group_audio_paths(
         book_dir = _collapse_book_folder(rel)
         key = (
             book_dir,
-            path.name.casefold() if split_m4b and path.suffix.lower() == ".m4b" else None,
+            rel.as_posix().casefold() if split_m4b and path.suffix.lower() == ".m4b" else None,
         )
         groups.setdefault(key, []).append(path)
     ordered_groups = sorted(
@@ -487,12 +501,8 @@ class AudiobookModule:
                 candidate_keys.update(detail.candidates)
         else:
             asin, isbn = _extract_identifiers(normalized)
-            for segment in PurePosixPath(normalized).parts:
-                found, _year = _segment_candidates(segment)
-                for item in found:
-                    key = normalize_title(item)
-                    if key:
-                        candidate_keys.add(key)
+            found, _year = _path_candidates(PurePosixPath(normalized))
+            candidate_keys.update(found)
         matched: list[LibraryTarget] = []
         for state in self._states.values():
             if (
@@ -757,17 +767,24 @@ class AudiobookModule:
         if source is None:
             return None
         rel = _relative_posix(root, source)
+        title: str | None = None
+        year: int | None = None
         for segment in (rel.stem, *reversed(rel.parts[:-1]), root.name):
             if not segment or _PART_FOLDER_RE.fullmatch(segment):
                 continue
-            cleaned, year, _extras = _clean_segment_title(segment)
+            cleaned, seg_year, _extras = _clean_segment_title(segment)
+            if year is None and seg_year is not None:
+                year = seg_year
             if (
-                cleaned
+                title is None
+                and cleaned
                 and not _GENERIC_TRACK_STEM_RE.fullmatch(cleaned)
                 and any(char.isalpha() for char in cleaned)
             ):
-                return TitleReading(cleaned, year)
-        return None
+                title = cleaned
+            if title is not None and year is not None:
+                break
+        return None if title is None else TitleReading(title, year)
 
     def grade_manual_unit(
         self,
@@ -779,7 +796,11 @@ class AudiobookModule:
         path = unit.representative or (unit.parts[0].source if unit.parts else Path())
         media = facts.get(path)
         if media is None:
-            media = next((facts[part.source] for part in unit.parts if part.source in facts), None)
+            for part in unit.parts:
+                if part.source in facts:
+                    path = part.source
+                    media = facts[part.source]
+                    break
         return grade_audio_facts(media, path), Revision()
 
     def valid_probe(self, facts: MediaFacts | None) -> str | None:
@@ -909,12 +930,6 @@ _SAMPLE_SERIES = AudiobookRecord(
 )
 
 
-def _credit_names(metadata: MetadataResult, role: str) -> str:
-    folded = role.casefold()
-    names = [credit.name.strip() for credit in metadata.credits if credit.role.casefold() == folded]
-    return ", ".join(name for name in names if name)
-
-
 class AudiobookNaming:
     """Audiobookshelf-compatible naming scheme for audiobooks."""
 
@@ -1009,8 +1024,8 @@ class AudiobookNaming:
             values,
             title=metadata.title,
             year=metadata.year,
-            author=_credit_names(metadata, "author"),
-            narrator=_credit_names(metadata, "narrator"),
+            author=", ".join(credits_for_role(metadata, "author")),
+            narrator=", ".join(credits_for_role(metadata, "narrator")),
             series="" if collection is None else collection.title,
             series_position="" if collection is None else collection.position,
             identifiers=metadata_identifiers(metadata),
@@ -1018,7 +1033,7 @@ class AudiobookNaming:
 
     def disambiguated_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
         folder = self.metadata_folder(values, metadata)
-        region, asin = _audible_region_asin(metadata)
+        region, asin = audible_identity(metadata)
         if not asin:
             return folder
         suffix = f"{region}-{asin}" if region else asin

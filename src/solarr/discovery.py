@@ -253,7 +253,7 @@ class DiscoveryService:
         name = (binding.folder or _folder_name)(metadata)
         destination = path or str(PurePosixPath(folder.path) / name)
         if (
-            path is None
+            not path
             and binding.disambiguated_folder is not None
             and self._path_in_use is not None
             and self._path_in_use(destination)

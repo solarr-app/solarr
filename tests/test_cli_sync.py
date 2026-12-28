@@ -25,6 +25,7 @@ from solarr import cli
 from solarr.accounts import username_key
 from solarr.api import create_app
 from solarr.formats import SpecificationKind
+from solarr.media_types import BUILTIN_OWNERS
 from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.queue import AcquisitionState
 from solarr_cli import server
@@ -343,6 +344,7 @@ def test_the_vocabulary_a_client_states_is_the_applications() -> None:
     assert MODIFIERS == tuple(Modifier)
     assert INTERPRETATION_SHAPES == tuple(InterpretationShape)
     assert QUALITY_DOMAINS == (VIDEO_DOMAIN, AUDIOBOOK_DOMAIN)
+    assert set(cli._OFFLINE_READERS) == set(BUILTIN_OWNERS)
     assert set(SPECIFICATION_KINDS) == {kind.value for kind in SpecificationKind}
     assert set(server._SETTLED_STATES) == {AcquisitionState.IMPORTED, AcquisitionState.FAILED}
 

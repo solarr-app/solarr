@@ -442,157 +442,167 @@ class _StubProviders:
 
 def test_library_writes_add_refresh_and_folder_disambiguation(tmp_path: Path) -> None:
     engine = _engine(tmp_path)
-    QualityProfileStore(engine).add(DEFAULT_AUDIOBOOK_PROFILE)
-    library = LibraryStore(engine=engine)
-    details = TargetDetailStore(engine)
-    service = LibraryWriteService(engine, WriteCoordinator())
-    refreshed = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    try:
+        QualityProfileStore(engine).add(DEFAULT_AUDIOBOOK_PROFILE)
+        library = LibraryStore(engine=engine)
+        details = TargetDetailStore(engine)
+        service = LibraryWriteService(engine, WriteCoordinator())
+        refreshed = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
 
-    # Cross-domain profile assignments are rejected atomically for every kind.
-    with pytest.raises(ValueError, match="domain"):
-        service.add_movie(
-            _movie(),
-            owner="movie",
-            provider_instance_key="tmdb-main",
-            refreshed=refreshed,
-            root_folder_key="/media",
-            profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
-            path="/media/Blade Runner (1982)",
+        # Cross-domain profile assignments are rejected atomically for every kind.
+        with pytest.raises(ValueError, match="domain"):
+            service.add_movie(
+                _movie(),
+                owner="movie",
+                provider_instance_key="tmdb-main",
+                refreshed=refreshed,
+                root_folder_key="/media",
+                profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
+                path="/media/Blade Runner (1982)",
+            )
+        with pytest.raises(ValueError, match="domain"):
+            service.add_audiobook(
+                _audiobook_result("com", "B00BADPROF"),
+                owner="audiobook",
+                provider_instance_key="audible-com",
+                refreshed=refreshed,
+                root_folder_key="/media",
+                profile_key=DEFAULT_PROFILE.key,
+                path="/media/Frank Herbert/Dune",
+            )
+        assert library.movie_records("movie") == ()
+        assert library.audiobook_records("audiobook") == ()
+
+        # Distinct recordings with omitted/identical narrators, US vs DE, abridged vs unabridged.
+        us_omitted = _audiobook_result("com", "B00USOMIT1", narrators=(), abridged=False)
+        de_omitted = _audiobook_result("de", "B00DEOMIT1", narrators=(), abridged=False)
+        us_narrated = _audiobook_result(
+            "com", "B00USNARR1", narrators=("Scott Brick",), abridged=False
         )
-    with pytest.raises(ValueError, match="domain"):
-        service.add_audiobook(
-            _audiobook_result("com", "B00BADPROF"),
-            owner="audiobook",
-            provider_instance_key="audible-com",
-            refreshed=refreshed,
-            root_folder_key="/media",
-            profile_key=DEFAULT_PROFILE.key,
-            path="/media/Frank Herbert/Dune",
+        us_abridged = _audiobook_result(
+            "com", "B00USABRD1", narrators=("Scott Brick",), abridged=True
         )
-    assert library.movie_records("movie") == ()
-    assert library.audiobook_records("audiobook") == ()
 
-    # Distinct recordings with omitted/identical narrators, US vs DE, abridged vs unabridged.
-    us_omitted = _audiobook_result("com", "B00USOMIT1", narrators=(), abridged=False)
-    de_omitted = _audiobook_result("de", "B00DEOMIT1", narrators=(), abridged=False)
-    us_narrated = _audiobook_result("com", "B00USNARR1", narrators=("Scott Brick",), abridged=False)
-    us_abridged = _audiobook_result("com", "B00USABRD1", narrators=("Scott Brick",), abridged=True)
+        naming_values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+        providers = _StubProviders(
+            {
+                ("audible", "com:B00USOMIT1"): us_omitted,
+                ("audible", "de:B00DEOMIT1"): de_omitted,
+                ("audible", "com:B00USNARR1"): us_narrated,
+                ("audible", "com:B00USABRD1"): us_abridged,
+            }
+        )
+        discovery = DiscoveryService(
+            cast("Any", providers),
+            RootFolderService(RootFolderStore(engine), WriteCoordinator()),
+            {
+                MetadataKind.AUDIOBOOK: KindBinding(
+                    "audiobook",
+                    service.add_audiobook,
+                    folder=lambda meta: AUDIOBOOK_NAMING.metadata_folder(naming_values, meta),
+                    disambiguated_folder=lambda meta: AUDIOBOOK_NAMING.disambiguated_folder(
+                        naming_values, meta
+                    ),
+                )
+            },
+            service.held,
+            path_in_use=details.path_in_use,
+            now=lambda: refreshed,
+        )
 
-    naming_values = resolve_values(AUDIOBOOK_NAMING.fields, None)
-    providers = _StubProviders(
-        {
-            ("audible", "com:B00USOMIT1"): us_omitted,
-            ("audible", "de:B00DEOMIT1"): de_omitted,
-            ("audible", "com:B00USNARR1"): us_narrated,
-            ("audible", "com:B00USABRD1"): us_abridged,
-        }
-    )
-    discovery = DiscoveryService(
-        cast("Any", providers),
-        RootFolderService(RootFolderStore(engine), WriteCoordinator()),
-        {
-            MetadataKind.AUDIOBOOK: KindBinding(
+        added = [
+            discovery.add(
                 "audiobook",
-                service.add_audiobook,
-                folder=lambda meta: AUDIOBOOK_NAMING.metadata_folder(naming_values, meta),
-                disambiguated_folder=lambda meta: AUDIOBOOK_NAMING.disambiguated_folder(
-                    naming_values, meta
-                ),
+                MetadataIdentifier("audible", ident),
+                root_folder_key="/media",
+                profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
             )
-        },
-        service.held,
-        path_in_use=details.path_in_use,
-        now=lambda: refreshed,
-    )
+            for ident in ("com:B00USOMIT1", "de:B00DEOMIT1", "com:B00USNARR1", "com:B00USABRD1")
+        ]
+        assert all(entry.created for entry in added)
+        assert len({entry.target for entry in added}) == 4
+        stored_details = [details.get(entry.target) for entry in added]
+        assert all(entry is not None for entry in stored_details)
+        paths = [entry.path for entry in stored_details if entry is not None]
+        assert paths == [
+            "/media/Frank Herbert/Dune",
+            "/media/Frank Herbert/Dune [de-B00DEOMIT1]",
+            "/media/Frank Herbert/Dune {Scott Brick}",
+            "/media/Frank Herbert/Dune {Scott Brick} [com-B00USABRD1]",
+        ]
+        assert details.path_in_use("/media/Frank Herbert/Dune") is True
+        assert details.path_in_use("/media/Frank Herbert/Missing") is False
 
-    added = [
-        discovery.add(
+        # Held lookup matches exact (region, asin) and never conflates regions.
+        held = service.held(
             "audiobook",
-            MetadataIdentifier("audible", ident),
-            root_folder_key="/media",
-            profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
+            (
+                MetadataIdentifier("audible", "com:B00USOMIT1"),
+                MetadataIdentifier("audible", "de:B00USOMIT1"),
+                MetadataIdentifier("audible", "de:B00DEOMIT1"),
+            ),
         )
-        for ident in ("com:B00USOMIT1", "de:B00DEOMIT1", "com:B00USNARR1", "com:B00USABRD1")
-    ]
-    assert all(entry.created for entry in added)
-    assert len({entry.target for entry in added}) == 4
-    stored_details = [details.get(entry.target) for entry in added]
-    assert all(entry is not None for entry in stored_details)
-    paths = [entry.path for entry in stored_details if entry is not None]
-    assert paths == [
-        "/media/Frank Herbert/Dune",
-        "/media/Frank Herbert/Dune [de-B00DEOMIT1]",
-        "/media/Frank Herbert/Dune {Scott Brick}",
-        "/media/Frank Herbert/Dune {Scott Brick} [com-B00USABRD1]",
-    ]
-    assert details.path_in_use("/media/Frank Herbert/Dune") is True
-    assert details.path_in_use("/media/Frank Herbert/Missing") is False
+        assert held == {
+            MetadataIdentifier("audible", "com:B00USOMIT1"): added[0].target,
+            MetadataIdentifier("audible", "de:B00DEOMIT1"): added[1].target,
+        }
 
-    # Held lookup matches exact (region, asin) and never conflates regions.
-    held = service.held(
-        "audiobook",
-        (
-            MetadataIdentifier("audible", "com:B00USOMIT1"),
-            MetadataIdentifier("audible", "de:B00USOMIT1"),
-            MetadataIdentifier("audible", "de:B00DEOMIT1"),
-        ),
-    )
-    assert held == {
-        MetadataIdentifier("audible", "com:B00USOMIT1"): added[0].target,
-        MetadataIdentifier("audible", "de:B00DEOMIT1"): added[1].target,
-    }
+        # Explicit secondary edition survives refresh_audiobook while default edition updates.
+        target = added[2].target
+        original = library.audiobook_record(target)
+        assert [edition.item.key for edition in original.editions] == ["default"]
+        secondary = AudiobookEdition(
+            MediaItem(target, "graphic-audio"),
+            language="english",
+            abridged=False,
+            runtime_minutes=900,
+            release_date=date(2024, 5, 1),
+            audible_asin="B00GA12345",
+            audible_region="com",
+            narrators=("Full Cast",),
+        )
+        library.replace_audiobook(replace(original, editions=(*original.editions, secondary)))
 
-    # Explicit secondary edition survives refresh_audiobook while default edition updates.
-    target = added[2].target
-    original = library.audiobook_record(target)
-    assert [edition.item.key for edition in original.editions] == ["default"]
-    secondary = AudiobookEdition(
-        MediaItem(target, "graphic-audio"),
-        language="english",
-        abridged=False,
-        runtime_minutes=900,
-        release_date=date(2024, 5, 1),
-        audible_asin="B00GA12345",
-        audible_region="com",
-        narrators=("Full Cast",),
-    )
-    library.replace_audiobook(replace(original, editions=(*original.editions, secondary)))
+        updated_meta = _audiobook_result(
+            "com",
+            "B00USNARR1",
+            title="Dune (Enhanced Edition)",
+            narrators=("Scott Brick", "Orlagh Cassidy"),
+            runtime_minutes=1280,
+            series="Dune Chronicles",
+            series_position="1",
+        )
+        outcome = service.refresh_audiobook(
+            target,
+            lambda _kind, _ids, _prov, _check, _native: ("audible-com", updated_meta),
+            refreshed,
+        )
+        assert outcome.title == "Dune (Enhanced Edition)"
+        refreshed_record = library.audiobook_record(target)
+        assert refreshed_record.title == "Dune (Enhanced Edition)"
+        assert refreshed_record.series == "Dune Chronicles"
+        assert refreshed_record.series_position == "1"
+        assert refreshed_record.editions[0].narrators == ("Scott Brick", "Orlagh Cassidy")
+        assert refreshed_record.editions[0].runtime_minutes == 1280
+        assert refreshed_record.editions[1] == secondary
 
-    updated_meta = _audiobook_result(
-        "com",
-        "B00USNARR1",
-        title="Dune (Enhanced Edition)",
-        narrators=("Scott Brick", "Orlagh Cassidy"),
-        runtime_minutes=1280,
-        series="Dune Chronicles",
-        series_position="1",
-    )
-    outcome = service.refresh_audiobook(
-        target,
-        lambda _kind, _ids, _prov, _check, _native: ("audible-com", updated_meta),
-        refreshed,
-    )
-    assert outcome.title == "Dune (Enhanced Edition)"
-    refreshed_record = library.audiobook_record(target)
-    assert refreshed_record.title == "Dune (Enhanced Edition)"
-    assert refreshed_record.series == "Dune Chronicles"
-    assert refreshed_record.series_position == "1"
-    assert refreshed_record.editions[0].narrators == ("Scott Brick", "Orlagh Cassidy")
-    assert refreshed_record.editions[0].runtime_minutes == 1280
-    assert refreshed_record.editions[1] == secondary
-
-    # Mismatched ASIN or region refresh is refused without mutating stored record.
-    for bad in (
-        _audiobook_result("de", "B00USNARR1", title="Wrong Region"),
-        _audiobook_result("com", "B00OTHER99", title="Wrong Asin"),
-    ):
-        with pytest.raises(RefreshRefusedError, match="audible"):
-            service.refresh_audiobook(
-                target,
-                lambda _kind, _ids, _prov, _check, _native, answer=bad: ("audible-com", answer),
-                refreshed,
-            )
-    assert library.audiobook_record(target) == refreshed_record
+        # Mismatched ASIN or region refresh is refused without mutating stored record.
+        for bad in (
+            _audiobook_result("de", "B00USNARR1", title="Wrong Region"),
+            _audiobook_result("com", "B00OTHER99", title="Wrong Asin"),
+        ):
+            with pytest.raises(RefreshRefusedError, match="audible"):
+                service.refresh_audiobook(
+                    target,
+                    lambda _kind, _ids, _prov, _check, _native, answer=bad: (
+                        "audible-com",
+                        answer,
+                    ),
+                    refreshed,
+                )
+        assert library.audiobook_record(target) == refreshed_record
+    finally:
+        engine.dispose()
 
 
 def test_removing_nested_audiobook_folder_leaves_sibling_and_parent_targets_untouched(
