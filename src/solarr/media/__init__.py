@@ -25,6 +25,16 @@ from .claims import (
     WantedScopedModule,
 )
 from .cleanup import CleanupDescriptor, CleanupItem, CleanupModule, CleanupPreset
+from .content import (
+    ContentClassifier,
+    ImportLayout,
+    ImportUnit,
+    PartRole,
+    UnitCompleteness,
+    UnitPart,
+    VideoContentClassifier,
+    classifier_for,
+)
 from .coordinator import ClaimCoordinator
 from .movie import NAMING as MOVIE_NAMING
 from .movie import MinimumAvailability, MovieEdition, MovieModule, MovieRecord
@@ -68,10 +78,13 @@ __all__ = [
     "CleanupItem",
     "CleanupModule",
     "CleanupPreset",
+    "ContentClassifier",
     "EpisodeChoice",
     "EpisodeRecord",
     "FileFacts",
+    "ImportLayout",
     "ImportScopedModule",
+    "ImportUnit",
     "ItemGroup",
     "ItemPresentation",
     "LibraryFactsModule",
@@ -88,6 +101,7 @@ __all__ = [
     "NamingExample",
     "NamingField",
     "NamingScheme",
+    "PartRole",
     "PresentableModule",
     "ReleaseReader",
     "ReleaseReading",
@@ -101,11 +115,15 @@ __all__ = [
     "TokenRule",
     "TvModule",
     "TvRecord",
+    "UnitCompleteness",
+    "UnitPart",
+    "VideoContentClassifier",
     "VideoReleaseReader",
     "WantedExclusions",
     "WantedScopedModule",
     "alias_key",
     "chosen_episode",
+    "classifier_for",
     "describe_items",
     "distinct_aliases",
     "item_summary",

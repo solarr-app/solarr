@@ -13,9 +13,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal
 
-from solarr.media import LibraryTarget
+from solarr.media import LibraryTarget, PartRole
 from solarr.media_info import VIDEO_SUFFIXES
 from solarr_parser import Revision
 
@@ -28,8 +27,6 @@ __all__ = [
     "paths_of",
     "sizes_by_path",
 ]
-
-PartRole = Literal["primary", "supplemental"]
 
 
 @dataclass(frozen=True, slots=True)

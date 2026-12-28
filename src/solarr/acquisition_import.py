@@ -24,9 +24,9 @@ from uuid import uuid4
 from solarr.acquisition_content import (
     NothingToImport,
     TransferNotVisible,
-    content_files,
     transfer_root,
     unseen_videos,
+    visible_videos,
 )
 from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
 from solarr.blocklist import BlocklistEntry, entry_for
@@ -38,14 +38,19 @@ from solarr.host import WriteCoordinator
 from solarr.library_folders import make_folders
 from solarr.media import (
     ClaimCoordinator,
+    ContentClassifier,
     FileFacts,
+    ImportLayout,
     ImportScopedModule,
+    ImportUnit,
     LibraryTarget,
     MediaClaim,
     MediaItem,
     MediaTypeModule,
     PresentableModule,
     ReleaseReading,
+    UnitCompleteness,
+    classifier_for,
     describe_items,
     presented_items,
 )
@@ -227,10 +232,10 @@ class _SourceReadings:
     """What ffprobe read of a transfer's videos, before the host write."""
 
     media: Mapping[Path, MediaFacts] = field(default_factory=dict[Path, MediaFacts])
-    #: Those it found no video in.
-    unreadable: frozenset[Path] = frozenset()
-    #: One it found no video in that may still be being written.
-    settling: Path | None = None
+    #: Those that must not be imported, with the reason.
+    refused: Mapping[Path, str] = field(default_factory=dict[Path, str])
+    #: One refused that may still be being written.
+    settling: ImportFailure | None = None
 
 
 #: A file's size and times, which differ once it is written to again.
@@ -304,11 +309,44 @@ def _refusal_message(refused: Mapping[str, str]) -> str:
     return "; ".join(dict.fromkeys(refused.values()))
 
 
-def _is_pack(item_keys: Sequence[str], sources: Sequence[Path]) -> bool:
-    """A transfer of several videos for several items: each video is its own
-    items' file (ADR-0061 Decision 9)."""
+class _UnitHeld(Exception):
+    """A transfer with a unit the host cannot place yet: nothing of it is."""
 
-    return len(item_keys) > 1 and len(sources) > 1
+    def __init__(self, failure: ImportFailure) -> None:
+        super().__init__(failure.reason)
+        self.failure = failure
+
+
+def _require_single_files(units: Sequence[ImportUnit], transfer: str) -> None:
+    """Only complete one-file units are placed until there is an import journal
+    for the others (ADR-0091), so none is ever half-imported."""
+
+    for unit in units:
+        complete = unit.completeness is UnitCompleteness.COMPLETE
+        if complete and len(unit.parts) == 1:
+            continue
+        first = unit.representative or next((part.source for part in unit.parts), None)
+        name = transfer if first is None else first.name
+        reason = (
+            f"an item of {len(unit.parts)} files cannot be imported yet"
+            if complete
+            else unit.reason or f"the files are {unit.completeness.value}"
+        )
+        unseen = any(not os.path.lexists(part.source) for part in unit.parts)
+        raise _UnitHeld(ImportFailure(name, f"{name}: {reason}", unseen=unseen))
+
+
+def _unit_path(layout: ImportLayout) -> tuple[PurePosixPath, int]:
+    """A one-file unit's name, and how many of its segments are the title's folder."""
+
+    (relative,) = layout.relative_files
+    return layout.target_folder / relative, len(layout.target_folder.parts)
+
+
+def _stored_layout(stored: PurePosixPath) -> ImportLayout:
+    """The name a release was grabbed with: its title folder is one segment."""
+
+    return ImportLayout(PurePosixPath(*stored.parts[:1]), (PurePosixPath(*stored.parts[1:]),))
 
 
 class _NeedsCopy(Exception):
@@ -656,10 +694,7 @@ class ImportPlacement:
                 replace(record, message=f"transfer is {status.state.value}", import_failures=())
             )
         if readings.settling is not None:
-            name = readings.settling.name
-            return self._hold(
-                record, ImportFailure(name, f"{name}: ffprobe finds no video in it yet")
-            )
+            return self._hold(record, readings.settling)
         pre_staged: dict[tuple[Path, Path], Path] = {}
         pre_stage_errors: dict[tuple[Path, Path], Exception] = {}
         try:
@@ -692,6 +727,8 @@ class ImportPlacement:
                             pre_stage_errors[(src, dst)] = error
         except _SettledElsewhere as settled:
             return settled.record
+        except _UnitHeld as held:
+            return self._hold(record, held.failure)
         except _ImportRefused as error:
             if record.manual:
                 # A person chose this release: fail it with the reason and
@@ -743,18 +780,17 @@ class ImportPlacement:
         cannot be read in time is imported with its name's media tokens empty.
         """
 
+        classifier = classifier_for(self._module_for(record.target.owner))
         try:
-            sources = content_files(files)
-            if not _is_pack(record.item_keys, sources):
-                sources = [max(sources, key=lambda path: path.stat().st_size)]
-            stamps = {source: _stamp(source) for source in sources}
+            units = classifier.classify_transfer(files, requested_items=len(record.item_keys))
+            stamps = {part.source: _stamp(part.source) for unit in units for part in unit.parts}
         except (OSError, ValueError):
             return _SourceReadings()
         deadline = monotonic() + SOURCE_READ_BUDGET
         # A held import comes back every poll; its files are read once.
         held = self._held_media.get(record.id, {})
         media: dict[Path, MediaFacts] = {}
-        unreadable: set[Path] = set()
+        refused: dict[Path, str] = {}
         for source, stamp in stamps.items():
             if source in held and held[source][0] == stamp:
                 media[source] = held[source][1]
@@ -762,18 +798,30 @@ class ImportPlacement:
             if monotonic() >= deadline:
                 logger.warning("file analysis budget spent; %s is imported unread", source)
                 continue
+            read = None
             try:
                 read = self._read_source(source)
             except UnreadableVideo as error:
-                if self._still_written(source, stamp):
-                    return _SourceReadings(settling=source)
                 logger.warning("%s is not a video: %s", source, error)
-                unreadable.add(source)
+                reason, waiting = _UNREADABLE, "ffprobe finds no video in it yet"
+            else:
+                reason = classifier.valid_probe(read)
+                waiting = f"{reason}; it may still be being written"
+            if reason is None:
+                if read is not None:
+                    media[source] = read
                 continue
-            if read is not None:
-                media[source] = read
+            if self._still_written(source, stamp):
+                # What was read is kept, so the next poll reads only the rest.
+                self._held_media[record.id] = held | {
+                    path: (stamps[path], facts) for path, facts in media.items()
+                }
+                return _SourceReadings(
+                    settling=ImportFailure(source.name, f"{source.name}: {waiting}")
+                )
+            refused[source] = reason
         self._held_media[record.id] = {source: (stamps[source], media[source]) for source in media}
-        return _SourceReadings(media, frozenset(unreadable))
+        return _SourceReadings(media, refused)
 
     def _still_written(self, path: Path, stamp: _Stamp) -> bool:
         """Whether a file changed since ``stamp`` was taken, or shortly before.
@@ -820,21 +868,25 @@ class ImportPlacement:
         if not self._target_exists(record.target):
             raise LookupError("the title this download was for is no longer in the library")
         media = readings.media
-        # A pack's videos are each named on their own, in ``_import_each``.
-        single = next(iter(media.values())) if len(media) == 1 else None
-        layout = self._current_layout(record, layout, single)
         refused = self._import_refusals(record)
         accepted = tuple(key for key in record.item_keys if key not in refused)
         if not accepted:
             # Nothing is placed: the present files stay, and the transfer's
             # data is retained for a person to inspect (ADR-0040 Decision 4).
             raise _ImportRefused(_refusal_message(refused))
-        sources = content_files(files)
         module = self._module_for(record.target.owner)
-        pack = _is_pack(record.item_keys, sources)
-        source = max(sources, key=lambda path: path.stat().st_size)
-        if not pack and source in readings.unreadable:
-            raise NothingToImport(f"{source.name}: {_UNREADABLE}")
+        classifier = classifier_for(module)
+        units = classifier.classify_transfer(files, requested_items=len(record.item_keys))
+        if not units:
+            raise NothingToImport("completed transfer contains no file to import")
+        _require_single_files(units, record.query)
+        # Several units are a pack: each is its own items' file (ADR-0061 Decision 9).
+        pack = len(units) > 1
+        source = units[0].parts[0].source
+        if not pack and source in readings.refused:
+            raise NothingToImport(f"{source.name}: {readings.refused[source]}")
+        # Every video of the transfer, the ones no unit took among them.
+        videos = visible_videos([Path(name) for name in files])
         names_its_own = False
         if module is not None and not pack:
             coordinator = ClaimCoordinator((module,))
@@ -857,13 +909,13 @@ class ImportPlacement:
             names_its_own = (
                 claim is not None
                 and {item.key for item in claim.items} != set(record.item_keys)
-                and not (len(sources) == 1 and _restates_grab(module, claim, grabbed))
+                and not (len(videos) == 1 and _restates_grab(module, claim, grabbed))
             )
         if module is not None and (pack or names_its_own):
             placed, notes, failures = self._import_each(
                 record,
                 module,
-                sources if pack else (source,),
+                units,
                 refused,
                 readings,
                 pre_staged=pre_staged,
@@ -875,9 +927,10 @@ class ImportPlacement:
             # Refused items are not ours to replace: passing only the accepted
             # keys makes a destination one of them still records a sibling
             # collision.
+            single = next(iter(media.values())) if len(media) == 1 else None
             destination = self._import_file(
                 record.target,
-                layout,
+                self._current_layout(record, layout, units[0], single),
                 source,
                 item_keys=accepted,
                 pre_staged=pre_staged,
@@ -955,7 +1008,7 @@ class ImportPlacement:
             )
         )
         problems = self._remove_superseded(record.target, previous, destinations)
-        problems.extend(self._replace_subtitles(record, placed, replaced_in_place, files, sources))
+        problems.extend(self._replace_subtitles(record, placed, replaced_in_place, files, videos))
         if problems:
             imported = self._store.update(
                 replace(imported, message="; ".join((imported.message, *problems)))
@@ -1053,7 +1106,7 @@ class ImportPlacement:
         self,
         record: AcquisitionRecord,
         module: AcquirableModule,
-        sources: Sequence[Path],
+        units: Sequence[ImportUnit],
         refused: Mapping[str, str],
         readings: _SourceReadings,
         *,
@@ -1081,6 +1134,10 @@ class ImportPlacement:
 
         target = record.target
         media = readings.media
+        classifier = classifier_for(module)
+        # One file each: ``_require_single_files`` has passed.
+        by_source = {unit.parts[0].source: unit for unit in units}
+        sources = tuple(by_source)
         expanded = module.expand(target)
         position = {item.key: index for index, item in enumerate(expanded)}
         requested = set(record.item_keys)
@@ -1113,8 +1170,8 @@ class ImportPlacement:
                     "was not found in the grabbed release"
                 )
                 continue
-            if source in readings.unreadable:
-                rejections.append(f"{source.name}: {_UNREADABLE}")
+            if source in readings.refused:
+                rejections.append(f"{source.name}: {readings.refused[source]}")
                 continue
             matched.append((source, items))
 
@@ -1139,19 +1196,8 @@ class ImportPlacement:
                 if any(key in refused for key in keys):
                     continue
                 try:
-                    destination = self._destination(
-                        target,
-                        module.import_layout(
-                            items,
-                            self.file_facts(
-                                target,
-                                record.quality,
-                                record.release,
-                                source.stat().st_size,
-                                media.get(source),
-                            ),
-                        ),
-                        source.suffix.lower(),
+                    destination = self._unit_destination(
+                        record, classifier, items, by_source[source], media.get(source)
                     )
                     if destination in planned_destinations:
                         continue
@@ -1197,19 +1243,8 @@ class ImportPlacement:
                 rejections.append(f"{source.name}: {'; '.join(dict.fromkeys(reasons))}")
                 continue
             try:
-                destination = self._destination(
-                    target,
-                    module.import_layout(
-                        items,
-                        self.file_facts(
-                            target,
-                            record.quality,
-                            record.release,
-                            source.stat().st_size,
-                            media.get(source),
-                        ),
-                    ),
-                    source.suffix.lower(),
+                destination = self._unit_destination(
+                    record, classifier, items, by_source[source], media.get(source)
                 )
                 if destination in (entry.destination for entry in placed):
                     # Naming that gives two items one name (ADR-0050) must not
@@ -1247,6 +1282,23 @@ class ImportPlacement:
             )
         notes.extend(rejections)
         return placed, notes, failures
+
+    def _unit_destination(
+        self,
+        record: AcquisitionRecord,
+        classifier: ContentClassifier,
+        items: tuple[MediaItem, ...],
+        unit: ImportUnit,
+        media: MediaFacts | None,
+    ) -> Path:
+        """Where one video of a pack belongs, named from its own size and reading."""
+
+        source = unit.parts[0].source
+        facts = self.file_facts(
+            record.target, record.quality, record.release, source.stat().st_size, media
+        )
+        path, folder_depth = _unit_path(classifier.unit_layout(items, unit, facts))
+        return self._destination(record.target, path, source.suffix.lower(), folder_depth)
 
     def _item_labels(self, target: LibraryTarget, items: Sequence[MediaItem]) -> str:
         """Items as a note names them: their module's labels, never their keys."""
@@ -1328,8 +1380,9 @@ class ImportPlacement:
         self,
         record: AcquisitionRecord,
         stored: PurePosixPath,
+        unit: ImportUnit,
         media: MediaFacts | None = None,
-    ) -> PurePosixPath:
+    ) -> ImportLayout:
         """The destination by the naming in force now, not when the release was chosen.
 
         Naming saved between a grab and its import names that import
@@ -1341,15 +1394,16 @@ class ImportPlacement:
 
         module = self._module_for(record.target.owner)
         if module is None:
-            return stored
+            return _stored_layout(stored)
         try:
             expanded = {item.key: item for item in module.expand(record.target)}
-            return module.import_layout(
+            return classifier_for(module).unit_layout(
                 tuple(expanded[key] for key in record.item_keys),
+                unit,
                 self.file_facts(record.target, record.quality, record.release, media=media),
             )
         except (LookupError, ValueError):
-            return stored
+            return _stored_layout(stored)
 
     def stored_file_facts(self, item_file: ItemFile) -> FileFacts | None:
         """The facts a recorded file's name may state (organize, ADR-0050 Decision 9)."""
@@ -1432,6 +1486,7 @@ class ImportPlacement:
         suffix: str,
         *,
         item_keys: tuple[str, ...] | None = None,
+        folder_depth: int = 1,
     ) -> Path:
         """Where an import with this module layout would be filed, under this host's rules.
 
@@ -1441,38 +1496,45 @@ class ImportPlacement:
         (ADR-0047 Decision 4, ADR-0050).
         """
 
-        destination = self._destination(target, layout, suffix)
+        destination = self._destination(target, layout, suffix, folder_depth)
         self._refuse_foreign_destination(target, destination, item_keys)
         return destination
 
-    def _destination(self, target: LibraryTarget, layout: PurePosixPath, suffix: str) -> Path:
+    def _destination(
+        self, target: LibraryTarget, layout: PurePosixPath, suffix: str, folder_depth: int = 1
+    ) -> Path:
         """Where one import's file belongs, under the target's own folder.
 
-        A layout names the target's folder first and everything below it after,
-        because a media-type module knows the shape of its content and nothing
-        about where the library sits. The host owns the folder: a target added
-        under a root folder records its path, so joining the layout's remainder
-        onto that path files the content where the target says it lives rather
-        than where a process-level default would have put it.
+        A layout names the target's folder first (``folder_depth`` segments of
+        it) and everything below it after, because a media-type module knows the
+        shape of its content and nothing about where the library sits. The host
+        owns the folder: a target added under a root folder records its path, so
+        joining the layout's remainder onto that path files the content where
+        the target says it lives rather than where a process-level default would
+        have put it.
 
         The ``--library-root`` fallback is for a target the host has no recorded
         path for — a library built before paths were recorded, or a module-owned
         target added without one.
         """
 
+        if layout.is_absolute() or ".." in layout.parts or not 0 < folder_depth < len(layout.parts):
+            raise ValueError(
+                f"layout {str(layout)!r} does not name a file inside the title's folder"
+            )
+        *above, name = layout.parts
+        name += suffix
         recorded = self._path_for(target)
-        below = layout.parts[1:-1]
-        name = layout.parts[-1] + suffix
         if recorded is not None:
-            return Path(recorded).joinpath(*below, name)
+            return Path(recorded).joinpath(*above[folder_depth:], name)
         if self._library_root is None:
             raise ValueError("library root is not configured")
-        return self._library_root.joinpath(layout.parts[0], *below, name)
+        return self._library_root.joinpath(*above, name)
 
     def _import_file(
         self,
         target: LibraryTarget,
-        layout: PurePosixPath,
+        layout: ImportLayout,
         source: Path,
         *,
         item_keys: tuple[str, ...] | None = None,
@@ -1480,7 +1542,8 @@ class ImportPlacement:
         pre_stage_errors: Mapping[tuple[Path, Path], Exception] | None = None,
         defer_copy: bool = False,
     ) -> Path:
-        destination = self._destination(target, layout, source.suffix.lower())
+        path, folder_depth = _unit_path(layout)
+        destination = self._destination(target, path, source.suffix.lower(), folder_depth)
         self._place_at(
             target,
             destination,

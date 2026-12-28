@@ -70,6 +70,7 @@ from .claims import (
     WantedExclusions,
 )
 from .cleanup import CleanupDescriptor, CleanupItem
+from .content import VideoContentClassifier
 from .presentation import (
     ItemGroup,
     ItemPresentation,
@@ -550,7 +551,7 @@ def _title_facts(record: TvRecord, held_titles: set[str]) -> _TitleFacts:
     return _TitleFacts(bindings, tuple(country_aliases))
 
 
-class TvModule:
+class TvModule(VideoContentClassifier):
     """Reconcile parser numbering facets against canonical episode records."""
 
     def __init__(
