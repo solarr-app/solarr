@@ -204,7 +204,7 @@
   - Ignore any video stream with `disposition.attached_pic == 1` (even when it is the lone video stream!).
   - Keep the existing `_COVER_ART` (`mjpeg`/`png`) fallback **only** when multiple non-`attached_pic` video streams exist (so genuine Motion-JPEG AVI footage with `attached_pic=0` still parses as video!).
 - `MediaFacts` adds defaulted `tags: tuple[tuple[str, str], ...] = ()` (normalized lowercase keys for bounded container/audio tags: `title`, `artist`, `album`, `album_artist`, `composer`, `genre`, `date`, `disc`, `track`, `asin`, `isbn`, `publisher`, `comment`). Keep `MEDIA_INFO_REVISION = 2`; update `to_json`, `from_json`, and `from_stored` with strict validation and legacy-row fallback (`tags=()`). *(Defer `chapters` / `-show_chapters` to Plan 3.)*
-- Pass remaining per-unit deadline budget into `FfprobeReader.read(..., timeout=)` so 40 tracks cannot each burn 300 s sequentially.
+- `FfprobeReader.read(..., timeout=)` and `MediaAnalysisService.read_source(..., timeout=)` accept a per-call limit. Task 6 passes the remaining per-unit budget, so 40 tracks cannot each burn 300 s sequentially.
 
 - [ ] **Step 1:** Write failing tests in `tests/test_media_info.py`:
   - `test_primary_video_ignores_lone_attached_pic_cover_art_stream`
@@ -309,6 +309,7 @@
   - `AMBIGUOUS` → fail **without** blocklisting, with a manual-import message
 - **Protection of pending journal sources:** `acquisition_removal.py` and `unused_transfers.py` treat active journal source paths as protected until reconciled.
 - **ADR-0091 section 4 is the binding contract** for everything the bullets above leave open: journal rows committed before the first staged byte; the ordered destination-first recovery decision; `retiring` always reaching `done`; `unresolved` being open and re-checked by every reconcile; reconciling before an import attempt with an open entry; Organize (`file_organization.py`), library removal (`library.py`), other imports and the missing-file scan refusing or skipping a title with an open entry; and what removing the acquisition does in each phase.
+- **Probe budget:** parts of a multi-part unit are read with `read_source(path, timeout=<time left in SOURCE_READ_BUDGET>)`, and a part left unread when the budget ends makes the unit `INCOMPLETE` (hold), never imported unread. One-part video units keep today's call without a timeout, so a slow read is not cut short. Test both.
 - **Sibling collision & superseded checks (`acquisition_import.py:932-936`, `:1594-1595`):** compare against every part path, not only header `path`.
 
 - [ ] **Step 1:** Write failing tests in `tests/test_multi_file_import.py` (using a synthetic multi-part module + injected probe fixtures):
