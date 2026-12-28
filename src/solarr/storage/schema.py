@@ -775,7 +775,8 @@ class ImportUnitJournalPartRow(Base):
     source: Mapped[str | None] = mapped_column(Text, nullable=True)
     staged: Mapped[str | None] = mapped_column(Text, nullable=True)
     role: Mapped[str | None] = mapped_column(String, nullable=True)
-    inode: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: As text: some mounts number files past what a signed 64-bit column holds.
+    inode: Mapped[str | None] = mapped_column(String, nullable=True)
     size: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 

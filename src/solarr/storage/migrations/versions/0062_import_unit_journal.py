@@ -3,7 +3,9 @@
 ``import_unit_journals`` holds one row per import unit and keeps it after the
 unit is closed, as the record of the outcome. ``import_unit_journal_parts``
 holds the unit's files and the files it supersedes, with the filesystem
-identities compared during the operation; closing an entry deletes them.
+identities compared during the operation; closing an entry deletes them. An
+inode is kept as text: some mounts (mergerfs) number files past what a signed
+64-bit column holds.
 
 ``acquisitions.layout_folder_depth`` says how many leading segments of the
 stored layout are the title's folder. NULL means one.
@@ -57,7 +59,7 @@ def upgrade() -> None:
         sa.Column("source", sa.Text(), nullable=True),
         sa.Column("staged", sa.Text(), nullable=True),
         sa.Column("role", sa.String(), nullable=True),
-        sa.Column("inode", sa.Integer(), nullable=True),
+        sa.Column("inode", sa.String(), nullable=True),
         sa.Column("size", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(["journal_id"], [f"{_JOURNALS}.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),

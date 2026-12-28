@@ -1205,3 +1205,48 @@ def test_a_link_nothing_records_is_never_replaced(tmp_path: Path) -> None:
         host.publisher.publish(entry, library.commit(host))
 
     assert (library.folder / "17.mp3").is_symlink()
+
+
+class _WideInodes:
+    """``os`` as a mount numbering files above what a signed 64-bit column holds."""
+
+    OFFSET = 2**63 + 5
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(os, name)
+
+    def lstat(self, path: Any, **kwargs: Any) -> os.stat_result:
+        return self._wide(os.lstat(path, **kwargs))
+
+    def fstat(self, descriptor: int) -> os.stat_result:
+        return self._wide(os.fstat(descriptor))
+
+    def _wide(self, found: os.stat_result) -> os.stat_result:
+        values = list(found)
+        values[stat.ST_INO] += self.OFFSET
+        return os.stat_result(values)
+
+
+@pytest.mark.parametrize("boundary", ["whole", "after staging"])
+def test_inode_numbers_past_a_signed_integer_are_kept_exactly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, boundary: str
+) -> None:
+    library = _library(tmp_path, "40-to-40")
+    monkeypatch.setattr(import_publication, "os", _WideInodes())
+    host = library.host()
+
+    if boundary == "whole":
+        library.run(host)
+    else:
+        staged = host.publisher.stage(library.begin(host))
+        assert all(
+            part.identity and part.identity.inode >= _WideInodes.OFFSET for part in staged.parts
+        )
+        assert all(
+            old.identity and old.identity.inode >= _WideInodes.OFFSET for old in staged.superseded
+        )
+        # Read back exactly: publishing compares them with the files.
+        assert host.journal.get(staged.id) == staged
+        host.publisher.retire(host.publisher.publish(staged, library.commit(host)))
+
+    library.assert_new()

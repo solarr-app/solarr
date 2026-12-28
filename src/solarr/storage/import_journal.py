@@ -165,7 +165,7 @@ class ImportJournalStore:
                     superseded=True,
                     position=position,
                     path=old.path,
-                    inode=None if old.identity is None else old.identity.inode,
+                    inode=None if old.identity is None else str(old.identity.inode),
                     size=None if old.identity is None else old.identity.size,
                 )
                 for position, old in enumerate(superseded)
@@ -184,7 +184,7 @@ class ImportJournalStore:
             for part in session.scalars(self._parts(entry_id)):
                 if not part.superseded:
                     identity = identities[part.position]
-                    part.inode = identity.inode
+                    part.inode = str(identity.inode)
                     part.size = identity.size
             session.flush()
             return self._value(session, row)
@@ -290,7 +290,7 @@ class ImportJournalStore:
             identity = (
                 None
                 if part.inode is None or part.size is None
-                else PartIdentity(part.inode, part.size)
+                else PartIdentity(int(part.inode), part.size)
             )
             if part.superseded:
                 superseded.append(SupersededPart(part.path, identity))
