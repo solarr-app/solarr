@@ -10,11 +10,13 @@ from __future__ import annotations
 import errno
 import os
 import sqlite3
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
 from time import monotonic, sleep
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -755,6 +757,159 @@ def test_migration_0061_refuses_active_org_op_before_ddl_and_allows_retrying_int
     assert _query(host.database, "SELECT DISTINCT path FROM item_file_parts") == [
         (str(destination),)
     ]
+
+
+class _HugeInodeOs:
+    """``os`` on a mount that numbers its files from 2**63, as mergerfs can."""
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(os, name)
+
+    @staticmethod
+    def _renumbered(found: os.stat_result) -> SimpleNamespace:
+        names = ("st_mode", "st_dev", "st_size", "st_mtime_ns")
+        return SimpleNamespace(
+            st_ino=found.st_ino + 2**63, **{name: getattr(found, name) for name in names}
+        )
+
+    def stat(self, *args: Any, **kwargs: Any) -> SimpleNamespace:
+        return self._renumbered(os.stat(*args, **kwargs))
+
+    def fstat(self, descriptor: int) -> SimpleNamespace:
+        return self._renumbered(os.fstat(descriptor))
+
+
+@pytest.fixture
+def huge_inodes() -> Iterator[None]:
+    # No filesystem at hand gives such numbers, so the syscalls answer them. Its
+    # own patcher, because ``_unfinished`` undoes the test's.
+    with pytest.MonkeyPatch.context() as mount:
+        mount.setattr(solarr.file_organization, "os", _HugeInodeOs())
+        yield
+
+
+def _retry(client: TestClient, operation: dict[str, Any]) -> dict[str, Any]:
+    response = client.post(f"/api/v1/file-organization/{operation['id']}/retry", headers=HEADERS)
+    assert response.status_code == 202, response.text
+    return _terminal(client, operation["id"])
+
+
+def _stored_inodes(host: SafetyHost) -> list[tuple[Any, ...]]:
+    return _query(
+        host.database, "SELECT typeof(source_inode), source_inode FROM file_organization_entries"
+    )
+
+
+def test_a_file_with_a_huge_inode_is_previewed_and_organized(
+    host: SafetyHost, huge_inodes: None
+) -> None:
+    with host.start() as client:
+        original = host.seed(client)
+        inode = host.source.stat().st_ino + 2**63
+        operation = _preview(client)
+        assert _stored_inodes(host) == [("text", str(inode))]
+        _apply(client, operation)
+        finished = _terminal(client, operation["id"])
+
+    assert finished["state"] == "completed", finished
+    destination = Path(operation["entries"][0]["destination"])
+    assert not host.source.exists()
+    assert destination.read_bytes() == b"managed episode pack"
+    _assert_grouped_records(host, destination, original)
+
+
+@pytest.mark.parametrize("phase", ["publishing", "recorded"])
+@pytest.mark.parametrize("resume", ["retry", "startup"])
+def test_an_unfinished_move_of_a_file_with_a_huge_inode_is_finished(
+    host: SafetyHost,
+    monkeypatch: pytest.MonkeyPatch,
+    huge_inodes: None,
+    phase: str,
+    resume: str,
+) -> None:
+    operation, original = _unfinished(host, monkeypatch, phase)
+    if resume == "startup":
+        _query(host.database, "UPDATE file_organization_operations SET state = 'running'")
+    with host.start() as client:
+        finished = (
+            _retry(client, operation) if resume == "retry" else _terminal(client, operation["id"])
+        )
+
+    assert finished["state"] == "completed", finished
+    destination = Path(operation["entries"][0]["destination"])
+    assert not host.source.exists()
+    _assert_grouped_records(host, destination, original)
+
+
+@pytest.mark.parametrize("phase", ["publishing", "recorded"])
+def test_migration_0065_keeps_an_unfinished_move_retryable(
+    host: SafetyHost, monkeypatch: pytest.MonkeyPatch, real_migrations: None, phase: str
+) -> None:
+    del real_migrations
+    operation, original = _unfinished(host, monkeypatch, phase)
+    inode = Path(operation["entries"][0]["destination"]).stat().st_ino
+    downgrade_to(host.database, "0064_manual_import_journal")
+    assert _stored_inodes(host) == [("integer", inode)]
+    # What an upgrade stopped halfway leaves behind.
+    _query(host.database, "CREATE TABLE _alembic_tmp_file_organization_entries (id VARCHAR)")
+
+    migrate(host.database)
+
+    assert _stored_inodes(host) == [("text", str(inode))]
+    with host.start() as upgraded:
+        finished = _retry(upgraded, operation)
+    assert finished["state"] == "completed", finished
+    assert not host.source.exists()
+    _assert_grouped_records(host, Path(operation["entries"][0]["destination"]), original)
+
+
+@pytest.mark.parametrize("phase", ["publishing", "recorded"])
+@pytest.mark.parametrize("state", ["queued", "running"])
+def test_downgrade_0065_refuses_only_an_active_operation_with_a_huge_inode(
+    host: SafetyHost,
+    monkeypatch: pytest.MonkeyPatch,
+    real_migrations: None,
+    huge_inodes: None,
+    phase: str,
+    state: str,
+) -> None:
+    del real_migrations
+    _unfinished(host, monkeypatch, phase)
+    before = _stored_inodes(host)
+    _query(host.database, f"UPDATE file_organization_operations SET state = '{state}'")
+    with pytest.raises(RuntimeError, match="start this version once to finish"):
+        downgrade_to(host.database, "0064_manual_import_journal")
+    assert _stored_inodes(host) == before
+
+    # Resting again, as startup leaves one it cannot finish.
+    _query(host.database, "UPDATE file_organization_operations SET state = 'interrupted'")
+    downgrade_to(host.database, "0064_manual_import_journal")
+    assert _stored_inodes(host) == [("null", None)]
+
+
+def test_downgrade_0065_forgets_a_huge_inode_no_move_has_used(
+    host: SafetyHost, real_migrations: None
+) -> None:
+    del real_migrations
+    with host.start() as client:
+        host.seed(client)
+        operation = _preview(client)
+    largest = 2**63 - 1
+    for inode, stored in (
+        (largest, ("integer", largest)),
+        (largest + 1, ("null", None)),
+        (2**64 - 1, ("null", None)),
+    ):
+        _query(host.database, f"UPDATE file_organization_entries SET source_inode = '{inode}'")
+        downgrade_to(host.database, "0064_manual_import_journal")
+        assert _stored_inodes(host) == [stored]
+        migrate(host.database)
+
+    with host.start() as client:
+        _apply(client, operation)
+        finished = _terminal(client, operation["id"])
+    assert finished["entries"][0]["status"] == "failed"
+    assert host.source.exists()
 
 
 # With the first-part holder, one header's path moves; without it no header does,

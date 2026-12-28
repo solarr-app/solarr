@@ -357,7 +357,7 @@ class FileOrganizationStore:
             source=entry.source,
             destination=entry.destination,
             source_device=None if identity is None else identity.device,
-            source_inode=None if identity is None else identity.inode,
+            source_inode=None if identity is None else str(identity.inode),
             source_size=None if identity is None else identity.size,
             source_mtime_ns=None if identity is None else identity.mtime_ns,
             phase=entry.phase,
@@ -393,7 +393,7 @@ class FileOrganizationStore:
             if row.source_device is None
             else FileIdentity(
                 row.source_device,
-                row.source_inode or 0,
+                int(row.source_inode or 0),
                 row.source_size or 0,
                 row.source_mtime_ns or 0,
             )
