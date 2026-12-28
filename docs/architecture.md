@@ -21,9 +21,9 @@ provisions ordinary indexer instances; Prowlarr is not an Indexer plugin.
 
 ## Media model
 
-A `LibraryTarget` is a series or movie work. A `MediaItem` is the smallest unit
+A `LibraryTarget` is a series or movie work, or one audiobook recording. A `MediaItem` is the smallest unit
 independently monitored, searched, graded, downloaded, imported and upgraded:
-an episode or a movie-edition slot. One movie normally has one default item;
+an episode, a movie-edition slot or an audiobook edition. One movie normally has one default item;
 independently managed editions have separate items (ADR-0015).
 
 Media-type modules own plausible-target discovery, parser contexts, target
@@ -39,7 +39,13 @@ How a finished transfer's files group into import units, and the title folder
 and file names of each unit, come from the optional `ContentClassifier` facet
 (ADR-0091). A module without it gets the video behaviour: one file per unit,
 named by its `import_layout`. The host owns where the title's folder is, and
-places only complete one-file units until multi-part publication has a journal.
+publishes a unit of several files whole, through a journal that a restart or a
+repeated manual import finishes. Organize does not move such a unit yet.
+
+A media type states whether the host acquires for it. An audiobook target is one
+recording, and audiobooks are not acquired: they are added from the catalog and
+their files are imported by hand, so search, RSS and upgrades skip them
+(ADR-0089) and the compatibility surfaces do not list them (ADR-0090).
 
 ## Parser
 
