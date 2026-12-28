@@ -92,6 +92,8 @@ from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
 from solarr.manual_import import ManualImportService
 from solarr.media import (
+    AUDIOBOOK_NAMING,
+    DEFAULT_AUDIOBOOK_READER,
     DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
     TV_NAMING,
@@ -117,7 +119,7 @@ from solarr.preferences import InterfacePreferenceService
 from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.provider_status import ProviderStatusService
 from solarr.provisioning import IndexerProvisioning
-from solarr.quality import VIDEO_DOMAIN, QualityCatalog, QualityRegistry
+from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN, QualityCatalog, QualityRegistry
 from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
@@ -627,6 +629,31 @@ def create_app(
                         remove_target=library.remove_tv,
                         refresh_target=library_writes.refresh_series,
                     ),
+                    MediaTypeDescriptor(
+                        owner="audiobook",
+                        presentation_kind="audiobook",
+                        quality_domain=AUDIOBOOK_DOMAIN,
+                        reader=DEFAULT_AUDIOBOOK_READER,
+                        naming=AUDIOBOOK_NAMING,
+                        feed_categories=(3030,),
+                        metadata_kind=MetadataKind.AUDIOBOOK,
+                        build_module=lambda key=None: library.module(
+                            "audiobook", naming.values("audiobook"), key=key
+                        ),
+                        discovery=KindBinding(
+                            "audiobook",
+                            library_writes.add_audiobook,
+                            lambda metadata: naming.metadata_folder("audiobook", metadata),
+                            disambiguated_folder=lambda metadata: (
+                                AUDIOBOOK_NAMING.disambiguated_folder(
+                                    naming.values("audiobook"), metadata
+                                )
+                            ),
+                        ),
+                        remove_target=library.remove_audiobook,
+                        refresh_target=library_writes.refresh_audiobook,
+                        acquisition_enabled=False,
+                    ),
                 )
             )
             naming = NamingService(
@@ -637,6 +664,7 @@ def create_app(
                 root_folders,
                 media_types.discovery_bindings(),
                 library_writes.held,
+                path_in_use=detail_store.path_in_use,
             )
 
             def module_for(owner: str) -> HostMediaModule | None:
@@ -795,6 +823,7 @@ def create_app(
                     metadata_for=metadata_for,
                     monitored_for=details.monitored_items,
                     pack_rule=season_pack_settings.current,
+                    acquisition_enabled=media_types.acquisition_enabled_for,
                 ),
                 file_facts=imports.file_facts,
                 indexers=indexers,
@@ -840,7 +869,13 @@ def create_app(
 
             notification_subscription = events.subscribe(ImportCompleted, dispatch_notification)
             upgrades = UpgradeService(
-                modules, files, profiles, acquisitions, details, target_modules
+                modules,
+                files,
+                profiles,
+                acquisitions,
+                details,
+                target_modules,
+                acquisition_enabled=media_types.acquisition_enabled_for,
             )
             # Automatic acquisition waits for a target's availability; a
             # search a person starts does not (ADR-0060).
@@ -851,7 +886,7 @@ def create_app(
             )
             search_sweep_settings = SearchSweepSettings(HostSettingsStore(engine))
             search_sweep = SearchSweep(
-                modules,
+                media_types.acquirable_modules,
                 upgrades,
                 acquisitions,
                 SearchSweepStore(engine),
@@ -868,6 +903,7 @@ def create_app(
                 rss_sync_settings,
                 availability=availability,
                 pack_rule=season_pack_settings.current,
+                acquisition_enabled=media_types.acquisition_enabled_for,
             )
             unmonitor_deleted_settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
             missing_files = MissingFileScan(
@@ -1095,6 +1131,7 @@ def create_app(
                 events=events,
                 imports=imports,
                 acquisition_removal=acquisition_removal,
+                media_types=media_types,
             )
             app.state.runtime = host_runtime
             offer_default_metadata_sources(engine, writes, metadata_providers)

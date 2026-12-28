@@ -43,12 +43,15 @@ from solarr.managed_plugins.commands import (
 )
 from solarr.managed_plugins.records import plugins_root
 from solarr.media import (
+    AUDIOBOOK_NAMING,
+    DEFAULT_AUDIOBOOK_READER,
     DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
     TV_NAMING,
     ClaimCoordinator,
     LibraryTarget,
     MovieRecord,
+    ReleaseReader,
     TargetPresentation,
     TvRecord,
 )
@@ -82,6 +85,8 @@ from solarr.native import (
 )
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import (
+    AUDIOBOOK_DOMAIN,
+    VIDEO_DOMAIN,
     QualityCatalog,
     QualityProfile,
     QualityProfileInUseError,
@@ -130,6 +135,19 @@ from solarr_parser import parse_candidates, parse_path_candidates
 
 # Seconds an idle HTTP connection stays open; see ``serve``.
 SERVER_KEEP_ALIVE_SECONDS = 75
+
+_OFFLINE_READERS: dict[str, ReleaseReader] = {
+    "movie": DEFAULT_VIDEO_READER,
+    "tv": DEFAULT_VIDEO_READER,
+    "audiobook": DEFAULT_AUDIOBOOK_READER,
+}
+
+
+def _offline_reader(owner: str) -> ReleaseReader:
+    try:
+        return _OFFLINE_READERS[owner]
+    except KeyError as exc:
+        raise LookupError(f"unknown media type owner: {owner!r}") from exc
 
 
 class _Host:
@@ -347,7 +365,11 @@ def _execute_format(arguments: argparse.Namespace, formats: CustomFormatService)
 def _execute_profile(arguments: argparse.Namespace, profiles: QualityProfileService) -> object:
     action = required_string(arguments, "action")
     if action == "definitions":
-        return [_definition_json(item) for item in profiles.registry.definitions]
+        return [
+            _definition_json(item)
+            for domain in (VIDEO_DOMAIN, AUDIOBOOK_DOMAIN)
+            for item in profiles.registry_for(domain).definitions
+        ]
     if action in ("add", "update"):
         profile = _quality_profile(arguments)
         saved = profiles.add(profile) if action == "add" else profiles.replace(profile)
@@ -371,7 +393,11 @@ def _execute_profile(arguments: argparse.Namespace, profiles: QualityProfileServ
 def _resolve(arguments: argparse.Namespace, store: LibraryStore, *, path: bool) -> object:
     release_value = required_string(arguments, "release")
     scope = tuple(_target(value) for value in strings(arguments, "target"))
-    modules = (store.movie_module("movie"), store.tv_module("tv"))
+    modules = (
+        store.movie_module("movie"),
+        store.tv_module("tv"),
+        store.audiobook_module("audiobook"),
+    )
     coordinator = ClaimCoordinator(modules)
     by_owner = {module.owner: module for module in modules}
 
@@ -547,7 +573,7 @@ def _quality_profiles(
         writes,
         formats,
         catalog=QualityCatalog.default(registry),
-        reader_for=lambda _owner: DEFAULT_VIDEO_READER,
+        reader_for=_offline_reader,
     )
 
 
@@ -578,7 +604,9 @@ def _execute_import(arguments: argparse.Namespace, engine: Engine, store: Librar
             importing=partial(unfinished_import, ImportJournalStore(engine)),
         ),
         NamingService(
-            {"movie": MOVIE_NAMING, "tv": TV_NAMING}, NamingSettingsStore(engine), writes
+            {"movie": MOVIE_NAMING, "tv": TV_NAMING, "audiobook": AUDIOBOOK_NAMING},
+            NamingSettingsStore(engine),
+            writes,
         ),
         recover_unmapped=argument(arguments, "recover_unmapped") is True,
     )

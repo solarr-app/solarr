@@ -28,7 +28,7 @@ def build_router() -> APIRouter:
 
     def resolve(body: ResolveBody, host: Runtime, *, path: bool) -> dict[str, object]:
         scope = [parse_target(specification) for specification in body.targets]
-        modules = (host.library.movie_module("movie"), host.library.tv_module("tv"))
+        modules = host.media_types.modules()
         coordinator = ClaimCoordinator(modules)
         by_owner = {module.owner: module for module in modules}
 

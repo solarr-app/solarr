@@ -78,7 +78,7 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
     answer = client.get("/api/v1/media-kinds", headers=HEADERS)
 
     assert answer.status_code == 200, answer.text
-    assert answer.json() == [{"id": "movie"}, {"id": "tv"}]
+    assert answer.json() == [{"id": "audiobook"}, {"id": "movie"}, {"id": "tv"}]
 
 
 def test_a_name_needs_to_be_distinct_only_among_formats_sharing_a_kind(

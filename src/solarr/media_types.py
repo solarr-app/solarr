@@ -25,7 +25,7 @@ __all__ = [
 
 #: The built-in media owners this host composes. Offline commands that never
 #: instantiate a full host registry read the same tuple.
-BUILTIN_OWNERS: tuple[str, ...] = ("movie", "tv")
+BUILTIN_OWNERS: tuple[str, ...] = ("movie", "tv", "audiobook")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +44,7 @@ class MediaTypeDescriptor:
     remove_target: Callable[[LibraryTarget], None]
     refresh_target: Callable[..., RefreshOutcome]
     availability_write: Callable[[LibraryTarget, str], None] | None = None
+    acquisition_enabled: bool = True
 
 
 class MediaTypeRegistry:
@@ -113,3 +114,14 @@ class MediaTypeRegistry:
 
     def modules(self) -> tuple[HostMediaModule, ...]:
         return tuple(descriptor.build_module(None) for descriptor in self._descriptors)
+
+    def acquisition_enabled_for(self, owner: str) -> bool:
+        descriptor = self._by_owner.get(owner)
+        return False if descriptor is None else descriptor.acquisition_enabled
+
+    def acquirable_modules(self) -> tuple[HostMediaModule, ...]:
+        return tuple(
+            descriptor.build_module(None)
+            for descriptor in self._descriptors
+            if descriptor.acquisition_enabled
+        )

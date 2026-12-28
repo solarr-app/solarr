@@ -59,6 +59,7 @@ from solarr.manual_import import ManualImportService
 from solarr.media import LibraryTarget
 from solarr.media_analysis import MediaAnalysisService
 from solarr.media_servers import MediaServerService
+from solarr.media_types import MediaTypeRegistry
 from solarr.metadata import MetadataProviderService
 from solarr.missing_files import UnmonitorDeletedSettings
 from solarr.naming import NamingService
@@ -192,6 +193,8 @@ class Runtime:
     imports: ImportPlacement
     #: Removing acquisitions and releasing their transfers (ADR-0071).
     acquisition_removal: AcquisitionRemoval
+    #: Built-in media type registry composed at startup (ADR-0089).
+    media_types: MediaTypeRegistry
 
 
 def runtime_of(request: Request) -> Runtime:

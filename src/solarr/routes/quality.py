@@ -64,7 +64,7 @@ def _titled(host: Runtime, release: str, media_kind: str | None) -> TargetPresen
 
     modules = {
         module.owner: module
-        for module in (host.library.movie_module("movie"), host.library.tv_module("tv"))
+        for module in host.media_types.modules()
         if media_kind is None or module.owner == media_kind
     }
     claims = ClaimCoordinator(tuple(modules.values())).resolve(release)

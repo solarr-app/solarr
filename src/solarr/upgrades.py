@@ -108,9 +108,11 @@ class UpgradeService:
         details: LibraryDetailService,
         target_modules: Callable[[LibraryTarget], Sequence[MediaTypeModule]] | None = None,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
+        acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
     ) -> None:
         self._modules = modules
         self._today = today
+        self._acquisition_enabled = acquisition_enabled
         # A one-target question loads only that target's record; without it
         # the whole library is loaded and searched.
         self._target_modules: Callable[[LibraryTarget], Sequence[MediaTypeModule]] = (
@@ -253,6 +255,8 @@ class UpgradeService:
         records: list[AcquisitionRecord] = []
         live: set[tuple[LibraryTarget, str]] = set()
         for candidate in self.monitored_cutoff_unmet(target):
+            if not self._acquisition_enabled(candidate.target.owner):
+                continue
             if (candidate.target, candidate.item_key) in live:
                 continue
             record = self._acquisitions.start(candidate.target, (candidate.item_key,), category)

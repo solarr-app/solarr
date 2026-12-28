@@ -306,11 +306,13 @@ class ReleaseJudge:
         indexer_slots: IndexerSlots = INDEXER_SLOTS,
         clock: Callable[[], float] = monotonic,
         pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
+        acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
     ) -> None:
         """``monitored_for`` gives recorded item flags; an unrecorded item is
         monitored, and absent, every item is. ``pack_rule`` gives the saved
         season pack rule (ADR-0085)."""
 
+        self._acquisition_enabled = acquisition_enabled
         self._blocklist_for = blocklist_for
         self._clock = clock
         self._files = files
@@ -352,6 +354,8 @@ class ReleaseJudge:
         module = self._module_for(target.owner)
         if module is None:
             raise LookupError(f"no media module owns targets of kind {target.owner!r}")
+        if not self._acquisition_enabled(target.owner):
+            raise ValueError(f"acquisition is disabled for media type {target.owner!r}")
         expanded = {item.key: item for item in module.expand(target)}
         missing = [key for key in item_keys if key not in expanded]
         if missing:
