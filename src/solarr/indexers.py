@@ -230,6 +230,18 @@ class IndexerService(PluginInstanceService[Indexer]):
             return 0
         return max(minimum, 0)
 
+    def searches(self, key: str, kind: str) -> bool:
+        """Whether ``key`` is configured to search ``kind``; True when it cannot say.
+
+        The adapter itself sends no request for a kind that is off.
+        """
+
+        try:
+            return self._call(key, "searches", (kind,)) is not False
+        except Exception as error:  # noqa: BLE001 -- an unknown answer declines nothing
+            logger.warning("%s", self._failure(key, "searches", error))
+            return True
+
     def supports_bounded_search(self, key: str) -> bool:
         self._generation(key)
         return True

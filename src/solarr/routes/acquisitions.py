@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from solarr import api_models as wire
+from solarr.acquisition_judging import IneligibleIndexers, NoEligibleIndexers
 from solarr.native import (
     acquisition_payload,
     release_candidate_payload,
@@ -339,6 +340,13 @@ def build_router() -> APIRouter:
 
         try:
             candidates = host.acquisitions.candidates(parse_target(target), tuple(items))
+        except NoEligibleIndexers as error:
+            if error.cause is not IneligibleIndexers.KIND:
+                raise problem(error) from None
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                {"code": "no_indexer_for_kind", "message": str(error)},
+            ) from None
         except (LookupError, TypeError, ValueError) as error:
             raise problem(error) from None
         # One lookup per indexer: a search lists many releases of each.

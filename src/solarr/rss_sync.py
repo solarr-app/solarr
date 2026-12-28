@@ -32,6 +32,7 @@ from solarr.media import (
     ReleaseReading,
 )
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
+from solarr.quality import VIDEO_DOMAIN
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
@@ -73,6 +74,8 @@ class FeedSources(Protocol):
     ) -> tuple[Release, ...]: ...
 
     def answer_limit(self, key: str, usual: float) -> float: ...
+
+    def searches(self, key: str, kind: str) -> bool: ...
 
     def display_name(self, key: str) -> str: ...
 
@@ -185,20 +188,9 @@ class RssSync:
         blocked = self._indexers.blocked(sources)
         # One snapshot of the library per pass, for the feed request and the claims.
         modules = {module.owner: module for module in self._modules()}
-        request = FeedRequest(
-            tuple(
-                sorted(
-                    {
-                        category
-                        for module in modules.values()
-                        if self._acquisition_enabled(module.owner)
-                        for category in module.feed_categories
-                    }
-                )
-            )
-        )
+        request, others = self._requests(tuple(modules.values()))
         releases, answered, halted = self._read(
-            [key for key in sources if key not in blocked], request, stop
+            [key for key in sources if key not in blocked], request, others, stop
         )
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
         held: dict[LibraryTarget, Availability] = {}
@@ -272,8 +264,39 @@ class RssSync:
         logger.info("RSS sync %s", summary)
         return summary
 
+    def _requests(
+        self, modules: Sequence[AcquirableModule]
+    ) -> tuple[FeedRequest, list[tuple[frozenset[str], FeedRequest]]]:
+        """The video feed request, and one per other quality domain with a title.
+
+        Each other request comes with the search kinds it serves. A request of
+        its own has its own page, so one domain never displaces another.
+        """
+
+        domains: dict[str, list[AcquirableModule]] = {VIDEO_DOMAIN: []}
+        for module in modules:
+            if self._acquisition_enabled(module.owner):
+                domains.setdefault(module.reader.domain, []).append(module)
+
+        def request(found: Sequence[AcquirableModule]) -> FeedRequest:
+            return FeedRequest(
+                tuple(sorted({category for one in found for category in one.feed_categories}))
+            )
+
+        video = request(domains.pop(VIDEO_DOMAIN))
+        others: list[tuple[frozenset[str], FeedRequest]] = []
+        for found in domains.values():
+            kinds = frozenset(kind for module in found for kind in _search_kinds(module))
+            if kinds:
+                others.append((kinds, request(found)))
+        return video, others
+
     def _read(
-        self, sources: Sequence[str], request: FeedRequest, stop: StopSignal | None
+        self,
+        sources: Sequence[str],
+        request: FeedRequest,
+        others: Sequence[tuple[frozenset[str], FeedRequest]],
+        stop: StopSignal | None,
     ) -> tuple[list[tuple[Release, str]], int, str]:
         """Each source's recent releases, once each; a failing source is skipped."""
 
@@ -305,9 +328,32 @@ class RssSync:
                 logger.warning("%s (RSS feed read)", strip_urls(str(error)))
             else:
                 self._indexers.record_success(key)
-                return recent
+                return recent + read_others(key, limit)
             self._indexers.record_failure(key)
             return None
+
+        def read_others(key: str, limit: float) -> tuple[Release, ...]:
+            """The other domains' feeds; a failure here is logged and backs nothing off."""
+
+            found: tuple[Release, ...] = ()
+            for kinds, other in others:
+                if stop is not None and stop.is_set():
+                    stopped.set()
+                    break
+                if not any(self._indexers.searches(key, kind) for kind in kinds):
+                    continue
+                try:
+                    found += self._indexers.recent_with_timeout(key, other, limit)
+                except PluginStarting:
+                    continue
+                except Exception as error:  # noqa: BLE001 -- one indexer never ends the pass
+                    logger.warning(
+                        "indexer %r RSS feed read of categories %s failed: %s",
+                        self._indexers.display_name(key),
+                        ",".join(map(str, other.categories)),
+                        strip_urls(str(error)),
+                    )
+            return found
 
         releases: list[tuple[Release, str]] = []
         seen: set[tuple[str, str]] = set()
@@ -419,6 +465,15 @@ class RssSync:
             for record in self._acquisitions.live()
             for item_key in record.item_keys
         }
+
+
+def _search_kinds(module: AcquirableModule) -> frozenset[str]:
+    """The kinds ``module`` searches by, read off its first title; none without one."""
+
+    targets = module.targets()
+    if not targets:
+        return frozenset()
+    return frozenset(query.kind for query in module.search_queries(module.expand(targets[0])[:1]))
 
 
 def _may_revise(

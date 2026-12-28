@@ -413,6 +413,7 @@ def test_compatibility_surface_provisions_indexers_the_native_surface_then_owns(
         "api_key": "********",
         "tv_categories": "5000",
         "movie_categories": "none",
+        "audiobook_categories": "none",
     }
 
 

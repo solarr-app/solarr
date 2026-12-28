@@ -13,18 +13,20 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Protocol
+from functools import cache
+from typing import Protocol, runtime_checkable
 
 from solarr.availability import AvailabilityGate
 from solarr.diagnostics import SettingValues
 from solarr.log_text import counted, strip_urls
-from solarr.media import Availability, LibraryTarget, MediaTypeModule
+from solarr.media import Availability, LibraryTarget, MediaItem, MediaTypeModule
 from solarr.media.presentation import PresentableModule, unreleased
 from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.storage import SearchSweepStore, SweepBackoff
 from solarr.upgrades import UpgradeCandidate
+from solarr_plugin_api import IndexerQuery
 
 __all__ = [
     "SEARCH_SWEEP_TASK",
@@ -74,6 +76,19 @@ class SweepAcquisitions(Protocol):
     ) -> AcquisitionRecord: ...
 
     def live(self) -> tuple[AcquisitionRecord, ...]: ...
+
+
+class SweepIndexers(Protocol):
+    def capable_selection(
+        self, required: frozenset[str], *, target_tag_ids: frozenset[int] | None
+    ) -> tuple[tuple[str, ...], bool]: ...
+
+    def searches(self, key: str, kind: str) -> bool: ...
+
+
+@runtime_checkable
+class _Searching(Protocol):
+    def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +160,9 @@ class SearchSweep:
         *,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         availability: AvailabilityGate | None = None,
+        indexers: SweepIndexers | None = None,
     ) -> None:
+        self._indexers = indexers
         self._modules = modules
         self._availability = availability
         self._upgrades = upgrades
@@ -167,7 +184,7 @@ class SearchSweep:
 
         now = self._clock()
         budget = self._settings.current().budget
-        candidates, unaired, in_flight, held = self._eligible(now.date())
+        candidates, unaired, in_flight, held, unserved = self._eligible(now.date())
         backoffs = self._reconcile(candidates, in_flight)
         due = sorted(
             (
@@ -277,6 +294,8 @@ class SearchSweep:
             summary += f", {waiting} not yet available"
         if len(held) > waiting:
             summary += f", {len(held) - waiting} with no release date known"
+        if unserved:
+            summary += f", {unserved} with no indexer for their kind"
         if halted:
             summary += f"; {halted}"
         logger.info("missing and cutoff search sweep %s", summary)
@@ -308,10 +327,12 @@ class SearchSweep:
         set[tuple[LibraryTarget, str]],
         set[tuple[LibraryTarget, str]],
         dict[tuple[LibraryTarget, str], Availability],
+        int,
     ]:
-        """Split the monitored unmet items into searchable, unaired, in flight and
+        """Split the monitored unmet items into searchable, unaired, in flight,
         held back with the verdict holding them (ADR-0060: upstream's automatic
-        search skips a movie before its minimum availability)."""
+        search skips a movie before its minimum availability) and the count
+        of those no indexer searches for."""
 
         modules = {module.owner: module for module in self._modules()}
         dates = self._dates(tuple(modules.values()))
@@ -325,6 +346,8 @@ class SearchSweep:
         unaired: set[tuple[LibraryTarget, str]] = set()
         in_flight: set[tuple[LibraryTarget, str]] = set()
         held: dict[tuple[LibraryTarget, str], Availability] = {}
+        declined = self._declined(modules)
+        unserved = 0
         for unmet in self._upgrades.monitored_cutoff_unmet():
             if unmet.target.owner not in modules:
                 continue
@@ -342,9 +365,42 @@ class SearchSweep:
                 in_flight.add(key)
             elif (verdict := self._held(unmet.target, modules, verdicts)) is not None:
                 held[key] = verdict
+            elif declined(unmet.target, unmet.item_key):
+                unserved += 1
             else:
                 candidates.append(SweepCandidate(unmet.target, unmet.item_key, dated))
-        return candidates, unaired, in_flight, held
+        return candidates, unaired, in_flight, held, unserved
+
+    def _declined(
+        self, modules: dict[str, MediaTypeModule]
+    ) -> Callable[[LibraryTarget, str], bool]:
+        """Whether every enabled search indexer declines an item's kind.
+
+        False without any: such a host searches as it always did.
+        """
+
+        indexers = self._indexers
+        keys: tuple[str, ...] = ()
+        if indexers is not None:
+            keys = indexers.capable_selection(frozenset({"search"}), target_tag_ids=None)[0]
+
+        @cache
+        def kind_declined(kind: str) -> bool:
+            assert indexers is not None
+            return not any(indexers.searches(key, kind) for key in keys)
+
+        def declined(target: LibraryTarget, item_key: str) -> bool:
+            module = modules[target.owner]
+            if not keys or not isinstance(module, _Searching):
+                return False
+            try:
+                queries = module.search_queries((MediaItem(target, item_key),))
+            except Exception as error:  # noqa: BLE001 -- one item never ends the pass
+                logger.warning("sweep could not tell what %s searches: %s", item_key, error)
+                return False
+            return bool(queries) and all(kind_declined(query.kind) for query in queries)
+
+        return declined
 
     def _held(
         self,

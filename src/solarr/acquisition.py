@@ -28,6 +28,8 @@ from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
 from solarr.acquisition_judging import (
     Assessment,
     Graded,
+    IneligibleIndexers,
+    NoEligibleIndexers,
     ReleaseJudge,
 )
 from solarr.download_clients import DownloadClientService, ReleaseNotFetchedError
@@ -258,7 +260,7 @@ class AcquisitionService:
 
         assessment = self._judging.assess(target, item_keys)
         if not assessment.eligible:
-            raise LookupError("no eligible indexers for target tags")
+            raise NoEligibleIndexers(assessment.ineligible or IneligibleIndexers.TAGS)
         downloading = {
             record.release.download_url: record.id
             for record in self._store.list(target, rejections=False)

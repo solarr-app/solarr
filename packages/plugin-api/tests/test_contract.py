@@ -13,6 +13,7 @@ from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
     METADATA_PROVIDER_KIND,
     NOTIFIER_KIND,
+    SEARCH_KIND_AUDIOBOOK,
     ActivityItem,
     ActivitySnapshot,
     ActivityTarget,
@@ -33,6 +34,8 @@ from solarr_plugin_api import (
     FeedRequest,
     Indexer,
     IndexerDefinition,
+    IndexerQuery,
+    KindScopedIndexer,
     MediaServerDefinition,
     MetadataIdentifier,
     MetadataKind,
@@ -332,6 +335,18 @@ def test_minimum_seeders_is_an_optional_runtime_capability() -> None:
 
     assert isinstance(Seeding(), SeedingIndexer)
     assert not isinstance(object(), SeedingIndexer)
+
+
+def test_audiobook_searching_is_additive() -> None:
+    class Scoped:
+        def searches(self, kind: str) -> bool:
+            return kind == SEARCH_KIND_AUDIOBOOK
+
+    assert SEARCH_KIND_AUDIOBOOK == "audiobook"
+    assert IndexerQuery("Dune").author == ""
+    assert IndexerQuery("Dune", author="Frank Herbert").author == "Frank Herbert"
+    assert isinstance(Scoped(), KindScopedIndexer)
+    assert not isinstance(object(), KindScopedIndexer)
 
 
 def test_download_values_validate() -> None:

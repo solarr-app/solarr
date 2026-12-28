@@ -11,7 +11,12 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Mapping
 
-from solarr.acquisition_judging import Assessment, Graded
+from solarr.acquisition_judging import (
+    INELIGIBLE_MESSAGES,
+    Assessment,
+    Graded,
+    IneligibleIndexers,
+)
 from solarr.log_text import counted
 from solarr.queue import RejectionCategory, SearchFailure
 
@@ -71,7 +76,7 @@ def failure_message(
         # Here the indexers are the reason, so they are named (ADR-0059).
         return f"all eligible indexers unavailable: {unavailable_text(assessment, indexer_name)}"
     if failure is SearchFailure.NO_ELIGIBLE_INDEXERS:
-        message = "no eligible indexers for target tags"
+        message = INELIGIBLE_MESSAGES[assessment.ineligible or IneligibleIndexers.TAGS]
     elif failure is SearchFailure.NOTHING_ACCEPTED:
         message = f"{counted(len(assessment.graded), 'release')} found, none accepted"
     else:

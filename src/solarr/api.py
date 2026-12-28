@@ -892,6 +892,7 @@ def create_app(
                 SearchSweepStore(engine),
                 search_sweep_settings,
                 availability=availability,
+                indexers=indexers,
             )
             rss_sync_settings = RssSyncSettings(HostSettingsStore(engine))
             rss_sync = RssSync(

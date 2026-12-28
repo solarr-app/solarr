@@ -13,7 +13,7 @@ from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision, normalize_title
-from solarr_plugin_api import IndexerQuery, MetadataResult
+from solarr_plugin_api import SEARCH_KIND_AUDIOBOOK, IndexerQuery, MetadataResult
 
 from ._audiobook_matching import Book, BookIndex
 from ._audiobook_names import (
@@ -77,6 +77,8 @@ SERIES_BOOK_FOLDER = "series_book_folder"
 SINGLE_FILE = "single_file"
 PART_FILE = "part_file"
 
+#: Where a title's subtitle or series note starts.
+_MAIN_TITLE_RE = re.compile(r"[:(]")
 _NATURAL_TOKEN_RE = re.compile(r"(\d+)")
 _NUMERIC_POSITION_RE = re.compile(r"^(\d+)(\.\d+)?$")
 _LEADING_INT_RE = re.compile(r"^\s*(\d+)")
@@ -992,10 +994,20 @@ class AudiobookModule:
 
     def search_query(self, items: tuple[MediaItem, ...]) -> str:
         record = self._items_state(items).record
-        return f"{record.author} {record.title}".strip() if record.author else record.title
+        title = _MAIN_TITLE_RE.split(record.title, maxsplit=1)[0].strip() or record.title
+        return f"{record.authors[0]} {title}" if record.authors else title
 
     def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
-        return (IndexerQuery(self.search_query(items), self.feed_categories),)
+        record = self._items_state(items).record
+        return (
+            IndexerQuery(
+                self.search_query(items),
+                self.feed_categories,
+                title=record.title,
+                author=record.authors[0] if record.authors else "",
+                kind=SEARCH_KIND_AUDIOBOOK,
+            ),
+        )
 
     def import_layout(
         self, items: tuple[MediaItem, ...], file: FileFacts | None = None

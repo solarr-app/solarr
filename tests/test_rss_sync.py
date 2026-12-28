@@ -1108,6 +1108,9 @@ class RecordingSources:
     def answer_limit(self, key: str, usual: float) -> float:
         return self.inner.answer_limit(key, usual)
 
+    def searches(self, key: str, kind: str) -> bool:
+        return self.inner.searches(key, kind)
+
     def display_name(self, key: str) -> str:
         return self.inner.display_name(key)
 

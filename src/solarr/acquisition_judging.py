@@ -12,6 +12,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from functools import cache, partial
 from threading import BoundedSemaphore, Event
 from time import monotonic
@@ -163,6 +164,27 @@ class Graded:
     reading: ReleaseReading | None = None
 
 
+class IneligibleIndexers(Enum):
+    """Why no indexer may be asked."""
+
+    TAGS = "tags"
+    KIND = "kind"
+
+
+INELIGIBLE_MESSAGES: Mapping[IneligibleIndexers, str] = {
+    IneligibleIndexers.TAGS: "no eligible indexers for target tags",
+    IneligibleIndexers.KIND: (
+        "no indexer searches for this kind of title; set its categories in Settings"
+    ),
+}
+
+
+class NoEligibleIndexers(LookupError):
+    def __init__(self, cause: IneligibleIndexers) -> None:
+        super().__init__(INELIGIBLE_MESSAGES[cause])
+        self.cause = cause
+
+
 @dataclass(frozen=True, slots=True)
 class Assessment:
     """One search, judged: everything a decision about it needs, gathered once."""
@@ -178,6 +200,8 @@ class Assessment:
     provider_count: int = 0
     #: Unavailable indexers not asked because they are backed off (ADR-0059).
     backed_off: tuple[tuple[str, datetime], ...] = ()
+    #: Set when ``eligible`` is False.
+    ineligible: IneligibleIndexers | None = None
 
 
 def _blocked_reason(entry: BlocklistEntry) -> str:
@@ -383,12 +407,13 @@ class ReleaseJudge:
                 frozenset(), target_tag_ids=frozenset(self._tag_ids_for(target))
             )
             offered = [(release, key) for release, key in supplied if key in admitted]
+            eligible_supply = bool(admitted) or not running
             return Assessment(
                 module,
                 items,
                 policy,
                 query,
-                bool(admitted) or not running,
+                eligible_supply,
                 bool(offered),
                 _ordered(
                     self.judge(target, module, items, policy, item_keys, offered, feed=True),
@@ -397,6 +422,7 @@ class ReleaseJudge:
                 ),
                 (),
                 len({key for _, key in offered}),
+                ineligible=None if eligible_supply else IneligibleIndexers.TAGS,
             )
         queries = module.search_queries(items)
         candidates: list[tuple[Release, str]] = []
@@ -404,6 +430,20 @@ class ReleaseJudge:
         eligible, capable = self._indexers.capable_selection(
             frozenset({"search"}), target_tag_ids=frozenset(self._tag_ids_for(target))
         )
+        kinds = {search_query.kind for search_query in queries}
+        if eligible and not any(
+            self._indexers.searches(key, kind) for key in eligible for kind in kinds
+        ):
+            return Assessment(
+                module,
+                items,
+                policy,
+                query,
+                False,
+                False,
+                (),
+                ineligible=IneligibleIndexers.KIND,
+            )
         # An indexer backed off after failures is not asked, as upstream's
         # enabled lists leave it out, but it still counts as eligible: when
         # every eligible indexer is backed off the search is an outage
@@ -509,6 +549,7 @@ class ReleaseJudge:
             tuple(unavailable),
             len(eligible),
             tuple(blocked.items()),
+            None if eligible or not capable else IneligibleIndexers.TAGS,
         )
 
     def judge(

@@ -14,6 +14,7 @@ from xml.etree import ElementTree
 
 from solarr_plugin_api import (
     SEARCH_KIND_ANIME,
+    SEARCH_KIND_AUDIOBOOK,
     SEARCH_KIND_MOVIE,
     SEARCH_KIND_TV,
     ConfigField,
@@ -59,6 +60,12 @@ class NewznabIndexer:
             for kind, field in CATEGORY_FIELDS.items()
             if configuration.get(field, "").strip()
         }
+        # Kept apart from the video kinds, whose feed request they never join.
+        self._audiobook_categories = (
+            _categories(configuration[AUDIOBOOK_FIELD], AUDIOBOOK_FIELD)
+            if configuration.get(AUDIOBOOK_FIELD, "").strip()
+            else _AUDIOBOOK_DEFAULT
+        )
         # The caps' tv-search: adopted from the host, or read on the first
         # structured search; None while unknown.
         self._tv_search: tuple[_TvSearch | None] | None = None
@@ -77,6 +84,11 @@ class NewznabIndexer:
 
     def minimum_seeders(self) -> int:
         return self._minimum_seeders
+
+    def searches(self, kind: str) -> bool:
+        if kind == SEARCH_KIND_AUDIOBOOK:
+            return bool(self._audiobook_categories)
+        return kind not in self._categories or bool(self._categories[kind])
 
     def probe(self) -> ProbeResult:
         try:
@@ -126,9 +138,12 @@ class NewznabIndexer:
         A kind left unconfigured contributes its Newznab family, so a kind
         configured ``none`` stays out of the feed; with every kind configured
         empty the feed is not read. An indexer with no categories configured
-        reads the request's own.
+        reads the request's own. A request for the audiobook category alone
+        reads the audiobook categories.
         """
 
+        if request.categories and set(request.categories) <= set(_AUDIOBOOK_DEFAULT):
+            return self._audiobook_categories
         if not self._categories:
             return request.categories
         stated = [
@@ -144,6 +159,8 @@ class NewznabIndexer:
         Upstream's ``GetPagedRequests`` makes no request for an empty list.
         """
 
+        if query.kind == SEARCH_KIND_AUDIOBOOK:
+            return self._audiobook_categories or None
         if query.kind not in self._categories:
             return query.categories
         return self._categories[query.kind] or None
@@ -418,6 +435,9 @@ CATEGORY_FIELDS = {
 }
 #: The Newznab family an unconfigured kind's feed reads; a parent includes its children.
 _KIND_FAMILIES = {SEARCH_KIND_TV: (5000,), SEARCH_KIND_ANIME: (5000,), SEARCH_KIND_MOVIE: (2000,)}
+AUDIOBOOK_FIELD = "audiobook_categories"
+#: Newznab's Audio/Audiobook.
+_AUDIOBOOK_DEFAULT = (3030,)
 #: The configured value that turns a search kind off on an indexer.
 NO_CATEGORIES = "none"
 #: The category fields both built-in manifests declare.
@@ -456,6 +476,18 @@ CATEGORY_CONFIG_FIELDS = tuple(
             "2000",
         ),
     )
+) + (
+    ConfigField(
+        AUDIOBOOK_FIELD,
+        False,
+        label="Audiobook categories",
+        help=(
+            "Newznab category numbers for audiobook searches, separated by commas, or "
+            f"{NO_CATEGORIES} to never search this indexer for them. Left blank, "
+            "they search the audiobook category (3030)."
+        ),
+        example="3030",
+    ),
 )
 
 
