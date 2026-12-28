@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from itertools import product
@@ -11,7 +14,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, event
 
 import solarr.storage.database
 from solarr.files import ItemFile, ItemFilePart, header_of
@@ -909,3 +912,72 @@ def test_recording_an_identical_file_again_changes_nothing(tmp_path: Path) -> No
             assert stamps() == before
     finally:
         engine.dispose()
+
+
+class _Interrupted(Exception):
+    pass
+
+
+@contextmanager
+def _interrupted_at(step: int) -> Generator[list[str]]:
+    """Fail the ``step``th statement after a migration's first DDL statement.
+
+    Yields the statements seen from that one on, the failed one included.
+    """
+
+    seen: list[str] = []
+
+    def stop(_connection: object, _cursor: object, statement: str, *_rest: object) -> None:
+        words = statement.split(None, 1)
+        if not seen and words[0].upper() not in ("CREATE", "DROP", "ALTER"):
+            return
+        seen.append(statement)
+        if len(seen) > step:
+            raise _Interrupted
+
+    event.listen(Engine, "before_cursor_execute", stop)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", stop)
+
+
+def _everything(database: Path) -> dict[str, object]:
+    """The schema and every table's rows."""
+
+    schema = _rows(database, "SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
+    tables = [str(name) for kind, name, _sql in schema if kind == "table"]
+    return {
+        "schema": schema,
+        **{name: sorted(map(repr, _rows(database, f"SELECT * FROM {name}"))) for name in tables},
+    }
+
+
+@pytest.mark.parametrize("start", ["0060_quality_domains_and_format_scope", "0061_item_file_parts"])
+def test_a_migration_interrupted_at_any_step_after_its_first_ddl_can_be_run_again(
+    tmp_path: Path, real_migrations: None, start: str
+) -> None:
+    del real_migrations
+    seeded = tmp_path / "seeded.db"
+    _seed_before_0061(seeded)
+    _migrate_to(seeded, start)
+    clean = tmp_path / "clean.db"
+    shutil.copyfile(seeded, clean)
+    migrate(clean)
+    expected = _everything(clean)
+
+    for step in range(1, 100):
+        database = tmp_path / f"{step}.db"
+        shutil.copyfile(seeded, database)
+        with _interrupted_at(step):
+            try:
+                migrate(database)
+            except _Interrupted:
+                interrupted = True
+            else:
+                interrupted = False
+        if not interrupted:
+            break
+        migrate(database)
+        assert _everything(database) == expected, f"interrupted at step {step}"
+    assert step > 4

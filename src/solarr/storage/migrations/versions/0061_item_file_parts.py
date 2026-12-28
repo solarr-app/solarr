@@ -10,7 +10,9 @@ them again. One that batch-rebuilds ``item_files`` must drop the
 afterwards, because they read that table.
 
 SQLite DDL is not rolled back, so the upgrade refuses before its first statement
-while an organization operation is still ``queued`` or ``running``.
+while an organization operation is still ``queued`` or ``running``. It can also
+be interrupted and run again: at this revision an ``item_file_parts`` table is
+only a leftover of that, and is dropped.
 
 Revision ID: 0061_item_file_parts
 Revises: 0060_quality_domains_and_format_scope
@@ -62,6 +64,8 @@ def upgrade() -> None:
             f"cannot upgrade while {active} file organization operation(s) are queued or "
             "running: start the previous version once to finish or reconcile organization"
         )
+    # Its index and triggers go with it.
+    op.execute(f"DROP TABLE IF EXISTS {_TABLE}")
     op.create_table(
         _TABLE,
         sa.Column("id", sa.Integer(), nullable=False),

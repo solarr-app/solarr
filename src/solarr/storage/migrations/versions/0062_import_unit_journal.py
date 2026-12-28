@@ -10,6 +10,9 @@ inode is kept as text: some mounts (mergerfs) number files past what a signed
 ``acquisitions.layout_folder_depth`` says how many leading segments of the
 stored layout are the title's folder. NULL means one.
 
+SQLite DDL is not rolled back, so an interrupted upgrade is run again: at this
+revision the two tables and the column are only leftovers of one.
+
 The downgrade refuses, before its first statement, while an entry is open:
 only this version can finish one.
 
@@ -34,6 +37,8 @@ _PARTS = "import_unit_journal_parts"
 
 
 def upgrade() -> None:
+    op.execute(f"DROP TABLE IF EXISTS {_PARTS}")
+    op.execute(f"DROP TABLE IF EXISTS {_JOURNALS}")
     op.create_table(
         _JOURNALS,
         sa.Column("id", sa.Integer(), nullable=False),
@@ -65,7 +70,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("journal_id", "superseded", "position"),
     )
-    op.add_column("acquisitions", sa.Column("layout_folder_depth", sa.Integer(), nullable=True))
+    columns = sa.inspect(op.get_bind()).get_columns("acquisitions")
+    if not any(column["name"] == "layout_folder_depth" for column in columns):
+        op.add_column("acquisitions", sa.Column("layout_folder_depth", sa.Integer(), nullable=True))
 
 
 def downgrade() -> None:

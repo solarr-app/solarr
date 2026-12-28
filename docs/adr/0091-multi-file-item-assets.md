@@ -274,6 +274,12 @@ upgrade with no way out. Their retry (`partial`/`interrupted → queued`) works
 after the upgrade, because `validate_entry` and `commit_repath` keep header and
 part in step and the frozen record snapshots keep their keys.
 
+`0061` and `0062` can be interrupted (a full disk, a killed container) and run
+again. SQLite commits a DDL statement on its own, so the version can stay behind
+while a table or column already exists. At that version it can only be a
+leftover: each migration drops its own tables before creating them, and `0062`
+adds its column only when it is absent.
+
 The downgrade of `0061` refuses if any header has more than one part, because a
 second path cannot be kept in one column. Otherwise it drops the triggers and
 the table.
