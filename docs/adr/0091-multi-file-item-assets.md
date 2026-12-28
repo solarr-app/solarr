@@ -1,6 +1,7 @@
 # ADR-0091: multi-file item assets, `incomplete` files and the publication journal
 
-- Status: accepted; implemented for automatic import (no built-in media type yet has units of several files; organizing them is not yet supported)
+- Status: accepted; implemented for automatic import and for the journal half of manual import (no built-in media type yet has units of several files; organizing them is not yet supported)
+- Amended: 2026-12-28, journal entries of manual imports (section 4, "Manual entries"), and publishing a free name by hard link instead of `os.replace` (section 4, "Publishing")
 - Date: 2026-12-28
 - Scope: the file-record model (`item_files` header and `item_file_parts`), what
   an incomplete file means to each consumer, multi-part publication and its
@@ -173,7 +174,7 @@ the import before an entry is made or a byte written, so a download held for it
 is not copied again at every poll. The entry, with every planned temporary and
 destination name, is committed before the first byte is written. Every part is then written under
 its Solarr-owned temporary name in its destination folder, so each publish is a
-same-filesystem `os.replace`. Identities are recorded once all parts are
+same-filesystem link or rename. Identities are recorded once all parts are
 staged. Before the entry leaves `staging`, under `WriteCoordinator`, each
 destination must be absent, a managed part that this unit replaces, or already
 the staged file (a file imported onto itself, or a download already linked
@@ -184,20 +185,30 @@ recorded temporary names, half-written ones included, then goes to
 `rolled_back`. The names are unique to the entry, so nothing else can be there.
 
 **Publishing: forward only.** Once `publishing` is committed, no rollback is
-taken, even after a crash. `os.replace` can overwrite a name that another
-chapter needs (`01.mp3`), so the old bytes are gone. Recovery completes the
+taken, even after a crash. Replacing a superseded part with `os.replace` can
+overwrite a name that another chapter needs (`01.mp3`), so the old bytes are
+gone. Recovery completes the
 remaining parts from the recorded staged files. Every part is judged before any
 is touched, so an unresolved unit is left as it was found. The destination
 decides, checked in this order for each part:
 
 1. The destination has the staged file's identity: the part is in place. Unlink
-   the staged name if it is still there, which happens when both names were one
-   inode and `os.replace` did nothing.
-2. The staged file is present with its recorded identity, and the destination
-   is absent or is a superseded managed part with its recorded identity:
-   `os.replace` the staged file onto it.
-3. Anything else, such as a foreign file at the destination or no staged file
+   the staged name if it is still there, which happens when a crash fell between
+   linking the file and unlinking its temporary name, or when both names were one
+   inode already.
+2. The staged file is present with its recorded identity and the destination
+   is absent: `os.link` the staged file to it, then unlink the staged name. A
+   link cannot overwrite, so a file that took the name since it was judged is
+   kept and the entry goes to `unresolved`. A filesystem without hard links
+   checks that the name is free and then renames.
+3. The staged file is present with its recorded identity and the destination is
+   a superseded managed part with its recorded identity: `os.replace` the staged
+   file onto it. This is the only overwrite.
+4. Anything else, such as a foreign file at the destination or no staged file
    left: `unresolved`. Nothing is replaced or deleted.
+
+This holds for a download's entry and a manual one alike. Closing an entry also
+unlinks a temporary name still linked beside its published one.
 
 If the root folder is unavailable (`unavailable_root(root)` reports it unmounted),
 recovery waits and changes nothing, in every open phase.
@@ -238,6 +249,25 @@ already been published. A media server (Audiobookshelf, Jellyfin) that
 scans during `publishing` can see a mixed folder. Solarr cannot prevent that,
 because the filesystem is not atomic across files. The journal bounds how long
 the mix lasts, and it does not hide it.
+
+**Manual entries.** An import a person starts has no acquisition. Its entry
+keeps in `inventory_json` (migration `0064`) what the records will say, frozen
+before publishing: quality, revision, release title and format score. The items
+and files are the entry's own. In the acquisition column it holds a key of its
+own, `manual:<uuid>`, which also names the lock that lets one caller at a time
+work on it, as the transfer's lock does for a download. The retiring commit
+records the files from the inventory and changes no acquisition; what would be
+noted on one is logged and returned to the caller.
+
+- Startup finishes or undoes it, the monitor finishes a `retiring` one, and
+  repeating the manual import reconciles it first.
+- An `unresolved` one has no queue entry to remove. Its message says what is in
+  the way and to repeat the manual import; removing the title without its files
+  drops it.
+- An inventory that cannot be read makes the entry `unresolved` before any file
+  moves, and only removing the title without its files ends it.
+- Only the latest `rolled_back` attempt for the same items is kept.
+- The downgrade of `0064` refuses while a manual entry is open.
 
 **Other paths.** While an entry is open:
 
@@ -282,11 +312,11 @@ upgrade with no way out. Their retry (`partial`/`interrupted → queued`) works
 after the upgrade, because `validate_entry` and `commit_repath` keep header and
 part in step and the frozen record snapshots keep their keys.
 
-`0061` and `0062` can be interrupted (a full disk, a killed container) and run
+`0061`, `0062` and `0064` can be interrupted (a full disk, a killed container) and run
 again. SQLite commits a DDL statement on its own, so the version can stay behind
 while a table or column already exists. At that version it can only be a
 leftover: each migration drops its own tables before creating them, and `0062`
-adds its column only when it is absent.
+and `0064` add their column only when it is absent.
 
 The downgrade of `0061` refuses if any header has more than one part, because a
 second path cannot be kept in one column. Otherwise it drops the triggers and
@@ -355,8 +385,8 @@ ADR-0081 listed six requirements for any later split. Each one holds here:
   edition, and it makes a 40-chapter book 40 wanted items.
 - **Storing a relative path on each part.** It goes stale when naming or
   organization moves the item. Deriving it from the root avoids that.
-- **Rolling back after `publishing` starts.** `os.replace` overwrites the old
-  bytes, so a rollback would need copies that the design does not keep.
+- **Rolling back after `publishing` starts.** Replacing a superseded part
+  overwrites the old bytes, so a rollback would need copies that the design does not keep.
 - **Swapping the item's whole directory.** It would remove `cover.jpg` and
   `metadata.json`, which are not Solarr's to delete.
 
