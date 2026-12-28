@@ -20,6 +20,7 @@ from .common import (
 class MetadataKind(StrEnum):
     MOVIE = "movie"
     SERIES = "series"
+    AUDIOBOOK = "audiobook"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +79,9 @@ class MetadataCandidate:
     original_title: str = ""
     overview: str = ""
     poster_url: str = ""
+    authors: tuple[str, ...] = ()
+    narrators: tuple[str, ...] = ()
+    abridged: bool | None = None
 
     def __post_init__(self) -> None:
         non_blank(self.title, "metadata candidate title")
@@ -126,9 +130,20 @@ class MetadataRating:
 
 
 @dataclass(frozen=True, slots=True)
+class MetadataCredit:
+    role: str
+    name: str
+
+    def __post_init__(self) -> None:
+        non_blank(self.role, "metadata credit role")
+        non_blank(self.name, "metadata credit name")
+
+
+@dataclass(frozen=True, slots=True)
 class MetadataCollection:
     title: str
     identifier: MetadataIdentifier
+    position: str = ""
 
     def __post_init__(self) -> None:
         non_blank(self.title, "metadata collection title")
@@ -189,6 +204,10 @@ class MetadataResult:
     #: Where the work was produced, as an ISO 3166-1 alpha-2 code (``US``,
     #: ``GB``); empty when the provider does not say.
     original_country: str = ""
+    credits: tuple[MetadataCredit, ...] = ()
+    publisher: str = ""
+    release_date: date | None = None
+    abridged: bool | None = None
 
     def __post_init__(self) -> None:
         non_blank(self.title, "metadata title")
@@ -206,8 +225,8 @@ class MetadataResult:
             raise ValueError("metadata runtime cannot be negative")
         if self.popularity is not None and self.popularity < 0:
             raise ValueError("metadata popularity cannot be negative")
-        if self.kind is MetadataKind.MOVIE and self.episodes:
-            raise ValueError("movie metadata cannot contain episodes")
+        if self.kind is not MetadataKind.SERIES and self.episodes:
+            raise ValueError(f"{self.kind.value} metadata cannot contain episodes")
 
 
 @dataclass(frozen=True, slots=True)

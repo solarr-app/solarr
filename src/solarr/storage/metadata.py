@@ -18,6 +18,7 @@ from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataAlternateTitle,
     MetadataCollection,
+    MetadataCredit,
     MetadataIdentifier,
     MetadataImage,
     MetadataKind,
@@ -83,8 +84,13 @@ def _serialize(result: MetadataResult) -> str:
             else {
                 "title": result.collection.title,
                 "identifier": _identifier(result.collection.identifier),
+                "position": result.collection.position,
             }
         ),
+        "credits": [{"role": value.role, "name": value.name} for value in result.credits],
+        "publisher": result.publisher,
+        "release_date": _date_text(result.release_date),
+        "abridged": result.abridged,
         "popularity": result.popularity,
         "episodes": [
             {
@@ -144,6 +150,10 @@ _RESULT_KEYS = frozenset(
         "keywords",
         "ratings",
         "collection",
+        "credits",
+        "publisher",
+        "release_date",
+        "abridged",
         "popularity",
         "episodes",
     )
@@ -152,7 +162,8 @@ _IDENTIFIER_KEYS = frozenset(("namespace", "value"))
 _ALT_TITLE_KEYS = frozenset(("title", "source"))
 _IMAGE_KEYS = frozenset(("kind", "remote_url"))
 _RATING_KEYS = frozenset(("source", "value", "votes"))
-_COLLECTION_KEYS = frozenset(("title", "identifier"))
+_CREDIT_KEYS = frozenset(("role", "name"))
+_COLLECTION_KEYS = frozenset(("title", "identifier", "position"))
 _EPISODE_KEYS = frozenset(
     (
         "identifier",
@@ -197,6 +208,14 @@ def _optional_int(value: object, label: str) -> int | None:
     return None if value is None else _int(value, label)
 
 
+def _optional_bool(value: object, label: str) -> bool | None:
+    if value is None:
+        return None
+    if not isinstance(value, bool):
+        raise TypeError(f"invalid stored metadata {label}")
+    return value
+
+
 def _optional_number(value: object, label: str) -> float | None:
     if value is None:
         return None
@@ -231,15 +250,24 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
     if not isinstance(decoded, dict):
         raise TypeError("invalid stored metadata result")
     document = cast("dict[str, object]", decoded)
-    # A document recorded before the country was carried has no such key; it
-    # reads as a provider that did not say. Similarly, a summary reader can
-    # accept a document even if episodes was omitted.
-    if "original_country" not in document or (not with_episodes and "episodes" not in document):
-        document = {
-            **({"original_country": ""} if "original_country" not in document else {}),
-            **document,
-            **({"episodes": []} if not with_episodes and "episodes" not in document else {}),
-        }
+    # Documents recorded before newer fields were carried lack those keys; they
+    # read as unset. Similarly, a summary reader can accept a document even if
+    # episodes was omitted.
+    legacy: dict[str, object] = {}
+    if "original_country" not in document:
+        legacy["original_country"] = ""
+    if "credits" not in document:
+        legacy["credits"] = []
+    if "publisher" not in document:
+        legacy["publisher"] = ""
+    if "release_date" not in document:
+        legacy["release_date"] = None
+    if "abridged" not in document:
+        legacy["abridged"] = None
+    if not with_episodes and "episodes" not in document:
+        legacy["episodes"] = []
+    if legacy:
+        document = {**legacy, **document}
     value = _object(document, _RESULT_KEYS, "result")
     alternate_titles = tuple(
         MetadataAlternateTitle(
@@ -262,12 +290,24 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
         for entry in _list(value["ratings"], "ratings")
         for item in [_object(entry, _RATING_KEYS, "rating")]
     )
+    credits = tuple(
+        MetadataCredit(_str(item["role"], "credit role"), _str(item["name"], "credit name"))
+        for entry in _list(value["credits"], "credits")
+        for item in [_object(entry, _CREDIT_KEYS, "credit")]
+    )
     collection_value = value["collection"]
     collection: MetadataCollection | None = None
     if collection_value is not None:
+        if isinstance(collection_value, dict) and "position" not in collection_value:
+            collection_value = {
+                **cast("dict[str, object]", collection_value),
+                "position": "",
+            }
         item = _object(collection_value, _COLLECTION_KEYS, "collection")
         collection = MetadataCollection(
-            _str(item["title"], "collection title"), _decode_identifier(item["identifier"])
+            _str(item["title"], "collection title"),
+            _decode_identifier(item["identifier"]),
+            _str(item["position"], "collection position"),
         )
     # A series' episode catalog is the bulk of a document; a reader that
     # needs only the work's own facts still checks the list shape, then skips
@@ -322,6 +362,10 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
         keywords=_strings(value["keywords"], "keywords"),
         ratings=ratings,
         collection=collection,
+        credits=credits,
+        publisher=_str(value["publisher"], "publisher"),
+        release_date=_date(value["release_date"], "release date"),
+        abridged=_optional_bool(value["abridged"], "abridged"),
         popularity=_optional_number(value["popularity"], "popularity"),
         episodes=episodes,
     )
