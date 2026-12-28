@@ -4,4 +4,4 @@
 
 ### Fixed
 
-- A title's size on its own page counts a file that two episodes share once, as the Library does.
+- A title's size and its season sections' sizes on its own page count a file that two episodes share once, as the Library does.

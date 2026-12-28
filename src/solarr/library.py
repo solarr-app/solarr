@@ -681,11 +681,12 @@ class TargetRemovalService:
         current = self._item_files.get(target, item)
         if current is None or path not in current.all_paths:
             return False
+        if cleared.get(item) != current.all_paths:
+            _referenced, refused = self._sharing(target, current, allow_target_siblings=True)
+            if refused:
+                return False
+            cleared[item] = current.all_paths
         try:
-            if cleared.get(item) != current.all_paths:
-                for part in current.all_paths:
-                    self._other_references(target, item, part, allow_target_siblings=True)
-                cleared[item] = current.all_paths
             references = self._other_references(target, item, path, allow_target_siblings=True)
         except ValueError:
             return False
@@ -741,20 +742,9 @@ class TargetRemovalService:
         """
 
         item = item_file.item_key
-        referenced: dict[str, bool] = {}
-        refused: dict[str, str] = {}
-        for path in item_file.all_paths:
-            try:
-                references = self._other_references(
-                    target,
-                    item,
-                    path,
-                    allow_target_siblings=allow_target_siblings,
-                    handled=handled,
-                )
-                referenced[path] = bool(references)
-            except (LookupError, OSError, ValueError) as error:
-                refused[path] = str(error)
+        referenced, refused = self._sharing(
+            target, item_file, allow_target_siblings=allow_target_siblings, handled=handled
+        )
         parts: list[PartRemovalOutcome] = []
         for path in item_file.all_paths:
             if path in refused:
@@ -767,6 +757,64 @@ class TargetRemovalService:
                 part = replace(part, status="deleted")
             parts.append(part)
         return _removal_outcome(item_file, tuple(parts))
+
+    def _sharing(
+        self,
+        target: LibraryTarget,
+        item_file: ItemFile,
+        *,
+        allow_target_siblings: bool,
+        handled: Collection[str] = (),
+    ) -> tuple[dict[str, bool], dict[str, str]]:
+        """Which of an item's parts other records name, and which may not go.
+
+        A record of the title that names one of them must be free to lose its
+        own parts too, and so on through the records naming those: one that is
+        refused keeps everything it names.
+        """
+
+        item = item_file.item_key
+        referenced: dict[str, bool] = {}
+        refused: dict[str, str] = {}
+        pending: list[ItemFile] = []
+        for path in item_file.all_paths:
+            try:
+                references = self._other_references(
+                    target,
+                    item,
+                    path,
+                    allow_target_siblings=allow_target_siblings,
+                    handled=handled,
+                )
+                referenced[path] = bool(references)
+                pending.extend(references)
+            except (LookupError, OSError, ValueError) as error:
+                refused[path] = str(error)
+        if refused:
+            return referenced, refused
+        items = {item}
+        paths = set(item_file.all_paths)
+        try:
+            while pending:
+                sibling = pending.pop()
+                if sibling.item_key in items:
+                    continue
+                items.add(sibling.item_key)
+                for path in sibling.all_paths:
+                    if path not in paths:
+                        paths.add(path)
+                        pending.extend(
+                            self._other_references(
+                                target,
+                                sibling.item_key,
+                                path,
+                                allow_target_siblings=True,
+                                handled=handled,
+                            )
+                        )
+        except (LookupError, OSError, ValueError) as error:
+            refused = {path: str(error) for path, shared in referenced.items() if shared}
+        return referenced, refused
 
     def _keep_survivors(self, item_file: ItemFile, outcome: FileRemovalOutcome) -> None:
         """Flag what a failed removal did delete; the record keeps every part."""

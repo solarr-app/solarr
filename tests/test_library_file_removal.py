@@ -700,6 +700,32 @@ def test_whole_target_removal_refuses_an_item_before_unlinking_any_of_its_shared
     assert library.tv_record(SERIES).title == "Show"
 
 
+@pytest.mark.parametrize("chain", (1, 2), ids=("sibling", "sibling-of-sibling"))
+def test_whole_target_removal_keeps_every_part_a_refused_record_still_owns(
+    tmp_path: Path, chain: int
+) -> None:
+    removals, library, files, _writes = _service(tmp_path)
+    folder = tmp_path / "media" / "Show"
+    linking = [folder / f"{number}.mp3" for number in range(1, chain + 2)]
+    # Each item shares a part with the next, and the last with another title.
+    recorded = {
+        f"s01e0{number}": _multi_part(
+            files, SERIES, f"s01e0{number}", *linking[max(number - 2, 0) : number]
+        )
+        for number in range(1, chain + 2)
+    }
+    _multi_part(files, MOVIE, "default", linking[-1])
+
+    outcome = removals.remove_owned(SERIES, delete_files=True)
+
+    assert outcome.removed is False
+    assert [path.exists() for path in linking] == [True] * len(linking)
+    for item, item_file in recorded.items():
+        assert files.get(SERIES, item) == item_file
+    assert [file.status for file in outcome.files] == ["failed"] * len(recorded)
+    assert library.tv_record(SERIES).title == "Show"
+
+
 @pytest.mark.parametrize("whole", (False, True), ids=("item", "title"))
 def test_multi_part_removal_retains_surviving_parts_and_marks_unlinked_parts_missing_on_midway_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, whole: bool

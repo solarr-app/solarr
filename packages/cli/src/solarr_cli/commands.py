@@ -1029,6 +1029,18 @@ COMMANDS = (
         "/api/v1/item-files",
         "the files the host knows of",
         (_TARGET_FILTER,),
+        columns=Columns(
+            (
+                Column("TARGET", "target"),
+                Column("ITEM", "item"),
+                Column("PATH", "path"),
+                Column("QUALITY", "quality"),
+                Column("SIZE", "size"),
+                Column("SCORE", "format_score"),
+                Column("RELEASE", "release_title"),
+                Column("ACQUISITION", "acquisition"),
+            ),
+        ),
     ),
     HttpCommand(
         ("item-file", "show"),
