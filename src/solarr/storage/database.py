@@ -992,6 +992,8 @@ class LibraryStore:
             .where(selected)
             .order_by(TargetRow.id)
         ).all()
+        if not targets:
+            return []
         authors = _grouped(
             (row.target_id, row.name)
             for row in session.execute(

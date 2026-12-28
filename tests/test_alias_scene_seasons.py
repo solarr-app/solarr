@@ -175,7 +175,9 @@ def test_the_scene_season_is_stored_and_its_column_migrates_both_ways(tmp_path: 
 
     downgrade_to(database, "0056_item_files_path_index")
     # Only those of a table a later revision created go with it.
-    assert _triggers(database) == {name for name in triggers if "item_file_parts" not in name}
+    assert _triggers(database) == {
+        name for name in triggers if "item_file_parts" not in name and "audiobook_" not in name
+    }
     migrate(database)
 
     assert _triggers(database) == triggers
