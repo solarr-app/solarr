@@ -430,3 +430,74 @@ def test_resolve_with_provider_falls_through_to_matching_region_instance(
     finally:
         service.shutdown()
         engine.dispose()
+
+
+def test_audible_answers_nothing_for_a_product_without_a_title(server_url: str) -> None:
+    # What Audible answers, with 200, for an ASIN it does not know in a region.
+    _AudibleHandler.routes["/1.0/catalog/products/B00UNKNOWN"] = (
+        200,
+        {"product": {"asin": "B00UNKNOWN"}, "response_groups": ["always-returned"]},
+    )
+    provider = AudibleMetadataProvider({"region": "com", "base_url": server_url})
+
+    assert (
+        provider.lookup(
+            MetadataLookup(MetadataKind.AUDIOBOOK, MetadataIdentifier("audible", "B00UNKNOWN"))
+        )
+        is None
+    )
+
+
+def test_a_region_without_the_title_falls_through_to_the_next(tmp_path: Path) -> None:
+    _AudibleHandler.routes = {
+        "/1.0/catalog/products/B00DE12345": (200, {"product": {"asin": "B00DE12345"}})
+    }
+    _AudibleHandler.paths = []
+    _DeHandler.routes = {
+        "/1.0/catalog/products/B00DE12345": (
+            200,
+            {"product": {"asin": "B00DE12345", "title": "Der Marsianer"}},
+        )
+    }
+    _DeHandler.paths = []
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    service = MetadataProviderService(
+        discover_metadata_providers(
+            (
+                entry_point(
+                    "audible", "solarr.builtins.audible:definition", "solarr.metadata_providers"
+                ),
+            )
+        ),
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    try:
+        with serve(_AudibleHandler) as com_url, serve(_DeHandler) as de_url:
+            for region, url in (("com", com_url), ("de", de_url)):
+                service.add(
+                    PluginInstance(
+                        None,
+                        f"audible-{region}",
+                        f"Audible {region}",
+                        "org.solarr.audible",
+                        1,
+                        {"region": region, "base_url": url},
+                    )
+                )
+
+            # A bare ASIN names no region, so each is asked in turn.
+            key, result = service.resolve_with_provider(
+                MetadataLookup(MetadataKind.AUDIOBOOK, MetadataIdentifier("audible", "B00DE12345"))
+            )
+
+            assert key == "audible-de"
+            assert result is not None
+            assert result.title == "Der Marsianer"
+            assert len(_AudibleHandler.paths) == 1
+    finally:
+        service.shutdown()
+        engine.dispose()

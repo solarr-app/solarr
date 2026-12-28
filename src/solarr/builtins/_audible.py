@@ -158,7 +158,8 @@ class AudibleMetadataProvider:
             return None
         title = text_value(product.get("title"))
         if not title:
-            raise ValueError("Audible product response has no title")
+            # How Audible answers, with 200, for an ASIN it does not know here.
+            return None
         product_asin = text_value(product.get("asin"))
         if not product_asin:
             raise ValueError("Audible product response has no asin")
