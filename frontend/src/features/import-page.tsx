@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 
 import type {
+  ManualImportCandidateResponse,
   ManualImportFileResponse,
   ManualImportPreviewResponse,
   ManualImportResultResponse,
@@ -64,6 +65,8 @@ type Choice = {
   preview: ManualImportPreviewResponse
   /** The files a person put together, in order; the scan lists them apart. */
   byHand?: readonly string[] | undefined
+  /** The files the preview answered for, when a person chose it. */
+  previewed?: readonly string[] | undefined
 }
 
 const resultTone: Record<ManualImportResultResponse['status'], StatusTone> = {
@@ -78,9 +81,17 @@ const resultLabel: Record<ManualImportResultResponse['status'], MessageKey> = {
   imported: 'import.result.imported',
 }
 
-/** What a request has to name beside ``path``: nothing for a single file. */
+/** The files a row stands for. */
+function filesOf(file: ManualImportFileResponse): readonly string[] {
+  return file.parts.length > 0 ? file.parts.map((part) => part.path) : [file.path]
+}
+
+/**
+ * What a request has to name beside ``path``: nothing for a single file, except
+ * one the host is unsure of, which it refuses unless a person names it.
+ */
 function pathsOf(file: ManualImportFileResponse): readonly string[] | undefined {
-  return file.parts.length > 1 ? file.parts.map((part) => part.path) : undefined
+  return file.parts.length > 1 || isLoose(file) ? filesOf(file) : undefined
 }
 
 /** Several one-file rows as the one row a person made of them. */
@@ -265,7 +276,11 @@ function Review({
     const taken = new Set<string>()
     for (const [path, choice] of Object.entries(corrections)) {
       if (!choice.byHand) {
-        choices[path] = choice
+        // A read that finds other files under the path outdates the preview.
+        const row = listed.get(path)
+        if (row === undefined || filesOf(row).join('\n') === choice.previewed?.join('\n')) {
+          choices[path] = choice
+        }
         continue
       }
       const members = choice.byHand.flatMap((member) => {
@@ -326,12 +341,13 @@ function Review({
   const rescan = () => {
     setEpoch((count) => count + 1)
     setApart((current) => {
+      const matched = new Set(
+        Object.entries(corrections).flatMap(([path, choice]) => choice.byHand ?? [path]),
+      )
       const settled = scan.files.filter(
         (file) =>
           current.has(file.path) &&
-          file.parts.some(
-            (part) => corrections[part.path] !== undefined || results[part.path] !== undefined,
-          ),
+          file.parts.some((part) => matched.has(part.path) || results[part.path] !== undefined),
       )
       return new Set(settled.map((file) => file.path))
     })
@@ -452,11 +468,14 @@ function Review({
           isChosen={isChosen}
           isDisabled={run.isPending}
           onChoose={(file, choice) => {
-            setCorrections((current) => ({ ...current, [file.path]: choice }))
+            const previewed = filesOf(file)
+            setCorrections((current) => ({ ...current, [file.path]: { ...choice, previewed } }))
             pick([file], true)
           }}
           onPick={(file, on) => pick([file], on)}
-          isCorrected={(path) => corrections[path] !== undefined}
+          isCorrected={(path) =>
+            corrections[path] !== undefined && choices[path] === corrections[path]
+          }
           onClear={(file) => forget(file.path)}
           onSeparate={(file) => {
             if (!choices[file.path]?.byHand) setApart((current) => new Set([...current, file.path]))
@@ -1196,6 +1215,14 @@ function MatchEditor({
     )
   }
 
+  const candidateLabel = (candidate: ManualImportCandidateResponse) =>
+    candidate.item_summary === ''
+      ? t('import.candidate.title', { title: candidateTitle(candidate) })
+      : t('import.candidate', {
+          items: candidate.item_summary,
+          title: candidateTitle(candidate),
+        })
+
   const refused = preview.data?.[0]?.status === 'blocked' ? preview.data[0] : undefined
 
   return (
@@ -1204,25 +1231,26 @@ function MatchEditor({
         <div className="grid gap-2">
           <p className="text-label text-fg-secondary">{t('import.candidates')}</p>
           <div className="flex flex-wrap gap-2">
-            {file.candidates.map((candidate) => (
-              <Button
-                isSelected={target?.target === candidate.target}
-                key={candidate.target}
-                onPress={() =>
-                  pick(
-                    { target: candidate.target, title: candidateTitle(candidate) },
-                    candidate.item_keys,
-                  )
-                }
-              >
-                {candidate.item_summary === ''
-                  ? t('import.candidate.title', { title: candidateTitle(candidate) })
-                  : t('import.candidate', {
-                      items: candidate.item_summary,
-                      title: candidateTitle(candidate),
-                    })}
-              </Button>
-            ))}
+            {file.candidates.map((candidate) => {
+              const label = candidateLabel(candidate)
+              return (
+                <CandidateButton
+                  candidate={candidate}
+                  isAlike={file.candidates.some(
+                    (other) => other !== candidate && candidateLabel(other) === label,
+                  )}
+                  isSelected={target?.target === candidate.target}
+                  key={candidate.target}
+                  label={label}
+                  onPress={() =>
+                    pick(
+                      { target: candidate.target, title: candidateTitle(candidate) },
+                      candidate.item_keys,
+                    )
+                  }
+                />
+              )
+            })}
           </div>
         </div>
       ) : null}
@@ -1292,6 +1320,37 @@ function MatchEditor({
   )
 }
 
+/** The folder a title is filed in, or what else names it. */
+function folderName(path: string | null | undefined, target: string): string {
+  return path?.split('/').filter(Boolean).at(-1) ?? target
+}
+
+/** A host's candidate; one that reads as another does also names its folder. */
+function CandidateButton({
+  candidate,
+  isAlike,
+  isSelected,
+  label,
+  onPress,
+}: Readonly<{
+  candidate: ManualImportCandidateResponse
+  isAlike: boolean
+  isSelected: boolean
+  label: string
+  onPress: () => void
+}>) {
+  const t = useTranslate()
+  const [owner = '', key = ''] = candidate.target.split('/', 2)
+  const detail = useQuery({ ...targetQuery(owner, key), enabled: isAlike })
+  const folder =
+    isAlike && detail.data !== undefined ? folderName(detail.data.path, candidate.target) : null
+  return (
+    <Button isSelected={isSelected} onPress={onPress}>
+      {folder === null ? label : t('import.candidate.folder', { folder, label })}
+    </Button>
+  )
+}
+
 function TargetSearch({
   onSelect,
 }: Readonly<{ onSelect: (target: { target: string; title: string }) => void }>) {
@@ -1309,7 +1368,7 @@ function TargetSearch({
   const rows = term.length === 0 ? [] : (search.data?.items ?? [])
   const options: readonly ComboBoxOption<string>[] = rows.map((row) => ({
     // The folder names what tells two recordings of one book apart; the key does not.
-    description: row.path?.split('/').filter(Boolean).at(-1) ?? row.target,
+    description: folderName(row.path, row.target),
     id: row.target,
     label: titleWithYear(row.title, row.year),
   }))

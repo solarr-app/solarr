@@ -710,6 +710,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "import.candidate.folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "tags.duplicate"
 msgstr ""
 

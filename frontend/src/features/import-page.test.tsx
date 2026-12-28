@@ -985,6 +985,214 @@ test('a book added from its files matches, keeps what was settled and drops the 
   })
 })
 
+/** What adding the title *Dune* from the review asks the host. */
+function addingDune(onAdd: () => void): Readonly<Record<string, Handler>> {
+  return {
+    '/api/v1/library': (request) => {
+      if (request.method === 'GET') return Response.json(libraryDune)
+      onAdd()
+      return Response.json(
+        { created: true, key: 'dune', kind: 'audiobook', owner: 'audiobook', target: BOOK },
+        { status: 201 },
+      )
+    },
+    '/api/v1/library/audiobook/dune': json(bookDetail()),
+    '/api/v1/metadata/search': json({
+      candidates: [
+        {
+          abridged: null,
+          authors: ['Frank Herbert'],
+          held: null,
+          id: 'com:A',
+          kind: 'audiobook',
+          namespace: 'audible',
+          narrators: ['Simon Vance'],
+          original_title: '',
+          overview: '',
+          poster: false,
+          title: 'Dune',
+          year: 1965,
+        },
+      ],
+      searched: ['audiobook'],
+      term: 'Dune',
+      unavailable: [],
+    }),
+    '/api/v1/quality-profiles': json([
+      {
+        cutoff: null,
+        cutoff_format_score: 0,
+        domain: 'audiobook',
+        format_scores: {},
+        groups: [['mp3-standard']],
+        id: 1,
+        key: 'spoken',
+        language: null,
+        min_format_score: 0,
+        min_upgrade_format_score: 1,
+        name: 'Spoken',
+        upgrade_allowed: true,
+      },
+    ]),
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/root-folders': json([{ id: 1, name: 'Library', path: '/library' }]),
+  }
+}
+
+/** Add *Dune* from the group of files that say they are it, which reads the folder again. */
+async function addDune(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Add this title: Dune' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  await user.click(await dialog.findByRole('button', { name: /^Add Dune/ }))
+  await user.click(await screen.findByRole('button', { name: 'Add to library' }))
+  expect(await screen.findByText('Dune (1965) was added.')).toBeInTheDocument()
+}
+
+const fresh = unit(['new/01.mp3', 'new/02.mp3'], { reading: { title: 'Dune', year: null } })
+
+test('a file taken from a unit and matched alone is named as a choice of that file', async () => {
+  const paths = ['Dune/Arrakis.mp3', 'Dune/Prologue.mp3']
+  const first = paths[0] ?? ''
+  const { requests } = stubHost({
+    '/api/v1/library': json(libraryDune),
+    '/api/v1/library/audiobook/dune': json(bookDetail()),
+    '/api/v1/manual-import': (request) =>
+      request.method === 'GET'
+        ? Response.json({
+            folder: FOLDER,
+            truncated: false,
+            files: [unit(paths, { reason: UNSURE })],
+          })
+        : Response.json(outcome(first, ['/library/Dune/1.mp3'])),
+    '/api/v1/manual-import/preview': json([
+      preview(first, BOOK, ['default'], '/library/Dune/1.mp3'),
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  await details(user, first)
+  await user.click(screen.getByRole('button', { name: 'Separate these files' }))
+  await chooseDune(user)
+  await user.click(await screen.findByRole('button', { name: 'Import 1 file' }))
+  expect(await screen.findByText('Imported')).toBeInTheDocument()
+
+  const body = {
+    files: [{ item_keys: ['default'], path: first, paths: [first], target: BOOK }],
+    folder: FOLDER,
+  }
+  const [asked] = sent(requests, 'POST', '/api/v1/manual-import/preview')
+  expect(await asked?.json()).toEqual(body)
+  const [posted] = sent(requests, 'POST', '/api/v1/manual-import')
+  expect(await posted?.json()).toEqual(body)
+})
+
+test('a group made by hand from a unit taken apart survives reading the folder again', async () => {
+  const lead = 'Dune/01.mp3'
+  const parts = ['Dune/02.mp3', 'Dune/03.mp3']
+  stubHost({
+    ...addingDune(() => {}),
+    '/api/v1/manual-import': json({
+      folder: FOLDER,
+      truncated: false,
+      files: [loose(lead), unit(parts, { reason: UNSURE }), fresh],
+    }),
+    '/api/v1/manual-import/preview': json([
+      preview(lead, BOOK, ['default'], '/library/Dune/1.mp3'),
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  await details(user, parts[0] ?? '')
+  await user.click(screen.getByRole('button', { name: 'Separate these files' }))
+  await user.click(screen.getByRole('checkbox', { name: `Group ${lead}` }))
+  await user.click(screen.getByRole('checkbox', { name: `Group ${parts[0]}` }))
+  await user.click(screen.getByRole('button', { name: 'Match 2 files together' }))
+  const editor = screen.getByRole('list', { name: 'Files in this order' }).parentElement
+  if (editor === null) throw new Error('no editor')
+  await user.type(within(editor).getByLabelText('Find a library title'), 'Dune')
+  await user.click(await screen.findByRole('option', { name: /Dune \(1965\)/ }))
+  await user.click(await within(editor).findByRole('checkbox', { name: 'Dune' }))
+  await user.click(within(editor).getByRole('button', { name: 'Use this match' }))
+  expect(await screen.findByRole('button', { name: 'Import 2 files' })).toBeEnabled()
+
+  await addDune(user)
+
+  expect(screen.getByRole('button', { name: 'Import 2 files' })).toBeEnabled()
+  expect(within(row(lead)).getByText('2 files')).toBeInTheDocument()
+})
+
+test('a match is dropped when a read of the folder finds other files under it', async () => {
+  const paths = ['Dune/01.mp3', 'Dune/02.mp3']
+  const first = paths[0] ?? ''
+  let listed = paths
+  stubHost({
+    ...addingDune(() => {
+      listed = [...paths, 'Dune/03.mp3']
+    }),
+    '/api/v1/manual-import': () =>
+      Response.json({
+        folder: FOLDER,
+        truncated: false,
+        files: [unit(listed, { reason: UNSURE }), fresh],
+      }),
+    '/api/v1/manual-import/preview': json([
+      preview(first, BOOK, ['default'], '/library/Dune/1.mp3'),
+    ]),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  await details(user, first)
+  await chooseDune(user)
+  expect(await screen.findByRole('button', { name: 'Import 2 files' })).toBeEnabled()
+
+  await addDune(user)
+
+  // What was previewed is not what the row now stands for.
+  expect(within(row(first)).getByText('3 files')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: `Import ${first}` })).toBeDisabled()
+  expect(screen.getByRole('checkbox', { name: 'No files ready to import' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Clear match' })).not.toBeInTheDocument()
+})
+
+test('two recordings offered for one row are told apart by their folders', async () => {
+  const recording = (key: string) => ({ ...book(), key, target: `audiobook/${key}` })
+  const detail = (key: string, narrator: string) =>
+    json({
+      ...bookDetail(),
+      details: { added: null, monitored: true, path: `/library/Frank Herbert/Dune {${narrator}}` },
+      key,
+      target: `audiobook/${key}`,
+    })
+  stubHost({
+    '/api/v1/library/audiobook/a': detail('a', 'Scott Brick'),
+    '/api/v1/library/audiobook/b': detail('b', 'Full Cast'),
+    '/api/v1/manual-import': json({
+      folder: FOLDER,
+      truncated: false,
+      files: [
+        unit(['Dune/01.mp3', 'Dune/02.mp3'], {
+          candidates: [recording('a'), recording('b')],
+          match: 'ambiguous',
+        }),
+      ],
+    }),
+  })
+  const user = userEvent.setup()
+  renderApp(<ImportPage />, { initialPath: '/import' })
+  await scanFolder(user)
+  await details(user, 'Dune/01.mp3')
+
+  expect(
+    await screen.findByRole('button', { name: 'Use Dune (1965) · Dune {Scott Brick}' }),
+  ).toBeInTheDocument()
+  expect(
+    await screen.findByRole('button', { name: 'Use Dune (1965) · Dune {Full Cast}' }),
+  ).toBeInTheDocument()
+})
+
 test.each([
   {
     name: 'discs beside a loose file',

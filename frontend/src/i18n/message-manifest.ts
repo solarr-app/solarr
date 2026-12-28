@@ -2216,6 +2216,10 @@ export const messageDescriptors = {
     message: 'Titles that match this file',
   }),
   'import.candidate': defineMessage({ id: 'import.candidate', message: 'Use {title}: {items}' }),
+  'import.candidate.folder': defineMessage({
+    id: 'import.candidate.folder',
+    message: '{label} · {folder}',
+  }),
   'import.candidate.title': defineMessage({
     id: 'import.candidate.title',
     message: 'Use {title}',
