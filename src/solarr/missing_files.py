@@ -169,8 +169,9 @@ class MissingFileScan:
             # file that is there.
             if current is None:
                 continue
-            missing = _missing_paths(current, root)
-            if all(part.path in missing for part in current.primary_parts):
+            # One look per part, for both decisions.
+            gone = {part.path: _gone(part.path, root) for part in current.all_parts}
+            if all(gone[part.path] for part in current.primary_parts):
                 self._files.forget(target, item_file.item_key)
                 forgotten.append(item_file.item_key)
                 logger.info(
@@ -179,7 +180,14 @@ class MissingFileScan:
                     target.owner,
                     target.key,
                 )
-            elif self._files.mark_parts_missing(target, item_file.item_key, missing):
+                continue
+            flagged = {part.path for part in current.all_parts if part.missing}
+            # A part the disk says nothing sure about keeps its flag.
+            missing = {path for path, state in gone.items() if state} | {
+                path for path in flagged if gone[path] is None
+            }
+            if missing != flagged:
+                self._files.mark_parts_missing(target, item_file.item_key, missing)
                 logger.info(
                     "%d of %d parts of %s of %s/%s are now flagged missing",
                     len(missing),
@@ -242,28 +250,19 @@ def _outdated(item_file: ItemFile) -> bool:
     return primaries_absent
 
 
-def _missing_paths(item_file: ItemFile, root: Path) -> set[str]:
-    """The paths of the parts to flag; one the disk will not answer for keeps its flag."""
+def _gone(path: str, root: Path) -> bool | None:
+    """Whether the file is deleted; None when the disk says nothing sure.
 
-    missing: set[str] = set()
-    for part in item_file.all_parts:
-        absent = _absent(part.path)
-        newly = absent and _on_mounted_drive(part.path, root)
-        if newly or (part.missing and absent is not False):
-            missing.add(part.path)
-    return missing
-
-
-def _on_mounted_drive(path: str, root: Path) -> bool:
-    """Whether an absent file is on a drive known to be there.
-
-    The root folder's check covers what lies below it. A file whose real
-    location is elsewhere (a symlinked title folder, a path set outside the
-    root) counts as deleted only while its own folder exists: an unmounted
-    share takes that folder with it.
+    That is absent on a drive known to be there. The root folder's check covers
+    what lies below it. A file whose real location is elsewhere (a symlinked
+    title folder, a path set outside the root) counts as deleted only while its
+    own folder exists: an unmounted share takes that folder with it.
     """
 
+    absent = _absent(path)
+    if not absent:
+        return absent
     real = Path(os.path.realpath(path))
-    if real.is_relative_to(Path(os.path.realpath(root))):
+    if real.is_relative_to(Path(os.path.realpath(root))) or real.parent.is_dir():
         return True
-    return real.parent.is_dir()
+    return None

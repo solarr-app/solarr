@@ -368,6 +368,8 @@ class _ImportedMeanwhile:
 
     def __init__(self, inner: ItemFileService) -> None:
         self._inner = inner
+        #: The items whose flags were written, in order.
+        self.marked: list[str] = []
         self._replacement: list[ItemFile] = []
 
     def arm(self, item_file: ItemFile) -> None:
@@ -392,6 +394,7 @@ class _ImportedMeanwhile:
     def mark_parts_missing(
         self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
     ) -> bool:
+        self.marked.append(item_key)
         return self._inner.mark_parts_missing(target, item_key, missing_paths)
 
 
@@ -816,3 +819,65 @@ def test_an_import_starting_while_the_scan_waits_skips_the_title(tmp_path: Path)
 
     assert outcome.skipped == "an import of it is unfinished"
     assert host.missing(show, _key(1)) == [False, False]
+
+
+def test_a_flagged_part_the_disk_will_not_answer_for_does_not_count_as_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    first, second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    first.unlink()
+    host.scan.scan(show)
+    first.write_bytes(b"video")
+    lstat = os.lstat
+
+    def refuse(path: str) -> os.stat_result:
+        if path == str(first):
+            raise PermissionError(path)
+        return lstat(path)
+
+    monkeypatch.setattr(solarr.missing_files.os, "lstat", refuse)
+    second.unlink()
+    host.settings.set_enabled(True)
+
+    outcome = host.scan.scan(show)
+
+    assert outcome.forgotten == ()
+    assert host.missing(show, _key(1)) == [True, True]
+    assert host.flags(show)[_key(1)] is True
+
+
+def test_a_flagged_part_on_an_unmounted_share_does_not_count_as_gone(tmp_path: Path) -> None:
+    host = _host(tmp_path)
+    show = _series(host)
+    share = tmp_path / "share"
+    share.mkdir()
+    first, second = host.add_parts(show, _key(1), str(share / "1.mp3"), "2.mp3")
+    first.unlink()
+    host.scan.scan(show)
+    assert host.missing(show, _key(1)) == [True, False]
+    # Restored, and its share unmounted before the next scan.
+    share.rmdir()
+    second.unlink()
+    host.settings.set_enabled(True)
+
+    outcome = host.scan.scan(show)
+
+    assert outcome.forgotten == ()
+    assert host.missing(show, _key(1)) == [True, True]
+    assert host.flags(show)[_key(1)] is True
+
+
+def test_only_records_whose_flags_differ_are_written(tmp_path: Path) -> None:
+    host = _host(tmp_path, _ImportedMeanwhile)
+    files = host.files
+    assert isinstance(files, _ImportedMeanwhile)
+    show = _series(host)
+    first, _second = host.add_parts(show, _key(1), "1.mp3", "2.mp3")
+    host.add_parts(show, _key(2), "3.mp3", "4.mp3")
+    first.unlink()
+
+    host.scan.scan(show)
+
+    assert files.marked == [_key(1)]

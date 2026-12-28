@@ -350,7 +350,7 @@ catalog refresh (ADR-0078).
 | From | Trigger | Guard | To | Boundary |
 | --- | --- | --- | --- | --- |
 | present | scan finds some primary parts gone | scan allowed | incomplete | flags written under `WriteCoordinator` |
-| present | a file removal (ADR-0088) deletes some parts and fails on another | — | incomplete | deleted parts flagged; the record keeps every part |
+| present | a file removal (ADR-0088) deletes a primary part and fails on another part | — | incomplete | deleted parts flagged; the record keeps every part |
 | present / incomplete | scan finds every primary part gone | scan allowed | missing | record forgotten, unmonitor policy applied, one `WriteCoordinator` hold |
 | incomplete | scan finds a part back | scan allowed | present (or still incomplete) | that part's flag cleared |
 
@@ -359,9 +359,11 @@ empty, and no organization, removal or unfinished import (section 5a) names the
 title. The root folder and these operations are checked again, and each record
 and its parts read again, under the `WriteCoordinator` hold that writes.
 
-**Reachable invalid states.** A record whose removal deleted every primary part
-and failed on a supplemental one is flagged in every primary part until the next
-scan forgets it.
+**Reachable invalid states.** Two records can rest flagged in every primary
+part. A removal that deleted every primary part and failed on a supplemental one
+leaves one until the next scan forgets it. One flagged part that the disk then
+says nothing sure about (unreadable, or its share unmounted) keeps one while the
+others are gone, until the disk answers.
 
 ---
 

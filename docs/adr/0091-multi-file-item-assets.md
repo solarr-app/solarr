@@ -123,8 +123,9 @@ Each consumer's rule:
   removal, or open publication journal (section 4) names it, as it does
   now for organization and removal.
 - **API and UI.** Native payloads add an `incomplete` boolean and a `parts`
-  list with each part's `missing` flag. The UI shows the flag. Compat payloads
-  gain no new fields.
+  list with each part's `missing` flag. The web UI shows the flag from Plan 3
+  on, when the first multi-file items exist. Compat payloads gain no new
+  fields.
 - **Completed-download import.** An incomplete item does not refuse it. `_not_an_upgrade`
   already accepts a file equal on quality, revision and custom-format score
   (ADR-0040), so a complete same-quality replacement restores the missing
