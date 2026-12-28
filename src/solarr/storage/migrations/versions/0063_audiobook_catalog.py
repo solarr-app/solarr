@@ -12,7 +12,7 @@ so incremental whole-library reads stay accurate across processes.
 
 SQLite DDL is not rolled back, so the upgrade drops the four tables child-first
 if present before creating them, making an interrupted upgrade safe to re-run
-(ADR-0091 section 5). The downgrade refuses before its first DDL statement if
+(ADR-0091 section 5); the downgrade drops only what is still there. It refuses before its first DDL statement if
 any ``audiobook_targets`` row exists.
 
 Revision ID: 0063_audiobook_catalog
@@ -142,8 +142,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    has_rows = op.get_bind().scalar(sa.text("SELECT 1 FROM audiobook_targets LIMIT 1"))
-    if has_rows:
+    # An interrupted run may have dropped the table already, only ever empty.
+    bind = op.get_bind()
+    if sa.inspect(bind).has_table("audiobook_targets") and bind.scalar(
+        sa.text("SELECT 1 FROM audiobook_targets LIMIT 1")
+    ):
         raise RuntimeError(
             "cannot downgrade: audiobook targets exist in the library; "
             "remove them before downgrading"
@@ -152,6 +155,6 @@ def downgrade() -> None:
         for event in _ROWS:
             op.execute(f"DROP TRIGGER IF EXISTS {_generation_trigger(table, event)}")
             op.execute(f"DROP TRIGGER IF EXISTS {_revision_trigger(table, event)}")
-    op.drop_index("ix_audiobook_editions_audible", table_name="audiobook_editions")
+    op.execute("DROP INDEX IF EXISTS ix_audiobook_editions_audible")
     for table in _DROP_ORDER:
-        op.drop_table(table)
+        op.execute(f"DROP TABLE IF EXISTS {table}")

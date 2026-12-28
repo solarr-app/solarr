@@ -1106,3 +1106,33 @@ def test_migration_0063_upgrade_idempotent_and_refuses_lossy_downgrade(
     with pytest.raises(RuntimeError, match="audiobook"):
         command.downgrade(config, "0062_import_unit_journal")
     assert _everything(database) == before
+
+
+def test_an_interrupted_0063_downgrade_can_be_run_again(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    from .conftest import downgrade_to
+
+    seeded = tmp_path / "seeded.db"
+    _migrate_to(seeded, "0063_audiobook_catalog")
+    clean = tmp_path / "clean.db"
+    shutil.copyfile(seeded, clean)
+    downgrade_to(clean, "0062_import_unit_journal")
+    expected = _everything(clean)
+
+    for step in range(1, 100):
+        database = tmp_path / f"{step}.db"
+        shutil.copyfile(seeded, database)
+        with _interrupted_at(step):
+            try:
+                downgrade_to(database, "0062_import_unit_journal")
+            except _Interrupted:
+                interrupted = True
+            else:
+                interrupted = False
+        if not interrupted:
+            break
+        downgrade_to(database, "0062_import_unit_journal")
+        assert _everything(database) == expected, f"interrupted at step {step}"
+    assert step > 4
