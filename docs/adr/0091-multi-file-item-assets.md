@@ -1,0 +1,317 @@
+# ADR-0091: multi-file item assets, `incomplete` files and the publication journal
+
+- Status: accepted; not yet implemented (Plan 2 of the multi-file asset work)
+- Date: 2026-12-28
+- Scope: the file-record model (`item_files` header and `item_file_parts`), what
+  an incomplete file means to each consumer, multi-part publication and its
+  journal, the `0061` migration guard, and managed versus unmanaged files
+- Supersedes: [ADR-0081](0081-item-file-asset-ownership.md), which keeps its
+  six requirements for a later split; see "Requirements from ADR-0081" below
+- Builds on: [ADR-0016](0016-sqlite-library-record-adapters.md),
+  [ADR-0025](0025-compat-resource-id-projection.md),
+  [ADR-0038](0038-host-owned-artwork.md),
+  [ADR-0052](0052-recoverable-managed-file-organization.md),
+  [ADR-0069](0069-subtitle-files-follow-their-video.md),
+  [ADR-0070](0070-probed-media-facts.md),
+  [ADR-0076](0076-one-transaction-per-host-write.md),
+  [ADR-0078](0078-files-deleted-outside-solarr.md),
+  [ADR-0079](0079-per-target-change-stamps.md),
+  [ADR-0088](0088-background-library-removal.md),
+  [ADR-0089](0089-audiobook-media-model-and-first-party-types.md)
+
+## Context
+
+ADR-0081 kept one file per item and refused a `physical_assets` table, because
+no scenario it checked needed one. Its accepted boundary was "an item holds one
+file". Audiobooks end that boundary: one edition arrives as a single `.m4b` or
+as 40 chapter files, and must stay one item (ADR-0089) with all of them
+recorded, counted, removed and replaced together. Several items can still share
+one file, as a multi-episode video does today.
+
+The relation is therefore many-to-many between an item and a path. It is
+still only a name for bytes that Solarr does not own as a separate identity, so
+this ADR adds child rows under the existing header instead of a physical-asset
+table. The header keeps the row IDs and compat resource IDs that Sonarr and
+Radarr clients already hold.
+
+Current code, checked: `ItemFile` (`src/solarr/files.py`) holds one `path`,
+`size` and quality for one owner, target and item. `ItemFileStore` writes one
+`item_files` row per such key. `FileOrganizationStore.commit_repath`,
+`validate_entry` and `paths_at` (`src/solarr/storage/file_organization.py`)
+move one header path inside one transaction. `missing_files` forgets a record
+only while its root is present and no organization or removal runs for the
+title (`_busy`). Import places one file per entry (`_place_and_persist_import`) and then
+writes its records one item at a time (`_record_files`), followed by a
+separate `store.update`.
+Migration `0060` is the newest. None of the contracts below exists yet.
+
+## Decision
+
+### 1. Schema: header rows with child parts
+
+`item_files` stays the logical record of one item's file set. It keeps its
+row IDs, `compat_resource_ids` and existing columns. The new child table
+`item_file_parts` holds the physical names:
+
+| Column | Meaning |
+| --- | --- |
+| `id` | primary key |
+| `item_file_id` | foreign key to `item_files.id`, `ON DELETE CASCADE` |
+| `position` | 0-based order; unique per header |
+| `path` | the full stored path; unique per header; indexed |
+| `role` | `primary` or `supplemental` (see 6) |
+| `size` | bytes, `NULL` when unknown |
+| `missing` | true when the file is not at `path` at the last scan |
+
+- There is **no stored relative path**. A consumer that needs one derives it
+  from the root, so a naming change or a move cannot leave it stale.
+- A path is unique within one header, not across headers. Two headers may name
+  the same path when their items share a file (a multi-episode video).
+  Refusing one path for two **titles** is unchanged from ADR-0081.
+- The header's `path` is the first primary part by `position`. The header's
+  `size` is the sum of the primary parts' sizes, each path counted once, or
+  `NULL` when any primary size is unknown.
+- Probed media facts stay keyed by path in `media_info` (ADR-0070). Parts never
+  carry `media_info_json`.
+- Within one item, a sibling-collision or superseded check compares every part
+  path, not only the header path.
+
+The Python types are `PartRole` (`"primary" | "supplemental"`), `ItemFilePart`
+(`path`, `role`, `size`, `position`, `missing`), and on `ItemFile`: `parts`,
+`all_paths`, `primary_parts` and `incomplete` (section 3). For an item with no
+parts, `all_paths` and `primary_parts` read the header's `path` and `size`, so
+single-file records behave as before.
+
+### 2. Compat identity and the inventory hash
+
+- Each header keeps its `compat_resource_ids`, one per header, exactly as
+  today. Child parts get no compat IDs.
+- An ID that is retired is never reused.
+- The `cleanup.py` inventory fingerprint for a one-part item stays
+  byte-identical, so existing cleanup review state keeps its hash.
+- Sizes are counted once per path, so a file shared by two items adds its size
+  once to library summaries and to cleanup.
+
+### 3. `incomplete` semantics
+
+A header is in one of three presence states, read from its primary parts:
+
+| State | Condition |
+| --- | --- |
+| present | no primary part is `missing` |
+| incomplete | some, not all, primary parts are `missing` |
+| missing | every primary part is `missing` |
+
+`ItemFile.incomplete` is true when **any** primary part is missing, so it is
+also true in the `missing` state. Consumers that ask "is something absent"
+read the flag; consumers that decide what to do with the item read the state.
+A single-file item has one primary part, so it is only ever `present` or
+`missing`, as now.
+
+Each consumer's rule:
+
+- **Wanted and RSS.** An `incomplete` item counts as having a file. A
+  mount glitch or one lost chapter never triggers a re-download. A `missing`
+  item is handled as a single-file item is handled today.
+- **Monitoring.** Nothing unmonitors an item automatically. Losing chapter 17
+  of 40 keeps the other 39 owned and the item monitored.
+- **Restoration.** A scan recomputes `missing` for every part, even when the
+  target's cheap "nothing changed" check would skip it. Putting chapter 17 back
+  clears `incomplete` on the next scan.
+- **Scanning while busy.** A scan skips a title while an organization,
+  removal, or unfinished publication journal (section 4) names it, as it does
+  now for organization and removal.
+- **API and UI.** Native payloads add an `incomplete` boolean and a `parts`
+  list with each part's `missing` flag. The UI shows the flag. Compat payloads
+  gain no new fields.
+- **Import.** An incomplete item does not refuse an import. `_not_an_upgrade`
+  already accepts a file equal on quality, revision and custom-format score
+  (ADR-0040), so a complete same-quality replacement restores the missing
+  parts. A lower-quality set is still refused.
+- **Removal.** Removing an item deletes its present primary and companion
+  parts. A missing part reports `already_missing`. If one part cannot be
+  deleted, the record keeps ownership of every surviving part.
+- **Automatic repair.** Re-downloading or copying in missing parts is deferred
+  to Plan 4. Until then the person restores the file, and the next scan clears
+  the state.
+
+### 4. Publication journal for multi-part units
+
+**Scope.** The journal is used only when a unit has more than one part, or when
+it replaces an existing multi-part asset. A single-file import keeps today's
+path, `_place_and_persist_import`, unchanged. Replacing 40 MP3 chapters with
+one `.m4b` is a journaled unit; so is replacing one `.m4b` with 40 MP3s.
+
+**Phases.** `staging → publishing → retiring → done`, with two side states:
+
+- `rolled_back`, reachable **only** from `staging`.
+- `unresolved`, a review state. It is entered when recovery finds evidence it
+  cannot match. Nothing is deleted in that state. The entry is reported for a
+  person, and its files stay protected from removal and unused-transfer cleanup
+  until resolved.
+
+The journal is a SQLite table written by `storage/import_journal.py`, created
+by migration `0062`. Each entry stores: the target, its item keys, the
+acquisition ID, the root path, and for every part its staged path, destination
+path and the expected filesystem identity (device, inode, size) of the staged
+file. It also stores each superseded managed part's path and the identity it had
+when the unit started. Identity is only compared during the operation and is
+cleared at `done`. It is never an asset's ID (section 5, requirement 1).
+
+**Staging.** Every part is written under a Solarr-owned temporary name in its
+destination folder, so each publish is a same-filesystem `os.replace`. Before
+the journal leaves `staging`, under `WriteCoordinator`, each destination must be
+either absent or a managed part that this unit replaces. A foreign file found
+here refuses the import, and the entry goes to `rolled_back`: nothing has been
+published. Recovery from `staging` deletes only the staged temporary files whose
+identity matches the journal, then goes to `rolled_back`.
+
+**Publishing: forward only.** Once `publishing` is committed, no rollback is
+taken, even after a crash. `os.replace` can overwrite a name that another
+chapter needs (`01.mp3`), so the old bytes are gone. Recovery completes the
+remaining parts from the recorded staged files:
+
+- staged file present with its recorded identity: `os.replace` it onto its
+  destination;
+- staged file gone, destination has the staged identity: the part is done;
+- same inode at staged and destination names (an `os.replace` that was a
+  no-op): unlink the redundant staged name;
+- destination is a superseded managed part with its recorded identity: expected,
+  so replace it;
+- anything else at a destination: `unresolved`.
+
+If the root folder is unavailable (`_unavailable(root)` reports it unmounted),
+recovery waits and changes nothing.
+
+**Retiring: one transaction.** The inventory update (`ItemFileStore.record` for
+the item keys), the acquisition's transition to `imported`, and the journal's
+move to `retiring` commit in **one SQLite transaction**. No other commit comes
+between them. Only after that commit are the superseded managed parts unlinked.
+A superseded path is unlinked only if no current record names it and its
+identity still matches the one recorded. Recovery in `retiring` does only this
+unlinking, then moves to `done`.
+
+**Done** closes the entry. A journal entry in `staging`, `publishing` or
+`retiring` is active.
+
+**Startup.** Reconciliation runs in `api.py` before `acquisition_monitor.start()`,
+so no new grab is imported while the journal is open.
+
+**What the guarantee covers.** The journal makes Solarr's records and its
+recovery consistent with the disk. The inventory describes the old set until
+the `retiring` commit, and the new set only after every new part is in place.
+It never records a mixed set. A media server (Audiobookshelf, Jellyfin) that
+scans during `publishing` can see a mixed folder. Solarr cannot prevent that,
+because the filesystem is not atomic across files. The journal bounds how long
+the mix lasts, and it does not hide it.
+
+**Other paths.** `acquisition_removal.py` and `unused_transfers.py` treat
+active journal source and staged paths as protected: they neither delete nor
+flag them until the entry is `done` or `rolled_back`. A journaled unit's commit
+is one transaction, unlike the per-record writes of a single-file import.
+
+### 5. Migration `0061` guard (ADR-0081 invariant 5, read exactly)
+
+`0061` checks before its first DDL statement, because SQLite DDL is not rolled
+back. It refuses to start only when:
+
+- an organization operation is `queued` or `running`, or
+- any organization entry is in phase `publishing` or `recorded`, which is an
+  unresolved move.
+
+The refusal names the recovery: "start the previous version once to finish or
+reconcile organization."
+
+Operations in `partial` or `interrupted` with entries in any other phase do not
+block startup. Their retry (`partial`/`interrupted → queued`) keeps working.
+The downgrade of `0061` refuses if any header has more than one part, because a
+second path cannot be kept in one column. Otherwise it drops the triggers and
+the table.
+
+### 6. Managed and unmanaged files
+
+- **Managed part.** A path recorded in `item_file_parts`. Import places it,
+  upgrade retires superseded ones, and removal or organization moves or unlinks
+  it. Each of these acts only on recorded paths, and only after checking the file
+  against the recorded identity.
+- **Managed companion.** A part with role `supplemental`. It is recorded, moves
+  and is removed with its item, carries no quality and does not count toward
+  `incomplete`. Plan 2 writes primary parts only. The role exists so a later
+  plan can record a companion without a schema change.
+- **Unmanaged sidecar.** Any file not recorded, such as `cover.jpg` or an
+  Audiobookshelf `metadata.json`. Import, upgrade, removal and organization never
+  record, move, replace or unlink it. No whole directory is swapped. Subtitles
+  keep the rules in ADR-0069 and ADR-0070, where they are read from disk.
+
+### 7. Scope for now
+
+- **Organize.** A preview of a multi-part item is blocked, with the explicit
+  reason that grouped organization of several files is not yet supported. The
+  blocking reason stays until grouped organization lands.
+- **Manual import.** Plan 2 keeps service-level part checks for multi-part units
+  in `manual_import.py`. Unit selection in the API and UI comes in Plan 3.
+
+## Requirements from ADR-0081
+
+ADR-0081 listed six requirements for any later split. Each one holds here:
+
+1. **No device or inode as identity.** Parts are identified by header and
+   position. Device and inode appear only in the journal, compared during one
+   operation and cleared at `done`. They are not an asset's ID.
+2. **Compat IDs kept, retired ones never reused.** Headers keep their IDs, and
+   migration `0061` backfills one part per existing header without touching
+   `compat_resource_ids` (section 2).
+3. **`target_revisions` and `catalog_generation` triggers.** Counter 3
+   (`host_fact_generation_item_file_parts_*`) and counter 6
+   (`target_revision_item_file_parts_*`, joined to `item_files`) are created on
+   `item_file_parts` for insert, update and delete, after the backfill, so that
+   existing targets are not stamped during migration (ADR-0079).
+4. **Probed facts migrate without loss; subtitles stay on disk.** `media_info`
+   stays keyed by path and is not copied to parts. `MediaFacts` gains a defaulted
+   `tags` field and `MEDIA_INFO_REVISION` is not bumped. Subtitles are read from
+   disk (ADR-0069, ADR-0070).
+5. **Start only with no unfinished organization.** Section 5 gives the exact
+   reading. Queued, running, and unresolved `publishing`/`recorded` entries
+   block. Resting `interrupted` and `partial` operations do not.
+6. **Qualified on a copy of real data.** Before merge, `0061` runs on a copied,
+   populated database (a snapshot fetched as `docs/development.md` describes).
+   The qualification also uses seeded multi-episode and pre-`0061`
+   `partial`/`interrupted` organization fixtures. The check confirms that every
+   file reference and compat ID survives, and that refusal, deletion and
+   interrupted recovery still work.
+
+## Alternatives considered
+
+- **A `physical_assets` table.** It would give one ID per file. A multi-part
+  item still needs an item-to-path relation, so the table adds an identity that
+  must be kept in step with compat IDs, and it rewrites import, removal,
+  organization and the compat projection together. Child rows under the header
+  meet the need with less change.
+- **One item per chapter.** It breaks monitoring, search and compat IDs for one
+  edition, and it makes a 40-chapter book 40 wanted items.
+- **Storing a relative path on each part.** It goes stale when naming or
+  organization moves the item. Deriving it from the root avoids that.
+- **Rolling back after `publishing` starts.** `os.replace` overwrites the old
+  bytes, so a rollback would need copies that the design does not keep.
+- **Swapping the item's whole directory.** It would remove `cover.jpg` and
+  `metadata.json`, which are not Solarr's to delete.
+
+## Consequences
+
+- Every path consumer enumerates all parts of an item: acquisition removal,
+  unused transfers, missing files, file organization, manual import, library
+  summaries, cleanup and media analysis pruning.
+- Multi-part organization is blocked until grouped organization lands. Users
+  see the reason, not a partial move.
+- The inventory describes an unfinished multi-part publication only through the
+  journal, so startup reconciliation must run before monitors start.
+- The journal is the only new durable state for imports. It is deleted at
+  `done`, and its unresolved entries are the only items that need a person.
+
+## What would reopen this
+
+- A client that needs one shared file ID for several parts of one item.
+- Deliberate ownership of one file by two titles.
+- Deleting a managed part without a person reviewing it.
+- A media server that must never observe a mixed folder, which would need a
+  different publication strategy than the journal provides.

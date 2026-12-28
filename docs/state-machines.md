@@ -5,7 +5,9 @@ Every lifecycle Solarr keeps, explicit (an enum or state column) or implicit
 stored, the invariants code relies on, the transitions that move it, and the
 invalid states the code can actually reach. Updated 2026-11-07 from a
 read-through of every machine below; artwork and the web
-client's lifecycles added 2026-11-28.
+client's lifecycles added 2026-11-28; the multi-part publication journal and
+the `incomplete` file state added 2026-12-28 as planned (ADR-0091, not yet
+implemented).
 
 **Keep it current.** A change that adds a state, a transition or a lock to one
 of these machines updates its section in the same commit. A newly found
@@ -179,6 +181,7 @@ ADR-0044, ADR-0071.
 | any → removed | `remove` → `_remove` | client remove (or `_release_transfer` for imported), then `store.remove` | transfer lock (`queued_only` re-checks the state under it) |
 | block flow | `BlocklistService._block_one` | read, block, remove under the transfer lock; then search unless the transfer may be live | transfer lock for block and removal |
 | imported → unbound | `_release_transfer` | client delete with data; `unbind` for each sharing record | transfer lock |
+| grabbed → imported, multi-part unit (planned, ADR-0091) | journal reaches `retiring` | inventory update, acquisition state and journal phase commit together; superseded parts unlinked after, see section 5a | transfer + write lock, **one transaction** |
 
 **Reachable invalid states.**
 
@@ -260,6 +263,82 @@ the source's `(device, inode, size, mtime_ns)`.
 | entry stuck at `recorded` with a second, unrecorded hardlink at the old name | the destination's size or mtime changes (tag editor, `touch`) between link and cleanup or while the host is down; the identity includes mtime, so `_cleanup_source` and `_reconcile` refuse for good | duplicate in the media server; bytes never freed by a later delete, which unlinks only recorded paths; no data loss | test | fixed: after publication, cleanup and reconciliation compare (device, inode) only, since both names are one inode; the whole identity still guards the source before publication |
 | operation stays `queued` | `schedule_stored` raises after `accept` committed; it raises only once the job service has shut down | none: the next start reconciles it | read | accepted (cleanup compensates the same failure; organization relies on restart) |
 | every organized file re-probed by ffprobe | `commit_repath` does not move the `media_info` row, which is keyed by path | a library-wide re-probe after a bulk organize; previews block media-naming entries until then | read | accepted (self-correcting; the media-naming gate is the safe side) |
+
+---
+
+## 5a. Multi-part publication journal (planned, ADR-0091)
+
+**Not implemented.** The journal will live in `storage/import_journal.py`, with
+its table created by migration `0062`. It is used only for a unit with more than
+one part, or one that replaces a multi-part asset. A single-file import stays on
+section 3's path.
+
+**States.** `phase`: `staging → publishing → retiring → done`, plus
+`rolled_back` (reachable only from `staging`) and `unresolved` (recovery found
+evidence it cannot match). `done` and `rolled_back` are terminal. How a person
+resolves `unresolved` is not decided yet.
+
+**Invariants (planned).**
+
+- M1. Once `publishing` commits, nothing rolls back, even after a crash.
+  Recovery completes the remaining parts from the recorded staged files.
+- M2. The inventory update, the acquisition's transition to `imported` and the
+  move to `retiring` commit in one SQLite transaction. No unlink happens before
+  that commit.
+- M3. A superseded part is unlinked only if no current record names its path and
+  its identity still matches. Unmanaged files (`cover.jpg`, `metadata.json`) are
+  never touched.
+- M4. Startup reconciliation runs before `acquisition_monitor.start()`. A scan
+  or removal skips a title whose journal is active.
+- M5. Active journal source and staged paths are protected in
+  `acquisition_removal.py` and `unused_transfers.py` until the entry is closed.
+- M6. Unlike file organization (O2), publication replaces names with
+  `os.replace`, because one chapter may take another's name. The old bytes are
+  gone once that happens, which is why nothing rolls back after `publishing`.
+
+| From | Trigger | Guard | To | Boundary |
+| --- | --- | --- | --- | --- |
+| — | a unit with more than one part, or replacing one | — | staging | parts written under temporary names in their destination folders; journal row committed |
+| staging | revalidation before publishing | each destination absent or a managed part this unit replaces | publishing | `WriteCoordinator` |
+| staging | revalidation finds a foreign file | — | rolled_back | nothing published; staged files removed by identity |
+| publishing | each part | staged file's identity, or destination already holding it | publishing (advance) | per part |
+| publishing | every part in place | — | retiring | one transaction (M2) |
+| retiring | after that commit | superseded path unnamed and identity matches | done | unlink, then close the entry |
+| staging (startup) | recovery | staged identity matches | rolled_back | deletes only its own staged files |
+| publishing / retiring (startup) | recovery finds no matching evidence | a foreign file at a destination, or a missing staged file with no matching destination | unresolved | nothing deleted |
+| publishing / retiring (startup) | recovery | root folder unavailable | unchanged (waits) | — |
+
+**Reachable invalid states.** None yet: nothing is implemented.
+
+---
+
+## 5b. Item file presence: present, incomplete, missing (planned, ADR-0091)
+
+**Not implemented.** A file record (`item_files`) will hold its primary parts in
+`item_file_parts`, each with a `missing` flag. The presence state is read from
+those flags.
+
+| State | Condition | Behaviour |
+| --- | --- | --- |
+| present | no primary part missing | — |
+| incomplete | some, not all, primary parts missing | counts as present for Wanted and RSS; stays monitored; the flag is shown in the API and UI |
+| missing | every primary part missing | handled as a single-file record is today |
+
+- P1. `ItemFile.incomplete` is true whenever any primary part is missing,
+  including the `missing` state.
+- P2. A scan recomputes every part's `missing` flag, also when the cheap
+  "nothing changed" check would otherwise skip the title. A restored part clears
+  `incomplete` on the next scan.
+- P3. Nothing unmonitors an item automatically. Automatic repair is deferred to
+  Plan 4.
+
+| From | Trigger | Guard | To | Boundary |
+| --- | --- | --- | --- | --- |
+| present | scan finds some primary parts absent | root present, title not busy | incomplete | missing flags written |
+| incomplete | scan finds every primary part absent | root present, title not busy | missing | missing flags written |
+| incomplete / missing | scan finds the part back | — | present (or incomplete) | flags cleared on that scan |
+
+**Reachable invalid states.** None yet: nothing is implemented.
 
 ---
 
