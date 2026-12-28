@@ -5,7 +5,7 @@ until a person sets its categories; a blank field would search them. Indexers
 added by hand keep the blank default, and a stated value is left alone.
 
 Revision ID: 0066_audiobook_indexer_categories
-Revises: 0064_manual_import_journal
+Revises: 0065_organization_inode_text
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0066_audiobook_indexer_categories"
-down_revision: str | None = "0064_manual_import_journal"
+down_revision: str | None = "0065_organization_inode_text"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

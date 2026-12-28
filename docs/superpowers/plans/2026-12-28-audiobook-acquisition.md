@@ -49,7 +49,7 @@
 | `src/solarr/acquisition_import.py` | Settle and verify a unit from its probe before placing it; publish it through the journal |
 | `src/solarr/{acquisition_judging,acquisition,search_verdict,search_sweep,rss_sync,indexers,plugin_runtime,plugin_results,api}.py` | Re-grab guard, indexers that do not search a kind and how that is said, a feed per quality domain, opt-in |
 | `packages/plugin-api/.../{indexer,notifier,media_server}.py` | Additive contract |
-| `src/solarr/builtins/_newznab.py`, `src/solarr/{provisioning,compat/indexers}.py`, migration `0065_audiobook_indexer_categories.py` (new) | Audiobook categories per indexer |
+| `src/solarr/builtins/_newznab.py`, `src/solarr/{provisioning,compat/indexers}.py`, migration `0066_audiobook_indexer_categories.py` (new) | Audiobook categories per indexer |
 | `src/solarr/import_notifications.py` (new), `src/solarr/{notifications,compat/import_events,compat/webhook}.py` | Native import notification and webhook payload |
 | `src/solarr/builtins/{audiobookshelf,_audiobookshelf}.py` (new), `pyproject.toml` | Audiobookshelf activity |
 | `src/solarr/{cleanup,media/cleanup,media_servers,api_models}.py`, `frontend/src/{features/cleanup-page.tsx,routing/state.ts,api/reads.ts,api/queries.ts,i18n/message-manifest.ts}` | `audiobooks` preset; only kinds the server knows |
@@ -157,7 +157,7 @@ def read_release_name(name: str) -> ReleaseName | None
 
 **Files:**
 - Modify: `packages/plugin-api/src/solarr_plugin_api/{indexer,__init__}.py`, `src/solarr/builtins/{_newznab,newznab,torznab}.py`, `src/solarr/{indexers,plugin_runtime,plugin_results,provisioning,rss_sync,search_sweep,acquisition_judging,acquisition,search_verdict,api}.py`, `src/solarr/routes/acquisitions.py`, `src/solarr/compat/indexers.py`, `src/solarr/media/audiobook.py`
-- Create: `src/solarr/storage/migrations/versions/0065_audiobook_indexer_categories.py`, `tests/test_audiobook_indexers.py`
+- Create: `src/solarr/storage/migrations/versions/0066_audiobook_indexer_categories.py`, `tests/test_audiobook_indexers.py`
 - Test: `packages/plugin-api/tests/test_contract.py`, `tests/test_builtin_plugin_channel.py`, `tests/test_rss_sync.py`, `tests/test_search_sweep.py`; exact configurations gain `"audiobook_categories": "none"` in `tests/test_prowlarr_sync.py`, `tests/test_server.py`, `tests/test_indexer_categories.py`
 
 **Interfaces — Produces**
@@ -182,7 +182,7 @@ The Newznab/Torznab adapters gain the field `audiobook_categories` ("Audiobook c
 - *Direct search:* when every eligible indexer answers `False` for the query's kind, none is called and the assessment is not eligible, with the reason "no indexer searches for this kind of title; set its categories in Settings". A tag exclusion keeps today's text. `acquisition.py` raises `NoEligibleIndexers` and `search_verdict.py` words the cause; the releases route (`src/solarr/routes/acquisitions.py`) answers 404 with `{"code": "no_indexer_for_kind", "message": …}` for `KIND`, the object shape `frontend/src/api/host-error.ts` reads, and today's text for `TAGS`.
 - *Sweep:* items whose kind every enabled search indexer declines, there being at least one, are left out before the pass's budget is taken, without a backoff, and counted in its summary line. A host with no indexer at all behaves as today (`tests/test_search_sweep.py:720`).
 - *RSS:* one `FeedRequest` per quality domain. The video request is exactly today's, whatever the library holds. Another domain is asked only when an enabled kind of it has a title. The adapter answers a request that names only audiobook categories with its audiobook categories, or not at all when they are `none`; any other request reads as today. Each request has its own page, so books never displace films. Only the video request's outcome is recorded for the indexer's back-off; the other is made after it succeeded, and its failure is logged. An indexer that declines the kind is not asked.
-- *Provisioned indexers:* `audiobook_categories` is in `INEXPRESSIBLE` and never in a translated update. `creation_defaults` (`none`) is merged at the start of `provision`, before the probe. Migration 0065 finds rows as 0043 does, by joining `compat_indexer_resources`.
+- *Provisioned indexers:* `audiobook_categories` is in `INEXPRESSIBLE` and never in a translated update. `creation_defaults` (`none`) is merged at the start of `provision`, before the probe. Migration 0066 finds rows as 0043 does, by joining `compat_indexer_resources`.
 
 - [ ] **Step 1: Failing tests** (`tests/test_audiobook_indexers.py`)
   - `test_audiobook_kind_is_searched_in_its_own_categories`: blank → `cat=3030`; `3030,3040` → both; `none` → no request, `searches("audiobook") is False`.
@@ -190,7 +190,7 @@ The Newznab/Torznab adapters gain the field `audiobook_categories` ("Audiobook c
   - `test_audiobook_feed_is_a_request_of_its_own`: blank, `none` and stated categories; the video request of `tests/test_indexer_categories.py` unchanged.
   - `test_rss_video_request_is_the_same_for_every_library`: empty, films only (with an anime film in `5070`), series only, mixed. Books add a second request; a full page of books costs no film its grab. A failed or opted-out audiobook request leaves the indexer's back-off as the video request set it.
   - `test_sync_keeps_audiobook_categories` on both surfaces: create → `none`; edit to `3030`; sync; restart → `3030`.
-  - `test_0065_opts_provisioned_indexers_out`: joined rows gain `none`, also without provenance; hand-added rows and stated values are unchanged; running twice changes nothing; downgrade removes the field.
+  - `test_0066_opts_provisioned_indexers_out`: joined rows gain `none`, also without provenance; hand-added rows and stated values are unchanged; running twice changes nothing; downgrade removes the field.
   - `test_no_indexer_for_the_kind_is_said`: as the HTTP answer of the releases route and as a search's outcome, apart from no indexer at all, a tag exclusion and an outage.
   - `test_books_no_indexer_searches_do_not_use_up_a_sweep`: a full budget of books before a due film.
 - [ ] **Step 2: RED**, then **Step 3: implement**.
@@ -318,7 +318,7 @@ class ImportVerifyingModule(Protocol):
 - [ ] **Step 1: Failing vitest cases:** the Add page offers "search on add" for an audiobook; a book's page offers search and the release list; a release list with no indexer for the kind shows the host's reason and a link to `/settings/indexers`, told apart by the answer's `code` (`no_indexer_for_kind`), not by its text; a book's page shows no availability editor; a refused release can still be grabbed by hand and shows why it was refused.
 - [ ] **Step 2: Implement** and see them pass. Keep any gate that reads the flag; remove only text that says audiobooks cannot be searched for.
 - [ ] **Step 3: Browser check** `audiobooks`: add, search, see a refused sequel beside an accepted release, grab, at desktop and 390 px. Run `manual-import`, `hand-search` and `search-outcome` for films too.
-- [ ] **Step 4: Qualify 0065 and reads** on a private copy of `.omc/snapshots/latest/solarr.db`: only plugin instance configuration differs; integrity and foreign keys clean; `tools/bench_reads.py` bodies and statement counts equal the baseline; judging a 100-release feed is no slower for a library without audiobooks. Report counts and times only.
+- [ ] **Step 4: Qualify 0066 and reads** on a private copy of `.omc/snapshots/latest/solarr.db`: only plugin instance configuration differs; integrity and foreign keys clean; `tools/bench_reads.py` bodies and statement counts equal the baseline; judging a 100-release feed is no slower for a library without audiobooks. Report counts and times only.
 - [ ] **Step 5:** `docs/connecting-apps.md` says how to turn on audiobooks for a synced indexer. Full checks, commit `feat(ui): search for audiobooks`, whole-branch review, open PR 4A.
 
 ---
