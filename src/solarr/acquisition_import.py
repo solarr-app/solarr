@@ -1788,6 +1788,18 @@ class ImportPlacement:
         self._refuse_foreign_destination(target, destination, item_keys)
         return destination
 
+    def refuse_foreign(self, target: LibraryTarget, path: Path, item_keys: tuple[str, ...]) -> None:
+        """Refuse ``path`` as these items' file while another item records it."""
+
+        self._refuse_foreign_destination(target, path, item_keys)
+
+    def unfinished_manual_imports(self) -> tuple[str, ...]:
+        """The titles whose manual import stopped."""
+
+        return tuple(
+            self._title_of(target, "a removed title") for target in self.units.waiting_manual()
+        )
+
     def _destination(
         self, target: LibraryTarget, layout: PurePosixPath, suffix: str, folder_depth: int = 1
     ) -> Path:

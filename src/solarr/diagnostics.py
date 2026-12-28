@@ -715,9 +715,7 @@ def _indexer_backoff_outcome(
     )
 
 
-def _stuck_imports_outcome(
-    stuck: Sequence[tuple[str, str]], manual: Sequence[tuple[str, str]] = ()
-) -> Outcome:
+def _stuck_imports_outcome(stuck: Sequence[tuple[str, str]], manual: Sequence[str] = ()) -> Outcome:
     """Imports that keep failing to place a file, each by acquisition, and
     manual imports that stopped, each by title."""
 
@@ -725,9 +723,14 @@ def _stuck_imports_outcome(
     if stuck:
         named = "; ".join(f"download {identifier}: {reason}" for identifier, reason in stuck)
         said.append(f"Imports retrying for over an hour: {named}")
-    if manual:
-        named = "; ".join(f"{title}: {reason}" for title, reason in manual)
-        said.append(f"Unfinished manual imports: {named}")
+    if len(manual) == 1:
+        said.append(
+            f"The manual import of {manual[0]} is unfinished; repeat it to finish or see why"
+        )
+    elif manual:
+        said.append(
+            f"Manual imports of {', '.join(manual)} are unfinished; repeat them to finish or see why"
+        )
     if not said:
         return CheckStatus.OK, "No import is stuck retrying", None
     return CheckStatus.WARNING, ". ".join(said), None
@@ -919,7 +922,7 @@ class DiagnosticsService:
         indexer_backoff: Callable[[], tuple[int, tuple[str, ...], bool]] | None = None,
         file_analysis: Callable[[], tuple[bool, str | None]] | None = None,
         stuck_imports: Callable[[], Sequence[tuple[str, str]]] | None = None,
-        manual_imports: Callable[[], Sequence[tuple[str, str]]] = tuple,
+        manual_imports: Callable[[], Sequence[str]] = tuple,
     ) -> None:
         self._jobs = jobs
         self._stuck_imports = stuck_imports

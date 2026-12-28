@@ -88,6 +88,15 @@ class ContentClassifier(Protocol):
     @property
     def content_suffixes(self) -> frozenset[str]: ...
 
+    @property
+    def yields_to(self) -> frozenset[str]:
+        """Suffixes of files beside which this module's files are only companions."""
+        ...
+
+    def ignores(self, path: Path) -> bool:
+        """Whether a file of its suffixes is never one a manual import lists."""
+        ...
+
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int
     ) -> tuple[ImportUnit, ...]: ...
@@ -169,6 +178,10 @@ class VideoContentClassifier:
     """The video behaviour, over the module's own ``import_layout``."""
 
     content_suffixes: frozenset[str] = VIDEO_SUFFIXES
+    yields_to: frozenset[str] = frozenset()
+
+    def ignores(self, path: Path) -> bool:
+        return False
 
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int

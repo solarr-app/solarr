@@ -185,18 +185,32 @@ and lists each unit as one entry: `path` is its first file and `parts` lists all
 of them in order. A film or an episode is a unit of one file and is imported as
 above.
 
-An audiobook is a folder's audio files, disc folders (`CD 1`, `Disc 2`) folded
-into it; each `.m4b` is its own book. In the scanned folder itself nothing but
-the names says which files belong together, so:
+A module may say its files are only companions beside another kind's. An
+audiobook yields to video: audio in a folder that holds a video, at it or above
+it and below the scanned folder, is a film's theme or soundtrack and is not
+listed, and neither is `theme.*` or anything in `theme-music/`. Audio directly
+in a scanned folder that also holds a video is listed but not proposed. The
+2 000 file cap counts each kind by itself and companions not at all.
+
+An audiobook is a folder's audio files, `CD`, `Disc`, `Disk` and `Part` folders
+folded into it; each `.m4b` is its own book, and each `Volume` folder is one of
+several volumes, never proposed. Otherwise only the names say which files of a
+folder belong together:
 
 - files whose names differ only in numbering are one book;
-- numbered files with different names are one entry that is not proposed;
+- numbered chapters are one book whatever each is called, where all say the
+  same before the number (`01 - Prologue`, `02 - The Desert`; names alone
+  cannot tell these from `01 - Book One`, `02 - Book Two`, so the review lists
+  every file);
+- chapters lying beside other files are one entry that is not proposed;
 - any other files stay apart and are not proposed;
 - `.m4b` files of one numbered name are listed apart and not proposed.
 
 A request's `path` stands for the unit the scan answered it for. Naming any
-other file of several is refused. `paths` states a group a person made instead.
-One request list may name a file once, however it spells it.
+other file of several is refused. `paths` states a person's own choice: a
+group, in their order unless the tags order every file, or one file of a unit
+the scan was unsure of. One request list may name a file once, however it
+spells it.
 
 A unit in a folder the walk could not read whole (a cap, a depth limit, an
 unreadable folder, an unreadable name, a symbolic link) is blocked, since files
@@ -209,9 +223,14 @@ another recording's ASIN. Without ffprobe, or past the budget, files are
 ordered by name and graded by container.
 
 Several files are published through the journal (ADR-0091 section 4), under
-the same rule of no overwrite: a file already at a destination is adopted only
-when it is the source itself, and an item that still has any file is refused. A
-repeat of the request first takes up the unfinished import.
+the same rule of no overwrite: a destination holding the source's very bytes is
+adopted as it is, any other file there refuses the import, and an item that
+still has any file is refused. A repeat of the request first takes up the
+unfinished import.
+
+Several files that all lie in the title's own folder already, under other names
+than the layout gives, are recorded where they are in one write: nothing is
+linked, copied or renamed, which would leave a player every chapter twice.
 
 ## Consequences
 

@@ -658,10 +658,77 @@ def test_a_chapter_set_beside_a_loose_book_is_told_apart_from_it() -> None:
     ]
 
 
-def test_numbered_files_of_different_names_wait_for_a_person() -> None:
-    names = ["01 - The Desert.mp3", "02 - The Spice.mp3"]
+@pytest.mark.parametrize("folder", ["", "Frank Herbert/Dune/"])
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["01 - Prologue.mp3", "02 - The Desert.mp3"],
+        ["01 Prologue.mp3", "02 The Desert.mp3"],
+        ["Chapter 1 - Prologue.mp3", "Chapter 2 - Dust.mp3"],
+        ["Dune 01 - Prologue.mp3", "Dune 02 - Arrakis.mp3"],
+        # Names alone cannot tell these from chapter titles.
+        ["01 - Book One.mp3", "02 - Book Two.mp3"],
+    ],
+)
+def test_numbered_chapter_titles_are_one_book(folder: str, names: list[str]) -> None:
+    paths = [folder + name for name in names]
 
-    assert _groups(names) == [(names, UnitCompleteness.AMBIGUOUS)]
+    assert _groups(paths) == [(paths, UnitCompleteness.COMPLETE)]
+
+
+@pytest.mark.parametrize("folder", ["", "Frank Herbert/"])
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Dune.mp3", "Emma.mp3"],
+        ["Catch 22.mp3", "Fahrenheit 451.mp3"],
+        ["3 Men in a Boat.mp3", "12 Angry Men.mp3"],
+    ],
+)
+def test_differently_named_files_of_any_folder_stay_apart(folder: str, names: list[str]) -> None:
+    paths = [folder + name for name in names]
+
+    assert _groups(paths) == [([path], UnitCompleteness.AMBIGUOUS) for path in paths]
+
+
+def test_chapter_titles_beside_another_file_wait_for_a_person() -> None:
+    names = ["01 - Prologue.mp3", "02 - The Desert.mp3", "Emma.mp3"]
+
+    assert _groups(names) == [
+        (names[:2], UnitCompleteness.AMBIGUOUS),
+        (names[2:], UnitCompleteness.AMBIGUOUS),
+    ]
+
+
+@pytest.mark.parametrize("folder", ["Volume", "Vol."])
+def test_volume_folders_are_volumes_and_not_discs(folder: str) -> None:
+    names = [f"Dune/{folder} 1/01.mp3", f"Dune/{folder} 2/01.mp3"]
+
+    assert _groups(names) == [([name], UnitCompleteness.AMBIGUOUS) for name in names]
+
+
+@pytest.mark.parametrize("folder", ["CD", "Disc", "Disk", "Part"])
+def test_disc_folders_stay_one_book(folder: str) -> None:
+    names = [f"Dune/{folder} 1/01.mp3", f"Dune/{folder} 2/01.mp3"]
+
+    assert _groups(names) == [(names, UnitCompleteness.COMPLETE)]
+
+
+def test_tags_that_cannot_order_every_file_keep_the_order_given() -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+    files = [Path("/incoming/Dune") / name for name in ("b.mp3", "a.mp3")]
+    unit = ImportUnit(tuple(UnitPart(f, "primary", n) for n, f in enumerate(files, 1)))
+
+    assert [part.source for part in module.order_unit_parts(unit, {}).parts] == files
+
+
+def test_a_book_yields_to_videos_and_never_takes_theme_music() -> None:
+    module = AudiobookModule("audiobook", (_book(),))
+
+    assert ".mkv" in module.yields_to
+    assert module.ignores(Path("/incoming/Film/Theme.mp3"))
+    assert module.ignores(Path("/incoming/Film/Theme-Music/01.mp3"))
+    assert not module.ignores(Path("/incoming/Dune/01 - Theme.mp3"))
 
 
 def test_a_single_loose_book_and_loose_m4b_books_are_complete() -> None:

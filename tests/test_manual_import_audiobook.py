@@ -11,7 +11,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +25,7 @@ import solarr.manual_import
 from solarr import import_publication
 from solarr.files import ItemFile, ItemFilePart
 from solarr.manual_import import ImportRequest, ManualImportService
+from solarr.media import AudiobookModule, LibraryTarget
 from solarr.media_info import AudioTrack, FfprobeReader, MediaFacts, UnreadableVideo
 from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
@@ -260,16 +261,16 @@ def test_one_chapter_is_never_imported_as_the_book(host: Host, book: Book) -> No
     assert book.recorded() == []
 
 
-def test_numbered_files_of_other_names_import_only_as_a_group_a_person_names(
+def test_a_group_beside_another_file_is_imported_only_as_a_person_names_it(
     host: Host, book: Book
 ) -> None:
     paths = ["01 - The Desert.mp3", "02 - The Spice.mp3"]
-    for path in paths:
+    for path in [*paths, "Emma.mp3"]:
         host.write(path, path.encode())
 
-    [unit] = _scan(book.client, host.source)["files"]
+    unit = _scan(book.client, host.source)["files"][0]
     assert (unit["proposal"], unit["match"]) == (None, "unmatched")
-    assert "several books" in unit["reason"]
+    assert "name" in unit["reason"]
     [refused] = _run(book.client, host.source, [book.chosen(paths[0])])["results"]
     assert refused["status"] == "failed"
     [preview] = _preview(book.client, host.source, [book.chosen(paths[1], paths[::-1])])
@@ -278,6 +279,37 @@ def test_numbered_files_of_other_names_import_only_as_a_group_a_person_names(
 
     assert result["status"] == "imported"
     assert [path.read_bytes() for path in book.destinations(2)] == [p.encode() for p in paths]
+
+
+@pytest.mark.parametrize("name", ["02 - The Spice.mp3", "Emma.mp3"])
+def test_one_path_in_paths_is_a_persons_choice_of_an_unsure_unit(
+    host: Host, book: Book, name: str
+) -> None:
+    for one in ["01 - The Desert.mp3", "02 - The Spice.mp3", "Emma.mp3"]:
+        host.write(one, one.encode())
+
+    [result] = _run(book.client, host.source, [book.chosen(name, [name])])["results"]
+
+    assert result["status"] == "imported", result["message"]
+    assert Path(result["destination"]).read_bytes() == name.encode()
+    assert result["destinations"] == []
+
+
+def test_the_order_a_person_gives_is_kept_unless_tags_order_every_file(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = book.chapters(3)
+    given = [paths[2], paths[0], paths[1]]
+    _probe(book, monkeypatch, {"01 - Dune.mp3": (("track", "1"),)})
+
+    [result] = _run(book.client, host.source, [book.chosen(paths[0], given)])["results"]
+
+    assert result["status"] == "imported", result["message"]
+    assert [path.read_bytes() for path in book.destinations(3)] == [
+        b"chapter 3",
+        b"chapter 1",
+        b"chapter 2",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -460,12 +492,14 @@ def test_chapters_already_in_the_books_folder_are_adopted(host: Host, book: Book
 def test_a_file_at_a_chapters_name_is_never_overwritten(host: Host, book: Book) -> None:
     paths = book.chapters(3)
     book.folder.mkdir(parents=True)
-    book.destinations(3)[1].write_bytes(b"chapter 2")
+    book.destinations(3)[1].write_bytes(b"somebody else's")
 
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[0])])
     [result] = _run(book.client, host.source, [book.chosen(paths[0])])["results"]
 
     assert result["status"] == "failed"
     assert "refusing to overwrite" in result["message"]
+    assert preview["reason"] == result["message"]
     assert sorted(book.folder.iterdir()) == [book.destinations(3)[1]]
 
 
@@ -582,8 +616,7 @@ def test_a_foreign_file_leaves_the_import_waiting_and_visible(
     assert foreign.read_bytes() == b"somebody else's"
     assert book.recorded() == []
     said = _imports_check(book.client)
-    assert book.name in said
-    assert "needs a person" in said
+    assert said == "The manual import of Dune is unfinished; repeat it to finish or see why"
     # Organizing waits too.
     response = book.client.post(
         "/api/v1/file-organization/preview", headers=HEADERS, json={"target": book.name}
@@ -596,7 +629,7 @@ def test_a_foreign_file_leaves_the_import_waiting_and_visible(
     [done] = _run(book.client, book.host.source, request)["results"]
     assert done["status"] == "already_imported", done["message"]
     assert len(book.recorded()) == 1
-    assert book.name not in _imports_check(book.client)
+    assert "Dune" not in _imports_check(book.client)
 
 
 def _imports_check(client: TestClient) -> str:
@@ -627,7 +660,7 @@ def test_real_chapters_are_ordered_and_graded_from_what_ffprobe_reads(
     assert ffprobe is not None
     monkeypatch.setattr(book.service, "_read_source", FfprobeReader(ffprobe).read)
     (host.source / "Dune").mkdir()
-    for name, track in (("a.mp3", 2), ("b.mp3", 1)):
+    for name, track in (("01.mp3", 2), ("02.mp3", 1)):
         subprocess.run(
             [
                 "ffmpeg", "-nostdin", "-loglevel", "error",
@@ -638,10 +671,299 @@ def test_real_chapters_are_ordered_and_graded_from_what_ffprobe_reads(
             check=True,
         )  # fmt: skip
 
-    [preview] = _preview(book.client, host.source, [book.chosen("Dune/a.mp3")])
-    [result] = _run(book.client, host.source, [book.chosen("Dune/a.mp3")])["results"]
+    [preview] = _preview(book.client, host.source, [book.chosen("Dune/01.mp3")])
+    [result] = _run(book.client, host.source, [book.chosen("Dune/01.mp3")])["results"]
 
     assert (preview["quality"], result["status"]) == ("mp3-standard", "imported"), result
     assert [path.read_bytes() for path in book.destinations(2)] == [
-        (host.source / "Dune" / name).read_bytes() for name in ("b.mp3", "a.mp3")
+        (host.source / "Dune" / name).read_bytes() for name in ("02.mp3", "01.mp3")
     ]
+
+
+# -- what a scan lists -------------------------------------------------------
+
+
+def _listed(client: TestClient, folder: Path) -> dict[str, dict[str, Any]]:
+    return {file["path"]: file for file in _scan(client, folder)["files"]}
+
+
+def test_scanning_and_checking_many_books_groups_the_folder_once(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = [f"Dune {number}/Dune.m4b" for number in range(5)]
+    for path in paths:
+        host.write(path, b"x")
+    grouped: list[int] = []
+    real = AudiobookModule.group_manual_files
+
+    def counting(self: AudiobookModule, root: Path, files: Sequence[Path]) -> Any:
+        if len(files) > 1:
+            grouped.append(len(files))
+        return real(self, root, files)
+
+    monkeypatch.setattr(AudiobookModule, "group_manual_files", counting)
+
+    assert len(_listed(book.client, host.source)) == 5
+    assert grouped == [5]
+    chosen = [book.chosen(path) for path in paths]
+    _preview(book.client, host.source, chosen)
+    assert grouped == [5, 5]
+    _run(book.client, host.source, chosen)
+    assert grouped == [5, 5, 5]
+
+
+def _films(host: Host) -> list[str]:
+    """Film folders as a media server leaves them; the films' own paths."""
+
+    films = []
+    for number in range(4):
+        folder = f"Film {number} (2001)"
+        films.append(f"{folder}/Film {number} (2001).mkv")
+        host.write(films[-1], b"film")
+        host.write(f"{folder}/theme.mp3", b"theme")
+        host.write(f"{folder}/theme-music/dune.mp3", b"theme")
+        for track in range(3):
+            host.write(f"{folder}/Soundtrack/{track:02} - Dune.mp3", b"song")
+    return films
+
+
+@pytest.mark.parametrize("scanned", ["", "films"])
+def test_a_films_companion_audio_is_not_listed(host: Host, book: Book, scanned: str) -> None:
+    films = _films(host)
+    folder = host.source
+    if scanned:
+        folder = host.source.parent
+
+    listed = _listed(book.client, folder)
+
+    prefix = "incoming/" if scanned else ""
+    assert [path for path in listed if not path.startswith(("library", "library.db"))] == [
+        prefix + film for film in films
+    ]
+    assert _scan(book.client, folder)["truncated"] is False
+
+
+def test_companions_count_toward_no_cap(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    films = _films(host)
+    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 4)
+
+    scan = _scan(book.client, host.source)
+
+    assert ([file["path"] for file in scan["files"]], scan["truncated"]) == (films, False)
+
+
+def test_each_kind_of_file_is_capped_by_itself(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Films list as they did before audiobooks: the first ones found, to the cap."""
+
+    for number in range(5):
+        host.write(f"films/Film {number} (2001).mkv", b"film")
+    paths = book.chapters(5, "books/Dune")
+    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+
+    scan = _scan(book.client, host.source)
+
+    listed = {file["path"]: file for file in scan["files"]}
+    assert scan["truncated"] is True
+    assert [path for path in listed if path.endswith(".mkv")] == [
+        f"films/Film {number} (2001).mkv" for number in range(3)
+    ]
+    assert "stopped at 3 files" in listed[paths[0]]["reason"]
+    assert listed[paths[0]]["proposal"]["status"] == "blocked"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["Film (2001)/theme.mp3", "Film (2001)/Soundtrack/01.mp3", "Dune/theme.mp3"],
+)
+def test_a_companion_named_by_hand_is_refused(host: Host, book: Book, path: str) -> None:
+    host.write("Film (2001)/Film (2001).mkv", b"film")
+    host.write(path, b"audio")
+
+    for paths in (None, [path]):
+        [preview] = _preview(book.client, host.source, [book.chosen(path, paths)])
+        assert preview["status"] == "blocked"
+        assert "companion" in preview["reason"]
+
+
+def test_audio_beside_a_video_in_the_scanned_folder_is_listed_but_not_proposed(
+    host: Host, book: Book
+) -> None:
+    host.write("Film (2001).mkv", b"film")
+    host.write("Dune.mp3", b"audio")
+
+    unit = _listed(book.client, host.source)["Dune.mp3"]
+
+    assert (unit["proposal"], unit["match"]) == (None, "ambiguous")
+    assert unit["reason"]
+    [preview] = _preview(book.client, host.source, [book.chosen("Dune.mp3")])
+    assert preview["status"] == "ready"
+
+
+# -- copies and files already in place ---------------------------------------
+
+
+def test_identical_copies_at_the_destinations_are_adopted(host: Host, book: Book) -> None:
+    paths = book.chapters(2)
+    book.folder.mkdir(parents=True)
+    for number, path in enumerate(book.destinations(2), 1):
+        path.write_bytes(f"chapter {number}".encode())
+    before = [path.stat().st_ino for path in book.destinations(2)]
+
+    [unit] = _scan(book.client, host.source)["files"]
+    assert "adopted only if identical" in unit["proposal"]["reason"]
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[0])])
+    assert preview["status"] == "ready", preview["reason"]
+    [result] = _run(book.client, host.source, [book.chosen(paths[0])])["results"]
+
+    assert result["status"] == "imported", result["message"]
+    assert [path.stat().st_ino for path in book.destinations(2)] == before
+    assert sorted(book.folder.iterdir()) == book.destinations(2)
+    assert all((host.source / path).exists() for path in paths)
+    assert _run(book.client, host.source, [book.chosen(paths[0])])["already_imported"] == 1
+
+
+def test_an_adopted_copy_that_changes_is_not_recorded(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = book.chapters(2)
+    book.folder.mkdir(parents=True)
+    copy = book.destinations(2)[0]
+    copy.write_bytes(b"chapter 1")
+    units = book.service._imports.units
+    real = UnitImports.publish_manual
+
+    def meanwhile(*args: Any) -> Any:
+        copy.write_bytes(b"chapter X")
+        return real(units, *args)
+
+    monkeypatch.setattr(units, "publish_manual", meanwhile)
+
+    [result] = _run(book.client, host.source, [book.chosen(paths[0])])["results"]
+
+    assert (result["status"], book.recorded()) == ("failed", [])
+    assert "changed" in result["message"]
+    assert copy.read_bytes() == b"chapter X"
+    assert not book.destinations(2)[1].exists()
+
+
+def _shelved(book: Book, count: int = 3) -> tuple[list[str], list[Path]]:
+    """Chapters lying in the book's folder under names of their own."""
+
+    book.folder.mkdir(parents=True)
+    files = [book.folder / f"{number:02}.mp3" for number in range(1, count + 1)]
+    for number, path in enumerate(files, 1):
+        path.write_bytes(f"chapter {number}".encode())
+    return [path.relative_to(book.host.library).as_posix() for path in files], files
+
+
+def test_chapters_already_in_the_books_folder_are_recorded_where_they_are(
+    host: Host, book: Book
+) -> None:
+    paths, files = _shelved(book)
+    present = [str(path) for path in files]
+    before = {path: path.stat().st_mtime_ns for path in book.folder.iterdir()}
+
+    [unit] = _scan(book.client, host.library)["files"]
+    assert unit["proposal"]["destinations"] == present
+    [preview] = _preview(book.client, host.library, [book.chosen(paths[0])])
+    assert (preview["status"], preview["destinations"]) == ("ready", present)
+    [result] = _run(book.client, host.library, [book.chosen(paths[0])])["results"]
+
+    assert (result["status"], result["destinations"]) == ("imported", present), result
+    assert {path: path.stat().st_mtime_ns for path in book.folder.iterdir()} == before
+    assert _phases(book) == []
+    [recorded] = book.recorded()
+    assert recorded.parts == tuple(
+        ItemFilePart(path, "primary", 9, number) for number, path in enumerate(present, 1)
+    )
+    again = _run(book.client, host.library, [book.chosen(paths[0])])
+    assert again["already_imported"] == 1, again
+    [unit] = _scan(book.client, host.library)["files"]
+    assert unit["proposal"]["status"] == "already_imported"
+
+
+def test_chapters_in_the_books_folder_keep_the_order_their_tags_give(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths, files = _shelved(book)
+    _probe(book, monkeypatch, {f"{n:02}.mp3": (("track", str(4 - n)),) for n in (1, 2, 3)})
+
+    [result] = _run(book.client, host.library, [book.chosen(paths[0])])["results"]
+
+    assert result["destinations"] == [str(path) for path in files[::-1]]
+
+
+def test_files_only_partly_in_the_books_folder_are_copied_in(host: Host, book: Book) -> None:
+    paths, _files = _shelved(book, 1)
+    host.write("library/elsewhere.mp3", b"x")
+    outside = host.library / "elsewhere.mp3"
+    outside.write_bytes(b"chapter 2")
+    group = [paths[0], "elsewhere.mp3"]
+
+    [result] = _run(book.client, host.library, [book.chosen(group[0], group)])["results"]
+
+    assert result["status"] == "imported", result["message"]
+    assert result["destinations"] == [str(path) for path in book.destinations(2)]
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "said"),
+    [
+        ("changed", "changed"),
+        ("gone", "failed"),
+        ("recorded", "another title"),
+        ("unfinished", "unfinished"),
+        ("busy", "being organized"),
+    ],
+)
+def test_recording_in_place_holds_only_while_nothing_has_changed(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch, meanwhile: str, said: str
+) -> None:
+    paths, files = _shelved(book)
+    real = book.service._record_in_place
+
+    def change(*args: Any) -> None:
+        if meanwhile == "changed":
+            files[1].write_bytes(b"something longer than before")
+        elif meanwhile == "gone":
+            files[1].unlink()
+        elif meanwhile == "recorded":
+            other = LibraryTarget("movie", "other")
+            book.runtime.item_files.record(
+                ItemFile(
+                    None,
+                    other,
+                    "default",
+                    str(files[1]),
+                    "unknown",
+                    Revision(),
+                    9,
+                    0,
+                    "x",
+                    None,
+                    datetime.now(UTC),
+                )
+            )
+        elif meanwhile == "busy":
+            reason = "the title's files are being organized"
+            monkeypatch.setattr(book.service._imports.units, "busy", lambda _target: reason)
+        else:
+            units = book.service._imports.units
+            entry = cast(Any, type("Open", (), {}))()
+            entry.target, entry.phase, entry.inventory_json = book.target, "publishing", None
+            entry.root_path, entry.message = str(host.library), "stopped"
+            entry.is_manual = True
+            monkeypatch.setattr(units, "open_entries", lambda: (entry,))
+        real(*args)
+
+    monkeypatch.setattr(book.service, "_record_in_place", change)
+
+    [result] = _run(book.client, host.library, [book.chosen(paths[0])])["results"]
+
+    assert result["status"] == "failed", result
+    assert said in result["message"]
+    assert book.recorded() == []

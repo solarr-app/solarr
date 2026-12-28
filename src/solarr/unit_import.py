@@ -181,6 +181,8 @@ class UnitImports:
         self._writes = writes
         self._lifecycle = transfer_lifecycle
         self._events = events
+        #: Why a title's files may not be changed just now.
+        self.busy = busy
         self._revision_of = revision_of
         self._refusals = refusals
         self._remove_subtitles = remove_subtitles
@@ -457,12 +459,12 @@ class UnitImports:
                 f"an earlier import of these files is unfinished ({waiting(entry)})"
             )
 
-    def waiting_manual(self) -> tuple[tuple[str, str], ...]:
-        """Each title whose manual import stopped, with why; such an entry has
-        no queue entry to say it."""
+    def waiting_manual(self) -> tuple[LibraryTarget, ...]:
+        """Each title whose manual import stopped; such an entry has no queue
+        entry to say it."""
 
         return tuple(
-            (f"{entry.target.owner}/{entry.target.key}", waiting(entry))
+            entry.target
             for entry in self._journal.open_entries()
             # One running just now has no message yet.
             if entry.is_manual and (entry.phase == "unresolved" or entry.message)
