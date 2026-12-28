@@ -15,6 +15,9 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 from solarr.acquisition_contract import HostMediaModule
 from solarr.media import (
+    AudiobookEdition,
+    AudiobookModule,
+    AudiobookRecord,
     EpisodeRecord,
     LibraryTarget,
     MediaItem,
@@ -45,6 +48,10 @@ from .projection import (
     retire_target,
 )
 from .schema import (
+    AudiobookAuthorRow,
+    AudiobookEditionNarratorRow,
+    AudiobookEditionRow,
+    AudiobookTargetRow,
     CleanupExclusionRow,
     ItemFileRow,
     ItemRow,
@@ -174,6 +181,7 @@ class LibraryStore:
         self._adapters: dict[str, OwnerStorageAdapter] = {}
         self.register_adapter("movie", self.movie_module)
         self.register_adapter("tv", self.tv_module)
+        self.register_adapter("audiobook", self.audiobook_module)
 
     def register_adapter(self, owner: str, adapter: OwnerStorageAdapter) -> None:
         """Register the storage adapter that loads ``owner``'s media module."""
@@ -204,6 +212,10 @@ class LibraryStore:
         with store_session(self._engine) as session, session.begin():
             self._add_tv(session, record)
 
+    def add_audiobook(self, record: AudiobookRecord) -> None:
+        with store_session(self._engine) as session, session.begin():
+            self._add_audiobook(session, record)
+
     def _add_movie(self, session: Session, record: MovieRecord) -> None:
         """Add a validated movie using a transaction owned by the caller."""
 
@@ -218,6 +230,13 @@ class LibraryStore:
         self._require_available(session, record.target)
         self._insert_tv(session, record)
 
+    def _add_audiobook(self, session: Session, record: AudiobookRecord) -> None:
+        """Add a validated audiobook using a transaction owned by the caller."""
+
+        AudiobookModule(record.target.owner, (record,))
+        self._require_available(session, record.target)
+        self._insert_audiobook(session, record)
+
     def replace_movie(self, record: MovieRecord) -> None:
         """Atomically replace one complete movie aggregate."""
 
@@ -229,6 +248,12 @@ class LibraryStore:
 
         with store_session(self._engine) as session, session.begin():
             self._replace_tv(session, record)
+
+    def replace_audiobook(self, record: AudiobookRecord) -> None:
+        """Atomically replace one complete audiobook aggregate."""
+
+        with store_session(self._engine) as session, session.begin():
+            self._replace_audiobook(session, record)
 
     def _replace_movie(self, session: Session, record: MovieRecord) -> None:
         """Replace a validated movie using a transaction owned by the caller."""
@@ -362,6 +387,15 @@ class LibraryStore:
         ).all()
         return tuple(_scene_number(row) for row in rows if _has_scene_number(row))
 
+    def _replace_audiobook(self, session: Session, record: AudiobookRecord) -> None:
+        """Replace a validated audiobook using a transaction owned by the caller."""
+
+        AudiobookModule(record.target.owner, (record,))
+        target_id = self._audiobook_target_id(session, record.target)
+        session.execute(delete(TargetRow).where(TargetRow.id == target_id))
+        session.flush()
+        self._insert_audiobook(session, record)
+
     def remove_movie(self, target: LibraryTarget) -> None:
         with store_session(self._engine) as session, session.begin():
             target_id = self._movie_target_id(session, target)
@@ -374,6 +408,12 @@ class LibraryStore:
             target_id = self._tv_target_id(session, target)
             session.execute(delete(TargetRow).where(TargetRow.id == target_id))
             retire_target(session, SERIES, EPISODE, native_target_key(target.owner, target.key))
+            self._drop_target_facts(session, target)
+
+    def remove_audiobook(self, target: LibraryTarget) -> None:
+        with store_session(self._engine) as session, session.begin():
+            target_id = self._audiobook_target_id(session, target)
+            session.execute(delete(TargetRow).where(TargetRow.id == target_id))
             self._drop_target_facts(session, target)
 
     @staticmethod
@@ -544,6 +584,11 @@ class LibraryStore:
         for record in self._tv_records(target.owner, target.key):
             return record
         raise LookupError("this series is not in the library")
+
+    def audiobook_record(self, target: LibraryTarget) -> AudiobookRecord:
+        for record in self._audiobook_records(target.owner, target.key):
+            return record
+        raise LookupError("this audiobook is not in the library")
 
     def movie_module(
         self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
@@ -883,6 +928,149 @@ class LibraryStore:
             )
         return records
 
+    def audiobook_module(
+        self, owner: str, naming: Mapping[str, str] | None = None, *, key: str | None = None
+    ) -> AudiobookModule:
+        """This owner's module, or one holding only the record under ``key``."""
+
+        if key is not None:
+            return AudiobookModule(owner, self._audiobook_records(owner, key), naming)
+        return self._whole_module(
+            "audiobook",
+            owner,
+            naming,
+            self._whole_audiobook_read(owner),
+            lambda records: AudiobookModule(owner, records, naming),
+            AudiobookModule,
+        )
+
+    def audiobook_records(self, owner: str) -> tuple[AudiobookRecord, ...]:
+        return self._whole_records("audiobook", owner, self._whole_audiobook_read(owner))
+
+    def _whole_audiobook_read(self, owner: str) -> _ReadRows[AudiobookRecord]:
+        return lambda session, keys: self._read_audiobook_rows(session, owner, keys)
+
+    def _audiobook_records(self, owner: str, key: str) -> tuple[AudiobookRecord, ...]:
+        """Only the record under ``key``."""
+
+        with read_snapshot(self._engine) as session:
+            return self._read_audiobook(session, owner, key)
+
+    @staticmethod
+    def _read_audiobook(
+        session: Session, owner: str, key: str | None
+    ) -> tuple[AudiobookRecord, ...]:
+        keys = None if key is None else (key,)
+        return tuple(
+            record for _, record in LibraryStore._read_audiobook_rows(session, owner, keys)
+        )
+
+    @staticmethod
+    def _read_audiobook_rows(
+        session: Session, owner: str, keys: Collection[str] | None
+    ) -> list[tuple[int, AudiobookRecord]]:
+        """Each record with its target's row id: every one of the owner's, or ``keys``'."""
+
+        selected = TargetRow.owner == owner
+        if keys is not None:
+            selected = and_(selected, TargetRow.target_key.in_(sorted(keys)))
+        target_ids = (
+            select(TargetRow.id)
+            .join(AudiobookTargetRow, AudiobookTargetRow.target_id == TargetRow.id)
+            .where(selected)
+        )
+        targets = session.execute(
+            select(
+                TargetRow.id,
+                TargetRow.target_key,
+                AudiobookTargetRow.title,
+                AudiobookTargetRow.year,
+                AudiobookTargetRow.series_name,
+                AudiobookTargetRow.series_position,
+            )
+            .join(AudiobookTargetRow, AudiobookTargetRow.target_id == TargetRow.id)
+            .where(selected)
+            .order_by(TargetRow.id)
+        ).all()
+        authors = _grouped(
+            (row.target_id, row.name)
+            for row in session.execute(
+                select(AudiobookAuthorRow.target_id, AudiobookAuthorRow.name)
+                .where(AudiobookAuthorRow.target_id.in_(target_ids))
+                .order_by(AudiobookAuthorRow.position)
+            ).all()
+        )
+        editions = _grouped(
+            (row.target_id, row)
+            for row in session.execute(
+                select(
+                    ItemRow.target_id,
+                    ItemRow.id,
+                    ItemRow.item_key,
+                    AudiobookEditionRow.language,
+                    AudiobookEditionRow.abridged,
+                    AudiobookEditionRow.runtime_minutes,
+                    AudiobookEditionRow.release_date,
+                    AudiobookEditionRow.audible_asin,
+                    AudiobookEditionRow.audible_region,
+                    AudiobookEditionRow.is_default,
+                )
+                .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
+                .where(ItemRow.target_id.in_(target_ids))
+                .order_by(ItemRow.position)
+            ).all()
+        )
+        narrators = _grouped(
+            (row.item_id, row.name)
+            for row in session.execute(
+                select(AudiobookEditionNarratorRow.item_id, AudiobookEditionNarratorRow.name)
+                .where(
+                    AudiobookEditionNarratorRow.item_id.in_(
+                        select(ItemRow.id).where(ItemRow.target_id.in_(target_ids))
+                    )
+                )
+                .order_by(AudiobookEditionNarratorRow.position)
+            ).all()
+        )
+        records: list[tuple[int, AudiobookRecord]] = []
+        for row in targets:
+            target = LibraryTarget(owner, row.target_key)
+            built_editions = tuple(
+                AudiobookEdition(
+                    MediaItem(target, edition.item_key),
+                    is_default=edition.is_default,
+                    language=edition.language or "",
+                    abridged=edition.abridged,
+                    runtime_minutes=edition.runtime_minutes,
+                    release_date=edition.release_date,
+                    audible_asin=edition.audible_asin,
+                    audible_region=edition.audible_region,
+                    narrators=narrators.get(edition.id, ()),
+                )
+                for edition in editions.get(row.id, ())
+            )
+            default = next(edition for edition in built_editions if edition.is_default)
+            records.append(
+                (
+                    row.id,
+                    AudiobookRecord(
+                        target,
+                        row.title,
+                        (),
+                        row.year,
+                        built_editions,
+                        author=", ".join(authors.get(row.id, ())),
+                        narrator=", ".join(default.narrators),
+                        series=row.series_name or "",
+                        series_position=row.series_position or "",
+                        asin=default.audible_asin,
+                        abridged=default.abridged,
+                        release_date=default.release_date,
+                    ),
+                )
+            )
+        return records
+
     @staticmethod
     def _require_available(session: Session, target: LibraryTarget) -> None:
         existing = session.scalar(
@@ -914,6 +1102,17 @@ class LibraryStore:
         )
         if target_id is None:
             raise LookupError("this series is not in the library")
+        return target_id
+
+    @staticmethod
+    def _audiobook_target_id(session: Session, target: LibraryTarget) -> int:
+        target_id = session.scalar(
+            select(TargetRow.id)
+            .join(AudiobookTargetRow, AudiobookTargetRow.target_id == TargetRow.id)
+            .where(TargetRow.owner == target.owner, TargetRow.target_key == target.key)
+        )
+        if target_id is None:
+            raise LookupError("this audiobook is not in the library")
         return target_id
 
     def _insert_movie(self, session: Session, record: MovieRecord) -> None:
@@ -1046,6 +1245,69 @@ class LibraryStore:
                     for position, number in enumerate(numbers)
                 )
 
+    def _insert_audiobook(self, session: Session, record: AudiobookRecord) -> None:
+        """Write one complete audiobook aggregate without allocating compat ids (ADR-0090)."""
+
+        target_id = self._add_target(session, record.target)
+        session.add(
+            AudiobookTargetRow(
+                target_id=target_id,
+                title=record.title,
+                year=record.year,
+                series_name=record.series or None,
+                series_position=record.series_position or None,
+            )
+        )
+        session.flush()
+        session.add_all(
+            AudiobookAuthorRow(target_id=target_id, name=name, position=position)
+            for position, name in enumerate(_split_names(record.author))
+        )
+        item_ids = self._add_items(
+            session, target_id, tuple(edition.item for edition in record.editions)
+        )
+        for item_id, edition in zip(item_ids, record.editions, strict=True):
+            raw_asin = (
+                edition.audible_asin
+                if edition.audible_asin is not None
+                else (record.asin if edition.is_default else None)
+            )
+            audible_asin = raw_asin.strip().upper() if raw_asin and raw_asin.strip() else None
+            audible_region = (
+                edition.audible_region.strip().casefold()
+                if edition.audible_region and edition.audible_region.strip()
+                else None
+            )
+            session.add(
+                AudiobookEditionRow(
+                    item_id=item_id,
+                    language=edition.language or None,
+                    abridged=(
+                        edition.abridged
+                        if edition.abridged is not None
+                        else (record.abridged if edition.is_default else None)
+                    ),
+                    runtime_minutes=edition.runtime_minutes,
+                    release_date=(
+                        edition.release_date
+                        if edition.release_date is not None
+                        else (record.release_date if edition.is_default else None)
+                    ),
+                    audible_asin=audible_asin,
+                    audible_region=audible_region,
+                    is_default=edition.is_default,
+                )
+            )
+        session.flush()
+        for item_id, edition in zip(item_ids, record.editions, strict=True):
+            narrators = edition.narrators or (
+                _split_names(record.narrator) if edition.is_default else ()
+            )
+            session.add_all(
+                AudiobookEditionNarratorRow(item_id=item_id, name=name, position=position)
+                for position, name in enumerate(narrators)
+            )
+
     @staticmethod
     def _add_target(session: Session, target: LibraryTarget) -> int:
         row = TargetRow(owner=target.owner, target_key=target.key)
@@ -1062,6 +1324,10 @@ class LibraryStore:
         session.add_all(rows)
         session.flush()
         return tuple(row.id for row in rows)
+
+
+def _split_names(value: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in value.split(",") if part.strip())
 
 
 def _minimum_availability(value: str | None) -> MinimumAvailability:

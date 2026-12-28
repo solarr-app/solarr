@@ -242,6 +242,20 @@ class TargetDetailStore:
             row = session.scalar(select(TargetDetailRow).where(*self._match(target)))
             return self._value(row) if row is not None else None
 
+    def path_in_use(self, path: str) -> bool:
+        """Whether any stored target already uses ``path``."""
+
+        normalized = path.rstrip("/") or path
+        with store_session(self._engine) as session:
+            return (
+                session.scalar(
+                    select(TargetDetailRow.id)
+                    .where(TargetDetailRow.path.in_((path, normalized, f"{normalized}/")))
+                    .limit(1)
+                )
+                is not None
+            )
+
     def list(self, owner: str | None = None) -> tuple[TargetDetails, ...]:
         """Every stored target's details, or one owner's, in record order."""
 

@@ -104,6 +104,30 @@ def _normalize_asin(value: str | None) -> str | None:
     return cleaned if cleaned else None
 
 
+def parse_audible_identifier(value: str) -> tuple[str | None, str | None]:
+    """Split an Audible ``<region>:<asin>`` (or bare ``<asin>``) identifier."""
+
+    if ":" in value:
+        region, asin = value.split(":", 1)
+        norm_region = region.strip().casefold() or None
+        return norm_region, _normalize_asin(asin)
+    return None, _normalize_asin(value)
+
+
+def _audible_region_asin(metadata: MetadataResult) -> tuple[str | None, str | None]:
+    for identifier in metadata.identifiers:
+        if identifier.namespace.casefold() == "audible":
+            region, asin = parse_audible_identifier(identifier.value)
+            if asin:
+                return region, asin
+    for identifier in metadata.identifiers:
+        if identifier.namespace.casefold() == "asin":
+            asin = _normalize_asin(identifier.value)
+            if asin:
+                return None, asin
+    return None, None
+
+
 def _tag_int(tags: Mapping[str, str], key: str) -> int | None:
     raw = tags.get(key)
     if not raw:
@@ -260,6 +284,13 @@ class AudiobookEdition:
     item: MediaItem
     aliases: tuple[str, ...] = ()
     is_default: bool = False
+    language: str = ""
+    abridged: bool | None = None
+    runtime_minutes: int | None = None
+    release_date: date | None = None
+    audible_asin: str | None = None
+    audible_region: str | None = None
+    narrators: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -984,6 +1015,15 @@ class AudiobookNaming:
             series_position="" if collection is None else collection.position,
             identifiers=metadata_identifiers(metadata),
         )
+
+    def disambiguated_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
+        folder = self.metadata_folder(values, metadata)
+        region, asin = _audible_region_asin(metadata)
+        if not asin:
+            return folder
+        suffix = f"{region}-{asin}" if region else asin
+        pure = PurePosixPath(folder)
+        return pure.with_name(f"{pure.name} [{suffix}]").as_posix()
 
     def folder_name(
         self,

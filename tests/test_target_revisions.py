@@ -18,6 +18,8 @@ from sqlalchemy import Engine, event
 
 from solarr.files import ItemFile
 from solarr.media import (
+    AudiobookEdition,
+    AudiobookRecord,
     EpisodeRecord,
     LibraryTarget,
     MediaItem,
@@ -88,6 +90,24 @@ WATCHED = {
         "(SELECT i.id FROM media_items i JOIN library_targets t ON t.id = i.target_id "
         "WHERE t.target_key = 'b')"
     ),
+    "audiobook_targets": (
+        "UPDATE audiobook_targets SET title = title "
+        "WHERE target_id IN (SELECT id FROM library_targets WHERE target_key = 'b')"
+    ),
+    "audiobook_authors": (
+        "UPDATE audiobook_authors SET name = name "
+        "WHERE target_id IN (SELECT id FROM library_targets WHERE target_key = 'b')"
+    ),
+    "audiobook_editions": (
+        "UPDATE audiobook_editions SET is_default = is_default WHERE item_id IN "
+        "(SELECT i.id FROM media_items i JOIN library_targets t ON t.id = i.target_id "
+        "WHERE t.target_key = 'b')"
+    ),
+    "audiobook_edition_narrators": (
+        "UPDATE audiobook_edition_narrators SET name = name WHERE item_id IN "
+        "(SELECT i.id FROM media_items i JOIN library_targets t ON t.id = i.target_id "
+        "WHERE t.target_key = 'b')"
+    ),
     "item_files": "UPDATE item_files SET path = path WHERE target_key = 'b'",
     "item_file_parts": (
         "UPDATE item_file_parts SET path = path "
@@ -127,6 +147,43 @@ def _series(key: str, title: str = "") -> TvRecord:
     )
 
 
+def _audiobook(key: str, title: str = "") -> AudiobookRecord:
+    target = LibraryTarget("audiobook", key)
+    return AudiobookRecord(
+        target,
+        title or f"Book {key}",
+        (),
+        2000,
+        (
+            AudiobookEdition(
+                MediaItem(target, "default"),
+                is_default=True,
+                language="english",
+                abridged=False,
+                runtime_minutes=600,
+                audible_asin=f"B00{key.upper():0<7}"[:10],
+                audible_region="com",
+                narrators=(f"Narrator {key}",),
+            ),
+            AudiobookEdition(
+                MediaItem(target, "alt"),
+                language="english",
+                abridged=True,
+                runtime_minutes=300,
+                audible_asin=f"B01{key.upper():0<7}"[:10],
+                audible_region="com",
+                narrators=(f"Alt Narrator {key}",),
+            ),
+        ),
+        author=f"Author {key}",
+        narrator=f"Narrator {key}",
+        series=f"Series {key}",
+        series_position="1",
+        asin=f"B00{key.upper():0<7}"[:10],
+        abridged=False,
+    )
+
+
 class _Host:
     """The stores a list read holds, over one database, counting statements."""
 
@@ -149,6 +206,7 @@ class _Host:
         return (
             self.library.movie_records("movie"),
             self.library.tv_records("tv"),
+            self.library.audiobook_records("audiobook"),
             tuple(self.details.by_target().items()),
             tuple((target, tuple(flags.items())) for target, flags in self.flags.flags().items()),
             self.files.list(),
@@ -183,9 +241,11 @@ def host(tmp_path: Path) -> Iterator[_Host]:
     for key in ("a", "b", "c"):
         host.library.add_movie(_movie(key))
         host.library.add_tv(_series(key))
+        host.library.add_audiobook(_audiobook(key))
         for owner, item, kind in (
             ("movie", "main", MetadataKind.MOVIE),
             ("tv", "s01e01", MetadataKind.SERIES),
+            ("audiobook", "default", MetadataKind.AUDIOBOOK),
         ):
             target = LibraryTarget(owner, key)
             host.details.record(TargetDetails(target, f"/{owner}/{key}", monitored=True))
@@ -335,7 +395,8 @@ def _grown(tmp_path: Path, titles: int) -> _Host:
         key = f"k{index:03d}"
         host.library.add_movie(_movie(key))
         host.library.add_tv(_series(key))
-        for owner, item in (("movie", "main"), ("tv", "s01e01")):
+        host.library.add_audiobook(_audiobook(key))
+        for owner, item in (("movie", "main"), ("tv", "s01e01"), ("audiobook", "default")):
             target = LibraryTarget(owner, key)
             host.details.record(TargetDetails(target, f"/{owner}/{key}", monitored=True))
             host.flags.record(ItemMonitoring(target, item, False))
@@ -365,6 +426,10 @@ def _touch(host: _Host, changed: int) -> None:
     host.write(
         "UPDATE tv_episodes SET season = season WHERE item_id IN (SELECT i.id FROM media_items i "
         f"JOIN library_targets t ON t.id = i.target_id WHERE t.target_key IN ({keys}))"
+    )
+    host.write(
+        "UPDATE audiobook_targets SET title = title || '!' WHERE target_id IN "
+        f"(SELECT id FROM library_targets WHERE target_key IN ({keys}))"
     )
 
 
@@ -436,6 +501,20 @@ def test_a_restored_copy_behind_the_held_revision_is_read_whole(host: _Host) -> 
         (
             "UPDATE item_monitoring SET owner = 'tv', item_key = 's01e02' WHERE owner = 'movie' "
             "AND target_key = 'a'"
+        ),
+        (
+            "UPDATE audiobook_authors SET target_id = (SELECT id FROM library_targets "
+            "WHERE owner = 'audiobook' AND target_key = 'c'), position = 5 "
+            "WHERE target_id = (SELECT id FROM library_targets "
+            "WHERE owner = 'audiobook' AND target_key = 'a')"
+        ),
+        (
+            "UPDATE audiobook_edition_narrators SET item_id = (SELECT i.id FROM media_items i "
+            "JOIN library_targets t ON t.id = i.target_id WHERE t.owner = 'audiobook' "
+            "AND t.target_key = 'c' AND i.item_key = 'default'), position = 5 "
+            "WHERE item_id = (SELECT i.id FROM media_items i "
+            "JOIN library_targets t ON t.id = i.target_id WHERE t.owner = 'audiobook' "
+            "AND t.target_key = 'a' AND i.item_key = 'default')"
         ),
     ],
 )

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Any, Protocol, cast
 
-from solarr.media import LibraryTarget, MovieRecord, TvRecord
+from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
 from solarr.queue import AcquisitionRecord
 from solarr.transaction import after_commit
 
@@ -42,7 +42,7 @@ class DomainEvent(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class TargetAdded:
-    record: MovieRecord | TvRecord
+    record: MovieRecord | TvRecord | AudiobookRecord
 
 
 @dataclass(frozen=True, slots=True)

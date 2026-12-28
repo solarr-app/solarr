@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy import event
 
 from solarr.media import (
+    AudiobookEdition,
+    AudiobookRecord,
     EpisodeRecord,
     LibraryTarget,
     MediaItem,
@@ -24,6 +26,7 @@ from .conftest import calls_of
 
 MOVIE = LibraryTarget("movie", "heat")
 SERIES = LibraryTarget("tv", "show")
+AUDIOBOOK = LibraryTarget("audiobook", "dune")
 # Every table a module is built from, stated here rather than imported from
 # the migration, so a table that loses its triggers is named by this list.
 CATALOG = (
@@ -38,6 +41,10 @@ CATALOG = (
     "tv_removed_aliases",
     "tv_episodes",
     "tv_absolute_locators",
+    "audiobook_targets",
+    "audiobook_authors",
+    "audiobook_editions",
+    "audiobook_edition_narrators",
 )
 
 
@@ -71,19 +78,53 @@ def _series(title: str = "Show", episodes: int = 1) -> TvRecord:
     )
 
 
+def _audiobook(title: str = "Dune") -> AudiobookRecord:
+    return AudiobookRecord(
+        AUDIOBOOK,
+        title,
+        (),
+        1965,
+        (
+            AudiobookEdition(
+                MediaItem(AUDIOBOOK, "default"),
+                is_default=True,
+                language="english",
+                abridged=False,
+                runtime_minutes=1262,
+                release_date=date(2007, 1, 2),
+                audible_asin="B002V1OF70",
+                audible_region="com",
+                narrators=("Scott Brick",),
+            ),
+        ),
+        author="Frank Herbert",
+        narrator="Scott Brick",
+        series="Dune Chronicles",
+        series_position="1",
+        asin="B002V1OF70",
+        abridged=False,
+        release_date=date(2007, 1, 2),
+    )
+
+
 def _store(tmp_path: Path) -> tuple[LibraryStore, Path]:
     database = tmp_path / "library.db"
     migrate(database)
     store = LibraryStore(database)
     store.add_movie(_movie())
     store.add_tv(_series())
+    store.add_audiobook(_audiobook())
     return store, database
 
 
 def _titles(store: LibraryStore) -> tuple[str, ...]:
     return tuple(
         presentation.title
-        for module in (store.movie_module("movie"), store.tv_module("tv"))
+        for module in (
+            store.movie_module("movie"),
+            store.tv_module("tv"),
+            store.audiobook_module("audiobook"),
+        )
         for presentation in module.presentations()
     )
 
@@ -93,15 +134,17 @@ def test_an_unchanged_catalog_reuses_the_module_it_built(tmp_path: Path) -> None
 
     assert store.movie_module("movie") is store.movie_module("movie")
     assert store.tv_module("tv") is store.tv_module("tv")
+    assert store.audiobook_module("audiobook") is store.audiobook_module("audiobook")
 
 
 def test_every_store_write_is_seen_by_the_next_module(tmp_path: Path) -> None:
     store, _ = _store(tmp_path)
-    assert _titles(store) == ("Heat", "Show")
+    assert _titles(store) == ("Heat", "Show", "Dune")
 
     store.replace_movie(_movie("Heat Redux"))
     store.replace_tv(_series("Show Renamed", episodes=2))
-    assert _titles(store) == ("Heat Redux", "Show Renamed")
+    store.replace_audiobook(_audiobook("Dune Revised"))
+    assert _titles(store) == ("Heat Redux", "Show Renamed", "Dune Revised")
     assert len(store.tv_module("tv").expand(SERIES)) == 2
 
     store.set_minimum_availability(MOVIE, MinimumAvailability.ANNOUNCED.value)
@@ -110,6 +153,7 @@ def test_every_store_write_is_seen_by_the_next_module(tmp_path: Path) -> None:
 
     store.remove_movie(MOVIE)
     store.remove_tv(SERIES)
+    store.remove_audiobook(AUDIOBOOK)
     assert _titles(store) == ()
 
 
@@ -219,7 +263,11 @@ def test_a_write_to_any_one_catalog_table_is_seen(tmp_path: Path, table: str) ->
     # One table at a time: a store write touches several, so a table whose
     # trigger is missing would hide behind another table's.
     store, database = _store(tmp_path)
-    held = (store.movie_module("movie"), store.tv_module("tv"))
+    held = (
+        store.movie_module("movie"),
+        store.tv_module("tv"),
+        store.audiobook_module("audiobook"),
+    )
 
     with sqlite3.connect(database) as connection:
         changed = connection.execute(f"UPDATE {table} SET rowid = rowid").rowcount
@@ -227,10 +275,15 @@ def test_a_write_to_any_one_catalog_table_is_seen(tmp_path: Path, table: str) ->
 
     # Only the owners with rows in the table rebuild: a module is reused while
     # its owner's records are (ADR-0079).
-    owners = {owner for owner in ("movie", "tv") if not table.startswith(("movie_", "tv_"))}
-    owners |= {owner for owner in ("movie", "tv") if table.startswith(f"{owner}_")}
+    all_owners = ("movie", "tv", "audiobook")
+    prefixes = tuple(f"{owner}_" for owner in all_owners)
+    owners = {owner for owner in all_owners if not table.startswith(prefixes)}
+    owners |= {owner for owner in all_owners if table.startswith(f"{owner}_")}
     assert (store.movie_module("movie") is not held[0]) == ("movie" in owners)
     assert (store.tv_module("tv") is not held[1]) == ("tv" in owners)
+    assert (store.audiobook_module("audiobook") is not held[2]) == ("audiobook" in owners)
+    fresh = LibraryStore(database)
+    assert store.audiobook_records("audiobook") == fresh.audiobook_records("audiobook")
 
 
 def test_every_catalog_table_keeps_its_generation_triggers(tmp_path: Path) -> None:
