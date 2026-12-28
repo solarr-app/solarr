@@ -1535,6 +1535,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.noSource.add"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.description"
 msgstr ""
 
@@ -2126,6 +2131,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "kind.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "kind.audiobook.plural"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5515,6 +5525,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "kind.movie.plural"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr ""
 
@@ -5911,6 +5926,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.empty"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.noSource"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6846,6 +6866,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "profiles.domain"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.is"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -8351,6 +8376,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.selection"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "kind.series.plural"
 msgstr ""
 
 #. js-lingui-explicit-id

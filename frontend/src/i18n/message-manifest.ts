@@ -796,6 +796,10 @@ export const messageDescriptors = {
     id: 'profiles.domain',
     message: 'Quality type',
   }),
+  'profiles.domain.is': defineMessage({
+    id: 'profiles.domain.is',
+    message: 'Quality type: {domain}',
+  }),
   'profiles.definitions.caption.domain': defineMessage({
     id: 'profiles.definitions.caption.domain',
     message: '{domain} qualities',
@@ -855,6 +859,12 @@ export const messageDescriptors = {
   'kind.audiobook': defineMessage({ id: 'kind.audiobook', message: 'Audiobook' }),
   'kind.movie': defineMessage({ id: 'kind.movie', message: 'Movie' }),
   'kind.series': defineMessage({ id: 'kind.series', message: 'Series' }),
+  'kind.audiobook.plural': defineMessage({
+    id: 'kind.audiobook.plural',
+    message: 'audiobooks',
+  }),
+  'kind.movie.plural': defineMessage({ id: 'kind.movie.plural', message: 'movies' }),
+  'kind.series.plural': defineMessage({ id: 'kind.series.plural', message: 'series' }),
   'mediaKind.audiobook': defineMessage({ id: 'mediaKind.audiobook', message: 'Audiobooks' }),
   'mediaKind.movie': defineMessage({ id: 'mediaKind.movie', message: 'Movies' }),
   'mediaKind.tv': defineMessage({ id: 'mediaKind.tv', message: 'Series' }),
@@ -2237,6 +2247,14 @@ export const messageDescriptors = {
   'add.unavailable': defineMessage({
     id: 'add.unavailable',
     message: '{kind} could not be searched',
+  }),
+  'add.noSource': defineMessage({
+    id: 'add.noSource',
+    message: 'No source for {kinds}.',
+  }),
+  'add.noSource.add': defineMessage({
+    id: 'add.noSource.add',
+    message: 'Add one',
   }),
   'add.owned': defineMessage({
     id: 'add.owned',

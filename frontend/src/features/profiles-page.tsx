@@ -288,11 +288,9 @@ function Profiles({
                   <Select
                     className="max-w-md"
                     label={t('profiles.domain')}
-                    onChange={(domain) => {
-                      // Another domain has other qualities: nothing carries over.
-                      setStarts((count) => count + 1)
+                    onChange={(domain) =>
                       setEditing({ domain, profile: null, source: null, start: null })
-                    }}
+                    }
                     options={domains.map((domain) => ({
                       id: domain,
                       label: qualityDomainLabel(t, domain),
@@ -312,6 +310,10 @@ function Profiles({
                   />
                 </div>
               </EditorSection>
+            ) : domains.length > 1 ? (
+              <p className="text-body-sm text-fg-secondary">
+                {t('profiles.domain.is', { domain: qualityDomainLabel(t, activeDomain) })}
+              </p>
             ) : null}
             <ProfileEditor
               definitions={definitionsForDomain(definitions, activeDomain)}
@@ -558,6 +560,21 @@ function ProfileEditor({
   // stopped being accepted, which is a different thing from never having
   // picked one and is worth saying out loud.
   const [cutoffDropped, setCutoffDropped] = useState(false)
+  // Another type has other qualities and formats: what was chosen among them
+  // goes, and so does a starting point's name. What was typed stays.
+  const [graded, setGraded] = useState(domain)
+  const [startName] = useState(start?.name)
+  if (graded !== domain) {
+    setGraded(domain)
+    setGroups([])
+    setCutoff('')
+    setInherited(false)
+    setCutoffDropped(false)
+    setCutoffRefusal(false)
+    setFormatScores({})
+    setAnnouncement('')
+    if (name === startName) setName('')
+  }
   // Ticking a quality moves it between the ranked list and the other
   // qualities, so the checkbox a keyboard pressed is gone after the press.
   // Focus follows the quality to its checkbox in the other list, where Space

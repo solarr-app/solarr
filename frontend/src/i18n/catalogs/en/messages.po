@@ -1535,6 +1535,11 @@ msgstr "Add an indexer"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "add.noSource.add"
+msgstr "Add one"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.description"
 msgstr "Add one from the plugins installed on this host."
 
@@ -2127,6 +2132,11 @@ msgstr "Audiobook"
 #: src/i18n/message-manifest.ts
 msgid "kind.audiobook"
 msgstr "Audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "kind.audiobook.plural"
+msgstr "audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5515,6 +5525,11 @@ msgstr "Movie folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "kind.movie.plural"
+msgstr "movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr "Movies"
 
@@ -5912,6 +5927,11 @@ msgstr "No root folders to check"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.empty"
 msgstr "No scan yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.noSource"
+msgstr "No source for {kinds}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6847,6 +6867,11 @@ msgstr "Quality sizes"
 #: src/i18n/message-manifest.ts
 msgid "profiles.domain"
 msgstr "Quality type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.is"
+msgstr "Quality type: {domain}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8352,6 +8377,11 @@ msgstr "Selected downloads"
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.selection"
 msgstr "Selected folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "kind.series.plural"
+msgstr "series"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

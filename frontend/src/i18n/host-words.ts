@@ -19,6 +19,13 @@ const kindKeys: Readonly<Record<string, MessageKey>> = {
   series: 'kind.series',
 }
 
+/** The same kinds in the plural, inside a sentence. */
+const kindPluralKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'kind.audiobook.plural',
+  movie: 'kind.movie.plural',
+  series: 'kind.series.plural',
+}
+
 /** Media kinds as the host lists them (`GET /api/v1/media-kinds`): owners, not item kinds. */
 const mediaKindKeys: Readonly<Record<string, MessageKey>> = {
   audiobook: 'mediaKind.audiobook',
@@ -218,6 +225,11 @@ const sourceNames: Readonly<Record<string, string>> = {
 /** A name, never translated; one this build has not met is shown as the host sent it. */
 export function sourceName(source: string): string {
   return sourceNames[source.toLowerCase()] ?? source
+}
+
+export function kindPlural(t: Translate, kind: string): string {
+  const key = kindPluralKeys[kind]
+  return key === undefined ? kind : t(key)
 }
 
 export function kindLabel(t: Translate, kind: string): string {

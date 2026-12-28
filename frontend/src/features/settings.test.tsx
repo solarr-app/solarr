@@ -1634,17 +1634,34 @@ test('a new profile takes the qualities of the type chosen, and starts again on 
   })
 })
 
+test('a switch of type keeps the typed name and the upgrade choice', async () => {
+  stubProfiles([])
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
+  await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Bedtime')
+  await userEvent.click(dialog.getByRole('checkbox', { name: /Allow upgrades/ }))
+  await userEvent.click(dialog.getByRole('button', { name: /Quality type/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Audiobook' }))
+
+  expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Bedtime')
+  expect(dialog.getByRole('checkbox', { name: /Allow upgrades/ })).not.toBeChecked()
+})
+
 test('a profile keeps its type through an edit and a clone', async () => {
   const { requests } = stubProfiles([spoken])
   renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
 
   await userEvent.click(await screen.findByRole('button', { name: 'Edit Spoken' }))
   expect(screen.queryByRole('button', { name: /Quality type/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toHaveTextContent('Quality type: Audiobook')
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
   await userEvent.click(screen.getByRole('button', { name: 'More actions for Spoken' }))
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Clone' }))
   expect(screen.queryByRole('button', { name: /Quality type/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toHaveTextContent('Quality type: Audiobook')
   await userEvent.click(screen.getByRole('button', { name: 'Save profile' }))
 
   await waitFor(() => expect(sent(requests, 'POST', '/api/v1/quality-profiles')).toHaveLength(1))

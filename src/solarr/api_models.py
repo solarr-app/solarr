@@ -1312,6 +1312,8 @@ class UnavailableKindResponse(BaseModel):
 
     kind: str
     reason: str
+    #: No enabled metadata source covers the kind at all, as opposed to one that failed.
+    no_source: bool
 
 
 class SearchAnswerResponse(BaseModel):

@@ -1177,3 +1177,18 @@ test('an editor is offered adding and importing but not settings', () => {
 function TabTitle() {
   return <output data-testid="tab-title">{usePageTabTitle()}</output>
 }
+
+test('the palette tells two recordings of a book apart by who reads them', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const user = userEvent.setup()
+  const recording = (id: string, narrator: string) =>
+    metadataCandidate({ id, kind: 'audiobook', namespace: 'audible', narrators: [narrator] })
+  stubLibrary([], [recording('com:A', 'Scott Brick'), recording('com:B', 'Simon Vance')])
+  renderApp(shell())
+
+  await user.click(await screen.findByRole('button', { name: /^Search/ }))
+  await user.type(screen.getByRole('combobox', { name: 'Search' }), 'du')
+
+  expect(await screen.findByRole('option', { name: /Read by Scott Brick/ })).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: /Read by Simon Vance/ })).toBeInTheDocument()
+})

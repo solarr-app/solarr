@@ -240,7 +240,7 @@ def build_router() -> APIRouter:
                 "quality_domain": descriptor.quality_domain,
                 "acquisition_enabled": descriptor.acquisition_enabled,
             }
-            for descriptor in sorted(host.media_types.descriptors, key=lambda item: item.owner)
+            for descriptor in host.media_types.descriptors
         ]
 
     @router.get(

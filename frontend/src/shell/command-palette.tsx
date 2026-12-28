@@ -15,7 +15,7 @@ import {
 import { settingsGroups, visibleSettingsGroups } from '../features/settings-sections'
 import { titleWithYear } from '../features/subject'
 import { kindLabel } from '../i18n/host-words'
-import { useTranslate } from '../i18n/i18n-context'
+import { useI18n } from '../i18n/i18n-context'
 import {
   acquisitionSearchDefaults,
   addSearchDefaults,
@@ -238,7 +238,7 @@ export type ShellCommandPaletteProps = {
  * current screen.
  */
 export function ShellCommandPalette({ isWide, sections }: Readonly<ShellCommandPaletteProps>) {
-  const t = useTranslate()
+  const { formatList, t } = useI18n()
   const navigate = useNavigate()
   const pathname = useLocation({ select: (location) => location.pathname })
   const session = useQuery(sessionQuery())
@@ -468,7 +468,13 @@ export function ShellCommandPalette({ isWide, sections }: Readonly<ShellCommandP
     ...unownedCandidates.map((candidate) => ({
       id: `add:${candidate.kind}:${candidate.namespace}:${candidate.id}`,
       label: titleWithYear(candidate.title, candidate.year),
-      description: kindLabel(t, candidate.kind),
+      // Two recordings of one book differ in who reads them.
+      description:
+        candidate.narrators.length === 0
+          ? kindLabel(t, candidate.kind)
+          : `${kindLabel(t, candidate.kind)} · ${t('add.narrators', {
+              names: formatList(candidate.narrators),
+            })}`,
       leading: (
         <Poster
           alt={candidate.title}

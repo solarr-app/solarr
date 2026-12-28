@@ -19,7 +19,7 @@ from solarr.api import create_app
 from solarr.discovery import MAX_SEARCH_RESULTS, DiscoveryService, KindBinding
 from solarr.host import WriteCoordinator
 from solarr.media import EpisodeChoice, LibraryTarget, chosen_episode
-from solarr.metadata import MetadataProviderService
+from solarr.metadata import MetadataProviderService, NoMetadataSource
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import HostPlugins, discover_metadata_providers
 from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
@@ -135,6 +135,7 @@ def test_one_search_answers_across_every_media_kind(client: TestClient) -> None:
     assert movie.json()["candidates"][0]["year"] == 1982
     # The controlled provider knows no audiobooks, and the answer says so.
     assert [row["kind"] for row in movie.json()["unavailable"]] == ["audiobook"]
+    assert movie.json()["unavailable"][0]["no_source"] is True
     # Narrowing to one kind is a real filter, not a hint.
     assert narrowed.json()["candidates"] == []
     assert unknown_kind.status_code == 404
@@ -170,6 +171,7 @@ def test_a_kind_without_a_configured_provider_is_named_rather_than_silently_empt
     # of it is configured, so no kind has a running searchable provider.
     assert [item["kind"] for item in body["unavailable"]] == ["audiobook", "movie", "series"]
     assert "no enabled metadata provider" in body["unavailable"][0]["reason"]
+    assert [item["no_source"] for item in body["unavailable"]] == [True, True, True]
 
 
 @pytest.mark.parametrize(
@@ -578,14 +580,15 @@ def test_a_host_without_an_audiobook_source_is_told_so_and_can_add_audible(
         )
     ) as started:
 
-        def reason() -> str:
+        def audiobooks() -> tuple[str, bool]:
             answer = started.get(
                 "/api/v1/metadata/search", headers=HEADERS, params={"query": "dune"}
             )
             assert answer.status_code == 200
-            return {row["kind"]: row["reason"] for row in answer.json()["unavailable"]}["audiobook"]
+            row = {row["kind"]: row for row in answer.json()["unavailable"]}["audiobook"]
+            return row["reason"], row["no_source"]
 
-        before = reason()
+        before, unsourced = audiobooks()
         added = started.post(
             "/api/v1/metadata-providers",
             headers=HEADERS,
@@ -597,8 +600,32 @@ def test_a_host_without_an_audiobook_source_is_told_so_and_can_add_audible(
                 "configuration": {"base_url": "http://127.0.0.1:9"},
             },
         )
-        after = reason()
+        after, still_unsourced = audiobooks()
 
     assert before == "no enabled metadata provider is configured for audiobook search"
     assert added.status_code == 200, added.text
     assert after != before
+    # Audible is a source now, one that fails: that is not the same as having none.
+    assert (unsourced, still_unsourced) == (True, False)
+
+
+def test_a_source_that_is_not_running_is_a_failed_source_not_a_missing_one(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = PluginInstanceStore(create_library_engine(database), kind=METADATA_PROVIDER_KIND)
+    providers = MetadataProviderService(
+        discover_metadata_providers((_provider(),)),
+        store,
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    search = MetadataQuery(MetadataKind.MOVIE, "blade")
+    with pytest.raises(NoMetadataSource):
+        providers.discover(search)
+
+    # Stored but never started, as an instance whose plugin would not start is.
+    store.add(PluginInstance(None, "c", "C", "test.controlled-metadata", 1, {}))
+
+    with pytest.raises(LookupError) as refused:
+        providers.discover(search)
+    assert not isinstance(refused.value, NoMetadataSource)

@@ -28,6 +28,7 @@ import {
   episodeChoiceLabel,
   episodeChoices,
   kindLabel,
+  kindPlural,
   movieStages,
   profileNeededLabel,
   sourceName,
@@ -153,6 +154,7 @@ export function AddPage({ onSearch, search }: AddPageProps) {
                 {(answer) => (
                   <AddResults
                     answer={answer}
+                    filtered={search.kind !== undefined}
                     focusKey={focusTarget?.question === question ? focusTarget.key : null}
                     onChoose={(candidate) => {
                       add.reset()
@@ -285,6 +287,7 @@ export function AddSearchForm({
 
 export function AddResults({
   answer,
+  filtered,
   focusKey = null,
   onChoose,
   onFocused,
@@ -293,6 +296,8 @@ export function AddResults({
   term,
 }: Readonly<{
   answer: SearchAnswer
+  /** One kind was asked for by name. */
+  filtered: boolean
   focusKey?: string | null
   onChoose: (candidate: MetadataCandidate) => void
   onFocused?: (() => void) | undefined
@@ -301,19 +306,26 @@ export function AddResults({
   staysHere?: boolean
   term: string
 }>) {
-  const t = useTranslate()
+  const { formatList, t } = useI18n()
   const canConfigure = usePermission('settings.manage')
+  const hostKinds = useQuery(mediaKindsQuery()).data
+  // A kind this host has no source for is one quiet line, unless it was asked
+  // for or nothing at all could be searched: then it is why there is no answer.
+  const someSearched =
+    answer.candidates.length > 0 || (hostKinds?.length ?? 0) > answer.unavailable.length
+  const quiet =
+    !filtered && someSearched ? answer.unavailable.filter((entry) => entry.noSource) : []
   // One message per distinct reason, naming the kinds it applies to: the same
-  // "no enabled metadata provider is configured" arriving once per media kind
-  // is one configuration problem, not two.
+  // reason arriving once per media kind is one problem, not two.
   const failures = new Map<string, string[]>()
   for (const entry of answer.unavailable) {
+    if (quiet.includes(entry)) continue
     failures.set(entry.reason, [...(failures.get(entry.reason) ?? []), kindLabel(t, entry.kind)])
   }
   // Nothing could be asked, so nothing could match. Reporting a search miss
   // beside a configuration failure puts the wrong one in front of a person --
   // and the wrong one is the one they act on.
-  const nothingAnswered = answer.unavailable.length > 0 && answer.candidates.length === 0
+  const nothingAnswered = failures.size > 0 && answer.candidates.length === 0
   return (
     <>
       {failures.size === 0 ? null : (
@@ -333,6 +345,21 @@ export function AddResults({
             </p>
           ) : null}
         </div>
+      )}
+      {quiet.length === 0 ? null : (
+        <p className="text-body-sm text-fg-muted" role="status">
+          {t('add.noSource', {
+            kinds: formatList(quiet.map((entry) => kindPlural(t, entry.kind))),
+          })}
+          {canConfigure ? (
+            <>
+              {' '}
+              <Link className="text-accent underline" to="/settings/metadata-sources">
+                {t('add.noSource.add')}
+              </Link>
+            </>
+          ) : null}
+        </p>
       )}
       {nothingAnswered ? null : answer.candidates.length === 0 ? (
         <EmptyState

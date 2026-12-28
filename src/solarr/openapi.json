@@ -11639,6 +11639,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "no_source": {
+            "title": "No Source",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -11646,7 +11650,8 @@
         },
         "required": [
           "kind",
-          "reason"
+          "reason",
+          "no_source"
         ],
         "title": "UnavailableKindResponse",
         "type": "object"

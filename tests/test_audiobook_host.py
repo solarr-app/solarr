@@ -720,12 +720,6 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
         assert kinds.status_code == 200, kinds.text
         assert kinds.json() == [
             {
-                "id": "audiobook",
-                "presentation_kind": "audiobook",
-                "quality_domain": "audiobook",
-                "acquisition_enabled": False,
-            },
-            {
                 "id": "movie",
                 "presentation_kind": "movie",
                 "quality_domain": "video",
@@ -736,6 +730,12 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "presentation_kind": "series",
                 "quality_domain": "video",
                 "acquisition_enabled": True,
+            },
+            {
+                "id": "audiobook",
+                "presentation_kind": "audiobook",
+                "quality_domain": "audiobook",
+                "acquisition_enabled": False,
             },
         ]
 

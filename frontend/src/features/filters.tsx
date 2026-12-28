@@ -220,10 +220,12 @@ export type KindFilterProps = {
 
 export function KindFilter({ onChange, value }: KindFilterProps) {
   const t = useTranslate()
-  const hostKinds = useQuery(mediaKindsQuery()).data ?? []
+  const hostKinds = useQuery(mediaKindsQuery()).data
+  // Until the host has said, or where it cannot, what every host has.
+  const kinds = hostKinds?.map((kind) => kind.presentationKind) ?? ['movie', 'series']
   const options: SelectOption<string>[] = [
     { id: ANY, label: t('filter.kind.any') },
-    ...[...new Set(hostKinds.map((kind) => kind.presentationKind))].map((kind) => ({
+    ...[...new Set(kinds)].map((kind) => ({
       id: kind,
       label: kindLabel(t, kind),
     })),

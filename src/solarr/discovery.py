@@ -25,7 +25,7 @@ from typing import Protocol
 
 from solarr.library import RootFolderService
 from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
-from solarr.metadata import MetadataProviderService
+from solarr.metadata import MetadataProviderService, NoMetadataSource
 from solarr.plugins import ActivationError
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -120,6 +120,8 @@ class SearchAnswer:
     unavailable: Mapping[str, str]
     #: The candidates already in the library, and the title each one is.
     held: Mapping[MetadataCandidate, LibraryTarget]
+    #: The unavailable kinds this host has no source for at all, rather than one that failed.
+    without_source: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +180,7 @@ class DiscoveryService:
         requested = self._requested(kinds)
         per_kind: list[tuple[MetadataCandidate, ...]] = []
         unavailable: dict[str, str] = {}
+        without_source: set[str] = set()
         for kind in requested:
             try:
                 per_kind.append(
@@ -185,6 +188,8 @@ class DiscoveryService:
                 )
             except (ActivationError, LookupError, ValueError) as error:
                 unavailable[kind.value] = str(error)
+                if isinstance(error, NoMetadataSource):
+                    without_source.add(kind.value)
         held = self._held_candidates([hit for answer in per_kind for hit in answer])
         candidates = _interleaved([_once(answer, held) for answer in per_kind], bounded)
         return SearchAnswer(
@@ -192,6 +197,7 @@ class DiscoveryService:
             candidates,
             unavailable,
             {hit: held[hit] for hit in candidates if hit in held},
+            frozenset(without_source),
         )
 
     def _held_candidates(

@@ -25,7 +25,12 @@ from solarr_plugin_api import (
     MetadataUpdates,
 )
 
-__all__ = ["DEFAULT_PROVENANCE", "InstanceStatus", "MetadataProviderService"]
+__all__ = [
+    "DEFAULT_PROVENANCE",
+    "InstanceStatus",
+    "MetadataProviderService",
+    "NoMetadataSource",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +42,10 @@ ANSWER_LIFETIME = 5 * 60.0
 #: Answers held at once. Few, because one long series is a megabyte or two and an
 #: idle host keeps what it holds until the next question.
 ANSWERS_HELD = 16
+
+
+class NoMetadataSource(LookupError):
+    """No enabled instance could answer this, running or not."""
 
 
 class MetadataProviderService(PluginInstanceService[MetadataProvider]):
@@ -101,9 +110,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         so a broken source never reads as "nothing matched".
         """
 
-        keys = self.capable_keys(frozenset({"search", request.kind.value}))
+        required = frozenset({"search", request.kind.value})
+        keys = self.capable_keys(required)
         if not keys:
-            raise LookupError(
+            absent = LookupError if self._has_enabled_source(required) else NoMetadataSource
+            raise absent(
                 f"no enabled metadata provider is configured for {request.kind.value} search"
             )
         seen: set[tuple[str, str]] = set()
@@ -129,6 +140,23 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         if failure is not None and not found:
             raise failure
         return tuple(found)
+
+    def _has_enabled_source(self, required: frozenset[str]) -> bool:
+        """Whether an instance somebody enabled covers ``required``, running or not.
+
+        One whose plugin is gone says nothing of what it covered, so it counts.
+        """
+
+        for instance in self._store.list():
+            if not instance.enabled:
+                continue
+            try:
+                manifest = self._registry.manifest(instance.plugin_id)
+            except LookupError:
+                return True
+            if required <= manifest.capabilities:
+                return True
+        return False
 
     def resolve(self, request: MetadataLookup) -> MetadataResult | None:
         """Resolve through configured providers in priority order declaring the exact capability set."""

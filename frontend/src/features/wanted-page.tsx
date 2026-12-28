@@ -126,6 +126,7 @@ function WantedTitles({
   // Whole rows rather than keys: the review step names what is about to happen,
   // and a title that paged out of view still has to be nameable.
   const [selected, setSelected] = useState<readonly WantedTitle[]>([])
+  const acquires = useAcquisition()
   // Selection exists for Search, a library write (ADR-0054).
   const canManage = usePermission('library.manage')
   // The last host read of each page (filters included) this view has seen.
@@ -149,6 +150,8 @@ function WantedTitles({
       new Map(reads).set(readKey, { at: query.dataUpdatedAt, rows: new Set(current.keys()) }),
     )
   }
+  // One ticked before the host said what it searches for is not sent.
+  const chosen = selected.filter((row) => acquires(row.owner))
   const statusTargets = [
     ...new Set([...(query.data?.items ?? []), ...selected].map((row) => row.target)),
   ]
@@ -173,7 +176,7 @@ function WantedTitles({
             setSelected((current) => current.filter((row) => !targets.includes(row.target)))
           }
           scope={scope}
-          selection={selected}
+          selection={chosen}
           statusUnavailable={statusPending || operations.isError}
         />
       ) : null}
@@ -192,7 +195,7 @@ function WantedTitles({
             operations={operations.data ?? []}
             page={page}
             scope={scope}
-            selected={selected}
+            selected={chosen}
             size={paging.size}
             statusUnavailable={statusPending || operations.isError}
           />

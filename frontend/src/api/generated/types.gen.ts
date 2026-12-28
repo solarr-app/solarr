@@ -6999,6 +6999,10 @@ export type UnavailableKindResponse = {
      */
     kind: string;
     /**
+     * No Source
+     */
+    no_source: boolean;
+    /**
      * Reason
      */
     reason: string;

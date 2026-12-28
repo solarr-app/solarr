@@ -213,7 +213,11 @@ test('a kind with no configured provider is named rather than read as no matches
       candidates: [],
       term: 'b',
       unavailable: [
-        { kind: 'series', reason: 'no enabled metadata provider is configured for series search' },
+        {
+          kind: 'series',
+          reason: 'no enabled metadata provider is configured for series search',
+          no_source: false,
+        },
       ],
     }),
   })
@@ -240,8 +244,8 @@ test('one configuration failure is reported once, however many kinds it stopped'
       candidates: [],
       term: 'severance',
       unavailable: [
-        { kind: 'movie', reason: 'no enabled metadata provider is configured' },
-        { kind: 'series', reason: 'no enabled metadata provider is configured' },
+        { kind: 'movie', reason: 'no enabled metadata provider is configured', no_source: false },
+        { kind: 'series', reason: 'no enabled metadata provider is configured', no_source: false },
       ],
     }),
   })
@@ -256,7 +260,7 @@ test('a kind that answered still shows its results beside the one that did not',
   stubHost({
     '/api/v1/metadata/search': json({
       ...candidates,
-      unavailable: [{ kind: 'series', reason: 'the series provider timed out' }],
+      unavailable: [{ kind: 'series', reason: 'the series provider timed out', no_source: false }],
     }),
   })
 
@@ -998,4 +1002,43 @@ test('the kinds that can be narrowed to are the ones the host lists', async () =
   ])
   await userEvent.click(screen.getByRole('option', { name: 'Audiobook' }))
   expect(onSearch).toHaveBeenCalledWith({ kind: 'audiobook' })
+})
+
+const unsourced = {
+  kind: 'audiobook',
+  no_source: true,
+  reason: 'no enabled metadata provider is configured for audiobook search',
+}
+
+test('a kind with no source is one quiet line when the others could be searched', async () => {
+  stubHost({
+    '/api/v1/metadata/search': json({ candidates: [], term: 'b', unavailable: [unsourced] }),
+  })
+
+  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
+    initialPath: '/add',
+  })
+
+  expect(await screen.findByText(/No source for audiobooks\./)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Add one' })).toHaveAttribute(
+    'href',
+    '/settings/metadata-sources',
+  )
+  expect(screen.queryByText('Audiobook could not be searched')).not.toBeInTheDocument()
+  expect(screen.getByText('Nothing matched “b”')).toBeInTheDocument()
+  await expectNoAccessibilityViolations(container)
+})
+
+test('a kind that was asked for by name keeps its whole refusal', async () => {
+  stubHost({
+    '/api/v1/metadata/search': json({ candidates: [], term: 'b', unavailable: [unsourced] }),
+  })
+
+  renderApp(<AddPage onSearch={vi.fn()} search={{ ...search, kind: 'audiobook' }} />, {
+    initialPath: '/add',
+  })
+
+  expect(await screen.findByText('Audiobook could not be searched')).toBeInTheDocument()
+  expect(screen.getByText(unsourced.reason)).toBeInTheDocument()
+  expect(screen.queryByText(/No source for/)).not.toBeInTheDocument()
 })

@@ -668,6 +668,8 @@ export type MetadataCandidate = {
 export type UnavailableKind = {
   kind: MediaKind
   reason: string
+  /** The host has no source for the kind at all, as opposed to one that failed. */
+  noSource: boolean
 }
 
 export type SearchAnswer = {
@@ -1227,7 +1229,11 @@ export function toSearchAnswer(row: SearchAnswerResponse): SearchAnswer {
   return {
     candidates: row.candidates.map(toMetadataCandidate),
     term: row.term,
-    unavailable: row.unavailable,
+    unavailable: row.unavailable.map((entry) => ({
+      kind: entry.kind,
+      noSource: entry.no_source,
+      reason: entry.reason,
+    })),
   }
 }
 
