@@ -19,6 +19,7 @@ from solarr.media import (
     TvModule,
     UnitCompleteness,
     UnitPart,
+    VideoContentClassifier,
     classifier_for,
 )
 from solarr.media_info import MediaFacts, UnreadableVideo
@@ -67,7 +68,7 @@ def test_video_classifier_yields_independent_units_for_multi_item_season_pack(
     files = [_video(tmp_path / f"Show.S01E0{number}.mkv", number) for number in (1, 2, 3)]
     files.append(_video(tmp_path / "Show.S01E01.sample.mkv", 1))
 
-    units = classifier_for(None).classify_transfer(files, requested_items=3)
+    units = VideoContentClassifier().classify_transfer(files, requested_items=3)
 
     assert [[part.source for part in unit.parts] for unit in units] == [
         [Path(name)] for name in files[:3]

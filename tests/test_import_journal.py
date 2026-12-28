@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -38,7 +38,12 @@ from solarr.storage import (
     create_library_engine,
     migrate,
 )
-from solarr.storage.import_journal import ImportJournalConflictError
+from solarr.storage.import_journal import (
+    CLOSED_PHASES,
+    OPEN_PHASES,
+    ImportJournalConflictError,
+    JournalPhase,
+)
 from solarr.transaction import commit_pending
 
 from .conftest import downgrade_to
@@ -370,6 +375,11 @@ def test_a_crash_during_recovery_recovers_again(tmp_path: Path, boundary: str) -
     library.recover()
 
     library.assert_new()
+
+
+def test_every_phase_is_either_open_or_closed() -> None:
+    assert OPEN_PHASES | CLOSED_PHASES == set(get_args(JournalPhase))
+    assert not OPEN_PHASES & CLOSED_PHASES
 
 
 def test_rows_with_every_name_are_committed_before_the_first_byte(tmp_path: Path) -> None:

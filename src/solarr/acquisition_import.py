@@ -11,7 +11,6 @@ import builtins
 import errno
 import logging
 import os
-import re
 import shutil
 import stat
 from collections.abc import Callable, Mapping, Sequence
@@ -21,7 +20,6 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 from time import monotonic, time
 from typing import Protocol
-from uuid import uuid4
 
 from solarr.acquisition_content import (
     NothingToImport,
@@ -39,6 +37,7 @@ from solarr.files import VIDEO_SUFFIXES, ItemFile
 from solarr.host import WriteCoordinator
 from solarr.import_publication import PlannedPart, PublicationRefusedError
 from solarr.library_folders import make_folders
+from solarr.managed_paths import STAGED_SUFFIX, staged_name
 from solarr.managed_paths import copy_regular as _copy_regular
 from solarr.media import (
     ClaimCoordinator,
@@ -75,7 +74,7 @@ from solarr.subtitle_files import (
     place_subtitles,
 )
 from solarr.transaction import commit_pending
-from solarr.unit_import import UnitImports, UnitPlan, refusal_message, waiting
+from solarr.unit_import import UnitImports, UnitPlan, refusal_message, refusal_note, waiting
 from solarr_parser import Revision
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, MetadataResult, Release
 
@@ -296,14 +295,11 @@ _NEVER_PLACED = frozenset(
     (errno.ENAMETOOLONG, errno.ENOTDIR, errno.EISDIR, errno.ELOOP, errno.EINVAL)
 )
 
-#: The unique part of a staged file's name (``_place``).
-_STAGED = re.compile(r"\.[0-9a-f]{32}\.solarr-import")
-
 
 def _os_reason(error: OSError | ValueError) -> str:
     """An error's text, the same for every attempt: a staged name differs in each."""
 
-    return _STAGED.sub("", str(error))
+    return STAGED_SUFFIX.sub("", str(error))
 
 
 def _failure_text(failures: Sequence[ImportFailure]) -> str:
@@ -330,9 +326,9 @@ def same_entry(old: Path, placed: Path) -> bool:
 class _UnitHeld(Exception):
     """A transfer with a unit the host cannot place yet: nothing of it is."""
 
-    def __init__(self, failure: ImportFailure) -> None:
-        super().__init__(failure.reason)
-        self.failure = failure
+    def __init__(self, name: str, reason: str, *, unseen: bool = False) -> None:
+        self.failure = ImportFailure(name, f"{name}: {reason}", unseen=unseen)
+        super().__init__(self.failure.reason)
 
 
 class _NeedsJournal(Exception):
@@ -368,7 +364,7 @@ def _require_complete(units: Sequence[ImportUnit], transfer: str, unread: frozen
                 else f"{len(left)} of {len(unit.parts)} files are not yet read by ffprobe"
             )
             unseen = any(not os.path.lexists(part.source) for part in unit.parts)
-            raise _UnitHeld(ImportFailure(name, f"{name}: {reason}", unseen=unseen))
+            raise _UnitHeld(name, reason, unseen=unseen)
     for unit in units:
         name = _unit_name(unit, transfer)
         if unit.completeness is UnitCompleteness.INVALID:
@@ -408,7 +404,7 @@ class _NeedsCopy(Exception):
 def _stage_copy_regular(source: Path, destination: Path) -> Path:
     """Stage a copy of ``source`` beside ``destination`` outside the write lock."""
 
-    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    staged = staged_name(destination)
     try:
         _copy_regular(source, staged)
     except BaseException:
@@ -424,7 +420,7 @@ def _stage_link_regular(source: Path, destination: Path) -> Path | None:
     fall back to copying outside ``WriteCoordinator._lock``.
     """
 
-    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    staged = staged_name(destination)
     try:
         os.link(source, staged, follow_symlinks=False)
     except OSError:
@@ -455,7 +451,7 @@ def _place_regular(source: Path, destination: Path, *, defer_copy: bool = False)
     # Stored state that precedes this effect is durable before it.
     commit_pending()
 
-    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    staged = staged_name(destination)
     try:
         try:
             os.link(source, staged, follow_symlinks=False)
@@ -988,10 +984,6 @@ class ImportPlacement:
         if not units:
             raise NothingToImport("completed transfer contains no file to import")
         _require_complete(units, record.query, readings.unread)
-        if module is None and len(units) > 1:
-            # Without its module nothing says which video is whose: the
-            # largest is the release's, as for a single requested item.
-            units = (max(units, key=lambda unit: unit.parts[0].source.stat().st_size),)
         # Several units are a pack: each is its own items' file (ADR-0061 Decision 9).
         pack = len(units) > 1
         source = units[0].parts[0].source
@@ -1032,11 +1024,8 @@ class ImportPlacement:
             if pack or names_its_own:
                 name = _unit_name(units[0], record.query)
                 raise _UnitHeld(
-                    ImportFailure(
-                        name,
-                        f"{name}: a release of several titles or items with files in "
-                        "parts cannot be imported",
-                    )
+                    name,
+                    "a release of several titles or items with files in parts cannot be imported",
                 )
             raise _NeedsJournal(self._plan_unit(record, layout, units[0], accepted, readings))
         if module is not None and (pack or names_its_own):
@@ -1071,10 +1060,7 @@ class ImportPlacement:
                 # The stored record keeps every requested item; this note is
                 # what says which of them the file did not become (ADR-0040
                 # Decision 8).
-                notes.append(
-                    f"refused for {len(refused)} of {len(record.item_keys)} items: "
-                    f"{refusal_message(refused)}"
-                )
+                notes.append(refusal_note(len(refused), len(record.item_keys), refused))
         destinations = [entry.destination for entry in placed]
         previous: set[str] = set()
         # Videos this import replaced under their own name: their subtitles
@@ -1172,9 +1158,7 @@ class ImportPlacement:
         if len(layout.relative_files) != len(unit.parts):
             # Only the stored name of one file is left.
             name = representative.name
-            raise _UnitHeld(
-                ImportFailure(name, f"{name}: the title's files can no longer be named")
-            )
+            raise _UnitHeld(name, "the title's files can no longer be named")
         parts: list[PlannedPart] = []
         for part, relative in zip(unit.parts, layout.relative_files, strict=True):
             destination = self._destination(
@@ -1255,7 +1239,7 @@ class ImportPlacement:
             if all(key in refused for key in record.item_keys):
                 raise _ImportRefused(refusal_message(refused))
             name = Path(entry.parts[0].source).name
-            raise _UnitHeld(ImportFailure(name, f"{name}: {refusal_message(refused)}"))
+            raise _UnitHeld(name, refusal_message(refused))
         for part in entry.parts:
             self._refuse_foreign_destination(entry.target, Path(part.destination), entry.item_keys)
 
@@ -1274,11 +1258,13 @@ class ImportPlacement:
         if not self._target_exists(record.target):
             raise LookupError("the title this download was for is no longer in the library")
 
-    def _revision(self, record: AcquisitionRecord) -> Revision:
+    def _revision(
+        self, record: AcquisitionRecord, policy: DecisionPolicy | None = None
+    ) -> Revision:
         release = record.release
         if release is None:
             return Revision()
-        reading = self._policy_for(record.target).reader.parse_title(release.title)
+        reading = (policy or self._policy_for(record.target)).reader.parse_title(release.title)
         return reading.revision if reading is not None else Revision()
 
     def _replace_subtitles(
@@ -1582,7 +1568,7 @@ class ImportPlacement:
         if record.quality is None or release is None:
             return {}
         policy = self._policy_for(record.target)
-        revision = self._revision(record)
+        revision = self._revision(record, policy)
         refused: dict[str, str] = {}
         for key in record.item_keys:
             present = self._files.get(record.target, key)
@@ -1724,8 +1710,7 @@ class ImportPlacement:
         release = record.release
         if record.quality is None or release is None:
             return
-        reading = self._policy_for(record.target).reader.parse_title(release.title)
-        revision = reading.revision if reading is not None else Revision()
+        revision = self._revision(record)
         size = path.stat().st_size if path.is_file() else release.size
         for item_key in item_keys:
             self._files.record(

@@ -30,11 +30,18 @@ from solarr.queue import (
     UnfinishedImport,
 )
 from solarr.storage import AcquisitionStore, ImportJournalStore, ItemFileStore, JournalEntry
-from solarr.storage.import_journal import path_key
+from solarr.storage.import_journal import JournalPhase, path_key
 from solarr.transaction import after_commit
 from solarr_parser import Revision
 
-__all__ = ["UnitImports", "UnitPlan", "refusal_message", "unfinished_import", "waiting"]
+__all__ = [
+    "UnitImports",
+    "UnitPlan",
+    "refusal_message",
+    "refusal_note",
+    "unfinished_import",
+    "waiting",
+]
 
 # The pre-split name, which the diagnostic log shows as the component.
 logger = logging.getLogger("solarr.acquisition")
@@ -83,6 +90,12 @@ def refusal_message(refused: Mapping[str, str]) -> str:
     # Item keys are opaque identities, not words a person reads; the reasons
     # already name the qualities that decided.
     return "; ".join(dict.fromkeys(refused.values()))
+
+
+def refusal_note(missed: int, requested: int, refused: Mapping[str, str]) -> str:
+    """What a finished import says of the requested items it was not taken for."""
+
+    return f"refused for {missed} of {requested} items: {refusal_message(refused)}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +181,10 @@ class UnitImports:
         )
         path, size = header_of(parts)
         replaced = any(self._files.get(entry.target, key) is not None for key in entry.item_keys)
-        refused = self._refusals(record)
+        missed = [key for key in record.item_keys if key not in entry.item_keys]
+        # Asked before the files are recorded, which changes the answer.
+        refused = self._refusals(record) if missed else {}
+        revision = self._revision_of(record)
         for item_key in entry.item_keys:
             self._files.record(
                 ItemFile(
@@ -177,7 +193,7 @@ class UnitImports:
                     item_key,
                     path,
                     record.quality or _UNKNOWN_QUALITY,
-                    self._revision_of(record),
+                    revision,
                     size,
                     record.format_score,
                     "" if release is None else release.title,
@@ -187,13 +203,9 @@ class UnitImports:
                 )
             )
         notes = ["import complete"]
-        missed = [key for key in record.item_keys if key not in entry.item_keys]
         if missed:
             reasons = {key: reason for key, reason in refused.items() if key in missed}
-            notes.append(
-                f"refused for {len(missed)} of {len(record.item_keys)} items: "
-                f"{refusal_message(reasons)}"
-            )
+            notes.append(refusal_note(len(missed), len(record.item_keys), reasons))
         imported = self._store.update(
             replace(
                 record,
@@ -280,26 +292,24 @@ class UnitImports:
                 )
             return self._journal.open_entry(acquisition_id)
 
-    def finish_all(self) -> None:
-        """Reconcile every open entry, at startup; one failing stops no other."""
+    def finish_all(self, only: JournalPhase | None = None) -> None:
+        """Reconcile every open entry, at startup; one failing stops no other.
+
+        ``only`` leaves out the entries in other phases. The monitor finishes
+        the ``retiring`` ones: their records are written, so no import attempt
+        will.
+        """
 
         for entry in self._journal.open_entries():
-            self._finish_logged(entry)
-
-    def finish_retiring(self) -> None:
-        """Reconcile the entries whose records are written: no import attempt will."""
-
-        for entry in self._journal.open_entries():
-            if entry.phase == "retiring":
-                self._finish_logged(entry)
-
-    def _finish_logged(self, entry: JournalEntry) -> None:
-        try:
-            self.finish(entry.acquisition_id)
-        except Exception:
-            logger.exception(
-                "the unfinished import of acquisition %s was not reconciled", entry.acquisition_id
-            )
+            if only is not None and entry.phase != only:
+                continue
+            try:
+                self.finish(entry.acquisition_id)
+            except Exception:
+                logger.exception(
+                    "the unfinished import of acquisition %s was not reconciled",
+                    entry.acquisition_id,
+                )
 
     def refuse_held(
         self, target: LibraryTarget, item_keys: Sequence[str] = (), path: str | None = None

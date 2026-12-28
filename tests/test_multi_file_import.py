@@ -1229,17 +1229,26 @@ def test_every_refusal_says_why_and_the_way_out_of_an_unresolved_import(
         headers=HEADERS,
         json={"folder": str(host.incoming), "files": files},
     )
-    said = [
+    details = book.runtime.details.get(book.library_target)
+    assert details is not None
+    with pytest.raises(ImportUnfinishedError) as moved:
+        book.runtime.details.record(replace(details, path=f"{details.path} moved"))
+    of_the_title = [
         host.client.post("/api/v1/file-organization/preview", headers=HEADERS, json=body).json()[
             "detail"
         ],
         host.client.delete(
             f"/api/v1/library/movie/{key}?delete_files=true", headers=HEADERS
         ).json()["detail"],
-        manual.json()[0]["reason"],
-        book.record().import_failures[0].reason,
+        str(moved.value),
     ]
+    said = [*of_the_title, manual.json()[0]["reason"], book.record().import_failures[0].reason]
 
+    for message in of_the_title:
+        assert message.startswith(
+            "an import of this title is unfinished and the import needs a person: "
+        ), message
+        assert message.endswith("; to give up on the import, remove its queue entry"), message
     for message in said:
         assert "cannot publish" in message, message
         assert "remove its queue entry" in message, message
@@ -1455,32 +1464,6 @@ def test_a_failing_retirement_says_why_in_the_refusals(
 
     book.runtime.acquisition_monitor.reconcile()
     _assert_imported(book, transfer)
-
-
-@pytest.mark.parametrize("surface", ["organize", "removal", "move"])
-def test_a_refusal_of_an_unresolved_import_ends_with_the_way_out(
-    unfinished: Book, surface: str
-) -> None:
-    (unfinished.folder / "40.mp3").write_bytes(b"someone else's")
-    unfinished.run()
-    client = unfinished.host.client
-    key = unfinished.library_target.key
-    if surface == "organize":
-        body = {"target": {"owner": "movie", "key": key}}
-        answered = client.post("/api/v1/file-organization/preview", headers=HEADERS, json=body)
-        said = answered.json()["detail"]
-    elif surface == "removal":
-        url = f"/api/v1/library/movie/{key}?delete_files=true"
-        said = client.delete(url, headers=HEADERS).json()["detail"]
-    else:
-        details = unfinished.runtime.details.get(unfinished.library_target)
-        assert details is not None
-        with pytest.raises(ImportUnfinishedError) as raised:
-            unfinished.runtime.details.record(replace(details, path=f"{details.path} moved"))
-        said = str(raised.value)
-
-    assert said.startswith("an import of this title is unfinished and the import needs a person: ")
-    assert said.endswith("; to give up on the import, remove its queue entry"), said
 
 
 def test_the_offline_refusal_names_the_running_app(unfinished: Book) -> None:

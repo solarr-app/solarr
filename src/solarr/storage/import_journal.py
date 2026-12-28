@@ -29,6 +29,8 @@ from .snapshot import read_snapshot
 #: recovery met a file it cannot account for and waits for a person.
 JournalPhase = Literal["staging", "publishing", "retiring", "done", "rolled_back", "unresolved"]
 CLOSED_PHASES: frozenset[str] = frozenset({"done", "rolled_back"})
+#: Every other phase, listed so the query for them can use the index on phase.
+OPEN_PHASES: frozenset[str] = frozenset({"staging", "publishing", "retiring", "unresolved"})
 #: Each phase and the phases an entry may enter it from.
 _MOVES: dict[JournalPhase, frozenset[str]] = {
     "publishing": frozenset({"staging", "unresolved"}),
@@ -103,6 +105,14 @@ def path_key(path: str) -> str:
     return unicodedata.normalize("NFC", path).casefold()
 
 
+def _held_names(parts: Sequence[JournalPart], superseded: Sequence[SupersededPart]) -> set[str]:
+    """The names an entry holds: its destinations and what it supersedes."""
+
+    return {path_key(part.destination) for part in parts} | {
+        path_key(old.path) for old in superseded
+    }
+
+
 class ImportJournalStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -120,17 +130,12 @@ class ImportJournalStore:
 
         with store_session(self._engine) as session, session.begin():
             acquire_write_lock(session)
-            wanted = {path_key(part.destination) for part in parts}
-            wanted |= {path_key(old.path) for old in superseded}
+            wanted = _held_names(parts, superseded)
             for other in self._open(session):
                 if (
                     other.acquisition_id == acquisition_id
                     or (other.target == target and set(other.item_keys) & set(item_keys))
-                    or wanted
-                    & (
-                        {path_key(part.destination) for part in other.parts}
-                        | {path_key(old.path) for old in other.superseded}
-                    )
+                    or wanted & _held_names(other.parts, other.superseded)
                 ):
                     raise ImportJournalConflictError(
                         "an earlier import of these files is unfinished"
@@ -256,11 +261,7 @@ class ImportJournalStore:
         for entry in self.open_entries():
             if entry.target == target and wanted.intersection(entry.item_keys):
                 return entry
-            names = (
-                *(part.destination for part in entry.parts),
-                *(old.path for old in entry.superseded),
-            )
-            if key is not None and key in map(path_key, names):
+            if key is not None and key in _held_names(entry.parts, entry.superseded):
                 return entry
         return None
 
@@ -277,7 +278,7 @@ class ImportJournalStore:
     def _open(self, session: Session) -> tuple[JournalEntry, ...]:
         rows = session.scalars(
             select(ImportUnitJournalRow)
-            .where(ImportUnitJournalRow.phase.not_in(CLOSED_PHASES))
+            .where(ImportUnitJournalRow.phase.in_(OPEN_PHASES))
             .order_by(ImportUnitJournalRow.id)
         ).all()
         return tuple(self._value(session, row) for row in rows)

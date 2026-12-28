@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import shutil
 import stat
 import sys
 from pathlib import Path
+from uuid import uuid4
 
 __all__ = [
+    "STAGED_SUFFIX",
     "copy_regular",
     "fsync_where_supported",
     "open_directory_no_follow",
+    "staged_name",
     "unavailable_root",
 ]
 
@@ -21,6 +25,16 @@ __all__ = [
 # it for reading would refuse a library the process can otherwise reach. Other
 # platforms lack a portable search-only open and keep requiring read access.
 _TRAVERSE = os.O_PATH if sys.platform == "linux" else os.O_RDONLY
+
+
+#: What ``staged_name`` adds to a destination's name.
+STAGED_SUFFIX = re.compile(r"\.[0-9a-f]{32}\.solarr-import")
+
+
+def staged_name(destination: Path) -> Path:
+    """A new temporary name beside ``destination``, matched by ``STAGED_SUFFIX``."""
+
+    return destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
 
 
 def open_directory_no_follow(path: Path) -> int:

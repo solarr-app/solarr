@@ -830,7 +830,7 @@ def create_app(
                     lambda identifier: import_journal.open_entry(identifier) is not None,
                 ),
                 completed=CompletedDownloads(completed_download_settings, acquisition_removal),
-                finish_retiring=imports.units.finish_retiring,
+                finish_retiring=partial(imports.units.finish_all, "retiring"),
             )
 
             def dispatch_notification(event: ImportCompleted) -> None:

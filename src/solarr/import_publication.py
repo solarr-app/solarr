@@ -18,7 +18,6 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
-from uuid import uuid4
 
 from solarr.host import WriteCoordinator
 from solarr.library_folders import make_folders
@@ -26,6 +25,7 @@ from solarr.managed_paths import (
     copy_regular,
     fsync_where_supported,
     open_directory_no_follow,
+    staged_name,
     unavailable_root,
 )
 from solarr.media import LibraryTarget, PartRole
@@ -44,7 +44,6 @@ __all__ = [
     "CommitStep",
     "ImportPublisher",
     "PlannedPart",
-    "PublicationBusyError",
     "PublicationRefusedError",
     "RootUnavailableError",
     "Settlement",
@@ -62,10 +61,6 @@ _NOT_A_FILE = PartIdentity(-1, -1)
 
 class PublicationRefusedError(ValueError):
     """A unit that must not be published; nothing of it was."""
-
-
-class PublicationBusyError(PublicationRefusedError):
-    """Something else is moving or deleting the title's files just now."""
 
 
 class RootUnavailableError(OSError):
@@ -144,7 +139,7 @@ class ImportPublisher:
             # Asked in the write that commits the entry: whatever starts after
             # it finds the entry and refuses.
             if reason := self._busy(target):
-                raise PublicationBusyError(reason)
+                raise PublicationRefusedError(reason)
             superseded = self._recorded(target, item_keys)
             # An empty root with files on record is an unmounted drive. A first
             # import into an empty one is not.
@@ -167,11 +162,7 @@ class ImportPublisher:
                 tuple(
                     JournalPart(
                         str(part.source),
-                        str(
-                            part.destination.with_name(
-                                f"{part.destination.name}.{uuid4().hex}.solarr-import"
-                            )
-                        ),
+                        str(staged_name(part.destination)),
                         str(part.destination),
                         part.role,
                         part.position,
@@ -497,14 +488,8 @@ def _folder(root: Path, folder: Path) -> Generator[int]:
     """``folder`` under ``root``, following no link below the root (ADR-0045)."""
 
     parts = () if folder == root else _below(folder, root)
-    descriptor = open_directory_no_follow(root.resolve())
+    descriptor = open_directory_no_follow(root.resolve().joinpath(*parts))
     try:
-        for part in parts:
-            following = os.open(
-                part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor
-            )
-            os.close(descriptor)
-            descriptor = following
         yield descriptor
     finally:
         os.close(descriptor)

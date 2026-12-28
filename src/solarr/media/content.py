@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import Literal, Protocol, runtime_checkable
+from typing import Literal, Protocol, override, runtime_checkable
 
 from solarr.acquisition_content import content_files
 from solarr.media_info import MediaFacts
@@ -118,6 +118,16 @@ class VideoContentClassifier:
 class _WithoutFacet(VideoContentClassifier):
     def __init__(self, naming: _ImportNaming | None) -> None:
         self._naming = naming
+
+    @override
+    def classify_transfer(
+        self, files: Sequence[str], *, requested_items: int
+    ) -> tuple[ImportUnit, ...]:
+        # Without its module nothing says which video is whose: the largest is
+        # the release's, as for a single requested item.
+        if self._naming is None:
+            requested_items = 1
+        return super().classify_transfer(files, requested_items=requested_items)
 
     def import_layout(
         self, items: tuple[MediaItem, ...], file: FileFacts | None = None

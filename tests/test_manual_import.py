@@ -730,7 +730,7 @@ def test_a_failed_import_leaves_no_folders_or_staged_files_behind(
 
     with monkeypatch.context() as patched:
         patched.setattr(solarr.manual_import.os, "link", full)
-        patched.setattr(solarr.manual_import, "_copy_regular", full)
+        patched.setattr(solarr.manual_import, "copy_regular", full)
         failed = _run(
             client,
             host.source,

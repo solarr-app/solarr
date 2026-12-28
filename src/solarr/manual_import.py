@@ -17,7 +17,6 @@ import filecmp
 import logging
 import os
 import re
-import shutil
 import stat
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -25,7 +24,6 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from threading import Lock
 from typing import Literal, Protocol
-from uuid import uuid4
 
 from solarr.acquisition import AcquisitionService
 from solarr.acquisition_content import non_sample_videos
@@ -36,6 +34,7 @@ from solarr.files import VIDEO_SUFFIXES, ItemFile
 from solarr.formats import ReleaseContext
 from solarr.host import WriteCoordinator
 from solarr.library_folders import make_folders
+from solarr.managed_paths import copy_regular, staged_name
 from solarr.media import (
     ClaimCoordinator,
     ItemGroup,
@@ -254,14 +253,17 @@ def _stage(source: Path, destination: Path) -> Path:
     # Stored state that precedes this effect is durable before it.
     commit_pending()
 
-    staged = destination.with_name(f"{destination.name}.{uuid4().hex}.solarr-import")
+    staged = staged_name(destination)
     try:
         # Never follow a link: a source swapped since validation must not
         # import the link target.
         os.link(source, staged, follow_symlinks=False)
     except OSError:
         try:
-            _copy_regular(source, staged)
+            try:
+                copy_regular(source, staged)
+            except ValueError:
+                raise _Refused("source is not a regular file") from None
         except BaseException:
             staged.unlink(missing_ok=True)
             raise
@@ -282,18 +284,6 @@ def _publish(staged: Path, destination: Path) -> None:
             raise _Refused("destination already exists; refusing to overwrite it") from None
         os.rename(staged, destination)
         staged.unlink(missing_ok=True)
-
-
-def _copy_regular(source: Path, staged: Path) -> None:
-    """Copy bytes and times from a regular file opened without following links."""
-
-    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(descriptor, "rb") as reader:
-        if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
-            raise _Refused("source is not a regular file")
-        with open(staged, "xb") as writer:
-            shutil.copyfileobj(reader, writer, 1024 * 1024)
-    shutil.copystat(source, staged, follow_symlinks=False)
 
 
 def _regular_identity(path: Path) -> tuple[int, int, int, int]:
