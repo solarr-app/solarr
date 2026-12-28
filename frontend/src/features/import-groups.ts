@@ -57,8 +57,9 @@ export function isUnsureUnit(file: ManualImportFileResponse): boolean {
   return file.parts.length > 1 && file.proposal === null && file.reason !== ''
 }
 
-/** A unit taken apart: each of its files as a loose row. */
+/** A unit taken apart: each of its files as a loose row. One file stays as it is. */
 export function separate(file: ManualImportFileResponse): ManualImportFileResponse[] {
+  if (file.parts.length === 0) return [file]
   return file.parts.map((part) => ({ ...file, parts: [], path: part.path, size: part.size }))
 }
 
