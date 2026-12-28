@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from solarr.media import LibraryTarget, PartRole
 from solarr.transaction import acquire_write_lock, store_session
+from solarr_parser import Revision
 
 from .schema import ImportUnitJournalPartRow, ImportUnitJournalRow
 from .snapshot import read_snapshot
@@ -82,10 +83,58 @@ class SupersededPart:
 
 
 @dataclass(frozen=True, slots=True)
+class ManualInventory:
+    """What the records of a manual import will say, frozen before publishing.
+
+    The items and the files are the entry's own; an acquisition's entry has
+    none of this, since its acquisition says it.
+    """
+
+    quality: str
+    revision: Revision
+    release_title: str
+    format_score: int = 0
+
+
+def encode_inventory(inventory: ManualInventory) -> str:
+    revision = inventory.revision
+    return json.dumps(
+        {
+            "quality": inventory.quality,
+            "revision": [revision.version, revision.real, revision.is_repack],
+            "release_title": inventory.release_title,
+            "format_score": inventory.format_score,
+        }
+    )
+
+
+def decode_inventory(document: str) -> ManualInventory:
+    """The stored inventory; ``ValueError`` when it cannot be read as one."""
+
+    try:
+        value = json.loads(document)
+        quality, title = value["quality"], value["release_title"]
+        score = value["format_score"]
+        version, real, repack = value["revision"]
+        if not (
+            isinstance(quality, str)
+            and quality.strip()
+            and isinstance(title, str)
+            and all(type(number) is int for number in (score, version, real))
+            and type(repack) is bool
+        ):
+            raise ValueError("a field has the wrong type")
+        return ManualInventory(quality, Revision(version, real, repack), title, score)
+    except (KeyError, TypeError, ValueError, RecursionError) as error:
+        raise ValueError(f"unreadable import inventory: {error}") from error
+
+
+@dataclass(frozen=True, slots=True)
 class JournalEntry:
     id: int
     target: LibraryTarget
     item_keys: tuple[str, ...]
+    #: A manual entry has no acquisition; this is then its own unique key.
     acquisition_id: str
     root_path: str
     phase: JournalPhase
@@ -93,6 +142,12 @@ class JournalEntry:
     #: Both empty once the entry is closed.
     parts: tuple[JournalPart, ...]
     superseded: tuple[SupersededPart, ...]
+    #: As stored, unread: ``decode_inventory`` may refuse it.
+    inventory_json: str | None = None
+
+    @property
+    def is_manual(self) -> bool:
+        return self.inventory_json is not None
 
     @property
     def is_open(self) -> bool:
@@ -125,10 +180,12 @@ class ImportJournalStore:
         root_path: str,
         parts: Sequence[JournalPart],
         superseded: Sequence[SupersededPart],
+        inventory: ManualInventory | None = None,
     ) -> JournalEntry:
         """Open a ``staging`` entry, or refuse one that overlaps an open entry.
 
-        It replaces the download's earlier ``rolled_back`` entry.
+        It replaces the download's earlier ``rolled_back`` entry, and with an
+        ``inventory`` the earlier manual ones of the same items.
         """
 
         with store_session(self._engine) as session, session.begin():
@@ -145,10 +202,20 @@ class ImportJournalStore:
                     )
             # A download held for a lasting reason begins again at every poll:
             # only its latest rolled back attempt is kept.
+            same = (
+                (ImportUnitJournalRow.acquisition_id == acquisition_id,)
+                if inventory is None
+                else (
+                    # Each manual attempt has a key of its own.
+                    ImportUnitJournalRow.inventory_json.is_not(None),
+                    ImportUnitJournalRow.owner == target.owner,
+                    ImportUnitJournalRow.target_key == target.key,
+                    ImportUnitJournalRow.item_keys_json == json.dumps(list(item_keys)),
+                )
+            )
             session.execute(
                 delete(ImportUnitJournalRow).where(
-                    ImportUnitJournalRow.acquisition_id == acquisition_id,
-                    ImportUnitJournalRow.phase == "rolled_back",
+                    ImportUnitJournalRow.phase == "rolled_back", *same
                 )
             )
             row = ImportUnitJournalRow(
@@ -160,6 +227,7 @@ class ImportJournalStore:
                 phase="staging",
                 message="",
                 created=datetime.now(UTC).replace(tzinfo=None),
+                inventory_json=None if inventory is None else encode_inventory(inventory),
             )
             session.add(row)
             session.flush()
@@ -344,4 +412,5 @@ class ImportJournalStore:
             row.message,
             tuple(parts),
             tuple(superseded),
+            row.inventory_json,
         )

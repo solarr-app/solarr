@@ -31,6 +31,7 @@ from solarr.api import create_app
 from solarr.download_clients import DownloadClientService
 from solarr.events import DomainEvent, EventBus, ImportCompleted
 from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.import_publication import PlannedPart
 from solarr.library import TargetRemovalService
 from solarr.media import (
     FileFacts,
@@ -46,11 +47,13 @@ from solarr.media_info import MediaFacts
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportUnfinishedError
 from solarr.routes.kernel import Runtime
 from solarr.stalled_downloads import StalledDownloadConfiguration, StallEntry
-from solarr.storage import ItemFileStore, LibraryStore, create_library_engine
+from solarr.storage import ItemFileStore, LibraryStore, ManualInventory, create_library_engine
 from solarr.storage.file_organization import FileOrganizationStore
 from solarr.storage.import_journal import ImportJournalStore
+from solarr.unit_import import UnitPlan
 from solarr_cli.commands import _detached, _failed_outcomes
 from solarr_cli.output import as_text
+from solarr_parser import Revision
 from solarr_plugin_api import DownloadState, DownloadStatus
 
 from .conftest import pipeline_plugins
@@ -241,17 +244,17 @@ def _assert_untouched(book: Book) -> None:
 def _crash(monkeypatch: pytest.MonkeyPatch, boundary: str, after: int = 0) -> Generator[None]:
     """Stop the process in ``staging``, ``publishing`` or ``retiring``."""
 
-    name = {"staging": "_stage", "publishing": "_replace", "retiring": "_unlink"}[boundary]
+    name = {"staging": "_stage", "publishing": "_publish", "retiring": "_unlink"}[boundary]
     real = getattr(import_publication, name)
     calls: list[object] = []
 
-    def stop(*args: Any) -> Any:
+    def stop(*args: Any, **kwargs: Any) -> Any:
         if boundary == "retiring" and str(args[1]).endswith(".solarr-import"):
-            return real(*args)
+            return real(*args, **kwargs)
         calls.append(args)
         if len(calls) > after:
             raise Crash
-        return real(*args)
+        return real(*args, **kwargs)
 
     with monkeypatch.context() as patched:
         patched.setattr(import_publication, name, stop)
@@ -1720,3 +1723,78 @@ def test_pack_pre_stage_does_not_recopy_held_or_already_placed_files_across_thre
         ]
     finally:
         engine.dispose()
+
+
+def test_an_unfinished_manual_import_holds_the_title_until_a_restart_finishes_it(
+    host: Host, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = _book(host, transfer)
+    plan = UnitPlan(
+        book.library_target,
+        (book.item,),
+        book.folder.parent,
+        tuple(
+            PlannedPart(Path(source), book.folder / Path(source).name, "primary", position)
+            for position, source in enumerate(transfer.files)
+        ),
+    )
+    inventory = ManualInventory("hdtv-720p", Revision(), "Book")
+    real = import_publication._publish
+
+    def refuse(root: Path, staged: Path, destination: Path, **kwargs: Any) -> bool:
+        if destination.name == "17.mp3":
+            raise PermissionError("Permission denied")
+        return real(root, staged, destination, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(import_publication, "_publish", refuse)
+        published = book.runtime.imports.units.publish_manual(plan, inventory, lambda _entry: None)
+    assert published.entry.phase == "publishing"
+
+    key = book.target.split("/")[1]
+    organize = host.client.post(
+        "/api/v1/file-organization/preview",
+        headers=HEADERS,
+        json={"target": {"owner": "movie", "key": book.target.split("/")[1]}},
+    )
+    removal = host.client.delete(f"/api/v1/library/movie/{key}?delete_files=true", headers=HEADERS)
+    for refused in (organize, removal):
+        _refused(refused)
+        assert "repeat the manual import" in refused.json()["detail"]
+        assert "queue" not in refused.json()["detail"]
+    held = book.run()
+    assert held.state is AcquisitionState.GRABBED
+    assert "repeat the manual import" in held.message
+
+    with _restarted(book) as again:
+        assert again.runtime.imports.units.open_entries() == ()
+        assert again.recorded() == list(FORTY)
+        assert again.listing() == {**_sources(transfer), **UNMANAGED}
+
+
+def test_a_title_is_removed_without_its_files_while_a_manual_import_is_unfinished(
+    host: Host, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = _book(host, transfer)
+    plan = UnitPlan(
+        book.library_target,
+        (book.item,),
+        book.folder.parent,
+        tuple(
+            PlannedPart(Path(source), book.folder / Path(source).name, "primary", position)
+            for position, source in enumerate(transfer.files)
+        ),
+    )
+    with _crash(monkeypatch, "publishing", 16), pytest.raises(Crash):
+        book.runtime.imports.units.publish_manual(
+            plan, ManualInventory("hdtv-720p", Revision(), "Book"), lambda _entry: None
+        )
+    before = book.listing()
+    folder = book.folder
+    key = book.target.split("/")[1]
+
+    removed = host.client.delete(f"/api/v1/library/movie/{key}", headers=HEADERS)
+
+    assert removed.status_code == 200, removed.text
+    assert book.runtime.imports.units.open_entries() == ()
+    assert {path.name: path.read_bytes() for path in folder.iterdir()} == before

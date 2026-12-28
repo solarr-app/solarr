@@ -270,13 +270,15 @@ def _after_staging(library: Library, host: Host, _patched: pytest.MonkeyPatch) -
 
 def _before_first_replace(library: Library, host: Host, patched: pytest.MonkeyPatch) -> None:
     entry = host.publisher.stage(library.begin(host))
-    _crash_on(patched, os, "replace", 1)
+    _crash_on(patched, import_publication, "_publish", 1)
     host.publisher.publish(entry, library.commit(host))
 
 
 def _between_replaces(library: Library, host: Host, patched: pytest.MonkeyPatch) -> None:
     entry = host.publisher.stage(library.begin(host))
-    _crash_on(patched, os, "replace", _middle(len(library.new)) + (len(library.new) > 1))
+    _crash_on(
+        patched, import_publication, "_publish", _middle(len(library.new)) + (len(library.new) > 1)
+    )
     host.publisher.publish(entry, library.commit(host))
 
 
@@ -369,7 +371,10 @@ def test_a_crash_during_recovery_recovers_again(tmp_path: Path, boundary: str) -
     with pytest.MonkeyPatch.context() as patched, pytest.raises(Crash):
         CRASHES[boundary][0](library, library.host(), patched)
     with pytest.MonkeyPatch.context() as patched, pytest.raises(Crash):
-        _crash_on(patched, os, "unlink" if boundary.endswith("commit") else "replace", 3)
+        if boundary.endswith("commit"):
+            _crash_on(patched, os, "unlink", 3)
+        else:
+            _crash_on(patched, import_publication, "_publish", 3)
         library.recover()
 
     library.recover()
@@ -658,7 +663,7 @@ def test_a_refused_permission_while_publishing_waits_for_the_next_reconcile(
     entry = host.publisher.stage(library.begin(host))
 
     with pytest.MonkeyPatch.context() as patched, pytest.raises(PermissionError):
-        _crash_on(patched, os, "replace", 3, PermissionError("Permission denied"))
+        _crash_on(patched, import_publication, "_publish", 3, PermissionError("Permission denied"))
         host.publisher.publish(entry, library.commit(host))
 
     assert library.rows() == (["publishing"], 41)
@@ -676,7 +681,7 @@ def test_a_reason_that_stops_recovery_is_kept_on_the_entry(tmp_path: Path) -> No
     assert library.host().journal.open_entries()[0].message == "", "a crash states no reason"
 
     with pytest.MonkeyPatch.context() as patched, pytest.raises(PermissionError):
-        _crash_on(patched, os, "replace", 1, PermissionError("Permission denied"))
+        _crash_on(patched, import_publication, "_publish", 1, PermissionError("Permission denied"))
         library.recover()
 
     assert library.host().journal.open_entries()[0].message == "Permission denied"
@@ -948,6 +953,8 @@ def test_the_downgrade_refuses_while_an_entry_is_open(
     with pytest.raises(RuntimeError, match="unfinished"):
         downgrade_to(library.database, "0061_item_file_parts")
 
+    # The later revisions went down before 0062 refused; a start restores them.
+    migrate(library.database)
     host.publisher.reconcile(entry, library.commit(host))
     downgrade_to(library.database, "0061_item_file_parts")
     with closing(sqlite3.connect(library.database)) as connection:

@@ -1136,3 +1136,46 @@ def test_an_interrupted_0063_downgrade_can_be_run_again(
         downgrade_to(database, "0062_import_unit_journal")
         assert _everything(database) == expected, f"interrupted at step {step}"
     assert step > 4
+
+
+def test_an_interrupted_0064_migration_can_be_run_again_in_both_directions(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    from .conftest import downgrade_to
+
+    before = "0063_audiobook_catalog"
+    seeded = tmp_path / "seeded.db"
+    _migrate_to(seeded, before)
+    upgraded = tmp_path / "upgraded.db"
+    shutil.copyfile(seeded, upgraded)
+    _migrate_to(upgraded, "0064_manual_import_journal")
+    downgraded = tmp_path / "downgraded.db"
+    shutil.copyfile(upgraded, downgraded)
+    downgrade_to(downgraded, before)
+
+    def upgrade(database: Path) -> None:
+        _migrate_to(database, "0064_manual_import_journal")
+
+    def downgrade(database: Path) -> None:
+        downgrade_to(database, before)
+
+    for start, move, expected in (
+        (seeded, upgrade, _everything(upgraded)),
+        (upgraded, downgrade, _everything(downgraded)),
+    ):
+        for step in range(1, 20):
+            database = tmp_path / f"{move.__name__}-{step}.db"
+            shutil.copyfile(start, database)
+            with _interrupted_at(step):
+                try:
+                    move(database)
+                except _Interrupted:
+                    interrupted = True
+                else:
+                    interrupted = False
+            if not interrupted:
+                break
+            move(database)
+            assert _everything(database) == expected, f"{move.__name__} at step {step}"
+        assert step > 1
