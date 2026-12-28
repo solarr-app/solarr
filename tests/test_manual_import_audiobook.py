@@ -777,7 +777,7 @@ def test_each_kind_of_file_is_capped_by_itself(
 
 @pytest.mark.parametrize(
     "path",
-    ["Film (2001)/theme.mp3", "Film (2001)/Soundtrack/01.mp3", "Dune/theme.mp3"],
+    ["Film (2001)/theme.mp3", "Film (2001)/Soundtrack/01.mp3", "Film (2001)/OST/x/01.mp3"],
 )
 def test_a_companion_named_by_hand_is_refused(host: Host, book: Book, path: str) -> None:
     host.write("Film (2001)/Film (2001).mkv", b"film")
@@ -801,6 +801,102 @@ def test_audio_beside_a_video_in_the_scanned_folder_is_listed_but_not_proposed(
     assert unit["reason"]
     [preview] = _preview(book.client, host.source, [book.chosen("Dune.mp3")])
     assert preview["status"] == "ready"
+
+
+@pytest.mark.parametrize("video", ["Dune/CD1/interview.mp4", "Dune/interview.mp4"])
+def test_a_book_beside_a_video_keeps_all_its_discs_and_is_not_proposed(
+    host: Host, book: Book, video: str
+) -> None:
+    paths = [*book.chapters(2, "Dune/CD1"), *book.chapters(2, "Dune/CD2")]
+    host.write(video, b"film")
+
+    [unit] = [one for one in _listed(book.client, host.source).values() if one["parts"]]
+
+    assert [part["path"] for part in unit["parts"]] == paths
+    assert (unit["proposal"], unit["match"]) == (None, "ambiguous")
+    assert [candidate["target"] for candidate in unit["candidates"]] == [book.name]
+    assert "beside a video" in unit["reason"]
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[2])])
+    assert preview["status"] == "blocked"
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[0], paths)])
+    assert preview["status"] == "ready", preview["reason"]
+    assert len(preview["destinations"]) == 4
+
+
+def test_companions_of_no_title_are_left_out_and_cost_films_nothing(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    films = []
+    for number in range(2):
+        folder = f"Film {number} (2001)"
+        films.append(f"{folder}/Film {number} (2001).mkv")
+        host.write(films[-1], b"film")
+        for track in range(3):
+            host.write(f"{folder}/Extras/{track:02} - Song.mp3", b"song")
+    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 2)
+
+    scan = _scan(book.client, host.source)
+
+    assert ([file["path"] for file in scan["files"]], scan["truncated"]) == (films, False)
+
+
+def test_a_book_beside_a_video_is_never_cut_short_by_the_cap(
+    host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = [*book.chapters(3, "Dune/CD1"), *book.chapters(2, "Dune/CD2")]
+    host.write("Dune/CD1/interview.mp4", b"film")
+    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 2)
+
+    scan = _scan(book.client, host.source)
+
+    [unit] = [file for file in scan["files"] if file["path"].endswith(".mp3")]
+    assert unit["proposal"] is None
+    assert "may be missing" in unit["reason"]
+    [preview] = _preview(book.client, host.source, [book.chosen(paths[-2], paths[-2:])])
+    assert preview["status"] == "blocked"
+    assert "may be missing" in preview["reason"]
+
+
+@pytest.mark.parametrize("name", ["theme-music", "Soundtrack", "soundtracks", "OST"])
+def test_a_theme_or_soundtrack_is_ignored_only_beside_a_video(
+    host: Host, book: Book, name: str
+) -> None:
+    host.write(f"{name}/Dune.m4b", b"book")
+    host.write("Dune/Theme.m4b", b"book")
+
+    assert sorted(_listed(book.client, host.source)) == sorted(
+        ["Dune/Theme.m4b", f"{name}/Dune.m4b"]
+    )
+
+    host.write("Film (2001).mkv", b"film")
+    host.write("Dune/Film (2001).mkv", b"film")
+
+    assert sorted(_listed(book.client, host.source)) == ["Dune/Film (2001).mkv", "Film (2001).mkv"]
+
+
+@pytest.mark.parametrize(
+    "loose", [("Dune.mp3", "Emma.mp3"), ("Dune.mp3", "Dune 2.mp3")], ids=["two", "sequel"]
+)
+def test_other_names_beside_disc_folders_are_not_proposed(
+    host: Host, book: Book, loose: tuple[str, str]
+) -> None:
+    for name in (*loose, "Part 1/x.mp3"):
+        host.write(f"Dune/{name}", b"x")
+
+    [unit] = _scan(book.client, host.source)["files"]
+
+    assert len(unit["parts"]) == 3
+    assert unit["proposal"] is None
+    assert unit["reason"]
+
+
+def test_chapters_beside_disc_folders_stay_one_book(host: Host, book: Book) -> None:
+    book.chapters(2)
+    book.chapters(2, "Dune/CD2")
+
+    [unit] = _scan(book.client, host.source)["files"]
+
+    assert (len(unit["parts"]), unit["proposal"]["status"]) == (4, "ready")
 
 
 # -- copies and files already in place ---------------------------------------

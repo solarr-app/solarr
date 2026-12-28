@@ -76,6 +76,8 @@ _PART_FOLDER_RE = re.compile(
 #: A manual import keeps volumes apart; only these divide one book.
 _DISC_FOLDER_RE = re.compile(r"^(?:disc|disk|cd|part|pt)[ ._-]*\d+$", re.IGNORECASE)
 _VOLUME_FOLDER_RE = re.compile(r"^vol(?:ume)?[ ._-]*\d+$", re.IGNORECASE)
+#: Folders that hold a film's or a series' music.
+_SOUND_FOLDERS = frozenset({"theme-music", "soundtrack", "soundtracks", "ost"})
 #: What may stand between a chapter's number and its title.
 _CHAPTER_SEPARATOR_RE = re.compile(r"\s*(?:[-–._)\]:]|$)")
 _GENERIC_TRACK_STEM_RE = re.compile(
@@ -278,7 +280,11 @@ def _manual_units(root: Path, files: Sequence[Path]) -> list[ImportUnit]:
             else:
                 units.append(unit)
         elif any(part.source.parent != folder for part in parts):
-            units.append(ImportUnit(parts, representative=first, folder=folder))
+            unit = ImportUnit(parts, representative=first, folder=folder)
+            loose = [part.source for part in parts if part.source.parent == folder]
+            if loose and not _one_book(folder, loose):
+                unit = _unsure(unit, "files lie both here and in disc folders; name the book's")
+            units.append(unit)
         else:
             units.extend(_folder_units(folder, [part.source for part in parts]))
     for alike in m4b.values():
@@ -298,6 +304,11 @@ def _manual_units(root: Path, files: Sequence[Path]) -> list[ImportUnit]:
 
 def _unsure(unit: ImportUnit, reason: str) -> ImportUnit:
     return replace(unit, completeness=UnitCompleteness.AMBIGUOUS, reason=reason)
+
+
+def _one_book(folder: Path, files: Sequence[Path]) -> bool:
+    units = _folder_units(folder, files)
+    return len(units) == 1 and units[0].completeness is UnitCompleteness.COMPLETE
 
 
 def _folder_units(folder: Path, files: Sequence[Path]) -> list[ImportUnit]:
@@ -724,9 +735,13 @@ class AudiobookModule:
     #: Audio beside a video is its theme, soundtrack or extra.
     yields_to: frozenset[str] = VIDEO_SUFFIXES
 
-    def ignores(self, path: Path) -> bool:
-        return path.stem.casefold() == "theme" or any(
-            folder.casefold() == "theme-music" for folder in path.parts[:-1]
+    def ignored_beside(self, path: Path) -> tuple[Path, ...]:
+        """A ``theme.*`` file's own folder, and the folder holding each theme or
+        soundtrack folder above it. A book may be called either."""
+
+        own = (path.parent,) if path.stem.casefold() == "theme" else ()
+        return own + tuple(
+            folder.parent for folder in path.parents if folder.name.casefold() in _SOUND_FOLDERS
         )
 
     def __init__(

@@ -280,6 +280,10 @@ class _Folder:
         return None if why is None else f"this folder holds {why}, so files may be missing"
 
 
+#: The suffixes of the regular files in a folder.
+_Suffixes = Callable[[Path], frozenset[str]]
+
+
 class _Refused(Exception):
     """A per-file refusal whose message is the reason a reader sees."""
 
@@ -287,18 +291,20 @@ class _Refused(Exception):
 class _Tree:
     """The scanned folder, walked once and grouped once for each kind of file."""
 
-    def __init__(self, root: Path, walk: Callable[[], _Folder]) -> None:
+    def __init__(self, root: Path, walk: Callable[[], _Folder], suffixes_in: _Suffixes) -> None:
         self.root = root
         self.walk = cache(walk)
-        self._suffixes_in = cache(_folder_suffixes)
+        self._suffixes_in = suffixes_in
         self._units: dict[frozenset[str], tuple[ImportUnit, ...]] = {}
         self._holding: dict[frozenset[str], dict[Path, ImportUnit]] = {}
 
-    def companion(self, classifier: ContentClassifier, source: Path) -> bool:
-        """Whether the walk leaves ``source`` out as a companion of other files."""
+    def ignored(self, classifier: ContentClassifier, source: Path) -> bool:
+        return _ignored(classifier, source, self._suffixes_in)
 
-        if classifier.ignores(source):
-            return True
+    def companion(self, classifier: ContentClassifier, source: Path) -> bool:
+        """Whether ``source`` lies beside files its own only accompany: in its
+        folder, or one between it and the scanned folder."""
+
         folder = source.parent
         while classifier.yields_to and folder != self.root:
             if classifier.yields_to & self._suffixes_in(folder):
@@ -322,6 +328,12 @@ class _Tree:
                 part.source: unit for unit in self.units(classifier) for part in unit.parts
             }
         return self._holding[suffixes].get(source)
+
+
+def _ignored(classifier: ContentClassifier, source: Path, suffixes_in: _Suffixes) -> bool:
+    return any(
+        classifier.yields_to & suffixes_in(folder) for folder in classifier.ignored_beside(source)
+    )
 
 
 def _folder(value: str) -> Path:
@@ -467,11 +479,15 @@ class ManualImportService:
             coordinator = coordinators.setdefault(
                 id(kind), ClaimCoordinator(tuple(kind.modules.values()))
             )
-            scanned.append(self._scanned(root, unit, kind, coordinator, modules, tree.walk(), live))
+            file = self._scanned(root, unit, kind, coordinator, modules, tree, live)
+            if file is not None:
+                scanned.append(file)
         return ScanResult(str(root), tuple(scanned), tree.walk().truncated)
 
     def _tree(self, root: Path, modules: Mapping[str, ImportableModule]) -> _Tree:
-        return _Tree(root, partial(self._walk, root, _kinds(modules)))
+        suffixes_in = cache(_folder_suffixes)
+        walk = partial(self._walk, root, _kinds(modules), suffixes_in)
+        return _Tree(root, walk, suffixes_in)
 
     def _scanned(
         self,
@@ -480,10 +496,13 @@ class ManualImportService:
         kind: _Kind,
         coordinator: ClaimCoordinator,
         modules: dict[str, ImportableModule],
-        walk: _Folder,
+        tree: _Tree,
         live: Sequence[AcquisitionRecord],
-    ) -> ScannedFile:
+    ) -> ScannedFile | None:
+        """What a scan lists for ``unit``; None for a companion of no title."""
+
         classifier = kind.classifier
+        walk = tree.walk()
         paths = tuple(part.source.relative_to(root).as_posix() for part in unit.parts)
         sizes = [part.source.stat(follow_symlinks=False).st_size for part in unit.parts]
         several = len(paths) > 1
@@ -496,14 +515,18 @@ class ManualImportService:
             else ()
         )
         candidates = self._candidates(coordinator, kind.modules, root, paths[0], several=several)
+        companion = any(tree.companion(classifier, part.source) for part in unit.parts)
+        if companion and not candidates:
+            return None
         reading = None if candidates else classifier.unmatched_title_reading(root, unit)
         reason = unit.reason
         proposable = unit.completeness is UnitCompleteness.COMPLETE
-        if classifier.yields_to & walk.beside and any(
-            part.source.parent == root for part in unit.parts
+        if companion or (
+            classifier.yields_to & walk.beside
+            and any(part.source.parent == root for part in unit.parts)
         ):
             proposable = False
-            reason = "this lies beside other media; choose it only if it is a title of its own"
+            reason = "this lies beside a video; choose it only if it is a title of its own"
         if unit.folder is not None:
             reason = walk.missing(unit.folder, classifier.content_suffixes) or reason
         match: MatchState = "unmatched"
@@ -535,17 +558,20 @@ class ManualImportService:
         return {module.owner: module for module in self._modules()}
 
     @staticmethod
-    def _walk(root: Path, kinds: tuple[_Kind, ...]) -> _Folder:
+    def _walk(root: Path, kinds: tuple[_Kind, ...], suffixes_in: _Suffixes) -> _Folder:
         """The files of each kind below ``root``, up to ``MAX_FILES`` of each.
 
-        A file that is only the companion of others is not listed, nor counted.
+        Companions of other files are capped apart, so they never cost the
+        others a place: one left out marks its folder unread and does not
+        truncate the scan.
         """
 
         taken = {
             suffix: kind.classifier for kind in kinds for suffix in kind.classifier.content_suffixes
         }
         found: list[Path] = []
-        listed_of: Counter[frozenset[str]] = Counter()
+        #: By kind, and whether the files are companions.
+        listed_of: Counter[tuple[frozenset[str], bool]] = Counter()
         capped: set[frozenset[str]] = set()
         unread: dict[Path, str] = {}
         beside: frozenset[str] = frozenset()
@@ -578,7 +604,7 @@ class ManualImportService:
                             if entry.is_symlink() and entry.is_dir():
                                 unread[directory] = "a symbolic link, which is not imported"
                             continue
-                        if classifier.yields_to & held or classifier.ignores(Path(entry.path)):
+                        if _ignored(classifier, Path(entry.path), suffixes_in):
                             continue
                         if entry.is_symlink():
                             unread[directory] = "a symbolic link, which is not imported"
@@ -589,10 +615,13 @@ class ManualImportService:
                 except OSError:
                     unread[directory] = "a file that cannot be read"
                     continue
+                companion = (
+                    not folder and classifier is not None and bool(classifier.yields_to & held)
+                )
                 try:
                     entry.name.encode("utf-8")
                 except UnicodeEncodeError:
-                    truncated = True
+                    truncated = truncated or not companion
                     unread[directory] = "a name that cannot be read"
                     continue
                 if folder:
@@ -604,11 +633,14 @@ class ManualImportService:
                     continue
                 assert classifier is not None
                 kind = classifier.content_suffixes
-                if listed_of[kind] == MAX_FILES:
-                    capped.add(kind)
-                    truncated = True
+                if listed_of[kind, companion] == MAX_FILES:
+                    if companion:
+                        unread[directory] = "more files beside videos than a scan reads"
+                    else:
+                        capped.add(kind)
+                        truncated = True
                     continue
-                listed_of[kind] += 1
+                listed_of[kind, companion] += 1
                 found.append(Path(entry.path))
             pending.extend((folder, depth + 1, held) for folder in reversed(subfolders))
         return _Folder(tuple(sorted(found)), truncated, unread, frozenset(capped), beside)
@@ -745,8 +777,8 @@ class ManualImportService:
         for source in sources:
             if source.suffix.lower() not in classifier.content_suffixes:
                 raise _Refused(f"this title does not take {source.suffix.lower()} files")
-            if tree.companion(classifier, source):
-                raise _Refused("this is a companion of other media, so it is not imported")
+            if tree.ignored(classifier, source):
+                raise _Refused("this is a companion of a video, so it is not imported")
         alone = classifier.group_manual_files(root, sources)
         if len(sources) > 1:
             return self._grouped(sources, alone, classifier, tree)

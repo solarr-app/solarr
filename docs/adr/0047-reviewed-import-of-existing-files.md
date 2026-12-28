@@ -186,11 +186,18 @@ of them in order. A film or an episode is a unit of one file and is imported as
 above.
 
 A module may say its files are only companions beside another kind's. An
-audiobook yields to video: audio in a folder that holds a video, at it or above
-it and below the scanned folder, is a film's theme or soundtrack and is not
-listed, and neither is `theme.*` or anything in `theme-music/`. Audio directly
-in a scanned folder that also holds a video is listed but not proposed. The
-2 000 file cap counts each kind by itself and companions not at all.
+audiobook yields to video. Audio is grouped as though no video were there, so a
+book always has all its discs; an entry is a companion when any of its files has
+a video in its own folder or in one between it and the scanned folder, the
+scanned folder excluded. A companion is never proposed: one that matches a title
+is listed with that match and says it lies beside a video, so a person can still
+choose it, and one that matches nothing is left out. Audio directly in a scanned
+folder that also holds a video is listed but not proposed. `theme.*`, and
+anything in a `theme-music`, `soundtrack`, `soundtracks` or `ost` folder, is not
+listed and cannot be imported where the folder holding the file, or holding that
+folder, also holds a video; elsewhere these are ordinary names. The 2 000 file
+cap counts each kind by itself and companions apart: a companion past it does
+not truncate the scan, but blocks the entry it may belong to.
 
 An audiobook is a folder's audio files, `CD`, `Disc`, `Disk` and `Part` folders
 folded into it; each `.m4b` is its own book, and each `Volume` folder is one of
@@ -203,6 +210,8 @@ folder belong together:
   cannot tell these from `01 - Book One`, `02 - Book Two`, so the review lists
   every file);
 - chapters lying beside other files are one entry that is not proposed;
+- files lying both beside and in disc folders are one entry, not proposed unless
+  the loose ones are one book by these rules;
 - any other files stay apart and are not proposed;
 - `.m4b` files of one numbered name are listed apart and not proposed.
 

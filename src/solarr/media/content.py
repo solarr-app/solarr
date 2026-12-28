@@ -93,8 +93,10 @@ class ContentClassifier(Protocol):
         """Suffixes of files beside which this module's files are only companions."""
         ...
 
-    def ignores(self, path: Path) -> bool:
-        """Whether a file of its suffixes is never one a manual import lists."""
+    def ignored_beside(self, path: Path) -> tuple[Path, ...]:
+        """The folders that make ``path`` no file for a manual import when one
+        of them holds a file of ``yields_to``; none unless a name says it may
+        be another title's theme or the like."""
         ...
 
     def classify_transfer(
@@ -180,8 +182,8 @@ class VideoContentClassifier:
     content_suffixes: frozenset[str] = VIDEO_SUFFIXES
     yields_to: frozenset[str] = frozenset()
 
-    def ignores(self, path: Path) -> bool:
-        return False
+    def ignored_beside(self, path: Path) -> tuple[Path, ...]:
+        return ()
 
     def classify_transfer(
         self, files: Sequence[str], *, requested_items: int

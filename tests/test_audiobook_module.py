@@ -726,9 +726,11 @@ def test_a_book_yields_to_videos_and_never_takes_theme_music() -> None:
     module = AudiobookModule("audiobook", (_book(),))
 
     assert ".mkv" in module.yields_to
-    assert module.ignores(Path("/incoming/Film/Theme.mp3"))
-    assert module.ignores(Path("/incoming/Film/Theme-Music/01.mp3"))
-    assert not module.ignores(Path("/incoming/Dune/01 - Theme.mp3"))
+    film = Path("/incoming/Film")
+    assert module.ignored_beside(film / "Theme.mp3") == (film,)
+    for name in ("Theme-Music", "Soundtrack", "soundtracks", "OST"):
+        assert module.ignored_beside(film / name / "01.mp3") == (film,)
+    assert module.ignored_beside(Path("/incoming/Dune/01 - Theme.mp3")) == ()
 
 
 def test_a_single_loose_book_and_loose_m4b_books_are_complete() -> None:
