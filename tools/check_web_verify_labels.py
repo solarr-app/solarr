@@ -49,6 +49,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "Arrakis.mp3",
         "Audible",
         "Audiobook categories",
+        "Audiobookshelf",
         # The folder a recording is filed in names who read it.
         "{Scott Brick}",
         "Blade Runner",
@@ -109,6 +110,7 @@ UNCHECKED: frozenset[str] = frozenset(
         # Fixture names joined with copy.
         "^No source for movies",
         r"\{Full Cast\}",
+        r"Dune \{Full Cast\}",
         "${library}/Verify Import Movie (2001)/Verify Import Movie (2001).mp4",
         "^(Retry|Remove|Block release:) Queue title 1",
         "Queue title 1 — ",

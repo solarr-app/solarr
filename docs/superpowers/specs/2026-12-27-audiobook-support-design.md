@@ -1,6 +1,7 @@
 # Audiobook support: architecture and design
 
-Status: accepted.
+Status: accepted; all four plans are delivered (#85, #86, #89, #90, #97 and the
+import notifications and Audiobookshelf pull request).
 
 ## Intent
 
