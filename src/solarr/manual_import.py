@@ -103,6 +103,10 @@ class ImportableModule(AcquirableModule, PresentableModule, Protocol):
     """A media module that claims, names and presents its targets."""
 
 
+def _owned(modules: Sequence[ImportableModule]) -> dict[str, ImportableModule]:
+    return {module.owner: module for module in modules}
+
+
 class InvalidImportFolder(ValueError):
     """The named folder is not one a scan or import may read."""
 
@@ -562,10 +566,10 @@ class ManualImportService:
 
     def _by_owner(self) -> dict[str, ImportableModule]:
         # Built once per operation: a module is a snapshot of its whole library.
-        return {module.owner: module for module in self._modules()}
+        return _owned(self._modules())
 
     def _every_owner(self) -> dict[str, ImportableModule]:
-        return {module.owner: module for module in self._all_modules()}
+        return _owned(self._all_modules())
 
     @staticmethod
     def _walk(root: Path, kinds: tuple[_Kind, ...], suffixes_in: _Suffixes) -> _Folder:

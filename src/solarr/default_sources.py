@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 
 from sqlalchemy import Engine
@@ -23,16 +22,19 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 DEFAULT_SOURCES_MARKER = "metadata.default_sources_offered"
-#: Key, name, plugin, and whether the offer needs it. TheTVDB comes before TVmaze:
-#: among the defaults the first added answers, and only TheTVDB has absolute numbers.
+#: A new host's sources: key, name, plugin, and whether the offer needs it. TheTVDB
+#: comes before TVmaze: among the defaults the first added answers, and only TheTVDB
+#: has absolute numbers.
 _SOURCES = (
     ("tmdb", "TMDB", "org.solarr.tmdb", True),
     ("tvdb", "TheTVDB", "org.solarr.tvdb", False),
     ("tvmaze", "TVmaze", "org.solarr.tvmaze", True),
-    ("audible", "Audible", "org.solarr.audible", False),
 )
-#: An owner's own source is offered at start only while its kind is on, and
-#: otherwise the first time it is switched on. The marker says it was.
+#: The source an optional media kind brings, by key: name and plugin. A new host
+#: has none of those kinds on.
+_KIND_SOURCES = {"audible": ("Audible", "org.solarr.audible")}
+#: An owner's own source is offered the first time its kind is switched on. The
+#: marker says it was.
 _KIND_MARKER = "metadata.default_source_offered."
 
 
@@ -40,14 +42,8 @@ def offer_default_metadata_sources(
     engine: Engine,
     writes: WriteCoordinator,
     providers: MetadataProviderService,
-    *,
-    kind_sources: Mapping[str, str],
-    enabled: Callable[[str], bool],
 ) -> bool:
     """Give a new host TMDB, TheTVDB and TVmaze, so titles can be found at once.
-
-    ``kind_sources`` names, by owner, the source a media kind brings with it: it
-    is among them only where ``enabled`` says the kind is on.
 
     Offered once: the marker keeps a removed source removed, even on a host that
     looks new again. A build with no shared TheTVDB key offers the others. One
@@ -70,10 +66,7 @@ def offer_default_metadata_sources(
     try:
         with ExitStack() as workers:
             sources: list[tuple[PluginInstance, PreparedPlugin]] = []
-            withheld = {key for owner, key in kind_sources.items() if not enabled(owner)}
             for key, name, plugin, needed in _SOURCES:
-                if key in withheld:
-                    continue
                 try:
                     version = providers.configuration_version(plugin)
                     prepared = workers.enter_context(providers.prepare_plugin(plugin, version, {}))
@@ -90,10 +83,6 @@ def offer_default_metadata_sources(
                 # First, so a crash part-way leaves fewer sources, never a
                 # second offer.
                 mark()
-                added = {source.key for source, _prepared in sources}
-                for owner, key in kind_sources.items():
-                    if key in added:
-                        settings.set(_KIND_MARKER + owner, "true")
                 for source, prepared in sources:
                     providers.add(source, prepared=prepared)
 
@@ -137,7 +126,7 @@ def offer_kind_metadata_source(
     def mark() -> None:
         settings.set(marker, "true")
 
-    _, name, plugin, _needed = next(source for source in _SOURCES if source[0] == key)
+    name, plugin = _KIND_SOURCES[key]
     try:
         if providers.has_source(capability) or any(
             status.instance.plugin_id == plugin for status in providers.list()

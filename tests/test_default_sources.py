@@ -1,4 +1,4 @@
-"""A new host starts with TMDB, TheTVDB, TVmaze and Audible, once (ADR-0083)."""
+"""A new host starts with TMDB, TheTVDB and TVmaze, once (ADR-0083)."""
 
 from __future__ import annotations
 
@@ -18,8 +18,6 @@ from solarr.storage import (
     migrate,
 )
 from solarr_plugin_api import INDEXER_KIND
-
-from .conftest import enable_audiobooks
 
 API_KEY = "controlled-host-key"
 PASSWORD = "correct horse battery staple"
@@ -134,16 +132,6 @@ def test_a_host_from_before_the_thetvdb_key_does_not_gain_the_source(
     monkeypatch.setattr("solarr.builtins._tvdb_shared.SHARED_API_KEY", "controlled-shared-tvdb")
 
     # Still without an account, so only the marker says it is not new.
-    assert _sources(database) == DEFAULTS
-
-
-@pytest.mark.usefixtures("shared_tmdb_token")
-def test_a_new_host_with_audiobooks_on_starts_with_audible(tmp_path: Path) -> None:
-    database = tmp_path / "library.db"
-    enable_audiobooks(database)
-
-    assert _sources(database) == [*DEFAULTS, ("audible", "Audible", "org.solarr.audible")]
-    assert _sources(database, remove="audible") == DEFAULTS
     assert _sources(database) == DEFAULTS
 
 

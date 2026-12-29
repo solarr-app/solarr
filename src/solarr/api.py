@@ -1176,17 +1176,7 @@ def create_app(
                 media_kinds=media_kinds,
             )
             app.state.runtime = host_runtime
-            offer_default_metadata_sources(
-                engine,
-                writes,
-                metadata_providers,
-                kind_sources={
-                    descriptor.owner: descriptor.default_source
-                    for descriptor in media_types.descriptors
-                    if descriptor.default_source
-                },
-                enabled=media_types.enabled,
-            )
+            offer_default_metadata_sources(engine, writes, metadata_providers)
             _log_startup(database, providers)
             if initial_admin is not None:
                 _seed_first_admin(host_runtime.accounts, initial_admin)

@@ -616,18 +616,6 @@ def test_an_instance_whose_plugin_is_gone_does_not_stand_in_for_the_source(
         assert _audible_sources(client) == ["audible"]
 
 
-@pytest.mark.usefixtures("shared_tmdb_token")
-def test_a_source_added_at_start_and_removed_stays_removed(tmp_path: Path) -> None:
-    database = tmp_path / "library.db"
-    enable_audiobooks(database)
-    with TestClient(create_app(database, "api-secret")) as client:
-        assert _audible_sources(client) == ["audible"]
-        client.delete("/api/v1/metadata-providers/audible", headers=HEADERS).raise_for_status()
-        _switch(client, False)
-        _switch(client, True)
-        assert _audible_sources(client) == []
-
-
 def test_switching_announces_the_reads_that_depend_on_kinds(tmp_path: Path) -> None:
     app = _app(tmp_path / "library.db")
     with TestClient(app) as client:

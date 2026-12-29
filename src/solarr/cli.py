@@ -55,7 +55,7 @@ from solarr.media import (
     TargetPresentation,
     TvRecord,
 )
-from solarr.media_kinds import enabled_setting
+from solarr.media_kinds import saved_on
 from solarr.media_types import OPTIONAL_OWNERS
 from solarr.naming import NamingService
 from solarr.native import (
@@ -412,8 +412,7 @@ def _resolve(
             store.tv_module("tv"),
             store.audiobook_module("audiobook"),
         )
-        if module.owner not in OPTIONAL_OWNERS
-        or settings.get(enabled_setting(module.owner)) == "true"
+        if module.owner not in OPTIONAL_OWNERS or saved_on(settings, module.owner)
     )
     coordinator = ClaimCoordinator(modules)
     by_owner = {module.owner: module for module in modules}

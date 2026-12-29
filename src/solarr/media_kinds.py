@@ -15,6 +15,7 @@ __all__ = [
     "MediaKindSettings",
     "SwitchableKinds",
     "enabled_setting",
+    "saved_on",
 ]
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,12 @@ def enabled_setting(owner: str) -> str:
     """The host setting holding whether ``owner`` is on; unsaved is off."""
 
     return f"media_kind.enabled.{owner}"
+
+
+def saved_on(settings: SettingValues, owner: str) -> bool:
+    """Whether ``owner`` is saved as on."""
+
+    return settings.get(enabled_setting(owner)) == "true"
 
 
 class MediaKindDisabled(ValueError):
@@ -81,7 +88,7 @@ class MediaKindSettings:
         # Keeps what is saved and what is held in one order.
         self._lock = Lock()
         for owner in kinds.owners:
-            if kinds.optional(owner) and settings.get(enabled_setting(owner)) == "true":
+            if kinds.optional(owner) and saved_on(settings, owner):
                 kinds.switch(owner, on=True)
 
     def set_enabled(self, owner: str, enabled: bool) -> None:
