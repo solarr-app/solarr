@@ -1,0 +1,454 @@
+"""A person asks for a title: the rules, the one write and the search after it.
+
+A request changes the library on behalf of someone who may not see it. The
+source is asked first, with no lock held. Permission, limit, the title itself,
+its monitoring and the recorded rows then change in one host write, so that all
+of it happens or none. Every refusal about a title reads the same to the person,
+and its reason goes to the log.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Literal, Protocol
+
+from solarr.accounts import Account, AccountService, RequestAllowance
+from solarr.availability import AvailabilityGate
+from solarr.discovery import DiscoveryService, ResolvedTitle
+from solarr.host import WriteCoordinator
+from solarr.item_state import live_items, unreleased_items, whole_files
+from solarr.library import LibraryDetailService
+from solarr.log_text import strip_urls
+from solarr.media import LibraryTarget, RequestableModule
+from solarr.media.presentation import presented_items
+from solarr.media_types import MediaKindDisabled, MediaTypeDescriptor, MediaTypeRegistry
+from solarr.queue import AcquisitionRecord
+from solarr.request_identity import CannotTell, HeldTitleFinder
+from solarr.request_settings import RequestDefaults, RequestDefaultSettings
+from solarr.search_operations import SearchBusyError
+from solarr.storage.requests import NewRequest, RequestStore, TitleRequest
+from solarr.upgrades import ItemFileService
+from solarr_plugin_api import MetadataIdentifier, MetadataResult
+
+__all__ = ["RefusalCode", "Remaining", "RequestRefused", "RequestService"]
+
+logger = logging.getLogger(__name__)
+
+RefusalCode = Literal["not_requestable", "not_set_up", "kind_not_allowed", "limit_reached"]
+
+#: How long a request counts against its limit.
+LIMIT_WINDOW = timedelta(days=7)
+
+
+class RequestRefused(Exception):
+    """Nothing was changed. ``reason`` is for the log and may name what a
+    requester must not learn; only ``code`` and ``left`` may be answered."""
+
+    def __init__(self, code: RefusalCode, reason: str, *, left: int | None = None) -> None:
+        super().__init__(code)
+        self.code: RefusalCode = code
+        self.reason = reason
+        #: How many the limit still allows; only with ``limit_reached``.
+        self.left = left
+
+
+@dataclass(frozen=True, slots=True)
+class Remaining:
+    """What one person may still ask for of one media type."""
+
+    kind: str
+    set_up: bool
+    weekly_limit: int | None
+    #: None: no limit.
+    left: int | None
+
+
+class _Searches(Protocol):
+    def submit(self, target: LibraryTarget, item_keys: tuple[str, ...]) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _Outcome:
+    #: One row per part asked for, the ones held before included.
+    rows: tuple[TitleRequest, ...]
+    #: The title and the items of each newly requested part; None when nothing was new.
+    added: tuple[LibraryTarget, Mapping[str | None, tuple[str, ...]]] | None = None
+
+
+class RequestService:
+    def __init__(
+        self,
+        accounts: AccountService,
+        store: RequestStore,
+        defaults: RequestDefaultSettings,
+        media_types: MediaTypeRegistry,
+        discovery: DiscoveryService,
+        held: HeldTitleFinder,
+        details: LibraryDetailService,
+        files: ItemFileService,
+        writes: WriteCoordinator,
+        searches: _Searches,
+        availability: AvailabilityGate,
+        live: Callable[[], Sequence[AcquisitionRecord]],
+        being_removed: Callable[[], Collection[LibraryTarget]],
+        *,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._accounts = accounts
+        self._store = store
+        #: The admin's choice of folder and profile per media type.
+        self.defaults = defaults
+        self._media_types = media_types
+        self._discovery = discovery
+        self._held = held
+        self._details = details
+        self._files = files
+        self._writes = writes
+        self._searches = searches
+        self._availability = availability
+        self._live = live
+        self._being_removed = being_removed
+        self._clock = clock
+
+    def request(
+        self,
+        token: str,
+        kind: str,
+        identifier: MetadataIdentifier,
+        parts: Sequence[str] = (),
+    ) -> tuple[TitleRequest, ...]:
+        """Record what the session's account asks for, add and monitor it, and search.
+
+        ``parts`` are ``ItemGroup`` keys, none for a title that is not divided.
+        Parts the account already requested cost and change nothing. Raises
+        :class:`RequestRefused`.
+        """
+
+        asked = tuple(dict.fromkeys(parts))
+        who = "an unknown session"
+        try:
+            account = self._requester(token)
+            who = account.username
+            title = self._resolve(account, kind, identifier)
+            # Decoded now, not under the write lock.
+            self._held.warm()
+            outcome = self._writes.run(lambda: self._record(token, identifier, title, asked))
+        except RequestRefused as refusal:
+            logger.info(
+                "request by %s for %s %s:%r %s refused as %s: %s",
+                who,
+                kind,
+                identifier.namespace,
+                identifier.value,
+                list(asked),
+                refusal.code,
+                refusal.reason,
+            )
+            raise
+        if outcome.added is not None:
+            target, items = outcome.added
+            logger.info(
+                "%s requested %s %r (%s)%s, %s/%s",
+                who,
+                kind,
+                title.metadata.title,
+                title.metadata.year,
+                "".join(f", {part}" for part in items if part is not None),
+                target.owner,
+                target.key,
+            )
+            self._search(target, items)
+        return outcome.rows
+
+    def remaining(self, user_id: int) -> tuple[Remaining, ...]:
+        """What the account may ask for: one entry per allowed media type that is on."""
+
+        account = self._accounts.get(user_id)
+        return tuple(
+            Remaining(
+                allowance.kind,
+                self.defaults.get(allowance.kind) is not None,
+                allowance.weekly_limit,
+                self._left(user_id, allowance),
+            )
+            for allowance in self._accounts.request_allowances(account) or ()
+            if allowance.allowed
+        )
+
+    # -- the rules -----------------------------------------------------------
+
+    def _requester(self, token: str) -> Account:
+        principal = self._accounts.principal(token)
+        if principal is None or principal.account is None or not principal.allows("requests.own"):
+            raise RequestRefused("kind_not_allowed", "the session may not request")
+        return principal.account
+
+    def _kind(self, kind: str) -> MediaTypeDescriptor:
+        for descriptor in self._media_types.descriptors:
+            if descriptor.metadata_kind.value == kind:
+                if not self._media_types.enabled(descriptor.owner):
+                    raise RequestRefused("kind_not_allowed", f"{kind} is switched off")
+                return descriptor
+        raise RequestRefused("kind_not_allowed", f"there is no media type {kind!r}")
+
+    def _allowance(self, account: Account, kind: str) -> RequestAllowance | None:
+        for allowance in self._accounts.request_allowances(account) or ():
+            if allowance.kind == kind and allowance.allowed:
+                return allowance
+        return None
+
+    def _left(self, user_id: int, allowance: RequestAllowance) -> int | None:
+        if allowance.weekly_limit is None:
+            return None
+        counted = self._store.counted_since(user_id, allowance.kind, self._clock() - LIMIT_WINDOW)
+        return max(0, allowance.weekly_limit - counted)
+
+    def _resolve(
+        self, account: Account, kind: str, identifier: MetadataIdentifier
+    ) -> ResolvedTitle:
+        """Ask the source, for a media type the account could get an answer about."""
+
+        self._kind(kind)
+        if self._allowance(account, kind) is None and not any(
+            request.kind == kind for request in self._store.of_user(account.id)
+        ):
+            raise RequestRefused("kind_not_allowed", f"{kind} is not allowed to this account")
+        try:
+            return self._discovery.resolve(kind, identifier)
+        except MediaKindDisabled as error:
+            raise RequestRefused("kind_not_allowed", str(error)) from error
+        except Exception as error:
+            # Whatever a source or its plugin raises, the person reads one thing.
+            raise RequestRefused(
+                "not_requestable",
+                f"the source did not answer: {type(error).__name__}: {strip_urls(str(error))}",
+            ) from error
+
+    # -- the one write -------------------------------------------------------
+
+    def _record(
+        self,
+        token: str,
+        identifier: MetadataIdentifier,
+        title: ResolvedTitle,
+        asked: tuple[str, ...],
+    ) -> _Outcome:
+        # Read again: the source may have taken long enough for the admin to act.
+        account = self._requester(token)
+        kind = title.kind
+        self._kind(kind)
+        metadata = title.metadata
+        target = self._find(title.owner, metadata, asked)
+        previous = {
+            request.part: request
+            for request in self._store.of_user(account.id)
+            if target is not None and request.target == target
+        }
+        wanted: tuple[str | None, ...] = asked or (None,)
+        new = tuple(part for part in wanted if part not in previous)
+        if not new:
+            return _Outcome(tuple(previous[part] for part in wanted))
+        labels = self._labels(title.owner, target, metadata, new)
+
+        allowance = self._allowance(account, kind)
+        if allowance is None:
+            raise RequestRefused("kind_not_allowed", f"{kind} is not allowed to this account")
+        defaults = self.defaults.get(kind)
+        if defaults is None:
+            raise RequestRefused(
+                "not_set_up", f"the defaults for requested {kind} titles are unset"
+            )
+        left = self._left(account.id, allowance)
+        if left is not None and len(new) > left:
+            raise RequestRefused(
+                "limit_reached",
+                f"{len(new)} asked for with {left} of {allowance.weekly_limit} left",
+                left=left,
+            )
+
+        if target is None:
+            target, items = self._add(title, defaults, new)
+        else:
+            items = self._monitor(target, new)
+        now = self._clock()
+        identifiers = tuple(dict.fromkeys((identifier, *metadata.identifiers)))
+        for request in self._store.record(
+            [
+                NewRequest(
+                    account.id,
+                    target,
+                    kind,
+                    identifiers,
+                    metadata.title,
+                    metadata.year,
+                    part,
+                    labels.get(part),
+                    now,
+                )
+                for part in new
+            ]
+        ):
+            previous[request.part] = request
+        return _Outcome(tuple(previous[part] for part in wanted), (target, items))
+
+    def _find(
+        self, owner: str, metadata: MetadataResult, asked: tuple[str, ...]
+    ) -> LibraryTarget | None:
+        """The held title asked for, if it can be requested; None for one not held."""
+
+        try:
+            target = self._held.find(owner, metadata)
+        except CannotTell as error:
+            raise RequestRefused("not_requestable", str(error)) from error
+        if target is None:
+            return None
+        if target in self._being_removed():
+            raise RequestRefused("not_requestable", f"{target.owner}/{target.key} is being removed")
+        refusal = self._module(owner, target.key).request_refusal(target, metadata, asked)
+        if refusal is not None:
+            raise RequestRefused("not_requestable", f"{target.owner}/{target.key}: {refusal}")
+        return target
+
+    def _labels(
+        self,
+        owner: str,
+        target: LibraryTarget | None,
+        metadata: MetadataResult,
+        parts: tuple[str | None, ...],
+    ) -> Mapping[str | None, str]:
+        """The label of each part, after refusing parts the title does not have."""
+
+        groups = self._module(owner, "" if target is None else target.key).request_parts(metadata)
+        labels: dict[str | None, str] = {group.key: group.label for group in groups or ()}
+        known = {None} if groups is None else set(labels)
+        if unknown := [part for part in parts if part not in known]:
+            raise RequestRefused(
+                "not_requestable",
+                "the title is divided and no part was named"
+                if unknown == [None]
+                else f"the title has no part {', '.join(map(str, unknown))}",
+            )
+        return labels
+
+    def _add(
+        self, title: ResolvedTitle, defaults: RequestDefaults, parts: tuple[str | None, ...]
+    ) -> tuple[LibraryTarget, Mapping[str | None, tuple[str, ...]]]:
+        """Add the title, monitoring only what was asked for."""
+
+        try:
+            added = self._discovery.place(
+                title,
+                root_folder_key=defaults.root_folder_key,
+                profile_key=defaults.profile_key,
+                item_monitoring=False,
+                only_free_folder=True,
+            )
+        except ValueError as error:
+            # A folder that is taken, or metadata the library cannot hold.
+            raise RequestRefused("not_requestable", str(error)) from error
+        target = added.target
+        if not added.created:
+            raise RequestRefused(
+                "not_requestable", f"{target.owner}/{target.key} is held under other ids"
+            )
+        items = self._items(target, parts)
+        self._details.set_monitoring(
+            target, items={key: True for keys in items.values() for key in keys}
+        )
+        if None not in parts:
+            self._details.set_monitor_new_items(target, False)
+        return target, items
+
+    def _monitor(
+        self, target: LibraryTarget, parts: tuple[str | None, ...]
+    ) -> Mapping[str | None, tuple[str, ...]]:
+        """Monitor what of a held title was asked for and has no whole file."""
+
+        items = self._items(target, parts)
+        whole = whole_files(self._files.list(target))
+        missing = {key for keys in items.values() for key in keys if key not in whole}
+        if not missing:
+            return items
+        details = self._details.get(target)
+        if details is None or details.monitored:
+            self._details.set_monitoring(target, items=dict.fromkeys(missing, True))
+            return items
+        # Switching the title on must start nothing but what was asked for.
+        module = self._media_types.module_for(target.owner, target.key)
+        self._details.set_monitoring(
+            target,
+            monitored=True,
+            items={
+                entry.item.key: entry.item.key in missing
+                for entry in presented_items(module, target)
+            },
+        )
+        self._details.set_monitor_new_items(target, False)
+        return items
+
+    def _module(self, owner: str, key: str) -> RequestableModule:
+        """The owner's module holding the one title under ``key``, or none."""
+
+        module = self._media_types.module_for(owner, key)
+        if not isinstance(module, RequestableModule):
+            raise TypeError(f"titles of {owner!r} cannot be requested")
+        return module
+
+    def _items(
+        self, target: LibraryTarget, parts: tuple[str | None, ...]
+    ) -> Mapping[str | None, tuple[str, ...]]:
+        module = self._module(target.owner, target.key)
+        items = {part: module.requested_items(target, part) for part in parts}
+        if not all(items.values()):
+            raise RequestRefused(
+                "not_requestable", f"{target.owner}/{target.key} has no items for {list(parts)}"
+            )
+        return items
+
+    # -- the search ----------------------------------------------------------
+
+    def _search(self, target: LibraryTarget, items: Mapping[str | None, tuple[str, ...]]) -> None:
+        """Search for what is out, missing and not on its way, one search per part.
+
+        A search takes one release, so one over several parts would get one of
+        them. The request is recorded by now: a search that cannot start is
+        left to the periodic search and the feeds.
+        """
+
+        try:
+            module = self._media_types.module_for(target.owner, target.key)
+            if (verdict := self._availability.held(module, target)) is not None:
+                logger.info(
+                    "%s/%s is not searched for yet: it waits to be %s",
+                    target.owner,
+                    target.key,
+                    verdict.minimum,
+                )
+                return
+            unwanted = unreleased_items(module, target, self._clock().astimezone(UTC).date())
+            # An incomplete file is left to the automatic repair (ADR-0091).
+            present = {item.item_key for item in self._files.list(target)}
+            downloading = live_items(self._live())
+            for keys in items.values():
+                due = tuple(
+                    key
+                    for key in keys
+                    if key not in unwanted
+                    and key not in present
+                    and (target, key) not in downloading
+                )
+                if not due:
+                    continue
+                try:
+                    self._searches.submit(target, due)
+                except SearchBusyError as error:
+                    logger.info(
+                        "%s/%s is already being searched for: %s", target.owner, target.key, error
+                    )
+        except Exception:
+            logger.exception(
+                "the search for requested %s/%s could not be started", target.owner, target.key
+            )

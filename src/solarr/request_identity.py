@@ -56,6 +56,11 @@ class HeldTitleFinder:
         self._engine = engine
         self._metadata = metadata
 
+    def warm(self) -> None:
+        """Decode the stored documents now, so that a write does not have to."""
+
+        self._metadata.summaries()
+
     def find(self, owner: str, metadata: MetadataResult) -> LibraryTarget | None:
         """The owner's title the metadata describes, or None for one it does not hold.
 

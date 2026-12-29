@@ -146,6 +146,8 @@ from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.repairs import IncompleteCheck
+from solarr.request_identity import HeldTitleFinder
+from solarr.request_settings import RequestDefaultSettings
 from solarr.reserved_paths import everything_under
 from solarr.routes import (
     accounts,
@@ -221,6 +223,7 @@ from solarr.storage import (
 from solarr.storage.naming import NamingSettingsStore
 from solarr.storage.preferences import InterfacePreferenceStore
 from solarr.subtitle_files import ExtraFileSettings
+from solarr.title_requests import RequestService
 from solarr.unit_import import unfinished_import
 from solarr.unused_transfers import UnusedTransfers
 from solarr.update_check import UpdateChecker, UpdateCheckSettings, fetch_github_releases
@@ -1088,6 +1091,37 @@ def create_app(
                 hidden=media_types.disabled_owners,
                 require_enabled=media_types.require_enabled,
             )
+            request_store = RequestStore(engine)
+            accounts = AccountService(
+                AccountStore(engine),
+                writes,
+                requests=RequestPolicy(
+                    request_store, media_types.request_kinds(), media_types.request_defaults
+                ),
+            )
+            title_requests = RequestService(
+                accounts,
+                request_store,
+                RequestDefaultSettings(
+                    HostSettingsStore(engine),
+                    root_folders,
+                    profiles,
+                    {
+                        kind.metadata_kind.value: kind.quality_domain
+                        for kind in media_types.descriptors
+                    },
+                ),
+                media_types,
+                discovery,
+                HeldTitleFinder(engine, target_metadata),
+                details,
+                files,
+                writes,
+                search_operations,
+                availability,
+                acquisitions.live,
+                lambda: {*removal.removing(), *removal_runner.waiting()},
+            )
             host_runtime = Runtime(
                 library,
                 root_folders,
@@ -1180,15 +1214,8 @@ def create_app(
                 naming=naming,
                 file_organizations=file_organizations,
                 cleanup=cleanup,
-                accounts=AccountService(
-                    AccountStore(engine),
-                    writes,
-                    requests=RequestPolicy(
-                        RequestStore(engine),
-                        media_types.request_kinds(),
-                        media_types.request_defaults,
-                    ),
-                ),
+                accounts=accounts,
+                title_requests=title_requests,
                 preferences=InterfacePreferenceService(InterfacePreferenceStore(engine), writes),
                 log_settings=log_settings,
                 search_sweep=search_sweep,

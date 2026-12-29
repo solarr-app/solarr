@@ -84,6 +84,7 @@ from solarr.storage import (
     TargetMetadataStore,
 )
 from solarr.subtitle_files import ExtraFileSettings
+from solarr.title_requests import RequestService
 from solarr.unused_transfers import UnusedTransfers
 from solarr.update_check import UpdateChecker, UpdateCheckSettings
 from solarr.upgrades import ItemFileService, UpgradeService
@@ -197,6 +198,7 @@ class Runtime:
     #: Built-in media type registry composed at startup (ADR-0089).
     media_types: MediaTypeRegistry
     media_kinds: MediaKindSettings
+    title_requests: RequestService
 
 
 def runtime_of(request: Request) -> Runtime:

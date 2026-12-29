@@ -29,6 +29,7 @@ from solarr.acquisition import AcquisitionService
 from solarr.artwork import LocalPosterIndex
 from solarr.decision import DecisionPolicy
 from solarr.files import ItemFile, sizes_by_path
+from solarr.item_state import unreleased_items
 from solarr.library import LibraryDetailService
 from solarr.library_search import library_match_rank
 from solarr.media import (
@@ -471,18 +472,6 @@ def paged[T](values: Sequence[T], page: int, page_size: int) -> Page[T]:
     return Page(tuple(values[start : start + size]), index, size, total)
 
 
-def _unreleased(module: object, target: LibraryTarget, today: date) -> frozenset[str]:
-    """The items not out yet, as the Wanted lists leave them out.
-
-    Asked of the same module answer Wanted uses, so a title never counts as
-    missing what Wanted does not list, or the other way round.
-    """
-
-    if not isinstance(module, WantedScopedModule):
-        return frozenset()
-    return module.wanted_exclusions(target, today).unreleased
-
-
 def _has_poster(result: MetadataResult | None) -> bool:
     """Whether the provider's answer carries artwork this host could serve."""
 
@@ -782,7 +771,7 @@ class LibraryReadModel:
                 else set[str]()
             )
             if absent:
-                absent -= _unreleased(module, target, today)
+                absent -= unreleased_items(module, target, today)
             if cutoff_unmet_only and (
                 not monitored
                 or not any(
@@ -851,7 +840,7 @@ class LibraryReadModel:
         latest = self._latest_acquisitions(target)
         details = self._details.get(target)
         today = self._today()
-        unreleased = _unreleased(module, target, today)
+        unreleased = unreleased_items(module, target, today)
         # One read of the stored document, not two: the poster question is
         # answered from the same value the page shows, rather than by asking
         # the store a second time for the one field it decodes narrowly.
