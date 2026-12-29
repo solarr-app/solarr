@@ -28,10 +28,12 @@ from solarr.library_removals import (
 from solarr.media import LibraryTarget
 from solarr.media_kinds import MediaKindDisabled
 from solarr.media_types import OPTIONAL_OWNERS
+from solarr.quality import DEFAULT_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr.storage import (
     PluginInstance,
     PluginInstanceStore,
+    QualityProfileStore,
     create_library_engine,
     migrate,
 )
@@ -548,6 +550,36 @@ def test_a_host_that_had_audiobooks_on_without_a_profile_gets_one_at_its_next_st
         assert _audiobook_profiles(client) == (STORED if on else [])
 
 
+def test_a_start_leaves_a_host_with_its_own_profile_alone_also_once_that_is_removed(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    with TestClient(_app(database)) as client:
+        client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={"key": "mine", "name": "Mine", "domain": "audiobook", "groups": [["flac"]]},
+        ).raise_for_status()
+    enable_audiobooks(database)
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == [("mine", "Mine")]
+        client.delete("/api/v1/quality-profiles/mine", headers=HEADERS).raise_for_status()
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == []
+
+
+def test_switching_on_succeeds_where_the_profile_cannot_be_stored(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    # Refused by the service today; an old database may hold it.
+    QualityProfileStore(engine).add(replace(DEFAULT_PROFILE, key="default-audiobook"))
+    engine.dispose()
+    with TestClient(_app(database)) as client:
+        _switch(client, True)
+        assert _audiobook_profiles(client) == []
+
+
 def test_an_add_with_a_profile_it_cannot_use_names_those_it_can(tmp_path: Path) -> None:
     host._reset_recordings()
     database = tmp_path / "library.db"
@@ -568,6 +600,15 @@ def test_an_add_with_a_profile_it_cannot_use_names_those_it_can(tmp_path: Path) 
         video = _add_dune(client, tmp_path / "library", "web")
         assert video.status_code == 422, video.text
         assert "audiobook quality profiles: 'default-audiobook'" in video.json()["detail"]
+        book = _add_dune(client, tmp_path / "library", "default-audiobook").json()["target"]
+        bulk = client.post(
+            "/api/v1/library/bulk-edit",
+            headers=HEADERS,
+            json={"targets": [book], "profile": "web"},
+        )
+        assert bulk.status_code == 422, bulk.text
+        assert "audiobook quality profiles: 'default-audiobook'" in bulk.json()["detail"]
+        client.delete(f"/api/v1/library/{book}", headers=HEADERS).raise_for_status()
 
         client.delete(
             "/api/v1/quality-profiles/default-audiobook", headers=HEADERS

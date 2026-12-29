@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from solarr.log_text import counted
 from solarr.media import LibraryTarget
-from solarr.quality import QualityGroup, QualityProfile, QualityProfileInUseError
+from solarr.quality import QualityGroup, QualityProfile, QualityProfileInUseError, usable_profiles
 from solarr.transaction import store_session
 from solarr_parser import Language
 
@@ -191,11 +191,7 @@ class QualityProfileStore:
                 .where(QualityProfileRow.domain == expected_domain)
                 .order_by(QualityProfileRow.id)
             ).all()
-            choices = (
-                f"; {expected_domain} quality profiles: {', '.join(map(repr, keys))}"
-                if keys
-                else f"; there is no {expected_domain} quality profile, so add one first"
-            )
+            choices = f"; {usable_profiles(expected_domain, keys)}"
         if domain is None:
             raise LookupError(f"unknown quality profile: {profile_key!r}{choices}")
         raise ValueError(

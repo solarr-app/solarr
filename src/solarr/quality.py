@@ -38,12 +38,21 @@ __all__ = [
     "QualityRegistry",
     "grade_audio_bitrate",
     "grade_audio_facts",
+    "usable_profiles",
 ]
 
 #: Quality domain shared by the built-in video media types (movies and TV).
 VIDEO_DOMAIN = "video"
 #: Quality domain used by audiobooks.
 AUDIOBOOK_DOMAIN = "audiobook"
+
+
+def usable_profiles(domain: str, keys: Sequence[str]) -> str:
+    """What a refused profile's message ends with: the profiles of ``domain`` instead."""
+
+    if not keys:
+        return f"there is no {domain} quality profile, so add one first"
+    return f"{domain} quality profiles: {', '.join(map(repr, keys))}"
 
 
 class QualityProfileInUseError(Exception):
