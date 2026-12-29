@@ -58,6 +58,7 @@ from solarr.library_writes import LibraryWriteService
 from solarr.manual_import import ManualImportService
 from solarr.media import LibraryTarget
 from solarr.media_analysis import MediaAnalysisService
+from solarr.media_kinds import MediaKindDisabled, MediaKindRequired, MediaKindSettings
 from solarr.media_servers import MediaServerService
 from solarr.media_types import MediaTypeRegistry
 from solarr.metadata import MetadataProviderService
@@ -195,6 +196,7 @@ class Runtime:
     acquisition_removal: AcquisitionRemoval
     #: Built-in media type registry composed at startup (ADR-0089).
     media_types: MediaTypeRegistry
+    media_kinds: MediaKindSettings
 
 
 def runtime_of(request: Request) -> Runtime:
@@ -406,6 +408,8 @@ def image_response(artwork: Artwork, request: Request, *, cache_control: str) ->
 
 
 def problem(error: Exception) -> HTTPException:
+    if isinstance(error, (MediaKindDisabled, MediaKindRequired)):
+        return HTTPException(status.HTTP_409_CONFLICT, {"code": error.code, "message": str(error)})
     code = status.HTTP_404_NOT_FOUND if isinstance(error, LookupError) else status.HTTP_409_CONFLICT
     if isinstance(error, (TypeError, ValueError)):
         code = status.HTTP_422_UNPROCESSABLE_CONTENT

@@ -14,7 +14,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,7 +44,7 @@ from solarr_plugin_api import (
     Release,
 )
 
-from .conftest import entry_point, pipeline_plugins
+from .conftest import enable_audiobooks, entry_point, pipeline_plugins
 from .fake_pipeline_plugins import PipelineDownloadClient
 from .test_multi_file_import import Crash
 
@@ -297,6 +297,7 @@ def _plugins() -> HostPlugins:
 
 
 def _app(base: Path) -> TestClient:
+    enable_audiobooks(base / "library.db")
     app = create_app(
         base / "library.db",
         "api-secret",
@@ -304,11 +305,6 @@ def _app(base: Path) -> TestClient:
         plugins=_plugins(),
     )
     return TestClient(app)
-
-
-def _enable(client: TestClient) -> None:
-    runtime = cast(Runtime, client.app.state.runtime)  # ty: ignore[missing-attribute]
-    object.__setattr__(runtime.media_types.get("audiobook"), "acquisition_enabled", True)
 
 
 @pytest.fixture
@@ -340,7 +336,6 @@ def book(tmp_path: Path, transfer: Transfer, dispatched: list[str]) -> Generator
         ):
             answered = client.post(path, headers=HEADERS, json=body)
             assert answered.status_code in (200, 201), answered.text
-        _enable(client)
         book = Book(tmp_path, client, LibraryTarget("audiobook", "unset"))
         book.runtime.root_folders.add(RootFolder(None, str(tmp_path / "library")))
         book.runtime.profiles.add(_profile("mp3-low", "mp3-standard", "flac"))
@@ -353,7 +348,6 @@ def book(tmp_path: Path, transfer: Transfer, dispatched: list[str]) -> Generator
 def _restarted(book: Book) -> Generator[Book]:
     book.client.__exit__(None, None, None)
     with _app(book.base) as client:
-        _enable(client)
         yield replace(book, client=client)
 
 
@@ -477,6 +471,21 @@ def test_a_strictly_better_quality_than_the_present_file_still_replaces_it(
 
     _assert_imported(book, transfer)
     assert book.record().quality == "mp3-standard"
+
+
+def test_a_started_download_is_imported_after_its_kind_was_switched_off(
+    book: Book, transfer: Transfer
+) -> None:
+    book.grab()
+    switched = book.client.put(
+        "/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": False}
+    )
+    assert switched.status_code == 200, switched.text
+    queued = book.client.get("/api/v1/queue", headers=HEADERS).json()
+    assert [row["id"] for row in queued["items"]] == [book.acquisition]
+
+    assert book.run().state is AcquisitionState.IMPORTED
+    _assert_imported(book, transfer)
 
 
 # -- refusals -----------------------------------------------------------------

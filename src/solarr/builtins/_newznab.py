@@ -487,6 +487,7 @@ CATEGORY_CONFIG_FIELDS = tuple(
             "they search the audiobook category (3030)."
         ),
         example="3030",
+        media_kind="audiobook",
     ),
 )
 

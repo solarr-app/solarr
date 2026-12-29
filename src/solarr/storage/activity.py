@@ -16,7 +16,7 @@ next read: none is skipped and none is answered twice.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, override
@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, aliased
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionState
 
+from .acquisitions import none_about
 from .schema import (
     AcquisitionHistoryRow,
     AcquisitionItemRow,
@@ -103,7 +104,7 @@ class ActivityStore:
         self._engine = engine
 
     def read(
-        self, since: ActivityCursor | None, limit: int
+        self, since: ActivityCursor | None, limit: int, *, excluding: Collection[str] = ()
     ) -> tuple[tuple[ActivityRow, ...], ActivityCursor, bool]:
         """Events after ``since`` (oldest first) or, without it, the latest ones.
 
@@ -112,6 +113,7 @@ class ActivityStore:
         to twice ``limit`` events; ``more`` says either source was cut short.
         Without ``since`` the answer is the latest ``limit`` overall and the
         cursor is the current head: what came before is history, never news.
+        Nothing about an owner in ``excluding`` is answered.
         """
 
         with read_snapshot(self._engine) as session:
@@ -120,14 +122,25 @@ class ActivityStore:
                 session.scalar(select(func.max(SearchOperationRow.job_id))) or 0,
             )
             if since is None:
-                transitions = self._transitions(session, 0, head.transition, limit, newest=True)
-                searches = self._searches(session, 0, head.search, limit, newest=True)
+                transitions = self._transitions(
+                    session, 0, head.transition, limit, newest=True, excluding=excluding
+                )
+                searches = self._searches(
+                    session, 0, head.search, limit, newest=True, excluding=excluding
+                )
                 latest = sorted((*transitions, *searches), key=_order)[-limit:]
                 return tuple(row for _, row in latest), head, False
             transitions = self._transitions(
-                session, since.transition, head.transition, limit + 1, newest=False
+                session,
+                since.transition,
+                head.transition,
+                limit + 1,
+                newest=False,
+                excluding=excluding,
             )
-            searches = self._searches(session, since.search, head.search, limit + 1, newest=False)
+            searches = self._searches(
+                session, since.search, head.search, limit + 1, newest=False, excluding=excluding
+            )
             # A source cut short resumes after its last answered row; one read
             # in full is caught up to its head.
             cursor = ActivityCursor(
@@ -140,7 +153,13 @@ class ActivityStore:
 
     @staticmethod
     def _transitions(
-        session: Session, after: int, head: int, limit: int, *, newest: bool
+        session: Session,
+        after: int,
+        head: int,
+        limit: int,
+        *,
+        newest: bool,
+        excluding: Collection[str],
     ) -> list[tuple[int, ActivityRow]]:
         """State changes only: a repeated state is a progress message, not news.
 
@@ -177,6 +196,7 @@ class ActivityStore:
                 (AcquisitionHistoryRow.state != AcquisitionState.FAILED.value)
                 | AcquisitionRow.release_title.is_not(None)
                 | AcquisitionRow.id.is_(None),
+                *none_about(AcquisitionHistoryRow.__table__.c.acquisition_id, excluding),
             )
             .order_by(AcquisitionHistoryRow.id.desc() if newest else AcquisitionHistoryRow.id.asc())
             .limit(limit)
@@ -216,12 +236,19 @@ class ActivityStore:
 
     @staticmethod
     def _searches(
-        session: Session, after: int, head: int, limit: int, *, newest: bool
+        session: Session,
+        after: int,
+        head: int,
+        limit: int,
+        *,
+        newest: bool,
+        excluding: Collection[str],
     ) -> list[tuple[int, ActivityRow]]:
+        shown = (SearchOperationRow.owner.not_in(sorted(excluding)),) if excluding else ()
         found = session.execute(
             select(SearchOperationRow, JobRow)
             .join(JobRow, JobRow.id == SearchOperationRow.job_id)
-            .where(SearchOperationRow.job_id > after, SearchOperationRow.job_id <= head)
+            .where(SearchOperationRow.job_id > after, SearchOperationRow.job_id <= head, *shown)
             .order_by(
                 SearchOperationRow.job_id.desc() if newest else SearchOperationRow.job_id.asc()
             )

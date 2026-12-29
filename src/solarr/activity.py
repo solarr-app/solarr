@@ -9,7 +9,7 @@ and item labels the library reports for it.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from threading import Lock
@@ -178,12 +178,20 @@ class RecentActivity:
     this names them the way the activity log does, through ``names``.
     """
 
-    def __init__(self, store: ActivityStore, names: TargetNames) -> None:
+    def __init__(
+        self,
+        store: ActivityStore,
+        names: TargetNames,
+        *,
+        hidden: Callable[[], Collection[str]] = frozenset,
+    ) -> None:
         self._store = store
         self._names = names
+        #: The owners whose events are not answered.
+        self._hidden = hidden
 
     def read(self, since: ActivityCursor | None, limit: int) -> ActivityAnswer:
-        rows, cursor, more = self._store.read(since, limit)
+        rows, cursor, more = self._store.read(since, limit, excluding=self._hidden())
         named: dict[LibraryTarget, TargetPresentation | None] = {}
         events: list[ActivityEntry] = []
         for row in rows:

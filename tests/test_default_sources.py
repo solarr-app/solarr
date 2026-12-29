@@ -19,12 +19,13 @@ from solarr.storage import (
 )
 from solarr_plugin_api import INDEXER_KIND
 
+from .conftest import enable_audiobooks
+
 API_KEY = "controlled-host-key"
 PASSWORD = "correct horse battery staple"
 DEFAULTS = [
     ("tmdb", "TMDB", "org.solarr.tmdb"),
     ("tvmaze", "TVmaze", "org.solarr.tvmaze"),
-    ("audible", "Audible", "org.solarr.audible"),
 ]
 TVDB = ("tvdb", "TheTVDB", "org.solarr.tvdb")
 
@@ -76,7 +77,6 @@ def test_removed_defaults_stay_removed_after_a_restart(tmp_path: Path) -> None:
     assert _sources(database, remove="tmdb") == DEFAULTS[1:]
     # The host has no source, plugin or account left, as a new one has none.
     assert _sources(database, remove="tvmaze") == DEFAULTS[2:]
-    assert _sources(database, remove="audible") == []
     assert _sources(database) == []
 
 
@@ -138,13 +138,13 @@ def test_a_host_from_before_the_thetvdb_key_does_not_gain_the_source(
 
 
 @pytest.mark.usefixtures("shared_tmdb_token")
-def test_a_host_from_before_audible_does_not_gain_the_source(tmp_path: Path) -> None:
-    """Hosts whose default-sources marker is already set are left untouched."""
-
+def test_a_new_host_with_audiobooks_on_starts_with_audible(tmp_path: Path) -> None:
     database = tmp_path / "library.db"
+    enable_audiobooks(database)
+
+    assert _sources(database) == [*DEFAULTS, ("audible", "Audible", "org.solarr.audible")]
+    assert _sources(database, remove="audible") == DEFAULTS
     assert _sources(database) == DEFAULTS
-    assert _sources(database, remove="audible") == DEFAULTS[:2]
-    assert _sources(database) == DEFAULTS[:2]
 
 
 @pytest.mark.usefixtures("shared_tvdb_key")

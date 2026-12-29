@@ -14,6 +14,7 @@ from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding
 from solarr.library_writes import RefreshOutcome
 from solarr.media import LibraryTarget, NamingScheme, ReleaseReader
+from solarr.media_kinds import MediaKindDisabled
 from solarr_plugin_api import MetadataKind
 
 __all__ = [
@@ -45,10 +46,17 @@ class MediaTypeDescriptor:
     refresh_target: Callable[..., RefreshOutcome]
     availability_write: Callable[[LibraryTarget, str], None] | None = None
     acquisition_enabled: bool = True
+    #: A person may switch this kind off, and it starts off.
+    optional: bool = False
+    #: What a person calls its titles, for a refusal.
+    label: str = ""
 
 
 class MediaTypeRegistry:
-    """Immutable lookup table of all media-type composition bindings."""
+    """The lookup table of all media-type composition bindings.
+
+    The bindings never change; which optional kinds are switched on does.
+    """
 
     def __init__(self, descriptors: Sequence[MediaTypeDescriptor]) -> None:
         by_owner: dict[str, MediaTypeDescriptor] = {}
@@ -68,6 +76,36 @@ class MediaTypeRegistry:
             ordered.append(descriptor)
         self._descriptors = tuple(ordered)
         self._by_owner = by_owner
+        # Replaced whole, never changed, so a reader on another thread sees one state.
+        self._switched_on: frozenset[str] = frozenset()
+
+    def optional(self, owner: str) -> bool:
+        return self.get(owner).optional
+
+    def label(self, owner: str) -> str:
+        return self.get(owner).label or owner
+
+    def switch(self, owner: str, *, on: bool) -> None:
+        """Hold an optional kind as on or off; ``MediaKindSettings`` saves it."""
+
+        self._switched_on = self._switched_on | {owner} if on else self._switched_on - {owner}
+
+    def enabled(self, owner: str) -> bool:
+        descriptor = self._by_owner.get(owner)
+        if descriptor is None:
+            return False
+        return not descriptor.optional or owner in self._switched_on
+
+    def disabled_owners(self) -> frozenset[str]:
+        """The kinds that are off, which lists leave out."""
+
+        return frozenset(owner for owner in self.owners if not self.enabled(owner))
+
+    def require_enabled(self, owner: str) -> None:
+        """Refuse something new for a kind that is off; unknown owners pass."""
+
+        if owner in self._by_owner and not self.enabled(owner):
+            raise MediaKindDisabled(self.label(owner))
 
     @property
     def owners(self) -> tuple[str, ...]:
@@ -113,15 +151,28 @@ class MediaTypeRegistry:
         return None if descriptor is None else descriptor.build_module(key)
 
     def modules(self) -> tuple[HostMediaModule, ...]:
+        """The libraries of the kinds that are on."""
+
+        return tuple(
+            descriptor.build_module(None)
+            for descriptor in self._descriptors
+            if self.enabled(descriptor.owner)
+        )
+
+    def all_modules(self) -> tuple[HostMediaModule, ...]:
+        """Every kind's library, for what off must not lose."""
+
         return tuple(descriptor.build_module(None) for descriptor in self._descriptors)
 
     def acquisition_enabled_for(self, owner: str) -> bool:
         descriptor = self._by_owner.get(owner)
-        return False if descriptor is None else descriptor.acquisition_enabled
+        if descriptor is None or not self.enabled(owner):
+            return False
+        return descriptor.acquisition_enabled
 
     def acquirable_modules(self) -> tuple[HostMediaModule, ...]:
         return tuple(
             descriptor.build_module(None)
             for descriptor in self._descriptors
-            if descriptor.acquisition_enabled
+            if self.acquisition_enabled_for(descriptor.owner)
         )

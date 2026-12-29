@@ -323,6 +323,9 @@ def plugin_configuration_schema(manifest: PluginManifest) -> dict[str, object]:
             # An annotation of our own: JSON Schema's ``default`` is what a
             # blank field means, and this is not.
             prop["suggested"] = config_field.suggested
+        if config_field.media_kind:
+            # An annotation of our own, as ``suggested`` is.
+            prop["media_kind"] = config_field.media_kind
         if config_field.secret:
             prop["writeOnly"] = True
         if config_field.choices:

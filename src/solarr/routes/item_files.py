@@ -25,7 +25,12 @@ def build_router() -> APIRouter:
     )
     def list_item_files(host: RuntimeDep, target: str | None = None) -> list[dict[str, object]]:
         scope = parse_target(target) if target is not None else None
-        return [item_file_payload(item) for item in host.item_files.list(scope)]
+        off = host.media_types.disabled_owners() if scope is None else frozenset()
+        return [
+            item_file_payload(item)
+            for item in host.item_files.list(scope)
+            if item.target.owner not in off
+        ]
 
     @router.get(
         "/api/v1/item-files/{owner}/{key}/{item}",

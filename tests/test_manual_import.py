@@ -1392,6 +1392,8 @@ def test_folder_claims_parses_each_folder_once_per_domain(
 def test_an_audiobook_takes_no_video_and_files_under_its_whole_folder(
     host: Host, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    switched = client.put("/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": True})
+    assert switched.status_code == 200, switched.text
     runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
     runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
     runtime.root_folders.add(RootFolder(None, str(host.library)))

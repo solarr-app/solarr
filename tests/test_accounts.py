@@ -1368,6 +1368,7 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/naming/{owner}/preview"): "library.read",
     ("GET", "/api/v1/tags"): "library.read",
     ("GET", "/api/v1/media-kinds"): "library.read",
+    ("PUT", "/api/v1/media-kinds/{owner}"): "settings.manage",
     ("POST", "/api/v1/tags"): "settings.manage",
     ("PUT", "/api/v1/tags/{tag_id}"): "settings.manage",
     ("DELETE", "/api/v1/tags/{tag_id}"): "settings.manage",

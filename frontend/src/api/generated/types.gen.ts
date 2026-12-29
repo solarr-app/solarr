@@ -3720,6 +3720,16 @@ export type MediaFactsResponse = {
 };
 
 /**
+ * MediaKindBody
+ */
+export type MediaKindBody = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
  * MediaKindResponse
  *
  * One media kind the host runs: the owner its titles are filed under.
@@ -3730,9 +3740,17 @@ export type MediaKindResponse = {
      */
     acquisition_enabled: boolean;
     /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
      * Id
      */
     id: string;
+    /**
+     * Optional
+     */
+    optional: boolean;
     /**
      * Presentation Kind
      */
@@ -4722,7 +4740,7 @@ export type PluginManifestResponse = {
     /**
      * Configuration Schema
      *
-     * The plugin's configuration as a JSON Schema 2020-12 object: string properties in the order a form asks for them, with title, description, examples, default, writeOnly for secrets and oneOf/const for choices.
+     * The plugin's configuration as a JSON Schema 2020-12 object: string properties in the order a form asks for them, with title, description, examples, default, writeOnly for secrets, oneOf/const for choices and media_kind for a field only one media kind uses.
      */
     configuration_schema: {
         [key: string]: unknown;
@@ -11149,6 +11167,56 @@ export type ListMediaKindsResponses = {
 };
 
 export type ListMediaKindsResponse = ListMediaKindsResponses[keyof ListMediaKindsResponses];
+
+export type UpdateMediaKindData = {
+    body: MediaKindBody;
+    path: {
+        /**
+         * Owner
+         */
+        owner: string;
+    };
+    query?: never;
+    url: '/api/v1/media-kinds/{owner}';
+};
+
+export type UpdateMediaKindErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateMediaKindError = UpdateMediaKindErrors[keyof UpdateMediaKindErrors];
+
+export type UpdateMediaKindResponses = {
+    /**
+     * Successful Response
+     */
+    200: MediaKindResponse;
+};
+
+export type UpdateMediaKindResponse = UpdateMediaKindResponses[keyof UpdateMediaKindResponses];
 
 export type ListMediaServersData = {
     body?: never;

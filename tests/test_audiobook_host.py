@@ -1,4 +1,4 @@
-"""Host composition tests for the audiobook media type and acquisition opt-out."""
+"""Host composition tests for the audiobook media type, and the acquisition opt-out."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from solarr.api import create_app
 from solarr.cli import _on_database
 from solarr.media import ClaimCoordinator, ClaimScopedModule, LibraryTarget
+from solarr.media_types import MediaTypeDescriptor
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import (
     HostPlugins,
@@ -59,7 +60,7 @@ from solarr_plugin_api import (
     Release,
 )
 
-from .conftest import entry_point
+from .conftest import enable_audiobooks, entry_point
 
 HEADERS = {"X-Api-Key": "api-secret"}
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -239,7 +240,7 @@ def _dune_audiobook(
 
 
 def _configure_providers(database: Path, *, with_metadata: bool = False) -> None:
-    migrate(database)
+    enable_audiobooks(database)
     engine = create_library_engine(database)
     try:
         PluginInstanceStore(engine, kind=INDEXER_KIND).add(
@@ -316,6 +317,16 @@ def _seed_dune_pair(app: FastAPI, root_path: Path) -> tuple[LibraryTarget, Libra
     return movie.target, audiobook.target
 
 
+def _opt_out_of_acquisition(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compose the third kind as one that is never searched for, to keep that gate covered."""
+
+    def descriptor(*, owner: str, **bindings: Any) -> MediaTypeDescriptor:
+        built = MediaTypeDescriptor(owner=owner, **bindings)
+        return replace(built, acquisition_enabled=False) if owner == "audiobook" else built
+
+    monkeypatch.setattr("solarr.api.MediaTypeDescriptor", descriptor)
+
+
 def _reset_recordings() -> None:
     global _FEED_RELEASES, _SEARCH_RELEASES, _METADATA_SEARCH_RESULTS
     _FEED_REQUESTS.clear()
@@ -338,9 +349,10 @@ def _table_count(database: Path, table: str) -> int:
     [(5070,), (8010,), ()],
 )
 def test_search_sweep_upgrade_run_and_rss_sync_skip_audiobooks_and_isolate_category_3030(
-    tmp_path: Path, movie_categories: tuple[int, ...]
+    tmp_path: Path, movie_categories: tuple[int, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     global _FEED_RELEASES, _SEARCH_RELEASES
+    _opt_out_of_acquisition(monkeypatch)
     _reset_recordings()
     _SEARCH_RELEASES = ()
     database = tmp_path / "library.db"
@@ -402,8 +414,9 @@ def test_search_sweep_upgrade_run_and_rss_sync_skip_audiobooks_and_isolate_categ
 
 
 def test_direct_search_candidates_grab_and_operations_refuse_opted_out_media_type(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _opt_out_of_acquisition(monkeypatch)
     _reset_recordings()
     database = tmp_path / "library.db"
     _configure_providers(database)
@@ -453,6 +466,7 @@ def test_audiobook_targets_and_profiles_never_leak_to_sonarr_or_radarr_compat(
 ) -> None:
     _reset_recordings()
     database = tmp_path / "library.db"
+    enable_audiobooks(database)
     app = create_app(database, "api-secret", plugins=_plugins())
     with TestClient(app) as client:
         runtime = cast(Runtime, app.state.runtime)
@@ -552,10 +566,14 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
         ]
 
         assert runtime.media_types.owners == ("movie", "tv", "audiobook")
-        assert tuple(m.owner for m in runtime.media_types.acquirable_modules()) == ("movie", "tv")
+        assert tuple(m.owner for m in runtime.media_types.acquirable_modules()) == (
+            "movie",
+            "tv",
+            "audiobook",
+        )
         assert runtime.media_types.acquisition_enabled_for("movie") is True
         assert runtime.media_types.acquisition_enabled_for("tv") is True
-        assert runtime.media_types.acquisition_enabled_for("audiobook") is False
+        assert runtime.media_types.acquisition_enabled_for("audiobook") is True
         assert "audiobook" in runtime.naming.owners()
 
     # Offline CLI helpers expose audiobook resolution and definitions.
@@ -582,6 +600,7 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
 def test_quality_profiles_and_definitions_expose_and_preserve_domain(tmp_path: Path) -> None:
     _reset_recordings()
     database = tmp_path / "library.db"
+    enable_audiobooks(database)
     app = create_app(database, "api-secret", plugins=_plugins())
     with TestClient(app) as client:
         movie_target, audiobook_target = _seed_dune_pair(app, tmp_path / "library")
@@ -726,18 +745,24 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "presentation_kind": "movie",
                 "quality_domain": "video",
                 "acquisition_enabled": True,
+                "enabled": True,
+                "optional": False,
             },
             {
                 "id": "tv",
                 "presentation_kind": "series",
                 "quality_domain": "video",
                 "acquisition_enabled": True,
+                "enabled": True,
+                "optional": False,
             },
             {
                 "id": "audiobook",
                 "presentation_kind": "audiobook",
                 "quality_domain": "audiobook",
-                "acquisition_enabled": False,
+                "acquisition_enabled": True,
+                "enabled": True,
+                "optional": True,
             },
         ]
 
@@ -909,6 +934,7 @@ def test_unreadable_metadata_costs_a_book_only_its_aliases(
 ) -> None:
     _reset_recordings()
     database = tmp_path / "library.db"
+    enable_audiobooks(database)
     app = create_app(database, "api-secret", plugins=_plugins())
     with TestClient(app):
         _movie_target, target = _seed_dune_pair(app, tmp_path / "library")

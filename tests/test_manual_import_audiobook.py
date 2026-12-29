@@ -35,6 +35,7 @@ from solarr.unit_import import UnitImports
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
 
+from .conftest import enable_audiobooks
 from .test_import_journal import Crash
 from .test_manual_import import HEADERS, Host, _item_files, _movie, _preview, _run, _scan
 from .test_manual_journal import _stop_at
@@ -99,7 +100,9 @@ class Book:
 
 @pytest.fixture
 def host(tmp_path: Path) -> Host:
-    return Host(tmp_path)
+    host = Host(tmp_path)
+    enable_audiobooks(host.database)
+    return host
 
 
 @pytest.fixture

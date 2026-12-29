@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import secrets
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
@@ -928,11 +928,15 @@ class AcquisitionService:
         return self._store.list(state=AcquisitionState.GRABBED)
 
     def summaries(
-        self, target: LibraryTarget | None = None, *, superseded: bool = False
+        self,
+        target: LibraryTarget | None = None,
+        *,
+        superseded: bool = False,
+        excluding: Collection[str] = (),
     ) -> tuple[AcquisitionSummary, ...]:
         """What a list decides over, leaving the full records to the page it shows."""
 
-        return self._store.summaries(target, superseded=superseded)
+        return self._store.summaries(target, superseded=superseded, excluding=excluding)
 
     def records(
         self, acquisition_ids: Iterable[str], *, rejections: bool = True
@@ -942,8 +946,10 @@ class AcquisitionService:
     def removed(self, of: LibraryTarget | Iterable[str]) -> dict[str, RemovedEntry]:
         return self._store.removed(of)
 
-    def history(self, acquisition_id: str | None = None) -> tuple[AcquisitionTransition, ...]:
-        return self._store.history(acquisition_id)
+    def history(
+        self, acquisition_id: str | None = None, *, excluding: Collection[str] = ()
+    ) -> tuple[AcquisitionTransition, ...]:
+        return self._store.history(acquisition_id, excluding=excluding)
 
     def retry(self, acquisition_id: str, category: str = "") -> AcquisitionRecord:
         """Search and grab again for the same target and items.

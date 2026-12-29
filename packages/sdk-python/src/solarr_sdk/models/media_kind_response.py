@@ -17,13 +17,17 @@ class MediaKindResponse:
 
     Attributes:
         acquisition_enabled (bool):
+        enabled (bool):
         id (str):
+        optional (bool):
         presentation_kind (str):
         quality_domain (str):
     """
 
     acquisition_enabled: bool
+    enabled: bool
     id: str
+    optional: bool
     presentation_kind: str
     quality_domain: str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -31,7 +35,11 @@ class MediaKindResponse:
     def to_dict(self) -> dict[str, Any]:
         acquisition_enabled = self.acquisition_enabled
 
+        enabled = self.enabled
+
         id = self.id
+
+        optional = self.optional
 
         presentation_kind = self.presentation_kind
 
@@ -42,7 +50,9 @@ class MediaKindResponse:
         field_dict.update(
             {
                 "acquisition_enabled": acquisition_enabled,
+                "enabled": enabled,
                 "id": id,
+                "optional": optional,
                 "presentation_kind": presentation_kind,
                 "quality_domain": quality_domain,
             }
@@ -55,7 +65,11 @@ class MediaKindResponse:
         d = dict(src_dict)
         acquisition_enabled = d.pop("acquisition_enabled")
 
+        enabled = d.pop("enabled")
+
         id = d.pop("id")
+
+        optional = d.pop("optional")
 
         presentation_kind = d.pop("presentation_kind")
 
@@ -63,7 +77,9 @@ class MediaKindResponse:
 
         media_kind_response = cls(
             acquisition_enabled=acquisition_enabled,
+            enabled=enabled,
             id=id,
+            optional=optional,
             presentation_kind=presentation_kind,
             quality_domain=quality_domain,
         )

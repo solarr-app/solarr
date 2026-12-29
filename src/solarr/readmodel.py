@@ -568,8 +568,11 @@ class LibraryReadModel:
         target_modules: Callable[[LibraryTarget], Sequence[PresentableModule]] | None = None,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
         summaries: LibrarySummaryStore | None = None,
+        hidden: Callable[[], Collection[str]] = frozenset,
     ) -> None:
         self._modules = modules
+        #: The owners the lists leave out; a question about one title still answers.
+        self._hidden = hidden
         self._today = today
         # One target's reads load only that target's record: a detail page
         # that built every owner's library cost seconds on a real one.
@@ -628,6 +631,7 @@ class LibraryReadModel:
                 page_size=page_size,
                 max_page_size=MAX_PAGE_SIZE,
                 today=self._today(),
+                excluding=self._hidden(),
             )
             return Page(
                 tuple(
@@ -1082,15 +1086,19 @@ class LibraryReadModel:
         from the queue entry or from what removing it left behind.
         """
 
+        hidden = () if target is not None else self._hidden()
         summaries = {
-            summary.id: summary for summary in self._acquisitions.summaries(superseded=True)
+            summary.id: summary
+            for summary in self._acquisitions.summaries(superseded=True, excluding=hidden)
         }
         targets = {identifier: summary.target for identifier, summary in summaries.items()}
         if target is not None:
             targets |= dict.fromkeys(self._acquisitions.removed(target), target)
         matching: list[AcquisitionTransition] = []
         for transition in sorted(
-            self._acquisitions.history(), key=lambda item: item.position, reverse=True
+            self._acquisitions.history(excluding=hidden),
+            key=lambda item: item.position,
+            reverse=True,
         ):
             if state is not None and transition.state is not state:
                 continue
@@ -1141,7 +1149,8 @@ class LibraryReadModel:
         # particular a cold start must not scan every media folder for posters.
         entries = self._entries(include_local_posters=False)
         titles = self._titles()
-        queue = tuple(reversed(self._acquisitions.summaries()))[:MAX_PAGE_SIZE]
+        newest = reversed(self._acquisitions.summaries(excluding=self._hidden()))
+        queue = tuple(newest)[:MAX_PAGE_SIZE]
         # The queue retains earlier attempts until a person clears them. Home
         # reports current attention, so an attempt matters only while it is the
         # newest one for at least one item it claimed.

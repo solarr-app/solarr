@@ -104,8 +104,10 @@ class CatalogRefreshService:
         timer: Callable[[], float] = monotonic,
         rescan: Callable[[LibraryTarget], ScanOutcome] | None = None,
         mark_checked: Callable[[Sequence[LibraryTarget], datetime], None] | None = None,
+        require_enabled: Callable[[str], None] = lambda _owner: None,
     ) -> None:
         self._refreshers = refreshers
+        self._require_enabled = require_enabled
         # Looks for each refreshed title's files on disk, as upstream rescans
         # after a refresh.
         self._rescan = rescan
@@ -136,6 +138,7 @@ class CatalogRefreshService:
     def refresh(self, target: LibraryTarget) -> RefreshOutcome:
         """Refresh one target now, whatever its age; logs one line."""
 
+        self._require_enabled(target.owner)
         refresher = self._refreshers.get(target.owner)
         if refresher is None:
             raise LookupError(f"targets of {target.owner!r} cannot be refreshed")

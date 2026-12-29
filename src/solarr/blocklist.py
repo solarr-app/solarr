@@ -13,7 +13,7 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -197,7 +197,9 @@ def matching_entry(
 class BlocklistPersistence(Protocol):
     def block(self, entry: BlocklistEntry) -> tuple[BlocklistEntry, bool]: ...
     def get(self, entry_id: str) -> BlocklistEntry: ...
-    def list(self, target: LibraryTarget | None = None) -> tuple[BlocklistEntry, ...]: ...
+    def list(
+        self, target: LibraryTarget | None = None, *, excluding: Collection[str] = ()
+    ) -> tuple[BlocklistEntry, ...]: ...
     def for_target(self, target: LibraryTarget) -> tuple[BlocklistEntry, ...]: ...
     def remove(self, entry_ids: Sequence[str]) -> tuple[BlocklistEntry, ...]: ...
 
@@ -265,8 +267,10 @@ class BlocklistService:
         self._removal = removal
         self._submit_search = submit_search
 
-    def list(self, target: LibraryTarget | None = None) -> tuple[BlocklistEntry, ...]:
-        return self._store.list(target)
+    def list(
+        self, target: LibraryTarget | None = None, *, excluding: Collection[str] = ()
+    ) -> tuple[BlocklistEntry, ...]:
+        return self._store.list(target, excluding=excluding)
 
     def get(self, entry_id: str) -> BlocklistEntry:
         return self._store.get(entry_id)

@@ -315,8 +315,6 @@ def test_rss_sync_takes_two_recordings_only_when_the_name_chooses(
     app = create_app(database, "api-secret", plugins=host._plugins())
     with TestClient(app):
         runtime = cast(Runtime, app.state.runtime)
-        descriptor = runtime.media_types.get("audiobook")
-        object.__setattr__(descriptor, "acquisition_enabled", True)
         host._seed_dune_pair(app, tmp_path / "library")
         second = host._dune_audiobook(asin="B0SECOND00")
         second = replace(

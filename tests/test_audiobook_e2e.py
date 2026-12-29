@@ -267,7 +267,10 @@ def test_two_recordings_of_a_book_from_search_to_a_restored_chapter(
         assert book["incomplete"] is False
         assert not any(part["missing"] for part in book["parts"])
 
-        # 7. Nothing searches for them, and the *arr surfaces do not show them.
+        # 7. Switched off, nothing searches for them; the *arr surfaces never show them.
+        client.put(
+            "/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": False}
+        ).raise_for_status()
         runtime = _runtime(client)
         recording._FEED_RELEASES = (
             Release(

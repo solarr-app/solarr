@@ -84,18 +84,24 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
             "presentation_kind": "movie",
             "quality_domain": "video",
             "acquisition_enabled": True,
+            "enabled": True,
+            "optional": False,
         },
         {
             "id": "tv",
             "presentation_kind": "series",
             "quality_domain": "video",
             "acquisition_enabled": True,
+            "enabled": True,
+            "optional": False,
         },
         {
             "id": "audiobook",
             "presentation_kind": "audiobook",
             "quality_domain": "audiobook",
             "acquisition_enabled": False,
+            "enabled": False,
+            "optional": True,
         },
     ]
 

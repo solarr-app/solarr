@@ -146,7 +146,12 @@ def build_router() -> APIRouter:
         """
 
         if target is None:
-            operations = list(host.search_operations.list_active())
+            off = host.media_types.disabled_owners()
+            operations = [
+                operation
+                for operation in host.search_operations.list_active()
+                if operation.target.owner not in off
+            ]
         else:
             operations = [
                 operation
@@ -246,7 +251,8 @@ def build_router() -> APIRouter:
         dependencies=[LibraryRead],
     )
     def list_history(host: RuntimeDep) -> list[dict[str, object]]:
-        return [transition_payload(item) for item in host.acquisitions.history()]
+        off = host.media_types.disabled_owners()
+        return [transition_payload(item) for item in host.acquisitions.history(excluding=off)]
 
     @router.get(
         "/api/v1/acquisitions/{acquisition_id}/history",

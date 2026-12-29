@@ -35,6 +35,7 @@ from solarr_sdk.models import (
     GrabBody,
     LogSettingsBody,
     MediaAnalysisBody,
+    MediaKindBody,
     MonitoringBody,
     NamingBody,
     RemoveTransfersBody,
@@ -461,6 +462,7 @@ _ORGANIZATION = Argument(
 )
 _SCAN = Argument("scan_id", "path", "the scan, as cleanup start or scans prints it", metavar="ID")
 _OWNER = Argument("owner", "path", "whose names, such as movie or tv; naming show lists them")
+_KIND = Argument("owner", "path", "the kind, as media-kind list shows its id")
 _NAMING_VALUE = Argument(
     "--value",
     "body",
@@ -1192,7 +1194,25 @@ COMMANDS = (
         ("media-kind", "list"),
         "GET",
         "/api/v1/media-kinds",
-        "the media kinds this host runs, which a custom format can be scoped to",
+        "the media kinds this host has, whether each is on, and which can be switched off",
+    ),
+    HttpCommand(
+        ("media-kind", "enable"),
+        "PUT",
+        "/api/v1/media-kinds/{owner}",
+        "switch an optional media kind on",
+        (_KIND,),
+        shape=lambda _fields: {"enabled": True},
+        model=MediaKindBody,
+    ),
+    HttpCommand(
+        ("media-kind", "disable"),
+        "PUT",
+        "/api/v1/media-kinds/{owner}",
+        "switch an optional media kind off; nothing is deleted",
+        (_KIND,),
+        shape=lambda _fields: {"enabled": False},
+        model=MediaKindBody,
     ),
     HttpCommand(
         ("tag", "add"),

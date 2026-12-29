@@ -672,7 +672,6 @@ def test_no_indexer_for_the_kind_is_said(tmp_path: Path) -> None:
     app = _torznab_app(tmp_path)
     with TestClient(app) as client:
         runtime = cast(Runtime, app.state.runtime)
-        object.__setattr__(runtime.media_types.get("audiobook"), "acquisition_enabled", True)
         movie, book = host._seed_dune_pair(app, tmp_path / "library")  # pyright: ignore[reportPrivateUsage]
         module = runtime.media_types.module_for("audiobook")
         assert module is not None
@@ -746,7 +745,6 @@ def test_a_declining_indexer_takes_no_part_in_a_book_search(
     app = _torznab_app(tmp_path)
     with TestClient(app):
         runtime = cast(Runtime, app.state.runtime)
-        object.__setattr__(runtime.media_types.get("audiobook"), "acquisition_enabled", True)
         movie, book = host._seed_dune_pair(app, tmp_path / "library")  # pyright: ignore[reportPrivateUsage]
         off = {"audiobook_categories": "none", "movie_categories": "none"}
         for key, extra in (("declining", off), ("failing", {})):

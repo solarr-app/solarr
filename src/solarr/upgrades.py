@@ -109,10 +109,12 @@ class UpgradeService:
         target_modules: Callable[[LibraryTarget], Sequence[MediaTypeModule]] | None = None,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
         acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
+        require_enabled: Callable[[str], None] = lambda _owner: None,
     ) -> None:
         self._modules = modules
         self._today = today
         self._acquisition_enabled = acquisition_enabled
+        self._require_enabled = require_enabled
         # A one-target question loads only that target's record; without it
         # the whole library is loaded and searched.
         self._target_modules: Callable[[LibraryTarget], Sequence[MediaTypeModule]] = (
@@ -252,6 +254,8 @@ class UpgradeService:
         covered — a multi-episode release, a pack — is not searched again.
         """
 
+        if target is not None:
+            self._require_enabled(target.owner)
         records: list[AcquisitionRecord] = []
         live: set[tuple[LibraryTarget, str]] = set()
         for candidate in self.monitored_cutoff_unmet(target):

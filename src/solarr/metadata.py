@@ -158,6 +158,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
                 return True
         return False
 
+    def has_source(self, capability: str) -> bool:
+        """Whether an enabled instance serves ``capability``, running or not."""
+
+        return self._has_enabled_source(frozenset({capability}))
+
     def resolve(self, request: MetadataLookup) -> MetadataResult | None:
         """Resolve through configured providers in priority order declaring the exact capability set."""
 

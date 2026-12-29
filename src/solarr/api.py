@@ -58,7 +58,10 @@ from solarr.compat.writes import routes as compat_write_routes
 from solarr.compat.writes import status_caches
 from solarr.completed_downloads import CompletedDownloads, CompletedDownloadSettings
 from solarr.compression import PrecompressedFiles, ResponseCompression
-from solarr.default_sources import offer_default_metadata_sources
+from solarr.default_sources import (
+    offer_default_metadata_sources,
+    offer_kind_metadata_source,
+)
 from solarr.diagnostics import (
     DiagnosticLog,
     DiagnosticsService,
@@ -103,6 +106,7 @@ from solarr.media import (
 )
 from solarr.media.cleanup import CleanupDescriptor
 from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
+from solarr.media_kinds import MediaKindSettings
 from solarr.media_servers import MediaServerService
 from solarr.media_types import (
     BUILTIN_OWNERS,
@@ -652,9 +656,22 @@ def create_app(
                         ),
                         remove_target=library.remove_audiobook,
                         refresh_target=library_writes.refresh_audiobook,
-                        acquisition_enabled=False,
+                        optional=True,
+                        label="Audiobooks",
                     ),
                 )
+            )
+            media_kinds = MediaKindSettings(
+                media_types,
+                HostSettingsStore(engine),
+                writes,
+                lambda owner: offer_kind_metadata_source(
+                    engine,
+                    writes,
+                    metadata_providers,
+                    owner,
+                    media_types.get(owner).metadata_kind.value,
+                ),
             )
             naming = NamingService(
                 media_types.naming_schemes(), NamingSettingsStore(engine), writes
@@ -665,6 +682,8 @@ def create_app(
                 media_types.discovery_bindings(),
                 library_writes.held,
                 path_in_use=detail_store.path_in_use,
+                enabled=media_types.enabled,
+                require_enabled=media_types.require_enabled,
             )
 
             def module_for(owner: str) -> HostMediaModule | None:
@@ -672,8 +691,8 @@ def create_app(
                 return media_types.module_for(owner)
 
             def modules() -> tuple[HostMediaModule, ...]:
-                # Every owner's library as of now: the store reuses a module
-                # until a catalog write makes it stale.
+                # The libraries of the kinds that are on, as of now: the store
+                # reuses a module until a catalog write makes it stale.
                 return media_types.modules()
 
             def target_modules(target: LibraryTarget) -> tuple[HostMediaModule, ...]:
@@ -824,6 +843,7 @@ def create_app(
                     monitored_for=details.monitored_items,
                     pack_rule=season_pack_settings.current,
                     acquisition_enabled=media_types.acquisition_enabled_for,
+                    require_enabled=media_types.require_enabled,
                 ),
                 file_facts=imports.file_facts,
                 indexers=indexers,
@@ -876,6 +896,7 @@ def create_app(
                 details,
                 target_modules,
                 acquisition_enabled=media_types.acquisition_enabled_for,
+                require_enabled=media_types.require_enabled,
             )
             # Automatic acquisition waits for a target's availability; a
             # search a person starts does not (ADR-0060).
@@ -929,6 +950,7 @@ def create_app(
                 mark_checked=lambda targets, moment: writes.run(
                     lambda: target_metadata.mark_checked(targets, moment)
                 ),
+                require_enabled=media_types.require_enabled,
             )
             scheduler = TaskScheduler(
                 ScheduledTaskStore(engine),
@@ -946,7 +968,7 @@ def create_app(
             library_summaries = LibrarySummaryStore(
                 engine,
                 writes.run,
-                modules,
+                media_types.all_modules,
                 target_modules,
                 detail_store,
                 monitoring_store,
@@ -970,6 +992,7 @@ def create_app(
                 tags,
                 target_modules,
                 summaries=library_summaries,
+                hidden=media_types.disabled_owners,
             )
             activity = ActivityLog(
                 events,
@@ -1024,7 +1047,7 @@ def create_app(
                 details,
                 TargetMonitoringService(
                     engine,
-                    modules,
+                    media_types.all_modules,
                     writes,
                     events,
                 ),
@@ -1086,6 +1109,8 @@ def create_app(
                     ),
                     extra_files=extra_file_settings.current,
                     read_source=media_analysis.read_source,
+                    all_modules=media_types.all_modules,
+                    require_enabled=media_types.require_enabled,
                 ),
                 DiagnosticsService(
                     jobs,
@@ -1128,15 +1153,20 @@ def create_app(
                 media_analysis=media_analysis,
                 catalog_refresh=catalog_refresh,
                 scheduler=scheduler,
-                activity=RecentActivity(ActivityStore(engine), reads.named),
+                activity=RecentActivity(
+                    ActivityStore(engine), reads.named, hidden=media_types.disabled_owners
+                ),
                 availability_writes=media_types.availability_writes(),
                 events=events,
                 imports=imports,
                 acquisition_removal=acquisition_removal,
                 media_types=media_types,
+                media_kinds=media_kinds,
             )
             app.state.runtime = host_runtime
-            offer_default_metadata_sources(engine, writes, metadata_providers)
+            offer_default_metadata_sources(
+                engine, writes, metadata_providers, enabled=media_types.enabled
+            )
             _log_startup(database, providers)
             if initial_admin is not None:
                 _seed_first_admin(host_runtime.accounts, initial_admin)

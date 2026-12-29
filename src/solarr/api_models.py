@@ -1450,6 +1450,10 @@ class MediaKindResponse(BaseModel):
     presentation_kind: str
     quality_domain: str
     acquisition_enabled: bool
+    #: Off, nothing of the kind is listed, searched or refreshed.
+    enabled: bool
+    #: Whether it can be switched off at all.
+    optional: bool
 
 
 class SpecificationVerdictResponse(SpecificationResponse):
@@ -1534,7 +1538,8 @@ class PluginManifestResponse(BaseModel):
         description=(
             "The plugin's configuration as a JSON Schema 2020-12 object: string "
             "properties in the order a form asks for them, with title, description, "
-            "examples, default, writeOnly for secrets and oneOf/const for choices."
+            "examples, default, writeOnly for secrets, oneOf/const for choices and "
+            "media_kind for a field only one media kind uses."
         )
     )
 

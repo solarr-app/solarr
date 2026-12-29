@@ -258,6 +258,8 @@ _SHAPED_INVOCATIONS: dict[tuple[str, ...], tuple[str, ...]] = {
     ("file-organization", "preview"): ("tv/title",),
     ("naming", "preview"): ("movie", "--value", "field=value"),
     ("naming", "set"): ("movie", "--value", "field=value"),
+    ("media-kind", "enable"): ("audiobook",),
+    ("media-kind", "disable"): ("audiobook",),
     ("cleanup", "exclude"): ("tv/title",),
     ("cleanup", "include"): ("tv/title",),
     ("series", "set-aliases"): ("title", "--alias", "2=Second Arc"),

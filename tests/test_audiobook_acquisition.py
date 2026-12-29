@@ -397,7 +397,6 @@ def _film_grabs(
     app = create_app(database, "api-secret", plugins=host._plugins())
     with TestClient(app):
         runtime = cast(Runtime, app.state.runtime)
-        object.__setattr__(runtime.media_types.get("audiobook"), "acquisition_enabled", True)
         root = base / "library"
         if with_book:
             film, _ = host._seed_dune_pair(app, root)
