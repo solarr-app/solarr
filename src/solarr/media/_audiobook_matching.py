@@ -66,7 +66,8 @@ _HYPHEN_OR_SPACE_RE = re.compile(r"[\s._-]+")
 _SERIES_GAP_RE = re.compile(r"[\s._,:#-]+")
 
 _VOLUME_PLURALS = frozenset({"books", "bks", "vols", "volumes"})
-_PACK_WORDS = frozenset(
+#: Several books, or the series one book belongs to.
+_SERIES_WORDS = frozenset(
     {
         "duology",
         "trilogy",
@@ -76,10 +77,9 @@ _PACK_WORDS = frozenset(
         "hexalogy",
         "heptalogy",
         "octology",
-        "omnibus",
-        "boxset",
     }
 )
+_PACK_WORDS = _SERIES_WORDS | {"omnibus", "boxset"}
 _COLLECTIONS = frozenset({"series", "saga", "collection", "works", *_PACK_WORDS})
 _PART_WORDS = frozenset({"part", "pt", "cd", "dvd", "disc", "disk", "track"})
 #: ``CD1`` as one word; ``17CD`` counts the discs of a whole book.
@@ -362,7 +362,7 @@ class BookIndex:
         title_spans = [span for spans in titles.values() for span in spans]
         covered = _positions(words, book.series_position)
         covered |= _written_positions(name.words, book.series_position, title_spans, series)
-        positioned = bool(covered)
+        positioned = bool(covered) and not _in_range(name.words, covered)
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -469,9 +469,10 @@ class BookIndex:
         own = self._standing(key, name)
         if own is None or own[1]:
             return False
+        namesakes = self._namesakes(key, self._title_runs(key, name))
         return any(
             standing >= own[0] and self.mismatch(other, name) is None
-            for other in self._candidates(name) - {key}
+            for other in self._candidates(name) - {key} - namesakes
             if self._books[other].authors & self._books[key].authors
             and (standing := self._positioned_length(other, name))
         )
@@ -487,6 +488,15 @@ class BookIndex:
         stated |= _written_positions(name.words, book.series_position, titles, series)
         longest = 0
         for start, end in titles:
+            # Stricter rules explain a numeral behind a title; to doubt another
+            # title, any mark may stand between: "The Chosen, I".
+            number = _number(name.words, end) if end < len(words) else None
+            if (
+                number
+                and number.style != "word"
+                and str(number.value) == book.series_position.lstrip("0")
+            ):
+                end = number.end
             while end in stated:
                 end += 1
             longest = max(longest, end - start)
@@ -798,8 +808,12 @@ def _several_books(
 
     unexplained = frozenset(left)
     for index, word in enumerate(words):
-        named = index in unexplained and index not in of_series
-        if named and word.text in _PACK_WORDS:
+        named = index in unexplained
+        if (
+            named
+            and word.text in _PACK_WORDS
+            and not (index in of_series and word.text in _SERIES_WORDS)
+        ):
             return index, index + 1
         after = words[index + 1].text if index + 1 < len(words) else ""
         if named and word.text in {"box", "boxed"} and after == "set":
@@ -817,6 +831,19 @@ def _several_books(
         ):
             return span
     return None
+
+
+def _in_range(words: Sequence[NameWord], positions: Iterable[int]) -> bool:
+    """Whether one of these numbers begins or ends a range: ``1-6``."""
+
+    return any(
+        words[index].text.isdecimal()
+        and words[index - 1].text.isdecimal()
+        and _RANGE_GAP_RE.fullmatch(words[index].gap)
+        for position in positions
+        for index in (position, position + 1)
+        if 0 < index < len(words)
+    )
 
 
 def _book_range(words: Sequence[NameWord], index: int) -> Span | None:

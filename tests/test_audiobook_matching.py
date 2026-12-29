@@ -706,6 +706,9 @@ def test_a_longer_title_by_number_wins_over_the_series_first_book() -> None:
         ("Frank Herbert - Dune Complete Series MP3", "Complete Series"),
         ("Frank Herbert - The Complete Dune Series MP3", "Complete Dune Series"),
         ("Frank Herbert - Dune Books 1-3 (1 of 5) MP3", "Books 1-3"),
+        ("Frank Herbert - Dune 1-6 Omnibus MP3", "Omnibus"),
+        ("Frank Herbert - Dune 1-3 Trilogy MP3", "Trilogy"),
+        ("Frank Herbert - Dune Chronicles Complete Series 1-6 MP3", "Complete Series"),
     ],
 )
 def test_a_pack_is_refused_as_several_books(name: str, said: str) -> None:
@@ -800,3 +803,25 @@ def test_a_volume_of_one_book_is_not_another_book_ending_in_that_number(
 def test_a_decimal_position_is_not_read_from_a_numeral() -> None:
     assert _refusal(_module(_monsters(MONSTERS)), f"Shirtaloon - {MONSTERS} XI.5 MP3") is not None
     assert _discovered(_module(DUNE), f"Frank Herbert - Dune {'9' * 5000}") == ["dune"]
+
+
+@pytest.mark.parametrize("volume", [", I", " (I)", " - I", ": I", "-I", " - 1", " (Book I)"])
+def test_a_marked_off_volume_number_is_not_the_end_of_another_title(volume: str) -> None:
+    first = _book(title="The Chosen", series="Dark Saga", position="1")
+    module = _module(first, _book("second", "The Chosen One"))
+    release = f"Frank Herbert - The Chosen{volume} MP3"
+
+    assert _discovered(module, release) == ["dune"]
+    claim = _scoped(module, release, "second")
+    assert claim is None or _refusal(module, release, "second") is not None
+
+
+def test_two_recordings_with_a_number_written_differently_are_both_found() -> None:
+    module = _module(_monsters(), _monsters(key="second", narrator="Simon Vance"))
+    name = "Shirtaloon - He Who Fights with Monsters XI"
+
+    assert _discovered(module, f"{name} M4B") == ["dune", "second"]
+    assert _refusal(module, f"{name} M4B") == (
+        "the library has two recordings of this book; the name does not say which"
+    )
+    assert _discovered(module, f"{name} read by Simon Vance M4B") == ["second"]
