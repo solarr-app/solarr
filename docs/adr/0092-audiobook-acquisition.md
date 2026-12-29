@@ -1,0 +1,114 @@
+# ADR-0092: audiobook acquisition
+
+- Status: accepted; implemented, except notifications
+- Date: 2026-12-29
+- Scope: which release is which book, what an automatic grab may take, what a
+  finished download must show before it is placed, and which indexers are asked
+- Builds on: [ADR-0089](0089-audiobook-media-model-and-first-party-types.md),
+  [ADR-0090](0090-media-reader-seam-and-quality-domains.md),
+  [ADR-0091](0091-multi-file-item-assets.md)
+
+## Context
+
+A release name for an audiobook has no fixed shape, and several recordings of
+one book can share title and author. A download is one file or many, and its
+length can look right while a chapter is missing or a second book is in it. A
+wrong grab, and above all a wrong replacement, costs more than a release a
+person has to take by hand.
+
+## Decision
+
+### Matching
+
+The library's own titles, authors, narrators, series and ASINs are looked up in
+the name; the name is never split into fields first. A release found without a
+search is a book's when the name states its ASIN, or its title and an author.
+A release found by searching for a book must state that book's title or ASIN.
+
+- **Refused, also for a person:** the name states the ASIN of another recording
+  in the library, or contradicts the recording (abridged or unabridged, another
+  narrator, another language). A name that omits one of these contradicts
+  nothing.
+- **Automatic grabs are strict.** The name must say who wrote the book and give
+  the title on its own, every word must be explained (title, people, series and
+  its number, year, format and other technical words), a subtitle may not be
+  left out, an ASIN that is not the book's refuses, and so does a second
+  recording in the library that fits as well. An ASIN of the book itself stands
+  in for the rules on the title's standing, its subtitle and a second recording.
+- **A person may overrule** what only the strict rules refuse.
+
+### What counts as a whole book
+
+The download is checked from what ffprobe reads of every file, before anything
+is placed, for automatic and manual grabs alike. It must be one book: not a
+volume folder, not files of several folders (disc folders aside), ASINs or
+albums, not an `.m4b` named unlike the files beside it, and not a lone file that
+calls itself part 2 or later.
+Several files must have an order without gaps or repeats, and hold every track,
+disc or part a count in their tags or names states.
+
+- **90 to 110 %.** When the recording's runtime and every file's length are
+  known, the total must lie within 90 to 110 % of it.
+- **1 %.** A tag naming the ASIN of another recording in the library refuses. An
+  unknown ASIN may be the same recording in another marketplace: it refuses only
+  when the measured length differs from the recording's by more than 1 %, or the
+  recording's runtime is unknown. With no ASIN of its own, or a length that
+  cannot be read, the tag decides nothing.
+- Audio tagged with one other language, or tagged abridged for an unabridged
+  recording, is refused.
+
+A damaged file or a refused check fails the acquisition, and an automatic
+release is blocklisted. A file that is still being written, or not yet read,
+holds the download. A download not every file of which could be read never
+replaces a present file.
+
+Narrators in tags are not checked: `media_info` keeps no narrator tag, and the
+common tags that could hold one (artist, composer) do not say reliably that they
+do.
+
+### Regrading
+
+What was read outranks the name: the download's quality is the lowest its files
+grade to, and it is stored before anything is placed. When an automatic grab's
+files are not what its name said, the profile must allow that quality and it
+must be strictly better than the present file, so two equally mislabelled
+releases never take turns. With upgrades off, only a revision of the present
+quality replaces it.
+
+A release imported before whose files were not what its name said, or whose
+quality was not recorded, is not grabbed automatically again while the book has
+a file. The default audiobook profile allows `unknown`, ranked lowest.
+
+### Indexers
+
+`audiobook_categories` says where an indexer is searched for audiobooks, by
+search and by a feed of its own; blank means `3030`, `none` means never. A
+release is judged only for the quality domain whose feed brought it. Indexers
+provisioned by a Sonarr or Radarr-shaped client, and those synced before this
+setting existed (migration `0066`), start at `none`, and a later sync leaves a
+person's value alone. When no indexer searches for audiobooks, a search says so.
+
+### Notifications
+
+Audiobook imports announce nothing yet. When they do, they cover imports and
+upgrades but not grabs, which Solarr announces for no kind. This narrows the
+[audiobook design](../superpowers/specs/2026-12-27-audiobook-support-design.md)
+§7, which also names grabs.
+
+## Alternatives considered
+
+- **Parsing a name into author and title.** Names are too irregular, and a wrong
+  split finds the wrong book.
+- **Fuzzy or scored matching.** A score accepts sequels and bundles that share
+  most words with the book.
+- **Trusting the name's format.** A mislabelled release would pass as an upgrade.
+
+## Consequences
+
+- Releases with words no rule explains, among them many good ones, need a person.
+- A wrong recording that its name does not betray is fetched once and refused at
+  import when its runtime or tags differ. Another narrator with a similar
+  runtime is not noticed.
+- An audiobook filed under a film category is found by search, not by the feed.
+- Without a working ffprobe, a missing book can still be imported on what its
+  file names show, but no present file is replaced.

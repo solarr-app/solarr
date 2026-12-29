@@ -167,6 +167,28 @@ definition = NotifierDefinition(
   counts against the client.
 - The definition and the adapter's factory must be importable at module level.
 
+### Indexers and media kinds
+
+The host names what it searches for in `IndexerQuery.kind` and
+`FeedRequest.kind`; the `SEARCH_KIND_*` constants list the values. An indexer
+that a person can keep away from a kind implements `KindScopedIndexer`:
+
+```python
+    def searches(self, kind: str) -> bool:
+        return kind != SEARCH_KIND_AUDIOBOOK or bool(self._audiobook_categories)
+```
+
+The host does not ask an adapter for a kind it declines, and asks one without the
+method for every kind. `searches` must do no IO.
+
+A setting that serves one media kind only says so with `ConfigField.media_kind`,
+the kind's id from `/api/v1/media-kinds`. The web app leaves the field out while
+that kind is switched off:
+
+```python
+ConfigField("audiobook_categories", False, label="Audiobook categories", media_kind="audiobook")
+```
+
 ### Change your settings
 
 Solarr stores each connection's settings with the manifest's configuration version (the
