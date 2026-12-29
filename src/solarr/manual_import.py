@@ -239,10 +239,11 @@ class _Plan:
 
     @property
     def release_title(self) -> str:
-        """What a several-file unit is recorded as: its folder's name."""
+        """What a unit is recorded as: its folder's name, or its one file's."""
 
         folder = self.unit.folder
-        return (self.source if folder is None else folder).name
+        alone = folder is None or len(self.unit.parts) == 1
+        return (self.source if alone else folder).name
 
     @property
     def several(self) -> tuple[str, ...]:
@@ -951,15 +952,26 @@ class ManualImportService:
         else:
             destinations = self._unit_destinations(classifier, request.target, items, unit)
             unread = False
+        recorded = [self._files.get(request.target, item.key) for item in items]
         in_place = False
-        if len(unit.parts) > 1 and (present := self._present_paths(unit, destinations)):
-            destinations, in_place = present, True
+        present = self._present_paths(unit, destinations) if grouped else None
+        if (
+            present is not None
+            and len(present) == 1
+            and os.path.lexists(destinations[0])
+            and any(one is None or one.all_paths != (str(present[0]),) for one in recorded)
+        ):
+            # Another file has the book's own name and may be the book, so this
+            # one is adopted as it or refused, like a file from elsewhere.
+            present = None
+        if present is not None:
+            # Where the files are is settled, whatever name the layout gives.
+            destinations, in_place, unread = present, True, False
             self._refuse_unrecordable(request.target, items, destinations)
         for destination in destinations:
             if not self._covered(destination):
                 raise _Refused(f"destination {destination} is outside every root folder")
 
-        recorded = [self._files.get(request.target, item.key) for item in items]
         names = set(map(str, destinations))
         occupied = [os.path.lexists(destination) for destination in destinations]
         all_recorded = all(
@@ -1314,7 +1326,8 @@ class ManualImportService:
                 return result("failed", str(refusal), plan)
             except OSError as error:
                 return result("failed", f"import failed: {error.strerror or error}", plan)
-            return result("imported", "imported; the files stay where they are", plan)
+            stay = "files stay where they are" if plan.several else "file stays where it is"
+            return result("imported", f"imported; the {stay}", plan)
         if len(plan.destinations) > 1:
             try:
                 entry, left_behind = self._publish_unit(plan)

@@ -1098,6 +1098,116 @@ def test_chapters_already_in_the_books_folder_are_recorded_where_they_are(
     assert unit["proposal"]["status"] == "already_imported"
 
 
+def _one_file(book: Book, name: str = "Audiobook.m4b") -> tuple[str, Path]:
+    """A book of one file, lying in its folder under a name of its own."""
+
+    path = book.folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"the whole book")
+    return path.relative_to(book.host.library).as_posix(), path
+
+
+@pytest.mark.parametrize("name", ["Audiobook.m4b", "Audiobook.mp3", "CD1/Audiobook.mp3"])
+def test_a_book_of_one_file_in_its_folder_is_recorded_where_it_is(
+    host: Host, book: Book, name: str
+) -> None:
+    path, file = _one_file(book, name)
+    before = file.stat()
+    request = [book.chosen(path)]
+
+    [unit] = _scan(book.client, host.library)["files"]
+    assert (unit["proposal"]["status"], unit["proposal"]["destination"]) == ("ready", str(file))
+    [preview] = _preview(book.client, host.library, request)
+    assert (preview["status"], preview["destination"]) == ("ready", str(file))
+    [result] = _run(book.client, host.library, request)["results"]
+
+    assert (result["status"], result["destination"]) == ("imported", str(file)), result
+    assert result["message"] == "imported; the file stays where it is"
+    assert [one for one in book.folder.rglob("*") if one.is_file()] == [file]
+    after = file.stat()
+    assert (after.st_ino, after.st_nlink, after.st_mtime_ns) == (
+        before.st_ino,
+        1,
+        before.st_mtime_ns,
+    )
+    [recorded] = book.recorded()
+    assert (recorded.path, recorded.size, recorded.release_title) == (str(file), 14, file.name)
+    assert _run(book.client, host.library, request)["already_imported"] == 1
+    [unit] = _scan(book.client, host.library)["files"]
+    assert unit["proposal"]["status"] == "already_imported"
+
+
+def test_scanning_the_books_own_folder_records_its_one_file_where_it_is(
+    host: Host, book: Book
+) -> None:
+    _, file = _one_file(book)
+
+    [result] = _run(book.client, book.folder, [book.chosen(file.name)])["results"]
+
+    assert (result["status"], result["destination"]) == ("imported", str(file)), result
+    assert list(book.folder.iterdir()) == [file]
+
+
+def test_an_identical_copy_under_the_books_own_name_is_the_one_recorded(
+    host: Host, book: Book
+) -> None:
+    path, file = _one_file(book)
+    named = book.folder / "Dune.m4b"
+    os.link(file, named)
+    request = [book.chosen(path)]
+
+    assert _run(book.client, host.library, request)["imported"] == 1
+
+    assert [one.path for one in book.recorded()] == [str(named)]
+    assert _run(book.client, host.library, request)["already_imported"] == 1
+    assert sorted(book.folder.iterdir()) == [file, named]
+
+
+def test_another_file_never_takes_the_place_of_the_one_under_the_books_own_name(
+    host: Host, book: Book
+) -> None:
+    _, other = _one_file(book, "Dune - Sample.m4b")
+    named = book.folder / "Dune.m4b"
+    named.write_bytes(b"the real book")
+    units = _scan(book.client, host.library)["files"]
+    assert len(units) == 2
+    # Named last, so nothing is recorded yet when the other one is imported.
+    paths = [path.relative_to(host.library).as_posix() for path in (other, named)]
+
+    results = _run(book.client, host.library, [book.chosen(path) for path in paths])["results"]
+
+    assert [one["status"] for one in results] == ["failed", "imported"], results
+    assert "refusing to overwrite" in results[0]["message"]
+    assert [one.path for one in book.recorded()] == [str(named)]
+
+
+def test_a_book_recorded_where_it_is_stays_so_when_its_own_name_is_taken(
+    host: Host, book: Book
+) -> None:
+    path, file = _one_file(book)
+    assert _run(book.client, host.library, [book.chosen(path)])["imported"] == 1
+    (book.folder / "Dune.m4b").write_bytes(b"something else")
+
+    assert _run(book.client, host.library, [book.chosen(path)])["already_imported"] == 1
+    assert [one.path for one in book.recorded()] == [str(file)]
+
+
+def test_a_book_of_one_file_in_its_folder_can_be_organized_later(host: Host, book: Book) -> None:
+    path, file = _one_file(book)
+    assert _run(book.client, host.library, [book.chosen(path)])["imported"] == 1
+
+    organized = book.client.post(
+        "/api/v1/file-organization/preview",
+        headers=HEADERS,
+        json={"target": {"owner": book.target.owner, "key": book.target.key}},
+    )
+
+    assert organized.status_code == 200, organized.text
+    [move] = organized.json()["entries"]
+    assert (move["status"], move["destination"]) == ("ready", str(book.folder / "Dune.m4b")), move
+    assert file.exists()
+
+
 def test_chapters_in_the_books_folder_keep_the_order_their_tags_give(
     host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
 ) -> None:
