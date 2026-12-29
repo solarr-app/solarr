@@ -278,12 +278,13 @@ read and set the defaults.
 - Search, title, poster and calendar answers about titles the person did not request are compared
   byte for byte between a library that holds them and one that does not. The poster test also
   asserts that the library's cache is not read.
-- Requests: each kind; a held, missing, unmonitored, incomplete and wholly unmonitored title; the
-  id of a second edition; a movie without a default edition; a season the library does not list
-  yet; a repeat of a stopped season together with a new one; a held title under another source's id; two films of one name and year; two
-  recordings of one book; a differently numbered series; later seasons; an unreleased film; the
-  limit at its edge, with a repeat, and under two simultaneous requests; a failed add; a refresh,
-  after which the request still stands; removal of title and account; an unset default.
+- Requests: each kind; a held, missing, unmonitored, incomplete and wholly unmonitored title;
+  the id of a second edition; a movie without a default edition; a season the library does not
+  list yet; a repeat of a stopped season together with a new one; a held title under another
+  source's id; two films of one name and year; two recordings of one book; a differently
+  numbered series; later seasons; an unreleased film; the limit at its edge, with a repeat, and
+  under two simultaneous requests; a failed add; a refresh, after which the request still
+  stands; removal of title and account; an unset default.
 - A partly held season whose search finds a pack.
 - Each status, from real library, import and download states, including a stuck import.
 - An Admin made a Requester loses every session, and an open change feed sends nothing after
