@@ -559,3 +559,125 @@ def test_another_author_ending_in_s_is_not_a_possessive(author: str, name: str) 
 
     assert _discovered(module, name) == []
     assert _refusal(module, name) == "the name does not say who wrote it"
+
+
+MONSTERS = "He Who Fights with Monsters"
+
+
+def _monsters(title: str = f"{MONSTERS} 11", **known: str) -> AudiobookRecord:
+    return _book(title=title, author="Shirtaloon", series=MONSTERS, position="11", **known)  # ty: ignore[invalid-argument-type]
+
+
+FOURTH_WING = _book(
+    title="Fourth Wing (The Empyrean, 1)",
+    author="Rebecca Yarros",
+    series="The Empyrean",
+    position="1",
+)
+
+
+@pytest.mark.parametrize(
+    ("book", "name"),
+    [
+        (_monsters(), "Shirtaloon - He Who Fights with Monsters XI M4B"),
+        (_monsters(), "Shirtaloon - He Who Fights with Monsters Book 11 M4B"),
+        (_monsters(), "Shirtaloon - He Who Fights with Monsters, Book Eleven M4B"),
+        (_monsters(), "Shirtaloon - He Who Fights with Monsters Bk. 11 M4B"),
+        (_monsters(), "Shirtaloon.He.Who.Fights.with.Monsters.XI.M4B"),
+        (_monsters(f"{MONSTERS}, Book 11"), "Shirtaloon - He Who Fights with Monsters 11 M4B"),
+        (_monsters(f"{MONSTERS} XI"), "Shirtaloon - He Who Fights with Monsters 11 M4B"),
+        (
+            _book(title="Slaughterhouse-Five", author="Kurt Vonnegut"),
+            "Kurt Vonnegut - Slaughterhouse 5 MP3",
+        ),
+        (
+            _book(title="The Thirteen Clocks", author="James Thurber"),
+            "The 13 Clocks - James Thurber",
+        ),
+        (_book(title="Room Twenty-One", author="Ann Ash"), "Ann Ash - Room 21"),
+        (_book(title="Room 21", author="Ann Ash"), "Ann Ash - Room Twenty One"),
+        (FOURTH_WING, "Rebecca Yarros - The Empyrean Book One - Fourth Wing M4B"),
+        (FOURTH_WING, "Rebecca Yarros - The Empyrean, Bk. 1 - Fourth Wing M4B"),
+        (FOURTH_WING, "Rebecca Yarros - The Empyrean I - Fourth Wing M4B"),
+        (FOURTH_WING, "Rebecca Yarros - The Empyrean One - Fourth Wing M4B"),
+        (DUNE, "Frank Herbert - Dune I MP3"),
+        (DUNE, "Frank Herbert - Dune Book One MP3"),
+    ],
+)
+def test_a_number_may_be_written_in_any_way(book: AudiobookRecord, name: str) -> None:
+    module = _module(book)
+
+    assert _discovered(module, name) == ["dune"]
+    assert _refusal(module, name) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "left"),
+    [
+        ("Frank Herbert - Dune II MP3", "ii"),
+        ("Frank Herbert - Dune 3 MP3", "3"),
+        ("Frank Herbert - Dune Book Two MP3", "book two"),
+        ("Frank Herbert - Dune Bk 2 MP3", "bk 2"),
+        ("Frank Herbert - Dune MIX", "mix"),
+        ("Frank Herbert - Dune XXX", "xxx"),
+        # Words of their own, not the position.
+        ("Frank Herbert - Dune One MP3", "one"),
+        ("Frank Herbert - Dune & I MP3", "i"),
+        ("Frank Herbert - Dune and I MP3", "i"),
+        ("Frank Herbert - I Dune MP3", "i"),
+    ],
+)
+def test_another_number_is_not_the_position(name: str, left: str) -> None:
+    assert _refusal(_module(DUNE), name) == f"the name also says: {left}"
+
+
+@pytest.mark.parametrize(("position", "word"), [("6", "Vi"), ("400", "CD"), ("30", "Xxx")])
+def test_a_word_like_a_numeral_is_not_a_position(position: str, word: str) -> None:
+    module = _module(_book(title="A Woman Named", series="Women", position=position))
+
+    assert _refusal(module, f"Frank Herbert - A Woman Named {word}") is not None
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("A Woman Named Vi", "A Woman Named 6"),
+        ("Vitamin MIX", "Vitamin 1009"),
+        ("Room 11", "Room XII"),
+        ("Room XI", "Room 11.5"),
+        ("Room Twenty-One", "Room 20"),
+        ("The Chosen One", "The Chosen Book 1"),
+        ("The Chosen, Book One", "The Chosen One"),
+        # A number on its own says too little.
+        ("V", "5"),
+        ("The Thirteen", "13"),
+    ],
+)
+def test_a_different_title_is_not_found_by_its_number(title: str, name: str) -> None:
+    module = _module(_book(title=title))
+
+    release = f"Frank Herbert - {name} MP3"
+    assert _discovered(module, release) == []
+    claim = _scoped(module, release)
+    assert claim is None or _refusal(module, release) is not None
+
+
+def test_a_title_as_written_wins_over_one_that_fits_by_number() -> None:
+    module = _module(_book(title="Room Five"), _book("digit", title="Room 5"))
+    either = "the library has another book whose title fits the name as well"
+
+    assert _discovered(module, "Frank Herbert - Room 5 MP3") == ["digit"]
+    assert _discovered(module, "Frank Herbert - Room Five MP3") == ["dune"]
+    assert _refusal(module, "Frank Herbert - Room 5 MP3", "digit") is None
+    assert _refusal(module, "Frank Herbert - Room 5 MP3") == either
+    assert _refusal(module, "Frank Herbert - Room V MP3") == either
+
+
+def test_a_longer_title_by_number_wins_over_the_series_first_book() -> None:
+    first = _book("first", MONSTERS, author="Shirtaloon", series=MONSTERS, position="1")
+    module = _module(first, _monsters())
+    name = "Shirtaloon - He Who Fights with Monsters XI M4B"
+
+    assert _discovered(module, name) == ["dune"]
+    assert _refusal(module, name) is None
+    assert _refusal(module, name, "first") == "the name also says: xi"

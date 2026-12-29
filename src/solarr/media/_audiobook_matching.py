@@ -10,20 +10,61 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from solarr_parser import Language, parse_languages
 
-from ._audiobook_names import NameWord, ReleaseName, name_parts, name_words
+from ._audiobook_names import NameWord, ReleaseName, name_parts, name_words, written_words
 
 type Words = tuple[str, ...]
 #: Where a phrase stands in a name: the first word and the one past the last.
 type Span = tuple[int, int]
 
 #: Explained only beside the book's own series position.
-_VOLUME_WORDS = frozenset({"book", "vol", "volume"})
+_VOLUME_WORDS = frozenset({"book", "bk", "vol", "volume"})
+_BOOK_WORDS = frozenset({"book", "bk"})
+
+_UNITS = [
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+]
+_TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+_NUMBER_WORDS = {
+    **{word: value for value, word in enumerate(_UNITS, 1)},
+    **{word: value * 10 for value, word in enumerate(_TENS, 2)},
+}
+#: Up to 39: ``MIX``, ``CD`` and ``DL`` are words.
+_ROMAN = {
+    tens + ones: ten * 10 + one
+    for ten, tens in enumerate(("", "x", "xx", "xxx"))
+    for one, ones in enumerate(("", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"))
+    if ten or one
+}
 
 #: Between an owner without an apostrophe and what they own: ``Herberts Dune``.
 _OWNER_GAP_RE = re.compile(r"""[\s._'"‘“]+""")
+
+_SPACE_RE = re.compile(r"[\s._]+")
+_HYPHEN_OR_SPACE_RE = re.compile(r"[\s._-]+")
+#: Between a series and its number: no bracket and no ``&``.
+_SERIES_GAP_RE = re.compile(r"[\s._,:#-]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +112,20 @@ def _bindings(titles: Iterable[str]) -> tuple[frozenset[Words], dict[Words, str]
         if left := " ".join(name_words(subtitle)):
             short.update(dict.fromkeys(_forms(start), left))
     return frozenset(whole), {words: left for words, left in short.items() if words not in whole}
+
+
+def _numbered_bindings(titles: Iterable[str], bindings: Iterable[Words]) -> dict[Words, _Numbered]:
+    """Those of ``bindings`` that hold a number, read from the title as written."""
+
+    known = frozenset(bindings)
+    found: dict[Words, _Numbered] = {}
+    for title in titles:
+        head = title.split("(", 1)[0]
+        for part in (title, head, head.partition(":")[0]):
+            words = _phrase(part)
+            if words in known and (numbered := _numbered(part)):
+                found.setdefault(words, numbered)
+    return found
 
 
 def _without_the(phrase: Words) -> Words:
@@ -187,6 +242,8 @@ class _Indexed:
     authors: frozenset[frozenset[str]]
     author_words: tuple[Words, ...]
     narrator_words: tuple[Words, ...]
+    #: The bindings that hold a number, by how they are found however it is written.
+    numbered: dict[Words, _Numbered]
 
 
 class BookIndex:
@@ -207,30 +264,31 @@ class BookIndex:
                 frozenset(significant for w in author_words if (significant := _significant(w))),
                 author_words,
                 tuple(map(name_words, book.narrators)),
+                numbered := _numbered_bindings(book.titles, bindings),
             )
             for binding in bindings:
                 self._titles.setdefault(binding[0], set()).add(book.key)
+            for title in numbered.values():
+                self._titles.setdefault(title.units[0], set()).add(book.key)
             for asin in book.asins:
                 self._asins.setdefault(asin, set()).add(book.key)
 
     def discover(self, name: ReleaseName) -> tuple[str, ...]:
         """The books a release found without a search can be."""
 
-        words = _name(name)
         by_asin = self._asins.get(name.asin or "", set())
         found = set(by_asin)
-        # How long the longest title of each book found by its title is.
-        lengths: dict[str, int] = {}
-        for key in {key for word in words for key in self._titles.get(word, ())}:
-            if (runs := self._title_runs(key, words)) and self._author_named(key, name):
+        standings: dict[str, tuple[int, bool]] = {}
+        for key in self._candidates(name):
+            if (standing := self._standing(key, name)) and self._author_named(key, name):
                 found.add(key)
-                lengths[key] = max(map(len, runs))
+                standings[key] = standing
         if len(found) > 1:
             if by_asin:
                 found = set(by_asin)
             else:
-                longest = max(lengths.values())
-                found = {key for key in found if lengths[key] == longest}
+                best = max(standings.values())
+                found = {key for key in found if standings[key] == best}
             if len(found) > 1:
                 found = {key for key in found if self.mismatch(key, name) is None}
         return tuple(key for key in self._books if key in found)
@@ -241,7 +299,7 @@ class BookIndex:
     def names(self, key: str, name: ReleaseName) -> bool:
         """Whether a release found for this book can be it: its title or ASIN."""
 
-        return name.asin in self._books[key].book.asins or bool(self._title_runs(key, _name(name)))
+        return name.asin in self._books[key].book.asins or bool(self._title_runs(key, name))
 
     def mismatch(self, key: str, name: ReleaseName) -> str | None:
         indexed = self._books[key]
@@ -253,7 +311,7 @@ class BookIndex:
         if name.narrators and book.narrators and not self._narrator_shared(indexed, name):
             return f"it is read by {', '.join(name.narrators)}"
         # As above, a recording with no narrator on record is contradicted by none.
-        named = self._named_recordings(key, _name(name)) if book.narrators else {}
+        named = self._named_recordings(key, name) if book.narrators else {}
         if named and key not in named:
             return f"it is read by {', '.join(dict.fromkeys(named.values()))}"
         language = parse_languages(book.language)[0] if book.language else Language.UNKNOWN
@@ -267,7 +325,7 @@ class BookIndex:
         words = _name(name)
         if not self._author_named(key, name):
             return "the name does not say who wrote it"
-        titles = self._title_runs(key, words)
+        titles = self._title_runs(key, name)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
         authors += [
             span for person in indexed.author_words for span in _possessive_runs(name.words, person)
@@ -278,6 +336,7 @@ class BookIndex:
         series = [span for phrase in _forms(book.series) for span in _runs(words, phrase)]
         title_spans = [span for spans in titles.values() for span in spans]
         covered = _positions(words, book.series_position)
+        covered |= _written_positions(name.words, book.series_position, title_spans, series)
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -308,6 +367,8 @@ class BookIndex:
             return "the name states another ASIN"
         if self._namesake(key, name, titles):
             return "the library has two recordings of this book; the name does not say which"
+        if self._numbered_rival(key, name):
+            return "the library has another book whose title fits the name as well"
         return None
 
     def preference(self, key: str, name: ReleaseName) -> tuple[int, ...]:
@@ -317,12 +378,63 @@ class BookIndex:
             int(name.abridged is False),
         )
 
-    def _title_runs(self, key: str, words: Words) -> dict[Words, list[Span]]:
+    def _candidates(self, name: ReleaseName) -> set[str]:
+        """The books a title in the name can be."""
+
+        first = {*_name(name), *(unit.text for unit in _units(name.words))}
+        return {key for word in first for key in self._titles.get(word, ())}
+
+    def _written_runs(self, key: str, words: Words) -> dict[Words, list[Span]]:
         return {
             binding: spans
             for binding in self._books[key].bindings
             if (spans := _runs(words, binding))
         }
+
+    def _title_runs(self, key: str, name: ReleaseName) -> dict[Words, list[Span]]:
+        """Where a book's titles stand, as written or with a number written differently."""
+
+        titles = self._written_runs(key, _name(name))
+        written = [span for spans in titles.values() for span in spans]
+        if numbered := self._books[key].numbered:
+            units = _units(name.words)
+            for binding, title in numbered.items():
+                spans = [
+                    (start, end)
+                    for start, end in _numbered_runs(units, title)
+                    if not any(a <= start and end <= b for a, b in written)
+                ]
+                if spans:
+                    titles[binding] = [*titles.get(binding, ()), *spans]
+        return titles
+
+    def _standing(self, key: str, name: ReleaseName) -> tuple[int, bool] | None:
+        """How well a title fits: its length in the name, then whether it is as written."""
+
+        written = {
+            span for spans in self._written_runs(key, _name(name)).values() for span in spans
+        }
+        return max(
+            (
+                (end - start, (start, end) in written)
+                for spans in self._title_runs(key, name).values()
+                for start, end in spans
+            ),
+            default=None,
+        )
+
+    def _numbered_rival(self, key: str, name: ReleaseName) -> bool:
+        """Whether a title that fits only by its number fits another book no worse."""
+
+        own = self._standing(key, name)
+        if own is None or own[1]:
+            return False
+        return any(
+            standing >= own and self.mismatch(other, name) is None
+            for other in self._candidates(name) - {key}
+            if self._books[other].authors & self._books[key].authors
+            and (standing := self._standing(other, name))
+        )
 
     def _author_named(self, key: str, name: ReleaseName) -> bool:
         indexed = self._books[key]
@@ -372,7 +484,7 @@ class BookIndex:
             }
         }
 
-    def _named_recordings(self, key: str, words: Words) -> dict[str, str]:
+    def _named_recordings(self, key: str, name: ReleaseName) -> dict[str, str]:
         """Which of the recordings of this title a narrator's full name stands for,
         each with that narrator.
 
@@ -380,14 +492,15 @@ class BookIndex:
         are the title's or the author's.
         """
 
-        namesakes = self._namesakes(key, self._title_runs(key, words))
+        words = _name(name)
+        namesakes = self._namesakes(key, self._title_runs(key, name))
         if not namesakes:
             return {}
         group = (key, *sorted(namesakes))
         taken = [
             span
             for one in group
-            for spans in self._title_runs(one, words).values()
+            for spans in self._title_runs(one, name).values()
             for span in spans
         ]
         taken += [
@@ -419,6 +532,129 @@ def _name(name: ReleaseName) -> Words:
     return tuple(word.text for word in name.words)
 
 
+@dataclass(frozen=True, slots=True)
+class _Number:
+    value: int
+    end: int  # one past its last word
+    style: Literal["digits", "roman", "word"]
+
+
+def _number(words: Sequence[NameWord], index: int) -> _Number | None:
+    """The number written at ``index``, unless it is part of a decimal.
+
+    A Roman numeral counts only in capitals: ``Vi`` is a name.
+    """
+
+    word = words[index]
+    if word.text.isdecimal():
+        following = words[index + 1] if index + 1 < len(words) else None
+        if (
+            index and word.gap == "." and len(word.text) == 1 and words[index - 1].text.isdecimal()
+        ) or (
+            following
+            and following.gap == "."
+            and len(following.text) == 1
+            and following.text.isdecimal()
+        ):
+            return None
+        return _Number(int(word.text), index + 1, "digits")
+    if word.raw.isupper() and word.text in _ROMAN:
+        return _Number(_ROMAN[word.text], index + 1, "roman")
+    value = _NUMBER_WORDS.get(word.text)
+    if value is None:
+        return None
+    if value >= 20 and index + 1 < len(words):
+        ones = _NUMBER_WORDS.get(words[index + 1].text, 10)
+        if ones < 10 and _HYPHEN_OR_SPACE_RE.fullmatch(words[index + 1].gap):
+            return _Number(value + ones, index + 2, "word")
+    return _Number(value, index + 1, "word")
+
+
+@dataclass(frozen=True, slots=True)
+class _Unit:
+    """A word, or a number however it is written."""
+
+    text: str
+    start: int
+    end: int
+    number: _Number | None = None
+
+
+def _units(words: Sequence[NameWord]) -> list[_Unit]:
+    """``words`` with their numbers read, and without the ``and`` a name may leave out."""
+
+    units: list[_Unit] = []
+    index = 0
+    while index < len(words):
+        number = _number(words, index)
+        end = number.end if number else index + 1
+        text = words[index].text
+        if number:
+            units.append(_Unit(f"#{number.value}", index, end, number))
+        elif text != "and":
+            units.append(_Unit("book" if text == "bk" else text, index, end))
+        index = end
+    return units
+
+
+@dataclass(frozen=True, slots=True)
+class _Numbered:
+    """A title holding a number, as found however a name writes that number."""
+
+    #: Without a leading "the", and without a "book" before the final number.
+    units: tuple[str, ...]
+    #: Whether the title has that "the" and that "book".
+    the: bool
+    book: bool
+    #: How the title writes its final number, if it ends in one.
+    style: str | None
+
+
+def _numbered(title: str) -> _Numbered | None:
+    units = _units(written_words(title))
+    the = bool(units) and units[0].text == "the"
+    if the:
+        del units[0]
+    final = units[-1].number if units else None
+    book = final is not None and len(units) > 1 and units[-2].text == "book"
+    if book:
+        del units[-2]
+    # A number alone says too little: "5" is not Pynchon's "V".
+    if not any(unit.number for unit in units) or all(unit.number for unit in units):
+        return None
+    return _Numbered(tuple(unit.text for unit in units), the, book, final.style if final else None)
+
+
+def _numbered_runs(units: Sequence[_Unit], title: _Numbered) -> list[Span]:
+    """Where a name holds ``title``, its numbers written in any way.
+
+    "Book" may be added or left out before the final number, but not before a
+    number word: "The Chosen, Book One" is not "The Chosen One".
+    """
+
+    found: list[Span] = []
+    final = len(title.units) - 1
+    for start in range(len(units)):
+        position = start
+        book = False
+        for index, wanted in enumerate(title.units):
+            if index and index == final and title.style and position < len(units):
+                book = units[position].text == "book"
+                position += book
+            if position >= len(units) or units[position].text != wanted:
+                break
+            position += 1
+        else:
+            last = units[position - 1]
+            if title.style and book != title.book:
+                without = title.style if book else last.number and last.number.style
+                if without == "word":
+                    continue
+            the = title.the and start and units[start - 1].text == "the"
+            found.append((units[start - 1 if the else start].start, last.end))
+    return found
+
+
 def _positions(words: Words, position: str) -> set[int]:
     """The words stating this series position, with "book" and the like beside them."""
 
@@ -437,4 +673,35 @@ def _positions(words: Words, position: str) -> set[int]:
             for index in (start - 1, start + len(wanted))
             if 0 <= index < len(words) and words[index] in _VOLUME_WORDS
         )
+    return found
+
+
+def _written_positions(
+    words: Sequence[NameWord], position: str, titles: Sequence[Span], series: Sequence[Span]
+) -> set[int]:
+    """The words stating this series position in Roman numerals or number words.
+
+    These are words of their own too ("I", "One"), so they count only behind
+    "book" and the like or the series. Behind the title only a Roman numeral
+    does: "The Chosen One" is another book than "The Chosen".
+    """
+
+    if not position.strip().isdecimal():
+        return set()
+    title_ends = {end for _, end in titles}
+    series_ends = {end for _, end in series} - title_ends
+    found: set[int] = set()
+    for index in range(1, len(words)):
+        number = _number(words, index)
+        if number is None or number.style == "digits" or number.value != int(position):
+            continue
+        gap = words[index].gap
+        if words[index - 1].text in _VOLUME_WORDS:
+            found.add(index - 1)
+        elif not (
+            (index in series_ends and _SERIES_GAP_RE.fullmatch(gap))
+            or (number.style == "roman" and index in title_ends and _SPACE_RE.fullmatch(gap))
+        ):
+            continue
+        found.update(range(index, number.end))
     return found

@@ -198,6 +198,23 @@ def name_parts(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     )
 
 
+def _name_words(text: str, tokens: list[_Token]) -> tuple[NameWord, ...]:
+    return tuple(
+        NameWord(
+            word, token.explained, token.raw, text[tokens[i - 1].end if i else 0 : token.start]
+        )
+        for i, token in enumerate(tokens)
+        if (word := normalize_title(token.raw))
+    )
+
+
+def written_words(text: str) -> tuple[NameWord, ...]:
+    """:func:`name_words` with how each is written, none of them explained."""
+
+    text = unicodedata.normalize("NFC", text)
+    return _name_words(text, _tokenize(text))
+
+
 def _beside(text: str, tokens: list[_Token], index: int) -> list[_Token]:
     """The words directly next to one: no bracket or dash between."""
 
@@ -483,13 +500,7 @@ def read_release_name(name: str) -> ReleaseName | None:
     )
     year = next((int(t.raw) for t in stated if _YEAR_RE.fullmatch(t.raw) and not t.technical), None)
     asin, isbn = extract_identifiers(text)
-    words = tuple(
-        NameWord(
-            word, token.explained, token.raw, text[tokens[i - 1].end if i else 0 : token.start]
-        )
-        for i, token in enumerate(tokens)
-        if (word := normalize_title(token.raw))
-    )
+    words = _name_words(text, tokens)
     return ReleaseName(
         words=words,
         quality=_quality(containers, min(bitrates, default=0) * 1000),
