@@ -5,14 +5,12 @@ from __future__ import annotations
 import subprocess
 import sys
 from collections.abc import Callable
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from solarr.accounts import RequestAllowance
 from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding, MetadataAdd
 from solarr.library_writes import RefreshOutcome
@@ -24,7 +22,7 @@ from solarr.media import (
     MovieModule,
     TvModule,
 )
-from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry
+from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
 from solarr.storage import LibraryStore, migrate
 from solarr_plugin_api import MetadataKind, MetadataResult
 
@@ -83,7 +81,7 @@ def _descriptor(
         discovery=KindBinding(owner, cast(MetadataAdd, _noop_add)),
         remove_target=_noop_remove,
         refresh_target=_noop_refresh,
-        request_default=RequestAllowance(metadata_kind.value, True, 1),
+        request_default=RequestDefault(True, 1),
         availability_write=availability_write,
     )
 
@@ -103,12 +101,6 @@ def test_registry_rejects_duplicate_or_blank_owners() -> None:
 def test_registry_rejects_quality_domain_reader_domain_mismatch() -> None:
     with pytest.raises(ValueError, match="quality_domain"):
         MediaTypeRegistry((_descriptor("movie", quality_domain="audiobook"),))
-
-
-def test_registry_rejects_an_allowance_for_another_metadata_kind() -> None:
-    movie = replace(_descriptor("movie"), request_default=RequestAllowance("series", True, 1))
-    with pytest.raises(ValueError, match="request_default"):
-        MediaTypeRegistry((movie,))
 
 
 def test_registry_exposes_all_host_composition_maps() -> None:

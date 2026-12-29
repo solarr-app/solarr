@@ -7,7 +7,6 @@ import json
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
-from enum import Enum
 from functools import partial
 from typing import Any
 
@@ -376,12 +375,6 @@ def _audible_held(
     return found
 
 
-class Unset(Enum):
-    """An argument the caller left out, where ``None`` is a value of its own."""
-
-    UNSET = "unset"
-
-
 class LibraryWriteService:
     """Build and commit one complete library aggregate as one SQLite write."""
 
@@ -498,9 +491,9 @@ class LibraryWriteService:
         monitored: bool = True,
         item_monitoring: bool | Mapping[str, bool] = True,
         monitor_new_items: bool = True,
-        scene_mappings: tuple[XemMapping, ...] | None | Unset = Unset.UNSET,
+        fetch_mappings: Callable[[int], tuple[XemMapping, ...] | None] | None = None,
     ) -> TvRecord:
-        """Add a series, asking TheXEM for its scene numbers unless they are given."""
+        """Add a series; ``fetch_mappings`` answers for TheXEM in place of asking it."""
 
         validate_metadata_result(result)
         if result.kind is not MetadataKind.SERIES:
@@ -526,11 +519,7 @@ class LibraryWriteService:
             scene_numbers=(),
         )
         if record.tvdb_id is not None and catalog_numbering(record) == "tvdb":
-            xem_mappings = (
-                self._fetch_scene_mappings(record.tvdb_id)
-                if scene_mappings is Unset.UNSET
-                else scene_mappings
-            )
+            xem_mappings = (fetch_mappings or self._fetch_scene_mappings)(record.tvdb_id)
             if xem_mappings:
                 record = replace(
                     record,
@@ -565,7 +554,7 @@ class LibraryWriteService:
             else None
         )
         mappings = None if tvdb_id is None else self._fetch_scene_mappings(tvdb_id)
-        return partial(self.add_series, scene_mappings=mappings)
+        return partial(self.add_series, fetch_mappings=lambda _tvdb_id: mappings)
 
     def _fetch_scene_mappings(self, tvdb_id: int) -> tuple[XemMapping, ...] | None:
         if self._scene_numbers is None:

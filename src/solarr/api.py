@@ -20,7 +20,6 @@ from solarr import __version__
 from solarr.accounts import (
     AccountService,
     InitialAdmin,
-    RequestAllowance,
     RequestPolicy,
     generate_setup_code,
 )
@@ -131,6 +130,7 @@ from solarr.media_types import (
     HostMediaModule,
     MediaTypeDescriptor,
     MediaTypeRegistry,
+    RequestDefault,
 )
 from solarr.metadata import MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
@@ -613,7 +613,7 @@ def create_app(
                         naming=MOVIE_NAMING,
                         feed_categories=(2000,),
                         metadata_kind=MetadataKind.MOVIE,
-                        request_default=RequestAllowance(MetadataKind.MOVIE.value, True, 5),
+                        request_default=RequestDefault(True, 5),
                         build_module=lambda key=None: library.module(
                             "movie", naming.values("movie"), key=key
                         ),
@@ -641,7 +641,7 @@ def create_app(
                         naming=TV_NAMING,
                         feed_categories=(5000,),
                         metadata_kind=MetadataKind.SERIES,
-                        request_default=RequestAllowance(MetadataKind.SERIES.value, True, 3),
+                        request_default=RequestDefault(True, 3),
                         build_module=lambda key=None: library.module(
                             "tv", naming.values("tv"), key=key
                         ),
@@ -667,7 +667,7 @@ def create_app(
                         naming=AUDIOBOOK_NAMING,
                         feed_categories=(3030,),
                         metadata_kind=MetadataKind.AUDIOBOOK,
-                        request_default=RequestAllowance(MetadataKind.AUDIOBOOK.value, False, 5),
+                        request_default=RequestDefault(False, 5),
                         build_module=lambda key=None: library.module(
                             "audiobook", naming.values("audiobook"), key=key
                         ),

@@ -43,10 +43,9 @@ class _Held:
 
     @override
     def __str__(self) -> str:
-        ids = ", ".join(f"{namespace}:{value}" for namespace, value in sorted(self.ids))
         return (
             f"{self.target.owner}/{self.target.key} "
-            f"{self.title!r} ({self.year}) [{ids or 'no ids'}]"
+            f"{self.title!r} ({self.year}) [{_spelled(self.ids) or 'no ids'}]"
         )
 
 

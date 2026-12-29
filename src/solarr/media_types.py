@@ -24,6 +24,7 @@ __all__ = [
     "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
+    "RequestDefault",
 ]
 
 #: The built-in media owners this host composes. Offline commands that never
@@ -31,6 +32,14 @@ __all__ = [
 BUILTIN_OWNERS: tuple[str, ...] = ("movie", "tv", "audiobook")
 #: Those of them a person switches on, for the same commands.
 OPTIONAL_OWNERS: tuple[str, ...] = ("audiobook",)
+
+
+@dataclass(frozen=True, slots=True)
+class RequestDefault:
+    """A new requester's allowance for one media type."""
+
+    allowed: bool
+    weekly_limit: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +58,7 @@ class MediaTypeDescriptor:
     remove_target: Callable[[LibraryTarget], None]
     refresh_target: Callable[..., RefreshOutcome]
     #: What a new requester may ask for of this kind.
-    request_default: RequestAllowance
+    request_default: RequestDefault
     availability_write: Callable[[LibraryTarget, str], None] | None = None
     acquisition_enabled: bool = True
     #: A person may switch this kind off, and it starts off.
@@ -81,11 +90,6 @@ class MediaTypeRegistry:
                 raise ValueError(
                     f"media type {owner!r} quality_domain {descriptor.quality_domain!r} "
                     f"does not match reader domain {descriptor.reader.domain!r}"
-                )
-            if descriptor.metadata_kind.value != descriptor.request_default.kind:
-                raise ValueError(
-                    f"media type {owner!r} metadata_kind {descriptor.metadata_kind.value!r} "
-                    f"does not match request_default kind {descriptor.request_default.kind!r}"
                 )
             by_owner[owner] = descriptor
             ordered.append(descriptor)
@@ -153,13 +157,17 @@ class MediaTypeRegistry:
     def request_kinds(self) -> frozenset[str]:
         """What a request allowance can name, switched-off kinds included."""
 
-        return frozenset(descriptor.request_default.kind for descriptor in self._descriptors)
+        return frozenset(descriptor.metadata_kind.value for descriptor in self._descriptors)
 
     def request_defaults(self) -> tuple[RequestAllowance, ...]:
         """A new requester's allowances: one for each kind that is on."""
 
         return tuple(
-            descriptor.request_default
+            RequestAllowance(
+                descriptor.metadata_kind.value,
+                descriptor.request_default.allowed,
+                descriptor.request_default.weekly_limit,
+            )
             for descriptor in self._descriptors
             if self.enabled(descriptor.owner)
         )

@@ -21,24 +21,8 @@ __all__ = ["NewRequest", "RequestStore", "TitleRequest"]
 
 @dataclass(frozen=True, slots=True)
 class NewRequest:
-    """A request to record; the fields are :class:`TitleRequest`'s."""
+    """One title, or one part of it, that a person asks for, to record."""
 
-    user_id: int
-    target: LibraryTarget | None
-    kind: str
-    identifiers: tuple[MetadataIdentifier, ...]
-    title: str
-    year: int | None
-    part: str | None
-    part_label: str | None
-    requested_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class TitleRequest:
-    """One title, or one part of it, that a person asked for."""
-
-    id: int
     user_id: int
     #: None once the title was removed.
     target: LibraryTarget | None
@@ -53,6 +37,13 @@ class TitleRequest:
     part_label: str | None
     #: UTC.
     requested_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TitleRequest(NewRequest):
+    """A recorded request."""
+
+    id: int
 
 
 def _store_time(value: datetime) -> datetime:
@@ -79,20 +70,20 @@ def _row(request: NewRequest) -> RequestRow:
 
 def _request(row: RequestRow) -> TitleRequest:
     return TitleRequest(
-        row.id,
-        row.user_id,
-        (
+        id=row.id,
+        user_id=row.user_id,
+        target=(
             None
             if row.owner is None or row.target_key is None
             else LibraryTarget(row.owner, row.target_key)
         ),
-        row.kind,
-        tuple(MetadataIdentifier(*pair) for pair in json.loads(row.identifiers_json)),
-        row.title,
-        row.year,
-        row.part or None,
-        row.part_label,
-        row.requested_at.replace(tzinfo=UTC),
+        kind=row.kind,
+        identifiers=tuple(MetadataIdentifier(*pair) for pair in json.loads(row.identifiers_json)),
+        title=row.title,
+        year=row.year,
+        part=row.part or None,
+        part_label=row.part_label,
+        requested_at=row.requested_at.replace(tzinfo=UTC),
     )
 
 
