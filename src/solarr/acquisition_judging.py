@@ -611,9 +611,6 @@ class ReleaseJudge:
         # Read at most once per request, and only if something needs them.
         files = cache(partial(self._files.get, target))
         runtime = cache(partial(self._runtime, target, module))
-        checkable = cache(
-            lambda covered: replacement_checkable(module, covered, self._metadata(target))
-        )
         limits = cache(partial(self._size_limits, target))
         records = cache(partial(self._store.list, target, rejections=False))
         queued = cache(lambda: self._queued_files(target, records(), module.reader))
@@ -689,7 +686,7 @@ class ReleaseJudge:
             due = [item_file for item_file in present if repair_due(item_file, now)]
             repairing = (
                 frozenset(item_file.item_key for item_file in due)
-                if due and checkable(covered)
+                if due and replacement_checkable(module, covered)
                 else frozenset[str]()
             )
             present = tuple(
@@ -973,7 +970,5 @@ class ReleaseJudge:
     def _runtime(
         self, target: LibraryTarget, module: AcquirableModule, items: tuple[MediaItem, ...]
     ) -> int | None:
-        return module.runtime_minutes(items, self._metadata(target))
-
-    def _metadata(self, target: LibraryTarget) -> MetadataResult | None:
-        return None if self._metadata_for is None else self._metadata_for(target)
+        metadata = None if self._metadata_for is None else self._metadata_for(target)
+        return module.runtime_minutes(items, metadata)

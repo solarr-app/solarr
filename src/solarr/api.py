@@ -933,7 +933,7 @@ def create_app(
                 target_modules,
                 acquisition_enabled=media_types.acquisition_enabled_for,
                 require_enabled=media_types.require_enabled,
-                incomplete=IncompleteCheck(missing_files.scan, module_for, metadata_for),
+                incomplete=IncompleteCheck(missing_files.scan, module_for),
             )
             # Automatic acquisition waits for a target's availability; a
             # search a person starts does not (ADR-0060).

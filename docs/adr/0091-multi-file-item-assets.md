@@ -64,7 +64,7 @@ row IDs, `compat_resource_ids` and existing columns. The new child table
 | `role` | `primary` or `supplemental` (see 6) |
 | `size` | bytes, `NULL` when unknown |
 | `missing` | true when the file is not at `path` at the last scan |
-| `missing_since` | when a scan first found it gone (UTC), `NULL` while it is there |
+| `missing_since` | when a scan first found it gone (UTC); `NULL` while it is there, and for a part Solarr deleted in a removal that then failed |
 
 - There is **no stored relative path**. A consumer that needs one derives it
   from the root, so a naming change or a move cannot leave it stale.
@@ -143,9 +143,10 @@ Each consumer's rule:
   release replaces the whole set, through the usual search, grab and import.
   - *When.* The automatic search and RSS sync look for a monitored item once
     every missing primary part has been gone for a day (`REPAIR_AFTER`), under
-    their own settings. The title is scanned again right before, so a part that
-    is back ends it, a part lost since starts the day again, and a root folder
-    that is away leaves the item alone. A drive below the root folder that stays
+    their own settings. Incomplete titles are scanned again on every pass, so a
+    part that is back ends it, a part lost since starts the day again, and
+    nothing at all is searched for a title whose root folder is away. What a
+    failed removal deleted is not lost, and is never due. A drive below the root folder that stays
     away for longer than a day cannot be told from deleted files.
   - *What.* Any release the profile allows that is no worse than what is left,
     in quality, revision and format score. Neither the cutoff nor "upgrades

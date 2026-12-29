@@ -45,12 +45,20 @@ class ItemFileService:
         return stored
 
     def mark_parts_missing(
-        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+        self,
+        target: LibraryTarget,
+        item_key: str,
+        missing_paths: Collection[str],
+        *,
+        lost: bool = True,
     ) -> bool:
-        """Set which parts of one item's file are missing; whether that changed."""
+        """Set which parts of one item's file are missing; whether that changed.
+
+        ``lost`` is false for parts deleted on request.
+        """
 
         changed = self._writes.run(
-            lambda: self._store.mark_parts_missing(target, item_key, missing_paths)
+            lambda: self._store.mark_parts_missing(target, item_key, missing_paths, lost=lost)
         )
         if changed:
             self._announce(target, item_key)
@@ -235,40 +243,75 @@ class UpgradeService:
         release for any monitored item, whatever its Wanted lists show.
         """
 
-        return _with_repairs(
-            self._monitored(self.cutoff_unmet(formats=True, listed=False, revisions=True)),
-            self.repairs(),
+        return self._with_repairs(
+            lambda: self._monitored(self.cutoff_unmet(formats=True, listed=False, revisions=True)),
         )
 
     def searchable(self, target: LibraryTarget | None = None) -> tuple[UpgradeCandidate, ...]:
         """What an automatic search looks for: the monitored unmet items, and
         the incomplete ones due a repair, which no Wanted list shows."""
 
-        return _with_repairs(self.monitored_cutoff_unmet(target), self.repairs(target))
+        return self._with_repairs(lambda: self.monitored_cutoff_unmet(target), target)
 
-    def repairs(self, target: LibraryTarget | None = None) -> tuple[UpgradeCandidate, ...]:
+    def _with_repairs(
+        self,
+        unmet: Callable[[], tuple[UpgradeCandidate, ...]],
+        target: LibraryTarget | None = None,
+    ) -> tuple[UpgradeCandidate, ...]:
+        """The unmet items and the repairs, each item once.
+
+        The repairs come first: their scan can forget a record or stop its
+        monitoring, which the unmet items must be read after.
+        """
+
+        repairs, unseen = self._repairs(target)
+        if not repairs and not unseen:
+            return unmet()
+        # A repair outranks what else its present file allows.
+        settled = {(candidate.target, candidate.item_key) for candidate in repairs}
+        return (
+            *(
+                candidate
+                for candidate in unmet()
+                if candidate.target not in unseen
+                and (candidate.target, candidate.item_key) not in settled
+            ),
+            *repairs,
+        )
+
+    def _repairs(
+        self, target: LibraryTarget | None
+    ) -> tuple[tuple[UpgradeCandidate, ...], frozenset[LibraryTarget]]:
         """Monitored items to fetch again whole, because files of theirs have
-        been gone for a while (ADR-0091).
+        been gone for a while (ADR-0091), and the titles that could not be
+        looked at, for which nothing is searched at all.
 
-        The disk is asked again first, which can clear the flags or forget the
-        record: an item that is whole again, or whose drive is away, is left out.
+        The disk is asked again on every pass, due or not, so a part that came
+        back in between starts its wait anew.
         """
 
         check = self._incomplete
-        if check is None:
-            return ()
-        waiting = [
-            item_file
-            for item_file in self._files.list(target)
-            if check.due(item_file) and self._acquisition_enabled(item_file.target.owner)
-        ]
-        if not waiting:
-            return ()
+        incomplete = (
+            [
+                item_file
+                for item_file in self._files.list(target)
+                if item_file.incomplete and self._acquisition_enabled(item_file.target.owner)
+            ]
+            if check is not None
+            else []
+        )
+        if check is None or not incomplete:
+            return (), frozenset()
+        seen = {
+            owned: check.looked_at(owned)
+            for owned in dict.fromkeys(item_file.target for item_file in incomplete)
+        }
+        # After the scans, which may stop the monitoring of what is all gone.
         monitored = self._monitoring()
-        candidates: list[UpgradeCandidate] = []
-        for item_file in waiting:
+        repairs: list[UpgradeCandidate] = []
+        for item_file in incomplete:
             owned = item_file.target
-            if not monitored(owned, item_file.item_key) or not check.looked_at(owned):
+            if not seen[owned] or not monitored(owned, item_file.item_key):
                 continue
             current = self._files.get(owned, item_file.item_key)
             if current is None or not check.due(current):
@@ -283,7 +326,7 @@ class UpgradeService:
             if item is None or not check.checkable(item):
                 continue
             gone = sum(part.missing for part in current.primary_parts)
-            candidates.append(
+            repairs.append(
                 UpgradeCandidate(
                     owned,
                     current.item_key,
@@ -292,7 +335,7 @@ class UpgradeService:
                     f"{gone} of {len(current.primary_parts)} files are missing",
                 )
             )
-        return tuple(candidates)
+        return tuple(repairs), frozenset(owned for owned, looked in seen.items() if not looked)
 
     def _monitored(self, candidates: tuple[UpgradeCandidate, ...]) -> tuple[UpgradeCandidate, ...]:
         monitored = self._monitoring()
@@ -339,17 +382,3 @@ class UpgradeService:
                 live.update((record.target, item_key) for item_key in record.item_keys)
             records.append(record)
         return tuple(records)
-
-
-def _with_repairs(
-    unmet: Sequence[UpgradeCandidate], repairs: Sequence[UpgradeCandidate]
-) -> tuple[UpgradeCandidate, ...]:
-    """Each item once: a repair outranks what else its present file allows."""
-
-    if not repairs:
-        return tuple(unmet)
-    repaired = {(candidate.target, candidate.item_key) for candidate in repairs}
-    return (
-        *(entry for entry in unmet if (entry.target, entry.item_key) not in repaired),
-        *repairs,
-    )

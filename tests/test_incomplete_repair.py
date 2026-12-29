@@ -3,12 +3,14 @@ once they have been gone for a day and are still gone."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
 
+import solarr.library
 from solarr.indexers import IndexerService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionState, RejectionCategory
@@ -72,11 +74,11 @@ def _offer(monkeypatch: pytest.MonkeyPatch, *titles: str) -> list[str]:
     return asked
 
 
-def _at_the_cutoff(book: imports.Book, *, upgrades: bool = True) -> None:
-    """A whole book of this quality is never searched for."""
+def _at_the_cutoff(book: imports.Book, *better: str, upgrades: bool = True) -> None:
+    """A whole book of this quality is searched for only with a ``better`` one."""
 
     book.runtime.profiles.replace(
-        imports._profile("unknown", "mp3-low", "mp3-standard", upgrades=upgrades)
+        imports._profile("unknown", "mp3-low", "mp3-standard", *better, upgrades=upgrades)
     )
     book.present(THREE)
 
@@ -147,6 +149,15 @@ def _unmounted(book: imports.Book) -> None:
     library.mkdir()
 
 
+def _all_gone_and_no_longer_monitored(book: imports.Book) -> None:
+    book.client.put(
+        "/api/v1/settings/unmonitor-deleted", headers=imports.HEADERS, json={"enabled": True}
+    ).raise_for_status()
+    _lose(book, "2.mp3")
+    for name in ("1.mp3", "3.mp3"):
+        (book.folder / name).unlink()
+
+
 def _another_file_lost_since(book: imports.Book) -> None:
     _lose(book, "2.mp3")
     (book.folder / "3.mp3").unlink()
@@ -157,22 +168,34 @@ def _unmonitored(book: imports.Book) -> None:
     book.runtime.details.set_monitoring(book.target, monitored=False)
 
 
+@pytest.mark.parametrize("better", [(), ("flac",)], ids=["at-cutoff", "below-cutoff"])
 @pytest.mark.parametrize(
-    "state", [_just_now, _restored, _unmounted, _another_file_lost_since, _unmonitored]
+    "state",
+    [
+        _just_now,
+        _restored,
+        _unmounted,
+        _all_gone_and_no_longer_monitored,
+        _another_file_lost_since,
+        _unmonitored,
+    ],
 )
-def test_nothing_is_searched_for_while_it_may_come_back(
+def test_nothing_is_downloaded_while_it_may_come_back_or_is_not_wanted(
     book: imports.Book,
     dispatched: list[str],
     monkeypatch: pytest.MonkeyPatch,
     state: Callable[[imports.Book], None],
+    better: tuple[str, ...],
 ) -> None:
-    _at_the_cutoff(book)
+    _at_the_cutoff(book, *better)
     asked = _offer(monkeypatch, imports.MP3)
     state(book)
 
     book.runtime.search_sweep.run()
 
-    assert (asked, dispatched) == ([], [])
+    assert dispatched == []
+    # Below its cutoff a book is searched for a better one all the same.
+    assert asked == [] or better
 
 
 @pytest.mark.parametrize("edition_runtime", [None])
@@ -228,13 +251,37 @@ def test_the_release_that_brought_the_files_brings_them_again(
     assert book.blocked() == []
 
 
+def test_what_a_failed_removal_deleted_is_not_fetched_again(
+    book: imports.Book, dispatched: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _at_the_cutoff(book)
+    asked = _offer(monkeypatch, imports.MP3)
+    unlink = os.unlink
+
+    def refuse(path: str, *, dir_fd: int | None = None) -> None:
+        if path == "3.mp3":
+            raise PermissionError("permission denied")
+        unlink(path, dir_fd=dir_fd)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(solarr.library.os, "unlink", refuse)
+        outcome = book.runtime.removals.remove_item_file(book.target, book.item, delete_file=True)
+
+    assert not outcome.record_removed
+    book.runtime.catalog_refresh.refresh_many([book.target])
+    found = book.file()
+    assert found is not None and found.incomplete
+    assert found.incomplete_since is None
+    book.runtime.search_sweep.run()
+    assert (asked, dispatched) == ([], [])
+
+
 def test_a_repair_is_no_entry_of_the_wanted_lists(book: imports.Book) -> None:
     _at_the_cutoff(book)
     _lose(book, "2.mp3")
 
-    [due] = book.runtime.upgrades.repairs()
+    [due] = book.runtime.upgrades.searchable()
 
     assert (due.target, due.reason) == (book.target, "1 of 3 files are missing")
-    assert book.runtime.upgrades.repairs(LibraryTarget("audiobook", "other")) == ()
-    # Wanted lists show what is missing or below its cutoff, as before.
+    assert book.runtime.upgrades.searchable(LibraryTarget("audiobook", "other")) == ()
     assert book.runtime.upgrades.monitored_cutoff_unmet() == ()

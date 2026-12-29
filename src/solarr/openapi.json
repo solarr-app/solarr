@@ -27679,7 +27679,7 @@
     },
     "/api/v1/upgrades": {
       "post": {
-        "description": "Start an acquisition for each monitored item below its cutoff.",
+        "description": "Start an acquisition for each monitored item that is missing, below its\ncutoff, or has had files missing for a day.",
         "operationId": "runUpgrades",
         "parameters": [
           {

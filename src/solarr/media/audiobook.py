@@ -1213,6 +1213,9 @@ class AudiobookModule:
         runtime = self._edition(items).runtime_minutes
         return settle(root, groups, facts, runtime, self._titles(items))
 
+    def length_known(self, items: tuple[MediaItem, ...]) -> bool:
+        return bool(self._edition(items).runtime_minutes)
+
     def verify_unit(
         self,
         items: tuple[MediaItem, ...],

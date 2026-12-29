@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -18,7 +18,6 @@ from solarr.acquisition_contract import AcquirableModule
 from solarr.files import ItemFile
 from solarr.log_text import strip_urls
 from solarr.media import ImportVerifyingModule, LibraryTarget, MediaItem
-from solarr_plugin_api import MetadataResult
 
 if TYPE_CHECKING:
     from solarr.missing_files import ScanOutcome
@@ -38,19 +37,15 @@ def repair_due(item_file: ItemFile, now: datetime) -> bool:
     return since is not None and now - since >= REPAIR_AFTER
 
 
-def replacement_checkable(
-    module: AcquirableModule, items: tuple[MediaItem, ...], metadata: MetadataResult | None
-) -> bool:
+def replacement_checkable(module: AcquirableModule, items: tuple[MediaItem, ...]) -> bool:
     """Whether an import could show a download to be the whole of ``items``.
 
     A module that verifies downloads holds one that would replace files when
-    the runtime is not on record and a present file cannot be measured, which
-    a missing one never can (ADR-0092). Such a download would only sit there.
+    their length is neither on record nor measurable, and that of a missing
+    file never is (ADR-0092). Such a download would only sit there.
     """
 
-    return not isinstance(module, ImportVerifyingModule) or bool(
-        module.runtime_minutes(items, metadata)
-    )
+    return not isinstance(module, ImportVerifyingModule) or module.length_known(items)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,8 +54,9 @@ class IncompleteCheck:
 
     scan: Callable[[LibraryTarget], ScanOutcome]
     module_for: Callable[[str], AcquirableModule | None]
-    metadata_for: Callable[[LibraryTarget], MetadataResult | None]
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    #: Why each title was last left out: RSS sync asks every few minutes.
+    _said: dict[LibraryTarget, str] = field(default_factory=dict["LibraryTarget", str])
 
     def due(self, item_file: ItemFile) -> bool:
         return repair_due(item_file, self.clock())
@@ -73,22 +69,23 @@ class IncompleteCheck:
         except Exception as error:  # noqa: BLE001 -- one title never ends the pass
             skipped = strip_urls(str(error))
         if skipped is not None:
-            logger.info(
-                "%s/%s is incomplete and not searched for: %s", target.owner, target.key, skipped
-            )
+            self._left_out(target, skipped)
         return skipped is None
 
     def checkable(self, item: MediaItem) -> bool:
         module = self.module_for(item.target.owner)
         if module is None:
             return False
-        if replacement_checkable(module, (item,), self.metadata_for(item.target)):
+        if replacement_checkable(module, (item,)):
+            self._said.pop(item.target, None)
             return True
-        logger.info(
-            "%s of %s/%s is incomplete and not searched for: its runtime is unknown, "
-            "so a replacement could not be checked",
-            item.key,
-            item.target.owner,
-            item.target.key,
-        )
+        self._left_out(item.target, "its runtime is unknown, so a replacement could not be checked")
         return False
+
+    def _left_out(self, target: LibraryTarget, reason: str) -> None:
+        if self._said.get(target) == reason:
+            return
+        self._said[target] = reason
+        logger.info(
+            "%s/%s is incomplete and not searched for: %s", target.owner, target.key, reason
+        )

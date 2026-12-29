@@ -273,13 +273,19 @@ class ItemFileStore:
             return _read_files(session, ItemFileRow.id == row.id)[0]
 
     def mark_parts_missing(
-        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+        self,
+        target: LibraryTarget,
+        item_key: str,
+        missing_paths: Collection[str],
+        *,
+        lost: bool = True,
     ) -> bool:
         """Flag the parts at ``missing_paths`` and clear every other part's flag.
 
         Only a flag that differs is written, since any write makes readers read
-        the target again. A part newly flagged keeps the time of it. The header
-        keeps its path and size. Returns whether a flag changed.
+        the target again. A part newly flagged keeps the time of it, unless it was
+        not ``lost`` but deleted on request: with no time it is never due a
+        repair. The header keeps its path and size. Returns whether a flag changed.
         """
 
         with store_session(self._engine) as session, session.begin():
@@ -293,7 +299,7 @@ class ItemFileStore:
                 missing = part.path in missing_paths
                 if part.missing != missing:
                     part.missing = missing
-                    part.missing_since = _naive(self._clock()) if missing else None
+                    part.missing_since = _naive(self._clock()) if missing and lost else None
                     changed = True
             return changed
 

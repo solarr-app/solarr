@@ -246,6 +246,11 @@ class ImportVerifyingModule(Protocol):
         """What a message calls what its files hold, such as ``audio``."""
         ...
 
+    def length_known(self, items: tuple[MediaItem, ...]) -> bool:
+        """Whether ``verify_unit`` can hold a download's length against one on
+        record, so that it needs no reading of the present files."""
+        ...
+
     def settle_units(
         self, items: tuple[MediaItem, ...], files: Sequence[Path], facts: Mapping[Path, MediaFacts]
     ) -> ImportUnit | None:

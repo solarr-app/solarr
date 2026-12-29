@@ -124,7 +124,8 @@ def sync_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | list[QueueRowResponse]]:
     """Run Upgrades
 
-     Start an acquisition for each monitored item below its cutoff.
+     Start an acquisition for each monitored item that is missing, below its
+    cutoff, or has had files missing for a day.
 
     Args:
         target (None | str | Unset):
@@ -158,7 +159,8 @@ def sync(
 ) -> HTTPValidationError | Problem | Problem | list[QueueRowResponse] | None:
     """Run Upgrades
 
-     Start an acquisition for each monitored item below its cutoff.
+     Start an acquisition for each monitored item that is missing, below its
+    cutoff, or has had files missing for a day.
 
     Args:
         target (None | str | Unset):
@@ -187,7 +189,8 @@ async def asyncio_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | list[QueueRowResponse]]:
     """Run Upgrades
 
-     Start an acquisition for each monitored item below its cutoff.
+     Start an acquisition for each monitored item that is missing, below its
+    cutoff, or has had files missing for a day.
 
     Args:
         target (None | str | Unset):
@@ -219,7 +222,8 @@ async def asyncio(
 ) -> HTTPValidationError | Problem | Problem | list[QueueRowResponse] | None:
     """Run Upgrades
 
-     Start an acquisition for each monitored item below its cutoff.
+     Start an acquisition for each monitored item that is missing, below its
+    cutoff, or has had files missing for a day.
 
     Args:
         target (None | str | Unset):
