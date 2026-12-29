@@ -148,6 +148,7 @@ from solarr.rejection_retention import RejectionRetention
 from solarr.repairs import IncompleteCheck
 from solarr.request_identity import HeldTitleFinder
 from solarr.request_settings import RequestDefaultSettings
+from solarr.request_status import RequestStatusService
 from solarr.reserved_paths import everything_under
 from solarr.routes import (
     accounts,
@@ -1122,6 +1123,16 @@ def create_app(
                 acquisitions.live,
                 lambda: {*removal.removing(), *removal_runner.waiting()},
             )
+            request_status = RequestStatusService(
+                request_store,
+                media_types,
+                details,
+                files,
+                target_metadata,
+                import_journal,
+                acquisitions.live,
+                search_operations.list_active,
+            )
             host_runtime = Runtime(
                 library,
                 root_folders,
@@ -1216,6 +1227,7 @@ def create_app(
                 cleanup=cleanup,
                 accounts=accounts,
                 title_requests=title_requests,
+                request_status=request_status,
                 preferences=InterfacePreferenceService(InterfacePreferenceStore(engine), writes),
                 log_settings=log_settings,
                 search_sweep=search_sweep,

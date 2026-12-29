@@ -69,6 +69,7 @@ from solarr.preferences import InterfacePreferenceService
 from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.provisioning import IndexerProvisioning
 from solarr.readmodel import LibraryReadModel
+from solarr.request_status import RequestStatusService
 from solarr.rss_sync import RssSync, RssSyncSettings
 from solarr.scene_numbering import SceneNumberingSettings
 from solarr.scheduler import TaskScheduler
@@ -199,6 +200,7 @@ class Runtime:
     media_types: MediaTypeRegistry
     media_kinds: MediaKindSettings
     title_requests: RequestService
+    request_status: RequestStatusService
 
 
 def runtime_of(request: Request) -> Runtime:

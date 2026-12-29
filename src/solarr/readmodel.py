@@ -480,6 +480,20 @@ def _has_poster(result: MetadataResult | None) -> bool:
     )
 
 
+def release_dates(result: MetadataResult) -> tuple[tuple[str, date], ...]:
+    """The release dates that place a whole title, each by the name the contract gives it."""
+
+    return tuple(
+        (name, when)
+        for name, when in (
+            ("theatrical", result.theatrical_release),
+            ("digital", result.digital_release),
+            ("physical", result.physical_release),
+        )
+        if when is not None
+    )
+
+
 def _release_entries(
     presentation: TargetPresentation,
     result: MetadataResult | None,
@@ -502,12 +516,8 @@ def _release_entries(
         return ()
     sole_item_key = presentation.items[0].item.key if len(presentation.items) == 1 else None
     entries: list[CalendarEntry] = []
-    for name, when in (
-        ("theatrical", result.theatrical_release),
-        ("digital", result.digital_release),
-        ("physical", result.physical_release),
-    ):
-        if when is None or not start <= when <= end:
+    for name, when in release_dates(result):
+        if not start <= when <= end:
             continue
         entries.append(
             CalendarEntry(

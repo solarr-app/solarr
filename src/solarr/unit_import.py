@@ -50,6 +50,7 @@ __all__ = [
     "refusal_message",
     "refusal_note",
     "unfinished_import",
+    "unresolved_items",
     "waiting",
 ]
 
@@ -111,6 +112,17 @@ def unfinished_import(
         if entry.target == target
     ]
     return max(found, key=lambda one: one.stuck, default=None)
+
+
+def unresolved_items(journal: ImportJournalStore) -> set[tuple[LibraryTarget, str]]:
+    """The items of imports that stopped and need a person, of every title."""
+
+    return {
+        (entry.target, item_key)
+        for entry in journal.open_entries()
+        if entry.phase == "unresolved"
+        for item_key in entry.item_keys
+    }
 
 
 def refusal_message(refused: Mapping[str, str]) -> str:
