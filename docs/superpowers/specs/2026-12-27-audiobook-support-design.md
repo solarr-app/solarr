@@ -182,6 +182,20 @@ Keep `packages/parser/` (`solarr-parser`) pure and strictly video-focused.
   legacy (AudiobookDB, Hardcover, or Open Library can be added as additional
   metadata provider plugins later).
 
+### 8. An optional kind, off by default (added 2026-12-29)
+
+- Audiobooks are a host setting under Settings, General, marked beta and off by
+  default, because most people keep films and series only and must not meet a
+  third kind in searches, filters and settings. It is a setting and not a build
+  flag: many will want it off after the beta as well.
+- The descriptor says that a kind is optional; the registry says whether it is on.
+  Core asks the registry and never names audiobooks. The API reports `enabled`
+  and the web app follows it.
+- On gives everything, automatic downloads included. Off lists, searches,
+  refreshes and matches nothing of the kind, finishes a download that was already
+  sent, and deletes nothing. An upgrade turns it on where the library already
+  holds an audiobook.
+
 ## Non-goals (cut or deferred from first audiobook release)
 
 - Third-party plugin-defined media types.

@@ -11,7 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-27-audiobook-support-design.md` (§2 edition matching, §5 categories, §6 regrading, §7 plugin API)
 
 **PR split (mandatory):** two sequential PRs from `main`.
-- **PR 4A (Tasks 1–7):** acquisition. Audiobooks stay opted out until Task 6, after matching, indexers and import checks exist.
+- **PR 4A (Tasks 1–6, 12–14, then 7):** acquisition. Audiobooks stay opted out until Task 12, after matching, indexers and import checks exist; from then on they are a setting that starts off.
 - **PR 4B (Tasks 8–11):** notifications, Audiobookshelf, Cleanup.
 
 ## Global Constraints
@@ -21,6 +21,7 @@
 - **An automatic import replaces files only on evidence.** Without a complete, readable, matching set of files, what is present stays.
 - **A name that contradicts the edition is refused outright** (abridged for unabridged, another narrator, another language). **A name that omits a fact is accepted** and checked at import.
 - **Plugin purity:** `solarr-plugin-api` gains no dependency; contract stays version 1 and additive; `src/solarr/builtins/*` never import `solarr`.
+- **Audiobooks are off until someone switches them on** (Task 12). Off, the native API and the web app look as they did with films and series only, and nothing is lost.
 - **Compat isolation (ADR-0090):** nothing about audiobooks reaches `/sonarr/api/v3`, `/radarr/api/v3` or a Sonarr/Radarr-shaped webhook.
 - **Provisioned indexers stay opted out of `3030`** until a person sets their audiobook categories; a sync never resets that choice.
 - **Audiobookshelf is read only** (`GET` only), and anything not known for certain is unknown, never "not listened to".
@@ -288,26 +289,78 @@ class ImportVerifyingModule(Protocol):
 
 ---
 
-### Task 6 (PR 4A): Turn acquisition on
+### Task 6 (PR 4A): Known mislabelled releases and compat queue removal
 
-**Files:** Modify `src/solarr/api.py` (`acquisition_enabled=True`), `src/solarr/acquisition_judging.py`, `src/solarr/compat/blocklist.py`, `tests/test_audiobook_host.py`, `tests/test_audiobook_e2e.py`, `tests/test_format_kinds.py` (the flag), `docs/state-machines.md`, `docs/adr/0091-multi-file-item-assets.md`; create `docs/adr/0092-audiobook-acquisition.md`, `docs/changelog/audiobook-acquisition.md`.
-
-**Interfaces:** `MediaTypeDescriptor.acquisition_enabled` and its API field stay, for a later kind.
+**Files:** Modify `src/solarr/acquisition_judging.py`, `src/solarr/compat/{blocklist,queue}.py`; tests in `tests/test_audiobook_acquisition.py`.
 
 **Rules**
-- *Known mislabelled releases:* for an `ImportVerifyingModule`, a release is refused while a covered item has a file, when an imported record of that item has its title or link and a quality other than the one its name gives: "already imported, and it was MP3 Low, not FLAC", `RejectionCategory.NOT_UPGRADE`. `removed_imports` counts as well, for an entry that was cleared; it keeps no quality, so its title alone refuses, "already imported once". When the item's file is gone the release may be fetched again.
+- *Known mislabelled releases:* for an `ImportVerifyingModule`, a release is refused while a covered item has a file, when an imported record of that item has its title or link and a quality other than the one its name gives: "already imported, and it was MP3 Low, not FLAC", `RejectionCategory.NOT_UPGRADE`. An entry that was cleared counts as well; one that kept no quality refuses by its title alone, "already imported once". When the item's file is gone the release may be fetched again.
 - *Compat queue removal:* single and bulk `DELETE` look the acquisition's target up on their own surface first, as the queue listing does. Not found is a 404 for one, skipped in bulk.
 
-- [ ] **Step 1: Failing tests**
-  - `test_mislabelled_release_is_not_grabbed_again_after_an_upgrade`: "FLAC" imported as MP3 Low, then an M4B; the "FLAC" is still listed. Also with the first entry cleared, and allowed again once the book has no file. A film with the same history is judged as before.
-  - `test_compat_queue_cannot_remove_an_audiobook_download`: single and bulk on both surfaces, with and without `blocklist` → no client, blocklist or search call.
+- [x] Tests, implementation, review (67ef319, 8364ea8, 617c16f).
+
+---
+
+### Task 12 (PR 4A): A media kind can be switched off, and audiobooks start off
+
+Decided on 2026-12-29: people who keep only films and series must not meet audiobooks. One host setting per optional kind, off by default. On gives everything, automatic downloads included; there is no second switch.
+
+**Files:** Modify `src/solarr/{media_types,api,api_models,default_sources,discovery,readmodel}.py`, `src/solarr/routes/{library,views,naming}.py` and whatever else lists titles or records across kinds, `packages/plugin-api/src/solarr_plugin_api/common.py`, `src/solarr/builtins/_newznab.py`, `packages/cli/src/solarr_cli/commands.py`, the CLI's README table, `src/solarr/openapi.json` and both generated clients; create migration `0067_media_kind_enabled` and `tests/test_media_kind_switch.py`. Rewrite the opt-out tests in `tests/test_audiobook_host.py`.
+
+**Interfaces**
+- Produces: `MediaTypeDescriptor.optional: bool = False` (audiobook: `True`, and its `acquisition_enabled` becomes `True`); `MediaTypeRegistry.enabled(owner) -> bool`; `modules()` and `acquirable_modules()` give enabled kinds only, `all_modules()` every kind; `acquisition_enabled_for(owner)` is false for a kind that is off.
+- Produces: `GET /api/v1/media-kinds` lists every kind with `enabled` and `optional`; `PUT /api/v1/media-kinds/{owner}` with `{"enabled": bool}` (`settings.manage`) answers the row; 404 for an unknown kind, 409 with code `media_kind_required` for one that is not optional. CLI: `solarr media-kind list|enable|disable`.
+- Produces: `ConfigField.media_kind: str = ""`, the kind a field is for, passed on by the API. `audiobook_categories` names `audiobook`.
+- Stored in `host_settings` as `media_kind.enabled.<owner>`, `"true"` or `"false"`; unsaved is off for an optional kind. Read once at start and kept in memory: RSS asks once per claim.
+
+**Rules: what off means**
+- *Nothing new:* no search, RSS judging, sweep, upgrade, catalog refresh, missing-file scan, cleanup candidate or manual-import match for the kind. An explicit search, add or refresh of it is refused with code `media_kind_disabled`, "Audiobooks are turned off", in one place.
+- *Nothing listed:* library, wanted, cutoff-unmet, calendar, overview counts, history, activity, `resolve`, and the default metadata search leave it out, and `without_source` does not name it.
+- *Nothing lost:* no row, file, profile, assignment, format scope, blocklist entry or indexer category changes. Library summaries, path conflicts and identity checks still see every kind. On again shows all as it was.
+- *What was started is finished:* a download already sent is still listed in the queue, imported or removed as usual, and an interrupted publication is finished at start.
+- *Addressed reads* of one title keep answering, so that a queue entry still opens.
+- *Audible:* a new host is no longer offered it at start. The first time a kind is switched on that has no metadata source, its default source is added once; a source someone removes stays removed. A failure there never fails the switch.
+- *Upgrade:* 0067 saves `"true"` for audiobooks when the library holds one, and changes nothing else.
+- No core code names the audiobook kind (`tests/test_architecture.py`); films and series, and both compat surfaces, answer the same bytes with it on or off.
+
+- [ ] **Step 1: Failing tests** in `tests/test_media_kind_switch.py`
+  - `test_audiobooks_are_off_on_a_new_host` and `test_upgrade_turns_audiobooks_on_only_where_the_library_holds_one`.
+  - `test_a_kind_that_is_off_is_listed_nowhere`: a book with a file, history and a wanted edition; every listing above without it, then with it after switching on, equal to before.
+  - `test_a_kind_that_is_off_is_neither_searched_nor_refreshed`, by sweep, RSS, upgrade, refresh task and explicit call.
+  - `test_a_started_download_is_imported_after_its_kind_was_switched_off`.
+  - `test_a_required_kind_cannot_be_switched_off`; `test_switching_needs_settings_manage`.
+  - `test_switching_on_adds_the_default_source_once`; removed, off and on again → not added again; an existing source → none added.
+  - `test_films_and_series_answer_the_same_beside_a_kind_that_is_off`: native and compat bodies, on and off.
+  - The opt-out tests use a stub kind with `acquisition_enabled=False`, so that gate stays covered. Existing audiobook host tests switch the kind on through the API or the store, by one shared helper.
+- [ ] **Step 2: RED**, then **Step 3: implement** and see **GREEN**. Commit `feat: let audiobooks be switched off, and start them off`.
+
+---
+
+### Task 13 (PR 4A): The switch in the web app
+
+**Files:** Modify `frontend/src/api/{queries,reads,mutations}.ts`, `frontend/src/features/{general-page,naming-page,profiles-page,formats-page,filters,add-page,bulk-edit}.tsx`, the plugin configuration form, `frontend/src/test/media-kinds.ts`, their tests, Lingui catalogs.
+
+**Rules**
+- General gets a panel with one switch per optional kind the host lists: "Audiobooks (beta)", "Find, download and organize audiobooks. Turning this off hides them and deletes nothing." No other text. It saves like the neighbouring switches and shows a failure the same way.
+- Every other page reads enabled kinds from one shared query; only General reads all. Then audiobooks are missing from the Add page, filters, naming, profile types and starts, format scopes and bulk edit without a check of their own, and a single remaining domain shows no type picker, as before audiobooks existed.
+- What is hidden is kept: saving a format scoped to audiobooks, or an indexer with audiobook categories, while the kind is off sends those values back unchanged. A configuration field whose `media_kind` is off is not shown.
+- Switching refreshes everything that depends on kinds without a reload.
+
+- [ ] **Step 1: Failing vitest cases** for each rule, with the kind off and on; the no-permission view; a remembered Add page or filter choice of a kind that is now off falls back to the default.
+- [ ] **Step 2: Implement** and see them pass. Commit `feat(ui): switch audiobooks on in General settings`.
+
+---
+
+### Task 14 (PR 4A): Prove it end to end and record it
+
+**Files:** Modify `tests/test_audiobook_e2e.py`, `tests/test_audiobook_acquisition.py`, `docs/state-machines.md`, `docs/plugins.md`, `docs/adr/0091-multi-file-item-assets.md`, `docs/changelog/audiobook-*.md`; create `docs/adr/0092-audiobook-acquisition.md`, `docs/adr/0093-optional-media-kinds.md`, `docs/changelog/audiobook-acquisition.md`.
+
+- [ ] **Step 1: Tests**
   - `test_audiobook_is_found_downloaded_and_imported` (e2e, fake Torznab and client): sweep → grab → multi-file MP3 import in an Audiobookshelf folder; then an M4B from RSS replaces all of it; the next sweep grabs nothing.
   - `test_unmonitored_unreleased_and_complete_books_are_not_searched`, by sweep and by RSS.
-  - `test_video_grabs_are_unchanged_beside_audiobooks`: *Dune* as film and book with uncategorised, `2000`, `3030` and `5070` releases; the film's grabs equal those of a library without the book.
-  - Rewrite the opt-out tests in `tests/test_audiobook_host.py` to register a stub kind with `acquisition_enabled=False`, so that the gate stays covered. Compat isolation tests stay as they are.
-- [ ] **Step 2: RED**, then **Step 3: implement** and see **GREEN**.
-- [ ] **Step 4: Record decisions.** ADR-0092: matching by the library's own titles; strict automatic and lenient manual rules; what counts as a whole book; the 90/110 % and 1 % limits; regrading; opted-out provisioned indexers; that narrators in tags are not checked, since `media_info` keeps no such tag; that notifications cover imports and upgrades but not grabs, which no kind has, unlike the spec's §7. ADR-0091 §"Automatic repair" and `state-machines.md` P5: an incomplete book is still restored by the person; automatic repair is not planned here. File that as an issue.
-- [ ] **Step 5: Changelog** says that monitored audiobooks are now searched for, how to stop it (unmonitor), and that synced indexers need their Audiobook categories set. Commit `feat: acquire audiobooks automatically`.
+  - `_film_grabs` gives the sweep a library of its own, so that it has something to grab.
+- [ ] **Step 2: Record decisions.** ADR-0092: matching by the library's own titles; strict automatic and lenient manual rules; what counts as a whole book; the 90/110 % and 1 % limits; regrading; opted-out provisioned indexers; that narrators in tags are not checked, since `media_info` keeps no such tag; that notifications cover imports and upgrades but not grabs, which no kind has, unlike the spec's §7. ADR-0093: the rules of Task 12 and why it is a setting and not a build flag. ADR-0091 §"Automatic repair" and `state-machines.md` P5: an incomplete book is still restored by the person; automatic repair is not planned here. File that as an issue. `docs/plugins.md`: `KindScopedIndexer` and `ConfigField.media_kind`.
+- [ ] **Step 3: Changelog.** Audiobooks are a beta, off until switched on in Settings, General; what they then do, that monitored books are searched for, and that synced indexers need their Audiobook categories set. The unreleased audiobook entries say nothing that is untrue while the kind is off. Commit `docs: record audiobook acquisition and optional media kinds`.
 
 ---
 
@@ -317,8 +370,8 @@ class ImportVerifyingModule(Protocol):
 
 - [ ] **Step 1: Failing vitest cases:** the Add page offers "search on add" for an audiobook; a book's page offers search and the release list; a release list with no indexer for the kind shows the host's reason and a link to `/settings/indexers`, told apart by the answer's `code` (`no_indexer_for_kind`), not by its text; a book's page shows no availability editor; a refused release can still be grabbed by hand and shows why it was refused.
 - [ ] **Step 2: Implement** and see them pass. Keep any gate that reads the flag; remove only text that says audiobooks cannot be searched for.
-- [ ] **Step 3: Browser check** `audiobooks`: add, search, see a refused sequel beside an accepted release, grab, at desktop and 390 px. Run `manual-import`, `hand-search` and `search-outcome` for films too.
-- [ ] **Step 4: Qualify 0066 and reads** on a private copy of `.omc/snapshots/latest/solarr.db`: only plugin instance configuration differs; integrity and foreign keys clean; `tools/bench_reads.py` bodies and statement counts equal the baseline; judging a 100-release feed is no slower for a library without audiobooks. Report counts and times only.
+- [ ] **Step 3: Browser check** `audiobooks`: switch the kind on in General, add, search, see a refused sequel beside an accepted release, grab, at desktop and 390 px. Run `manual-import`, `hand-search` and `search-outcome` for films too.
+- [ ] **Step 4: Qualify 0066, 0067 and reads** on a private copy of `.omc/snapshots/latest/solarr.db`: only plugin instance configuration differs (0067 writes nothing without a book); integrity and foreign keys clean; `tools/bench_reads.py` bodies and statement counts equal the baseline; judging a 100-release feed is no slower for a library without audiobooks. Report counts and times only.
 - [ ] **Step 5:** `docs/connecting-apps.md` says how to turn on audiobooks for a synced indexer. Full checks, commit `feat(ui): search for audiobooks`, whole-branch review, open PR 4A.
 
 ---
