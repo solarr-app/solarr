@@ -139,6 +139,7 @@ function movieDetail(key: string, title: string, year: number) {
     release: null,
     details: { added: null, monitored: true, path: null },
     effective_profile: 'any',
+    future_items: null,
     file_count: 0,
     item_count: 1,
     items: [

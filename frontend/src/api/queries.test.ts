@@ -100,6 +100,7 @@ function bodyFor(pathname: string): unknown {
       release: null,
       details: { added: '2024-01-01T00:00:00Z', monitored: true, path: '/movies/arrival' },
       effective_profile: 'any',
+      future_items: null,
       file_count: 1,
       item_count: 2,
       items: [

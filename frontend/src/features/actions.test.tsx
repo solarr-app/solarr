@@ -124,6 +124,7 @@ function detail(extra: Readonly<Record<string, unknown>> = {}) {
     poster: false,
     sort_title: 'babylon 5',
     tag_ids: [],
+    future_items: null,
     target: 'tv/babylon-5',
     title: 'Babylon 5',
     year: null,
@@ -133,7 +134,12 @@ function detail(extra: Readonly<Record<string, unknown>> = {}) {
 
 const TARGET_PATH = '/api/v1/library/tv/babylon-5'
 const MONITORING_PATH = '/api/v1/library/tv/babylon-5/monitoring'
-const MONITORING_PRESETS = ['All existing items', 'Missing existing items', 'None'] as const
+const MONITORING_PRESETS = [
+  'All existing items',
+  'Missing existing items',
+  'Future episodes',
+  'None',
+] as const
 
 function monitoringTrigger(): HTMLElement {
   return screen.getByRole('button', { name: /Monitoring/ })
@@ -775,6 +781,77 @@ test.each([
     expectNoCurrentMonitoringSummary()
   },
 )
+
+test('Future episodes is applied, and keeps its name when Missing means the same', async () => {
+  let current = { ...detailWithOneFile(), future_items: ['s01e01'] }
+  const { requests } = stubHost({
+    [MONITORING_PATH]: () => {
+      current = { ...detailWithOneFile(false), future_items: ['s01e01'] }
+      return Response.json({
+        ...current,
+        monitoring: {
+          item_count: 2,
+          missing_item_count: 1,
+          monitored_item_count: 1,
+          preset: 'future',
+          target_monitored: true,
+        },
+      })
+    },
+    [TARGET_PATH]: () => Response.json(current),
+  })
+
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  await screen.findByRole('button', { name: /Monitoring/ })
+  await userEvent.click(monitoringTrigger())
+  await userEvent.click(await screen.findByRole('option', { name: 'Future episodes' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Change monitoring?' })
+  expect(dialog).toHaveTextContent('Monitor only the 1 episode of Babylon 5')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Apply monitoring' }))
+
+  await screen.findByText('Monitoring saved.')
+  expect(await bodyOf(sent(requests, 'PUT', MONITORING_PATH)[0])).toEqual({ preset: 'future' })
+  expectSelectedMonitoring('Future episodes')
+})
+
+test('an applied Missing reads as All once no item has a file', async () => {
+  let current = detailWithOneFile()
+  stubHost({
+    [MONITORING_PATH]: () => {
+      // The file is gone by the time the page reads the title again.
+      current = detail()
+      return Response.json({
+        ...current,
+        monitoring: {
+          item_count: 2,
+          missing_item_count: 2,
+          monitored_item_count: 2,
+          preset: 'missing',
+          target_monitored: true,
+        },
+      })
+    },
+    [TARGET_PATH]: () => Response.json(current),
+  })
+
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  await screen.findByRole('button', { name: /Monitoring/ })
+  await chooseMonitoringPreset('Missing existing items')
+  await screen.findByText('Monitoring saved.')
+  await waitFor(() => expectSelectedMonitoring('All existing items'))
+})
+
+test('Future episodes is not offered where the title has no such preset', async () => {
+  stubHost({ [TARGET_PATH]: json(detailWithOneFile()) })
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  await screen.findByRole('button', { name: /Monitoring/ })
+  await userEvent.click(monitoringTrigger())
+  await screen.findByRole('option', { name: 'Missing existing items' })
+  expect(screen.queryByRole('option', { name: 'Future episodes' })).not.toBeInTheDocument()
+})
 
 test('an empty monitored target selects All before the equivalent Missing preset', async () => {
   const empty = detail({ item_count: 0, items: [], missing_count: 0 })

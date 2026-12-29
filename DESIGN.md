@@ -626,6 +626,9 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   complete current catalog has no files, because it then duplicates All existing
   items (including an empty catalog). Use All for that state; no browser preference
   is needed. Keep Missing when it has a distinct effect on existing-file items.
+  Offer Future episodes only where the host names a title's future items. When
+  two presets describe the same flags, show the one just applied, else the first
+  of All, None, Missing, Future.
 - Background activity (ADR-0063) has two surfaces. The top bar's
   activity button shows the running-search count and opens a panel with what
   is running and the recent events, each named by title and linked to its title

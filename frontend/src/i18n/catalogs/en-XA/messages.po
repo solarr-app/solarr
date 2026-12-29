@@ -50,6 +50,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.monitoring.confirm.future"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.run"
 msgstr ""
 
@@ -4266,6 +4271,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "parse.flag.fullSeason"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.monitoring.preset.future"
 msgstr ""
 
 #. js-lingui-explicit-id

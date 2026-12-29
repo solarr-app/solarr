@@ -113,16 +113,29 @@ export function soleItem(detail: TargetDetail): TargetDetail['items'][number] | 
  * behind it is safe to retry: pressing it twice on a flaky connection cannot
  * leave monitoring in the state nobody chose.
  */
-function currentMonitoringPreset(detail: TargetDetail): MonitoringPreset | null {
+function currentMonitoringPreset(
+  detail: TargetDetail,
+  applied: MonitoringPreset | undefined,
+): MonitoringPreset | null {
   if (detail.items.length !== detail.itemCount) return null
+  const future = detail.futureItems === null ? null : new Set(detail.futureItems)
   const matches = {
     all: detail.monitored && detail.items.every((item) => item.monitored !== false),
     none: !detail.monitored && detail.items.every((item) => item.monitored === false),
     missing:
       detail.monitored &&
       detail.items.every((item) => (item.monitored !== false) === (item.file === null)),
+    future:
+      future !== null &&
+      detail.monitored &&
+      detail.items.every((item) => (item.monitored !== false) === future.has(item.key)),
   }
-  return matches.all ? 'all' : matches.none ? 'none' : matches.missing ? 'missing' : null
+  // Presets can mean the same flags (a caught-up series misses only its future
+  // episodes), so the one just applied keeps its name while it still holds.
+  // Missing is not offered while no item has a file: that state is All.
+  const isOffered = applied !== 'missing' || detail.items.some((item) => item.file !== null)
+  if (applied !== undefined && isOffered && matches[applied]) return applied
+  return (['all', 'none', 'missing', 'future'] as const).find((preset) => matches[preset]) ?? null
 }
 
 type MonitoringChoice = MonitoringPreset | 'custom'
@@ -133,7 +146,7 @@ export function TargetMonitoring({ detail }: TargetMonitoringProps) {
   const monitoring = useSetMonitoring()
   const [pendingPreset, setPendingPreset] = useState<MonitoringPreset | null>(null)
   const action = monitoring.data?.action
-  const current = currentMonitoringPreset(detail)
+  const current = currentMonitoringPreset(detail, action?.preset)
   const sole = soleItem(detail)
   const monitoredCount = detail.items.filter((item) => item.monitored !== false).length
   const customLabel =
@@ -155,10 +168,14 @@ export function TargetMonitoring({ detail }: TargetMonitoringProps) {
       </div>
     )
   }
-  const presets: readonly MonitoringPreset[] =
+  const noFiles =
     detail.items.length === detail.itemCount && detail.items.every((item) => item.file === null)
-      ? ['all', 'none']
-      : ['all', 'missing', 'none']
+  const presets: readonly MonitoringPreset[] = [
+    'all',
+    ...(noFiles ? [] : (['missing'] as const)),
+    ...(detail.futureItems === null ? [] : (['future'] as const)),
+    'none',
+  ]
   const options: readonly { id: MonitoringChoice; label: string }[] = [
     ...(current === null ? [{ id: 'custom' as const, label: customLabel }] : []),
     ...presets.map((preset) => ({
@@ -166,7 +183,12 @@ export function TargetMonitoring({ detail }: TargetMonitoringProps) {
       label: t(`target.monitoring.preset.${preset}`),
     })),
   ]
-  const missingItemCount = detail.items.filter((item) => item.file === null).length
+  const presetCounts: Readonly<Record<MonitoringPreset, number>> = {
+    all: detail.itemCount,
+    future: detail.futureItems?.length ?? 0,
+    missing: detail.items.filter((item) => item.file === null).length,
+    none: detail.itemCount,
+  }
   return (
     <div className="grid min-w-0 gap-1.5 sm:max-w-80">
       {sole === undefined ? (
@@ -191,15 +213,10 @@ export function TargetMonitoring({ detail }: TargetMonitoringProps) {
             {pendingPreset === null ? null : (
               <div className="grid gap-4">
                 <p className="text-body text-fg-secondary">
-                  {pendingPreset === 'missing'
-                    ? t('target.monitoring.confirm.missing', {
-                        count: missingItemCount,
-                        title: detail.title,
-                      })
-                    : t(`target.monitoring.confirm.${pendingPreset}`, {
-                        count: detail.itemCount,
-                        title: detail.title,
-                      })}
+                  {t(`target.monitoring.confirm.${pendingPreset}`, {
+                    count: presetCounts[pendingPreset],
+                    title: detail.title,
+                  })}
                 </p>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button onPress={() => setPendingPreset(null)} variant="secondary">

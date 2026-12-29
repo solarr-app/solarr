@@ -74,7 +74,7 @@ class MonitoringBody(BaseModel):
 
     monitored: bool | None = None
     items: dict[str, bool] = Field(default_factory=dict[str, bool])
-    preset: Literal["all", "missing", "none"] | None = None
+    preset: Literal["all", "missing", "future", "none"] | None = None
 
     @model_validator(mode="after")
     def one_kind_of_edit(self) -> MonitoringBody:
@@ -424,7 +424,7 @@ def build_router() -> APIRouter:
         if body.preset is not None:
             try:
                 outcome = host.monitoring.apply(target, body.preset)
-            except LookupError as error:
+            except (LookupError, ValueError) as error:
                 raise problem(error) from None
             return {
                 **target_presence_payload(host.reads.presence(target)),

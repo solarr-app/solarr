@@ -1004,13 +1004,16 @@ class TargetRowResponse(BaseModel):
     aired: str | None
     #: Null where the owning media type holds nothing back (TV).
     availability: TargetAvailabilityResponse | None
+    #: The items the ``future`` monitoring preset would monitor today; null
+    #: where the owning media type has no such preset.
+    future_items: list[str] | None
     items: list[ItemRowResponse]
 
 
 class MonitoringActionResponse(BaseModel):
     """The target-wide catalog and state committed by a monitoring preset."""
 
-    preset: Literal["all", "missing", "none"]
+    preset: Literal["all", "missing", "future", "none"]
     target_monitored: bool
     item_count: int
     monitored_item_count: int
