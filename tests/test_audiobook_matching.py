@@ -582,6 +582,11 @@ def test_an_author_who_is_not_the_books_stands_in_for_none(author: str) -> None:
         ("Herbert, Brian", "the indexer says it is by Herbert, Brian"),
         ("Smith, Frank", "the indexer says it is by Smith, Frank"),
         (
+            "Smith, Frank, Herbert, Brian",
+            "the indexer says it is by Smith, Frank, Herbert, Brian",
+        ),
+        ("Smith, F., Herbert, Brian", "the indexer says it is by Smith, F., Herbert, Brian"),
+        (
             "Herbert, Brian, Anderson, Kevin J.",
             "the indexer says it is by Herbert, Brian, Anderson, Kevin J.",
         ),
@@ -733,6 +738,15 @@ def test_what_an_indexer_states_changes_no_film() -> None:
         ("E. Lockhart", "June Lockhart", False),
         ("Homer", "Homer", True),
         ("Homer", "Homer Hickam", False),
+        ("E. Lockhart", "Lockhart, June", False),
+        ("E. Lockhart", "Lockhart, J.", False),
+        ("E. Lockhart", "Lockhart, June Mary", False),
+        ("Homer", "Hickam, Homer", False),
+        ("Homer", "Homer, Robert Fagles", True),
+        ("Ursula K. Le Guin", "Le Guin, Ursula K.", True),
+        ("Ursula K. Le Guin", "Ursula Le Guin", True),
+        ("J.R.R. Tolkien", "Tolkien, J. R. R.", True),
+        ("Kevin J. Anderson", "Herbert, Brian, Anderson, Kevin J.", True),
     ],
 )
 def test_one_shared_word_credits_nobody_else(author: str, stated: str, credited: bool) -> None:
