@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
@@ -51,7 +51,7 @@ from .availability import Availability
 from .claims import LibraryTarget, MediaClaim, MediaItem, MonitoringChange, TargetEvaluation
 from .cleanup import CleanupDescriptor, CleanupItem
 from .content import VideoContentClassifier
-from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
+from .presentation import ItemGroup, ItemPresentation, TargetFacts, TargetPresentation, sort_key
 from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
 
 #: What a reader calls one of these targets. A presentation word, not identity.
@@ -313,6 +313,22 @@ class MovieModule(VideoContentClassifier):
 
     def expand(self, target: LibraryTarget) -> tuple[MediaItem, ...]:
         return tuple(edition.item for edition in self._state(target).record.editions)
+
+    def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
+        return None
+
+    def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
+        default = self._state(target).default
+        return () if part is not None or default is None else (default.key,)
+
+    def request_refusal(
+        self, target: LibraryTarget, metadata: MetadataResult, parts: Collection[str]
+    ) -> str | None:
+        # A movie's editions carry no ids, only titles, so the ids of the
+        # metadata can name the work and never another edition of it.
+        if self._state(target).default is None:
+            return "the movie has no default edition"
+        return None
 
     def lost_file_monitoring(
         self, target: LibraryTarget, item_keys: frozenset[str]

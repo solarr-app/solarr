@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -88,6 +88,7 @@ from .content import (
     _relative_posix,
 )
 from .presentation import (
+    ItemGroup,
     ItemPresentation,
     TargetFacts,
     TargetPresentation,
@@ -151,6 +152,27 @@ def audible_identity(metadata: MetadataResult) -> tuple[str | None, str | None]:
             if asin is not None:
                 return region, asin
     return None, None
+
+
+def _audible_identities(metadata: MetadataResult) -> tuple[tuple[str | None, str], ...]:
+    """Every ``(region, asin)`` the metadata states."""
+
+    found: list[tuple[str | None, str]] = []
+    for identifier in metadata.identifiers:
+        if identifier.namespace.casefold() in ("audible", "asin"):
+            region, asin = parse_audible_identifier(identifier.value)
+            if asin is not None:
+                found.append((region, asin))
+    return tuple(found)
+
+
+def _same_recording(identity: tuple[str | None, str], region: str | None, asin: str | None) -> bool:
+    """Whether an edition's ids are the stated ones; an unstated region matches any."""
+
+    stated_region, stated_asin = identity
+    if asin is None or normalize_asin(asin) != stated_asin:
+        return False
+    return stated_region is None or not region or region.strip().casefold() == stated_region
 
 
 def _before_number(path: Path) -> str:
@@ -1050,6 +1072,32 @@ class AudiobookModule:
                 for index, edition in enumerate(record.editions)
             ),
         )
+
+    def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
+        return None
+
+    def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
+        state = self._state(target)
+        return () if part is not None else (state.default.key,)
+
+    def request_refusal(
+        self, target: LibraryTarget, metadata: MetadataResult, parts: Collection[str]
+    ) -> str | None:
+        """Refused where the ids are another recording's, which would be fetched instead."""
+
+        record = self._state(target).record
+        wanted = _audible_identities(metadata)
+        others: list[str] = []
+        for edition in record.editions:
+            asin = edition.audible_asin or (record.asin if edition.is_default else None)
+            if not any(_same_recording(one, edition.audible_region, asin) for one in wanted):
+                continue
+            if edition.is_default:
+                return None
+            others.append(edition.item.key)
+        if others:
+            return f"the ids are those of edition {', '.join(others)}, not of the default one"
+        return None
 
     def lost_file_monitoring(
         self, target: LibraryTarget, item_keys: frozenset[str]

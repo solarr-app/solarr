@@ -1,0 +1,110 @@
+"""The host's root folder and profile for requested titles, per media type."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+
+from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN, QualityCatalog
+from solarr.request_settings import RequestDefaults, RequestDefaultSettings
+from solarr.storage import (
+    HostSettingsStore,
+    QualityProfileStore,
+    RootFolder,
+    RootFolderStore,
+    create_library_engine,
+    migrate,
+)
+
+
+@dataclass(frozen=True)
+class Host:
+    settings: RequestDefaultSettings
+    folders: RootFolderStore
+    profiles: QualityProfileStore
+    folder: str
+
+
+@pytest.fixture
+def host(tmp_path: Path) -> Iterator[Host]:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    folders = RootFolderStore(engine)
+    profiles = QualityProfileStore(engine)
+    catalog = QualityCatalog.default()
+    for domain, key in ((VIDEO_DOMAIN, "video-any"), (AUDIOBOOK_DOMAIN, "audio-any")):
+        profiles.add(replace(catalog.default_profile(domain), key=key))
+    folder = folders.add(RootFolder(None, str(tmp_path / "films"))).key
+    settings = RequestDefaultSettings(
+        HostSettingsStore(engine),
+        folders,
+        profiles,
+        {"movie": VIDEO_DOMAIN, "audiobook": AUDIOBOOK_DOMAIN},
+    )
+    yield Host(settings, folders, profiles, folder)
+    engine.dispose()
+
+
+def test_defaults_are_unset_until_both_exist(host: Host) -> None:
+    settings = host.settings
+    assert settings.get("movie") is None
+    assert settings.stored() == {"movie": (None, None), "audiobook": (None, None)}
+
+    settings.set("movie", root_folder_key=host.folder, profile_key=None)
+    assert settings.get("movie") is None
+    assert settings.stored()["movie"] == (host.folder, None)
+
+    settings.set("movie", root_folder_key=None, profile_key="video-any")
+    assert settings.get("movie") is None
+
+    settings.set("movie", root_folder_key=host.folder, profile_key="video-any")
+    assert settings.get("movie") == RequestDefaults(host.folder, "video-any")
+    assert settings.get("audiobook") is None
+
+    settings.set("movie", root_folder_key=None, profile_key=None)
+    assert settings.get("movie") is None
+    assert settings.stored()["movie"] == (None, None)
+
+
+def test_a_deleted_folder_or_profile_unsets_the_defaults(host: Host) -> None:
+    host.settings.set("movie", root_folder_key=host.folder, profile_key="video-any")
+
+    host.folders.remove(host.folder)
+    assert host.settings.get("movie") is None
+    assert host.settings.stored()["movie"] == (host.folder, "video-any")
+
+    host.folders.add(RootFolder(None, host.folder))
+    assert host.settings.get("movie") is not None
+    host.profiles.remove("video-any")
+    assert host.settings.get("movie") is None
+
+
+def test_what_cannot_be_used_is_refused_and_saves_nothing(host: Host) -> None:
+    settings = host.settings
+
+    with pytest.raises(ValueError, match="domain"):
+        settings.set("movie", root_folder_key=host.folder, profile_key="audio-any")
+    with pytest.raises(LookupError):
+        settings.set("movie", root_folder_key=host.folder, profile_key="gone")
+    with pytest.raises(LookupError):
+        settings.set("movie", root_folder_key="/nowhere", profile_key="video-any")
+    with pytest.raises(LookupError):
+        settings.set("podcast", root_folder_key=None, profile_key=None)
+    with pytest.raises(LookupError):
+        settings.get("podcast")
+
+    assert settings.stored()["movie"] == (None, None)
+
+
+def test_a_profile_that_changed_domain_unsets_the_defaults(host: Host) -> None:
+    host.settings.set("movie", root_folder_key=host.folder, profile_key="video-any")
+
+    host.profiles.remove("video-any")
+    audio = QualityCatalog.default().default_profile(AUDIOBOOK_DOMAIN)
+    host.profiles.add(replace(audio, key="video-any"))
+
+    assert host.settings.get("movie") is None
