@@ -103,8 +103,8 @@ person's value alone. When no indexer searches for audiobooks, a search says so.
 
 ### Notifications
 
-Audiobook imports and upgrades are announced. Grabs are not, for any kind. This
-narrows the
+Audiobook imports and upgrades are announced, none while audiobooks are off. Grabs are
+not, for any kind. This narrows the
 [audiobook design](../superpowers/specs/2026-12-27-audiobook-support-design.md)
 §7, which also names grabs.
 

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from solarr.acquisition import AcquisitionState
 from solarr.compat.import_events import CompatImportEvents
 from solarr.events import ImportCompleted
 from solarr.notifications import NotifierService
@@ -21,6 +22,7 @@ from solarr_plugin_api import (
 from .test_audiobook_import import (  # noqa: F401 -- the lower-case names are fixtures
     CHAPTERS,
     FLAC_A,
+    HEADERS,
     Book,
     Transfer,
     _facts,
@@ -86,6 +88,21 @@ def test_audiobook_import_builds_a_native_notification(
     assert (payload.release.title, payload.release.indexer) == (FLAC_A, "Controlled indexer")
     assert payload.download.client == "Client"
     assert payload.is_upgrade is False
+
+
+def test_a_book_imported_while_audiobooks_are_off_is_not_announced(
+    book: Book,  # noqa: F811
+    transfer: Transfer,  # noqa: F811
+    sent: list[NotificationEvent],
+) -> None:
+    book.grab()
+    switched = book.client.put(
+        "/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": False}
+    )
+    assert switched.status_code == 200, switched.text
+
+    assert book.run().state is AcquisitionState.IMPORTED
+    assert sent == []
 
 
 def test_a_one_file_audiobook_names_the_file(

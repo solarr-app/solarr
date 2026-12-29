@@ -66,8 +66,12 @@ class ImportNotifications:
 
     def _native(self, event: ImportCompleted) -> NotificationEvent | None:
         record = event.record
-        reads = self._resolve()
         target = record.target
+        # A download already sent is finished after its kind is switched off,
+        # and says nothing.
+        if not self._media_types.enabled(target.owner):
+            return None
+        reads = self._resolve()
         module = self._media_types.module_for(target.owner, target.key)
         details = reads.details.get(target)
         item_file = next(
