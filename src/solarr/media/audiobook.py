@@ -82,7 +82,13 @@ from .content import (
     UnitPart,
     _relative_posix,
 )
-from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
+from .presentation import (
+    ItemPresentation,
+    TargetFacts,
+    TargetPresentation,
+    credits_for_role,
+    sort_key,
+)
 from .reader import ReleaseReader, ReleaseReading
 
 #: What a reader calls one of these targets. A presentation word, not identity.
@@ -122,14 +128,6 @@ def parse_audible_identifier(value: str) -> tuple[str | None, str | None]:
         norm_region = region.strip().casefold() or None
         return norm_region, normalize_asin(asin)
     return None, normalize_asin(value)
-
-
-def credits_for_role(metadata: MetadataResult, role: str) -> tuple[str, ...]:
-    """Return distinct non-blank credit names matching ``role``, preserving order."""
-
-    folded = role.casefold()
-    names = [credit.name.strip() for credit in metadata.credits if credit.role.casefold() == folded]
-    return tuple(dict.fromkeys(name for name in names if name))
 
 
 def audible_identity(metadata: MetadataResult) -> tuple[str | None, str | None]:

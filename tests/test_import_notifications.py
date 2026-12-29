@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -105,6 +106,26 @@ def test_a_one_file_audiobook_names_the_file(
     assert payload.file.files == found.all_paths
     assert payload.file.relative_path == f"Frank Herbert/Dune/{found.path.rsplit('/', 1)[1]}"
     assert payload.subject.path == str(book.folder)
+
+
+def test_a_better_release_is_announced_as_an_upgrade(
+    book: Book,  # noqa: F811
+    transfer: Transfer,  # noqa: F811
+    sent: list[NotificationEvent],
+) -> None:
+    book.present(("Dune.mp3",), "mp3-low")
+    book.grab()
+    book.run()
+
+    [event] = sent
+    payload = event.payload
+    assert isinstance(payload, ImportNotificationPayload)
+    found = book.file()
+    assert found is not None
+    assert payload.is_upgrade is True
+    assert [Path(path).name for path in payload.file.files] == book.recorded()
+    assert len(payload.file.files) == len(CHAPTERS)
+    assert payload.file.size == sum(len(content) for content in transfer.contents().values())
 
 
 @pytest.mark.parametrize("missing", ("release", "indexer", "download_client", "handle"))

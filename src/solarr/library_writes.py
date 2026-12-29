@@ -23,9 +23,10 @@ from solarr.media import (
     MovieRecord,
     TitleAlias,
     TvRecord,
+    credits_for_role,
     distinct_aliases,
 )
-from solarr.media.audiobook import audible_identity, credits_for_role, parse_audible_identifier
+from solarr.media.audiobook import audible_identity, parse_audible_identifier
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, MinimumAvailability
 from solarr.media.tv import SPECIALS_SEASON, EpisodeChoice, chosen_episode, with_episodes
 from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_refusal

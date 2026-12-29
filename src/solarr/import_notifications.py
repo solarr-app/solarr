@@ -18,7 +18,7 @@ from solarr.events import ImportCompleted
 from solarr.files import ItemFile
 from solarr.indexers import IndexerService
 from solarr.library import LibraryDetailService, RootFolderService
-from solarr.media.presentation import PresentableModule
+from solarr.media.presentation import PresentableModule, credits_for_role
 from solarr.media_types import MediaTypeRegistry
 from solarr.profiles import QualityProfileService
 from solarr.storage import TargetMetadataStore
@@ -171,11 +171,6 @@ def _subject(
     path: str,
     metadata: MetadataResult | None,
 ) -> NotificationSubject:
-    def credited(role: str) -> tuple[str, ...]:
-        credits = () if metadata is None else metadata.credits
-        names = (credit.name.strip() for credit in credits if credit.role.casefold() == role)
-        return tuple(dict.fromkeys(name for name in names if name))
-
     released = None if metadata is None else metadata.release_date
     return NotificationSubject(
         kind,
@@ -190,6 +185,6 @@ def _subject(
         release_date="" if released is None else released.isoformat(),
         genres=() if metadata is None else metadata.genres,
         key=key,
-        authors=credited("author"),
-        narrators=credited("narrator"),
+        authors=() if metadata is None else credits_for_role(metadata, "author"),
+        narrators=() if metadata is None else credits_for_role(metadata, "narrator"),
     )

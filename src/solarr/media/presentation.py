@@ -35,6 +35,7 @@ __all__ = [
     "PresentableModule",
     "TargetFacts",
     "TargetPresentation",
+    "credits_for_role",
     "describe_items",
     "item_summary",
     "presented_items",
@@ -54,6 +55,14 @@ def sort_key(title: str) -> str:
     """
 
     return " ".join(title.casefold().split())
+
+
+def credits_for_role(metadata: MetadataResult, role: str) -> tuple[str, ...]:
+    """Return distinct non-blank credit names matching ``role``, preserving order."""
+
+    folded = role.casefold()
+    names = [credit.name.strip() for credit in metadata.credits if credit.role.casefold() == folded]
+    return tuple(dict.fromkeys(name for name in names if name))
 
 
 def unreleased(dated: date | None, dates_items: bool, today: date) -> bool:
