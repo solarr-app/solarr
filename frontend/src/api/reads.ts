@@ -81,7 +81,7 @@ export type CleanupScan = {
 export type CleanupCandidate = {
   target: { owner: string; key: string }
   title: string
-  preset: 'movies' | 'series' | 'anime'
+  preset: 'movies' | 'series' | 'anime' | 'audiobooks'
   status: string
   reason: string
   matchReason: string
@@ -118,7 +118,7 @@ type CleanupScanWire = {
 type CleanupCandidateWire = {
   target: { owner: string; key: string }
   title: string
-  preset: 'movies' | 'series' | 'anime'
+  preset: 'movies' | 'series' | 'anime' | 'audiobooks'
   status: string
   reason: string
   match_reason: string

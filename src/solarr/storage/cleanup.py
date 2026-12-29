@@ -220,6 +220,7 @@ class CleanupStore:
         global_override: tuple[Literal["unavailable", "stale"], str] | None = None,
         stale_targets: frozenset[LibraryTarget] = frozenset(),
         expected_revision: int | None = None,
+        excluding: Collection[str] = (),
     ) -> tuple[tuple[CleanupCandidate, ...], int] | None:
         with read_snapshot(self._engine) as session:
             if (
@@ -239,6 +240,8 @@ class CleanupStore:
             conditions: list[ColumnElement[bool]] = [c.scan_id == scan_id]
             if preset != "all":
                 conditions.append(c.preset == preset)
+            if excluding:
+                conditions.append(c.owner.not_in(excluding))
             stale_pairs = sorted((target.owner, target.key) for target in stale_targets)
             if global_override is None:
                 if status == "stale":

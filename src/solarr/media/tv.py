@@ -651,6 +651,10 @@ class TvModule(VideoContentClassifier):
     def targets(self) -> tuple[LibraryTarget, ...]:
         return tuple(state.record.target for state in self._states.values())
 
+    @property
+    def cleanup_kind(self) -> str:
+        return "series"
+
     def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
         return tuple(
             CleanupDescriptor(
@@ -661,7 +665,7 @@ class TvModule(VideoContentClassifier):
                     if state.record.preferred_shape is InterpretationShape.ABSOLUTE_EPISODE
                     else "series"
                 ),
-                "series",
+                self.cleanup_kind,
                 tuple(
                     MetadataIdentifier(namespace, value)
                     for namespace, value in sorted(_record_identifiers(state.record).items())

@@ -1056,6 +1056,10 @@ def create_app(
                     cleanup_descriptor,
                     item_files.list,
                 ),
+                kinds_of=media_servers.capabilities,
+                known_kinds=lambda: {module.cleanup_kind for module in media_types.all_modules()},
+                hidden=media_types.disabled_owners,
+                require_enabled=media_types.require_enabled,
             )
             host_runtime = Runtime(
                 library,

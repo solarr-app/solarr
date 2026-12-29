@@ -96,7 +96,7 @@ export const wantedSearchDefaults: WantedLink = {
   page: 1,
 }
 
-export const cleanupPresets = ['all', 'movies', 'series', 'anime'] as const
+export const cleanupPresets = ['all', 'movies', 'series', 'anime', 'audiobooks'] as const
 export type CleanupPreset = (typeof cleanupPresets)[number]
 
 export const cleanupStatuses = [

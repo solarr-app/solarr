@@ -1546,7 +1546,7 @@ COMMANDS = (
             Argument(
                 "scan_id", "query", "the scan, as cleanup start or scans prints it", metavar="ID"
             ),
-            Argument("--preset", "query", "which titles: all, movies, series or anime"),
+            Argument("--preset", "query", "which titles: all, movies, series, anime or audiobooks"),
             Argument(
                 "--status",
                 "query",

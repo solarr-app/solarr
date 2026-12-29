@@ -9,7 +9,7 @@ from solarr_plugin_api import MetadataIdentifier
 
 from .claims import LibraryTarget
 
-CleanupPreset = Literal["movies", "series", "anime"]
+CleanupPreset = Literal["movies", "series", "anime", "audiobooks"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +26,8 @@ class CleanupDescriptor:
     external_kind: str
     identifiers: tuple[MetadataIdentifier, ...]
     items: tuple[CleanupItem, ...]
+    #: What the review's reasons call the history of this title.
+    history_noun: str = "viewing"
 
 
 class CleanupModule(Protocol):

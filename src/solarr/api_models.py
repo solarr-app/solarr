@@ -1978,7 +1978,7 @@ class CleanupScansResponse(BaseModel):
 class CleanupCandidateResponse(BaseModel):
     target: CleanupTargetResponse
     title: str
-    preset: Literal["movies", "series", "anime"]
+    preset: Literal["movies", "series", "anime", "audiobooks"]
     status: Literal[
         "candidate",
         "excluded",

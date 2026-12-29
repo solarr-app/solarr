@@ -1635,6 +1635,16 @@ msgstr "Added {username}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.fact.added.books"
+msgstr "Added to Audiobookshelf {date}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.fact.addedAge.books"
+msgstr "Added to Audiobookshelf {date} ({age} ago)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.fact.added"
 msgstr "Added to Jellyfin {date}"
 
@@ -2175,6 +2185,11 @@ msgstr "audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.preset.audiobooks"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.scheme.audiobook"
 msgstr "Audiobooks"
 
@@ -2187,6 +2202,11 @@ msgstr "Audiobooks"
 #: src/i18n/message-manifest.ts
 msgid "mediaKind.audiobook.optional"
 msgstr "Audiobooks (beta)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.connector.books"
+msgstr "Audiobookshelf connection"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2667,6 +2687,11 @@ msgstr "Cleanup review"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.setup.description"
 msgstr "Cleanup review needs an available Jellyfin connection configured on this host."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.setup.description.any"
+msgstr "Cleanup review needs an available media-server connection configured on this host."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4160,6 +4185,11 @@ msgstr "Find a tag"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.description.books"
+msgstr "Find older audiobooks with no recorded listening across every Audiobookshelf account."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.description"
 msgstr "Find older titles with no recorded viewing across every Jellyfin account."
 
@@ -5080,6 +5110,11 @@ msgstr "List options"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.status.watched.books"
+msgstr "Listening recorded"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "shell.live"
 msgstr "Live"
 
@@ -5632,6 +5667,11 @@ msgstr "Movies and series"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.preset.all"
 msgstr "Movies, series and anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.preset.all.books"
+msgstr "Movies, series, anime and audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7735,6 +7775,11 @@ msgstr "Review the change"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.scan.complete.books"
+msgstr "Reviewed {rows} titles across {accounts} Audiobookshelf accounts, including disabled accounts."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.scan.complete"
 msgstr "Reviewed {rows} titles across {accounts} Jellyfin accounts, including disabled accounts."
 
@@ -8527,6 +8572,11 @@ msgstr "Set password"
 #: src/i18n/message-manifest.ts
 msgid "settings.section.qualitySizes.description"
 msgstr "Set the smallest and largest release each quality may be, per minute of runtime."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.setup.action.any"
+msgstr "Set up a media server"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10372,6 +10422,11 @@ msgstr "This release has no notes."
 #: src/i18n/message-manifest.ts
 msgid "system.guidance.refresh"
 msgstr "This result is not current. Run the checks to refresh it."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.boundary.books"
+msgstr "This review never deletes files, changes monitoring, removes torrents or writes to Audiobookshelf. Every result needs a complete, current scan."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

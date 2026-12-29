@@ -990,7 +990,7 @@ export type CleanupCandidateResponse = {
     /**
      * Preset
      */
-    preset: 'movies' | 'series' | 'anime';
+    preset: 'movies' | 'series' | 'anime' | 'audiobooks';
     /**
      * Reason
      */
@@ -1055,7 +1055,7 @@ export type CleanupPageViewModel = {
     /**
      * Preset
      */
-    preset?: 'all' | 'movies' | 'series' | 'anime' | null;
+    preset?: 'all' | 'movies' | 'series' | 'anime' | 'audiobooks' | null;
     /**
      * Sort
      */

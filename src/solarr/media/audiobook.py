@@ -14,7 +14,12 @@ from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision, normalize_title
-from solarr_plugin_api import SEARCH_KIND_AUDIOBOOK, IndexerQuery, MetadataResult
+from solarr_plugin_api import (
+    SEARCH_KIND_AUDIOBOOK,
+    IndexerQuery,
+    MetadataIdentifier,
+    MetadataResult,
+)
 
 from ._audiobook_files import (
     BRACED_RE,
@@ -73,7 +78,7 @@ from .claims import (
     UnitVerdict,
     WantedExclusions,
 )
-from .cleanup import CleanupDescriptor
+from .cleanup import CleanupDescriptor, CleanupItem
 from .content import (
     ImportLayout,
     ImportUnit,
@@ -984,8 +989,33 @@ class AudiobookModule:
             return None
         return metadata.runtime_minutes
 
+    @property
+    def cleanup_kind(self) -> str:
+        return "audiobook"
+
     def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
-        return ()
+        """One item per book: its default recording, identified by that ASIN.
+
+        A file of any other recording is no item here, so what a server says of
+        the default one never answers for it.
+        """
+
+        descriptors: list[CleanupDescriptor] = []
+        for state in self._states.values():
+            default = _default_edition(state.record)
+            asin = normalize_asin(default.audible_asin)
+            descriptors.append(
+                CleanupDescriptor(
+                    state.record.target,
+                    state.record.title,
+                    "audiobooks",
+                    self.cleanup_kind,
+                    () if asin is None else (MetadataIdentifier("asin", asin),),
+                    (CleanupItem(default.item.key, ()),),
+                    history_noun="listening",
+                )
+            )
+        return tuple(descriptors)
 
     def presentations(self) -> tuple[TargetPresentation, ...]:
         return tuple(self._presentation(state.record) for state in self._states.values())
