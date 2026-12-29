@@ -952,8 +952,19 @@ class ManualImportService:
         else:
             destinations = self._unit_destinations(classifier, request.target, items, unit)
             unread = False
+        recorded = [self._files.get(request.target, item.key) for item in items]
         in_place = False
-        if grouped and (present := self._present_paths(unit, destinations)):
+        present = self._present_paths(unit, destinations) if grouped else None
+        if (
+            present is not None
+            and len(present) == 1
+            and os.path.lexists(destinations[0])
+            and any(one is None or one.all_paths != (str(present[0]),) for one in recorded)
+        ):
+            # Another file has the book's own name and may be the book, so this
+            # one is adopted as it or refused, like a file from elsewhere.
+            present = None
+        if present is not None:
             # Where the files are is settled, whatever name the layout gives.
             destinations, in_place, unread = present, True, False
             self._refuse_unrecordable(request.target, items, destinations)
@@ -961,7 +972,6 @@ class ManualImportService:
             if not self._covered(destination):
                 raise _Refused(f"destination {destination} is outside every root folder")
 
-        recorded = [self._files.get(request.target, item.key) for item in items]
         names = set(map(str, destinations))
         occupied = [os.path.lexists(destination) for destination in destinations]
         all_recorded = all(

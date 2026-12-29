@@ -1148,20 +1148,48 @@ def test_scanning_the_books_own_folder_records_its_one_file_where_it_is(
     assert list(book.folder.iterdir()) == [file]
 
 
-def test_a_second_copy_in_the_books_folder_is_refused_once_one_is_recorded(
+def test_an_identical_copy_under_the_books_own_name_is_the_one_recorded(
     host: Host, book: Book
 ) -> None:
     path, file = _one_file(book)
     named = book.folder / "Dune.m4b"
     os.link(file, named)
-    recorded = named.relative_to(host.library).as_posix()
-    assert _run(book.client, host.library, [book.chosen(recorded)])["imported"] == 1
+    request = [book.chosen(path)]
 
-    [preview] = _preview(book.client, host.library, [book.chosen(path)])
+    assert _run(book.client, host.library, request)["imported"] == 1
 
-    assert preview["status"] == "blocked"
-    assert str(named) in preview["reason"]
     assert [one.path for one in book.recorded()] == [str(named)]
+    assert _run(book.client, host.library, request)["already_imported"] == 1
+    assert sorted(book.folder.iterdir()) == [file, named]
+
+
+def test_another_file_never_takes_the_place_of_the_one_under_the_books_own_name(
+    host: Host, book: Book
+) -> None:
+    _, other = _one_file(book, "Dune - Sample.m4b")
+    named = book.folder / "Dune.m4b"
+    named.write_bytes(b"the real book")
+    units = _scan(book.client, host.library)["files"]
+    assert len(units) == 2
+    # Named last, so nothing is recorded yet when the other one is imported.
+    paths = [path.relative_to(host.library).as_posix() for path in (other, named)]
+
+    results = _run(book.client, host.library, [book.chosen(path) for path in paths])["results"]
+
+    assert [one["status"] for one in results] == ["failed", "imported"], results
+    assert "refusing to overwrite" in results[0]["message"]
+    assert [one.path for one in book.recorded()] == [str(named)]
+
+
+def test_a_book_recorded_where_it_is_stays_so_when_its_own_name_is_taken(
+    host: Host, book: Book
+) -> None:
+    path, file = _one_file(book)
+    assert _run(book.client, host.library, [book.chosen(path)])["imported"] == 1
+    (book.folder / "Dune.m4b").write_bytes(b"something else")
+
+    assert _run(book.client, host.library, [book.chosen(path)])["already_imported"] == 1
+    assert [one.path for one in book.recorded()] == [str(file)]
 
 
 def test_a_book_of_one_file_in_its_folder_can_be_organized_later(host: Host, book: Book) -> None:
