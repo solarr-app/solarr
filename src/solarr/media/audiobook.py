@@ -1183,6 +1183,7 @@ class AudiobookModule:
         unit: ImportUnit,
         facts: Mapping[Path, MediaFacts],
         release_quality: str | None,
+        present: Sequence[MediaFacts | None] = (),
     ) -> UnitVerdict:
         record = self._items_state(items).record
         edition = self._edition(items)
@@ -1196,6 +1197,7 @@ class AudiobookModule:
             titles=self._titles(items),
             own_asins=self._own_asins(items),
             in_library=self._books().has_asin,
+            present=present,
         )
 
     def _edition(self, items: tuple[MediaItem, ...]) -> AudiobookEdition:

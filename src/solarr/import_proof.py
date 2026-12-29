@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -23,6 +24,7 @@ from solarr.media import (
     ImportVerifyingModule,
     MediaItem,
     UnitCompleteness,
+    UnitVerdict,
 )
 from solarr.media_info import MediaFacts
 from solarr.queue import AcquisitionRecord, ImportFailure
@@ -123,8 +125,9 @@ class Proven:
     """A download its module has checked: what to place, and what that rests on."""
 
     unit: ImportUnit
-    #: Not every file could be read, so no present file may be replaced.
-    unread: bool
+    #: The module's verdict on the unit against the files the items have
+    #: (``ImportVerifyingModule.verify_unit``), asked again before publishing.
+    judge: Callable[[Sequence[MediaFacts | None]], UnitVerdict]
     #: No file could be read, so what their suffixes say is a guess.
     guessed: bool
     stamps: Mapping[Path, Stamp]
@@ -135,6 +138,13 @@ def require_visible(
 ) -> None:
     """Refuse a transfer without content, and hold one not all there."""
 
+    # A link is never followed, and what it stands for is a part all the same.
+    suffixes = classifier.content_suffixes
+    content = [path for path in map(Path, files) if path.suffix.lower() in suffixes]
+    if links := sum(path.is_symlink() for path in content):
+        what = "the file" if len(content) == 1 else f"{links} of {len(content)} files"
+        said = "is a link, which is" if links == 1 else "are links, which are"
+        raise UnitHeld(record.query, f"{what} {said} never followed")
     # Both again: reading the sources keeps what these raise to itself.
     if not classifier.classify_transfer(files, requested_items=len(record.item_keys)):
         raise NothingToImport("completed transfer contains no file to import")
@@ -161,6 +171,7 @@ def check_download(
     files: Sequence[str],
     readings: Readings,
     named: str | None,
+    present: Sequence[MediaFacts | None],
 ) -> tuple[Proven, str | None]:
     """Settle and verify a visible, undamaged download for ``items``: what was
     proven, and the quality the files are when they say. ``named`` is the
@@ -170,15 +181,30 @@ def check_download(
     if unit is None:
         raise NothingToImport("completed transfer contains no file to import")
     require_complete((unit,), record.query, readings.unread, verified=True)
-    verdict = module.verify_unit(items, unit, readings.media, named)
-    if verdict.refusal is not None:
-        name = unit_name(unit, record.query)
-        raise ImportRefused(f"{name}: {verdict.refusal}", verdict.quality)
+    judge = partial(module.verify_unit, items, unit, readings.media, named)
+    guessed = not any(part.source in readings.media for part in unit.parts)
+    proven = Proven(unit, judge, guessed, readings.stamps)
+    verdict = require_replaceable(record, proven, present)
     if verdict.unproven is not None:
         logger.info("import of acquisition %s: %s", record.id, verdict.unproven)
-    guessed = not any(part.source in readings.media for part in unit.parts)
-    proven = Proven(unit, verdict.unproven is not None, guessed, readings.stamps)
     return proven, verdict.quality
+
+
+def require_replaceable(
+    record: AcquisitionRecord, proven: Proven, present: Sequence[MediaFacts | None]
+) -> UnitVerdict:
+    """Refuse a download the module's verdict refuses, and hold one that cannot
+    be shown to be fit to replace the files the items have."""
+
+    verdict = proven.judge(present)
+    if verdict.refusal is not None:
+        name = unit_name(proven.unit, record.query)
+        raise ImportRefused(f"{name}: {verdict.refusal}", verdict.quality)
+    if present and verdict.unproven is not None:
+        # Of the whole download, so no one file is named for it.
+        reason = f"nothing is replaced: {verdict.unproven}; check that ffprobe works"
+        raise UnitHeld(record.query, reason)
+    return verdict
 
 
 def require_unchanged(entry: JournalEntry, proven: Proven) -> None:

@@ -32,6 +32,7 @@ from .fake_pipeline_plugins import PipelineDownloadClient
 probe = imports.probe
 transfer = imports.transfer
 dispatched = imports.dispatched
+edition_runtime = imports.edition_runtime
 book = imports.book
 
 MISLABELLED = "already imported, and it was MP3 Low (<96 kbps), not FLAC Lossless"

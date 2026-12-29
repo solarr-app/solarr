@@ -45,6 +45,7 @@ from solarr.import_proof import (
     named_quality,
     no_strict_improvement,
     require_complete,
+    require_replaceable,
     require_unchanged,
     require_undamaged,
     require_visible,
@@ -840,20 +841,21 @@ class ImportPlacement:
         require_undamaged(readings)
         items = tuple(item for item in module.expand(record.target) if item.key in record.item_keys)
         named = self._named_quality(record)
-        proven, quality = check_download(record, module, items, files, readings, named)
-        self._require_unread_replaces_nothing(record, proven)
+        present = self._present_facts(record)
+        proven, quality = check_download(record, module, items, files, readings, named, present)
         if quality is not None:
             record = self._update(replace(record, quality=quality))
         return record, proven
 
-    def _require_unread_replaces_nothing(self, record: AcquisitionRecord, proven: Proven) -> None:
-        if proven.unread and any(
-            self._files.get(record.target, key) is not None for key in record.item_keys
-        ):
-            raise UnitHeld(
-                unit_name(proven.unit, record.query),
-                "the files could not be read, so nothing is replaced; check that ffprobe works",
-            )
+    def _present_facts(self, record: AcquisitionRecord) -> tuple[MediaFacts | None, ...]:
+        """The stored reading of each file the items have now; None where there
+        is none, or the file is missing."""
+
+        found = (self._files.get(record.target, key) for key in record.item_keys)
+        parts = {part.path: part for file in found if file for part in file.primary_parts}
+        return tuple(
+            None if part.missing else self._stored_media(path) for path, part in parts.items()
+        )
 
     def _named_quality(self, record: AcquisitionRecord) -> str | None:
         # The policy is the title's, which is asked only for a name to read.
@@ -997,7 +999,7 @@ class ImportPlacement:
         # of them is not recorded yet.
         self.units.refuse_held(record.target, record.item_keys)
         if proven is not None:
-            self._require_unread_replaces_nothing(record, proven)
+            require_replaceable(record, proven, self._present_facts(record))
         refused = self._import_refusals(record, proven)
         accepted = tuple(key for key in record.item_keys if key not in refused)
         if not accepted:
@@ -1276,7 +1278,7 @@ class ImportPlacement:
         self._require_same_transfer(record)
         if proven is not None:
             require_unchanged(entry, proven)
-            self._require_unread_replaces_nothing(record, proven)
+            require_replaceable(record, proven, self._present_facts(record))
         refused = self._import_refusals(record, proven)
         if any(key in refused for key in entry.item_keys):
             if all(key in refused for key in record.item_keys):

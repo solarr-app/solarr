@@ -60,7 +60,8 @@ FLAC_A = "Dune by Frank Herbert [FLAC]"
 FLAC_B = "Frank Herbert - Dune [FLAC]"
 MP3 = "Dune by Frank Herbert [MP3]"
 UNMANAGED = {"cover.jpg": b"cover"}
-UNPROVEN = "the files could not be read, so nothing is replaced; check that ffprobe works"
+UNPROVEN = "could not be read; check that ffprobe works"
+UNMEASURED = "nothing is replaced: the length of the files you have is not known"
 
 
 def _facts(
@@ -86,6 +87,8 @@ class Probe:
         default_factory=dict[str, "MediaFacts | UnreadableVideo"]
     )
     asked: list[str] = field(default_factory=list[str])
+    #: The stored readings of library files, by path.
+    stored: dict[str, MediaFacts] = field(default_factory=dict[str, MediaFacts])
 
     def read(self, path: Path) -> MediaFacts | None:
         self.asked.append(path.name)
@@ -130,7 +133,11 @@ def probe(monkeypatch: pytest.MonkeyPatch) -> Probe:
         del timeout
         return probe.read(path)
 
+    def stored_facts(_service: MediaAnalysisService, path: str) -> MediaFacts | None:
+        return probe.stored.get(path)
+
     monkeypatch.setattr(MediaAnalysisService, "read_source", read_source)
+    monkeypatch.setattr(MediaAnalysisService, "stored_facts", stored_facts)
     return probe
 
 
@@ -162,7 +169,7 @@ def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return found
 
 
-def _metadata(asin: str, title: str, author: str) -> MetadataResult:
+def _metadata(asin: str, title: str, author: str, runtime: int | None = RUNTIME) -> MetadataResult:
     return MetadataResult(
         kind=MetadataKind.AUDIOBOOK,
         title=title,
@@ -171,7 +178,7 @@ def _metadata(asin: str, title: str, author: str) -> MetadataResult:
         credits=(MetadataCredit("author", author), MetadataCredit("narrator", "Scott Brick")),
         release_date=date(2007, 1, 2),
         abridged=False,
-        runtime_minutes=RUNTIME,
+        runtime_minutes=runtime,
     )
 
 
@@ -196,6 +203,8 @@ class Book:
     old: dict[str, bytes] = field(default_factory=dict[str, bytes])
     acquisition: str = ""
     item: str = "default"
+    #: The probe's stored readings, shared with it.
+    stored: dict[str, MediaFacts] = field(default_factory=dict[str, MediaFacts])
 
     @property
     def runtime(self) -> Runtime:
@@ -207,10 +216,12 @@ class Book:
         assert details is not None and details.path is not None
         return Path(details.path)
 
-    def add(self, asin: str, title: str, author: str) -> LibraryTarget:
+    def add(
+        self, asin: str, title: str, author: str, runtime: int | None = RUNTIME
+    ) -> LibraryTarget:
         library = self.base / "library"
         return self.runtime.library_writes.add_audiobook(
-            _metadata(asin, title, author),
+            _metadata(asin, title, author, runtime),
             owner="audiobook",
             provider_instance_key="audible",
             refreshed=NOW,
@@ -219,13 +230,21 @@ class Book:
             path=f"{library}/{author}/{title}",
         ).target
 
-    def present(self, names: Sequence[str], quality: str = "mp3-standard") -> None:
-        """Record ``names`` as the book's file."""
+    def present(
+        self,
+        names: Sequence[str],
+        quality: str = "mp3-standard",
+        *,
+        seconds: float | None = None,
+    ) -> None:
+        """Record ``names`` as the book's file, ``seconds`` long each as stored."""
 
         self.folder.mkdir(parents=True, exist_ok=True)
         self.old = {name: f"old {name}".encode() for name in names}
         for name, content in {**self.old, **UNMANAGED}.items():
             (self.folder / name).write_bytes(content)
+        if seconds is not None:
+            self.stored.update({str(self.folder / name): _facts(seconds) for name in names})
         parts = tuple(
             ItemFilePart(str(self.folder / name), "primary", len(self.old[name]), position)
             for position, name in enumerate(names)
@@ -308,7 +327,14 @@ def _app(base: Path) -> TestClient:
 
 
 @pytest.fixture
-def book(tmp_path: Path, transfer: Transfer, dispatched: list[str]) -> Generator[Book]:
+def edition_runtime() -> int | None:
+    return RUNTIME
+
+
+@pytest.fixture
+def book(
+    tmp_path: Path, transfer: Transfer, dispatched: list[str], edition_runtime: int | None
+) -> Generator[Book]:
     (tmp_path / "library").mkdir()
     with _app(tmp_path) as client:
         for path, body in (
@@ -337,9 +363,10 @@ def book(tmp_path: Path, transfer: Transfer, dispatched: list[str]) -> Generator
             answered = client.post(path, headers=HEADERS, json=body)
             assert answered.status_code in (200, 201), answered.text
         book = Book(tmp_path, client, LibraryTarget("audiobook", "unset"))
+        book.stored = transfer.probe.stored
         book.runtime.root_folders.add(RootFolder(None, str(tmp_path / "library")))
         book.runtime.profiles.add(_profile("mp3-low", "mp3-standard", "flac"))
-        book.target = book.add(ASIN, "Dune", "Frank Herbert")
+        book.target = book.add(ASIN, "Dune", "Frank Herbert", edition_runtime)
         transfer.hold(CHAPTERS, _facts())
         yield book
 
@@ -586,6 +613,11 @@ def _a_single_file(transfer: Transfer) -> None:
 
 
 UNREAD = [_no_ffprobe, _one_part_of_forty, _a_single_file]
+UNREAD_SAID = {
+    _no_ffprobe: "40 of 40 files",
+    _one_part_of_forty: "1 of 40 files",
+    _a_single_file: "1 of 1 files",
+}
 
 
 @pytest.mark.parametrize("download", UNREAD)
@@ -603,7 +635,9 @@ def test_unread_files_never_replace_present_ones(
 
     book.run()
 
-    _assert_held(book, UNPROVEN)
+    _assert_held(book, f"nothing is replaced: {UNREAD_SAID[download]} {UNPROVEN}")
+    # No one file is named for what another, or all of them, lack.
+    assert ".mp3" not in book.record().import_failures[0].reason
     _assert_untouched(book)
     assert book.blocked() == []
     [(stuck, reason)] = book.runtime.imports.stuck_imports()
@@ -929,38 +963,189 @@ def test_a_damaged_file_is_refused_even_where_it_leaves_the_order_unknown(
     _assert_untouched(book)
 
 
-def test_a_symlinked_audio_file_is_skipped(book: Book, transfer: Transfer, probe: Probe) -> None:
+def _linked(book: Book, transfer: Transfer, *names: str) -> None:
+    """Make these files of the download links to a file outside it."""
+
     secret = book.base / "secret.mp3"
     secret.write_bytes(b"not part of the download")
-    link = transfer.folder / "99.mp3"
-    link.symlink_to(secret)
-    transfer.files = (*transfer.files, str(link))
+    for name in names:
+        link = transfer.folder / name
+        link.unlink(missing_ok=True)
+        link.symlink_to(secret)
+
+
+@pytest.mark.parametrize("present", [True, False])
+def test_a_linked_chapter_holds_the_download(
+    book: Book, transfer: Transfer, probe: Probe, present: bool
+) -> None:
+    if present:
+        book.present(CHAPTERS)
     book.grab()
+    chapters = [name.replace("mp3", "flac") for name in CHAPTERS]
+    transfer.hold(chapters, _facts(codec="flac"))
+    _linked(book, transfer, "40.flac")
 
     book.run()
 
-    assert book.record().state is AcquisitionState.IMPORTED, book.record().message
-    assert len(book.recorded()) == len(CHAPTERS)
-    assert link.name not in probe.asked
+    _assert_held(book, "1 of 40 files is a link, which is never followed")
+    assert "40.flac" not in probe.asked
+    assert book.blocked() == []
+    if present:
+        _assert_untouched(book)
+    else:
+        assert book.file() is None and book.listing() == {}
+
+    # The hold ends once the file itself is there.
+    link = transfer.folder / "40.flac"
+    link.unlink()
+    link.write_bytes(b"the fortieth chapter itself")
+    probe.facts[link.name] = _facts(codec="flac")
+    book.run()
+
+    _assert_imported(book, transfer)
 
 
-def test_a_transfer_of_nothing_but_symlinks_has_nothing_to_import(
-    book: Book, transfer: Transfer
-) -> None:
+def test_a_download_of_nothing_but_links_is_held(book: Book, transfer: Transfer) -> None:
     book.present(("Dune.mp3",), "mp3-low")
     book.grab()
-    secret = book.base / "secret.mp3"
-    secret.write_bytes(b"not part of the download")
-    transfer.hold(())
-    link = transfer.folder / "Dune.mp3"
-    link.symlink_to(secret)
-    transfer.files = (str(link),)
+    transfer.hold(("01.mp3", "02.mp3"))
+    _linked(book, transfer, "01.mp3", "02.mp3")
+
+    book.run()
+
+    _assert_held(book, "2 of 2 files are links, which are never followed")
+    assert book.blocked() == []
+    _assert_untouched(book)
+
+
+# -- no runtime on record -----------------------------------------------------
+
+
+def _a_short_flac(transfer: Transfer) -> None:
+    transfer.hold(("Dune.flac",), _facts(codec="flac"))
+
+
+def _the_whole_book(transfer: Transfer) -> None:
+    chapters = [name.replace("mp3", "flac") for name in CHAPTERS]
+    transfer.hold(chapters, _facts(codec="flac"))
+
+
+@pytest.mark.parametrize("edition_runtime", [None])
+def test_the_present_files_length_stands_in_for_an_unknown_runtime(
+    book: Book, transfer: Transfer
+) -> None:
+    book.present(CHAPTERS, seconds=CHAPTER_SECONDS)
+    book.grab()
+    _a_short_flac(transfer)
 
     record = book.run()
 
     assert record.state is AcquisitionState.FAILED, record.message
-    assert "contains no file to import" in record.message
+    assert "it runs 30 min, the files you have 20 h 0 min" in record.message
     assert book.blocked() == [FLAC_A]
+    _assert_untouched(book)
+
+
+@pytest.mark.parametrize("edition_runtime", [None])
+@pytest.mark.parametrize("gap", ["no-reading", "one-unread", "no-duration", "part-missing"])
+def test_present_files_of_unknown_length_are_kept(
+    book: Book, transfer: Transfer, probe: Probe, gap: str
+) -> None:
+    book.present(CHAPTERS, seconds=None if gap == "no-reading" else CHAPTER_SECONDS)
+    seventh = str(book.folder / "07.mp3")
+    if gap == "one-unread":
+        del probe.stored[seventh]
+    if gap == "no-duration":
+        probe.stored[seventh] = _facts(seconds=0.0)
+    if gap == "part-missing":
+        found = book.file()
+        assert found is not None
+        book.runtime.item_files.record(
+            replace(
+                found,
+                parts=tuple(replace(part, missing=part.path == seventh) for part in found.parts),
+            )
+        )
+    book.grab()
+    _the_whole_book(transfer)
+
+    book.run()
+
+    _assert_held(book, UNMEASURED)
+    assert book.blocked() == []
+    _assert_untouched(book)
+
+
+@pytest.mark.parametrize("edition_runtime", [None])
+def test_an_upgrade_of_the_present_length_goes_through(book: Book, transfer: Transfer) -> None:
+    book.present(CHAPTERS, seconds=CHAPTER_SECONDS)
+    book.grab()
+    _the_whole_book(transfer)
+
+    book.run()
+
+    _assert_imported(book, transfer)
+
+
+@pytest.mark.parametrize("edition_runtime", [None])
+def test_with_nothing_present_an_unknown_runtime_checks_no_length(
+    book: Book, transfer: Transfer
+) -> None:
+    book.grab()
+    _a_short_flac(transfer)
+
+    book.run()
+
+    _assert_imported(book, transfer)
+
+
+@pytest.mark.parametrize("edition_runtime", [None])
+@pytest.mark.parametrize("boundary", ["stored", "staged"])
+def test_a_restart_before_the_commit_keeps_the_verdict_on_the_length(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch, boundary: str
+) -> None:
+    book.present(CHAPTERS, seconds=CHAPTER_SECONDS)
+    book.grab()
+    _the_whole_book(transfer)
+    owner, name = {
+        "stored": (UnitImports, "publish"),
+        "staged": (import_publication, "_publish"),
+    }[boundary]
+
+    def stop(*_args: Any, **_kwargs: Any) -> Any:
+        raise Crash
+
+    with monkeypatch.context() as patched:
+        patched.setattr(owner, name, stop)
+        with pytest.raises(Crash):
+            book.run()
+
+    with _restarted(book) as again:
+        again.run()
+
+        _assert_imported(again, transfer)
+
+
+@pytest.mark.parametrize("edition_runtime", [None])
+def test_files_that_arrive_before_publication_are_measured_too(
+    book: Book, transfer: Transfer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book.grab()
+    _a_short_flac(transfer)
+    transfer.hold(("01.flac", "02.flac"), _facts(codec="flac"))
+    stage = import_publication._stage
+
+    def arrive(*args: Any) -> Any:
+        if not book.old:
+            book.present(("Other.mp3",), "mp3-low", seconds=RUNTIME * 60)
+        return stage(*args)
+
+    monkeypatch.setattr(import_publication, "_stage", arrive)
+
+    record = book.run()
+
+    assert record.state is AcquisitionState.FAILED, record.message
+    assert "the files you have 20 h 0 min" in record.message
     _assert_untouched(book)
 
 

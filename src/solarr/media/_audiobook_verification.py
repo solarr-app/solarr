@@ -141,6 +141,7 @@ def verify(
     titles: Sequence[str],
     own_asins: frozenset[str],
     in_library: Callable[[str], bool],
+    present: Sequence[MediaFacts | None],
 ) -> UnitVerdict:
     """What the files of ``unit`` say against the edition that was asked for."""
 
@@ -159,14 +160,27 @@ def verify(
         default=None,
     )
     seconds = _total_seconds(paths, facts)
+    # The length to hold the files against: the recording's, else that of the
+    # files the book has, which these would replace.
+    expected, said = (runtime_minutes * 60 if runtime_minutes else None), "the book"
+    unmeasured = None
+    if expected is None and present:
+        said = "the files you have"
+        lengths = [one.duration_seconds for one in present if one and one.duration_seconds > 0]
+        if len(lengths) == len(present):
+            expected = sum(lengths)
+        else:
+            unmeasured = "the length of the files you have is not known"
     refusal = (
         _other_recording(probed, seconds, runtime_minutes, own_asins, in_library)
         or _other_language(probed, language)
         or (abridged is False and _says_abridged(probed, titles) and "it is tagged abridged")
-        or (seconds is not None and _runtime_refusal(seconds, runtime_minutes))
+        or (seconds is not None and _length_refusal(seconds, expected, said))
         or None
     )
-    return UnitVerdict(quality, refusal, _unread(unread, len(paths)) if unread else None)
+    if unread:
+        unmeasured = _unread(unread, len(paths))
+    return UnitVerdict(quality, refusal, unmeasured)
 
 
 def _unread(count: int, total: int) -> str:
@@ -424,19 +438,19 @@ def _missing_part(
     return None
 
 
-def _runtime_refusal(seconds: float, runtime_minutes: int | None) -> str | None:
-    """Why the files' length is not the edition's; None too when that is unknown."""
+def _length_refusal(seconds: float, expected: float | None, said: str) -> str | None:
+    """Why the files do not run as long as ``said`` does; None too when that is
+    unknown."""
 
-    if not runtime_minutes:
+    if expected is None:
         return None
-    expected = runtime_minutes * 60
     if seconds * 10 < expected * 9:
         doubt = "it may be abridged or incomplete"
     elif seconds * 10 > expected * 11:
         doubt = "it may be another recording or hold more than this book"
     else:
         return None
-    return f"it runs {_duration(seconds)}, the book {_duration(expected)}; {doubt}"
+    return f"it runs {_duration(seconds)}, {said} {_duration(expected)}; {doubt}"
 
 
 def _duration(seconds: float) -> str:
@@ -459,7 +473,7 @@ def _runtime_agrees(
     seconds = _total_seconds(files, facts)
     if not runtime_minutes or seconds is None:
         return False
-    return _runtime_refusal(seconds, runtime_minutes) is None
+    return _length_refusal(seconds, runtime_minutes * 60, "the book") is None
 
 
 def _other_recording(

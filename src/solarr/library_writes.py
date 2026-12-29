@@ -523,7 +523,8 @@ class LibraryWriteService:
             is_default=True,
             language=result.original_language,
             abridged=result.abridged,
-            runtime_minutes=result.runtime_minutes,
+            # 0 is how a provider says it does not know.
+            runtime_minutes=result.runtime_minutes or None,
             release_date=result.release_date,
             audible_asin=audible_asin,
             audible_region=audible_region,
@@ -768,11 +769,7 @@ class LibraryWriteService:
                 default,
                 language=result.original_language or default.language,
                 abridged=result.abridged if result.abridged is not None else default.abridged,
-                runtime_minutes=(
-                    result.runtime_minutes
-                    if result.runtime_minutes is not None
-                    else default.runtime_minutes
-                ),
+                runtime_minutes=result.runtime_minutes or default.runtime_minutes,
                 release_date=(
                     result.release_date if result.release_date is not None else default.release_date
                 ),

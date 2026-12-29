@@ -234,7 +234,7 @@ class UnitVerdict:
 
     quality: str | None = None  # what the files are; None keeps the release's
     refusal: str | None = None  # why they are not the requested item's
-    unproven: str | None = None  # what could not be read, so nothing may be replaced
+    unproven: str | None = None  # what is not known, so nothing may be replaced
 
 
 @runtime_checkable
@@ -258,7 +258,11 @@ class ImportVerifyingModule(Protocol):
         unit: ImportUnit,
         facts: Mapping[Path, MediaFacts],
         release_quality: str | None,
-    ) -> UnitVerdict: ...
+        present: Sequence[MediaFacts | None] = (),
+    ) -> UnitVerdict:
+        """``present`` holds the stored reading of each file the items have now,
+        None where it is unknown or the file is missing; empty when they have none."""
+        ...
 
 
 @runtime_checkable

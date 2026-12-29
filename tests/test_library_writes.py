@@ -605,6 +605,39 @@ def test_library_writes_add_refresh_and_folder_disambiguation(tmp_path: Path) ->
         engine.dispose()
 
 
+@pytest.mark.parametrize(("added", "kept"), [(1262, 1262), (0, None)])
+def test_an_audiobook_runtime_of_zero_is_no_runtime(
+    tmp_path: Path, added: int, kept: int | None
+) -> None:
+    engine = _engine(tmp_path)
+    try:
+        QualityProfileStore(engine).add(DEFAULT_AUDIOBOOK_PROFILE)
+        library = LibraryStore(engine=engine)
+        service = LibraryWriteService(engine, WriteCoordinator())
+        refreshed = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+        target = service.add_audiobook(
+            _audiobook_result("com", "B00USNARR1", runtime_minutes=added),
+            owner="audiobook",
+            provider_instance_key="audible-com",
+            refreshed=refreshed,
+            root_folder_key="/media",
+            profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
+            path="/media/Frank Herbert/Dune",
+        ).target
+        assert library.audiobook_record(target).editions[0].runtime_minutes == kept
+
+        answer = _audiobook_result("com", "B00USNARR1", runtime_minutes=0)
+        service.refresh_audiobook(
+            target,
+            lambda _kind, _ids, _prov, _check, _native: ("audible-com", answer),
+            refreshed,
+        )
+
+        assert library.audiobook_record(target).editions[0].runtime_minutes == kept
+    finally:
+        engine.dispose()
+
+
 def test_removing_nested_audiobook_folder_leaves_sibling_and_parent_targets_untouched(
     tmp_path: Path,
 ) -> None:
