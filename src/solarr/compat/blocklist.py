@@ -34,7 +34,7 @@ from .library import UNKNOWN_QUALITY
 from .library_reads import LibraryReads, _movie, _movies, _series, _series_by_id
 from .qualities import row as quality_row
 from .qualities import surface_quality_id
-from .queue import acquisition_ids
+from .queue import acquisition_ids, queued_target_id
 
 __all__ = ["CompatBlocklist", "routes"]
 
@@ -93,7 +93,7 @@ def routes(resolve: Resolve, authenticate: Authenticate) -> list[Route]:
             (acquisition_id,) = await run_in_threadpool(
                 acquisition_ids, writes.acquisitions, (queue_id,)
             )
-            found = await run_in_threadpool(_dequeue, writes, acquisition_id, options)
+            found = await run_in_threadpool(_dequeue, writes, surface, acquisition_id, options)
             return Response(status_code=200) if found else bare(surface, 404)
 
         async def dequeue_bulk(request: Request, surface: str = surface) -> Response:
@@ -108,7 +108,7 @@ def routes(resolve: Resolve, authenticate: Authenticate) -> list[Route]:
                 # Unknown ids in a bulk removal are skipped, as upstream does;
                 # one entry's failed removal does not stop the others.
                 with contextlib.suppress(UpstreamError):
-                    await run_in_threadpool(_dequeue, writes, acquisition_id, options)
+                    await run_in_threadpool(_dequeue, writes, surface, acquisition_id, options)
             return answer(surface, {})
 
         prefix = f"/{surface}/api/v3"
@@ -185,8 +185,11 @@ def _ids(payload: Mapping[str, Any]) -> tuple[int, ...]:
     return cast("tuple[int, ...]", values)
 
 
-def _dequeue(writes: CompatBlocklist, queue_id: str, options: tuple[bool, bool, bool]) -> bool:
-    """One upstream queue removal; False when no live queue entry has the id.
+def _dequeue(
+    writes: CompatBlocklist, surface: str, queue_id: str, options: tuple[bool, bool, bool]
+) -> bool:
+    """One upstream queue removal; False when no live entry of this surface's
+    queue has the id.
 
     Upstream stops tracking the entry whatever the flags say, so the record is
     always forgotten. ``blocklist`` blocks its release first ("Manually marked
@@ -202,6 +205,8 @@ def _dequeue(writes: CompatBlocklist, queue_id: str, options: tuple[bool, bool, 
         return False
     if record.superseded_by is not None:
         # Aliases are not queue entries (ADR-0044 Decision 6).
+        return False
+    if queued_target_id(writes, surface, record.target) is None:
         return False
     # Imported and failed entries have left upstream's queue: both paths below
     # refuse them as read under the transfer's lock, which an import holds

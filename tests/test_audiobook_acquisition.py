@@ -1,8 +1,11 @@
 """What acquiring audiobooks must not do: fetch a mislabelled release twice,
-or change what a film gets."""
+let an *arr client remove its downloads, or change what a film gets."""
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import cast
@@ -12,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.files import ItemFile
+from solarr.indexers import IndexerService
 from solarr.media import LibraryTarget
 from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
@@ -21,6 +25,8 @@ from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult, 
 
 from . import test_audiobook_host as host
 from . import test_audiobook_import as imports
+from . import test_compat_queue as queue
+from .fake_pipeline_plugins import PipelineDownloadClient
 
 probe = imports.probe
 transfer = imports.transfer
@@ -242,6 +248,141 @@ def test_a_film_with_the_same_history_is_judged_as_before(
 
     assert result.record.state is AcquisitionState.GRABBED, result.record.message
     assert dispatched == [FILM_RELEASE]
+
+
+@pytest.mark.parametrize("blocklist", ["false", "true"])
+def test_compat_queue_cannot_remove_an_audiobook_download(
+    book: imports.Book, monkeypatch: pytest.MonkeyPatch, blocklist: str
+) -> None:
+    called: list[str] = []
+    monkeypatch.setattr(
+        PipelineDownloadClient, "remove", lambda *_args, **_kwargs: called.append("client")
+    )
+
+    def search(*_args: object, **_kwargs: object) -> tuple[Release, ...]:
+        called.append("search")
+        return ()
+
+    monkeypatch.setattr(IndexerService, "search_with_timeout", search)
+    grabbed = book.grab()
+    assert grabbed.state is AcquisitionState.GRABBED, grabbed.message
+    params = {"blocklist": blocklist}
+
+    for surface in ("sonarr", "radarr"):
+        queue = f"/{surface}/api/v3/queue"
+        one = book.client.delete(f"{queue}/{grabbed.id}", headers=imports.HEADERS, params=params)
+        assert one.status_code == 404, (surface, one.text)
+        bulk = book.client.request(
+            "DELETE",
+            f"{queue}/bulk",
+            headers=imports.HEADERS,
+            params=params,
+            json={"ids": [int(grabbed.id)]},
+        )
+        assert (bulk.status_code, bulk.json()) == (200, {}), surface
+
+    assert book.record().state is AcquisitionState.GRABBED
+    assert book.blocked() == []
+    assert called == []
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_compat_queue_removes_a_film_only_on_its_own_surface(
+    book: imports.Book, bulk: bool
+) -> None:
+    film, item = _add_film(book)
+    release = Release(
+        FILM_RELEASE,
+        f"http://controlled.invalid/{FILM_RELEASE}",
+        size=700,
+        seeders=10,
+        protocol="torrent",
+    )
+    grabbed = book.runtime.acquisitions.run_automatic(
+        film, (item,), candidates=((release, "indexer"),)
+    ).record
+    assert grabbed.state is AcquisitionState.GRABBED, grabbed.message
+
+    def delete(surface: str) -> int:
+        queue = f"/{surface}/api/v3/queue"
+        if not bulk:
+            return book.client.delete(f"{queue}/{grabbed.id}", headers=imports.HEADERS).status_code
+        return book.client.request(
+            "DELETE", f"{queue}/bulk", headers=imports.HEADERS, json={"ids": [int(grabbed.id)]}
+        ).status_code
+
+    assert delete("sonarr") == (200 if bulk else 404)
+    assert book.runtime.acquisitions.get(grabbed.id).state is AcquisitionState.GRABBED
+    assert delete("radarr") == 200
+    with pytest.raises(LookupError):
+        book.runtime.acquisitions.get(grabbed.id)
+
+
+@contextmanager
+def _compat_host(base: Path, catalog: str) -> Generator[TestClient]:
+    yield from queue._start(base, catalog)
+
+
+@pytest.mark.parametrize(
+    ("case", "rows"),
+    [
+        ("film", (0, 1)),
+        ("series", (1, 0)),
+        ("pack", (2, 0)),
+        ("superseded", (0, 1)),
+        ("title removed", (0, 0)),
+    ],
+)
+def test_compat_queue_removes_exactly_what_it_lists(
+    tmp_path: Path, case: str, rows: tuple[int, int]
+) -> None:
+    catalog = "packsizes:2000" if case == "pack" else ""
+    with _compat_host(tmp_path, catalog) as client:
+        series = case in ("series", "pack")
+        target, items = queue._add(
+            client, *(("series", "tvdb", "81189") if series else ("movie", "tmdb", "78"))
+        )
+        grabbed = queue._grab(client, target, items if case != "series" else items[:1])
+        acquisitions = [int(grabbed["id"])]
+        runtime = cast(Runtime, client.app.state.runtime)  # ty: ignore[missing-attribute]
+        if case == "superseded":
+            engine = create_library_engine(tmp_path / "library.db")
+            try:
+                store = AcquisitionStore(engine)
+                record, layout = store.get(grabbed["id"])
+                acquisitions.append(int(store.add(replace(record, id=""), layout).id))
+            finally:
+                engine.dispose()
+            assert runtime.acquisitions.reconcile_duplicates(apply=True)["groups"]
+        if case == "title removed":
+            removed = client.delete(f"/api/v1/library/{target}", headers=queue.HEADERS)
+            assert removed.status_code == 200, removed.text
+            assert runtime.acquisitions.get(grabbed["id"]).state is AcquisitionState.GRABBED
+
+        listed = {
+            surface: [row["id"] for row in queue._queue(client, surface)["records"]]
+            for surface in ("sonarr", "radarr")
+        }
+
+        def delete(surface: str, queue_id: int) -> int:
+            return client.delete(
+                f"/{surface}/api/v3/queue/{queue_id}",
+                headers=queue.HEADERS,
+                params={"removeFromClient": "false"},
+            ).status_code
+
+        assert (len(listed["sonarr"]), len(listed["radarr"])) == rows
+        every = {*acquisitions, *listed["sonarr"], *listed["radarr"]}
+        # What a surface does not list first: a removal there must leave it.
+        for surface, ids in listed.items():
+            # A pack's rows have ids of their own; the download's id stays good.
+            own = {acquisitions[0]} if ids else set[int]()
+            for queue_id in every.difference(ids, own):
+                assert delete(surface, queue_id) == 404, (surface, queue_id)
+        for surface, ids in listed.items():
+            if ids:
+                assert delete(surface, ids[-1]) == 200, surface
+                assert queue._queue(client, surface)["records"] == []
 
 
 def _film_grabs(

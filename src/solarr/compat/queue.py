@@ -39,6 +39,7 @@ from starlette.requests import Request
 from solarr.acquisition import AcquisitionService
 from solarr.download_clients import DownloadClientService
 from solarr.indexers import IndexerService
+from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_parser import Revision, parse
@@ -272,6 +273,16 @@ def acquisition_ids(acquisitions: AcquisitionService, queue_ids: Sequence[int]) 
     )
 
 
+def queued_target_id(writes: LibraryReads, surface: str, target: LibraryTarget) -> int | None:
+    """The id of a download's target on this surface; None when its queue is not
+    where the download shows."""
+
+    projection = MOVIE if surface == MOVIE.surface else SERIES
+    return writes.compat_ids.remote_id(
+        projection.surface, projection.resource, native_target_key(target.owner, target.key)
+    )
+
+
 def _rows(
     writes: CompatQueue,
     surface: str,
@@ -280,16 +291,11 @@ def _rows(
     include_episode: bool,
 ) -> list[_Row]:
     movie = surface == MOVIE.surface
-    projection = MOVIE if movie else SERIES
     visible: list[tuple[AcquisitionRecord, int]] = []
     for record in writes.acquisitions.live():
         if record.download_client is None or record.handle is None:
             continue
-        target_id = writes.compat_ids.remote_id(
-            projection.surface,
-            projection.resource,
-            native_target_key(record.target.owner, record.target.key),
-        )
+        target_id = queued_target_id(writes, surface, record.target)
         if target_id is not None:
             visible.append((record, target_id))
     observed = cache.observe(writes, [record for record, _ in visible])
