@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from solarr import accounts as accounts_module
 from solarr import cli
 from solarr.accounts import (
+    ADMIN_PERMISSIONS,
     ROLE_PERMISSIONS,
     SESSION_IDLE_LIFETIME,
     AccountService,
@@ -36,7 +37,7 @@ from solarr.api import create_app
 from solarr.diagnostics import Redactor
 from solarr.host import WriteCoordinator
 from solarr.routes import change_feed
-from solarr.routes.kernel import Runtime, access_of
+from solarr.routes.kernel import RequestsOwn, RequestsView, Runtime, access_of
 from solarr.storage import AccountStore, create_library_engine, migrate
 from solarr_cli import server
 from solarr_cli.parser import build_parser
@@ -758,6 +759,7 @@ def test_the_api_key_keeps_every_permission(client: TestClient) -> None:
     assert session["permissions"] == [
         "library.manage",
         "library.read",
+        "requests.view",
         "settings.manage",
         "users.manage",
     ]
@@ -1215,6 +1217,133 @@ def test_passwords_never_reach_the_diagnostic_log(client: TestClient) -> None:
         f"password={secret}",
     ):
         assert secret not in redact(line)
+
+
+# --- the Requester role --------------------------------------------------------
+
+
+def test_requester_holds_only_its_own_requests(client: TestClient) -> None:
+    assert ROLE_PERMISSIONS["requester"] == {"requests.own"}
+    assert ROLE_PERMISSIONS["admin"] == ADMIN_PERMISSIONS
+    assert "requests.own" not in ADMIN_PERMISSIONS
+    assert "requests.view" in ADMIN_PERMISSIONS
+    assert ROLE_PERMISSIONS["editor"] == {"library.read", "library.manage"}
+    assert ROLE_PERMISSIONS["viewer"] == {"library.read"}
+    session = client.get("/api/v1/session", headers={"X-Api-Key": KEY}).json()
+    assert set(session["permissions"]) == ADMIN_PERMISSIONS
+
+
+def test_a_requester_reaches_nothing_but_its_session(client: TestClient) -> None:
+    _bootstrap(client)
+    _add_user(client, "requester", "requester")
+    token = _sign_in(client, "requester")
+
+    for (method, path), route in sorted(_native_routes(client.app).items()):
+        access = access_of(route)
+        if access is None or access.permission is None:
+            continue
+        body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}
+        response = client.request(method, _url(path), headers=_as(token), json=body)
+        assert response.status_code == 403, (method, path, response.text)
+    session = client.get("/api/v1/session", headers=_as(token)).json()
+    assert session["user"]["role"] == "requester"
+    assert session["permissions"] == ["requests.own"]
+
+
+def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Path) -> None:
+    """No request route exists yet, so both requirements are probed on their own."""
+
+    app = create_app(tmp_path / "library.db", KEY, frontend_root=tmp_path / "no-spa")
+
+    @app.get("/probe/own")
+    def own(_auth: RequestsOwn) -> None:
+        return None
+
+    @app.get("/probe/view")
+    def view(_auth: RequestsView) -> None:
+        return None
+
+    with TestClient(app) as client:
+        _bootstrap(client)
+        allowed = {"own": {"requester"}, "view": {"admin", "key"}}
+        for role in ("editor", "viewer", "requester"):
+            _add_user(client, role, role)
+        callers = {"key": {"X-Api-Key": KEY}} | {
+            role: _as(_sign_in(client, role)) for role in ("admin", "editor", "viewer", "requester")
+        }
+        for probe, expected in allowed.items():
+            for caller, headers in callers.items():
+                status = client.get(f"/probe/{probe}", headers=headers).status_code
+                assert status == (200 if caller in expected else 403), (probe, caller)
+
+
+def test_becoming_a_requester_ends_every_session(client: TestClient) -> None:
+    _bootstrap(client)
+    other = _add_user(client, "other", "admin")
+    admin = _sign_in(client, "admin")
+    first, second = _sign_in(client, "other"), _sign_in(client, "other")
+
+    changed = client.put(f"/api/v1/users/{other}", headers=_as(admin), json={"role": "requester"})
+
+    assert changed.status_code == 200, changed.text
+    for token in (first, second):
+        assert client.get("/api/v1/health", headers=_as(token)).status_code == 401
+
+    # Demoting oneself signs out the session making the change too.
+    another = _add_user(client, "another", "admin")
+    own, elsewhere = _sign_in(client, "another"), _sign_in(client, "another")
+    changed = client.put(f"/api/v1/users/{another}", headers=_as(own), json={"role": "requester"})
+    assert changed.status_code == 200, changed.text
+    for token in (own, elsewhere):
+        assert client.get("/api/v1/health", headers=_as(token)).status_code == 401
+
+
+def test_another_role_change_keeps_the_own_session(client: TestClient) -> None:
+    _bootstrap(client)
+    other = _add_user(client, "other", "admin")
+    own, elsewhere = _sign_in(client, "other"), _sign_in(client, "other")
+
+    changed = client.put(f"/api/v1/users/{other}", headers=_as(own), json={"role": "editor"})
+
+    assert changed.status_code == 200, changed.text
+    assert client.get("/api/v1/health", headers=_as(own)).status_code == 200
+    assert client.get("/api/v1/health", headers=_as(elsewhere)).status_code == 401
+
+
+def test_a_requester_preferences_answer_omits_add_choices(client: TestClient) -> None:
+    _bootstrap(client)
+    member = _add_user(client, "member", "editor")
+    url = "/api/v1/session/preferences"
+    chosen = {"root_folder": "/srv/movies", "profile": "web"}
+    saved = client.patch(
+        url,
+        headers=_as(_sign_in(client, "member")),
+        json={"pages": {"add": {"kinds": {"movie": chosen}}}},
+    )
+    assert saved.status_code == 200, saved.text
+
+    def become(role: str) -> str:
+        changed = client.put(
+            f"/api/v1/users/{member}", headers={"X-Api-Key": KEY}, json={"role": role}
+        )
+        assert changed.status_code == 200, changed.text
+        return _sign_in(client, "member")
+
+    token = become("requester")
+    answers = [
+        client.get(url, headers=_as(token)),
+        client.patch(url, headers=_as(token), json={"shell": {"start_page": "calendar"}}),
+    ]
+    signed_in = client.get("/api/v1/session", headers=_as(token)).json()["preferences"]
+    for document in [*(answer.json() for answer in answers), signed_in]:
+        assert document["pages"]["add"] == {"kinds": {}}
+    for answer in answers:
+        assert answer.status_code == 200, answer.text
+        assert chosen["root_folder"] not in answer.text
+
+    restored = client.get(url, headers=_as(become("editor"))).json()
+    kept = restored["pages"]["add"]["kinds"]["movie"]
+    assert {key: kept[key] for key in chosen} == chosen
 
 
 # --- every route declares what it needs ----------------------------------------

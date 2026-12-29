@@ -25,7 +25,7 @@ from typing import Literal, Protocol, get_args
 from solarr.host import WriteCoordinator
 
 __all__ = [
-    "ALL_PERMISSIONS",
+    "ADMIN_PERMISSIONS",
     "ROLES",
     "ROLE_PERMISSIONS",
     "Account",
@@ -48,17 +48,27 @@ __all__ = [
     "verify_password",
 ]
 
-Permission = Literal["library.read", "library.manage", "settings.manage", "users.manage"]
-Role = Literal["admin", "editor", "viewer"]
+Permission = Literal[
+    "library.read",
+    "library.manage",
+    "settings.manage",
+    "users.manage",
+    "requests.own",
+    "requests.view",
+]
+Role = Literal["admin", "editor", "viewer", "requester"]
 
 ROLES: tuple[Role, ...] = get_args(Role)
-ALL_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission))
+#: What an administrator and the API key hold: everything but asking for titles
+#: as oneself, which is the Requester's alone.
+ADMIN_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission)) - {"requests.own"}
 
 #: The one place a role becomes permissions.
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     "viewer": frozenset({"library.read"}),
     "editor": frozenset({"library.read", "library.manage"}),
-    "admin": ALL_PERMISSIONS,
+    "admin": ADMIN_PERMISSIONS,
+    "requester": frozenset({"requests.own"}),
 }
 
 PASSWORD_MIN_LENGTH = 8
@@ -249,7 +259,7 @@ class Principal:
     """Who a request is, and what it may do.
 
     ``user`` is a signed-in account and ``api_key`` a caller presenting the
-    host's key (every permission). A host with no account yet has no
+    host's key (an administrator's permissions). A host with no account yet has no
     principal for its first visitor at all: creating the first administrator
     takes the one-time setup code from the host's log instead (ADR-0066).
     """
@@ -385,7 +395,9 @@ class AccountService:
         """Change a role and/or password and sign that account out elsewhere.
 
         ``keeping`` is the caller's own session token when it is this account
-        changing itself, so the person making the change stays signed in.
+        changing itself, so the person making the change stays signed in. An
+        account becoming a requester keeps no session, that one included: a
+        page open on the library must not live on.
         """
 
         chosen = None if role is None else _role(role)
@@ -408,7 +420,9 @@ class AccountService:
             # Both writes are one transaction: a failure leaves the
             # password and its sessions as they were, never the old sessions
             # open beside a new password.
-            self._store.remove_sessions(user_id, keeping=self._own(keeping, user_id))
+            narrowed = chosen == "requester" and current.role != "requester"
+            kept = None if narrowed else self._own(keeping, user_id)
+            self._store.remove_sessions(user_id, keeping=kept)
             return self._store.update(
                 user_id, role=chosen, password_hash=encoded, now=self._clock()
             )

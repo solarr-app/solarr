@@ -555,6 +555,20 @@ def test_the_library_and_target_reads_say_whether_artwork_can_be_served(
     assert fetch.urls == ["https://images.invalid/78.jpg"]
 
 
+def test_library_posters_vary_by_cookie(client: TestClient) -> None:
+    """A browser must not show one account's cached poster to the next."""
+
+    added = _added(client)
+    url = f"/api/v1/library/{added['owner']}/{added['key']}/poster"
+
+    poster = client.get(url, headers=HEADERS)
+    unchanged = client.get(url, headers={**HEADERS, "If-None-Match": poster.headers["etag"]})
+
+    assert (poster.status_code, unchanged.status_code) == (200, 304)
+    assert "Cookie" in poster.headers["vary"].split(", ")
+    assert "Cookie" in unchanged.headers["vary"].split(", ")
+
+
 def test_a_provider_cdn_that_fails_is_a_bad_gateway_rather_than_a_missing_poster(
     tmp_path: Path,
 ) -> None:

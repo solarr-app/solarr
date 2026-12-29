@@ -10623,7 +10623,9 @@
                 "library.read",
                 "library.manage",
                 "settings.manage",
-                "users.manage"
+                "users.manage",
+                "requests.own",
+                "requests.view"
               ],
               "type": "string"
             },
@@ -10691,7 +10693,8 @@
             "enum": [
               "admin",
               "editor",
-              "viewer"
+              "viewer",
+              "requester"
             ],
             "title": "Role",
             "type": "string"
@@ -12039,7 +12042,8 @@
             "enum": [
               "admin",
               "editor",
-              "viewer"
+              "viewer",
+              "requester"
             ],
             "title": "Role",
             "type": "string"
@@ -12083,7 +12087,8 @@
             "enum": [
               "admin",
               "editor",
-              "viewer"
+              "viewer",
+              "requester"
             ],
             "title": "Role",
             "type": "string"
@@ -12128,7 +12133,8 @@
                 "enum": [
                   "admin",
                   "editor",
-                  "viewer"
+                  "viewer",
+                  "requester"
                 ],
                 "type": "string"
               },
@@ -12467,7 +12473,7 @@
     },
     "securitySchemes": {
       "ApiKey": {
-        "description": "The host's API key, which holds every permission.",
+        "description": "The host's API key, which holds an administrator's permissions.",
         "in": "header",
         "name": "X-Api-Key",
         "type": "apiKey"

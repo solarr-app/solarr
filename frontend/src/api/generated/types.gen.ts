@@ -6327,7 +6327,7 @@ export type SessionResponse = {
     /**
      * Permissions
      */
-    permissions: Array<'library.read' | 'library.manage' | 'settings.manage' | 'users.manage'>;
+    permissions: Array<'library.read' | 'library.manage' | 'settings.manage' | 'users.manage' | 'requests.own' | 'requests.view'>;
     preferences: InterfacePreferencesResponse | null;
     /**
      * Principal
@@ -6351,7 +6351,7 @@ export type SessionUserResponse = {
     /**
      * Role
      */
-    role: 'admin' | 'editor' | 'viewer';
+    role: 'admin' | 'editor' | 'viewer' | 'requester';
     /**
      * Username
      */
@@ -7248,7 +7248,7 @@ export type UserBody = {
     /**
      * Role
      */
-    role: 'admin' | 'editor' | 'viewer';
+    role: 'admin' | 'editor' | 'viewer' | 'requester';
     /**
      * Setup Code
      */
@@ -7274,7 +7274,7 @@ export type UserResponse = {
     /**
      * Role
      */
-    role: 'admin' | 'editor' | 'viewer';
+    role: 'admin' | 'editor' | 'viewer' | 'requester';
     /**
      * Updated At
      */
@@ -7298,7 +7298,7 @@ export type UserUpdateBody = {
     /**
      * Role
      */
-    role?: 'admin' | 'editor' | 'viewer' | null;
+    role?: 'admin' | 'editor' | 'viewer' | 'requester' | null;
 };
 
 /**

@@ -6,7 +6,7 @@ import ipaddress
 import logging
 import re
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Annotated, Literal, cast
 
@@ -539,12 +539,21 @@ def build_router() -> APIRouter:
             ),
             permissions=[] if principal is None else sorted(principal.permissions),
             preferences=(
-                None if account is None else preferences_payload(host.preferences.get(account.id))
+                None
+                if principal is None or account is None
+                else preferences_payload(host.preferences.get(account.id), principal)
             ),
         )
 
-    def preferences_payload(preferences: InterfacePreferences) -> InterfacePreferencesResponse:
+    def preferences_payload(
+        preferences: InterfacePreferences, principal: Principal
+    ) -> InterfacePreferencesResponse:
         views = preferences.library_views
+        pages = preferences.pages
+        # Add choices name folders and profiles. They stay saved, and are
+        # answered again once the account may read the library.
+        if not principal.allows("library.read"):
+            pages = replace(pages, add=AddPageView())
         return InterfacePreferencesResponse(
             version=PREFERENCES_VERSION,
             library=LibraryPreferencesResponse(
@@ -558,7 +567,7 @@ def build_router() -> APIRouter:
                 ),
             ),
             notices=NoticePreferencesResponse(muted=list(preferences.muted_notices)),
-            pages=_page_views_payload(preferences.pages),
+            pages=_page_views_payload(pages),
             shell=ShellPreferencesModel(start_page=preferences.start_page),
             display=DisplayPreferencesModel.model_validate(asdict(preferences.display)),
         )
@@ -712,7 +721,7 @@ def build_router() -> APIRouter:
         account = principal.account
         if account is None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "this requires a signed-in account")
-        return preferences_payload(host.preferences.get(account.id))
+        return preferences_payload(host.preferences.get(account.id), principal)
 
     def strict_preferences(document: object) -> InterfacePreferences:
         if isinstance(document, dict):
@@ -762,7 +771,7 @@ def build_router() -> APIRouter:
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED, "this account no longer exists"
             ) from None
-        return preferences_payload(saved)
+        return preferences_payload(saved, principal)
 
     def user_payload(account: Account) -> UserResponse:
         return UserResponse(

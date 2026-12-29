@@ -14,7 +14,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import Response
 
 from solarr.accounts import (
-    ALL_PERMISSIONS,
+    ADMIN_PERMISSIONS,
     SESSION_IDLE_LIFETIME,
     AccountService,
     Permission,
@@ -111,7 +111,7 @@ class _PresentedKey(APIKeyHeader):
 API_KEY = _PresentedKey(
     name="X-Api-Key",
     scheme_name="ApiKey",
-    description="The host's API key, which holds every permission.",
+    description="The host's API key, which holds an administrator's permissions.",
     auto_error=False,
 )
 SESSION = APIKeyCookie(
@@ -277,7 +277,7 @@ def _resolve_principal(
     request: Request, x_api_key: str | None, token: str | None
 ) -> Principal | None:
     if api_key_matches(request, x_api_key):
-        return Principal("api_key", ALL_PERMISSIONS)
+        return Principal("api_key", ADMIN_PERMISSIONS)
     if x_api_key is not None:
         # A wrong key is refused as itself, never rescued by a cookie riding
         # along: a client that sends a key means that key (ADR-0066).
@@ -327,7 +327,7 @@ def _requirement(access: Access) -> Callable[..., Principal | None]:
             _check_origin(request)
         if access.users_only and found.kind != "user":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "this requires a signed-in account")
-        elif access.permission is not None and not found.allows(access.permission):
+        if access.permission is not None and not found.allows(access.permission):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, f"this requires the {access.permission} permission"
             )
@@ -360,6 +360,8 @@ LibraryRead = Annotated[Principal, Depends(_requirement(Access("library.read")))
 LibraryManage = Annotated[Principal, Depends(_requirement(Access("library.manage")))]
 SettingsManage = Annotated[Principal, Depends(_requirement(Access("settings.manage")))]
 UsersManage = Annotated[Principal, Depends(_requirement(Access("users.manage")))]
+RequestsOwn = Annotated[Principal, Depends(_requirement(Access("requests.own", users_only=True)))]
+RequestsView = Annotated[Principal, Depends(_requirement(Access("requests.view")))]
 UsersManageOrFirstRun = Annotated[
     Principal | None, Depends(_requirement(Access("users.manage", first_run=True)))
 ]
@@ -401,7 +403,8 @@ async def artwork_response(
 
 def image_response(artwork: Artwork, request: Request, *, cache_control: str) -> Response:
     tag = f'"{artwork.digest}"'
-    headers = {"Cache-Control": cache_control, "ETag": tag}
+    # One browser serves several accounts, and who may see an image differs.
+    headers = {"Cache-Control": cache_control, "ETag": tag, "Vary": "Cookie"}
     if request.headers.get("If-None-Match") == tag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(artwork.body, media_type=artwork.content_type, headers=headers)
