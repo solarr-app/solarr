@@ -5,6 +5,73 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.9.0] - 2026-12-29
+
+Solarr can now manage audiobooks. This is a beta and starts switched off: until you turn on
+**Settings → General → Audiobooks (beta)**, or run `solarr media-kind enable audiobook`,
+nothing about audiobooks is shown or searched for. [Setup guide](docs/setup.md#audiobooks).
+
+### Added
+
+- With audiobooks on, find and add a recording from Audible, seeing who wrote and read it and
+  whether it is abridged. Audible is added as a source the first time you switch them on.
+  Switching off hides audiobooks, still finishes a download already sent, and deletes nothing.
+- Monitored audiobooks are searched for, downloaded, imported and upgraded automatically.
+  Unmonitor a book to stop that for it.
+  - Indexers have an **Audiobook categories** setting: blank means `3030`, `none` means never.
+    An indexer synced from Prowlarr is not searched for audiobooks until you set it.
+  - A download is checked before it is placed: it must be one book without gaps in its
+    chapters, of the recording's length and language. One that cannot be checked is held for
+    you, and present files are only replaced by files that were read and fit.
+- Manual import takes audiobooks, one `.m4b` or a book of many files, which is imported whole.
+  Books are filed by author, series and book, as Audiobookshelf reads them. Quality profiles
+  and naming have audiobook settings. Organizing a book of several files is not supported yet.
+- Connect **Audiobookshelf** under Settings → Media servers, with an administrator's API key,
+  and Cleanup shows the audiobooks nobody has listened to. Solarr only reads from it.
+  [How books are matched](docs/setup.md#audiobookshelf).
+- Audiobook imports and upgrades are announced, and the webhook has a third payload format,
+  **Solarr**, which is the same for every kind of media.
+- The Monitoring menu of a series already in the library offers **Future episodes**: it
+  monitors the episodes that have not aired or have no date, and unmonitors the rest,
+  including specials. `solarr library monitoring TITLE --preset future` does the same.
+- The native API reports and switches optional media kinds (`/api/v1/media-kinds`), lists every
+  file of an item (`parts`) and whether some are missing (`incomplete`), and has a `domain` on
+  quality profiles and definitions, `video` or `audiobook`.
+- For plugin authors: indexers can state a release's categories and decline a media kind, a
+  setting can belong to one kind, and notifiers and media servers name the kinds they support
+  ([guide](docs/plugins.md)).
+
+### Changed
+
+- **Breaking:** a custom format in the native API now lists the media kinds it applies to in
+  `media_kinds`. An empty list no longer means every kind; sent, it means `movie` and `tv`.
+  Existing formats are converted and work as before. Update an API client that reads the empty
+  list.
+- **Breaking:** a media-server plugin that names only `movie` or only `series` among its
+  capabilities is now used by Cleanup for that kind alone. One that names neither, such as
+  Jellyfin, is used for both, as before.
+- A Sonarr or Radarr client can remove only the downloads its own queue lists. Remove a
+  download whose title is gone from the library in Solarr itself.
+- Library's tag filter is one **Tags** button that opens a list, so the filters stay the same
+  height however many tags you have. *Missing monitored items only* and *Existing files below
+  cutoff only* are one files filter: *Any files*, *Missing files* or *Below cutoff*. Links and
+  remembered filters work as before.
+- A search over all media says in one line which kinds have no metadata source, instead of
+  showing an error for each search.
+
+### Fixed
+
+- Organize no longer fails with a server error on mounts that give files very large inode
+  numbers, as mergerfs can.
+- Sizes in the Library, in Cleanup and on a title's page leave out files that are missing, and
+  a file that two episodes share counts once on its title's page.
+- After grabbing a release by hand, focus stays on its row instead of jumping to the dialog's
+  close button.
+- Adding or changing a title with the offline CLI (`--database`) saves nothing when its path is
+  refused; before, the title was saved without it.
+- Large pages of the Sonarr and Radarr compatible history lists take far fewer database
+  queries.
+
 ## [0.8.1] - 2026-12-27
 
 ### Fixed
