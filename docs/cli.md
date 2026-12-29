@@ -353,7 +353,7 @@ instead of prompting; a password is never a command-line argument.
 What a requester may ask for is given as `KIND=LIMIT`: `KIND` is `movie`,
 `series` or `audiobook`, `LIMIT` how many a week, `unlimited` or `off`. A kind
 left out gets its default when the account is added, and keeps its allowance
-when it is changed.
+when it is changed. `off` keeps the limit for when the kind is allowed again.
 
 ```bash
 solarr user add sam --role requester --request movie=2 --request series=off
