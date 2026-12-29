@@ -160,10 +160,30 @@ def _credits(stated: str, person: Words) -> bool:
     if not wanted:
         return False
     for group in _CREDIT_GAP_RE.split(stated):
-        people = [frozenset(name_words(part)) for part in group.split(",")]
-        if any(wanted <= one for one in people):
+        parts = group.split(",")
+        people = [frozenset(name_words(part)) for part in parts]
+        # One word is little to go by: June Lockhart is not E. Lockhart.
+        if any(
+            wanted <= one and (len(wanted) > 1 or _fits(part, person))
+            for part, one in zip(parts, people, strict=True)
+        ):
             return True
         if any(wanted <= last | first <= own for last, first in pairwise(people)):
+            return True
+    return False
+
+
+def _may_credit(stated: str, person: Words) -> bool:
+    """Whether a list has a short form of this person: "F. Herbert", "Herbert, F.".
+
+    One word counts only on its own: in "Herbert, Brian" it is half a name.
+    """
+
+    for group in _CREDIT_GAP_RE.split(stated):
+        parts = [part for part in group.split(",") if name_words(part)]
+        whole = [part for part in parts if len(parts) == 1 or len(name_words(part)) > 1]
+        whole += [f"{first} {last}" for last, first in pairwise(parts)]
+        if any(_fits(name, person) for name in whole):
             return True
     return False
 
@@ -332,13 +352,7 @@ class BookIndex:
             name_words(stated.author)
             and not self._author_stated(key, name)
             # "F. Herbert" says too little to name the author, and denies nothing.
-            and not any(
-                _fits(part, person)
-                for part in re.split(
-                    rf",|{_CREDIT_GAP_RE.pattern}", stated.author, flags=re.IGNORECASE
-                )
-                for person in indexed.author_words
-            )
+            and not any(_may_credit(stated.author, person) for person in indexed.author_words)
         ):
             return f"the indexer says it is by {stated.author}"
         if name_words(stated.title) and not self._title_agrees(key, stated.title):
@@ -356,14 +370,18 @@ class BookIndex:
         return None
 
     def _title_agrees(self, key: str, stated: str) -> bool:
-        """Whether a title the indexer states is this book's and says nothing more.
+        """Whether a title the indexer states is this book's and says nothing else of it.
 
         One that leaves the subtitle out agrees: the name is what must give it.
         """
 
         indexed = self._books[key]
         read = read_release_name(stated)
-        if read is None:
+        if (
+            read is None
+            or self.mismatch(key, read) is not None
+            or (read.asin is not None and read.asin not in indexed.book.asins)
+        ):
             return False
         words = _name(read)
         others = [

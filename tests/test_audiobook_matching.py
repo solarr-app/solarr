@@ -578,6 +578,13 @@ def test_an_author_who_is_not_the_books_stands_in_for_none(author: str) -> None:
         (" - ", None),
         ("Brian Herbert", "the indexer says it is by Brian Herbert"),
         ("Brian Herbert, Frank Smith", "the indexer says it is by Brian Herbert, Frank Smith"),
+        ("Herbert, F.", None),
+        ("Herbert, Brian", "the indexer says it is by Herbert, Brian"),
+        ("Smith, Frank", "the indexer says it is by Smith, Frank"),
+        (
+            "Herbert, Brian, Anderson, Kevin J.",
+            "the indexer says it is by Herbert, Brian, Anderson, Kevin J.",
+        ),
     ],
 )
 def test_a_stated_author_beside_a_named_one(author: str, expected: str | None) -> None:
@@ -598,6 +605,12 @@ def test_a_stated_author_beside_a_named_one(author: str, expected: str | None) -
         ("Dune: House Atreides", False),
         ("Dune, Book 2", False),
         ("Soul Catcher", False),
+        ("Dune [ENG / M4B]", True),
+        ("Dune read by Scott Brick", True),
+        ("Dune (Abridged)", False),
+        ("Dune [German]", False),
+        ("Dune read by Simon Vance", False),
+        ("Dune [B0AAAAAAAA]", False),
     ],
 )
 def test_a_stated_title_that_is_not_the_books_needs_a_person(title: str, agrees: bool) -> None:
@@ -710,3 +723,22 @@ def test_what_an_indexer_states_changes_no_film() -> None:
     plain = coordinator.resolve(name)
     assert plain
     assert coordinator.resolve(name, offered=release) == plain
+
+
+@pytest.mark.parametrize(
+    ("author", "stated", "credited"),
+    [
+        ("E. Lockhart", "E. Lockhart", True),
+        ("E. Lockhart", "Lockhart, E.", True),
+        ("E. Lockhart", "June Lockhart", False),
+        ("Homer", "Homer", True),
+        ("Homer", "Homer Hickam", False),
+    ],
+)
+def test_one_shared_word_credits_nobody_else(author: str, stated: str, credited: bool) -> None:
+    module = _module(_book(author=author))
+
+    assert _offered(module, "Dune [M4B]", author=stated) == (
+        None,
+        None if credited else f"the indexer says it is by {stated}",
+    )

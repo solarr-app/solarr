@@ -262,7 +262,8 @@ class NewznabIndexer:
             item_categories: list[int] = []
             # What is stated beside the name: one author attribute may be
             # several joined by commas; each language has its own.
-            stated: dict[str, str] = {}
+            authors: list[str] = []
+            book_title = ""
             languages: list[str] = []
             for child in item:
                 tag = child.tag.rsplit("}", 1)[-1]
@@ -282,8 +283,10 @@ class NewznabIndexer:
                         item_categories.append(category)
                 elif name == "usenetdate" and self._protocol == "usenet":
                     posted = child.attrib.get("value")
-                elif name in {"author", "booktitle"}:
-                    stated.setdefault(name, child.attrib.get("value") or "")
+                elif name == "author":
+                    authors.append((child.attrib.get("value") or "").strip())
+                elif name == "booktitle":
+                    book_title = book_title or (child.attrib.get("value") or "").strip()
                 elif name == "language":
                     languages.extend((child.attrib.get("value") or "").split(","))
             size_candidates = (
@@ -318,11 +321,11 @@ class NewznabIndexer:
                     # when stated, else the item's pubDate.
                     published=_published(posted or item.findtext("pubDate")),
                     categories=tuple(item_categories),
-                    author=stated.get("author", ""),
-                    book_title=stated.get("booktitle", ""),
+                    author=", ".join(filter(None, authors)),
+                    book_title=book_title,
                     # NewznabRssParser.GetLanguages: some indexers use an
                     # element instead of the attribute.
-                    languages=tuple(languages)
+                    languages=tuple(filter(str.strip, languages))
                     or tuple((item.findtext("language") or "").split(",")),
                 )
             )

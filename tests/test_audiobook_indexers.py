@@ -879,8 +879,15 @@ def test_newznab_reads_what_the_indexer_states_beside_the_name() -> None:
         '<torznab:attr name="booktitle" value=" Dune "/>',
     )
     element = item(2, "<language>English, French</language>")
+    split = item(
+        4,
+        '<torznab:attr name="author" value=""/>'
+        '<torznab:attr name="author" value="Brian Herbert"/>'
+        '<torznab:attr name="author" value="Frank Herbert"/>'
+        '<torznab:attr name="language" value=""/><language>German</language>',
+    )
     payload = (
-        f'<rss xmlns:torznab="{namespace}"><channel>{prowlarr}{element}{item(3, "")}'
+        f'<rss xmlns:torznab="{namespace}"><channel>{prowlarr}{element}{item(3, "")}{split}'
         "</channel></rss>"
     ).encode()
 
@@ -899,4 +906,5 @@ def test_newznab_reads_what_the_indexer_states_beside_the_name() -> None:
         ("Frank Herbert, Brian Herbert", "Dune", ("English", "German")),
         ("", "", ("English", "French")),
         ("", "", ()),
+        ("Brian Herbert, Frank Herbert", "", ("German",)),
     ]
