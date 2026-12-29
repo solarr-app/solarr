@@ -49,6 +49,13 @@ start a search at once. From then on Solarr acquires monitored titles in three w
 Follow downloads under **Activity**. A finished download is imported within about a
 minute. **Wanted** lists what is still missing, and why.
 
+## Audiobooks
+
+Audiobooks are a beta and start switched off; switch them on under Settings → General.
+Switching them off again hides them and stops searching for them, but deletes nothing, and
+a download already sent is still finished. Indexers added by Prowlarr need
+[their audiobook categories set](connecting-apps.md#audiobooks).
+
 ## Bring in files you already have
 
 Add the titles first, then open **Import** and choose the folder. Solarr proposes

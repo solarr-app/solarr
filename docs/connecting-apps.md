@@ -36,9 +36,17 @@ check it. That is unrelated to Solarr's own version.
 Under Settings → Apps, add a **Sonarr** and a **Radarr** application with the addresses
 above. *Prowlarr Server* must be an address Solarr can reach, since Solarr searches
 through it. After **Sync App Indexers** the indexers appear under Settings → Indexers.
-Change them in Prowlarr, or the next sync undoes the edit. The timeout and tags are the
-exceptions: set those in Solarr, and a sync keeps them. Prowlarr's own *Query Timeout* is
-how long it waits for the tracker, and is not synced.
+Change them in Prowlarr, or the next sync undoes the edit. The timeout, tags and
+audiobook categories are the exceptions: set those in Solarr, and a sync keeps them.
+Prowlarr's own *Query Timeout* is how long it waits for the tracker, and is not synced.
+
+### Audiobooks
+
+A synced indexer is not searched for audiobooks until you say so. With
+[audiobooks switched on](setup.md#audiobooks), edit the indexer under Settings → Indexers,
+change **Audiobook categories** from `none` to the numbers it files audiobooks under,
+usually `3030`, and save. Later syncs keep your choice. Where an indexer is listed twice,
+set it on one of the two.
 
 ## Overseerr
 
