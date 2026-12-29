@@ -11,6 +11,7 @@ from typing import cast
 
 import pytest
 
+from solarr.accounts import RequestAllowance
 from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding, MetadataAdd
 from solarr.library_writes import RefreshOutcome
@@ -81,6 +82,7 @@ def _descriptor(
         discovery=KindBinding(owner, cast(MetadataAdd, _noop_add)),
         remove_target=_noop_remove,
         refresh_target=_noop_refresh,
+        request_default=RequestAllowance(metadata_kind.value, True, 1),
         availability_write=availability_write,
     )
 

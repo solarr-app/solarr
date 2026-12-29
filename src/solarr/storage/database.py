@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol, cast
 
-from sqlalchemy import Engine, and_, create_engine, delete, event, select
+from sqlalchemy import Engine, and_, create_engine, delete, event, select, update
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
@@ -62,6 +62,7 @@ from .schema import (
     MovieEditionRow,
     MovieTargetRow,
     ReleaseBlocklistRow,
+    RequestRow,
     TargetMetadataRow,
     TargetRow,
     TvAbsoluteLocatorRow,
@@ -463,6 +464,13 @@ class LibraryStore:
             )
         )
         retire_item_files(session, native_target_key(target.owner, target.key))
+        # A request outlives its title as a record of what was asked. Unlinked
+        # for good: the title added again is not the one that was requested.
+        session.execute(
+            update(RequestRow)
+            .where(RequestRow.owner == target.owner, RequestRow.target_key == target.key)
+            .values(owner=None, target_key=None)
+        )
 
     def _whole_module[RecordT: _Record, ModuleT](
         self,

@@ -9333,6 +9333,68 @@
         "title": "RemovedUserResponse",
         "type": "object"
       },
+      "RequestAllowanceBody": {
+        "description": "Whether a requester may ask for one media type, and how many in seven days.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "weekly_limit": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Limit"
+          }
+        },
+        "required": [
+          "kind",
+          "allowed",
+          "weekly_limit"
+        ],
+        "title": "RequestAllowanceBody",
+        "type": "object"
+      },
+      "RequestAllowanceResponse": {
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "weekly_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Limit"
+          }
+        },
+        "required": [
+          "kind",
+          "allowed",
+          "weekly_limit"
+        ],
+        "title": "RequestAllowanceResponse",
+        "type": "object"
+      },
       "ResolutionResponse": {
         "description": "What the host makes of one name: how it reads, and what it could be.\n\nTwo answers in one document, because they answer different questions.\n``neutral_interpretations`` is the parser alone, knowing nothing about this\nlibrary \u2014 the readings of the name itself. ``claims`` is what the library's\nmedia modules did with those readings, and an empty list there beside a\nfull list of interpretations is the informative case: the name parsed fine\nand nothing here matches it.\n\n``mode`` echoes whether the input was read as a release name or as a path,\nso an answer is self-describing once it is away from the request.",
         "properties": {
@@ -12038,6 +12100,20 @@
             "title": "Password",
             "type": "string"
           },
+          "requests": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RequestAllowanceBody"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests"
+          },
           "role": {
             "enum": [
               "admin",
@@ -12083,6 +12159,20 @@
             "title": "Id",
             "type": "integer"
           },
+          "requests": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RequestAllowanceResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests"
+          },
           "role": {
             "enum": [
               "admin",
@@ -12108,7 +12198,8 @@
           "username",
           "role",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "requests"
         ],
         "title": "UserResponse",
         "type": "object"
@@ -12126,6 +12217,20 @@
               }
             ],
             "title": "Password"
+          },
+          "requests": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RequestAllowanceBody"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests"
           },
           "role": {
             "anyOf": [

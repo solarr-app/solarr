@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from solarr.accounts import RequestAllowance
 from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding
 from solarr.library_writes import RefreshOutcome
@@ -47,6 +48,8 @@ class MediaTypeDescriptor:
     discovery: KindBinding
     remove_target: Callable[[LibraryTarget], None]
     refresh_target: Callable[..., RefreshOutcome]
+    #: What a new requester may ask for of this kind.
+    request_default: RequestAllowance
     availability_write: Callable[[LibraryTarget, str], None] | None = None
     acquisition_enabled: bool = True
     #: A person may switch this kind off, and it starts off.
@@ -141,6 +144,20 @@ class MediaTypeRegistry:
 
     def naming_schemes(self) -> Mapping[str, NamingScheme]:
         return {descriptor.owner: descriptor.naming for descriptor in self._descriptors}
+
+    def request_kinds(self) -> frozenset[str]:
+        """What a request allowance can name, switched-off kinds included."""
+
+        return frozenset(descriptor.request_default.kind for descriptor in self._descriptors)
+
+    def request_defaults(self) -> tuple[RequestAllowance, ...]:
+        """A new requester's allowances: one for each kind that is on."""
+
+        return tuple(
+            descriptor.request_default
+            for descriptor in self._descriptors
+            if self.enabled(descriptor.owner)
+        )
 
     def discovery_bindings(self) -> Mapping[MetadataKind, KindBinding]:
         return {descriptor.metadata_kind: descriptor.discovery for descriptor in self._descriptors}

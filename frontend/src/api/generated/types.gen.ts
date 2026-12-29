@@ -5551,6 +5551,44 @@ export type RemovedUserResponse = {
 };
 
 /**
+ * RequestAllowanceBody
+ *
+ * Whether a requester may ask for one media type, and how many in seven days.
+ */
+export type RequestAllowanceBody = {
+    /**
+     * Allowed
+     */
+    allowed: boolean;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Weekly Limit
+     */
+    weekly_limit: number | null;
+};
+
+/**
+ * RequestAllowanceResponse
+ */
+export type RequestAllowanceResponse = {
+    /**
+     * Allowed
+     */
+    allowed: boolean;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Weekly Limit
+     */
+    weekly_limit: number | null;
+};
+
+/**
  * ResolutionResponse
  *
  * What the host makes of one name: how it reads, and what it could be.
@@ -7246,6 +7284,10 @@ export type UserBody = {
      */
     password: string;
     /**
+     * Requests
+     */
+    requests?: Array<RequestAllowanceBody> | null;
+    /**
      * Role
      */
     role: 'admin' | 'editor' | 'viewer' | 'requester';
@@ -7272,6 +7314,10 @@ export type UserResponse = {
      */
     id: number;
     /**
+     * Requests
+     */
+    requests: Array<RequestAllowanceResponse> | null;
+    /**
      * Role
      */
     role: 'admin' | 'editor' | 'viewer' | 'requester';
@@ -7295,6 +7341,10 @@ export type UserUpdateBody = {
      * Password
      */
     password?: string | null;
+    /**
+     * Requests
+     */
+    requests?: Array<RequestAllowanceBody> | null;
     /**
      * Role
      */

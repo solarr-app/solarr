@@ -17,7 +17,13 @@ from sqlalchemy import Engine, text
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from solarr import __version__
-from solarr.accounts import AccountService, InitialAdmin, generate_setup_code
+from solarr.accounts import (
+    AccountService,
+    InitialAdmin,
+    RequestAllowance,
+    RequestPolicy,
+    generate_setup_code,
+)
 from solarr.acquisition import AcquisitionService
 from solarr.acquisition_contract import TransferLifecycle
 from solarr.acquisition_import import ImportPlacement
@@ -201,6 +207,7 @@ from solarr.storage import (
     ProviderStatusStore,
     QualityProfileStore,
     QualitySizeStore,
+    RequestStore,
     RootFolderStore,
     ScheduledTaskStore,
     SearchOperationStore,
@@ -606,6 +613,7 @@ def create_app(
                         naming=MOVIE_NAMING,
                         feed_categories=(2000,),
                         metadata_kind=MetadataKind.MOVIE,
+                        request_default=RequestAllowance(MetadataKind.MOVIE.value, True, 5),
                         build_module=lambda key=None: library.module(
                             "movie", naming.values("movie"), key=key
                         ),
@@ -633,6 +641,7 @@ def create_app(
                         naming=TV_NAMING,
                         feed_categories=(5000,),
                         metadata_kind=MetadataKind.SERIES,
+                        request_default=RequestAllowance(MetadataKind.SERIES.value, True, 3),
                         build_module=lambda key=None: library.module(
                             "tv", naming.values("tv"), key=key
                         ),
@@ -657,6 +666,7 @@ def create_app(
                         naming=AUDIOBOOK_NAMING,
                         feed_categories=(3030,),
                         metadata_kind=MetadataKind.AUDIOBOOK,
+                        request_default=RequestAllowance(MetadataKind.AUDIOBOOK.value, False, 5),
                         build_module=lambda key=None: library.module(
                             "audiobook", naming.values("audiobook"), key=key
                         ),
@@ -1169,7 +1179,15 @@ def create_app(
                 naming=naming,
                 file_organizations=file_organizations,
                 cleanup=cleanup,
-                accounts=AccountService(AccountStore(engine), writes),
+                accounts=AccountService(
+                    AccountStore(engine),
+                    writes,
+                    requests=RequestPolicy(
+                        RequestStore(engine),
+                        media_types.request_kinds(),
+                        media_types.request_defaults,
+                    ),
+                ),
                 preferences=InterfacePreferenceService(InterfacePreferenceStore(engine), writes),
                 log_settings=log_settings,
                 search_sweep=search_sweep,

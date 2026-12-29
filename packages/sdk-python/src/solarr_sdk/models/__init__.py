@@ -287,6 +287,8 @@ from .removed_target_response import RemovedTargetResponse
 from .removed_transfer_response import RemovedTransferResponse
 from .removed_transfers_response import RemovedTransfersResponse
 from .removed_user_response import RemovedUserResponse
+from .request_allowance_body import RequestAllowanceBody
+from .request_allowance_response import RequestAllowanceResponse
 from .resolution_response import ResolutionResponse
 from .resolve_body import ResolveBody
 from .resolved_claim_response import ResolvedClaimResponse
@@ -653,6 +655,8 @@ __all__ = (
     "RemovedTransfersResponse",
     "RemovedUserResponse",
     "RemoveTransfersBody",
+    "RequestAllowanceBody",
+    "RequestAllowanceResponse",
     "ResolutionResponse",
     "ResolveBody",
     "ResolvedClaimResponse",

@@ -10,6 +10,10 @@ from attrs import field as _attrs_field
 from ..models.user_response_role import UserResponseRole, check_user_response_role
 from ..types import UNSET, Unset
 
+if TYPE_CHECKING:
+    from ..models.request_allowance_response import RequestAllowanceResponse
+
+
 T = TypeVar("T", bound="UserResponse")
 
 
@@ -19,6 +23,7 @@ class UserResponse:
     Attributes:
         created_at (datetime.datetime):
         id (int):
+        requests (list[RequestAllowanceResponse] | None):
         role (UserResponseRole):
         updated_at (datetime.datetime):
         username (str):
@@ -26,15 +31,28 @@ class UserResponse:
 
     created_at: datetime.datetime
     id: int
+    requests: list[RequestAllowanceResponse] | None
     role: UserResponseRole
     updated_at: datetime.datetime
     username: str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.request_allowance_response import RequestAllowanceResponse  # noqa: PLC0415
+
         created_at = self.created_at.isoformat()
 
         id = self.id
+
+        requests: list[dict[str, Any]] | None
+        if isinstance(self.requests, list):
+            requests = []
+            for requests_type_0_item_data in self.requests:
+                requests_type_0_item = requests_type_0_item_data.to_dict()
+                requests.append(requests_type_0_item)
+
+        else:
+            requests = self.requests
 
         role: str = self.role
 
@@ -48,6 +66,7 @@ class UserResponse:
             {
                 "created_at": created_at,
                 "id": id,
+                "requests": requests,
                 "role": role,
                 "updated_at": updated_at,
                 "username": username,
@@ -58,10 +77,34 @@ class UserResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.request_allowance_response import RequestAllowanceResponse  # noqa: PLC0415
+
         d = dict(src_dict)
         created_at = datetime.datetime.fromisoformat(d.pop("created_at"))
 
         id = d.pop("id")
+
+        def _parse_requests(data: object) -> list[RequestAllowanceResponse] | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                requests_type_0 = []
+                _requests_type_0 = data
+                for requests_type_0_item_data in _requests_type_0:
+                    requests_type_0_item = RequestAllowanceResponse.from_dict(
+                        requests_type_0_item_data
+                    )
+
+                    requests_type_0.append(requests_type_0_item)
+
+                return requests_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[RequestAllowanceResponse] | None, data)
+
+        requests = _parse_requests(d.pop("requests"))
 
         role = check_user_response_role(d.pop("role"))
 
@@ -72,6 +115,7 @@ class UserResponse:
         user_response = cls(
             created_at=created_at,
             id=id,
+            requests=requests,
             role=role,
             updated_at=updated_at,
             username=username,

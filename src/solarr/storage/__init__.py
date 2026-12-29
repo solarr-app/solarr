@@ -53,6 +53,7 @@ from .projection import (
 from .provider_status import ProviderStatus, ProviderStatusStore
 from .quality import QualityProfileStore
 from .quality_sizes import QualitySize, QualitySizeStore
+from .requests import NewRequest, RequestStore, TitleRequest
 from .scheduled_tasks import ScheduledTaskStore, SearchSweepStore, SweepBackoff, TaskRun
 from .search_operations import SearchOperationStore
 from .tags import (
@@ -105,6 +106,7 @@ __all__ = [
     "MediaInfoReading",
     "MediaInfoStore",
     "NativeTag",
+    "NewRequest",
     "OwnerStorageAdapter",
     "PartIdentity",
     "PluginInstance",
@@ -114,6 +116,7 @@ __all__ = [
     "QualityProfileStore",
     "QualitySize",
     "QualitySizeStore",
+    "RequestStore",
     "RootFolder",
     "RootFolderStore",
     "ScheduledTaskStore",
@@ -130,6 +133,7 @@ __all__ = [
     "TargetDetails",
     "TargetMetadataStore",
     "TaskRun",
+    "TitleRequest",
     "TransferOwnershipError",
     "create_library_engine",
     "is_new_host",

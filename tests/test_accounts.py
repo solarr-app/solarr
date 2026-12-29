@@ -7,7 +7,8 @@ import hashlib
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, override
@@ -1627,3 +1628,144 @@ def test_signed_out_callers_are_refused_with_401(client: TestClient) -> None:
         body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}
         response = client.request(method, _url(path), headers=ORIGIN, json=body)
         assert response.status_code == 401, (method, path, response.text)
+
+
+# --- what a requester may ask for --------------------------------------------
+
+
+def _allowance(kind: str, allowed: bool, weekly_limit: int | None) -> dict[str, object]:
+    return {"kind": kind, "allowed": allowed, "weekly_limit": weekly_limit}
+
+
+def _account(client: TestClient, user_id: int) -> dict[str, Any]:
+    users = client.get("/api/v1/users", headers={"X-Api-Key": KEY}).json()
+    return next(user for user in users if user["id"] == user_id)
+
+
+def _change(client: TestClient, user_id: int, body: Mapping[str, object]) -> int:
+    response = client.put(f"/api/v1/users/{user_id}", headers={"X-Api-Key": KEY}, json=body)
+    return response.status_code
+
+
+def _audiobooks(client: TestClient, on: bool) -> None:
+    switched = client.put(
+        "/api/v1/media-kinds/audiobook", headers={"X-Api-Key": KEY}, json={"enabled": on}
+    )
+    assert switched.status_code == 200, switched.text
+
+
+def test_a_new_requester_gets_the_defaults(client: TestClient, tmp_path: Path) -> None:
+    admin = _bootstrap(client)
+    assert admin["requests"] is None
+    defaults = [_allowance("movie", True, 5), _allowance("series", True, 3)]
+
+    early = _add_user(client, "early", "requester")
+
+    assert _account(client, early)["requests"] == defaults
+    # A media type switched on later was never stored: not allowed until given.
+    _audiobooks(client, True)
+    assert _account(client, early)["requests"] == [*defaults, _allowance("audiobook", False, 5)]
+    with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
+        stored = connection.execute("SELECT kind FROM request_allowances ORDER BY kind")
+        assert stored.fetchall() == [("movie",), ("series",)]
+    late = _add_user(client, "late", "requester")
+    assert _account(client, late)["requests"] == [*defaults, _allowance("audiobook", False, 5)]
+
+
+def test_a_requester_is_created_with_what_was_chosen(client: TestClient) -> None:
+    _bootstrap(client)
+
+    created = client.post(
+        "/api/v1/users",
+        headers={"X-Api-Key": KEY},
+        json={
+            "username": "ada",
+            "password": PASSWORD,
+            "role": "requester",
+            "requests": [_allowance("series", True, None)],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["requests"] == [
+        _allowance("movie", True, 5),
+        _allowance("series", True, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "requests",
+    [
+        [_allowance("podcast", True, 1)],
+        [_allowance("movie", True, 0)],
+        [_allowance("movie", True, -1)],
+        [_allowance("movie", True, 2**63)],
+        [_allowance("movie", True, 1), _allowance("movie", False, 1)],
+        [{"kind": "movie", "allowed": True}],
+    ],
+    ids=["unknown", "zero", "negative", "huge", "twice", "unstated-limit"],
+)
+def test_allowances_that_make_no_sense_are_refused(
+    client: TestClient, requests: list[dict[str, object]]
+) -> None:
+    _bootstrap(client)
+    user = _add_user(client, "ada", "requester")
+    before = _account(client, user)["requests"]
+    body = {"username": "bob", "password": PASSWORD, "role": "requester", "requests": requests}
+
+    assert client.post("/api/v1/users", headers={"X-Api-Key": KEY}, json=body).status_code == 422
+    assert _change(client, user, {"requests": requests}) == 422
+    assert _account(client, user)["requests"] == before
+    assert len(client.get("/api/v1/users", headers={"X-Api-Key": KEY}).json()) == 2
+
+
+def test_allowances_are_only_for_a_requester(client: TestClient) -> None:
+    admin = _bootstrap(client)
+    viewer = _add_user(client, "vera", "viewer")
+    requester = _add_user(client, "ada", "requester")
+    requests = [_allowance("movie", True, 1)]
+    body = {"username": "bob", "password": PASSWORD, "role": "viewer", "requests": requests}
+
+    assert client.post("/api/v1/users", headers={"X-Api-Key": KEY}, json=body).status_code == 422
+    assert _change(client, viewer, {"requests": requests}) == 422
+    assert _change(client, requester, {"role": "viewer", "requests": requests}) == 422
+    assert _account(client, requester)["role"] == "requester"
+    assert _change(client, admin["id"], {"requests": []}) == 422
+
+
+def test_allowances_change_with_the_role_or_not_at_all(client: TestClient, tmp_path: Path) -> None:
+    admin = _bootstrap(client)
+
+    # Refused: the last admin keeps the role and gets no allowances.
+    demoted = {"role": "requester", "requests": [_allowance("movie", True, 1)]}
+    assert _change(client, admin["id"], demoted) == 409
+    with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
+        assert connection.execute("SELECT * FROM request_allowances").fetchall() == []
+
+    # An existing account gets the defaults when it becomes a requester.
+    user = _add_user(client, "vera", "viewer")
+    assert _account(client, user)["requests"] is None
+    refuse_writes(tmp_path / "library.db", "request_allowances", "no room")
+    with pytest.raises(SQLAlchemyError):
+        _change(client, user, {"role": "requester"})
+    allow_writes(tmp_path / "library.db", "request_allowances")
+    assert _account(client, user)["role"] == "viewer"
+    assert _change(client, user, {"role": "requester"}) == 200
+    assert _account(client, user)["requests"] == [
+        _allowance("movie", True, 5),
+        _allowance("series", True, 3),
+    ]
+
+    # A change of some media types leaves the others, and the sessions.
+    token = _sign_in(client, "vera")
+    assert _change(client, user, {"requests": [_allowance("movie", False, None)]}) == 200
+    chosen = [_allowance("movie", False, None), _allowance("series", True, 3)]
+    assert _account(client, user)["requests"] == chosen
+    assert client.get("/api/v1/session", headers=_as(token)).status_code == 200
+    assert client.get("/api/v1/session", headers=_as(token)).json()["authenticated"]
+
+    # Another role and back keeps them.
+    assert _change(client, user, {"role": "viewer"}) == 200
+    assert _account(client, user)["requests"] is None
+    assert _change(client, user, {"role": "requester"}) == 200
+    assert _account(client, user)["requests"] == chosen
