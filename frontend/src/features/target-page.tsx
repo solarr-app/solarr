@@ -353,7 +353,8 @@ function ProfileControl({ detail }: Readonly<{ detail: TargetDetail }>) {
  * The release stage automatic acquisition waits for (ADR-0060).
  *
  * Shown only where the host states a policy, so a series never grows a control
- * nothing reads. The sentence under it is today's verdict, and says plainly
+ * nothing reads, and offered only where the policy has stages to choose among.
+ * The sentence under it is today's verdict, and says plainly
  * that a search started by hand is never held back.
  */
 function AvailabilityControl({
@@ -363,10 +364,11 @@ function AvailabilityControl({
   const t = useTranslate()
   const canManage = usePermission('library.manage')
   const save = useSetAvailability()
+  const hasChoice = availability.stages.length > 1
 
   return (
     <>
-      {canManage ? (
+      {!hasChoice ? null : canManage ? (
         <Select
           isPending={save.isPending}
           label={t('target.availability')}
@@ -387,9 +389,9 @@ function AvailabilityControl({
       <p
         aria-live="polite"
         className={
-          // Available is what the select already implies; only a wait needs words.
-          // On a line of its own, so the controls stay level beside each other.
-          canManage && availability.available
+          // Available is what the select, or having none, already implies; only
+          // a wait needs words. On a line of its own, so the controls stay level.
+          availability.available && (canManage || !hasChoice)
             ? 'sr-only'
             : 'order-last col-span-2 basis-full text-body-sm text-fg-secondary'
         }

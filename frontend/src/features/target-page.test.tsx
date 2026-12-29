@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { sceneNumbersQuery } from '../api/scene-numbers'
 import { expectNoAccessibilityViolations } from '../test/axe'
-import { mediaKinds } from '../test/media-kinds'
+import { mediaKinds, mediaKindsWithoutAudiobookSearch } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { TargetPage } from './target-page'
 
@@ -1737,7 +1737,7 @@ function book(overrides: Readonly<Record<string, unknown>> = {}) {
 test('a book with a chapter gone reads as incomplete, and says which file', async () => {
   stubHost({
     '/api/v1/library/audiobook/dune': book(),
-    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobookSearch,
     '/api/v1/quality-profiles': [
       profile('any', 'Any'),
       { ...profile('spoken', 'Spoken'), domain: 'audiobook' },
@@ -1755,7 +1755,7 @@ test('a book with a chapter gone reads as incomplete, and says which file', asyn
   const missing = within(panel).getByText('Missing').closest('dt')?.nextElementSibling
   expect(missing).toHaveTextContent('/books/dune/40.mp3')
   expect(missing).not.toHaveTextContent('/books/dune/39.mp3')
-  // Nothing searches for audiobooks yet.
+  // This host searches for no audiobook.
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument(),
   )
@@ -1773,7 +1773,7 @@ test('items the host never searches for keep monitoring and files, with no searc
       items: [chapters, { ...chapters, file: null, key: 'second', label: 'Second edition' }],
       missing_count: 1,
     }),
-    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobookSearch,
   })
   renderApp(<TargetPage itemKey="dune" owner="audiobook" />)
 
@@ -1782,4 +1782,151 @@ test('items the host never searches for keep monitoring and files, with no searc
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: /^Search/ })).not.toBeInTheDocument(),
   )
+})
+
+// -- an audiobook ----------------------------------------------------------
+
+function audiobookTarget(overrides: Readonly<Record<string, unknown>> = {}) {
+  return target({
+    availability: { available: true, dated: true, minimum: 'released', stages: ['released'] },
+    file_count: 0,
+    items: [{ ...item, file: null, key: 'default', label: 'Dune', ordering: [0] }],
+    key: 'dune',
+    kind: 'audiobook',
+    missing_count: 1,
+    owner: 'audiobook',
+    target: 'audiobook/dune',
+    title: 'Dune',
+    ...overrides,
+  })
+}
+
+function release(id: string, overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    accepted: true,
+    category: null,
+    format_score: 0,
+    grabbable: true,
+    id,
+    indexer: 'indexer-1',
+    indexer_name: 'Indexer',
+    info_url: null,
+    languages: [],
+    matched_formats: [],
+    protocol: 'torrent',
+    published: null,
+    quality: 'm4b-high',
+    reason: 'accepted as M4B',
+    seeders: 5,
+    size: 500_000_000,
+    title: 'Frank Herbert - Dune M4B',
+    ...overrides,
+  }
+}
+
+async function searchBookByHand(
+  releases: Handler,
+  extra: Bodies = {},
+  options: Parameters<typeof renderApp>[1] = {},
+) {
+  const host = stubHost({
+    '/api/v1/library/audiobook/dune': audiobookTarget(),
+    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/releases': releases,
+    ...extra,
+  })
+  renderApp(<TargetPage itemKey="dune" owner="audiobook" />, options)
+  await userEvent.click(await screen.findByRole('button', { name: 'Search by hand' }))
+  return host
+}
+
+test("a book's page offers the search and lists its releases", async () => {
+  const { requests } = await searchBookByHand(() => Response.json([release('r1')]))
+
+  expect(await screen.findByTestId('release-candidates')).toHaveTextContent(
+    'Frank Herbert - Dune M4B',
+  )
+  const asked = new URL(sent(requests, 'GET', '/api/v1/releases')[0]?.url ?? 'http://x/')
+  expect(asked.searchParams.get('target')).toBe('audiobook/dune')
+  expect(asked.searchParams.getAll('items')).toEqual(['default'])
+  // Behind the dialog, so hidden from the accessibility tree while it is open.
+  expect(screen.getByRole('button', { hidden: true, name: 'Search' })).toBeInTheDocument()
+})
+
+function refusal(code: string): Handler {
+  return () =>
+    Response.json(
+      { detail: { code, message: 'no indexer searches this kind of title' } },
+      { status: 404 },
+    )
+}
+
+test('a book no indexer searches for says so and links to the indexers', async () => {
+  await searchBookByHand(refusal('no_indexer_for_kind'))
+
+  expect(await screen.findByText('no indexer searches this kind of title')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open indexer settings' })).toHaveAttribute(
+    'href',
+    '/settings/indexers',
+  )
+})
+
+test('another refusal of the search, in the same words, links nowhere', async () => {
+  await searchBookByHand(refusal('something_else'))
+
+  expect(await screen.findByText('no indexer searches this kind of title')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Open indexer settings' })).not.toBeInTheDocument()
+})
+
+test('a role that cannot change indexers gets the reason without the link', async () => {
+  await searchBookByHand(refusal('no_indexer_for_kind'), {}, { session: sessionFor('editor') })
+
+  expect(await screen.findByText('no indexer searches this kind of title')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Open indexer settings' })).not.toBeInTheDocument()
+})
+
+test('a book has no availability editor, and still says what it waits for', async () => {
+  stubHost({
+    '/api/v1/library/audiobook/dune': audiobookTarget({
+      availability: { available: false, dated: true, minimum: 'released', stages: ['released'] },
+    }),
+  })
+  renderApp(<TargetPage itemKey="dune" owner="audiobook" />)
+
+  expect(
+    await screen.findByText('Not yet available: only a search you start can grab it.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/Minimum availability/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Minimum availability/ })).not.toBeInTheDocument()
+})
+
+test("a book's refused release says why and can still be grabbed by hand", async () => {
+  const bodies: unknown[] = []
+  await searchBookByHand(
+    () =>
+      Response.json([
+        release('r2', {
+          accepted: false,
+          category: 'mismatch',
+          reason: 'the release is abridged and this edition is not',
+          title: 'Frank Herbert - Dune Abridged',
+        }),
+      ]),
+    {
+      '/api/v1/releases/grab': async (request: Request) => {
+        bodies.push(await request.json())
+        return Response.json({ detail: 'refused' }, { status: 409 })
+      },
+    },
+  )
+
+  const table = await screen.findByTestId('release-candidates')
+  expect(table).toHaveTextContent('Not what was asked for')
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Details for Frank Herbert - Dune Abridged' }),
+  )
+  expect(table).toHaveTextContent('the release is abridged and this edition is not')
+  await userEvent.click(screen.getByRole('button', { name: 'Grab Frank Herbert - Dune Abridged' }))
+
+  await waitFor(() => expect(bodies).toEqual([{ candidate: 'r2' }]))
 })

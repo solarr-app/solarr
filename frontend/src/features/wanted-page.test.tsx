@@ -6,7 +6,7 @@ import { useState } from 'react'
 
 import type { WantedSearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
-import { mediaKinds } from '../test/media-kinds'
+import { mediaKinds, mediaKindsWithoutAudiobookSearch } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { WantedPage } from './wanted-page'
 
@@ -457,7 +457,7 @@ test('each row shows its poster thumbnail, single-episode subtitle, and wanted s
 test('a title the host never searches for offers no search and no place in a selection', async () => {
   const book = row('audiobook/audiobook:v1:W1siYXVkaWJsZSIsIkIwIl1d', 'Dune', 'default', null)
   const { requests } = stubHost({
-    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/media-kinds': json(mediaKindsWithoutAudiobookSearch),
     '/api/v1/search-operations': searching(),
     '/api/v1/wanted-titles': json(
       paged([titled([{ ...book, kind: 'audiobook' }]), titled([film])]),
@@ -532,7 +532,7 @@ test('a title ticked before the kinds were known is left out if nothing searches
 
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Select every title shown' }))
   expect(await screen.findByText('2 titles selected')).toBeInTheDocument()
-  answerKinds(Response.json(mediaKinds))
+  answerKinds(Response.json(mediaKindsWithoutAudiobookSearch))
 
   expect(await screen.findByText('1 title selected')).toBeInTheDocument()
   await userEvent.click(within(panel()).getByRole('button', { name: 'Search selected' }))
