@@ -3,8 +3,13 @@
 A request changes the library on behalf of someone who may not see it. The
 source is asked first, with no lock held. Permission, limit, the title itself,
 its monitoring and the recorded rows then change in one host write, so that all
-of it happens or none. Every refusal about a title reads the same to the person,
-and its reason goes to the log.
+of it happens or none. Inside it, whatever needs nothing of the library beyond
+the person's own requests is decided before the library is first looked at, so
+that a refusal that costs nothing says nothing about a title, by its speed
+either: permission and media type, the parts by the source's list, the parts
+already requested, allowance, defaults and limit; only then the held title and
+what stands against it. Every refusal about a title reads the same to the
+person, and its reason goes to the log.
 """
 
 from __future__ import annotations
@@ -33,7 +38,7 @@ from solarr.queue import AcquisitionRecord
 from solarr.request_identity import CannotTell, HeldTitleFinder
 from solarr.request_settings import RequestDefaults, RequestDefaultSettings
 from solarr.search_operations import SearchBusyError
-from solarr.storage.requests import NewRequest, RequestStore, TitleRequest
+from solarr.storage.requests import NewRequest, RequestStore, TitleRequest, sharing_an_id
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import MetadataIdentifier, MetadataResult
 
@@ -261,16 +266,15 @@ class RequestService:
         kind = title.kind
         self.media_type(kind)
         metadata = title.metadata
-        # What stands against this title is raised only once the account could
-        # request at all, so that asking past that tells nothing about it.
-        target, doubt = self._find(title.owner, metadata)
-        previous = {
-            request.part: request
-            for request in self._store.of_user(account.id)
-            if target is not None and request.target == target
-        }
+        own = [request for request in self._store.of_user(account.id) if request.kind == kind]
+        previous: dict[str | None, TitleRequest] = {}
+        # A removed title's request is history: it may be made again.
+        for request in sharing_an_id(own, identifier, metadata.identifiers):
+            if request.target is not None:
+                previous.setdefault(request.part, request)
         wanted: tuple[str | None, ...] = asked or (None,)
         new = tuple(part for part in wanted if part not in previous)
+        labels = self._labels(title.owner, metadata, new)
         if not new:
             return _Outcome(tuple(previous[part] for part in wanted))
 
@@ -290,14 +294,21 @@ class RequestService:
                 left=left,
             )
 
-        if doubt is None and target is not None:
-            doubt = self._module(title.owner, target.key).request_refusal(
-                target, metadata, tuple(part for part in new if part is not None)
-            )
+        # From here on the answer may depend on what the library holds.
+        target, doubt = self._find(title.owner, metadata)
+        if target is not None:
+            # Requested by ids this source does not share with the one then asked.
+            previous.update((request.part, request) for request in own if request.target == target)
+            new = tuple(part for part in new if part not in previous)
+            if not new:
+                return _Outcome(tuple(previous[part] for part in wanted))
+            if doubt is None:
+                doubt = self._module(title.owner, target.key).request_refusal(
+                    target, metadata, tuple(part for part in new if part is not None)
+                )
         if doubt is not None:
             name = "" if target is None else f"{target.owner}/{target.key}: "
             raise RequestRefused("not_requestable", name + doubt)
-        labels = self._labels(title.owner, metadata, new)
 
         if target is None:
             target, items = self._add(title, defaults, new)

@@ -37,6 +37,7 @@ from solarr.accounts import (
 from solarr.api import create_app
 from solarr.diagnostics import Redactor
 from solarr.host import WriteCoordinator
+from solarr.preferences import MAX_ADD_KINDS
 from solarr.routes import change_feed
 from solarr.routes.kernel import RequestsOwn, RequestsView, Runtime, access_of
 from solarr.storage import AccountStore, create_library_engine, migrate
@@ -1960,3 +1961,28 @@ def test_allowances_change_with_the_role_or_not_at_all(client: TestClient, tmp_p
     assert _account(client, user)["requests"] is None
     assert _change(client, user, {"role": "requester"}) == 200
     assert _account(client, user)["requests"] == chosen
+
+
+def test_a_requester_preferences_refusal_says_nothing_stored(client: TestClient) -> None:
+    _bootstrap(client)
+    member = _add_user(client, "member", "editor")
+    url = "/api/v1/session/preferences"
+    chosen = {"root_folder": "/srv/movies", "profile": "web"}
+    saved = client.patch(
+        url,
+        headers=_as(_sign_in(client, "member")),
+        json={"pages": {"add": {"kinds": {f"k{n}": chosen for n in range(MAX_ADD_KINDS)}}}},
+    )
+    assert saved.status_code == 200, saved.text
+    # One kind more than is remembered: the merged document is refused as a whole.
+    invalid = {"pages": {"add": {"kinds": {"more": {"search": True}}}}}
+    changed = client.put(
+        f"/api/v1/users/{member}", headers={"X-Api-Key": KEY}, json={"role": "requester"}
+    )
+    assert changed.status_code == 200, changed.text
+
+    answer = client.patch(url, headers=_as(_sign_in(client, "member")), json=invalid)
+
+    assert answer.status_code == 422
+    assert answer.json()["detail"] == "these preferences could not be saved"
+    assert chosen["root_folder"] not in answer.text

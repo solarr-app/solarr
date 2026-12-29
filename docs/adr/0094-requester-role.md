@@ -24,6 +24,8 @@ keeps private.
 - **One write.** The source is asked first, with no lock held. Permission,
   limit, the title, its monitoring and the rows then change in one host write.
   Refusals about a title are decided after media type, defaults and limit.
+  What needs no look at the library is decided first, so a refusal that costs
+  nothing says nothing, by its speed either.
 - **Plain columns.** A request keeps the title's owner and key, not a foreign
   key to its row, which every refresh replaces. It also keeps the source ids,
   title and year, so a removed title can still be named.

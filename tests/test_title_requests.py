@@ -28,12 +28,14 @@ from solarr.media import (
     MinimumAvailability,
     MovieEdition,
 )
+from solarr.media_types import MediaTypeRegistry
 from solarr.plugins import (
     ActivationError,
 )
 from solarr.queue import AcquisitionRecord, AcquisitionState
+from solarr.request_identity import HeldTitleFinder
 from solarr.search_operations import SearchBusyError
-from solarr.storage import AcquisitionStore
+from solarr.storage import AcquisitionStore, LibraryStore, TargetDetailStore
 from solarr.storage.requests import NewRequest, RequestStore, TitleRequest
 from solarr.title_requests import Remaining, RequestRefused
 from solarr_plugin_api import (
@@ -857,3 +859,99 @@ def test_a_refresh_monitors_new_episodes_of_a_requested_season_only(host: Host) 
 
     assert set(host.items(row.target)) == {"S01E01", "S02E01", "S02E02", "S03E01"}
     assert host.monitored(row.target) == {"S02E01", "S02E02"}
+
+
+def _forbid_the_library(monkeypatch: pytest.MonkeyPatch, host: Host) -> None:
+    """Fail on any look at which titles the library holds, or at one of them."""
+
+    def looked(*args: object, **kwargs: object) -> object:
+        del args, kwargs
+        raise AssertionError("the library was looked at")
+
+    monkeypatch.setattr(HeldTitleFinder, "find", looked)
+    monkeypatch.setattr(MediaTypeRegistry, "module_for", looked)
+    monkeypatch.setattr(LibraryStore, "module", looked)
+    for name in ("get", "path_in_use", "by_target"):
+        monkeypatch.setattr(TargetDetailStore, name, looked)
+    monkeypatch.setattr(host.runtime.item_files, "list", looked)
+
+
+@pytest.mark.parametrize("held", [True, False], ids=["held", "unheld"])
+@pytest.mark.parametrize(
+    ("case", "code", "left"),
+    [
+        ("unknown part", "not_requestable", None),
+        ("not allowed", "kind_not_allowed", None),
+        ("defaults unset", "not_set_up", None),
+        ("limit reached", "limit_reached", 0),
+    ],
+)
+def test_a_refusal_that_costs_nothing_does_not_look_at_the_library(
+    host: Host,
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+    code: str,
+    left: int | None,
+    held: bool,
+) -> None:
+    show = a_show()
+    season = host.seasons(show)
+    if held:
+        host.add(show)
+    known(show)
+    user, token = host.person(series=1 if case == "limit reached" else None)
+    # A request made before, so the source is still asked when the type is taken away.
+    other = replace(a_show(), title="Another", identifiers=(MetadataIdentifier("tvdb", "901"),))
+    host.request(token, other, season[1])
+    part = season[1]
+    if case == "unknown part":
+        part = "season-9"
+    elif case == "not allowed":
+        host.runtime.accounts.update(user, requests=[RequestAllowance("series", False, None)])
+    elif case == "defaults unset":
+        host.runtime.title_requests.defaults.set("series", root_folder_key=None, profile_key=None)
+    _forbid_the_library(monkeypatch, host)
+
+    with pytest.raises(RequestRefused) as refusal:
+        host.runtime.title_requests.request(token, "series", show.identifiers[0], [part])
+
+    assert (refusal.value.code, refusal.value.left) == (code, left)
+
+
+@pytest.mark.parametrize("limit", [1, None], ids=["at the limit", "below it"])
+def test_a_repeat_succeeds_after_the_ids_became_ambiguous(host: Host, limit: int | None) -> None:
+    _, token = host.person(movie=limit)
+    (row,) = host.request(token, a_film(1))
+    host.add(a_film(2))
+    ids = tuple(MetadataIdentifier("tmdb", str(number)) for number in (3, 1, 2))
+
+    assert host.request(token, a_film(1, identifiers=ids)) == (row,)
+
+
+def _also_known_as(host: Host, target: LibraryTarget, identifier: MetadataIdentifier) -> None:
+    store = host.runtime.target_metadata
+    stored = store.get(target)
+    assert stored is not None
+    identifiers = (*stored.result.identifiers, identifier)
+    store.record(replace(stored, result=replace(stored.result, identifiers=identifiers)))
+
+
+def test_a_repeat_by_an_id_the_request_never_saw_returns_it(host: Host) -> None:
+    show = a_show()
+    season = host.seasons(show)
+    user, token = host.person()
+    (movie,) = host.request(token, a_film(1))
+    (first,) = host.request(token, show, season[1])
+    assert movie.target is not None and first.target is not None
+    # The library learns another source's ids, which the rows do not hold.
+    film_id, show_id = MetadataIdentifier("imdb", "tt1"), MetadataIdentifier("imdb", "tt9")
+    _also_known_as(host, movie.target, film_id)
+    _also_known_as(host, first.target, show_id)
+    same_film = a_film(1, identifiers=(film_id,))
+    same_show = replace(show, identifiers=(show_id,))
+
+    assert host.request(token, same_film) == (movie,)
+    mixed = host.request(token, same_show, season[1], season[2])
+
+    assert mixed[0] == first and mixed[1].part == season[2]
+    assert len(host.store.of_user(user)) == 3

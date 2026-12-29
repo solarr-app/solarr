@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -16,7 +16,7 @@ from solarr_plugin_api import MetadataIdentifier
 
 from .schema import RequestAllowanceRow, RequestRow, UserRow
 
-__all__ = ["NewRequest", "RequestStore", "TitleRequest"]
+__all__ = ["NewRequest", "RequestStore", "TitleRequest", "sharing_an_id"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +44,17 @@ class TitleRequest(NewRequest):
     """A recorded request."""
 
     id: int
+
+
+def sharing_an_id(
+    requests: Iterable[TitleRequest],
+    asked: MetadataIdentifier,
+    listed: Iterable[MetadataIdentifier],
+) -> tuple[TitleRequest, ...]:
+    """The requests naming a title by the id asked for or one its source lists."""
+
+    ids = {asked, *listed}
+    return tuple(request for request in requests if ids.intersection(request.identifiers))
 
 
 def _store_time(value: datetime) -> datetime:

@@ -805,7 +805,14 @@ def build_router() -> APIRouter:
                 account.id, body.model_dump(exclude_unset=True), strict_preferences
             )
         except ValidationError as error:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+            # The error quotes the saved document, which may hold folder and
+            # profile choices made in a role that could read the library.
+            detail = (
+                str(error)
+                if principal.allows("library.read")
+                else "these preferences could not be saved"
+            )
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
         except LookupError:
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED, "this account no longer exists"

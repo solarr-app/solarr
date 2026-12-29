@@ -24,7 +24,7 @@ from solarr.media import ItemGroup, requestable_module
 from solarr.media_types import MediaTypeDescriptor
 from solarr.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins import ActivationError
-from solarr.storage.requests import RequestStore, TitleRequest
+from solarr.storage.requests import RequestStore, TitleRequest, sharing_an_id
 from solarr.title_requests import RequestRefused, RequestService
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -152,8 +152,7 @@ class RequestBrowser:
             raise self._unavailable(f"looking up {named}", error) from None
         if metadata is None:
             raise LookupError(_NOT_FOUND)
-        ids = {identifier, *metadata.identifiers}
-        matched = tuple(request for request in own if ids.intersection(request.identifiers))
+        matched = sharing_an_id(own, identifier, metadata.identifiers)
         if not allowed and not matched:
             raise LookupError(_NOT_FOUND)
         requestable = requestable_module(descriptor.requestable, descriptor.owner)

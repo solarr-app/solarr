@@ -300,7 +300,10 @@ def test_a_type_that_is_not_set_up_is_named(host: Host, result: MetadataResult, 
     )
     _, token = host.person()
 
-    assert _refused(host, token, result) == _refusal(
+    # A series names a season: parts are checked before the defaults.
+    parts = [host.seasons(result)[1]] if result.kind is MetadataKind.SERIES else []
+
+    assert _refused(host, token, result, *parts) == _refusal(
         "not_set_up", f"{word} requests are not set up yet. Ask your admin."
     )
 
