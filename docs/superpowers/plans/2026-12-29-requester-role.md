@@ -71,12 +71,20 @@ Confirm module file names with `ls` where a table entry groups several; do not c
 
 **Interfaces — Produces:**
 ```python
-Permission = Literal["library.read", "library.manage", "settings.manage", "users.manage",
-                     "requests.own", "requests.view"]
+Permission = Literal[
+    "library.read",
+    "library.manage",
+    "settings.manage",
+    "users.manage",
+    "requests.own",
+    "requests.view",
+]
 Role = Literal["admin", "editor", "viewer", "requester"]
-ADMIN_PERMISSIONS: frozenset[Permission]   # every permission but "requests.own"; replaces ALL_PERMISSIONS
+ADMIN_PERMISSIONS: frozenset[
+    Permission
+]  # every permission but "requests.own"; replaces ALL_PERMISSIONS
 # routes/kernel.py
-RequestsOwn   # Access("requests.own", users_only=True)
+RequestsOwn  # Access("requests.own", users_only=True)
 RequestsView  # Access("requests.view")
 ```
 
