@@ -1679,9 +1679,11 @@ class ImportPlacement:
                 # The present file's parts do not add up to the release's size.
                 parts=(),
             )
-            if regraded:
+            if regraded and not present.incomplete:
                 reason = no_strict_improvement(policy, incoming, present)
             else:
+                # Files that replace an incomplete set need not be better: once
+                # it is whole, no equal release replaces it again.
                 several = len(record.item_keys) > 1
                 reason = _not_an_upgrade(policy, incoming, present, several=several)
             if reason is not None:

@@ -393,7 +393,7 @@ catalog refresh (ADR-0078).
 | State | Condition | Behaviour |
 | --- | --- | --- |
 | present | no primary part flagged missing | — |
-| incomplete | a primary part flagged missing | counts as present for Wanted and RSS; stays monitored; the native API reports `incomplete` and each part's `missing` |
+| incomplete | a primary part flagged missing | counts as present for the Wanted lists; stays monitored; searched for again once its files have been gone for a day; the native API reports `incomplete` and each part's `missing` |
 | missing | every primary part gone from disk | not a resting state: the scan forgets the record and applies the unmonitor policy, as for a single file (ADR-0078) |
 
 - P1. `ItemFile.incomplete` is true whenever any primary part is flagged
@@ -408,8 +408,10 @@ catalog refresh (ADR-0078).
   be there (ADR-0078, Decision 4). Otherwise its flag is left as it was; a part
   that `lstat` finds has its flag cleared.
 - P5. An `incomplete` item is never unmonitored. Nothing restores only the
-  missing files: a person does that. Below its cutoff the item is still searched,
-  and an upgrade may replace it.
+  missing files. Once each has been gone for a day (`missing_since`) and a scan
+  right before still finds them gone, the automatic search and RSS sync look for
+  the whole item, and a release no worse than what is left replaces it
+  (ADR-0091, "Automatic repair"). Before that, only the usual upgrade rules apply.
 - P6. A flag change writes only the flags, keeps the header's path and size, and
   publishes `ItemFileChanged`.
 

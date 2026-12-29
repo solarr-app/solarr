@@ -1,6 +1,7 @@
 # ADR-0092: audiobook acquisition
 
 - Status: accepted; implemented
+- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading")
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -85,12 +86,14 @@ What was read outranks the name: the download's quality is the lowest its files
 grade to, and it is stored before anything is placed. When an automatic grab's
 files are not what its name said, the profile must allow that quality and it
 must be strictly better than the present file, so two equally mislabelled
-releases never take turns. With upgrades off, only a revision of the present
+releases never take turns. A book that lost some of its files is repaired by
+one that is no worse (ADR-0091, "Automatic repair"). With upgrades off, only a revision of the present
 quality replaces it.
 
 A release imported before is not grabbed automatically again while the book has
 a file, when its files were not what its name said, or when a person cleared
-that import from the queue and no quality was recorded for it. The default audiobook profile allows `unknown`, ranked lowest.
+that import from the queue and no quality was recorded for it. The release that
+brought the files of a book now due a repair is the exception. The default audiobook profile allows `unknown`, ranked lowest.
 
 ### Indexers
 

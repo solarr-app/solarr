@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, datetime
 from itertools import groupby
 from operator import attrgetter
 from types import MappingProxyType
@@ -79,6 +79,7 @@ def read_parts(session: Session, *where: ColumnElement[bool]) -> dict[int, list[
             ItemFilePartRow.size,
             ItemFilePartRow.position,
             ItemFilePartRow.missing,
+            ItemFilePartRow.missing_since,
         )
         .join(ItemFileRow, ItemFileRow.id == ItemFilePartRow.item_file_id)
         .where(*where)
@@ -88,9 +89,24 @@ def read_parts(session: Session, *where: ColumnElement[bool]) -> dict[int, list[
     for row in session.execute(statement).all():
         # The column is written only from ``PartRole`` values.
         parts.setdefault(row.item_file_id, []).append(
-            ItemFilePart(row.path, cast(PartRole, row.role), row.size, row.position, row.missing)
+            ItemFilePart(
+                row.path,
+                cast(PartRole, row.role),
+                row.size,
+                row.position,
+                row.missing,
+                _utc(row.missing_since),
+            )
         )
     return parts
+
+
+def _utc(stored: datetime | None) -> datetime | None:
+    return None if stored is None else stored.replace(tzinfo=UTC)
+
+
+def _naive(moment: datetime | None) -> datetime | None:
+    return None if moment is None else moment.astimezone(UTC).replace(tzinfo=None)
 
 
 def holds_path(path: str) -> ColumnElement[bool]:
@@ -130,6 +146,7 @@ def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile
             ItemFilePartRow.size.label("part_size"),
             ItemFilePartRow.position.label("part_position"),
             ItemFilePartRow.missing.label("part_missing"),
+            ItemFilePartRow.missing_since.label("part_missing_since"),
         )
         .outerjoin(ItemFilePartRow, ItemFilePartRow.item_file_id == ItemFileRow.id)
         .where(*where)
@@ -155,7 +172,7 @@ def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile
                 row.format_score,
                 row.release_title,
                 row.acquisition_id,
-                None if row.added is None else row.added.replace(tzinfo=UTC),
+                _utc(row.added),
                 tuple(
                     # The column is written only from ``PartRole`` values.
                     ItemFilePart(
@@ -164,6 +181,7 @@ def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile
                         part.part_size,
                         part.part_position,
                         part.part_missing,
+                        _utc(part.part_missing_since),
                     )
                     for part in held
                     if part.part_path is not None
@@ -176,8 +194,11 @@ def _read_files(session: Session, *where: ColumnElement[bool]) -> tuple[ItemFile
 class ItemFileStore:
     """One present file per item, keyed on opaque owner/target/item strings."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self, engine: Engine, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    ) -> None:
         self._engine = engine
+        self._clock = clock
         # Every file, reused until a write to ``item_files`` moves its counter.
         self._held = HeldByTarget(engine, ITEM_FILES, _read_present, _assembled)
 
@@ -222,7 +243,7 @@ class ItemFileStore:
             row.release_title = item_file.release_title
             row.acquisition_id = item_file.acquisition_id
             if item_file.added is not None:
-                row.added = item_file.added.astimezone(UTC).replace(tzinfo=None)
+                row.added = _naive(item_file.added)
             session.flush()
             # Rewriting equal parts would move the change counters, and a
             # repeated import would make every reader read every target again.
@@ -239,6 +260,7 @@ class ItemFileStore:
                         role=part.role,
                         size=part.size,
                         missing=part.missing,
+                        missing_since=_naive(part.missing_since),
                     )
                     for part in parts
                 )
@@ -256,8 +278,8 @@ class ItemFileStore:
         """Flag the parts at ``missing_paths`` and clear every other part's flag.
 
         Only a flag that differs is written, since any write makes readers read
-        the target again. The header keeps its path and size. Returns whether a
-        flag changed.
+        the target again. A part newly flagged keeps the time of it. The header
+        keeps its path and size. Returns whether a flag changed.
         """
 
         with store_session(self._engine) as session, session.begin():
@@ -271,6 +293,7 @@ class ItemFileStore:
                 missing = part.path in missing_paths
                 if part.missing != missing:
                     part.missing = missing
+                    part.missing_since = _naive(self._clock()) if missing else None
                     changed = True
             return changed
 

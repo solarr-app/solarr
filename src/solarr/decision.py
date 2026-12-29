@@ -7,7 +7,7 @@ question about a release that was not grabbed is always "why not".
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 
@@ -323,6 +323,7 @@ class DecisionPolicy:
         *,
         feed_since: datetime | None = None,
         pack: PackScope | None = None,
+        repairing: Collection[str] = (),
     ) -> ReleaseAssessment:
         """Grade a release, or refuse it, against the files already present.
 
@@ -335,6 +336,10 @@ class DecisionPolicy:
         ``pack`` lets a release that brings a file per item keep some present
         files, as its rule says (ADR-0085). ``present`` then holds one entry
         per item with a file, and the other items count as improved.
+
+        ``repairing`` names the items whose files are partly gone and due a
+        repair (ADR-0091): any release no worse than what is left may replace
+        those.
         """
 
         context = self._judged(context)
@@ -381,7 +386,11 @@ class DecisionPolicy:
         distinct = {(item_file.path, item_file.quality): item_file for item_file in presents}
         refusals: dict[tuple[str, str], str] = {}
         for key, item_file in distinct.items():
-            refusal = self._upgrade_refusal(grade, item_file, reading, feed_since)
+            refusal = (
+                self._repair_refusal(grade, item_file)
+                if item_file.item_key in repairing
+                else self._upgrade_refusal(grade, item_file, reading, feed_since)
+            )
             if refusal is None:
                 continue
             if pack is None:
@@ -411,6 +420,32 @@ class DecisionPolicy:
                     kept,
                 )
         return ReleaseAssessment(grade, f"{accepted}; adds or improves {share}", kept=kept)
+
+    def _repair_refusal(self, grade: ReleaseGrade, present: ItemFile) -> str | None:
+        """Why this release must not replace a file set that lost some files.
+
+        Neither the cutoff nor the upgrade setting is asked: the item is not
+        whole. The release must only be no worse than what is left, by the
+        terms import compares them on (``_not_an_upgrade``).
+        """
+
+        current = self.grade_present(present)
+        if current is None:
+            worse = self.ranks_below_unlisted(grade.definition.id, present.quality)
+        else:
+            worse = grade.group_rank < current.group_rank or (
+                grade.group_rank == current.group_rank
+                and (
+                    revision_key(grade.revision) < revision_key(current.revision)
+                    or grade.format_score < current.format_score
+                )
+            )
+        if not worse:
+            return None
+        return (
+            f"{grade.definition.name} scoring {grade.format_score} is worse than the incomplete "
+            f"{self.quality_name(present)} file it would replace"
+        )
 
     def _upgrade_refusal(
         self,

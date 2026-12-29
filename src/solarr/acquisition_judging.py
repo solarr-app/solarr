@@ -47,6 +47,7 @@ from solarr.plugins import ActivationError
 from solarr.quality import VIDEO_DOMAIN, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory, RemovedEntry
 from solarr.release_order import age_rank, peer_rank, protocol_rank
+from solarr.repairs import repair_due, replacement_checkable
 from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit, check_size, size_rank
 from solarr.storage import AcquisitionStore, ItemFileStore
@@ -602,13 +603,17 @@ class ReleaseJudge:
 
         wanted = frozenset(items)
         oldest = feed_since(datetime.now(UTC)) if feed else None
-        today = datetime.now(UTC).date()
+        now = datetime.now(UTC)
+        today = now.date()
         scoped = module if isinstance(module, ClaimScopedModule) else None
         # A scoped resolve only ever consults the target's own module.
         coordinator = ClaimCoordinator((module,))
         # Read at most once per request, and only if something needs them.
         files = cache(partial(self._files.get, target))
         runtime = cache(partial(self._runtime, target, module))
+        checkable = cache(
+            lambda covered: replacement_checkable(module, covered, self._metadata(target))
+        )
         limits = cache(partial(self._size_limits, target))
         records = cache(partial(self._store.list, target, rejections=False))
         queued = cache(lambda: self._queued_files(target, records(), module.reader))
@@ -678,6 +683,21 @@ class ReleaseJudge:
             present = tuple(
                 item_file for item in covered if (item_file := files(item.key)) is not None
             )
+            # An item that lost some of its files some time ago is fetched again
+            # whole (ADR-0091). The release that brought what is left always
+            # may: its files are known, whatever its name says of them.
+            due = [item_file for item_file in present if repair_due(item_file, now)]
+            repairing = (
+                frozenset(item_file.item_key for item_file in due)
+                if due and checkable(covered)
+                else frozenset[str]()
+            )
+            present = tuple(
+                item_file
+                for item_file in present
+                if item_file.item_key not in repairing
+                or item_file.release_title.casefold() != release.title.casefold()
+            )
             noun = None if scoped is None else scoped.claim_pack(preferred)
             pack = None if noun is None else PackScope(len(covered), noun, pack_rule())
             context = ReleaseContext(preferred.reading, release.size)
@@ -698,7 +718,9 @@ class ReleaseJudge:
             assessment = (
                 ReleaseAssessment(None, refusal[1], refusal[0])
                 if refusal is not None
-                else policy.assess(context, present, feed_since=oldest, pack=pack)
+                else policy.assess(
+                    context, present, feed_since=oldest, pack=pack, repairing=repairing
+                )
             )
             # A name that lied once would pass for an upgrade over what replaced
             # the files it brought.
@@ -951,5 +973,7 @@ class ReleaseJudge:
     def _runtime(
         self, target: LibraryTarget, module: AcquirableModule, items: tuple[MediaItem, ...]
     ) -> int | None:
-        metadata = None if self._metadata_for is None else self._metadata_for(target)
-        return module.runtime_minutes(items, metadata)
+        return module.runtime_minutes(items, self._metadata(target))
+
+    def _metadata(self, target: LibraryTarget) -> MetadataResult | None:
+        return None if self._metadata_for is None else self._metadata_for(target)

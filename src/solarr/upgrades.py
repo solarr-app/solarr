@@ -20,6 +20,7 @@ from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget, MediaTypeModule, WantedExclusions, WantedScopedModule
 from solarr.profiles import QualityProfileService
 from solarr.queue import AcquisitionRecord, AcquisitionState
+from solarr.repairs import IncompleteCheck
 from solarr.storage import ItemFileStore
 
 if TYPE_CHECKING:
@@ -110,7 +111,9 @@ class UpgradeService:
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
         acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
         require_enabled: Callable[[str], None] = lambda _owner: None,
+        incomplete: IncompleteCheck | None = None,
     ) -> None:
+        self._incomplete = incomplete
         self._modules = modules
         self._today = today
         self._acquisition_enabled = acquisition_enabled
@@ -227,21 +230,89 @@ class UpgradeService:
         RSS sync grabs a format upgrade its Wanted list does not show. Every
         other monitored present file is a candidate for a proper or repack of
         its quality only, which the decision gate enforces. Unaired
-        episodes and specials are included: upstream's RSS sync judges a
+        episodes and specials are included, as are incomplete items due a
+        repair: upstream's RSS sync judges a
         release for any monitored item, whatever its Wanted lists show.
         """
 
-        return self._monitored(self.cutoff_unmet(formats=True, listed=False, revisions=True))
+        return _with_repairs(
+            self._monitored(self.cutoff_unmet(formats=True, listed=False, revisions=True)),
+            self.repairs(),
+        )
+
+    def searchable(self, target: LibraryTarget | None = None) -> tuple[UpgradeCandidate, ...]:
+        """What an automatic search looks for: the monitored unmet items, and
+        the incomplete ones due a repair, which no Wanted list shows."""
+
+        return _with_repairs(self.monitored_cutoff_unmet(target), self.repairs(target))
+
+    def repairs(self, target: LibraryTarget | None = None) -> tuple[UpgradeCandidate, ...]:
+        """Monitored items to fetch again whole, because files of theirs have
+        been gone for a while (ADR-0091).
+
+        The disk is asked again first, which can clear the flags or forget the
+        record: an item that is whole again, or whose drive is away, is left out.
+        """
+
+        check = self._incomplete
+        if check is None:
+            return ()
+        waiting = [
+            item_file
+            for item_file in self._files.list(target)
+            if check.due(item_file) and self._acquisition_enabled(item_file.target.owner)
+        ]
+        if not waiting:
+            return ()
+        monitored = self._monitoring()
+        candidates: list[UpgradeCandidate] = []
+        for item_file in waiting:
+            owned = item_file.target
+            if not monitored(owned, item_file.item_key) or not check.looked_at(owned):
+                continue
+            current = self._files.get(owned, item_file.item_key)
+            if current is None or not check.due(current):
+                continue
+            items = {
+                item.key: item
+                for module in self._target_modules(owned)
+                if module.owner == owned.owner
+                for item in module.expand(owned)
+            }
+            item = items.get(current.item_key)
+            if item is None or not check.checkable(item):
+                continue
+            gone = sum(part.missing for part in current.primary_parts)
+            candidates.append(
+                UpgradeCandidate(
+                    owned,
+                    current.item_key,
+                    self._profiles.effective(owned).key,
+                    current,
+                    f"{gone} of {len(current.primary_parts)} files are missing",
+                )
+            )
+        return tuple(candidates)
 
     def _monitored(self, candidates: tuple[UpgradeCandidate, ...]) -> tuple[UpgradeCandidate, ...]:
-        details = self._details.all_details()
-        item_flags = self._details.all_monitored_items()
+        monitored = self._monitoring()
         return tuple(
-            candidate
-            for candidate in candidates
-            if (stored := details.get(candidate.target)) is None or stored.monitored
-            if item_flags.get(candidate.target, {}).get(candidate.item_key) is not False
+            candidate for candidate in candidates if monitored(candidate.target, candidate.item_key)
         )
+
+    def _monitoring(self) -> Callable[[LibraryTarget, str], bool]:
+        """Whether an item is monitored, from one read of the library's flags."""
+
+        details = self._details.all_details()
+        flags = self._details.all_monitored_items()
+
+        def monitored(target: LibraryTarget, item_key: str) -> bool:
+            stored = details.get(target)
+            return (stored is None or stored.monitored) and (
+                flags.get(target, {}).get(item_key) is not False
+            )
+
+        return monitored
 
     def run(
         self, target: LibraryTarget | None = None, category: str = ""
@@ -258,7 +329,7 @@ class UpgradeService:
             self._require_enabled(target.owner)
         records: list[AcquisitionRecord] = []
         live: set[tuple[LibraryTarget, str]] = set()
-        for candidate in self.monitored_cutoff_unmet(target):
+        for candidate in self.searchable(target):
             if not self._acquisition_enabled(candidate.target.owner):
                 continue
             if (candidate.target, candidate.item_key) in live:
@@ -268,3 +339,17 @@ class UpgradeService:
                 live.update((record.target, item_key) for item_key in record.item_keys)
             records.append(record)
         return tuple(records)
+
+
+def _with_repairs(
+    unmet: Sequence[UpgradeCandidate], repairs: Sequence[UpgradeCandidate]
+) -> tuple[UpgradeCandidate, ...]:
+    """Each item once: a repair outranks what else its present file allows."""
+
+    if not repairs:
+        return tuple(unmet)
+    repaired = {(candidate.target, candidate.item_key) for candidate in repairs}
+    return (
+        *(entry for entry in unmet if (entry.target, entry.item_key) not in repaired),
+        *repairs,
+    )

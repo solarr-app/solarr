@@ -1,4 +1,5 @@
-"""The periodic search for monitored, missing or below-cutoff items (ADR-0055).
+"""The periodic search for monitored, missing or below-cutoff items (ADR-0055),
+and for those that lost some of their files (ADR-0091).
 
 Upstream leaves these to a manual "Search all"; Solarr searches them again on
 its own, by the maintainer's decision. Each pass takes a bounded
@@ -62,7 +63,7 @@ def backoff_after(attempts: int) -> timedelta:
 
 
 class UnmetItems(Protocol):
-    def monitored_cutoff_unmet(self) -> tuple[UpgradeCandidate, ...]: ...
+    def searchable(self) -> tuple[UpgradeCandidate, ...]: ...
 
 
 class SweepAcquisitions(Protocol):
@@ -356,7 +357,7 @@ class SearchSweep:
 
         left_out: set[str] = set()
         unserved = 0
-        for unmet in self._upgrades.monitored_cutoff_unmet():
+        for unmet in self._upgrades.searchable():
             if unmet.target.owner not in modules:
                 continue
             if not unmet.upgradable:

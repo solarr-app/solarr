@@ -137,6 +137,7 @@ from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN, QualityCatalog, Quali
 from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
+from solarr.repairs import IncompleteCheck
 from solarr.reserved_paths import everything_under
 from solarr.routes import (
     accounts,
@@ -911,6 +912,18 @@ def create_app(
                     notifiers.dispatch(notification)
 
             notification_subscription = events.subscribe(ImportCompleted, dispatch_notification)
+            unmonitor_deleted_settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
+            missing_files = MissingFileScan(
+                files,
+                details,
+                root_folders.get,
+                organizing,
+                removal.removing,
+                lambda target: next(iter(target_modules(target)), None),
+                unmonitor_deleted_settings,
+                writes,
+                import_journal.active_targets,
+            )
             upgrades = UpgradeService(
                 modules,
                 files,
@@ -920,6 +933,7 @@ def create_app(
                 target_modules,
                 acquisition_enabled=media_types.acquisition_enabled_for,
                 require_enabled=media_types.require_enabled,
+                incomplete=IncompleteCheck(missing_files.scan, module_for, metadata_for),
             )
             # Automatic acquisition waits for a target's availability; a
             # search a person starts does not (ADR-0060).
@@ -949,18 +963,6 @@ def create_app(
                 availability=availability,
                 pack_rule=season_pack_settings.current,
                 acquisition_enabled=media_types.acquisition_enabled_for,
-            )
-            unmonitor_deleted_settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
-            missing_files = MissingFileScan(
-                files,
-                details,
-                root_folders.get,
-                organizing,
-                removal.removing,
-                lambda target: next(iter(target_modules(target)), None),
-                unmonitor_deleted_settings,
-                writes,
-                import_journal.active_targets,
             )
             catalog_refresh = CatalogRefreshService(
                 media_types.refreshers(),
