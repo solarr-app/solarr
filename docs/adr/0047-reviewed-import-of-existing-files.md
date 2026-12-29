@@ -240,11 +240,15 @@ adopted as it is, any other file there refuses the import, and an item that
 still has any file is refused. A repeat of the request first takes up the
 unfinished import.
 
-Several files that all lie in the title's own folder already, under other names
-than the layout gives, are recorded where they are in one write: nothing is
-linked, copied or renamed, which would leave a player every chapter twice. Where
-only some lie there under other names, the import is refused until they are all
-in one place; a file already at its destination is adopted.
+Files that all lie in the title's own folder already, under other names than the
+layout gives, are recorded where they are in one write: nothing is linked,
+copied or renamed, which would leave a player every chapter twice. A book of one
+file is no exception, since a player reads the copy as a second part; organizing
+can rename it later. If the item already records another file there, even an
+identical one, the import is refused as in Decision 4, step 2. Where only some of
+several files lie there under other names, the import is refused until they are
+all in one place; a file already at its destination is adopted. A film or an
+episode is still placed at its destination (Decision 4).
 
 ## Consequences
 

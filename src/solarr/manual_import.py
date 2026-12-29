@@ -239,10 +239,11 @@ class _Plan:
 
     @property
     def release_title(self) -> str:
-        """What a several-file unit is recorded as: its folder's name."""
+        """What a unit is recorded as: its folder's name, or its one file's."""
 
         folder = self.unit.folder
-        return (self.source if folder is None else folder).name
+        alone = folder is None or len(self.unit.parts) == 1
+        return (self.source if alone else folder).name
 
     @property
     def several(self) -> tuple[str, ...]:
@@ -952,8 +953,9 @@ class ManualImportService:
             destinations = self._unit_destinations(classifier, request.target, items, unit)
             unread = False
         in_place = False
-        if len(unit.parts) > 1 and (present := self._present_paths(unit, destinations)):
-            destinations, in_place = present, True
+        if grouped and (present := self._present_paths(unit, destinations)):
+            # Where the files are is settled, whatever name the layout gives.
+            destinations, in_place, unread = present, True, False
             self._refuse_unrecordable(request.target, items, destinations)
         for destination in destinations:
             if not self._covered(destination):
@@ -1314,7 +1316,8 @@ class ManualImportService:
                 return result("failed", str(refusal), plan)
             except OSError as error:
                 return result("failed", f"import failed: {error.strerror or error}", plan)
-            return result("imported", "imported; the files stay where they are", plan)
+            stay = "files stay where they are" if plan.several else "file stays where it is"
+            return result("imported", f"imported; the {stay}", plan)
         if len(plan.destinations) > 1:
             try:
                 entry, left_behind = self._publish_unit(plan)
