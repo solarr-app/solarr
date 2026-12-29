@@ -185,6 +185,27 @@ def test_a_probe_the_classifier_refuses_is_not_imported(
     assert _paths(pipeline) == {}
 
 
+def test_a_link_beside_a_refused_file_does_not_keep_the_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blocked: list[object] = []
+    seams = Seams(
+        read_source=lambda _path: _FACTS, file_clock=lambda: 4e9, block_release=blocked.append
+    )
+    pipeline, _events = _pipeline(tmp_path, title=_EPISODE, seams=seams)
+    record = _grab(pipeline, ("s01e05",))
+    sources = _complete(pipeline, monkeypatch, {**_episodes(5), "Extras": 1})
+    sources[1].unlink()
+    sources[1].symlink_to(tmp_path / "missing")
+    monkeypatch.setattr(TvModule, "valid_probe", lambda _module, _facts: "no audio in it")
+
+    failed = pipeline.imports.import_completed(record.id)
+
+    assert failed.state is AcquisitionState.FAILED
+    assert "no audio in it" in failed.message
+    assert len(blocked) == 1
+
+
 def test_a_refused_probe_of_a_file_just_written_waits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

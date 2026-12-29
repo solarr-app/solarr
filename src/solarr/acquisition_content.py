@@ -32,6 +32,11 @@ _NON_VIDEO_SUFFIXES = frozenset(
         ".ssa", ".sub", ".torrent", ".txt", ".vtt", ".webp",
     }
 )  # fmt: skip
+# Further files beside a release, an audiobook's among them. Only a broken link is
+# judged by these: they are no evidence that a release is fake.
+_COMPANION_SUFFIXES = frozenset(
+    {".cue", ".epub", ".json", ".log", ".m3u", ".m3u8", ".mobi", ".opf", ".tif", ".tiff", ".xml"}
+)
 # Multi-part archive volumes: .r00-.r999 and .z01. A bare three-digit suffix
 # (.001-.999) is a volume only when a .rar, .zip or .001 of the same stem sits
 # in the same folder; a lone .001 is the first split part itself.
@@ -196,7 +201,7 @@ def content_files(files: Sequence[str]) -> list[Path]:
         raise NothingToImport("completed transfer contains no recognised video file")
     candidates = [path for path in content if _is_regular_file(path)]
     if not candidates:
-        if content and all(path.is_symlink() for path in content):
+        if content and all(os.path.islink(path) for path in content):
             raise TransferLinked(content)
         raise TransferNotVisible(content or named)
     return candidates
@@ -213,11 +218,16 @@ def unfollowed_links(files: Sequence[str], suffixes: Collection[str]) -> list[Pa
     return [
         path
         for path in map(Path, files)
-        if path.is_symlink()
+        # ``os.path`` throughout: a path this host may not look at is no error.
+        if os.path.islink(path)
         and (
             path.suffix.lower() in suffixes
             or os.path.isdir(path)
-            or not (os.path.exists(path) or _known_non_video(path, frozenset()))
+            or not (
+                os.path.exists(path)
+                or path.suffix.lower() in _COMPANION_SUFFIXES
+                or _known_non_video(path, frozenset())
+            )
         )
     ]
 

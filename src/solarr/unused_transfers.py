@@ -242,11 +242,14 @@ class _LibraryLinks:
     def __init__(self, paths: Iterable[str]) -> None:
         self._paths: set[str] = set()
         self._entries: set[tuple[int, int]] = set()
+        #: Where the library files that cannot be seen now would be.
+        self._absent: set[str] = set()
         for path in paths:
             self._paths.add(path)
             try:
                 found = os.stat(path)
             except OSError:
+                self._absent.add(os.path.realpath(path))
                 continue
             self._entries.add((found.st_dev, found.st_ino))
 
@@ -255,21 +258,24 @@ class _LibraryLinks:
 
         No files, or a file the host cannot see, is unknown rather than unused:
         a client whose save path is mounted elsewhere would otherwise make every
-        download, hardlinked or not, look unused.
+        download, hardlinked or not, look unused. A link without a target tells
+        nothing, so the other files decide, unless a library file that is not
+        there either leads to the same place: a mount that is away hides both.
         """
 
         seen = False
         for path in files:
-            seen = True
             if path in self._paths:
                 return True
             try:
                 found = os.stat(path)
             except OSError:
-                if os.path.islink(path):
-                    # Seen, and it leads nowhere: no library file has its bytes.
-                    continue
-                return None
+                if not os.path.islink(path):
+                    return None
+                if os.path.realpath(path) in self._absent:
+                    return True
+                continue
+            seen = True
             if (found.st_dev, found.st_ino) in self._entries:
                 return True
         return False if seen else None

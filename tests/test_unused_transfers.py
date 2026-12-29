@@ -225,6 +225,25 @@ def test_a_broken_link_does_not_hide_whether_a_transfer_is_used(
     _copied(library_file)
     assert [row["handle"] for row in _unused(client)["transfers"]] == [handle]
 
+    # Nothing but the link: what the download holds is not known.
+    (tmp_path / "downloads" / f"{handle}.transfer").write_text(str(link))
+    assert _unused(client)["unlisted"][0]["reason"] == _unseen(1)
+
+
+def test_a_transfer_linked_to_a_mount_that_is_away_stays_in_use(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _acquisition, handle, payload, library_file = _imported(client, tmp_path)
+    _copied(library_file)
+    away = tmp_path / "mount" / "movie.mkv"
+    library_file.unlink()
+    library_file.symlink_to(away)
+    link = payload.with_name("linked.mkv")
+    link.symlink_to(away)
+    (tmp_path / "downloads" / f"{handle}.transfer").write_text(f"{link}\n{payload}")
+
+    assert _unused(client) == {"transfers": [], "unlisted": []}
+
 
 def test_a_client_that_cannot_say_which_downloads_are_its_own_is_named(
     client: TestClient, tmp_path: Path

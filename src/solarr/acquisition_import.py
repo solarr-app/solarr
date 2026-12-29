@@ -790,9 +790,11 @@ class ImportPlacement:
                 # moving them, or a mount that shows only some of them.
                 missing = TransferNotVisible(unseen)
                 return self._hold(record, ImportFailure(missing.file, str(missing), unseen=True))
-            if linked := unfollowed_links(status.files, classifier.content_suffixes):
-                # What they stand for was not looked at, so nothing is known
-                # against the release; a person can put the files there.
+            linked = unfollowed_links(status.files, classifier.content_suffixes)
+            if linked and not readings.refused:
+                # What they stand for was not looked at, and no file was found
+                # damaged, so nothing is known against the release; a person can
+                # put the files there.
                 links = TransferLinked(linked)
                 return self._hold(record, ImportFailure(links.file, str(links)))
             self._log_judgement(record, None if proven is None else record.quality, str(error))

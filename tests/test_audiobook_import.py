@@ -1068,10 +1068,13 @@ def test_a_link_that_may_be_a_folder_of_chapters_holds_the_download(
     _assert_untouched(book)
 
 
-def test_a_broken_link_to_a_cover_holds_nothing(book: Book, transfer: Transfer) -> None:
+@pytest.mark.parametrize("name", ["cover.jpg", "book.opf"])
+def test_a_broken_link_to_a_companion_holds_nothing(
+    book: Book, transfer: Transfer, name: str
+) -> None:
     book.grab()
     transfer.hold(CHAPTERS, _facts())
-    (transfer.folder / "cover.jpg").symlink_to(book.base / "missing.jpg")
+    (transfer.folder / name).symlink_to(book.base / "missing")
     _as_sabnzbd_lists(transfer)
 
     assert book.run().state is AcquisitionState.IMPORTED
