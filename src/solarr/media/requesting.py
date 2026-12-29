@@ -26,11 +26,17 @@ class RequestableModule(Protocol):
         ...
 
     def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
-        """Item keys of the part, or of the default edition; () when there is none."""
+        """Item keys of the part, or of the default edition; () when there is none.
+
+        Raises ``LookupError`` for a title the module does not hold.
+        """
         ...
 
     def request_refusal(
         self, target: LibraryTarget, metadata: MetadataResult, parts: Collection[str]
     ) -> str | None:
-        """Why these cannot be requested of a held title, in words for the log."""
+        """Why these cannot be requested of a held title, in words for the log.
+
+        Raises ``LookupError`` for a title the module does not hold.
+        """
         ...

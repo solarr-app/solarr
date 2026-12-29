@@ -192,3 +192,28 @@ def test_a_catalog_of_mixed_numberings_is_refused() -> None:
     refusal = module.request_refusal(SERIES, _series_metadata(_listed(1, 1)), ("season-1",))
 
     assert refusal is not None and "mixes numberings" in refusal
+
+
+def test_a_movies_only_edition_is_its_default_though_not_flagged() -> None:
+    edition = MovieEdition(MediaItem(MOVIE, "extended"), ("Extended",))
+    module = MovieModule("movie", (MovieRecord(MOVIE, "A Film", (), 2000, (edition,)),))
+
+    assert module.requested_items(MOVIE, None) == ("extended",)
+    assert module.request_refusal(MOVIE, _metadata(MetadataKind.MOVIE), ()) is None
+
+
+def test_a_default_edition_without_an_asin_has_the_records() -> None:
+    editions = (
+        AudiobookEdition(MediaItem(BOOK, "default"), is_default=True, audible_region="us"),
+        AudiobookEdition(
+            MediaItem(BOOK, "second"),
+            ("Second",),
+            audible_asin="B000000001",
+            audible_region="us",
+        ),
+    )
+    record = AudiobookRecord(BOOK, "A Book", (), 2000, editions, asin="B000000001")
+    module = AudiobookModule("audiobook", (record,))
+    metadata = _metadata(MetadataKind.AUDIOBOOK, ("audible", "us:B000000001"))
+
+    assert module.request_refusal(BOOK, metadata, ()) is None

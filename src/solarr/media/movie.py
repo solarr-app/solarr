@@ -318,15 +318,15 @@ class MovieModule(VideoContentClassifier):
         return None
 
     def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
-        default = self._state(target).default
-        return () if part is not None or default is None else (default.key,)
+        default = self._default_key(target)
+        return () if part is not None or default is None else (default,)
 
     def request_refusal(
         self, target: LibraryTarget, metadata: MetadataResult, parts: Collection[str]
     ) -> str | None:
         # A movie's editions carry no ids, only titles, so the ids of the
         # metadata can name the work and never another edition of it.
-        if self._state(target).default is None:
+        if self._default_key(target) is None:
             return "the movie has no default edition"
         return None
 
@@ -340,14 +340,21 @@ class MovieModule(VideoContentClassifier):
         monitored.
         """
 
-        editions = self._state(target).record.editions
-        default = {edition.item.key for edition in editions if edition.is_default}
-        if not default and len(editions) == 1:
-            default = {editions[0].item.key}
+        key = self._default_key(target)
+        default = set() if key is None else {key}
         return MonitoringChange(
             False if item_keys & default else None,
             {key: False for key in sorted(item_keys - default)},
         )
+
+    def _default_key(self, target: LibraryTarget) -> str | None:
+        """The item that is the movie itself: its default edition, or its only one."""
+
+        state = self._state(target)
+        if state.default is not None:
+            return state.default.key
+        editions = state.record.editions
+        return editions[0].item.key if len(editions) == 1 else None
 
     def library_facts(
         self,
