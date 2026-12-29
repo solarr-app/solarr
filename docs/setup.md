@@ -72,11 +72,14 @@ It is a review only: nothing is deleted or changed.
 
 - A book is matched by the ASIN Audiobookshelf has for it, which must be that of the
   recording in your library. Without one the book reads as unmatched.
-- A listened copy without an ASIN counts for every copy of the same title.
+- Listening counts for every copy with the same ASIN, and a listened copy without an ASIN
+  for every copy of the same title. Reading a book's ebook counts as listening to it.
+- A null playback position that a player left behind makes the book unknown.
 - A `keep` tag on the book in Audiobookshelf protects it.
 - Listening through a public share link is not seen.
-- A book removed from Audiobookshelf and added again loses its history there when both its
-  ASIN and title changed, or when it was only marked finished by hand and never played.
+- A book removed from Audiobookshelf and added again keeps its played history when its ASIN
+  or title is the same. It loses it when both changed, or when it was only marked finished
+  by hand and never played.
 
 ## Bring in files you already have
 

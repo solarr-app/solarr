@@ -29,6 +29,7 @@ from solarr_plugin_api import (
 )
 
 from .conftest import QuietHandler, entry_point, serve
+from .test_cleanup import _shelves
 
 _SECRET = "controlled-secret"
 _ADDED = 1_735_689_600_000  # 2025-01-01T00:00:00Z
@@ -300,6 +301,149 @@ def test_a_heard_copy_without_an_asin_counts_for_every_copy_of_its_title(
     }
 
 
+def _copy(number: int, title: str, asin: str | None, *, audio: int = 1) -> Row:
+    item = _item(number)
+    item["media"]["metadata"] = {"title": title, "asin": asin}
+    item["media"]["numAudioFiles"] = audio
+    return item
+
+
+def _moved_audio() -> list[Row]:
+    """The audio moved to a new item; the old one kept its ebook and history."""
+
+    return [_copy(1, "Dune", "B000000001", audio=0), _copy(2, "Dune", "b000000001")]
+
+
+@pytest.mark.parametrize("source", ("progress", "session"))
+def test_history_left_on_an_item_without_audio_reaches_its_recording(
+    world: _World, url: str, tmp_path: Path, source: str
+) -> None:
+    world.items = {"books": _moved_audio()}
+    if source == "progress":
+        world.progress["root"] = [_progress(1, isFinished=True)]
+    else:
+        world.sessions = [_session(1)]
+
+    snapshot = _adapter(url).snapshot()
+
+    assert {target.id: target.watched for target in snapshot.targets} == {"item-2": True}
+    with _shelves(tmp_path) as shelves:
+        shelves.book("B000000001", "Dune")
+        rows = shelves.rows(shelves.scan("audiobookshelf", *snapshot.targets))
+    assert rows["Dune"]["status"] == "watched"
+
+
+def test_a_session_counts_for_the_asin_it_names_even_when_its_item_moved_on(
+    world: _World, url: str
+) -> None:
+    # The item was matched to another recording after it was listened to.
+    world.sessions = [_session(1, mediaMetadata={"title": "Book 1", "asin": "B000000002"})]
+
+    assert _watched(url) == {"item-1": True, "item-2": True}
+
+
+_HEARD: Row = {"isFinished": True}
+_NULL_POSITIONS: tuple[tuple[str, Row], ...] = (
+    ("progress", {"currentTime": None}),
+    ("progress", {"progress": None}),
+    ("session", {"currentTime": None, "timeListening": None}),
+)
+
+
+@pytest.mark.parametrize(("source", "nulls"), _NULL_POSITIONS)
+def test_a_null_position_leaves_the_recording_unknown(
+    world: _World, url: str, source: str, nulls: Row
+) -> None:
+    world.items = {"books": [*_moved_audio(), _copy(3, "Emma", "B000000003")]}
+    if source == "progress":
+        world.progress["root"] = [_progress(1, **nulls)]
+    else:
+        world.sessions = [_session(1, **nulls)]
+
+    assert _watched(url) == {"item-2": None, "item-3": False}
+
+
+@pytest.mark.parametrize(("source", "nulls"), _NULL_POSITIONS)
+def test_a_null_position_on_a_copy_without_an_asin_covers_its_title(
+    world: _World, url: str, source: str, nulls: Row
+) -> None:
+    world.items = {"books": [_copy(1, "Dune", None), _copy(2, "DUNE", "B000000002")]}
+    if source == "progress":
+        world.progress["root"] = [_progress(1, **nulls)]
+    else:
+        world.sessions = [_session(1, mediaMetadata={"title": "Dune"}, **nulls)]
+
+    assert _watched(url) == {"item-1": None, "item-2": None}
+
+
+@pytest.mark.parametrize(
+    ("source", "row"),
+    (
+        ("progress", _progress(9, currentTime=None, displayTitle="book 1 ")),
+        ("session", _session(9, currentTime=None, timeListening=None)),
+    ),
+)
+def test_a_null_position_of_a_removed_item_is_matched_as_a_removed_one(
+    world: _World, url: str, source: str, row: Row
+) -> None:
+    if source == "progress":
+        world.progress["root"] = [row]
+    else:
+        row = {**row, "mediaMetadata": {"title": "Book 1"}}
+        world.sessions = [row]
+
+    assert _watched(url) == {"item-1": None, "item-2": False}
+
+
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    (
+        ("progress", {"currentTime": None, "isFinished": True}),
+        ("progress", {"currentTime": None, "progress": 0.5}),
+        ("progress", {"progress": None, "currentTime": 4}),
+        ("session", {"currentTime": None}),
+    ),
+)
+def test_other_evidence_outweighs_a_null_position(
+    world: _World, url: str, source: str, evidence: Row
+) -> None:
+    if source == "progress":
+        world.progress["root"] = [_progress(1, **evidence)]
+        world.progress["disabled"] = [_progress(1, currentTime=None)]
+    else:
+        world.sessions = [_session(1, **evidence)]
+
+    assert _watched(url) == {"item-1": True, "item-2": False}
+
+
+def test_a_null_position_that_is_about_nothing(world: _World, url: str) -> None:
+    world.progress["root"] = [_progress(9, currentTime=None)]
+
+    assert _watched(url) == {"item-1": False, "item-2": False}
+
+    # A session names no book at all: it could be of any.
+    world.sessions = [
+        _session(
+            9,
+            libraryItemId=None,
+            bookId=None,
+            mediaMetadata=None,
+            currentTime=None,
+            timeListening=None,
+        )
+    ]
+
+    assert _watched(url) == {"item-1": None, "item-2": None}
+
+
+def test_heard_progress_on_an_unseen_item_counts_for_its_title(world: _World, url: str) -> None:
+    # A key limited by library, tag or explicit content does not see every
+    # item, but each progress row still carries its book's title.
+    world.progress["root"] = [_progress(9, isFinished=True, displayTitle="book 2 ")]
+
+    assert _watched(url) == {"item-1": False, "item-2": True}
+
+
 def test_every_session_page_is_read_before_the_accounts(
     world: _World, url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -426,6 +570,8 @@ def test_one_accounts_progress_may_pass_the_usual_response_limit(world: _World, 
 def test_a_progress_row_that_joins_no_item_is_ignored(world: _World, url: str) -> None:
     world.progress["root"] = [
         _progress(9, isFinished=True, currentTime=60),
+        _progress(8, isFinished=True, displayTitle="Another book"),
+        _progress(7, isFinished=True, displayTitle=None),
     ]
 
     assert _watched(url) == {"item-1": False, "item-2": False}
@@ -578,6 +724,7 @@ def test_an_absent_number_fails_the_snapshot(
         ("media", "metadata", None),
         ("progress", "isFinished", "yes"),
         ("progress", "libraryItemId", 7),
+        ("progress", "displayTitle", 7),
         ("session", "bookId", 7),
         ("session", "mediaMetadata", "Book 1"),
     ),

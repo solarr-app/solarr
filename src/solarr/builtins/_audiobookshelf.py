@@ -214,8 +214,21 @@ class _Book:
     absent: bool
 
 
+@dataclass
+class _Evidence:
+    """What rows of one strength are about, before it spreads to other copies."""
+
+    books: set[str] = field(default_factory=set[str])
+    #: ASINs that sessions name, casefolded.
+    asins: set[str] = field(default_factory=set[str])
+
+
 class _History:
-    """Which books any account's progress or anybody's session says were heard."""
+    """Which books any account's progress or anybody's session is about.
+
+    A row says its book was heard, or, where a position is null, that nothing
+    is known. ``targets`` carries both to the other copies of a recording.
+    """
 
     def __init__(self, books: list[_Book]) -> None:
         self._books = books
@@ -230,8 +243,9 @@ class _History:
                 self._by_asin.setdefault(book.asin.casefold(), []).append(book)
             if book.title:
                 self._by_title.setdefault(book.title.casefold(), []).append(book)
-        self._heard: set[str] = set()
-        #: A session played a book that nothing identifies.
+        self._heard = _Evidence()
+        self._unknown = _Evidence()
+        #: A session that may have played a book, and nothing identifies which.
         self._unattributed = False
 
     def progress(self, value: object) -> None:
@@ -251,24 +265,31 @@ class _History:
         finished_at = row.get("finishedAt")
         if finished_at is not None:
             _number(row, "finishedAt", where)
-        amounts = [_number(row, "currentTime", where), _number(row, "progress", where)]
+        # It does store the null position a client sends.
+        position = _position(row, "currentTime", where)
+        share = _position(row, "progress", where)
+        ebook = None
         if row.get("ebookProgress") is not None:
-            amounts.append(_number(row, "ebookProgress", where))
+            ebook = _number(row, "ebookProgress", where)
         book = self._joined(row.get("libraryItemId"), row.get("mediaItemId"))
-        if book is not None and (finished or finished_at is not None or any(amounts)):
-            self._heard.add(book.id)
+        title = _optional_text(row, "displayTitle")
+        if finished or finished_at is not None or position or share or ebook:
+            evidence = self._heard
+        elif position is None or share is None:
+            evidence = self._unknown
+        else:
+            return
+        # An item the key's account may not see, or one that is gone.
+        about = [book] if book is not None else self._by_title.get(title.casefold(), [])
+        evidence.books.update(match.id for match in about)
 
     def session(self, row: JsonObject) -> None:
         if row.get("mediaType") == "podcast":
             return
-        # Audiobookshelf writes a time listened of zero as null.
         where = f"session {text(row.get('id'))}"
-        time_listening = (
-            0.0
-            if row.get("timeListening") is None and "timeListening" in row
-            else _number(row, "timeListening", where)
-        )
-        position = _number(row, "currentTime", where)
+        # Audiobookshelf writes a time listened of zero as null.
+        listened = _position(row, "timeListening", where)
+        position = _position(row, "currentTime", where)
         book = self._joined(row.get("libraryItemId"), row.get("bookId"))
         metadata = row.get("mediaMetadata")
         described = json_object(metadata)
@@ -276,17 +297,24 @@ class _History:
             raise ValueError("Audiobookshelf returned invalid session metadata")
         asin = _optional_text(described, "asin") if described is not None else ""
         title = _optional_text(described, "title") if described is not None else ""
-        if not (time_listening or position):
+        if listened or position:
+            evidence = self._heard
+        elif position is None:
+            evidence = self._unknown
+        else:
             return
+        # The item may since have been matched to another recording.
+        if asin:
+            evidence.asins.add(asin.casefold())
         if book is not None:
-            self._heard.add(book.id)
+            evidence.books.add(book.id)
         elif asin or title:
             # The item was removed, and may have been added again under new ids.
             same = [
                 *self._by_asin.get(asin.casefold(), ()),
                 *self._by_title.get(title.casefold(), ()),
             ]
-            self._heard.update(match.id for match in same)
+            evidence.books.update(match.id for match in same)
         else:
             self._unattributed = True
 
@@ -300,25 +328,41 @@ class _History:
         return self._by_media.get(media_id) if isinstance(media_id, str) else None
 
     def targets(self) -> list[ActivityTarget]:
-        # A heard copy that states no ASIN may be any recording of its title, so
-        # it counts for all of them: matching by ASIN would never see it.
+        heard = self._spread(self._heard)
+        unknown = self._spread(self._unknown)
+        targets: list[ActivityTarget] = []
+        for book in self._books:
+            if not book.audio:
+                continue
+            watched: bool | None = book.id in heard
+            if book.absent or (not watched and (book.id in unknown or self._unattributed)):
+                watched = None
+            targets.append(_target(book, watched))
+        return targets
+
+    def _spread(self, evidence: _Evidence) -> set[str]:
+        """Every book that may be a recording these rows are about."""
+
+        # A copy that states no ASIN may be any recording of its title, so it
+        # counts for all of them: matching by ASIN would never see it.
         unidentified = {
             book.title.casefold()
             for book in self._books
-            if book.id in self._heard and book.title and not book.asin
+            if book.id in evidence.books and not book.asin
         }
-        self._heard.update(book.id for book in self._books if book.title.casefold() in unidentified)
-        return [self._target(book) for book in self._books if book.audio]
+        found = evidence.books | {
+            book.id for title in unidentified for book in self._by_title.get(title, ())
+        }
+        asins = evidence.asins | {book.asin.casefold() for book in self._books if book.id in found}
+        return found | {book.id for asin in asins for book in self._by_asin.get(asin, ())}
 
-    def _target(self, book: _Book) -> ActivityTarget:
-        watched: bool | None = book.id in self._heard
-        if book.absent or (not watched and self._unattributed):
-            watched = None
-        identifiers = (MetadataIdentifier("asin", book.asin),) if book.asin else ()
-        member = ActivityItem(book.id, (), watched, book.added, book.keep)
-        return ActivityTarget(
-            book.id, "audiobook", identifiers, (member,), watched, book.added, book.keep
-        )
+
+def _target(book: _Book, watched: bool | None) -> ActivityTarget:
+    identifiers = (MetadataIdentifier("asin", book.asin),) if book.asin else ()
+    member = ActivityItem(book.id, (), watched, book.added, book.keep)
+    return ActivityTarget(
+        book.id, "audiobook", identifiers, (member,), watched, book.added, book.keep
+    )
 
 
 def _books(libraries: list[dict[str, JsonObject]]) -> list[_Book]:
@@ -388,6 +432,14 @@ def _number(row: JsonObject, key: str, where: str) -> float:
     ):
         raise _invalid_number(key, where)
     return float(value)
+
+
+def _position(row: JsonObject, key: str, where: str) -> float | None:
+    """A number upstream may hold as null; an absent one is still refused."""
+
+    if key in row and row[key] is None:
+        return None
+    return _number(row, key, where)
 
 
 def _invalid_number(key: str, where: str) -> ValueError:
