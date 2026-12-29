@@ -118,6 +118,8 @@ def extract_identifiers(text: str) -> tuple[str | None, str | None]:
 class NameWord:
     text: str  # normalize_title form of one word
     explained: bool  # format, bitrate, language, year, noise, group …
+    raw: str = ""  # as written
+    gap: str = ""  # what is written between the word before and this one
 
 
 @dataclass(frozen=True, slots=True)
@@ -482,7 +484,11 @@ def read_release_name(name: str) -> ReleaseName | None:
     year = next((int(t.raw) for t in stated if _YEAR_RE.fullmatch(t.raw) and not t.technical), None)
     asin, isbn = extract_identifiers(text)
     words = tuple(
-        NameWord(word, token.explained) for token in tokens if (word := normalize_title(token.raw))
+        NameWord(
+            word, token.explained, token.raw, text[tokens[i - 1].end if i else 0 : token.start]
+        )
+        for i, token in enumerate(tokens)
+        if (word := normalize_title(token.raw))
     )
     return ReleaseName(
         words=words,

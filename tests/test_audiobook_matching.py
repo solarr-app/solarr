@@ -514,3 +514,48 @@ def test_a_recording_with_no_narrator_on_record_is_not_contradicted() -> None:
 
     assert _mismatch(module, name, "second") is None
     assert _refusal(module, name) is not None
+
+
+@pytest.mark.parametrize(
+    ("author", "name"),
+    [
+        ("Frank Herbert", "Frank Herbert's Dune MP3"),
+        ("Frank Herbert", "Frank Herbert’s Dune MP3"),
+        ("Frank Herbert", "Frank Herberts Dune MP3"),
+        ("Frank Herbert", "Frank.Herberts.Dune.MP3"),
+        ("Frank Herbert", "Dune - Frank Herbert's MP3"),
+        ("Douglas Adams", "Douglas Adams' Dune MP3"),
+        ("Douglas Adams", "Douglas Adams's Dune MP3"),
+        ("J.R.R. Tolkien", "J.R.R. Tolkien's Dune MP3"),
+        ("Ursula K. Le Guin", "Ursula Le Guins Dune MP3"),
+        ("Voltaire", "Voltaire's Dune MP3"),
+    ],
+)
+def test_a_possessive_author_is_that_author(author: str, name: str) -> None:
+    module = _module(_book(author=author))
+
+    assert _discovered(module, name) == ["dune"]
+    assert _refusal(module, name) is None
+
+
+@pytest.mark.parametrize(
+    ("author", "name"),
+    [
+        ("Frank Herbert", "Franks Herbert Dune MP3"),
+        ("Frank Herbert", "Frank's Herbert Dune MP3"),
+        ("Frank Herbert", "Brian Herberts Dune MP3"),
+        ("Frank Herbert", "Brian Herbert's Dune MP3"),
+        ("Frank Herbert", "Frank and Brian Herbert's Dune MP3"),
+        ("Stephen King", "Stephen Kingsley Dune MP3"),
+        ("Stephen King", "Stephen Kingsley's Dune MP3"),
+        ("Voltaire", "Voltaires Dune MP3"),
+        # Not a possessive: nothing owned stands directly behind it.
+        ("John Robert", "John Roberts - Dune MP3"),
+        ("John Robert", "Dune - John Roberts"),
+    ],
+)
+def test_another_author_ending_in_s_is_not_a_possessive(author: str, name: str) -> None:
+    module = _module(_book(author=author))
+
+    assert _discovered(module, name) == []
+    assert _refusal(module, name) == "the name does not say who wrote it"

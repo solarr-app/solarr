@@ -7,12 +7,13 @@ overrule.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from solarr_parser import Language, parse_languages
 
-from ._audiobook_names import ReleaseName, name_parts, name_words
+from ._audiobook_names import NameWord, ReleaseName, name_parts, name_words
 
 type Words = tuple[str, ...]
 #: Where a phrase stands in a name: the first word and the one past the last.
@@ -20,6 +21,9 @@ type Span = tuple[int, int]
 
 #: Explained only beside the book's own series position.
 _VOLUME_WORDS = frozenset({"book", "vol", "volume"})
+
+#: Between an owner without an apostrophe and what they own: ``Herberts Dune``.
+_OWNER_GAP_RE = re.compile(r"""[\s._'"‘“]+""")
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +117,33 @@ def _person_runs(words: Words, person: Words) -> list[Span]:
     return found
 
 
+def _possessive_runs(words: Sequence[NameWord], person: Words) -> list[Span]:
+    """Where a person is named as an owner: ``Frank Herbert's Dune``.
+
+    Without its apostrophe the ``s`` may belong to another name, so that needs
+    more than a surname, and the owned thing directly behind it.
+    """
+
+    own = frozenset(person)
+    wanted = _significant(own)
+    found: list[Span] = []
+    for last, word in enumerate(words):
+        if not person or word.text != f"{person[-1]}s":
+            continue
+        if word.raw[-2:-1] not in ("'", "’") and (
+            len(wanted) < 2
+            or last + 1 == len(words)
+            or _OWNER_GAP_RE.fullmatch(words[last + 1].gap) is None
+        ):
+            continue
+        start = last
+        while start and words[start - 1].text in own:
+            start -= 1
+        if wanted <= {person[-1], *(before.text for before in words[start:last])}:
+            found.append((start, last + 1))
+    return found
+
+
 def _full_name_runs(words: Words, person: Words) -> list[Span]:
     """Where a person is named in full: a surname alone does not count."""
 
@@ -191,7 +222,7 @@ class BookIndex:
         # How long the longest title of each book found by its title is.
         lengths: dict[str, int] = {}
         for key in {key for word in words for key in self._titles.get(word, ())}:
-            if (runs := self._title_runs(key, words)) and self._author_named(key, words):
+            if (runs := self._title_runs(key, words)) and self._author_named(key, name):
                 found.add(key)
                 lengths[key] = max(map(len, runs))
         if len(found) > 1:
@@ -234,10 +265,13 @@ class BookIndex:
         indexed = self._books[key]
         book = indexed.book
         words = _name(name)
-        if not self._author_named(key, words):
+        if not self._author_named(key, name):
             return "the name does not say who wrote it"
         titles = self._title_runs(key, words)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
+        authors += [
+            span for person in indexed.author_words for span in _possessive_runs(name.words, person)
+        ]
         narrators = [
             span for person in indexed.narrator_words for span in _person_runs(words, person)
         ]
@@ -290,8 +324,12 @@ class BookIndex:
             if (spans := _runs(words, binding))
         }
 
-    def _author_named(self, key: str, words: Words) -> bool:
-        return any(author <= frozenset(words) for author in self._books[key].authors)
+    def _author_named(self, key: str, name: ReleaseName) -> bool:
+        indexed = self._books[key]
+        words = frozenset(_name(name))
+        return any(author <= words for author in indexed.authors) or any(
+            _possessive_runs(name.words, person) for person in indexed.author_words
+        )
 
     def _narrator_shared(self, indexed: _Indexed, name: ReleaseName) -> bool:
         narrators = indexed.narrator_words
