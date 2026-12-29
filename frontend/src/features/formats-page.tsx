@@ -113,6 +113,7 @@ export function FormatsPage() {
               <FormatList
                 canManage={canManage}
                 knownKinds={knownKinds}
+                offKinds={formats.off.owners}
                 onEdit={open}
                 onSelect={(key, isSelected) => setSelected(toggle(selected, key, isSelected))}
                 rows={rows}
@@ -155,6 +156,7 @@ export function FormatsPage() {
 function FormatList({
   canManage,
   knownKinds,
+  offKinds,
   onEdit,
   onSelect,
   rows,
@@ -162,6 +164,7 @@ function FormatList({
 }: Readonly<{
   canManage: boolean
   knownKinds: readonly string[]
+  offKinds: ReadonlySet<string>
   onEdit: (draft: FormatDraft) => void
   onSelect: (key: string, isSelected: boolean) => void
   rows: readonly CustomFormatRow[]
@@ -183,6 +186,7 @@ function FormatList({
             isSelected={selected.has(row.key)}
             key={row.key}
             knownKinds={knownKinds}
+            offKinds={offKinds}
             onEdit={onEdit}
             onSelect={onSelect}
             row={row}
@@ -206,6 +210,7 @@ function FormatEntry({
   canManage,
   isSelected,
   knownKinds,
+  offKinds,
   onEdit,
   onSelect,
   row,
@@ -213,14 +218,14 @@ function FormatEntry({
   canManage: boolean
   isSelected: boolean
   knownKinds: readonly string[]
+  offKinds: ReadonlySet<string>
   onEdit: (draft: FormatDraft) => void
   onSelect: (key: string, isSelected: boolean) => void
   row: CustomFormatRow
 }>) {
   const t = useTranslate()
   const { formatList } = useI18n()
-  const off = useOffKinds()
-  const shownScope = row.mediaKinds.filter((kind) => !off.owners.has(kind))
+  const shownScope = row.mediaKinds.filter((kind) => !offKinds.has(kind))
   return (
     <Disclosure
       actions={

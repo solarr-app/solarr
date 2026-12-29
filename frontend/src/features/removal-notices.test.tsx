@@ -322,3 +322,25 @@ test('a removal that cannot be asked for is followed until the host answers', as
   await advance(REMOVAL_POLL_MS * 2)
   expect(await screen.findByText('The Show was removed.')).toBeInTheDocument()
 })
+
+test('a page that is gone asks no more', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const host = stubHost([running()], {
+    one: Response.json({ detail: 'starting' }, { status: 503 }),
+  })
+  const view = mount()
+  await screen.findByText('Removing The Show')
+  host.answer([])
+  await advance(REMOVAL_POLL_MS * 3)
+  const byId = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([request]) => (request as Request).url.endsWith('/library-removals/one'))
+      .length
+  expect(byId()).toBeGreaterThan(1)
+
+  view.unmount()
+  const asked = byId()
+  await advance(REMOVAL_POLL_MS * 5)
+  expect(byId()).toBe(asked)
+})

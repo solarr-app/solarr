@@ -92,6 +92,7 @@ export function ProfilesPage() {
                 : {
                     definitions: definitions.data,
                     formats: formats.data,
+                    hiddenFormats: formats.hiddenKeys,
                     kinds: kinds.data,
                     profiles: profiles.data,
                   }
@@ -152,6 +153,8 @@ type Loaded = {
   profiles: readonly QualityProfileRow[]
   definitions: readonly QualityDefinitionRow[]
   formats: readonly CustomFormatRow[]
+  /** Keys of the formats not shown, whose stored scores are not counted. */
+  hiddenFormats: ReadonlySet<string>
   kinds: readonly MediaKindRow[]
 }
 
@@ -184,6 +187,7 @@ function Profiles({
   definitions,
   editing,
   formats,
+  hiddenFormats,
   kinds,
   onEdit: setEditing,
   profiles,
@@ -232,6 +236,7 @@ function Profiles({
         >
           {profiles.map((row) => (
             <ProfileCard
+              hiddenFormats={hiddenFormats}
               actions={
                 canManage ? (
                   <ProfileActions
@@ -373,18 +378,19 @@ function ProfileCard({
   actions,
   definitions,
   domain,
+  hiddenFormats,
   row,
 }: Readonly<{
   actions: React.ReactNode
   definitions: readonly QualityDefinitionRow[]
   domain: string | null
+  hiddenFormats: ReadonlySet<string>
   row: QualityProfileRow
 }>) {
   const t = useTranslate()
-  const { hiddenKeys } = useShownFormats()
   // The score of a hidden format stays stored, and is not counted here.
   const scored = Object.entries(row.formatScores).filter(
-    ([key, score]) => score !== 0 && !hiddenKeys.has(key),
+    ([key, score]) => score !== 0 && !hiddenFormats.has(key),
   ).length
   const best = [...row.groups].reverse()
   return (

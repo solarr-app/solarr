@@ -87,7 +87,14 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
 /** The keys a scope's notice reaches besides its own. */
 const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
   activity: [['search-operations']],
+  // Every other read that leaves out a kind switched off. The host publishes
+  // this one scope for a switch, so the list is kept here alone.
   'media-kinds': [
+    ['library'],
+    ['calendar'],
+    ['history'],
+    ['activity'],
+    ['search-operations'],
     ['wanted'],
     ['blocklist'],
     ['naming'],

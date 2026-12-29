@@ -284,15 +284,6 @@ _TARGET_SHAPE = (
     ChangeScope.CALENDAR,
     ChangeScope.TARGET,
 )
-#: Besides the kinds themselves, the other scopes whose reads leave out an off kind.
-_KIND_SHAPE = (
-    ChangeScope.MEDIA_KINDS,
-    ChangeScope.LIBRARY,
-    ChangeScope.OVERVIEW,
-    ChangeScope.CALENDAR,
-    ChangeScope.HISTORY,
-    ChangeScope.ACTIVITY,
-)
 _ACQUISITION_SHAPE = (
     ChangeScope.QUEUE,
     ChangeScope.HISTORY,
@@ -311,7 +302,8 @@ def publish_changes(events: EventBus, feed: ChangeFeed) -> tuple[EventSubscripti
     """
 
     def switched(_event: MediaKindSwitched) -> None:
-        feed.publish(_KIND_SHAPE)
+        # Which reads leave out an off kind is the client's to know.
+        feed.publish((ChangeScope.MEDIA_KINDS,))
 
     def announce[EventT: DomainEvent](
         event_type: type[EventT],

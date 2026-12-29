@@ -18,7 +18,7 @@ import {
 import { hostBaseUrl } from './deployment'
 import { getLibraryRemoval, listLibraryRemovals, startLibraryRemoval } from './generated/sdk.gen'
 import type { LibraryRemovalResponse } from './generated/types.gen'
-import { installHostErrors } from './host-error'
+import { HostError, installHostErrors } from './host-error'
 
 /** How often a running removal is asked about. */
 export const REMOVAL_POLL_MS = 1000
@@ -93,12 +93,18 @@ export const libraryRemovalsQuery = () =>
     staleTime: 0,
   })
 
-/** One removal by id, which names every title also where the list leaves some out. */
+/**
+ * One removal by id, which names every title also where the list leaves some
+ * out. Asked until the host answers, or says it does not know it.
+ */
 export const libraryRemovalQuery = (id: string) =>
   queryOptions({
     queryKey: ['library-removal', id] as const,
     queryFn: async (): Promise<LibraryRemoval> =>
       toRemoval((await getLibraryRemoval({ ...options(), path: { removal_id: id } })).data),
+    retry: (_count, error) => !(error instanceof HostError && error.status === 404),
+    retryDelay: REMOVAL_POLL_MS,
+    refetchInterval: (query) => (query.state.data?.running === true ? REMOVAL_POLL_MS : false),
     staleTime: 0,
   })
 

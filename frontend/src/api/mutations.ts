@@ -1927,7 +1927,7 @@ export type MediaKindSwitch = { owner: string; enabled: boolean }
  * Switch an optional media kind on or off.
  *
  * What depends on kinds is asked again here rather than left to the change
- * feed, which may be down: the same reads its notices would name.
+ * feed, which may be down: the same reads its notice would name.
  */
 export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, MediaKindSwitch> {
   const queryClient = useQueryClient()
@@ -1940,10 +1940,9 @@ export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, Med
       queryClient.setQueryData<readonly MediaKindRow[]>(['media-kinds'], (kinds) =>
         kinds?.map((kind) => (kind.id === saved.id ? saved : kind)),
       )
-      const scopes = ['media-kinds', 'library', 'calendar', 'history', 'activity']
-      for (const scope of scopes)
-        for (const queryKey of changeQueryKeys({ key: null, owner: null, scope, seq: 0 }))
-          void queryClient.invalidateQueries({ queryKey })
+      const notice = { key: null, owner: null, scope: 'media-kinds', seq: 0 }
+      for (const queryKey of changeQueryKeys(notice))
+        void queryClient.invalidateQueries({ queryKey })
     },
     retry: false,
   })

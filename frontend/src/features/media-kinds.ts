@@ -85,26 +85,33 @@ export function useShownSearch<Search extends { kind: string | undefined }>(
 }
 
 /**
- * Rows of quality domains that are on. The cache keeps the rest, so nothing
- * is lost to a save. Waits for the kinds, so no hidden row shows first.
+ * The rows that nothing switched off hides. The cache keeps the rest, so
+ * nothing is lost to a save, and `all` has them. Waits for the kinds, so no
+ * hidden row shows first.
  */
-function useShownRows<Row extends { domain: string }, Key extends readonly unknown[]>(
+function useShownRows<Row, Key extends readonly unknown[]>(
   options: UseQueryOptions<readonly Row[], Error, readonly Row[], Key>,
-  enabled: boolean,
+  isHidden: (row: Row, off: OffKinds) => boolean,
+  enabled = true,
 ) {
   const off = useOffKinds(enabled)
   const query = useQuery({ ...options, enabled })
   return {
-    data: off.isPending ? undefined : query.data?.filter((row) => !off.domains.has(row.domain)),
+    all: query.data,
+    data: off.isPending ? undefined : query.data?.filter((row) => !isHidden(row, off)),
     error: query.error,
     isPending: query.isPending || off.isPending,
+    off,
     refetch: query.refetch,
   }
 }
 
+const ofHiddenDomain = (row: { domain: string }, off: OffKinds) => off.domains.has(row.domain)
+
 export function useShownProfiles(enabled = true) {
   return useShownRows<QualityProfileRow, readonly ['quality-profiles']>(
     qualityProfilesQuery(),
+    ofHiddenDomain,
     enabled,
   )
 }
@@ -112,7 +119,7 @@ export function useShownProfiles(enabled = true) {
 export function useShownDefinitions() {
   return useShownRows<QualityDefinitionRow, readonly ['quality-definitions']>(
     qualityDefinitionsQuery(),
-    true,
+    ofHiddenDomain,
   )
 }
 
@@ -143,18 +150,12 @@ export function isHiddenFormat(format: CustomFormatRow, off: ReadonlySet<string>
  * see a hidden format: a name already taken, and what an import would meet.
  */
 export function useShownFormats() {
-  const off = useOffKinds()
-  const query = useQuery(customFormatsQuery())
-  const all = query.data
-  const hidden = all?.filter((format) => isHiddenFormat(format, off.owners)) ?? []
-  return {
-    all,
-    data: off.isPending ? undefined : all?.filter((format) => !hidden.includes(format)),
-    hiddenKeys: new Set(hidden.map((format) => format.key)),
-    error: query.error,
-    isPending: query.isPending || off.isPending,
-    refetch: query.refetch,
-  }
+  const rows = useShownRows<CustomFormatRow, readonly ['custom-formats']>(
+    customFormatsQuery(),
+    (format, off) => isHiddenFormat(format, off.owners),
+  )
+  const hidden = rows.all?.filter((format) => isHiddenFormat(format, rows.off.owners)) ?? []
+  return { ...rows, hiddenKeys: new Set(hidden.map((format) => format.key)) }
 }
 
 /**

@@ -107,6 +107,11 @@ test('a media kind switching asks again for every read that depends on kinds', (
 
   expect(changeQueryKeys(switched)).toEqual([
     ['media-kinds'],
+    ['library'],
+    ['calendar'],
+    ['history'],
+    ['activity'],
+    ['search-operations'],
     ['wanted'],
     ['blocklist'],
     ['naming'],
