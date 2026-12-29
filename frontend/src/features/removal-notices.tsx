@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
 import {
+  libraryRemovalQuery,
   libraryRemovalsQuery,
   refreshAfterRemoval,
   startedRemovalsQuery,
@@ -19,8 +20,10 @@ type Followed = { removal: LibraryRemoval; stopped: boolean }
  *
  * A removal is followed from the moment it is seen running or was started
  * here, until its outcome is dismissed or passes. One that had already finished
- * when the page opened is not news. One the host no longer lists was ended by a
- * restart: the host keeps them in memory (ADR-0088).
+ * when the page opened is not news. A finished one may be listed in part or not
+ * at all, when it names titles of a kind switched off, so it is then asked for
+ * by id. One the host does not know even so was ended by a restart: the host
+ * keeps them in memory (ADR-0088).
  */
 export function RemovalNotices() {
   const queryClient = useQueryClient()
@@ -36,12 +39,23 @@ export function RemovalNotices() {
     const follow = [...started, ...data.filter((removal) => removal.running)]
     for (const removal of follow)
       if (!known.has(removal.id)) known.set(removal.id, { removal, stopped: false })
+    const settle = (next: LibraryRemoval, stopped: boolean) => {
+      // Another read may have settled it, or the reader dismissed it, meanwhile.
+      if (known.get(next.id)?.removal.running !== true) return
+      known.set(next.id, { removal: next, stopped })
+      if (!next.running) refreshAfterRemoval(queryClient, next)
+      setShown(inHostOrder(known))
+    }
     for (const [id, { removal }] of known) {
       if (!removal.running) continue
       const latest = listed.get(id)
-      const next = latest ?? { ...removal, running: false }
-      known.set(id, { removal: next, stopped: latest === undefined })
-      if (!next.running) refreshAfterRemoval(queryClient, next)
+      if (latest !== undefined && (latest.running || latest.titles.length >= removal.titles.length))
+        settle(latest, false)
+      else
+        void queryClient.fetchQuery(libraryRemovalQuery(id)).then(
+          (found) => settle(found, false),
+          () => settle(latest ?? { ...removal, running: false }, latest === undefined),
+        )
     }
     setShown(inHostOrder(known))
   }, [data, queryClient, started])

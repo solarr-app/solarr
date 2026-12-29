@@ -769,6 +769,9 @@ export type MediaKindRow = {
   presentationKind: string
   qualityDomain: string
   acquisitionEnabled: boolean
+  /** Whether the host has the kind switched on; only an optional one can be off. */
+  enabled: boolean
+  optional: boolean
 }
 
 export type CustomFormatRow = {
@@ -1293,7 +1296,9 @@ function toSpecification(row: SpecificationResponse): SpecificationRow {
 export function toMediaKind(row: MediaKindResponse): MediaKindRow {
   return {
     acquisitionEnabled: row.acquisition_enabled,
+    enabled: row.enabled,
     id: row.id,
+    optional: row.optional,
     presentationKind: row.presentation_kind,
     qualityDomain: row.quality_domain,
   }

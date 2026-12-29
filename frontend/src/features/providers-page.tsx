@@ -6,6 +6,7 @@ import { useRemoveProvider, useSaveProvider, useTestProvider } from '../api/muta
 import type { ProviderKind } from '../api/providers'
 import { pluginsQuery, providerInstancesQuery, tagsQuery } from '../api/queries'
 import type { PluginInstanceRow, PluginManifestRow } from '../api/reads'
+import { useShownSchema } from './media-kinds'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
@@ -555,6 +556,7 @@ function ProviderForm({
   const test = useTestProvider()
   const queryClient = useQueryClient()
   const schema = manifest.configurationSchema
+  const shownSchema = useShownSchema(schema)
   const stored = instance?.configuration ?? {}
   // The page has already read this kind's instances, so this is the cache.
   const siblings = useQuery(providerInstancesQuery(kind)).data ?? []
@@ -604,7 +606,7 @@ function ProviderForm({
   // it refused; the general error area is for what the field cannot say.
   const clashRefused = codedRefusal(save.error, 'name_taken') !== null
   const nameRefused = clashRefused && save.variables?.name === name.trim()
-  const problems = schemaProblems(t, schema, values, retained)
+  const problems = schemaProblems(t, shownSchema, values, retained)
   /** Whether the values may be sent; if not, the form says why. */
   const ready = () => {
     if (problems.size === 0) return true
@@ -709,7 +711,7 @@ function ProviderForm({
         labelFor={(field) => fieldLabel(t, field)}
         onChange={setValues}
         satisfied={retained}
-        schema={schema}
+        schema={shownSchema}
         showErrors={showErrors}
         value={values}
         widgets={{ writeOnly: secretField }}

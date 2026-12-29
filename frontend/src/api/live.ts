@@ -87,7 +87,14 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
 /** The keys a scope's notice reaches besides its own. */
 const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
   activity: [['search-operations']],
-  'media-kinds': [['wanted'], ['blocklist'], ['naming'], ['metadata-search']],
+  'media-kinds': [
+    ['wanted'],
+    ['blocklist'],
+    ['naming'],
+    ['metadata-search'],
+    // The first switch-on can add a metadata source.
+    ['providers', 'metadata-provider'],
+  ],
 }
 
 /**

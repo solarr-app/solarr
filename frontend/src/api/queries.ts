@@ -1044,18 +1044,28 @@ export const qualitySizesQuery = () =>
   })
 
 /**
- * The media kinds the host runs, the owners its titles are filed under.
- *
- * Listed rather than known: a format is scoped to some of them, and
- * a later media module is one more entry here, not a client release.
+ * Every media kind the host knows, switched off ones included: what General
+ * offers to switch, and what tells hidden apart from unheard of. Pages that
+ * show kinds read `mediaKindsQuery`.
  */
-export const mediaKindsQuery = () =>
+export const allMediaKindsQuery = () =>
   queryOptions({
     queryKey: ['media-kinds'] as const,
     queryFn: async (): Promise<readonly MediaKindRow[]> =>
       (await listMediaKinds(reading())).data.map(toMediaKind),
     staleTime: Infinity,
   })
+
+const enabledKinds = (kinds: readonly MediaKindRow[]) => kinds.filter((kind) => kind.enabled)
+
+/**
+ * The media kinds the host runs, the owners its titles are filed under.
+ *
+ * Listed rather than known: a format is scoped to some of them, and
+ * a later media module is one more entry here, not a client release. One
+ * that is switched off is not among them.
+ */
+export const mediaKindsQuery = () => queryOptions({ ...allMediaKindsQuery(), select: enabledKinds })
 
 export const customFormatsQuery = () =>
   queryOptions({

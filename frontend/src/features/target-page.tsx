@@ -8,14 +8,14 @@ import {
   useSaveTargetTags,
   useSetAvailability,
 } from '../api/mutations'
-import { mediaKindsQuery, qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
+import { qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
 import type { TargetAvailability, TargetDetail } from '../api/reads'
 import { stageLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../shell/page-title'
 import { usePermission } from '../shell/permissions'
 import { Button, LongText, OptionsPopover, Panel, Poster, Select } from '../ui'
-import { domainOfOwner, profilesFor } from './media-kinds'
+import { profilesFor, useDomainOfOwner } from './media-kinds'
 import { ReadState } from './read-state'
 import { titleWithYear } from './subject'
 import { TagChoices } from './tag-choices'
@@ -283,8 +283,8 @@ function ProfileControl({ detail }: Readonly<{ detail: TargetDetail }>) {
   const profiles = useQuery(qualityProfilesQuery())
   const save = useSaveQualityProfileAssignment()
   const known = profiles.data ?? []
-  const kinds = useQuery(mediaKindsQuery())
-  const offered = profilesFor(known, domainOfOwner(kinds.data, detail.owner))
+  const domainOfOwner = useDomainOfOwner()
+  const offered = profilesFor(known, domainOfOwner(detail.owner))
   const assigned = detail.assignedProfile
   // The host states assignments as profile keys. A key whose profile this page
   // has not read is shown as itself rather than hidden: an assignment to a

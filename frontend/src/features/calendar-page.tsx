@@ -8,7 +8,7 @@ import { calendarQuery, targetQuery } from '../api/queries'
 import type { CalendarRow, CalendarWindow } from '../api/reads'
 import { useMediaQuery } from '../design/use-media-query'
 import { FilterBar, KindFilter, MonitoredFilter } from './filters'
-import { useAcquisition } from './media-kinds'
+import { useAcquisition, useShownSearch } from './media-kinds'
 import { ReadState } from './read-state'
 import { itemName } from './subject'
 import { WriteState } from './write-state'
@@ -122,7 +122,8 @@ const stateHintKey: Readonly<Record<CalendarState, MessageKey>> = {
   upcoming: 'calendar.legend.upcoming',
 }
 
-export function CalendarPage({ firstDay, onSearch, search }: CalendarPageProps) {
+export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPageProps) {
+  const search = useShownSearch(asked)
   const t = useTranslate()
   const { formatDateTime } = useI18n()
   const window = calendarWindowOf(search.view, search.anchor, {

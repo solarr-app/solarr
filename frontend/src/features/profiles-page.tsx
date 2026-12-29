@@ -1,12 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import {
-  customFormatsQuery,
-  mediaKindsQuery,
-  qualityDefinitionsQuery,
-  qualityProfilesQuery,
-} from '../api/queries'
+import { customFormatsQuery, mediaKindsQuery } from '../api/queries'
 import type {
   CustomFormatRow,
   MediaKindRow,
@@ -14,6 +9,7 @@ import type {
   QualityProfileRow,
 } from '../api/reads'
 import { useRemoveQualityProfile, useSaveQualityProfile } from '../api/mutations'
+import { useShownDefinitions, useShownProfiles } from './media-kinds'
 import { profileStarts, startTerms } from './profile-starts'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
@@ -56,8 +52,8 @@ import {
  */
 export function ProfilesPage() {
   const t = useTranslate()
-  const profiles = useQuery(qualityProfilesQuery())
-  const definitions = useQuery(qualityDefinitionsQuery())
+  const profiles = useShownProfiles()
+  const definitions = useShownDefinitions()
   const formats = useQuery(customFormatsQuery())
   // Which quality domain each media kind, and so each custom format, is graded in.
   const kinds = useQuery(mediaKindsQuery())

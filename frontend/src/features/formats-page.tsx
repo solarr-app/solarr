@@ -10,7 +10,7 @@ import {
   useTestFormats,
   useTranslateCustomFormats,
 } from '../api/mutations'
-import { customFormatsQuery, mediaKindsQuery, qualityProfilesQuery } from '../api/queries'
+import { customFormatsQuery, mediaKindsQuery } from '../api/queries'
 import type {
   CustomFormatRow,
   FormatTestResult,
@@ -24,6 +24,7 @@ import type {
   SpecificationLossResponse,
   TranslatedFormatResponse,
 } from '../api/generated/types.gen'
+import { useOffKinds, useShownProfiles } from './media-kinds'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
@@ -217,6 +218,8 @@ function FormatEntry({
 }>) {
   const t = useTranslate()
   const { formatList } = useI18n()
+  const off = useOffKinds()
+  const shownScope = row.mediaKinds.filter((kind) => !off.owners.has(kind))
   return (
     <Disclosure
       actions={
@@ -233,10 +236,12 @@ function FormatEntry({
           {/* Covering every known kind is the default, so only a narrower scope is marked.
             Hide the badge while the host's media kinds have not loaded so formats are not
             falsely marked as restricted. */}
-          {knownKinds.length === 0 || coversAllKinds(row.mediaKinds, knownKinds) ? null : (
+          {knownKinds.length === 0 ||
+          shownScope.length === 0 ||
+          coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
-                kinds: formatList(row.mediaKinds.map((kind) => mediaKindLabel(t, kind))),
+                kinds: formatList(shownScope.map((kind) => mediaKindLabel(t, kind))),
               })}
             </Badge>
           )}
@@ -575,7 +580,8 @@ function MediaKindsField({
                 const chosen = kinds.filter((entry) =>
                   entry === kind ? next : ticked.includes(entry),
                 )
-                onChange(chosen)
+                // A kind with no box here keeps its place in the scope.
+                onChange([...chosen, ...value.filter((entry) => !kinds.includes(entry))])
               }}
             />
           )
@@ -699,7 +705,7 @@ function SpecificationFields({
  */
 function ReleaseTester() {
   const t = useTranslate()
-  const profiles = useQuery(qualityProfilesQuery())
+  const profiles = useShownProfiles()
   const kinds = (useQuery(mediaKindsQuery()).data ?? []).map((kind) => kind.id)
   const test = useTestFormats()
   const [title, setTitle] = useState('')
@@ -1379,6 +1385,7 @@ function FormatImport({
   const hostKinds = useQuery(mediaKindsQuery()).data ?? []
   const kinds = hostKinds.map((kind) => kind.id)
   const defaultKinds = videoDomainKinds(hostKinds)
+  const off = useOffKinds()
   const translate = useTranslateCustomFormats()
   const importOne = useImportCustomFormats()
   const save = useSaveCustomFormat()
@@ -1466,7 +1473,7 @@ function FormatImport({
       replace &&
       format.conflict &&
       document !== undefined &&
-      judgesBeyond(landed, mediaKinds, kinds)
+      judgesBeyond(landed, mediaKinds, [...kinds, ...off.owners])
     ) {
       // Rewriting it would change what the other kinds judge too. Only the
       // host can give the chosen kinds their own copy in one write.

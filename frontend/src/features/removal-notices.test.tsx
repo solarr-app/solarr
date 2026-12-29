@@ -14,14 +14,21 @@ import { RemovalNotices } from './removal-notices'
 type Listing = () => Response | Promise<Response>
 
 /** A host whose list of removals is whatever `answer` last said. */
-function stubHost(first: readonly LibraryRemovalResponse[]) {
+function stubHost(
+  first: readonly LibraryRemovalResponse[],
+  /** What the host answers for one removal asked by id; it knows none unless given. */
+  known: Readonly<Record<string, LibraryRemovalResponse>> = {},
+) {
   let listing: Listing = () => Response.json(first)
   const started: LibraryRemovalResponse[] = []
   let asked = 0
   vi.stubGlobal(
     'fetch',
     vi.fn((request: Request) => {
-      if (new URL(request.url).pathname !== '/api/v1/library-removals')
+      const path = new URL(request.url).pathname
+      const one = known[path.replace('/api/v1/library-removals/', '')]
+      if (one !== undefined) return Promise.resolve(Response.json(one))
+      if (path !== '/api/v1/library-removals')
         return Promise.resolve(Response.json({ detail: 'no route' }, { status: 404 }))
       if (request.method === 'POST')
         return Promise.resolve(Response.json(started.shift(), { status: 202 }))
@@ -262,4 +269,34 @@ test('the removal the host works on is the one said to run, whichever was seen f
 
   expect(await screen.findByText('Removing A Film')).toBeInTheDocument()
   expect(screen.getByText('Waiting to remove B Show')).toBeInTheDocument()
+})
+
+test('a removal the list leaves out is asked for before it is called stopped', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const host = stubHost([running()], { one: removed() })
+  mount()
+  await screen.findByText('Removing The Show')
+
+  host.answer([])
+  await advance(REMOVAL_POLL_MS * 2)
+
+  expect(await screen.findByText('The Show was removed.')).toBeInTheDocument()
+  expect(screen.queryByText(/The removal stopped/)).not.toBeInTheDocument()
+})
+
+test('a finished removal the list names only in part is reported whole', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const titles = (state: 'pending' | 'removed') => [
+    removalTitle('tv/show', 'The Show', { state }),
+    removalTitle('audiobook/book', 'The Book', { state }),
+  ]
+  const whole = removal('one', 'finished', titles('removed'))
+  const host = stubHost([removal('one', 'running', titles('pending'))], { one: whole })
+  mount()
+  await screen.findByRole('status')
+
+  host.answer([{ ...whole, titles: whole.titles.slice(0, 1) }])
+  await advance(REMOVAL_POLL_MS * 2)
+
+  expect(await screen.findByText(/2 of 2/)).toBeInTheDocument()
 })

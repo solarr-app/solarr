@@ -27,6 +27,7 @@ import {
   type LibrarySortValue,
 } from './filters'
 import { EmptyLibrary } from './empty-library'
+import { useShownSearch } from './media-kinds'
 import { ReadState } from './read-state'
 import { FieldCell, FieldFact, MonitoredPill, numericField } from './library-field-values'
 import {
@@ -81,7 +82,8 @@ export type LibraryPageProps = {
  * The route fills in what a URL leaves out from what the reader last chose
  * here (ADR-0068), and remembers each change made on the page.
  */
-export function LibraryPage({ onSearch, search }: LibraryPageProps) {
+export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
+  const search = useShownSearch(asked)
   const t = useTranslate()
   const update = onSearch
   const query = useInfiniteQuery(libraryInfiniteQuery(libraryHostFilters(search)))

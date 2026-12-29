@@ -13,6 +13,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import { hostBaseUrl } from './deployment'
 import { installHostErrors, retryTransient } from './host-error'
+import { changeQueryKeys } from './live'
 
 import { recordSubmittedSearch } from './submitted-searches'
 import { providerOperations, type ProviderKind } from './providers'
@@ -26,6 +27,7 @@ import {
   toCustomFormat,
   toFormatTest,
   toInstanceTest,
+  toMediaKind,
   toPluginInstance,
   toQualityProfile,
   toQueueRow,
@@ -44,6 +46,7 @@ import {
   type CustomFormatRow,
   type FormatTestResult,
   type InstanceTestResult,
+  type MediaKindRow,
   type MetadataCandidate,
   type PluginInstanceRow,
   type QualityProfileRow,
@@ -65,6 +68,7 @@ import {
   addLibraryTarget,
   addQualityProfile,
   addRootFolder,
+  updateMediaKind,
   assignQualityProfile,
   blockReleases,
   bulkEditTargets,
@@ -1912,6 +1916,34 @@ export function useRunManualImport(): UseMutationResult<
       void queryClient.invalidateQueries({ queryKey: ['library'] })
       void queryClient.invalidateQueries({ queryKey: ['target'] })
       void queryClient.invalidateQueries({ queryKey: ['wanted'] })
+    },
+    retry: false,
+  })
+}
+
+export type MediaKindSwitch = { owner: string; enabled: boolean }
+
+/**
+ * Switch an optional media kind on or off.
+ *
+ * What depends on kinds is asked again here rather than left to the change
+ * feed, which may be down: the same reads its notices would name.
+ */
+export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, MediaKindSwitch> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ enabled, owner }: MediaKindSwitch): Promise<MediaKindRow> =>
+      toMediaKind(
+        (await updateMediaKind({ ...writing(), body: { enabled }, path: { owner } })).data,
+      ),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<readonly MediaKindRow[]>(['media-kinds'], (kinds) =>
+        kinds?.map((kind) => (kind.id === saved.id ? saved : kind)),
+      )
+      const scopes = ['media-kinds', 'library', 'calendar', 'history', 'activity']
+      for (const scope of scopes)
+        for (const queryKey of changeQueryKeys({ key: null, owner: null, scope, seq: 0 }))
+          void queryClient.invalidateQueries({ queryKey })
     },
     retry: false,
   })

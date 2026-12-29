@@ -620,12 +620,14 @@ const bothKinds = json([
     presentation_kind: 'movie',
     quality_domain: 'video',
     acquisition_enabled: true,
+    enabled: true,
   },
   {
     id: 'tv',
     presentation_kind: 'series',
     quality_domain: 'video',
     acquisition_enabled: true,
+    enabled: true,
   },
 ])
 
@@ -1374,18 +1376,21 @@ test('formats do not badge video-domain formats', async () => {
       presentation_kind: 'audiobook',
       quality_domain: 'audiobook',
       acquisition_enabled: false,
+      enabled: true,
     },
     {
       id: 'movie',
       presentation_kind: 'movie',
       quality_domain: 'video',
       acquisition_enabled: true,
+      enabled: true,
     },
     {
       id: 'tv',
       presentation_kind: 'series',
       quality_domain: 'video',
       acquisition_enabled: true,
+      enabled: true,
     },
   ])
   const { requests } = stubHost({

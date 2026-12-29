@@ -111,6 +111,7 @@ test('a media kind switching asks again for every read that depends on kinds', (
     ['blocklist'],
     ['naming'],
     ['metadata-search'],
+    ['providers', 'metadata-provider'],
   ])
 })
 
