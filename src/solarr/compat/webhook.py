@@ -1,4 +1,4 @@
-"""Sonarr/Radarr webhook notifier and their upstream payload vocabulary."""
+"""The webhook notifier: Sonarr's and Radarr's upstream payloads, and Solarr's own."""
 
 from __future__ import annotations
 
@@ -69,8 +69,8 @@ class WebhookNotifier:
         self._timeout = float(configuration.get("timeout", "10"))
         if "header" in configuration and self._secret is None:
             raise ValueError("webhook header requires a secret")
-        if self._surface not in ("sonarr", "radarr"):
-            raise ValueError("webhook surface must be sonarr or radarr")
+        if self._surface not in _PAYLOADS:
+            raise ValueError("webhook surface must be sonarr, radarr or solarr")
 
     def probe(self) -> ProbeResult:
         request = Request(self._url, method="HEAD")
@@ -89,10 +89,10 @@ class WebhookNotifier:
         if not isinstance(event.payload, ImportNotificationPayload):
             raise TypeError("webhook notifier requires an import notification payload")
         payload = event.payload
-        body = json.dumps(
-            _sonarr_payload(payload) if self._surface == "sonarr" else _radarr_payload(payload),
-            separators=(",", ":"),
-        ).encode()
+        # Neither upstream shape can say what an audiobook is (ADR-0090).
+        if self._surface != "solarr" and payload.subject.kind is NotificationSubjectKind.AUDIOBOOK:
+            return
+        body = json.dumps(_PAYLOADS[self._surface](payload), separators=(",", ":")).encode()
         headers = {"Content-Type": "application/json"}
         if self._secret is not None:
             headers[self._header] = self._secret
@@ -147,6 +147,30 @@ def _radarr_payload(payload: ImportNotificationPayload) -> dict[str, object]:
         "movieFile": _file(payload.file, include_indexer_flags=True),
         "release": _release(payload.release, include_release_type=False),
     }
+
+
+def _solarr_payload(payload: ImportNotificationPayload) -> dict[str, object]:
+    """One shape for every kind, in Solarr's own words."""
+
+    subject = payload.subject
+    return {
+        "eventType": "import",
+        "kind": subject.kind.value,
+        "title": subject.title,
+        "authors": list(subject.authors),
+        "narrators": list(subject.narrators),
+        "year": subject.year or None,
+        "path": subject.path,
+        "files": list(payload.file.files),
+        "quality": payload.file.quality,
+        "release": payload.release.title,
+        "indexer": payload.release.indexer,
+        "downloadClient": payload.download.client,
+        "isUpgrade": payload.is_upgrade,
+    }
+
+
+_PAYLOADS = {"sonarr": _sonarr_payload, "radarr": _radarr_payload, "solarr": _solarr_payload}
 
 
 def _series(subject: NotificationSubject) -> dict[str, object]:
@@ -264,7 +288,7 @@ definition = NotifierDefinition(
         1,
         "1.0.0",
         1,
-        frozenset({"probe", "notify", "webhook"}),
+        frozenset({"probe", "notify", "webhook", "movie", "series", "audiobook"}),
         (
             ConfigField(
                 "url",
@@ -276,7 +300,11 @@ definition = NotifierDefinition(
                 "surface",
                 label="Payload format",
                 help="Which application's webhook body the receiver expects.",
-                choices=(ConfigChoice("sonarr", "Sonarr"), ConfigChoice("radarr", "Radarr")),
+                choices=(
+                    ConfigChoice("sonarr", "Sonarr"),
+                    ConfigChoice("radarr", "Radarr"),
+                    ConfigChoice("solarr", "Solarr"),
+                ),
             ),
             ConfigField(
                 "secret",

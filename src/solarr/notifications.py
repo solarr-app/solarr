@@ -11,11 +11,29 @@ from solarr.lifecycle import InstanceStatus, PluginInstanceService
 from solarr.plugin_channel import PluginChannel
 from solarr.plugins import ActivationError, PluginRegistry
 from solarr.storage import PluginInstanceStore
-from solarr_plugin_api import NotificationEvent, Notifier
+from solarr_plugin_api import (
+    ImportNotificationPayload,
+    NotificationEvent,
+    NotificationSubjectKind,
+    Notifier,
+)
 
 __all__ = ["InstanceStatus", "NotifierService"]
 
 logger = logging.getLogger(__name__)
+
+#: The subject kinds every notifier has had since the contract began.
+_EVERY_NOTIFIER = frozenset({NotificationSubjectKind.MOVIE, NotificationSubjectKind.SERIES})
+
+
+def _required_capabilities(event: NotificationEvent) -> frozenset[str]:
+    payload = event.payload
+    if (
+        isinstance(payload, ImportNotificationPayload)
+        and payload.subject.kind not in _EVERY_NOTIFIER
+    ):
+        return frozenset({"notify", payload.subject.kind.value})
+    return frozenset({"notify"})
 
 
 class NotifierService(PluginInstanceService[Notifier]):
@@ -39,7 +57,7 @@ class NotifierService(PluginInstanceService[Notifier]):
     def broadcast(self, event: NotificationEvent) -> tuple[str, ...]:
         """Deliver to each enabled configured notifier and return its instance keys."""
 
-        keys = self.capable_keys(frozenset({"notify"}))
+        keys = self.capable_keys(_required_capabilities(event))
         delivered: list[str] = []
         for key in keys:
             selection = self._store.get(key).notification_events

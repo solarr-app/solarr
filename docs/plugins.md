@@ -190,6 +190,24 @@ that kind is switched off:
 ConfigField("audiobook_categories", False, label="Audiobook categories", media_kind="audiobook")
 ```
 
+### Notifiers and media kinds
+
+A notification is an `ImportNotificationPayload`, and its subject's `kind` says
+what was imported. Every notifier is sent `movie` and `series` imports. It is
+sent another kind only when its manifest capabilities name it:
+
+```python
+frozenset({"probe", "notify", "movie", "series", "audiobook"})
+```
+
+Name `movie` and `series` too: the web app does not offer a plugin whose
+capabilities name only media kinds that are switched off.
+
+An audiobook subject has a `key` and no numeric `id` (it is 0); its `year` is 0
+when unknown, and it has `authors` and `narrators` and no `items`. `file.files`
+lists every placed file. For a book of several files, `file.path` is the book's
+folder and `file.size` their total.
+
 ### Change your settings
 
 Solarr stores each connection's settings with the manifest's configuration version (the

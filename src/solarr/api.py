@@ -86,6 +86,7 @@ from solarr.file_organization import FileOrganizationService, ManagedLocation
 from solarr.files import paths_of
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
 from solarr.host import DatabaseLease, HostApiKey, WriteCoordinator
+from solarr.import_notifications import ImportNotifications
 from solarr.indexers import IndexerService
 from solarr.jobs import JobService
 from solarr.library import (
@@ -894,8 +895,12 @@ def create_app(
                 finish_retiring=partial(imports.units.finish_all, "retiring"),
             )
 
+            import_notifications = ImportNotifications(
+                compat_events, lambda: app.state.runtime, media_types
+            )
+
             def dispatch_notification(event: ImportCompleted) -> None:
-                notification = compat_events.notification(event)
+                notification = import_notifications.notification(event)
                 if notification is not None:
                     notifiers.dispatch(notification)
 

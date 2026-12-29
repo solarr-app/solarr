@@ -72,6 +72,14 @@ class CompatImportEvents:
     def __init__(self, events: EventBus, resolve: Resolve) -> None:
         self._events = events
         self._resolve = resolve
+        #: The kinds a compatibility surface has a shape for.
+        self._parts = {
+            "movie": self._movie_notification_parts,
+            "tv": self._series_notification_parts,
+        }
+
+    def handles(self, owner: str) -> bool:
+        return owner in self._parts
 
     def subscribe(self, surface: str, listener: EventListener) -> Unsubscribe:
         def imported(event: ImportCompleted) -> None:
@@ -90,10 +98,7 @@ class CompatImportEvents:
         """Build a provider-neutral notification from state committed by the import."""
 
         reads = self._resolve()
-        project = {
-            "movie": self._movie_notification_parts,
-            "tv": self._series_notification_parts,
-        }.get(event.record.target.owner)
+        project = self._parts.get(event.record.target.owner)
         if project is None:
             return None
         subject, items, file = project(reads, event)
@@ -314,4 +319,5 @@ def _file(row: Mapping[str, object] | None, source_path: str) -> NotificationFil
         _string(row, "sceneName") or relative_path,
         max(_integer(row, "size"), 0),
         datetime.now(UTC),
+        files=(path,),
     )

@@ -1038,6 +1038,7 @@ def test_installed_plugins_and_their_fields_are_discoverable(tmp_path: Path) -> 
     assert surface["oneOf"] == [
         {"const": "sonarr", "title": "Sonarr"},
         {"const": "radarr", "title": "Radarr"},
+        {"const": "solarr", "title": "Solarr"},
     ]
     assert unknown.status_code == 422
 

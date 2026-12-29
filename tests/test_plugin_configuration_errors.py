@@ -102,7 +102,7 @@ _REFUSALS: tuple[tuple[str, dict[str, str], str], ...] = (
     ("org.solarr.tvmaze", {"base_url": "tvmaze.example"}, "TVmaze base URL must be an http or https URL"),
     ("org.solarr.webhook", {"url": "hooks.example", "surface": "sonarr"}, "webhook URL must be an absolute HTTP URL"),
     ("org.solarr.webhook", {"url": "https://hooks.example", "surface": "sonarr", "header": "X-Secret"}, "webhook header requires a secret"),
-    ("org.solarr.webhook", {"url": "https://hooks.example", "surface": "lidarr"}, "webhook surface must be sonarr or radarr"),
+    ("org.solarr.webhook", {"url": "https://hooks.example", "surface": "lidarr"}, "webhook surface must be sonarr, radarr or solarr"),
     ("org.solarr.jellyfin", {"base_url": "jellyfin.example.com", "api_key": _SECRET}, "Jellyfin base URL must be an http or https URL"),
     ("org.solarr.jellyfin", {"base_url": "https://jellyfin.example.com/?a=1", "api_key": _SECRET}, "Jellyfin base URL cannot contain a query or fragment"),
     ("org.solarr.jellyfin", {"base_url": f"https://admin:{_SECRET}@jellyfin.example.com", "api_key": _SECRET}, "invalid HTTP destination"),

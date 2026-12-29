@@ -1,6 +1,6 @@
 # ADR-0092: audiobook acquisition
 
-- Status: accepted; implemented, except notifications
+- Status: accepted; implemented
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -103,10 +103,16 @@ person's value alone. When no indexer searches for audiobooks, a search says so.
 
 ### Notifications
 
-Audiobook imports announce nothing yet. When they do, they cover imports and
-upgrades but not grabs, which Solarr announces for no kind. This narrows the
+Audiobook imports and upgrades are announced. Grabs are not, for any kind. This
+narrows the
 [audiobook design](../superpowers/specs/2026-12-27-audiobook-support-design.md)
 §7, which also names grabs.
+
+Sonarr and Radarr webhook formats cannot state a book, so they send nothing for
+one ([ADR-0090](0090-media-reader-seam-and-quality-domains.md)); the webhook's
+`solarr` format states every kind. A notifier is sent a kind other than movies
+and series only when its manifest capabilities name it, so one written before
+this never receives a shape it does not know.
 
 ## Alternatives considered
 

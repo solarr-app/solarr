@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import logging
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import ClassVar, cast
@@ -13,7 +15,12 @@ import pytest
 from solarr.host import WriteCoordinator
 from solarr.notifications import NotifierService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import ActivationError, ConfigurationError, discover_notifiers
+from solarr.plugins import (
+    ActivationError,
+    ConfigurationError,
+    PluginRegistry,
+    discover_notifiers,
+)
 from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
 from solarr_plugin_api import (
     NOTIFIER_KIND,
@@ -174,6 +181,211 @@ def _event(surface: str) -> NotificationEvent:
     )
 
 
+def _audiobook_event(*, year: int = 1965) -> NotificationEvent:
+    folder = "/books/Frank Herbert/Dune"
+    parts = (f"{folder}/01 - Dune.mp3", f"{folder}/02 - Dune.mp3")
+    return NotificationEvent(
+        "download.imported",
+        datetime(2026, 8, 23, 12, 30, tzinfo=UTC),
+        ImportNotificationPayload(
+            "Solarr",
+            "",
+            NotificationSubject(
+                NotificationSubjectKind.AUDIOBOOK,
+                0,
+                "Dune",
+                year,
+                folder,
+                {"audible": "com:B002V1OF70"},
+                key="b1",
+                authors=("Frank Herbert",),
+                narrators=("Scott Brick",),
+            ),
+            (),
+            NotificationFile(
+                7,
+                "Frank Herbert/Dune",
+                folder,
+                "/downloads/Dune/01.mp3",
+                "MP3 Standard",
+                1,
+                "",
+                "Dune by Frank Herbert [MP3]",
+                600,
+                datetime(2026, 8, 23, 12, 29, tzinfo=UTC),
+                files=parts,
+            ),
+            NotificationRelease("Dune by Frank Herbert [MP3]", "NZBgeek", 700),
+            NotificationDownload("SABnzbd", "Usenet", "nzo-controlled-id"),
+            False,
+        ),
+    )
+
+
+def _with_files(event: NotificationEvent) -> NotificationEvent:
+    payload = event.payload
+    assert isinstance(payload, ImportNotificationPayload)
+    file = replace(payload.file, files=(payload.file.path,))
+    return replace(event, payload=replace(payload, file=file))
+
+
+@pytest.mark.parametrize(
+    ("event", "body"),
+    (
+        (
+            _audiobook_event(),
+            {
+                "eventType": "import",
+                "kind": "audiobook",
+                "title": "Dune",
+                "authors": ["Frank Herbert"],
+                "narrators": ["Scott Brick"],
+                "year": 1965,
+                "path": "/books/Frank Herbert/Dune",
+                "files": [
+                    "/books/Frank Herbert/Dune/01 - Dune.mp3",
+                    "/books/Frank Herbert/Dune/02 - Dune.mp3",
+                ],
+                "quality": "MP3 Standard",
+                "release": "Dune by Frank Herbert [MP3]",
+                "indexer": "NZBgeek",
+                "downloadClient": "SABnzbd",
+                "isUpgrade": False,
+            },
+        ),
+        (
+            _with_files(_event("radarr")),
+            {
+                "eventType": "import",
+                "kind": "movie",
+                "title": "The Matrix",
+                "authors": [],
+                "narrators": [],
+                "year": 1999,
+                "path": "/movies/The Matrix (1999)",
+                "files": ["/movies/The Matrix (1999)/The Matrix (1999).mkv"],
+                "quality": "Bluray-1080p",
+                "release": "The.Matrix.1999.1080p.BluRay.x264-GROUP",
+                "indexer": "NZBgeek",
+                "downloadClient": "SABnzbd",
+                "isUpgrade": True,
+            },
+        ),
+        (
+            _event("sonarr"),
+            {
+                "eventType": "import",
+                "kind": "series",
+                "title": "Breaking Bad",
+                "authors": [],
+                "narrators": [],
+                "year": 2008,
+                "path": "/tv/Breaking Bad",
+                "files": [],
+                "quality": "HDTV-720p",
+                "release": "Breaking.Bad.S01E01.720p-GROUP",
+                "indexer": "NZBgeek",
+                "downloadClient": "SABnzbd",
+                "isUpgrade": True,
+            },
+        ),
+    ),
+    ids=("audiobook", "movie", "series"),
+)
+def test_solarr_webhook_posts_every_kind(
+    webhook_server: str, event: NotificationEvent, body: dict[str, object]
+) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.webhook", 1, {"url": webhook_server, "surface": "solarr"}
+    )
+
+    adapter.notify(event)
+
+    assert _WebhookHandler.bodies == [body]
+
+
+def test_solarr_webhook_says_null_for_an_unknown_year(webhook_server: str) -> None:
+    adapter, _ = _registry().activate(
+        "org.solarr.webhook", 1, {"url": webhook_server, "surface": "solarr"}
+    )
+
+    adapter.notify(_audiobook_event(year=0))
+
+    [body] = _WebhookHandler.bodies
+    assert isinstance(body, dict) and body["year"] is None
+
+
+@pytest.mark.parametrize("surface", ("sonarr", "radarr"))
+def test_sonarr_and_radarr_webhooks_never_send_audiobooks(
+    tmp_path: Path, webhook_server: str, surface: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with _service(tmp_path, _registry()) as service:
+        service.add(_instance("webhook", {"url": webhook_server, "surface": surface}))
+
+        with caplog.at_level(logging.WARNING):
+            assert service.broadcast(_audiobook_event()) == ("webhook",)
+
+    assert _WebhookHandler.bodies == []
+    assert caplog.records == []
+
+
+def test_a_notifier_without_the_capability_never_sees_a_book(
+    tmp_path: Path, webhook_server: str
+) -> None:
+    _RecordingNotifier.seen.clear()
+    registry = discover_notifiers(
+        (
+            entry_point("webhook", "solarr.compat.webhook:definition", "solarr.notifiers"),
+            entry_point(
+                "recording",
+                "tests.test_notifier_conformance:recording_definition",
+                "solarr.notifiers",
+            ),
+        )
+    )
+    with _service(tmp_path, registry) as service:
+        service.add(_instance("webhook", {"url": webhook_server, "surface": "solarr"}))
+        service.add(PluginInstance(None, "old", "Old", "example.recording.notifier", 1, {}))
+
+        assert service.broadcast(_audiobook_event()) == ("webhook",)
+        assert _RecordingNotifier.seen == []
+        assert service.broadcast(_event("radarr")) == ("webhook", "old")
+    assert len(_RecordingNotifier.seen) == 1
+
+
+def test_the_webhook_is_offered_while_audiobooks_are_off() -> None:
+    # The web app offers no plugin whose capabilities name only kinds that are
+    # off, so naming audiobooks means naming the others too.
+    [manifest] = _registry().manifests
+
+    assert {"movie", "series", "audiobook"} <= manifest.capabilities
+
+
+def test_subject_rules_per_kind() -> None:
+    def subject(
+        kind: NotificationSubjectKind, ident: int, year: int, key: str = ""
+    ) -> NotificationSubject:
+        return NotificationSubject(kind, ident, "Title", year, "/path", {}, key=key)
+
+    for kind in (NotificationSubjectKind.MOVIE, NotificationSubjectKind.SERIES):
+        subject(kind, 1, 2000)
+        for ident, year in ((0, 2000), (1, 0)):
+            with pytest.raises(ValueError, match="must be positive"):
+                subject(kind, ident, year)
+    subject(NotificationSubjectKind.AUDIOBOOK, 0, 0, "b1")
+    with pytest.raises(ValueError, match="key"):
+        subject(NotificationSubjectKind.AUDIOBOOK, 0, 0)
+    for ident, year in ((-1, 0), (0, -1)):
+        with pytest.raises(ValueError, match="negative"):
+            subject(NotificationSubjectKind.AUDIOBOOK, ident, year, "b1")
+
+    payload = _audiobook_event().payload
+    assert isinstance(payload, ImportNotificationPayload)
+    item = NotificationItem(1, "Chapter", 1, 0, 1, {})
+    with pytest.raises(ValueError, match="cannot contain"):
+        replace(payload, items=(item,))
+
+
 @pytest.mark.parametrize("surface", ("sonarr", "radarr"))
 def test_webhook_maps_neutral_import_to_exact_arr_payload(
     webhook_server: str, surface: str
@@ -263,7 +475,9 @@ def test_webhook_rejects_non_http_urls_and_header_without_secret() -> None:
                 "header": "X-Secret",
             },
         )
-    with pytest.raises(ConfigurationError, match="webhook surface must be sonarr or radarr"):
+    with pytest.raises(
+        ConfigurationError, match="webhook surface must be sonarr, radarr or solarr"
+    ):
         registry.activate(
             "org.solarr.webhook",
             1,
@@ -301,6 +515,61 @@ failing_definition = NotifierDefinition(
     ),
     _failing_factory,
 )
+
+
+class _RecordingNotifier:
+    """A notifier written before audiobooks: it names no kind it takes."""
+
+    seen: ClassVar[list[NotificationEvent]] = []
+
+    def __init__(self, configuration: Mapping[str, str]) -> None:
+        del configuration
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(True, "ok")
+
+    def notify(self, event: NotificationEvent) -> None:
+        self.seen.append(event)
+
+
+def _recording_factory(configuration: Mapping[str, str]) -> Notifier:
+    return _RecordingNotifier(configuration)
+
+
+recording_definition = NotifierDefinition(
+    PluginManifest(
+        "example.recording.notifier",
+        1,
+        "1.0.0",
+        1,
+        frozenset({"probe", "notify"}),
+        (),
+        kind=NOTIFIER_KIND,
+    ),
+    _recording_factory,
+)
+
+
+@contextmanager
+def _service(tmp_path: Path, registry: PluginRegistry[Notifier]) -> Generator[NotifierService]:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    service = NotifierService(
+        registry,
+        PluginInstanceStore(engine, kind=NOTIFIER_KIND),
+        WriteCoordinator(),
+        channel=InProcessPluginChannel(),
+    )
+    try:
+        yield service
+    finally:
+        service.shutdown()
+        engine.dispose()
+
+
+def _instance(key: str, configuration: dict[str, str]) -> PluginInstance:
+    return PluginInstance(None, key, key, "org.solarr.webhook", 1, configuration)
 
 
 def test_lifecycle_broadcast_and_failure_containment(
