@@ -1380,7 +1380,6 @@ def test_files_a_person_reviewed_are_imported_through_the_cli(host: Host, tmp_pa
 
 def test_an_audiobook_of_chapters_is_imported_through_the_cli(host: Host, tmp_path: Path) -> None:
     host.json("media-kind", "enable", "audiobook")
-    host.runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
     root = host.json("root-folder", "list")[0]["path"]
     added = host.runtime.library_writes.add_audiobook(
         MetadataResult(

@@ -135,6 +135,26 @@ test('a profile of a kind that is off does not finish the setup', async () => {
   expect(within(list).getByRole('link', { name: /quality profile/i })).toBeInTheDocument()
 })
 
+test('an audiobook profile alone does not finish the setup, and one of each type does', async () => {
+  const host = {
+    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/root-folders': [],
+    '/api/v1/indexers': [],
+    '/api/v1/download-clients': [],
+    '/api/v1/metadata-providers': [],
+  }
+  stubHost({ ...host, '/api/v1/quality-profiles': [spoken] })
+  const { unmount } = renderApp(<SetupChecklist />)
+  const list = await screen.findByTestId('setup-checklist')
+  expect(within(list).getByRole('link', { name: /quality profile/i })).toBeInTheDocument()
+  unmount()
+
+  stubHost({ ...host, '/api/v1/quality-profiles': [profile, spoken] })
+  renderApp(<SetupChecklist />)
+  const ready = await screen.findByTestId('setup-checklist')
+  expect(within(ready).queryByRole('link', { name: /quality profile/i })).not.toBeInTheDocument()
+})
+
 const format = (id: number, key: string, name: string, kinds: readonly string[]) => ({
   enabled: true,
   id,

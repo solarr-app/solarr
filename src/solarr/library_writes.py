@@ -51,7 +51,6 @@ from solarr.storage.schema import (
     AudiobookEditionRow,
     ItemRow,
     MovieTargetRow,
-    QualityProfileRow,
     RootFolderRow,
     TargetRow,
     TvTargetRow,
@@ -861,15 +860,7 @@ class LibraryWriteService:
                 prefix = root.path.rstrip("/")
                 if path != prefix and not path.startswith(f"{prefix}/"):
                     raise ValueError(f"target path {path!r} is outside root folder {root.path!r}")
-                if (
-                    session.scalar(
-                        select(QualityProfileRow.id).where(
-                            QualityProfileRow.profile_key == profile_key
-                        )
-                    )
-                    is None
-                ):
-                    raise LookupError(f"unknown quality profile: {profile_key!r}")
+                self._profiles._require(session, profile_key, expected_domain)
                 add_aggregate(session, record)
                 self._details._record(session, details)
                 if not monitor_new_items:

@@ -208,7 +208,10 @@ function stubSetup(complete: boolean) {
     '/api/v1/download-clients': json(enabled),
     '/api/v1/indexers': json(enabled),
     '/api/v1/metadata-providers': json(enabled),
-    '/api/v1/quality-profiles': json(complete ? [profile] : []),
+    // Audiobooks are on, and grade in a domain of their own.
+    '/api/v1/quality-profiles': json(
+      complete ? [profile, { ...profile, domain: 'audiobook', id: 2, key: 'spoken' }] : [],
+    ),
     '/api/v1/root-folders': json(complete ? [{ id: 1, name: null, path: '/library' }] : []),
   })
 }

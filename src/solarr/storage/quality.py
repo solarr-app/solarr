@@ -162,16 +162,7 @@ class QualityProfileStore:
     ) -> None:
         """Assign a profile using a transaction owned by the caller."""
 
-        domain = session.scalar(
-            select(QualityProfileRow.domain).where(QualityProfileRow.profile_key == profile_key)
-        )
-        if domain is None:
-            raise LookupError(f"unknown quality profile: {profile_key!r}")
-        if expected_domain is not None and domain != expected_domain:
-            raise ValueError(
-                f"quality profile {profile_key!r} belongs to domain {domain!r}, "
-                f"not {expected_domain!r}"
-            )
+        self._require(session, profile_key, expected_domain)
         row = session.scalar(select(TargetQualityProfileRow).where(*self._match(target)))
         if row is None:
             session.add(
@@ -183,6 +174,34 @@ class QualityProfileStore:
             )
         else:
             row.profile_key = profile_key
+
+    @staticmethod
+    def _require(session: Session, profile_key: str, expected_domain: str | None) -> None:
+        """Refuse a profile a title cannot use, naming those of its domain it can."""
+
+        domain = session.scalar(
+            select(QualityProfileRow.domain).where(QualityProfileRow.profile_key == profile_key)
+        )
+        if domain is not None and expected_domain in (None, domain):
+            return
+        choices = ""
+        if expected_domain is not None:
+            keys = session.scalars(
+                select(QualityProfileRow.profile_key)
+                .where(QualityProfileRow.domain == expected_domain)
+                .order_by(QualityProfileRow.id)
+            ).all()
+            choices = (
+                f"; {expected_domain} quality profiles: {', '.join(map(repr, keys))}"
+                if keys
+                else f"; there is no {expected_domain} quality profile, so add one first"
+            )
+        if domain is None:
+            raise LookupError(f"unknown quality profile: {profile_key!r}{choices}")
+        raise ValueError(
+            f"quality profile {profile_key!r} belongs to domain {domain!r}, "
+            f"not {expected_domain!r}{choices}"
+        )
 
     def unassign(self, target: LibraryTarget) -> None:
         """Drop any assignment; a target that never had one is not an error."""

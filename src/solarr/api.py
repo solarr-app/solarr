@@ -61,6 +61,8 @@ from solarr.compression import PrecompressedFiles, ResponseCompression
 from solarr.default_sources import (
     offer_default_metadata_sources,
     offer_kind_metadata_source,
+    offer_kind_quality_profile,
+    offer_missed_quality_profiles,
 )
 from solarr.diagnostics import (
     DiagnosticLog,
@@ -675,18 +677,24 @@ def create_app(
                     ),
                 )
             )
-            media_kinds = MediaKindSettings(
-                media_types,
-                HostSettingsStore(engine),
-                writes,
-                lambda owner: offer_kind_metadata_source(
+
+            def offer_kind_defaults(owner: str) -> None:
+                kind = media_types.get(owner)
+                offer_kind_quality_profile(engine, writes, profiles, owner, kind.quality_domain)
+                offer_kind_metadata_source(
                     engine,
                     writes,
                     metadata_providers,
                     owner,
-                    media_types.get(owner).metadata_kind.value,
-                    media_types.get(owner).default_source,
-                ),
+                    kind.metadata_kind.value,
+                    kind.default_source,
+                )
+
+            media_kinds = MediaKindSettings(
+                media_types,
+                HostSettingsStore(engine),
+                writes,
+                offer_kind_defaults,
                 lambda owner: events.publish(MediaKindSwitched(owner)),
             )
             naming = NamingService(
@@ -1192,6 +1200,16 @@ def create_app(
             )
             app.state.runtime = host_runtime
             offer_default_metadata_sources(engine, writes, metadata_providers)
+            offer_missed_quality_profiles(
+                engine,
+                writes,
+                profiles,
+                {
+                    kind.owner: kind.quality_domain
+                    for kind in media_types.descriptors
+                    if kind.optional
+                },
+            )
             _log_startup(database, providers)
             if initial_admin is not None:
                 _seed_first_admin(host_runtime.accounts, initial_admin)

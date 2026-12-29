@@ -504,6 +504,20 @@ class QualityProfileService:
 
         return self._writes.run(write)
 
+    def store_default(self, domain: str) -> QualityProfile | None:
+        """Store ``domain``'s built-in default where the domain has no profile.
+
+        A title is added with a stored profile, and a stored one can be edited.
+        ``None`` where the domain already has one.
+        """
+
+        def write() -> QualityProfile | None:
+            if any(held.domain == domain for held in self._store.list()):
+                return None
+            return self.add(self._default_profile(domain))
+
+        return self._writes.run(write)
+
     def replace(self, profile: QualityProfile, *, distinct_name: bool = False) -> QualityProfile:
         """Rewrite a profile; ``distinct_name`` as :meth:`CustomFormatService.replace`."""
 

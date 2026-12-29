@@ -1,22 +1,28 @@
-"""The metadata sources a new host starts with (ADR-0083)."""
+"""What a new host (ADR-0083) and a media kind switched on (ADR-0093) start with."""
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from contextlib import ExitStack
 
 from sqlalchemy import Engine
 
 from solarr.host import WriteCoordinator
 from solarr.lifecycle import PreparedPlugin
+from solarr.media_kinds import saved_on
 from solarr.metadata import DEFAULT_PROVENANCE, MetadataProviderService
 from solarr.plugins import ActivationError, ConfigurationError
+from solarr.profiles import QualityProfileService
+from solarr.quality import QualityProfile
 from solarr.storage import HostSettingsStore, PluginInstance, is_new_host
 
 __all__ = [
     "DEFAULT_SOURCES_MARKER",
     "offer_default_metadata_sources",
     "offer_kind_metadata_source",
+    "offer_kind_quality_profile",
+    "offer_missed_quality_profiles",
 ]
 
 logger = logging.getLogger(__name__)
@@ -36,6 +42,8 @@ _KIND_SOURCES = {"audible": ("Audible", "org.solarr.audible")}
 #: An owner's own source is offered the first time its kind is switched on. The
 #: marker says it was.
 _KIND_MARKER = "metadata.default_source_offered."
+#: Says that a kind was offered its quality profile, so a restart offers it no more.
+_PROFILE_MARKER = "quality.default_profile_offered."
 
 
 def offer_default_metadata_sources(
@@ -148,3 +156,48 @@ def offer_kind_metadata_source(
         logger.warning("Could not add %s as a metadata source: %s", name, error)
         return
     logger.info("Added %s as a metadata source", name)
+
+
+def offer_kind_quality_profile(
+    engine: Engine,
+    writes: WriteCoordinator,
+    profiles: QualityProfileService,
+    owner: str,
+    domain: str,
+) -> None:
+    """Give a kind just switched on its default quality profile, where it has none.
+
+    Offered at every switch-on, unlike the source: no title can be added without
+    one. Never raises: the switch stands whatever becomes of the profile.
+    """
+
+    def add() -> QualityProfile | None:
+        stored = profiles.store_default(domain)
+        HostSettingsStore(engine).set(_PROFILE_MARKER + owner, "true")
+        return stored
+
+    try:
+        stored = writes.run(add)
+    except Exception as error:  # noqa: BLE001 -- the switch never fails over its profile
+        logger.warning("Could not add a default %s quality profile: %s", domain, error)
+        return
+    if stored is not None:
+        logger.info("Added %s as a quality profile", stored.name)
+
+
+def offer_missed_quality_profiles(
+    engine: Engine,
+    writes: WriteCoordinator,
+    profiles: QualityProfileService,
+    domains: Mapping[str, str],
+) -> None:
+    """Offer the profile to the kinds v0.9.0 switched on without one, once.
+
+    ``domains`` is the quality domain of each optional kind. Call it as a host
+    starts; a profile a person removes later stays removed.
+    """
+
+    settings = HostSettingsStore(engine)
+    for owner, domain in domains.items():
+        if saved_on(settings, owner) and settings.get(_PROFILE_MARKER + owner) is None:
+            offer_kind_quality_profile(engine, writes, profiles, owner, domain)
