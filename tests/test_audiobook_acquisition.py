@@ -271,12 +271,14 @@ def test_compat_queue_cannot_remove_an_audiobook_download(
     params = {"blocklist": blocklist}
 
     for surface in ("sonarr", "radarr"):
-        queue = f"/{surface}/api/v3/queue"
-        one = book.client.delete(f"{queue}/{grabbed.id}", headers=imports.HEADERS, params=params)
+        queue_url = f"/{surface}/api/v3/queue"
+        one = book.client.delete(
+            f"{queue_url}/{grabbed.id}", headers=imports.HEADERS, params=params
+        )
         assert one.status_code == 404, (surface, one.text)
         bulk = book.client.request(
             "DELETE",
-            f"{queue}/bulk",
+            f"{queue_url}/bulk",
             headers=imports.HEADERS,
             params=params,
             json={"ids": [int(grabbed.id)]},
@@ -306,11 +308,13 @@ def test_compat_queue_removes_a_film_only_on_its_own_surface(
     assert grabbed.state is AcquisitionState.GRABBED, grabbed.message
 
     def delete(surface: str) -> int:
-        queue = f"/{surface}/api/v3/queue"
+        queue_url = f"/{surface}/api/v3/queue"
         if not bulk:
-            return book.client.delete(f"{queue}/{grabbed.id}", headers=imports.HEADERS).status_code
+            return book.client.delete(
+                f"{queue_url}/{grabbed.id}", headers=imports.HEADERS
+            ).status_code
         return book.client.request(
-            "DELETE", f"{queue}/bulk", headers=imports.HEADERS, json={"ids": [int(grabbed.id)]}
+            "DELETE", f"{queue_url}/bulk", headers=imports.HEADERS, json={"ids": [int(grabbed.id)]}
         ).status_code
 
     assert delete("sonarr") == (200 if bulk else 404)

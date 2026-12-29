@@ -52,7 +52,11 @@ Several files must have an order without gaps or repeats, and hold every track,
 disc or part a count in their tags or names states.
 
 - **90 to 110 %.** When the recording's runtime and every file's length are
-  known, the total must lie within 90 to 110 % of it.
+  known, the total must lie within 90 to 110 % of it. With no runtime on record
+  and a file of the book present, the present files' stored length takes its
+  place. Where that is not known for each of them, or one is missing, nothing is
+  replaced and the download is held. With nothing present and no runtime, no
+  length is checked. A runtime of 0 is none.
 - **1 %.** A tag naming the ASIN of another recording in the library refuses. An
   unknown ASIN may be the same recording in another marketplace: it refuses only
   when the measured length differs from the recording's by more than 1 %, or the
@@ -60,6 +64,9 @@ disc or part a count in their tags or names states.
   cannot be read, the tag decides nothing.
 - Audio tagged with one other language, or tagged abridged for an unabridged
   recording, is refused.
+
+An audio file that is a symbolic link is never followed, and the download is
+held for a person, with or without a file present.
 
 A damaged file fails the acquisition and blocklists the release, however it was
 grabbed. A refused check fails it too, but blocklists only an automatic grab. A file that is still being written, or not yet read,
@@ -115,6 +122,9 @@ upgrades but not grabs, which Solarr announces for no kind. This narrows the
   runtime is not noticed.
 - An audiobook filed under a film category is found by neither search nor feed,
   unless that category is added to the indexer's Audiobook categories.
+- When a series is named like one of its books, "Dune, Dune Messiah" is read as
+  series and title, so a bundle named that way is fetched once and refused by
+  its length.
 - A missing last chapter goes unnoticed when nothing states how many there are
   and what is there stays within the length limit.
 - Without a working ffprobe, a missing book can still be imported on what its
