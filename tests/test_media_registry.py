@@ -82,6 +82,7 @@ def _descriptor(
         remove_target=_noop_remove,
         refresh_target=_noop_refresh,
         request_default=RequestDefault(True, 1),
+        request_word=owner,
         availability_write=availability_write,
     )
 

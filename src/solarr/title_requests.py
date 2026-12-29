@@ -24,7 +24,7 @@ from solarr.host import WriteCoordinator
 from solarr.item_state import live_items, unreleased_items, whole_files
 from solarr.library import LibraryDetailService
 from solarr.log_text import strip_urls
-from solarr.media import LibraryTarget, RequestableModule
+from solarr.media import LibraryTarget, RequestableModule, requestable_module
 from solarr.media.presentation import presented_items
 from solarr.media_types import MediaKindDisabled, MediaTypeDescriptor, MediaTypeRegistry
 from solarr.metadata import AnswerCache
@@ -199,12 +199,13 @@ class RequestService:
     def media_type(self, kind: str) -> MediaTypeDescriptor:
         """The descriptor of a media type that is on; else :class:`RequestRefused`."""
 
-        for descriptor in self._media_types.descriptors:
-            if descriptor.metadata_kind.value == kind:
-                if not self._media_types.enabled(descriptor.owner):
-                    raise RequestRefused("kind_not_allowed", f"{kind} is switched off")
-                return descriptor
-        raise RequestRefused("kind_not_allowed", f"there is no media type {kind!r}")
+        try:
+            descriptor = self._media_types.of_kind(kind)
+        except LookupError:
+            raise RequestRefused("kind_not_allowed", f"there is no media type {kind!r}") from None
+        if not self._media_types.enabled(descriptor.owner):
+            raise RequestRefused("kind_not_allowed", f"{kind} is switched off")
+        return descriptor
 
     def allowance(self, account: Account, kind: str) -> RequestAllowance | None:
         """The account's allowance of a media type it may request, or None."""
@@ -296,7 +297,7 @@ class RequestService:
         if doubt is not None:
             name = "" if target is None else f"{target.owner}/{target.key}: "
             raise RequestRefused("not_requestable", name + doubt)
-        labels = self._labels(title.owner, target, metadata, new)
+        labels = self._labels(title.owner, metadata, new)
 
         if target is None:
             target, items = self._add(title, defaults, new)
@@ -340,13 +341,13 @@ class RequestService:
     def _labels(
         self,
         owner: str,
-        target: LibraryTarget | None,
         metadata: MetadataResult,
         parts: tuple[str | None, ...],
     ) -> Mapping[str | None, str]:
         """The label of each part, after refusing parts the title does not have."""
 
-        groups = self._module(owner, "" if target is None else target.key).request_parts(metadata)
+        requestable = self._media_types.get(owner).requestable
+        groups = requestable_module(requestable, owner).request_parts(metadata)
         labels: dict[str | None, str] = {group.key: group.label for group in groups or ()}
         known = {None} if groups is None else set(labels)
         if unknown := [part for part in parts if part not in known]:
@@ -417,10 +418,7 @@ class RequestService:
     def _module(self, owner: str, key: str) -> RequestableModule:
         """The owner's module holding the one title under ``key``, or none."""
 
-        module = self._media_types.module_for(owner, key)
-        if not isinstance(module, RequestableModule):
-            raise TypeError(f"titles of {owner!r} cannot be requested")
-        return module
+        return requestable_module(self._media_types.module_for(owner, key), owner)
 
     def _items(
         self, target: LibraryTarget, parts: tuple[str | None, ...]

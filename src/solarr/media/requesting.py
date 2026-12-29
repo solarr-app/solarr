@@ -14,7 +14,7 @@ from solarr_plugin_api import MetadataResult
 from .claims import LibraryTarget
 from .presentation import ItemGroup
 
-__all__ = ["RequestableModule"]
+__all__ = ["RequestableModule", "requestable_module"]
 
 
 @runtime_checkable
@@ -40,3 +40,11 @@ class RequestableModule(Protocol):
         Raises ``LookupError`` for a title the module does not hold.
         """
         ...
+
+
+def requestable_module(module: object, owner: str) -> RequestableModule:
+    """``module``, which must be of a media type whose titles can be requested."""
+
+    if not isinstance(module, RequestableModule):
+        raise TypeError(f"titles of {owner!r} cannot be requested")
+    return module

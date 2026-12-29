@@ -20,7 +20,7 @@ from solarr.availability import AvailabilityGate
 from solarr.files import ItemFile
 from solarr.item_state import live_items, unreleased_items, whole_files
 from solarr.library import LibraryDetailService, TargetDetails
-from solarr.media import Availability, LibraryTarget, RequestableModule
+from solarr.media import Availability, LibraryTarget, RequestableModule, requestable_module
 from solarr.media.presentation import ItemPresentation, presented_items
 from solarr.media_types import MediaTypeRegistry
 from solarr.queue import AcquisitionRecord
@@ -215,9 +215,9 @@ class RequestStatusService:
                 raise _Unreadable
             module = title.module
         else:
-            module = self._media_types.module_for(target.owner, target.key)
-            if not isinstance(module, RequestableModule):
-                raise TypeError(f"titles of {target.owner!r} cannot be requested")
+            module = requestable_module(
+                self._media_types.module_for(target.owner, target.key), target.owner
+            )
         try:
             items = module.requested_items(target, part)
         except LookupError:

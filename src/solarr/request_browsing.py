@@ -20,7 +20,7 @@ from solarr.accounts import AccountService
 from solarr.artwork import Artwork, ArtworkFetchError, ArtworkService, poster_url_of
 from solarr.discovery import DEFAULT_SEARCH_RESULTS, once_per_title
 from solarr.log_text import strip_urls
-from solarr.media import ItemGroup
+from solarr.media import ItemGroup, requestable_module
 from solarr.media_types import MediaTypeDescriptor
 from solarr.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins import ActivationError
@@ -156,11 +156,8 @@ class RequestBrowser:
         matched = tuple(request for request in own if ids.intersection(request.identifiers))
         if not allowed and not matched:
             raise LookupError(_NOT_FOUND)
-        if descriptor.requestable is None:
-            raise TypeError(f"titles of {descriptor.owner!r} cannot be requested")
-        return RequestableTitle(
-            kind, metadata, descriptor.requestable.request_parts(metadata), matched
-        )
+        requestable = requestable_module(descriptor.requestable, descriptor.owner)
+        return RequestableTitle(kind, metadata, requestable.request_parts(metadata), matched)
 
     async def poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
         """The poster of a title :meth:`title` answers for; ``LookupError`` for none."""

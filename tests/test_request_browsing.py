@@ -1,6 +1,6 @@
 """What a requester reads of the sources, through the composed host (issue #106).
 
-The host, its stores and its stubs are those of ``test_title_requests``.
+The host, its stores and its stubs are those of ``request_host``.
 """
 
 from __future__ import annotations
@@ -36,52 +36,37 @@ from solarr_plugin_api import (
     MetadataResult,
 )
 
-from . import test_title_requests as stubs
-from .test_title_requests import (
+from .request_host import (
     HEADERS,
-    _book,  # pyright: ignore[reportPrivateUsage]
-    _film,  # pyright: ignore[reportPrivateUsage]
-    _Host,  # pyright: ignore[reportPrivateUsage]
-    _known,  # pyright: ignore[reportPrivateUsage]
-    _show,  # pyright: ignore[reportPrivateUsage]
-    _started,  # pyright: ignore[reportPrivateUsage]
+    IMAGE,
+    POSTER,
+    SOURCE,
+    Host,
+    a_book,
+    a_film,
+    a_show,
+    browsing,
+    known,
 )
 
-IMAGE = b"\xff\xd8\xff-poster"
-POSTER = MetadataImage("poster", "https://images.invalid/78.jpg")
 FILM = MetadataIdentifier("tmdb", "78")
 
 
-def _fetch(url: str) -> tuple[str, bytes]:
-    del url
-    return "image/jpeg", IMAGE
-
-
-@contextmanager
-def _browsing(path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[_Host]:
-    path.mkdir(exist_ok=True)
-    stubs.SOURCE = type(stubs.SOURCE)()
-    with _started(path, monkeypatch, artwork_fetch=_fetch) as started:
-        yield started
-
-
 @pytest.fixture
-def host(
-    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
-) -> Generator[_Host]:
-    with _browsing(tmp_path, monkeypatch) as started:
+def host(tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch) -> Generator[Host]:
+    with browsing(tmp_path, monkeypatch) as started:
         yield started
 
 
-def _browser(host: _Host) -> RequestBrowser:
+def _browser(host: Host) -> RequestBrowser:
     return host.runtime.request_browser
 
 
-def _title(host: _Host, user: int, result: MetadataResult) -> RequestableTitle:
+def _title(host: Host, user: int, result: MetadataResult) -> RequestableTitle:
     return _browser(host).title(user, result.kind.value, result.identifiers[0])
 
 
-def _poster(host: _Host, user: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
+def _poster(host: Host, user: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
     return anyio.run(_browser(host).poster, user, kind, identifier)
 
 
@@ -93,7 +78,7 @@ def _candidate(
     )
 
 
-def _row(host: _Host, user: int, result: MetadataResult) -> TitleRequest:
+def _row(host: Host, user: int, result: MetadataResult) -> TitleRequest:
     """A recorded request, its title long removed, without asking any source."""
 
     (row,) = host.store.record(
@@ -128,7 +113,7 @@ def _tables_read() -> Generator[set[str]]:
         event.remove(Engine, "before_cursor_execute", note)
 
 
-def _answers_about_the_film(host: _Host, user: int) -> str:
+def _answers_about_the_film(host: Host, user: int) -> str:
     browser = _browser(host)
     return repr(
         (
@@ -144,13 +129,13 @@ def test_answers_do_not_depend_on_the_library(
 ) -> None:
     answers: list[str] = []
     for held in (False, True):
-        with _browsing(tmp_path / str(held), monkeypatch) as host:
-            film = _film(images=(POSTER,))
+        with browsing(tmp_path / str(held), monkeypatch) as host:
+            film = a_film(images=(POSTER,))
             if held:
                 # Stored under another name and more ids than the source gives now,
                 # and listed second in the search.
                 target = host.add(
-                    _film(
+                    a_film(
                         title="Stored Name",
                         identifiers=(FILM, MetadataIdentifier("imdb", "tt78")),
                         images=(POSTER,),
@@ -160,8 +145,8 @@ def test_answers_do_not_depend_on_the_library(
                     f"/api/v1/library/{target.owner}/{target.key}/poster", headers=HEADERS
                 )
                 assert served.content == IMAGE
-            _known(film)
-            stubs.SOURCE.candidates = [_candidate("other", "1"), _candidate("tmdb", "78")]
+            known(film)
+            SOURCE.candidates = [_candidate("other", "1"), _candidate("tmdb", "78")]
             user, _ = host.person()
 
             def unread(url: str) -> object:
@@ -183,9 +168,9 @@ def test_answers_do_not_depend_on_the_library(
     assert answers[0] == answers[1]
 
 
-def test_two_sources_naming_one_title_show_the_first_ones(host: _Host) -> None:
-    host.add(_film(identifiers=(MetadataIdentifier("imdb", "tt78"),)))
-    stubs.SOURCE.candidates = [
+def test_two_sources_naming_one_title_show_the_first_ones(host: Host) -> None:
+    host.add(a_film(identifiers=(MetadataIdentifier("imdb", "tt78"),)))
+    SOURCE.candidates = [
         _candidate("tmdb", "78"),
         _candidate("imdb", "tt78"),
         _candidate("tmdb", "79"),
@@ -198,7 +183,7 @@ def test_two_sources_naming_one_title_show_the_first_ones(host: _Host) -> None:
     assert [hit.identifier.value for hit in found] == ["78", "79", "tt80"]
 
 
-def test_search_needs_a_media_type_the_person_may_request(host: _Host) -> None:
+def test_search_needs_a_media_type_the_person_may_request(host: Host) -> None:
     user, _ = host.person()
     browser = _browser(host)
     host.store.set_allowances(user, [RequestAllowance("movie", False, None)])
@@ -215,34 +200,34 @@ def test_search_needs_a_media_type_the_person_may_request(host: _Host) -> None:
         browser.search(user, "series", "  ")
 
     assert messages == {str(unknown.value)}
-    assert stubs.SOURCE.searches == []
+    assert SOURCE.searches == []
 
 
-def test_the_poster_names_its_media_type(host: _Host) -> None:
-    film = _film(images=(POSTER,))
-    _known(film)
+def test_the_poster_names_its_media_type(host: Host) -> None:
+    film = a_film(images=(POSTER,))
+    known(film)
     other, _ = host.person("alex")
     user, _ = host.person()
-    stubs.SOURCE.candidates = [_candidate("tmdb", "78")]
+    SOURCE.candidates = [_candidate("tmdb", "78")]
     _browser(host).search(other, "movie", "film")
     assert _poster(host, other, "movie", FILM).body == IMAGE
 
     with pytest.raises(LookupError):
         _poster(host, user, "series", FILM)
     with pytest.raises(LookupError):
-        _title(host, user, _film(5))
+        _title(host, user, a_film(5))
 
 
-def test_a_title_without_a_poster_has_none_to_serve(host: _Host) -> None:
-    _known(_film())
+def test_a_title_without_a_poster_has_none_to_serve(host: Host) -> None:
+    known(a_film())
     user, _ = host.person()
 
     with pytest.raises(LookupError):
         _poster(host, user, "movie", FILM)
 
 
-def test_an_image_that_cannot_be_served_is_unavailable(host: _Host) -> None:
-    _known(_film(images=(MetadataImage("poster", "http://images.invalid/78.jpg"),)))
+def test_an_image_that_cannot_be_served_is_unavailable(host: Host) -> None:
+    known(a_film(images=(MetadataImage("poster", "http://images.invalid/78.jpg"),)))
     user, _ = host.person()
 
     with pytest.raises(SourceUnavailable) as refusal:
@@ -251,23 +236,23 @@ def test_an_image_that_cannot_be_served_is_unavailable(host: _Host) -> None:
     assert "https" not in str(refusal.value)
 
 
-def test_a_title_names_the_parts_that_can_be_requested(host: _Host) -> None:
-    show = _show()
-    _known(show)
-    _known(_book())
+def test_a_title_names_the_parts_that_can_be_requested(host: Host) -> None:
+    show = a_show()
+    known(show)
+    known(a_book())
     user, _ = host.person()
 
     seasons = _title(host, user, show).parts
 
     assert seasons is not None and [group.number for group in seasons] == [1, 2, 3]
-    assert _title(host, user, _book()).parts is None
+    assert _title(host, user, a_book()).parts is None
 
 
-def test_a_type_taken_away_keeps_old_requests_readable(host: _Host) -> None:
+def test_a_type_taken_away_keeps_old_requests_readable(host: Host) -> None:
     user, token = host.person()
-    film = _film(images=(POSTER,))
+    film = a_film(images=(POSTER,))
     (row,) = host.request(token, film)
-    _known(_film(5))
+    known(a_film(5))
     host.store.set_allowances(user, [RequestAllowance("movie", False, None)])
 
     assert _title(host, user, film).requests == (row,)
@@ -275,12 +260,12 @@ def test_a_type_taken_away_keeps_old_requests_readable(host: _Host) -> None:
     with pytest.raises(LookupError):
         _browser(host).search(user, "movie", "film")
     with pytest.raises(LookupError):
-        _title(host, user, _film(5))
+        _title(host, user, a_film(5))
 
 
-def test_a_type_switched_off_hides_its_requested_titles(host: _Host) -> None:
+def test_a_type_switched_off_hides_its_requested_titles(host: Host) -> None:
     user, token = host.person()
-    book = _book()
+    book = a_book()
     host.request(token, book)
     host.runtime.media_types.switch("audiobook", on=False)
 
@@ -288,16 +273,14 @@ def test_a_type_switched_off_hides_its_requested_titles(host: _Host) -> None:
         _title(host, user, book)
 
 
-def test_a_failing_source_says_nothing_of_why(
-    host: _Host, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_a_failing_source_says_nothing_of_why(host: Host, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, "solarr.request_browsing")
     user, _ = host.person()
-    film = _film()
-    _known(film)
+    film = a_film()
+    known(film)
     _row(host, user, film)
     host.add(film)
-    stubs.SOURCE.failure = RuntimeError("quota of key abc123 spent")
+    SOURCE.failure = RuntimeError("quota of key abc123 spent")
 
     refusals: list[str] = []
     with pytest.raises(SourceUnavailable) as search:
@@ -314,13 +297,13 @@ def test_a_failing_source_says_nothing_of_why(
     )
 
 
-def test_own_requests_are_found_from_another_source(host: _Host) -> None:
-    show = _show()
+def test_own_requests_are_found_from_another_source(host: Host) -> None:
+    show = a_show()
     user, token = host.person()
     other, _ = host.person("alex")
     (row,) = host.request(token, show, host.seasons(show)[1])
     elsewhere = MetadataIdentifier("tmdb", "1396")
-    stubs.SOURCE.titles[elsewhere] = _show_as(show, elsewhere)
+    SOURCE.titles[elsewhere] = _show_as(show, elsewhere)
 
     assert _browser(host).title(user, "series", elsewhere).requests == (row,)
     assert _browser(host).title(other, "series", elsewhere).requests == ()
@@ -339,57 +322,57 @@ def _show_as(show: MetadataResult, identifier: MetadataIdentifier) -> MetadataRe
     )
 
 
-def test_a_title_opened_is_not_asked_for_again_to_be_requested(host: _Host) -> None:
-    film = _film()
-    _known(film)
+def test_a_title_opened_is_not_asked_for_again_to_be_requested(host: Host) -> None:
+    film = a_film()
+    known(film)
     user, token = host.person()
 
     _title(host, user, film)
     _title(host, user, film)
     host.request(token, film)
 
-    assert stubs.SOURCE.lookups == [FILM]
+    assert SOURCE.lookups == [FILM]
 
 
-def test_a_failed_lookup_is_asked_again(host: _Host) -> None:
-    film = _film()
-    _known(film)
+def test_a_failed_lookup_is_asked_again(host: Host) -> None:
+    film = a_film()
+    known(film)
     user, _ = host.person()
-    stubs.SOURCE.failure = RuntimeError("down")
+    SOURCE.failure = RuntimeError("down")
     with pytest.raises(SourceUnavailable):
         _title(host, user, film)
-    stubs.SOURCE.failure = None
+    SOURCE.failure = None
 
     assert _title(host, user, film).metadata == film
-    assert len(stubs.SOURCE.lookups) == 2
+    assert len(SOURCE.lookups) == 2
 
 
 def _asked() -> int:
-    asked = len(stubs.SOURCE.lookups) + len(stubs.SOURCE.searches)
-    stubs.SOURCE.lookups.clear()
-    stubs.SOURCE.searches.clear()
+    asked = len(SOURCE.lookups) + len(SOURCE.searches)
+    SOURCE.lookups.clear()
+    SOURCE.searches.clear()
     return asked
 
 
-def _library_search(host: _Host) -> None:
+def _library_search(host: Host) -> None:
     answer = host.client.get(
         "/api/v1/metadata/search", params={"query": "film", "kind": "movie"}, headers=HEADERS
     )
     assert answer.status_code == 200, answer.text
 
 
-def _library_add(host: _Host) -> None:
-    host.add(_film())
+def _library_add(host: Host) -> None:
+    host.add(a_film())
 
 
-def _compat_lookup(host: _Host) -> None:
+def _compat_lookup(host: Host) -> None:
     answer = host.client.get(
         "/radarr/api/v3/movie/lookup", params={"term": "tmdb:78"}, headers=HEADERS
     )
     assert answer.status_code == 200, answer.text
 
 
-def _library_poster(host: _Host) -> None:
+def _library_poster(host: Host) -> None:
     answer = host.client.get("/api/v1/metadata/tmdb/78/poster", headers=HEADERS)
     assert answer.status_code == 200, answer.text
 
@@ -398,11 +381,11 @@ def _library_poster(host: _Host) -> None:
     "library_side", [_library_search, _library_add, _compat_lookup, _library_poster]
 )
 def test_the_library_and_a_requester_remember_apart(
-    host: _Host, library_side: Callable[[_Host], None]
+    host: Host, library_side: Callable[[Host], None]
 ) -> None:
-    film = _film(images=(POSTER,))
-    _known(film)
-    stubs.SOURCE.candidates = [_candidate("tmdb", "78")]
+    film = a_film(images=(POSTER,))
+    known(film)
+    SOURCE.candidates = [_candidate("tmdb", "78")]
     user, _ = host.person()
 
     def requester_side() -> None:
@@ -421,11 +404,11 @@ def test_the_library_and_a_requester_remember_apart(
 
 @pytest.mark.parametrize("library_side", [_library_search, _compat_lookup, _library_poster])
 def test_a_requester_fills_nothing_the_library_reads(
-    host: _Host, library_side: Callable[[_Host], None]
+    host: Host, library_side: Callable[[Host], None]
 ) -> None:
-    film = _film(images=(POSTER,))
-    _known(film)
-    stubs.SOURCE.candidates = [_candidate("tmdb", "78")]
+    film = a_film(images=(POSTER,))
+    known(film)
+    SOURCE.candidates = [_candidate("tmdb", "78")]
     user, _ = host.person()
     _browser(host).search(user, "movie", "film")
     _title(host, user, film)
@@ -436,8 +419,8 @@ def test_a_requester_fills_nothing_the_library_reads(
     assert _asked() >= 1
 
 
-def test_a_request_fills_nothing_the_library_reads(host: _Host) -> None:
-    film = _film()
+def test_a_request_fills_nothing_the_library_reads(host: Host) -> None:
+    film = a_film()
     _, token = host.person()
     host.request(token, film)
     _asked()
@@ -448,7 +431,7 @@ def test_a_request_fills_nothing_the_library_reads(host: _Host) -> None:
     assert _asked() == 1
 
 
-def test_a_namespace_only_another_media_type_is_served_under_is_unknown(host: _Host) -> None:
+def test_a_namespace_only_another_media_type_is_served_under_is_unknown(host: Host) -> None:
     user, _ = host.person()
     # The stub serves films and series, and nothing under this namespace.
     foreign = MetadataIdentifier("trakt", "78")
@@ -477,8 +460,8 @@ def _listed(number: int) -> MetadataCandidate:
     )
 
 
-def test_the_posters_of_a_result_list_cost_no_lookups(host: _Host) -> None:
-    stubs.SOURCE.candidates = [_listed(1), _listed(2)]
+def test_the_posters_of_a_result_list_cost_no_lookups(host: Host) -> None:
+    SOURCE.candidates = [_listed(1), _listed(2)]
     user, _ = host.person()
     _browser(host).search(user, "movie", "film")
 
@@ -486,11 +469,11 @@ def test_the_posters_of_a_result_list_cost_no_lookups(host: _Host) -> None:
         identifier = MetadataIdentifier("tmdb", str(number))
         assert _poster(host, user, "movie", identifier).body == IMAGE
 
-    assert stubs.SOURCE.lookups == []
+    assert SOURCE.lookups == []
 
 
-def test_a_remembered_poster_still_needs_permission(host: _Host) -> None:
-    stubs.SOURCE.candidates = [_listed(1)]
+def test_a_remembered_poster_still_needs_permission(host: Host) -> None:
+    SOURCE.candidates = [_listed(1)]
     other, _ = host.person("alex")
     user, _ = host.person()
     identifier = MetadataIdentifier("tmdb", "1")
@@ -504,23 +487,23 @@ def test_a_remembered_poster_still_needs_permission(host: _Host) -> None:
 
 
 def test_only_so_many_poster_addresses_are_remembered(
-    host: _Host, monkeypatch: pytest.MonkeyPatch
+    host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("solarr.request_browsing.POSTERS_HELD", 1)
-    stubs.SOURCE.candidates = [_listed(1), _listed(2)]
+    SOURCE.candidates = [_listed(1), _listed(2)]
     user, _ = host.person()
     _browser(host).search(user, "movie", "film")
 
     _poster(host, user, "movie", MetadataIdentifier("tmdb", "2"))
-    assert stubs.SOURCE.lookups == []
+    assert SOURCE.lookups == []
     with pytest.raises(LookupError):
         _poster(host, user, "movie", MetadataIdentifier("tmdb", "1"))
-    assert stubs.SOURCE.lookups == [MetadataIdentifier("tmdb", "1")]
+    assert SOURCE.lookups == [MetadataIdentifier("tmdb", "1")]
 
 
-def test_a_hanging_source_leaves_the_shared_threads_alone(host: _Host) -> None:
+def test_a_hanging_source_leaves_the_shared_threads_alone(host: Host) -> None:
     user, _ = host.person()
-    stubs.SOURCE.release = release = Event()
+    SOURCE.release = release = Event()
 
     async def ask() -> tuple[float, int]:
         posters = [
@@ -532,7 +515,7 @@ def test_a_hanging_source_leaves_the_shared_threads_alone(host: _Host) -> None:
         # Long enough for every one that gets a thread to reach the source.
         await asyncio.sleep(1)
         borrowed = to_thread.current_default_thread_limiter().borrowed_tokens
-        asking = len(stubs.SOURCE.lookups)
+        asking = len(SOURCE.lookups)
         release.set()
         await asyncio.gather(*posters, return_exceptions=True)
         return borrowed, asking
@@ -544,8 +527,8 @@ def test_the_request_side_artwork_is_bounded(
     tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("solarr.api.BROWSED_ARTWORK_BYTES", 0)
-    with _browsing(tmp_path, monkeypatch) as host:
-        _known(_film(images=(POSTER,)))
+    with browsing(tmp_path, monkeypatch) as host:
+        known(a_film(images=(POSTER,)))
         user, _ = host.person()
 
         assert _poster(host, user, "movie", FILM).body == IMAGE

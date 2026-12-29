@@ -216,23 +216,18 @@ def _refusal(host: Runtime, kind: str, refusal: RequestRefused) -> HTTPException
     message = messages[refusal.code]
     if refusal.code == "not_set_up":
         # Only a media type the host has gets as far as its defaults.
-        message = message.format(
-            next(
-                one.request_word
-                for one in host.media_types.descriptors
-                if one.metadata_kind.value == kind
-            )
-        )
+        message = message.format(host.media_types.of_kind(kind).request_word)
     detail: dict[str, object] = {"code": refusal.code, "message": message}
     if refusal.left is not None:
         detail["left"] = refusal.left
     return HTTPException(status.HTTP_409_CONFLICT, detail)
 
 
-def _own_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
+def _title_fields(request: TitleRequest) -> dict[str, Any]:
+    """What names a requested title, or one part of it."""
+
     identifier = request.identifiers[0]
     return {
-        "id": request.id,
         "kind": request.kind,
         "namespace": identifier.namespace,
         "value": identifier.value,
@@ -240,6 +235,13 @@ def _own_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
         "year": request.year,
         "part": request.part,
         "part_label": request.part_label,
+    }
+
+
+def _own_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
+    return {
+        **_title_fields(request),
+        "id": request.id,
         "requested_at": request.requested_at,
         "status": state.status,
         "so_far": state.so_far,
@@ -422,13 +424,7 @@ def build_router() -> APIRouter:
             raise problem(error) from None
         return [
             RequestDateResponse(
-                kind=entry.request.kind,
-                namespace=entry.request.identifiers[0].namespace,
-                value=entry.request.identifiers[0].value,
-                title=entry.request.title,
-                year=entry.request.year,
-                part=entry.request.part,
-                part_label=entry.request.part_label,
+                **_title_fields(entry.request),
                 date=entry.on,
                 label=entry.label,
                 available=entry.available,

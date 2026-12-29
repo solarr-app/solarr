@@ -1,12 +1,11 @@
 """The request routes as a browser and an admin call them (issue #106).
 
-The host, its stores and its stubs are those of ``test_title_requests``.
+The host, its stores and its stubs are those of ``request_host``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Generator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,49 +18,33 @@ from solarr_plugin_api import (
     MetadataCandidate,
     MetadataCredit,
     MetadataIdentifier,
-    MetadataImage,
     MetadataKind,
     MetadataRating,
     MetadataResult,
 )
 
-from . import test_title_requests as stubs
-from .test_title_requests import (
+from .request_host import (
     HEADERS,
-    _book,  # pyright: ignore[reportPrivateUsage]
-    _film,  # pyright: ignore[reportPrivateUsage]
-    _Host,  # pyright: ignore[reportPrivateUsage]
-    _known,  # pyright: ignore[reportPrivateUsage]
-    _show,  # pyright: ignore[reportPrivateUsage]
-    _started,  # pyright: ignore[reportPrivateUsage]
+    IMAGE,
+    POSTER,
+    SOURCE,
+    Host,
+    a_book,
+    a_film,
+    a_show,
+    browsing,
+    known,
 )
 
-IMAGE = b"\xff\xd8\xff-poster"
-POSTER = MetadataImage("poster", "https://images.invalid/78.jpg")
 ORIGIN = "http://testserver"
 TITLE = "/api/v1/requests/titles/movie/tmdb/78"
 WINDOW = "/api/v1/requests/calendar?start=1900-01-01&end=3000-01-01"
 REFUSED = "This could not be requested. Ask your admin."
 
 
-def _fetch(url: str) -> tuple[str, bytes]:
-    del url
-    return "image/jpeg", IMAGE
-
-
-@contextmanager
-def _browsing(path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[_Host]:
-    path.mkdir(exist_ok=True)
-    stubs.SOURCE = type(stubs.SOURCE)()
-    with _started(path, monkeypatch, artwork_fetch=_fetch) as started:
-        yield started
-
-
 @pytest.fixture
-def host(
-    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
-) -> Generator[_Host]:
-    with _browsing(tmp_path, monkeypatch) as started:
+def host(tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch) -> Generator[Host]:
+    with browsing(tmp_path, monkeypatch) as started:
         yield started
 
 
@@ -70,7 +53,7 @@ def _as(token: str) -> dict[str, str]:
 
 
 def _body(result: MetadataResult, *parts: str) -> dict[str, object]:
-    identifier = _known(result)
+    identifier = known(result)
     return {
         "kind": result.kind.value,
         "namespace": identifier.namespace,
@@ -79,18 +62,18 @@ def _body(result: MetadataResult, *parts: str) -> dict[str, object]:
     }
 
 
-def _get(host: _Host, token: str, path: str) -> Any:
+def _get(host: Host, token: str, path: str) -> Any:
     answer = host.client.get(path, headers=_as(token))
     assert answer.status_code == 200, (path, answer.text)
     return answer.json()
 
 
-def _ask(host: _Host, token: str, result: MetadataResult, *parts: str) -> Any:
+def _ask(host: Host, token: str, result: MetadataResult, *parts: str) -> Any:
     return host.client.post("/api/v1/requests", headers=_as(token), json=_body(result, *parts))
 
 
 def _listed(title: str = "Film 78") -> None:
-    stubs.SOURCE.candidates = [
+    SOURCE.candidates = [
         MetadataCandidate(
             MetadataKind.MOVIE,
             MetadataIdentifier("tmdb", "78"),
@@ -101,15 +84,15 @@ def _listed(title: str = "Film 78") -> None:
     ]
 
 
-def test_a_title_is_searched_opened_requested_and_followed(host: _Host) -> None:
-    film = _film(
+def test_a_title_is_searched_opened_requested_and_followed(host: Host) -> None:
+    film = a_film(
         images=(POSTER,),
         overview="A film.",
         genres=("Drama",),
         runtime_minutes=117,
         ratings=(MetadataRating("tmdb", 8.1, 5),),
     )
-    _known(film)
+    known(film)
     _listed()
     _, token = host.person(movie=5)
 
@@ -159,13 +142,13 @@ def test_a_title_is_searched_opened_requested_and_followed(host: _Host) -> None:
     assert listed["status"] == row["status"]
 
 
-def test_a_series_and_a_book_name_their_parts_and_people(host: _Host) -> None:
-    show = _show()
-    book = _book(
+def test_a_series_and_a_book_name_their_parts_and_people(host: Host) -> None:
+    show = a_show()
+    book = a_book(
         credits=(MetadataCredit("author", "A. Writer"), MetadataCredit("narrator", "A. Voice"))
     )
-    _known(show)
-    _known(book)
+    known(show)
+    known(book)
     _, token = host.person()
 
     title = _get(host, token, "/api/v1/requests/titles/series/tvdb/900")
@@ -179,10 +162,10 @@ def test_a_series_and_a_book_name_their_parts_and_people(host: _Host) -> None:
     assert (heard["authors"], heard["narrators"]) == (["A. Writer"], ["A. Voice"])
 
 
-def test_requests_of_a_switched_off_type_are_left_out(host: _Host) -> None:
+def test_requests_of_a_switched_off_type_are_left_out(host: Host) -> None:
     _, token = host.person()
-    assert _ask(host, token, _book()).status_code == 200
-    assert _ask(host, token, _film()).status_code == 200
+    assert _ask(host, token, a_book()).status_code == 200
+    assert _ask(host, token, a_film()).status_code == 200
 
     switched = host.client.put(
         "/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": False}
@@ -219,7 +202,7 @@ def _names(value: object) -> set[str]:
     return set()
 
 
-def test_request_answers_hold_no_library_facts(host: _Host) -> None:
+def test_request_answers_hold_no_library_facts(host: Host) -> None:
     for path, body in (
         ("/api/v1/root-folders", {"path": "/zz-private-folder"}),
         (
@@ -228,10 +211,10 @@ def test_request_answers_hold_no_library_facts(host: _Host) -> None:
         ),
     ):
         assert host.client.post(path, headers=HEADERS, json=body).status_code in (200, 201)
-    film = _film(images=(POSTER,))
+    film = a_film(images=(POSTER,))
     target = host.runtime.discovery.add(
         "movie",
-        _known(film),
+        known(film),
         root_folder_key="/zz-private-folder",
         profile_key="zz-private-profile",
         monitored=True,
@@ -267,16 +250,16 @@ def test_unrequested_titles_answer_the_same_bytes(
 ) -> None:
     answers: list[list[object]] = []
     for held in (False, True):
-        with _browsing(tmp_path / str(held), monkeypatch) as host:
-            film = _film(images=(POSTER,))
+        with browsing(tmp_path / str(held), monkeypatch) as host:
+            film = a_film(images=(POSTER,))
             if held:
-                target = host.add(_film(title="Stored Name", images=(POSTER,)))
+                target = host.add(a_film(title="Stored Name", images=(POSTER,)))
                 served = host.client.get(
                     f"/api/v1/library/{target.owner}/{target.key}/poster", headers=HEADERS
                 )
                 assert served.content == IMAGE
                 host.has_file(target, next(iter(host.items(target))))
-            _known(film)
+            known(film)
             _listed()
             _, token = host.person()
             seen: list[object] = []
@@ -300,7 +283,7 @@ def _refusal(code: str, message: str, **more: object) -> dict[str, object]:
     return {"detail": {"code": code, "message": message, **more}}
 
 
-def _refused(host: _Host, token: str, result: MetadataResult, *parts: str) -> object:
+def _refused(host: Host, token: str, result: MetadataResult, *parts: str) -> object:
     answer = _ask(host, token, result, *parts)
     assert answer.status_code == 409, answer.text
     return answer.json()
@@ -308,10 +291,10 @@ def _refused(host: _Host, token: str, result: MetadataResult, *parts: str) -> ob
 
 @pytest.mark.parametrize(
     ("result", "word"),
-    [(_film(), "Movie"), (_show(), "TV"), (_book(), "Audiobook")],
+    [(a_film(), "Movie"), (a_show(), "TV"), (a_book(), "Audiobook")],
     ids=["movie", "tv", "audiobook"],
 )
-def test_a_type_that_is_not_set_up_is_named(host: _Host, result: MetadataResult, word: str) -> None:
+def test_a_type_that_is_not_set_up_is_named(host: Host, result: MetadataResult, word: str) -> None:
     host.runtime.title_requests.defaults.set(
         result.kind.value, root_folder_key=None, profile_key=None
     )
@@ -322,32 +305,32 @@ def test_a_type_that_is_not_set_up_is_named(host: _Host, result: MetadataResult,
     )
 
 
-def test_refusals_name_their_code_only(host: _Host) -> None:
+def test_refusals_name_their_code_only(host: Host) -> None:
     user, token = host.person(movie=1)
 
-    assert _ask(host, token, _film(1)).status_code == 200
-    assert _refused(host, token, _film(2)) == _refusal(
+    assert _ask(host, token, a_film(1)).status_code == 200
+    assert _refused(host, token, a_film(2)) == _refusal(
         "limit_reached", "This is over your weekly limit.", left=0
     )
 
     host.runtime.accounts.update(user, requests=[RequestAllowance("movie", True, None)])
-    stubs.SOURCE.failure = OSError("zz-secret /zz/path")
+    SOURCE.failure = OSError("zz-secret /zz/path")
     failed = host.client.post(
         "/api/v1/requests",
         headers=_as(token),
         json={"kind": "movie", "namespace": "tmdb", "value": "3"},
     )
     assert (failed.status_code, failed.json()) == (409, _refusal("not_requestable", REFUSED))
-    stubs.SOURCE.failure = None
+    SOURCE.failure = None
 
     host.runtime.accounts.update(user, requests=[RequestAllowance("series", False, None)])
-    assert _refused(host, token, _show(), "1") == _refusal("kind_not_allowed", REFUSED)
+    assert _refused(host, token, a_show(), "1") == _refusal("kind_not_allowed", REFUSED)
 
 
-def test_what_may_not_be_read_or_found_answers_alike(host: _Host) -> None:
+def test_what_may_not_be_read_or_found_answers_alike(host: Host) -> None:
     user, token = host.person()
     host.runtime.accounts.update(user, requests=[RequestAllowance("series", False, None)])
-    _known(_show())
+    known(a_show())
     missing = "/api/v1/requests/titles/movie/tmdb/999"
 
     for path in (
@@ -361,9 +344,9 @@ def test_what_may_not_be_read_or_found_answers_alike(host: _Host) -> None:
         assert (answer.status_code, answer.json()) == (404, {"detail": "no such title"}), path
 
 
-def test_a_failing_source_is_only_unavailable(host: _Host) -> None:
+def test_a_failing_source_is_only_unavailable(host: Host) -> None:
     _, token = host.person()
-    stubs.SOURCE.failure = OSError("zz-secret /zz/path")
+    SOURCE.failure = OSError("zz-secret /zz/path")
 
     for path in ("/api/v1/requests/search?kind=movie&term=film", TITLE, f"{TITLE}/poster"):
         answer = host.client.get(path, headers=_as(token))
@@ -373,7 +356,7 @@ def test_a_failing_source_is_only_unavailable(host: _Host) -> None:
         ), path
 
 
-def test_a_bug_answers_no_exception_text(host: _Host, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_bug_answers_no_exception_text(host: Host, monkeypatch: pytest.MonkeyPatch) -> None:
     _, token = host.person()
 
     def broken(*_: object) -> object:
@@ -403,9 +386,9 @@ def test_a_bug_answers_no_exception_text(host: _Host, monkeypatch: pytest.Monkey
     ],
     ids=["kind", "namespace", "value", "blank", "parts", "part", "extra"],
 )
-def test_a_request_is_bounded(host: _Host, change: dict[str, object]) -> None:
+def test_a_request_is_bounded(host: Host, change: dict[str, object]) -> None:
     _, token = host.person()
-    body = _body(_film()) | change
+    body = _body(a_film()) | change
 
     answer = host.client.post("/api/v1/requests", headers=_as(token), json=body)
 
@@ -413,7 +396,7 @@ def test_a_request_is_bounded(host: _Host, change: dict[str, object]) -> None:
     assert host.store.everyone() == ()
 
 
-def test_what_is_read_is_bounded(host: _Host) -> None:
+def test_what_is_read_is_bounded(host: Host) -> None:
     _, token = host.person()
 
     for path in (
@@ -426,13 +409,13 @@ def test_what_is_read_is_bounded(host: _Host) -> None:
         assert host.client.get(path, headers=_as(token)).status_code == 422, path
 
 
-def _defaults(host: _Host) -> dict[str, dict[str, Any]]:
+def _defaults(host: Host) -> dict[str, dict[str, Any]]:
     answer = host.client.get("/api/v1/requests/defaults", headers=HEADERS)
     assert answer.status_code == 200, answer.text
     return {entry["kind"]: entry for entry in answer.json()}
 
 
-def test_the_admin_reads_and_sets_the_defaults(host: _Host) -> None:
+def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
     def put(kind: str, folder: str | None, profile: str | None) -> int:
         body = {"kind": kind, "root_folder_key": folder, "profile_key": profile}
         return host.client.put("/api/v1/requests/defaults", headers=HEADERS, json=body).status_code
@@ -458,9 +441,9 @@ def test_the_admin_reads_and_sets_the_defaults(host: _Host) -> None:
     assert _defaults(host)["movie"]["profile_key"] == "web"
 
 
-def test_a_removed_title_stays_listed_without_a_link(host: _Host) -> None:
+def test_a_removed_title_stays_listed_without_a_link(host: Host) -> None:
     _, token = host.person()
-    assert _ask(host, token, _film()).status_code == 200
+    assert _ask(host, token, a_film()).status_code == 200
     (target,) = host.held_titles()
     removed = host.client.delete(f"/api/v1/library/{target.owner}/{target.key}", headers=HEADERS)
     assert removed.status_code == 200, removed.text

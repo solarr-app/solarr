@@ -74,7 +74,7 @@ from .reader import (
     ReleaseReading,
     VideoReleaseReader,
 )
-from .requesting import RequestableModule
+from .requesting import RequestableModule, requestable_module
 from .tv import EXTERNAL_KIND as TV_EXTERNAL_KIND
 from .tv import NAMING as TV_NAMING
 from .tv import (
@@ -169,6 +169,7 @@ __all__ = [
     "distinct_aliases",
     "item_summary",
     "presented_items",
+    "requestable_module",
     "sort_key",
     "states_media",
     "unreleased",

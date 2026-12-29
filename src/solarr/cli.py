@@ -25,7 +25,6 @@ from solarr.accounts import (
     AccountService,
     AllowanceChoice,
     InitialAdmin,
-    RequestAllowance,
     RequestPolicy,
     Unstated,
     normalize_username,
@@ -61,7 +60,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media_kinds import saved_on
-from solarr.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS
+from solarr.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS, allowances_of, limits_of
 from solarr.naming import NamingService
 from solarr.native import (
     custom_format_payload as _format_json,
@@ -652,10 +651,10 @@ def _offline_accounts(engine: Engine) -> AccountService:
         WriteCoordinator(),
         requests=RequestPolicy(
             RequestStore(engine),
-            {kind.value: default.weekly_limit for kind, default in REQUEST_DEFAULTS.values()},
-            lambda: tuple(
-                RequestAllowance(kind.value, default.allowed, default.weekly_limit)
-                for owner, (kind, default) in REQUEST_DEFAULTS.items()
+            limits_of(REQUEST_DEFAULTS.values()),
+            lambda: allowances_of(
+                pair
+                for owner, pair in REQUEST_DEFAULTS.items()
                 if owner not in OPTIONAL_OWNERS or saved_on(settings, owner)
             ),
         ),

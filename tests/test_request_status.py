@@ -1,6 +1,6 @@
 """What became of a request, through the composed host (issue #106).
 
-The host, its stores and its stubs are those of ``test_title_requests``; each
+The host, its stores and its stubs are those of ``request_host``; each
 state is made from the rows the host itself would write.
 """
 
@@ -29,36 +29,24 @@ from solarr.storage.search_operations import SearchOperationStore
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import MetadataKind, MetadataResult
 
-from . import test_title_requests as stubs
-from .test_title_requests import (
-    FUTURE,
-    OLD,
-    _book,  # pyright: ignore[reportPrivateUsage]
-    _film,  # pyright: ignore[reportPrivateUsage]
-    _Host,  # pyright: ignore[reportPrivateUsage]
-    _show,  # pyright: ignore[reportPrivateUsage]
-    _started,  # pyright: ignore[reportPrivateUsage]
-)
+from .request_host import FUTURE, OLD, SOURCE, Host, a_book, a_film, a_show, running_host
 
 
 @pytest.fixture
-def host(
-    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
-) -> Generator[_Host]:
-    stubs.SOURCE = type(stubs.SOURCE)()
-    with _started(tmp_path, monkeypatch) as started:
+def host(tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch) -> Generator[Host]:
+    with running_host(tmp_path, monkeypatch) as started:
         yield started
 
 
-def _service(host: _Host) -> RequestStatusService:
+def _service(host: Host) -> RequestStatusService:
     return host.runtime.request_status
 
 
-def _state(host: _Host, request: TitleRequest) -> RequestState:
+def _state(host: Host, request: TitleRequest) -> RequestState:
     return _service(host).of([request])[request.id]
 
 
-def _requested(host: _Host, result: MetadataResult, *parts: int) -> tuple[TitleRequest, ...]:
+def _requested(host: Host, result: MetadataResult, *parts: int) -> tuple[TitleRequest, ...]:
     """A fresh person's request, of these seasons for a series."""
 
     _, token = host.person(f"sam{len(host.store.everyone())}")
@@ -72,7 +60,7 @@ def _target(request: TitleRequest) -> LibraryTarget:
 
 
 def _download(
-    host: _Host,
+    host: Host,
     request: TitleRequest,
     *labels: str,
     state: AcquisitionState = AcquisitionState.GRABBED,
@@ -94,7 +82,7 @@ def _download(
     )
 
 
-def _search(host: _Host, request: TitleRequest, *labels: str) -> None:
+def _search(host: Host, request: TitleRequest, *labels: str) -> None:
     target = _target(request)
     items = host.items(target)
     SearchOperationStore(host.engine).reserve(
@@ -105,7 +93,7 @@ def _search(host: _Host, request: TitleRequest, *labels: str) -> None:
     )
 
 
-def _stuck(host: _Host, request: TitleRequest, label: str) -> int:
+def _stuck(host: Host, request: TitleRequest, label: str) -> int:
     """An import that stopped and needs a person; its journal entry's id."""
 
     target = _target(request)
@@ -131,54 +119,54 @@ def _stuck(host: _Host, request: TitleRequest, label: str) -> int:
 @dataclass(frozen=True)
 class _Case:
     result: Callable[[], MetadataResult]
-    arrange: Callable[[_Host, TitleRequest], None]
+    arrange: Callable[[Host, TitleRequest], None]
     expected: RequestState
     season: int | None = None
 
 
-def _nothing(host: _Host, request: TitleRequest) -> None:
+def _nothing(host: Host, request: TitleRequest) -> None:
     del host, request
 
 
-def _remove(host: _Host, request: TitleRequest) -> None:
+def _remove(host: Host, request: TitleRequest) -> None:
     host.runtime.removals.remove_owned(_target(request))
 
 
-def _files(*labels: str) -> Callable[[_Host, TitleRequest], None]:
-    def arrange(host: _Host, request: TitleRequest) -> None:
+def _files(*labels: str) -> Callable[[Host, TitleRequest], None]:
+    def arrange(host: Host, request: TitleRequest) -> None:
         for label in labels:
             host.has_file(_target(request), label)
 
     return arrange
 
 
-def _unmonitor(host: _Host, request: TitleRequest) -> None:
+def _unmonitor(host: Host, request: TitleRequest) -> None:
     host.runtime.details.set_monitoring(_target(request), monitored=False)
 
 
 _AIRING = {1: (OLD, FUTURE)}
 
 _CASES = {
-    "removed": _Case(_film, _remove, RequestState("removed", False, 0, 0, None)),
-    "available": _Case(_film, _files("Film 78"), RequestState("available", False, 1, 1, None)),
+    "removed": _Case(a_film, _remove, RequestState("removed", False, 0, 0, None)),
+    "available": _Case(a_film, _files("Film 78"), RequestState("available", False, 1, 1, None)),
     "available so far": _Case(
-        lambda: _show(_AIRING),
+        lambda: a_show(_AIRING),
         _files("S01E01"),
         RequestState("available", True, 1, 2, None),
         season=1,
     ),
     "on hold, import": _Case(
-        _film,
+        a_film,
         lambda host, request: _download(
             host, request, "Film 78", failures=(ImportFailure("a.mkv", "disk full"),)
         ),
         RequestState("on_hold", False, 0, 1, None),
     ),
     "on hold, unmonitored title": _Case(
-        _film, _unmonitor, RequestState("on_hold", False, 0, 1, None)
+        a_film, _unmonitor, RequestState("on_hold", False, 0, 1, None)
     ),
     "on hold, unmonitored items": _Case(
-        _show,
+        a_show,
         lambda host, request: host.runtime.details.set_monitoring(
             _target(request),
             items={key: False for key in host.items(_target(request)).values()},
@@ -187,37 +175,37 @@ _CASES = {
         season=1,
     ),
     "downloading": _Case(
-        _film,
+        a_film,
         lambda host, request: _download(host, request, "Film 78"),
         RequestState("downloading", False, 0, 1, None),
     ),
     "searching": _Case(
-        _film,
+        a_film,
         lambda host, request: _search(host, request, "Film 78"),
         RequestState("searching", False, 0, 1, None),
     ),
     "partly available": _Case(
-        _show,
+        a_show,
         _files("S01E01"),
         RequestState("partly_available", False, 1, 2, None),
         season=1,
     ),
     "not out yet": _Case(
-        _show, _nothing, RequestState("not_out_yet", False, 0, 1, FUTURE), season=3
+        a_show, _nothing, RequestState("not_out_yet", False, 0, 1, FUTURE), season=3
     ),
     "not out yet, film": _Case(
-        lambda: _film(digital_release=FUTURE),
+        lambda: a_film(digital_release=FUTURE),
         _nothing,
         RequestState("not_out_yet", False, 0, 1, FUTURE),
     ),
     "not out yet, no date": _Case(
-        lambda: _film(digital_release=None),
+        lambda: a_film(digital_release=None),
         _nothing,
         RequestState("not_out_yet", False, 0, 1, None),
     ),
-    "not found yet": _Case(_film, _nothing, RequestState("not_found_yet", False, 0, 1, None)),
+    "not found yet": _Case(a_film, _nothing, RequestState("not_found_yet", False, 0, 1, None)),
     "incomplete book": _Case(
-        _book,
+        a_book,
         lambda host, request: host.has_file(_target(request), "The Book", incomplete=True),
         RequestState("not_found_yet", False, 0, 1, None),
     ),
@@ -225,7 +213,7 @@ _CASES = {
 
 
 @pytest.mark.parametrize("name", _CASES)
-def test_each_status(host: _Host, name: str) -> None:
+def test_each_status(host: Host, name: str) -> None:
     case = _CASES[name]
     seasons = () if case.season is None else (case.season,)
     (request,) = _requested(host, case.result(), *seasons)
@@ -235,8 +223,8 @@ def test_each_status(host: _Host, name: str) -> None:
     assert _state(host, recorded) == case.expected
 
 
-def test_the_first_that_applies_wins(host: _Host) -> None:
-    (season,) = _requested(host, _show({1: (OLD,) * 10}), 1)
+def test_the_first_that_applies_wins(host: Host) -> None:
+    (season,) = _requested(host, a_show({1: (OLD,) * 10}), 1)
     for number in range(1, 7):
         host.has_file(_target(season), f"S01E{number:02d}")
     _stuck(host, season, "S01E07")
@@ -244,18 +232,18 @@ def test_the_first_that_applies_wins(host: _Host) -> None:
 
     assert _state(host, season) == RequestState("on_hold", False, 6, 10, None)
 
-    (other,) = _requested(host, _film())
+    (other,) = _requested(host, a_film())
     _search(host, other, "Film 78")
     _download(host, other, "Film 78")
     assert _state(host, other).status == "downloading"
 
-    (early,) = _requested(host, _film(2, digital_release=FUTURE))
+    (early,) = _requested(host, a_film(2, digital_release=FUTURE))
     _unmonitor(host, early)
     assert _state(host, early).status == "not_out_yet"
 
 
-def test_a_stuck_import_that_resolves_moves_on(host: _Host) -> None:
-    (request,) = _requested(host, _film())
+def test_a_stuck_import_that_resolves_moves_on(host: Host) -> None:
+    (request,) = _requested(host, a_film())
     _download(host, request, "Film 78")
     entry = _stuck(host, request, "Film 78")
     assert _state(host, request).status == "on_hold"
@@ -265,30 +253,30 @@ def test_a_stuck_import_that_resolves_moves_on(host: _Host) -> None:
     assert _state(host, request).status == "downloading"
 
 
-def test_a_failed_download_is_no_hold(host: _Host) -> None:
-    (request,) = _requested(host, _film())
+def test_a_failed_download_is_no_hold(host: Host) -> None:
+    (request,) = _requested(host, a_film())
     _download(host, request, "Film 78", state=AcquisitionState.FAILED)
 
     assert _state(host, request).status == "not_found_yet"
 
 
-def test_only_the_requested_part_counts(host: _Host) -> None:
-    show = _show()
+def test_only_the_requested_part_counts(host: Host) -> None:
+    show = a_show()
     (first,) = _requested(host, show, 1)
     _download(host, first, "S02E01", failures=(ImportFailure("a.mkv", "disk full"),))
     _stuck(host, first, "S02E02")
     _search(host, first, "S02E01")
     assert _state(host, first) == RequestState("not_found_yet", False, 0, 2, None)
 
-    (film,) = _requested(host, _film())
+    (film,) = _requested(host, a_film())
     host.runtime.item_files.record(
         ItemFile(None, _target(film), "directors-cut", "/library/cut.mkv", "webdl-1080p", size=1)
     )
     assert _state(host, film) == RequestState("not_found_yet", False, 0, 1, None)
 
 
-def test_a_request_without_items_is_not_available(host: _Host) -> None:
-    (season,) = _requested(host, _show(), 1)
+def test_a_request_without_items_is_not_available(host: Host) -> None:
+    (season,) = _requested(host, a_show(), 1)
     (emptied,) = host.store.record(
         [
             NewRequest(
@@ -308,8 +296,8 @@ def test_a_request_without_items_is_not_available(host: _Host) -> None:
     assert _state(host, emptied) == RequestState("not_out_yet", False, 0, 0, None)
 
 
-def test_a_title_the_library_does_not_know_reads_as_removed(host: _Host) -> None:
-    (film,) = _requested(host, _film())
+def test_a_title_the_library_does_not_know_reads_as_removed(host: Host) -> None:
+    (film,) = _requested(host, a_film())
     (lost,) = host.store.record(
         [
             NewRequest(
@@ -330,10 +318,10 @@ def test_a_title_the_library_does_not_know_reads_as_removed(host: _Host) -> None
 
 
 def test_a_broken_title_does_not_break_the_list(
-    host: _Host, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    host: Host, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    (film,) = _requested(host, _film())
-    (show,) = _requested(host, _show(), 1)
+    (film,) = _requested(host, a_film())
+    (show,) = _requested(host, a_show(), 1)
 
     def broken(*args: object) -> None:
         raise ValueError("unreadable")
@@ -353,16 +341,16 @@ def test_a_broken_title_does_not_break_the_list(
     assert len(logged) == 1
 
 
-def test_calendar_holds_only_what_was_requested(host: _Host) -> None:
+def test_calendar_holds_only_what_was_requested(host: Host) -> None:
     first, second, later = date(2030, 1, 1), date(2030, 1, 8), date(2030, 2, 1)
     user, token = host.person()
-    show = _show({1: (first, second), 2: (second,)})
+    show = a_show({1: (first, second), 2: (second,)})
     (season,) = host.request(token, show, host.seasons(show)[1])
-    (film,) = host.request(token, _film(theatrical_release=first, digital_release=later))
-    (book,) = host.request(token, _book(release_date=second))
-    (gone,) = host.request(token, _film(2, digital_release=first))
+    (film,) = host.request(token, a_film(theatrical_release=first, digital_release=later))
+    (book,) = host.request(token, a_book(release_date=second))
+    (gone,) = host.request(token, a_film(2, digital_release=first))
     host.runtime.removals.remove_owned(_target(gone))
-    _requested(host, _film(3, digital_release=first))
+    _requested(host, a_film(3, digital_release=first))
     host.has_file(_target(season), "S01E01")
 
     entries = _service(host).calendar(user, first, second)
@@ -379,20 +367,20 @@ def test_calendar_holds_only_what_was_requested(host: _Host) -> None:
         _service(host).calendar(user, second, first)
 
 
-def test_requests_and_calendar_never_ask_a_source(host: _Host) -> None:
-    (film,) = _requested(host, _film())
-    stubs.SOURCE.failure = OSError("down")
-    asked = len(stubs.SOURCE.lookups)
+def test_requests_and_calendar_never_ask_a_source(host: Host) -> None:
+    (film,) = _requested(host, a_film())
+    SOURCE.failure = OSError("down")
+    asked = len(SOURCE.lookups)
 
     assert _state(host, film).status == "not_found_yet"
     assert len(_service(host).calendar(film.user_id, OLD, OLD)) == 1
-    assert len(stubs.SOURCE.lookups) == asked
+    assert len(SOURCE.lookups) == asked
 
 
-def test_a_switched_off_media_type_is_hidden(host: _Host) -> None:
+def test_a_switched_off_media_type_is_hidden(host: Host) -> None:
     user, token = host.person()
-    (film,) = host.request(token, _film())
-    (book,) = host.request(token, _book())
+    (film,) = host.request(token, a_film())
+    (book,) = host.request(token, a_book())
     host.runtime.media_kinds.set_enabled(MetadataKind.AUDIOBOOK.value, False)
 
     assert set(_service(host).of([film, book])) == {film.id}
@@ -413,15 +401,15 @@ def _statements() -> Generator[list[str]]:
         event.remove(Engine, "before_cursor_execute", record)
 
 
-def _queries(host: _Host, requests: tuple[TitleRequest, ...]) -> int:
+def _queries(host: Host, requests: tuple[TitleRequest, ...]) -> int:
     with _statements() as statements:
         _service(host).of(requests)
     return len(statements)
 
 
-def test_nothing_is_read_where_no_request_is_shown(host: _Host) -> None:
+def test_nothing_is_read_where_no_request_is_shown(host: Host) -> None:
     user, token = host.person()
-    (book,) = host.request(token, _book())
+    (book,) = host.request(token, a_book())
     host.runtime.media_kinds.set_enabled(MetadataKind.AUDIOBOOK.value, False)
 
     assert _queries(host, ()) == 0
@@ -434,9 +422,9 @@ def test_nothing_is_read_where_no_request_is_shown(host: _Host) -> None:
         _service(host).calendar(user, FUTURE, OLD)
 
 
-def test_shared_facts_and_each_title_are_read_once(host: _Host) -> None:
+def test_shared_facts_and_each_title_are_read_once(host: Host) -> None:
     _, token = host.person()
-    show = _show({season: (OLD,) for season in range(1, 31)})
+    show = a_show({season: (OLD,) for season in range(1, 31)})
     seasons = host.seasons(show)
     rows = host.request(token, show, *seasons.values())
     _service(host).of(rows)  # warms what is cached between calls
@@ -455,14 +443,14 @@ def _today() -> date:
     ids=["only a cinema date", "cinema over", "cinema and digital"],
 )
 def test_a_held_film_is_expected_when_its_availability_opens(
-    host: _Host, cinema: int, digital: int | None, expected: int
+    host: Host, cinema: int, digital: int | None, expected: int
 ) -> None:
     def day(offset: int) -> date:
         return _today() + timedelta(offset)
 
     (film,) = _requested(
         host,
-        _film(
+        a_film(
             theatrical_release=day(cinema),
             digital_release=None if digital is None else day(digital),
         ),
@@ -471,8 +459,8 @@ def test_a_held_film_is_expected_when_its_availability_opens(
     assert _state(host, film) == RequestState("not_out_yet", False, 0, 1, day(expected))
 
 
-def test_a_book_held_by_its_own_date_is_expected_then(host: _Host) -> None:
-    (book,) = _requested(host, _book(release_date=FUTURE))
+def test_a_book_held_by_its_own_date_is_expected_then(host: Host) -> None:
+    (book,) = _requested(host, a_book(release_date=FUTURE))
     stored = host.runtime.target_metadata.get(_target(book))
     assert stored is not None
     host.runtime.target_metadata.record(
@@ -482,8 +470,8 @@ def test_a_book_held_by_its_own_date_is_expected_then(host: _Host) -> None:
     assert _state(host, book) == RequestState("not_out_yet", False, 0, 1, FUTURE)
 
 
-def test_an_episode_dated_today_is_expected_today(host: _Host) -> None:
-    (season,) = _requested(host, _show({1: (_today(),)}), 1)
+def test_an_episode_dated_today_is_expected_today(host: Host) -> None:
+    (season,) = _requested(host, a_show({1: (_today(),)}), 1)
 
     assert _state(host, season) == RequestState("not_out_yet", False, 0, 1, _today())
 
@@ -498,9 +486,9 @@ def test_an_episode_dated_today_is_expected_today(host: _Host) -> None:
     ids=["download", "search", "stuck import"],
 )
 def test_what_is_on_its_way_counts_before_the_release(
-    host: _Host, arrange: Callable[[_Host, TitleRequest], object], status: RequestStatus
+    host: Host, arrange: Callable[[Host, TitleRequest], object], status: RequestStatus
 ) -> None:
-    (film,) = _requested(host, _film(digital_release=FUTURE))
+    (film,) = _requested(host, a_film(digital_release=FUTURE))
     arrange(host, film)
 
     assert _state(host, film) == RequestState(status, False, 0, 1, None)
@@ -515,13 +503,13 @@ def test_what_is_on_its_way_counts_before_the_release(
     ],
 )
 def test_a_shared_read_that_fails_fails_the_call(
-    host: _Host,
+    host: Host,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     store: type,
     method: str,
 ) -> None:
-    (film,) = _requested(host, _film())
+    (film,) = _requested(host, a_film())
 
     def broken(*args: object) -> None:
         raise ValueError("unreadable")
