@@ -212,6 +212,20 @@ def test_a_transfer_whose_files_the_host_cannot_see_is_neither_listed_nor_remove
     assert payload.is_file()
 
 
+def test_a_broken_link_does_not_hide_whether_a_transfer_is_used(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _acquisition, handle, payload, library_file = _imported(client, tmp_path)
+    link = payload.with_name("cover.jpg")
+    link.symlink_to(tmp_path / "missing.jpg")
+    (tmp_path / "downloads" / f"{handle}.transfer").write_text(f"{link}\n{payload}")
+
+    assert _unused(client) == {"transfers": [], "unlisted": []}
+
+    _copied(library_file)
+    assert [row["handle"] for row in _unused(client)["transfers"]] == [handle]
+
+
 def test_a_client_that_cannot_say_which_downloads_are_its_own_is_named(
     client: TestClient, tmp_path: Path
 ) -> None:

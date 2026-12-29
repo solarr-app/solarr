@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 from solarr import acquisition_import, import_publication
 from solarr.api import create_app
+from solarr.builtins._sabnzbd import _contents
 from solarr.download_clients import DownloadClientService
 from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import LibraryTarget, MediaItem
@@ -1024,6 +1025,56 @@ def test_a_download_of_nothing_but_links_is_held(book: Book, transfer: Transfer)
     _assert_held(book, "2 of 2 files are links, which are never followed")
     assert book.blocked() == []
     _assert_untouched(book)
+
+
+def _as_sabnzbd_lists(transfer: Transfer) -> None:
+    transfer.files = _contents(str(transfer.folder))
+
+
+def test_a_broken_last_chapter_holds_a_sabnzbd_download(book: Book, transfer: Transfer) -> None:
+    # 39 of 40 chapters pass the length check, so only the link tells.
+    book.present(CHAPTERS)
+    book.grab()
+    chapters = [name.replace("mp3", "flac") for name in CHAPTERS]
+    transfer.hold(chapters, _facts(codec="flac"))
+    last = transfer.folder / "40.flac"
+    last.unlink()
+    last.symlink_to(book.base / "missing.flac")
+    _as_sabnzbd_lists(transfer)
+
+    book.run()
+
+    _assert_held(book, "1 of 40 files is a link, which is never followed")
+    assert book.blocked() == []
+    _assert_untouched(book)
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_a_link_that_may_be_a_folder_of_chapters_holds_the_download(
+    book: Book, transfer: Transfer, missing: bool
+) -> None:
+    book.present(CHAPTERS)
+    book.grab()
+    transfer.hold(CHAPTERS[:39], _facts())
+    target = book.base / "Disc 2"
+    if not missing:
+        target.mkdir()
+    (transfer.folder / "Disc 2").symlink_to(target)
+    _as_sabnzbd_lists(transfer)
+
+    book.run()
+
+    _assert_held(book, "1 of 40 files is a link, which is never followed")
+    _assert_untouched(book)
+
+
+def test_a_broken_link_to_a_cover_holds_nothing(book: Book, transfer: Transfer) -> None:
+    book.grab()
+    transfer.hold(CHAPTERS, _facts())
+    (transfer.folder / "cover.jpg").symlink_to(book.base / "missing.jpg")
+    _as_sabnzbd_lists(transfer)
+
+    assert book.run().state is AcquisitionState.IMPORTED
 
 
 # -- no runtime on record -----------------------------------------------------

@@ -173,9 +173,10 @@ def visible_videos(paths: Sequence[Path]) -> list[Path]:
 def content_files(files: Sequence[str]) -> list[Path]:
     """The videos of a finished transfer an import may place: no samples, all visible.
 
-    Raises :class:`NothingToImport` for a transfer without one, and
+    Raises :class:`NothingToImport` for a transfer without one,
     :class:`TransferNotVisible` when the host sees none of them where the
-    client says they are.
+    client says they are, and :class:`TransferLinked` when all of them are
+    links.
     """
 
     paths = [Path(name) for name in files]
@@ -195,8 +196,30 @@ def content_files(files: Sequence[str]) -> list[Path]:
         raise NothingToImport("completed transfer contains no recognised video file")
     candidates = [path for path in content if _is_regular_file(path)]
     if not candidates:
+        if content and all(path.is_symlink() for path in content):
+            raise TransferLinked(content)
         raise TransferNotVisible(content or named)
     return candidates
+
+
+def unfollowed_links(files: Sequence[str], suffixes: Collection[str]) -> list[Path]:
+    """The transfer's links that stand, or may stand, for files of ``suffixes``.
+
+    A link is never followed: it could name any file this host can read. One to
+    a folder may stand for any number of files, and so may one whose target is
+    missing, unless its name says it is something else (a cover, an ``.nfo``).
+    """
+
+    return [
+        path
+        for path in map(Path, files)
+        if path.is_symlink()
+        and (
+            path.suffix.lower() in suffixes
+            or os.path.isdir(path)
+            or not (os.path.exists(path) or _known_non_video(path, frozenset()))
+        )
+    ]
 
 
 def unseen_content(files: Sequence[str], suffixes: Collection[str]) -> list[Path]:
@@ -218,6 +241,9 @@ class TransferNotVisible(ValueError):
     message says which and names it.
     """
 
+    #: Whether the files are not there, as opposed to there and not usable.
+    unseen = True
+
     def __init__(self, videos: Sequence[Path]) -> None:
         self.file = videos[0].name if videos else ""
         folder = transfer_root(videos)
@@ -231,6 +257,17 @@ class TransferNotVisible(ValueError):
                 "and both must see the folder under the same path"
             )
         super().__init__(reason)
+
+
+class TransferLinked(TransferNotVisible):
+    """The transfer's files are links, which are never followed."""
+
+    unseen = False
+
+    def __init__(self, links: Sequence[Path]) -> None:
+        self.file = links[0].name
+        said = "is a link, which is" if len(links) == 1 else "and others are links, which are"
+        ValueError.__init__(self, f"{self.file} {said} never followed")
 
 
 class NothingToImport(ValueError):

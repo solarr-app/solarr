@@ -65,7 +65,10 @@ class DownloadStatus:
     """Progress of one transfer.
 
     ``files`` are absolute paths in the download client's own filesystem view
-    and are meaningful only when ``state is DownloadState.COMPLETED``.
+    and are meaningful only when ``state is DownloadState.COMPLETED``. A link
+    among them is named as itself, also when its target is missing, and the
+    files in a linked folder are not listed: the host never follows a link, and
+    holds or notes a download that has one.
     ``stalled`` says the transfer cannot progress for lack of sources (no
     connections, or magnet metadata unresolved); it qualifies a queued or
     downloading transfer and never changes ``state`` (ADR-0064).

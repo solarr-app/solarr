@@ -527,6 +527,52 @@ def test_sabnzbd_reports_a_single_file_job_as_that_file(sabnzbd_state: str, tmp_
     assert status.files == (str(payload),)
 
 
+def test_sabnzbd_lists_links_as_themselves_and_walks_into_none(
+    sabnzbd_state: str, tmp_path: Path
+) -> None:
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "other.mkv").write_bytes(b"not part of the job")
+    job = tmp_path / "complete" / "Example.Release"
+    (job / "CD1").mkdir(parents=True)
+    (job / "CD1" / "01.mp3").write_bytes(b"chapter")
+    (job / "02.mp3").symlink_to(tmp_path / "missing.mp3")
+    (job / "03.mp3").symlink_to(outside / "other.mkv")
+    (job / "CD2").symlink_to(outside)
+    (job / "CD3").symlink_to(job)
+    adapter = _sabnzbd(
+        sabnzbd_state,
+        history=[{"nzo_id": _NZO, "status": "Completed", "storage": str(job)}],
+    )
+
+    status = adapter.status(DownloadHandle(_NZO))
+
+    names = ("02.mp3", "03.mp3", "CD1/01.mp3", "CD2", "CD3")
+    assert status.files == tuple(str(job / name) for name in names)
+
+
+@pytest.mark.parametrize("target", ["missing", "folder"])
+def test_sabnzbd_storage_that_is_itself_a_link(
+    sabnzbd_state: str, tmp_path: Path, target: str
+) -> None:
+    """The place SABnzbd names is the job's, however it is reached."""
+
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "file.mkv").write_bytes(b"video")
+    storage = tmp_path / "Example.Release"
+    storage.symlink_to(tmp_path / target)
+    adapter = _sabnzbd(
+        sabnzbd_state,
+        history=[{"nzo_id": _NZO, "status": "Completed", "storage": str(storage)}],
+    )
+
+    status = adapter.status(DownloadHandle(_NZO))
+
+    listed = storage if target == "missing" else storage / "file.mkv"
+    assert status.files == (str(listed),)
+
+
 def test_sabnzbd_refuses_an_nzb_url_that_is_not_http(sabnzbd_state: str) -> None:
     adapter = _sabnzbd(sabnzbd_state)
 

@@ -266,6 +266,9 @@ class _LibraryLinks:
             try:
                 found = os.stat(path)
             except OSError:
+                if os.path.islink(path):
+                    # Seen, and it leads nowhere: no library file has its bytes.
+                    continue
                 return None
             if (found.st_dev, found.st_ino) in self._entries:
                 return True
