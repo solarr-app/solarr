@@ -93,7 +93,9 @@ def test_automated_import_refuses_symlinked_video_transfer(tmp_path: Path) -> No
 
     assert outcome.state is AcquisitionState.GRABBED
     assert outcome.import_failures
-    assert outcome.import_failures[0].unseen is True
+    # The file is there; the download client's settings would not fix a link.
+    assert outcome.import_failures[0].unseen is False
+    assert "is a link, which is never followed" in outcome.import_failures[0].reason
     assert pipeline.files.get(TARGET, "default") is None
     assert not list(pipeline.library_root.rglob("*.mkv"))
 

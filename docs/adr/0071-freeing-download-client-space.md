@@ -141,7 +141,9 @@ Radarr and Sonarr `develop`:
    - A transfer whose files the host cannot see (no files reported, or a file
      it cannot stat, as when the client's save path is mounted elsewhere) is
      unknown, not unused. It is left out, and the client's row says how many.
-     Otherwise every hardlinked transfer would look unused.
+     Otherwise every hardlinked transfer would look unused. A link without a
+     target is passed over and the other files decide, unless a library file that
+     is not there either leads to the same place: then the transfer is in use.
    - Each row carries the client, handle, name, size, ratio, `seed_goal_met`
      and the acquisition it came from, if one is known.
    - `POST /api/v1/download-transfers/remove` removes the selected transfers

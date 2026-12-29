@@ -23,8 +23,10 @@ from typing import Protocol
 
 from solarr.acquisition_content import (
     NothingToImport,
+    TransferLinked,
     TransferNotVisible,
     transfer_root,
+    unfollowed_links,
     unseen_content,
     visible_videos,
 )
@@ -788,10 +790,17 @@ class ImportPlacement:
                 # moving them, or a mount that shows only some of them.
                 missing = TransferNotVisible(unseen)
                 return self._hold(record, ImportFailure(missing.file, str(missing), unseen=True))
+            linked = unfollowed_links(status.files, classifier.content_suffixes)
+            if linked and not readings.refused:
+                # What they stand for was not looked at, and no file was found
+                # damaged, so nothing is known against the release; a person can
+                # put the files there.
+                links = TransferLinked(linked)
+                return self._hold(record, ImportFailure(links.file, str(links)))
             self._log_judgement(record, None if proven is None else record.quality, str(error))
             return self._fail_and_block(record, str(error))
         except TransferNotVisible as error:
-            return self._hold(record, ImportFailure(error.file, str(error), unseen=True))
+            return self._hold(record, ImportFailure(error.file, str(error), unseen=error.unseen))
         except (
             PublicationRefusedError,
             ImportJournalConflictError,
@@ -1093,6 +1102,11 @@ class ImportPlacement:
                 # what says which of them the file did not become (ADR-0040
                 # Decision 8).
                 notes.append(refusal_note(len(refused), len(record.item_keys), refused))
+        if linked := unfollowed_links(files, classifier.content_suffixes):
+            # The rest is imported all the same, so this is what says that the
+            # download held more.
+            names = ", ".join(path.name for path in linked)
+            notes.append(f"links are never followed, so not imported: {names}")
         destinations = [entry.destination for entry in placed]
         previous: set[str] = set()
         # Videos this import replaced under their own name: their subtitles

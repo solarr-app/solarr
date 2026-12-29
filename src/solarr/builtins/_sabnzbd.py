@@ -400,19 +400,25 @@ def _contents(storage: str) -> tuple[str, ...]:
     multi-file job, and the file itself for a single-file one. Both are the
     same answer to the host's only question — which files are there — so both
     are enumerated rather than one being treated as the shape.
+
+    A link inside the job is listed as itself, whatever it points to and also
+    when that is missing, and a linked folder is not walked into: its files are
+    not the job's. What a link means for an import is the host's to say.
     """
 
     if not storage:
         return ()
     root = Path(storage)
-    if root.is_file():
+    if root.is_file() or (root.is_symlink() and not root.exists()):
         return (str(root),)
     if not root.is_dir():
         return ()
 
     def walk(current: Path) -> Iterator[Path]:
         for entry in sorted(current.iterdir()):
-            if entry.is_dir():
+            if entry.is_symlink():
+                yield entry
+            elif entry.is_dir():
                 yield from walk(entry)
             elif entry.is_file():
                 yield entry

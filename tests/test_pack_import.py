@@ -362,6 +362,52 @@ def test_a_pack_whose_episodes_the_host_cannot_see_yet_is_retried_not_blocked(
     assert set(_paths(pipeline)) == set(_KEYS)
 
 
+def test_a_pack_names_the_links_it_did_not_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline, _events = _pipeline(tmp_path)
+    record = _grab(pipeline)
+    files = _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
+    files[9].unlink()
+    files[9].symlink_to(tmp_path / "missing.mkv")
+
+    imported = pipeline.imports.import_completed(record.id)
+
+    assert imported.state is AcquisitionState.IMPORTED
+    assert "missing from the release: S01E10" in imported.message
+    assert f"links are never followed, so not imported: {files[9].name}" in imported.message
+    assert sorted(_paths(pipeline)) == sorted(_KEYS[:9])
+
+
+@pytest.mark.parametrize("link", [f"{_EPISODE}.mkv", "Season 1"])
+@pytest.mark.parametrize("missing", [True, False])
+@pytest.mark.parametrize("beside", [{}, {"info.nfo": 1}])
+def test_a_transfer_with_nothing_but_a_link_to_import_is_held_not_blocked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    link: str,
+    missing: bool,
+    beside: dict[str, int],
+) -> None:
+    blocked: list[object] = []
+    pipeline, _events = _pipeline(tmp_path, _EPISODE, seams=Seams(block_release=blocked.append))
+    record = _grab(pipeline, ("s01e05",))
+    files = _complete(pipeline, monkeypatch, {**beside, link: _SIZE})
+    target = tmp_path / "elsewhere"
+    if not missing:
+        target.mkdir()
+    files[-1].unlink()
+    files[-1].symlink_to(target)
+
+    held = pipeline.imports.import_completed(record.id)
+
+    assert held.state is AcquisitionState.GRABBED
+    assert held.import_failures == (
+        ImportFailure(link, f"{link} is a link, which is never followed"),
+    )
+    assert blocked == []
+
+
 def test_a_single_episode_transfer_imports_its_largest_video_as_before(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

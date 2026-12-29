@@ -15,7 +15,12 @@ from functools import partial
 from pathlib import Path
 from typing import Protocol
 
-from solarr.acquisition_content import NothingToImport, TransferNotVisible, unseen_content
+from solarr.acquisition_content import (
+    NothingToImport,
+    TransferNotVisible,
+    unfollowed_links,
+    unseen_content,
+)
 from solarr.decision import DecisionPolicy, revision_key
 from solarr.files import ItemFile
 from solarr.media import (
@@ -140,9 +145,10 @@ def require_visible(
 
     # A link is never followed, and what it stands for is a part all the same.
     suffixes = classifier.content_suffixes
-    content = [path for path in map(Path, files) if path.suffix.lower() in suffixes]
-    if links := sum(path.is_symlink() for path in content):
-        what = "the file" if len(content) == 1 else f"{links} of {len(content)} files"
+    if linked := unfollowed_links(files, suffixes):
+        links = len(linked)
+        total = sum(path.suffix.lower() in suffixes or path in linked for path in map(Path, files))
+        what = "the file" if total == 1 else f"{links} of {total} files"
         said = "is a link, which is" if links == 1 else "are links, which are"
         raise UnitHeld(record.query, f"{what} {said} never followed")
     # Both again: reading the sources keeps what these raise to itself.

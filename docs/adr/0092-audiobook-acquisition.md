@@ -68,7 +68,10 @@ disc or part a count in their tags or names states.
   recording, is refused.
 
 An audio file that is a symbolic link is never followed, and the download is
-held for a person, with or without a file present.
+held for a person, with or without a file present. So is one with a link to a
+folder, or a link without a target whose name does not say that it is something
+else, such as a cover: either may stand for chapters. A download client names
+every link it finds and lists nothing from inside a linked folder.
 
 A damaged file fails the acquisition and blocklists the release, however it was
 grabbed. A refused check fails it too, but blocklists only an automatic grab. A file that is still being written, or not yet read,
