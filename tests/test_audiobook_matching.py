@@ -414,3 +414,80 @@ def test_film_and_audiobook_dune_each_get_their_own_release(categories: tuple[in
     assert audio <= {"audiobook"}
     assert video or categories == (3030,)
     assert audio or categories == (2000,)
+
+
+def _two_readings(first: str = "Scott Brick", second: str = "Full Cast") -> AudiobookModule:
+    return _module(_book(narrator=first), _book("second", narrator=second))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Frank Herbert - Dune (Unabridged) {Scott Brick} [M4B]",
+        "Frank Herbert - Dune [Scott Brick] [M4B]",
+        "Frank Herbert - Dune (Scott Brick) [M4B]",
+        "Frank Herbert - Dune Scott Brick M4B",
+    ],
+)
+def test_a_full_narrator_name_tells_two_recordings_apart(name: str) -> None:
+    module = _two_readings()
+
+    assert _refusal(module, name) is None
+    assert _mismatch(module, name) is None
+    assert _mismatch(module, name, "second") == "it is read by Scott Brick"
+    assert _discovered(module, name) == ["dune"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Frank Herbert - Dune {Brick} [M4B]", "Frank Herbert - Dune Brick M4B"],
+)
+def test_a_surname_alone_does_not_tell_recordings_apart(name: str) -> None:
+    module = _two_readings()
+
+    for key in ("dune", "second"):
+        assert _mismatch(module, name, key) is None
+        assert _refusal(module, name, key) is not None
+
+
+def test_a_narrator_both_recordings_share_says_nothing() -> None:
+    def cast_of(key: str, narrator: str) -> AudiobookRecord:
+        record = _book(key, narrator=narrator)
+        (edition,) = record.editions
+        return replace(record, editions=(replace(edition, narrators=(narrator, "Simon Vance")),))
+
+    module = _module(cast_of("dune", "Scott Brick"), cast_of("second", "Orlagh Cassidy"))
+    shared = "Frank Herbert - Dune {Simon Vance} [M4B]"
+    both = "Frank Herbert - Dune {Scott Brick, Simon Vance} [M4B]"
+
+    for key in ("dune", "second"):
+        assert _mismatch(module, shared, key) is None
+        assert _refusal(module, shared, key) is not None
+    assert _refusal(module, both) is None
+    assert _mismatch(module, both, "second") == "it is read by Scott Brick"
+
+
+def test_an_author_who_reads_their_own_book_proves_nothing() -> None:
+    module = _two_readings("Frank Herbert", "Scott Brick")
+    name = "Frank Herbert - Dune {Frank Herbert} [M4B]"
+
+    for key in ("dune", "second"):
+        assert _mismatch(module, name, key) is None
+        assert _refusal(module, name, key) is not None
+
+
+def test_a_narrator_named_like_the_title_proves_nothing() -> None:
+    module = _two_readings("Dune", "Scott Brick")
+    name = "Frank Herbert - Dune [M4B]"
+
+    for key in ("dune", "second"):
+        assert _mismatch(module, name, key) is None
+        assert _refusal(module, name, key) is not None
+
+
+def test_a_recording_with_no_narrator_on_record_is_not_contradicted() -> None:
+    module = _two_readings("Scott Brick", "")
+    name = "Frank Herbert - Dune {Scott Brick} [M4B]"
+
+    assert _mismatch(module, name, "second") is None
+    assert _refusal(module, name) is not None

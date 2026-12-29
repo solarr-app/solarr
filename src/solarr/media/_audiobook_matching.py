@@ -113,6 +113,20 @@ def _person_runs(words: Words, person: Words) -> list[Span]:
     return found
 
 
+def _full_name_runs(words: Words, person: Words) -> list[Span]:
+    """Where a person is named in full: a surname alone does not count."""
+
+    return [
+        (start, end)
+        for start, end in _person_runs(words, person)
+        if end - start >= min(2, len(person))
+    ]
+
+
+def _overlaps(span: Span, others: Iterable[Span]) -> bool:
+    return any(span[0] < end and start < span[1] for start, end in others)
+
+
 def _fits(stated: str, own: Words) -> bool:
     """Whether ``stated`` can be a short form of a name: "S Brick", "Brick"."""
 
@@ -207,6 +221,10 @@ class BookIndex:
             return "it is abridged" if name.abridged else "it is unabridged"
         if name.narrators and book.narrators and not self._narrator_shared(indexed, name):
             return f"it is read by {', '.join(name.narrators)}"
+        # As above, a recording with no narrator on record is contradicted by none.
+        named = self._named_recordings(key, _name(name)) if book.narrators else {}
+        if named and key not in named:
+            return f"it is read by {', '.join(dict.fromkeys(named.values()))}"
         language = parse_languages(book.language)[0] if book.language else Language.UNKNOWN
         if name.languages and language is not Language.UNKNOWN and language not in name.languages:
             return f"it is in {', '.join(name.languages)}"
@@ -294,22 +312,69 @@ class BookIndex:
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""
 
+        return any(self.mismatch(other, name) is None for other in self._namesakes(key, titles))
+
+    def _namesakes(self, key: str, titles: dict[Words, list[Span]]) -> set[str]:
+        """The other recordings by this author of the title the name gives."""
+
         indexed = self._books[key]
         whole = [binding for binding in titles if binding not in indexed.short]
         longest = max(map(len, whole), default=0)
         wanted = {_without_the(binding) for binding in whole if len(binding) == longest}
-        return any(
-            other != key
+        return {
+            other
+            for phrase in wanted
+            for other in self._titles.get(phrase[0], ())
+            if other != key
             and self._books[other].authors & indexed.authors
             and wanted
             & {
                 _without_the(binding)
                 for binding in self._books[other].bindings - self._books[other].short.keys()
             }
-            and self.mismatch(other, name) is None
-            for phrase in wanted
-            for other in self._titles.get(phrase[0], ())
-        )
+        }
+
+    def _named_recordings(self, key: str, words: Words) -> dict[str, str]:
+        """Which of the recordings of this title a narrator's full name stands for,
+        each with that narrator.
+
+        A name several of them share says nothing, and neither do words that
+        are the title's or the author's.
+        """
+
+        namesakes = self._namesakes(key, self._title_runs(key, words))
+        if not namesakes:
+            return {}
+        group = (key, *sorted(namesakes))
+        taken = [
+            span
+            for one in group
+            for spans in self._title_runs(one, words).values()
+            for span in spans
+        ]
+        taken += [
+            span
+            for one in group
+            for person in self._books[one].author_words
+            for span in _person_runs(words, person)
+        ]
+        found = {
+            one: {
+                span: narrator
+                for narrator, person in zip(
+                    self._books[one].book.narrators, self._books[one].narrator_words, strict=True
+                )
+                for span in _full_name_runs(words, person)
+                if not _overlaps(span, taken)
+            }
+            for one in group
+        }
+        return {
+            one: narrator
+            for one, spans in found.items()
+            for span, narrator in spans.items()
+            if not any(_overlaps(span, theirs) for other, theirs in found.items() if other != one)
+        }
 
 
 def _name(name: ReleaseName) -> Words:

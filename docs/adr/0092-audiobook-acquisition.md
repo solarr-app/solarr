@@ -28,7 +28,11 @@ A release found by searching for a book must state that book's title or ASIN.
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another
   narrator, another language). A name that omits one of these contradicts
-  nothing.
+  nothing. A narrator is stated by "read by" or "narrated by". Between
+  recordings of one title and author, a narrator's full name anywhere else in
+  the name, as Solarr's own `{Narrator}` naming writes it, also states which one,
+  unless those words are the title's or the author's, or both recordings have
+  that narrator.
 - **Automatic grabs are strict.** The name must say who wrote the book and give
   the title on its own, every word must be explained (title, people, series and
   its number, year, format and other technical words), a subtitle may not be
