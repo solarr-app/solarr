@@ -1395,7 +1395,6 @@ def test_an_audiobook_takes_no_video_and_files_under_its_whole_folder(
     switched = client.put("/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": True})
     assert switched.status_code == 200, switched.text
     runtime = cast(Runtime, cast(FastAPI, client.app).state.runtime)
-    runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
     runtime.root_folders.add(RootFolder(None, str(host.library)))
     folder = host.library / "Frank Herbert" / "Dune"
     added = runtime.library_writes.add_audiobook(

@@ -34,6 +34,12 @@ searches, filters and settings. Audiobooks are also new, and are marked beta.
 - A kind's own metadata source (Audible) is added when the kind is first switched
   on, not to a new host, unless a source already serves it. One a person removes
   stays removed.
+- A kind's built-in quality profile ("Any Audiobook") is stored whenever the kind
+  is switched on and its quality domain has no profile, so that a title can be
+  added at once and the profile edited. Unlike the source, a removed one returns
+  at the next switch-on, because nothing can be added without one; a restart does
+  not bring it back. A host that had audiobooks on before this gets it once, at
+  its next start.
 - Upgrading turns audiobooks on where the library already holds one (migration
   `0067`).
 
@@ -41,6 +47,9 @@ searches, filters and settings. Audiobooks are also new, and are marked beta.
 
 - **A build flag or environment variable.** It needs a restart or another build
   for a choice a person makes in the application.
+- **Accepting the built-in profile as an assignment.** A listed profile that is
+  not stored could not be edited, or its first edit would have to store it, and
+  every read of an assignment would need the exception.
 - **A second switch for automatic downloads.** Monitoring already says, per
   title, what may be searched.
 

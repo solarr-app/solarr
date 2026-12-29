@@ -7,7 +7,7 @@ import { useTranslate } from '../i18n/i18n-context'
 import type { MessageKey } from '../i18n/message-manifest'
 import { usePermission } from '../shell/permissions'
 import { Icon, Panel } from '../ui'
-import { useShownProfiles } from './media-kinds'
+import { profilesFor, useShownProfiles } from './media-kinds'
 import { providerSectionRoutes } from './settings-sections'
 
 type SetupStep = {
@@ -44,8 +44,17 @@ export function useSetupReadiness(enabled = true): readonly SetupStep[] | null {
   }
   return [
     { done: folders.data.length > 0, id: 'root-folder', label: 'setup.rootFolder' },
-    // Adding a title asks for one, and a new host has none.
-    { done: profiles.data.length > 0, id: 'quality-profile', label: 'setup.qualityProfile' },
+    // Adding a title asks for one of its own quality type, and a new host has none.
+    // The profile audiobooks bring does not serve films.
+    {
+      done:
+        profiles.data.length > 0 &&
+        [...profiles.off.shownDomains].every(
+          (domain) => profilesFor(profiles.data ?? [], domain).length > 0,
+        ),
+      id: 'quality-profile',
+      label: 'setup.qualityProfile',
+    },
     ...providerSteps.map((step, index) => ({
       done: (providers[index]?.data ?? []).some((instance) => instance.enabled),
       id: step.kind,

@@ -48,7 +48,6 @@ class Book:
         self.host = host
         self.client = client
         runtime = self.runtime
-        runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
         runtime.root_folders.add(RootFolder(None, str(host.library)))
         self.folder = host.library / "Frank Herbert" / "Dune"
         added = runtime.library_writes.add_audiobook(

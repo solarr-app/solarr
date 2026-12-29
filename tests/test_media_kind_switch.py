@@ -14,6 +14,7 @@ from typing import cast
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from solarr.api import create_app
 from solarr.cli import _on_database
@@ -27,10 +28,12 @@ from solarr.library_removals import (
 from solarr.media import LibraryTarget
 from solarr.media_kinds import MediaKindDisabled
 from solarr.media_types import OPTIONAL_OWNERS
+from solarr.quality import DEFAULT_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr.storage import (
     PluginInstance,
     PluginInstanceStore,
+    QualityProfileStore,
     create_library_engine,
     migrate,
 )
@@ -454,6 +457,165 @@ def test_switching_on_succeeds_where_the_default_source_cannot_be_added(tmp_path
     # This host has no Audible plugin at all.
     with TestClient(_app(tmp_path / "library.db")) as client:
         _switch(client, True)
+
+
+def _audiobook_profiles(client: TestClient) -> list[tuple[str, str]]:
+    rows = client.get("/api/v1/quality-profiles", headers=HEADERS).raise_for_status().json()
+    return [(row["key"], row["name"]) for row in rows if row["domain"] == "audiobook"]
+
+
+STORED = [("default-audiobook", "Any Audiobook")]
+
+
+def _add_dune(client: TestClient, root: Path, profile: str) -> Response:
+    host._METADATA_CATALOG[("audible", "com:B00US00001")] = host._dune_audiobook(
+        "com", "B00US00001"
+    )
+    root.mkdir(exist_ok=True)
+    client.post("/api/v1/root-folders", headers=HEADERS, json={"path": str(root)})
+    return client.post(
+        "/api/v1/library",
+        headers=HEADERS,
+        json={
+            "kind": "audiobook",
+            "namespace": "audible",
+            "id": "com:B00US00001",
+            "root_folder": str(root),
+            "profile": profile,
+        },
+    )
+
+
+def test_a_book_is_added_with_the_editable_profile_switching_on_stored(tmp_path: Path) -> None:
+    host._reset_recordings()
+    database = tmp_path / "library.db"
+    host._configure_providers(database, with_metadata=True)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DELETE FROM host_settings WHERE setting_key = ?", (ENABLED_KEY,))
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == []
+        _switch(client, True)
+        assert _audiobook_profiles(client) == STORED
+
+        added = _add_dune(client, tmp_path / "library", "default-audiobook")
+        assert added.status_code == 201, added.text
+
+        edited = client.put(
+            "/api/v1/quality-profiles/default-audiobook",
+            headers=HEADERS,
+            json={"name": "Lossless", "groups": [["flac"]]},
+        )
+        assert edited.status_code == 200, edited.text
+        # Switching again leaves an edited profile as it is.
+        _switch(client, False)
+        _switch(client, True)
+        assert _audiobook_profiles(client) == [("default-audiobook", "Lossless")]
+
+
+def test_switching_on_beside_an_audiobook_profile_stores_none(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path / "library.db")) as client:
+        client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={"key": "mine", "name": "Mine", "domain": "audiobook", "groups": [["flac"]]},
+        ).raise_for_status()
+        _switch(client, True)
+        assert _audiobook_profiles(client) == [("mine", "Mine")]
+
+
+def test_a_removed_audiobook_profile_returns_with_the_next_switch_and_no_restart(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    with TestClient(_app(database)) as client:
+        _switch(client, True)
+        client.delete(
+            "/api/v1/quality-profiles/default-audiobook", headers=HEADERS
+        ).raise_for_status()
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == []
+        _switch(client, False)
+        _switch(client, True)
+        assert _audiobook_profiles(client) == STORED
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_host_that_had_audiobooks_on_without_a_profile_gets_one_at_its_next_start(
+    tmp_path: Path, on: bool
+) -> None:
+    database = tmp_path / "library.db"
+    # As v0.9.0 left it: the setting alone.
+    enable_audiobooks(database) if on else migrate(database)
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == (STORED if on else [])
+
+
+def test_a_start_leaves_a_host_with_its_own_profile_alone_also_once_that_is_removed(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    with TestClient(_app(database)) as client:
+        client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={"key": "mine", "name": "Mine", "domain": "audiobook", "groups": [["flac"]]},
+        ).raise_for_status()
+    enable_audiobooks(database)
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == [("mine", "Mine")]
+        client.delete("/api/v1/quality-profiles/mine", headers=HEADERS).raise_for_status()
+    with TestClient(_app(database)) as client:
+        assert _audiobook_profiles(client) == []
+
+
+def test_switching_on_succeeds_where_the_profile_cannot_be_stored(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    # Refused by the service today; an old database may hold it.
+    QualityProfileStore(engine).add(replace(DEFAULT_PROFILE, key="default-audiobook"))
+    engine.dispose()
+    with TestClient(_app(database)) as client:
+        _switch(client, True)
+        assert _audiobook_profiles(client) == []
+
+
+def test_an_add_with_a_profile_it_cannot_use_names_those_it_can(tmp_path: Path) -> None:
+    host._reset_recordings()
+    database = tmp_path / "library.db"
+    host._configure_providers(database, with_metadata=True)
+    with TestClient(_app(database)) as client:
+        client.post(
+            "/api/v1/quality-profiles",
+            headers=HEADERS,
+            json={"key": "web", "name": "Web", "groups": [["webdl-1080p"]]},
+        ).raise_for_status()
+        _switch(client, True)
+
+        unknown = _add_dune(client, tmp_path / "library", "nope")
+        assert unknown.status_code == 404, unknown.text
+        assert unknown.json()["detail"] == (
+            "unknown quality profile: 'nope'; audiobook quality profiles: 'default-audiobook'"
+        )
+        video = _add_dune(client, tmp_path / "library", "web")
+        assert video.status_code == 422, video.text
+        assert "audiobook quality profiles: 'default-audiobook'" in video.json()["detail"]
+        book = _add_dune(client, tmp_path / "library", "default-audiobook").json()["target"]
+        bulk = client.post(
+            "/api/v1/library/bulk-edit",
+            headers=HEADERS,
+            json={"targets": [book], "profile": "web"},
+        )
+        assert bulk.status_code == 422, bulk.text
+        assert "audiobook quality profiles: 'default-audiobook'" in bulk.json()["detail"]
+        client.delete(f"/api/v1/library/{book}", headers=HEADERS).raise_for_status()
+
+        client.delete(
+            "/api/v1/quality-profiles/default-audiobook", headers=HEADERS
+        ).raise_for_status()
+        none = _add_dune(client, tmp_path / "library", "nope")
+        assert none.status_code == 404, none.text
+        assert "there is no audiobook quality profile, so add one first" in none.json()["detail"]
 
 
 def test_films_and_series_answer_the_same_beside_a_kind_that_is_off(tmp_path: Path) -> None:

@@ -340,6 +340,10 @@ export async function audiobooks(page, outDirectory) {
     const brought = (await send('GET', '/metadata-providers')).filter((one) => one.plugin_id === 'org.solarr.audible')
     if (brought.length !== 1) throw new Error(`switching on left ${brought.length} Audible sources`)
 
+    // And a quality profile, on a page that listed the profiles before, without a reload.
+    await go('/settings/profiles')
+    await page.getByRole('main').getByText('Any Audiobook', { exact: true }).first().waitFor()
+
     await places(true)
     if (!await page.evaluate(() => window.verifyNotReloaded === true)) throw new Error('the page was reloaded')
 

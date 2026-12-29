@@ -19,6 +19,7 @@ from solarr.quality import (
     QualityCatalog,
     QualityProfile,
     QualityRegistry,
+    usable_profiles,
 )
 from solarr.sizes import SizeLimit
 from solarr.storage import (
@@ -477,9 +478,10 @@ class QualityProfileService:
 
         expected = self._domain_for(target.owner)
         if profile.domain != expected:
+            usable = [held.key for held in self._store.list() if held.domain == expected]
             raise ValueError(
                 f"quality profile {profile.key!r} belongs to domain {profile.domain!r}, "
-                f"not {expected!r}"
+                f"not {expected!r}; {usable_profiles(expected, usable)}"
             )
 
     def add(self, profile: QualityProfile, *, distinct_name: bool = False) -> QualityProfile:
@@ -501,6 +503,20 @@ class QualityProfileService:
             if distinct_name and all(other.key != profile.key for other in stored):
                 _refuse_taken_name("quality profile", profile, stored)
             return self._store.add(profile)
+
+        return self._writes.run(write)
+
+    def store_default(self, domain: str) -> QualityProfile | None:
+        """Store ``domain``'s built-in default where the domain has no profile.
+
+        A title is added with a stored profile, and a stored one can be edited.
+        ``None`` where the domain already has one.
+        """
+
+        def write() -> QualityProfile | None:
+            if any(held.domain == domain for held in self._store.list()):
+                return None
+            return self.add(self._default_profile(domain))
 
         return self._writes.run(write)
 

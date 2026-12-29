@@ -47,6 +47,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "/media/detail-show/s01e01.mkv",
         "/media/title-24.mkv",
         "Arrakis.mp3",
+        "Any Audiobook",
         "Audible",
         "Audiobook categories",
         "Audiobookshelf",

@@ -53,6 +53,8 @@ type OffKinds = {
   knownPresentationKinds: ReadonlySet<string>
   /** Quality domains none of whose kinds is on. */
   domains: ReadonlySet<string>
+  /** Quality domains the kinds that are on grade in. */
+  shownDomains: ReadonlySet<string>
 }
 
 export function useOffKinds(enabled = true): OffKinds {
@@ -66,6 +68,7 @@ export function useOffKinds(enabled = true): OffKinds {
     // mounts, and what waits here would unmount that reader, without end.
     isPending: !query.isFetched,
     owners: new Set(off.map((kind) => kind.id)),
+    shownDomains: graded,
     presentationKinds: new Set(off.map((kind) => kind.presentationKind)),
     knownPresentationKinds: new Set(kinds.map((kind) => kind.presentationKind)),
   }
