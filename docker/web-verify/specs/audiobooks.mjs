@@ -4,7 +4,8 @@
  * found by a stubbed Audible, added, imported from folders (one book of forty
  * files, loose files grouped by hand) and read back with a file missing, the
  * settings pages that name it are pictured, and one is searched for by hand and
- * grabbed from a stubbed indexer into a stubbed download client.
+ * grabbed from a stubbed indexer into a stubbed download client. Last, Cleanup
+ * reviews the books against a stubbed Audiobookshelf.
  *
  * Pictures are for a person to look at; what a picture cannot settle is asserted.
  */
@@ -123,6 +124,40 @@ async function sabnzbd() {
     response.end(JSON.stringify(body))
   })
   return { ...server, added }
+}
+
+const SHELF_KEY = 'synthetic-audiobookshelf-key'
+
+/** An Audiobookshelf holding two of the books, one finished by an account since disabled. */
+async function audiobookshelf() {
+  const methods = []
+  const added = Date.now() - 120 * 86_400_000
+  const book = (number, asin, title) => ({
+    id: `item-${number}`, addedAt: added, isMissing: false, isInvalid: false,
+    media: { id: `media-${number}`, numAudioFiles: 3, tags: [], metadata: { title, asin } },
+  })
+  const books = [book(1, 'B00CAST0001', 'Dune'), book(2, 'B003ZWFO7E', SAGA)]
+  const finished = {
+    id: 'progress-1', libraryItemId: 'item-2', mediaItemId: 'media-2', mediaItemType: 'book',
+    isFinished: true, finishedAt: added, currentTime: 0, progress: 1,
+  }
+  const answers = {
+    '/api/me': { id: 'user-1', type: 'admin' },
+    '/api/users': { users: [{ id: 'user-1' }, { id: 'user-2' }] },
+    '/api/users/user-1': { id: 'user-1', mediaProgress: [] },
+    '/api/users/user-2': { id: 'user-2', isActive: false, mediaProgress: [finished] },
+    '/api/libraries': { libraries: [{ id: 'library-1', mediaType: 'book' }] },
+    '/api/libraries/library-1/items': { total: books.length, results: books },
+    '/api/sessions': { total: 0, sessions: [] },
+  }
+  const server = await listening((request, response) => {
+    methods.push(request.method)
+    const body = answers[new URL(request.url, 'http://stub').pathname]
+    const refused = request.method !== 'GET' || request.headers.authorization !== `Bearer ${SHELF_KEY}`
+    response.writeHead(refused ? 401 : body ? 200 : 404, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify(refused || !body ? {} : body))
+  })
+  return { ...server, methods }
 }
 
 async function send(method, path, body) {
@@ -272,6 +307,7 @@ export async function audiobooks(page, outDirectory) {
   const audible = await catalog()
   const indexer = await newznab()
   const client = await sabnzbd()
+  const shelf = await audiobookshelf()
   try {
     for (const [name, mediaKinds] of [['Verify Video', ['movie', 'tv']], ['Verify Spoken', ['audiobook']]]) {
       await send('POST', '/custom-formats', {
@@ -602,15 +638,70 @@ export async function audiobooks(page, outDirectory) {
     await page.getByRole('main').getByText(WANTED, { exact: false }).first().waitFor()
     await shot('queue')
 
+    // What has been listened to, asked of a stubbed Audiobookshelf.
+    await open(page, `${stack.solarr}/settings/media-servers`)
+    await press(page.getByRole('button', { name: 'Add a media server', exact: true }))
+    const connection = page.getByRole('dialog')
+    await press(connection.getByRole('button', { name: 'Audiobookshelf', exact: true }))
+    await connection.getByRole('textbox', { name: 'Name', exact: true }).fill('Verify Shelf')
+    await connection.getByRole('textbox', { name: 'Server URL', exact: true }).fill(shelf.url)
+    await connection.getByLabel('API key', { exact: true }).fill(SHELF_KEY)
+    const probed = page.waitForResponse((response) => response.url().endsWith('/media-servers/test'))
+    await press(connection.getByRole('button', { name: 'Test', exact: true }))
+    const probe = await (await probed).json()
+    if (!probe.ok) throw new Error(`the Audiobookshelf test failed: ${probe.message}`)
+    await shot('media-server', { fullPage: false })
+    await press(connection.getByRole('button', { name: 'Save', exact: true }))
+    await connection.waitFor({ state: 'hidden' })
+
+    await open(page, `${stack.solarr}/cleanup`)
+    await page.getByText(/every Audiobookshelf account/).first().waitFor()
+    await press(page.getByRole('button', { name: 'Scan', exact: true }))
+    const candidate = page.getByRole('main').getByRole('link', { name: 'Dune', exact: true })
+    await candidate.waitFor()
+    const kindFilter = page.getByRole('main').getByRole('button', { name: /Library/ })
+    if (!await kindFilter.isVisible()) await press(page.getByRole('main').getByRole('button', { name: /^Filters/ }))
+    await press(kindFilter)
+    await press(page.getByRole('option', { name: 'Audiobooks', exact: true }))
+    await page.waitForURL((url) => url.searchParams.get('preset') === 'audiobooks')
+    await candidate.waitFor()
+    // A phone folds the facts away, as it does for films.
+    if (!phone) await page.getByRole('main').getByText(/Added to Audiobookshelf/).first().waitFor()
+    if (await page.getByRole('main').getByRole('link', { name: SAGA, exact: true }).count()) {
+      throw new Error('a book that was listened to is offered for cleanup')
+    }
+    await shot('cleanup')
+
+    // Every verdict, as the host holds them: books only, and why the rest are not candidates.
+    const [scan] = (await send('GET', '/cleanup/scans')).scans
+    const verdicts = (await send('GET', `/cleanup/candidates?scan_id=${scan.id}&status=all&limit=200`)).items
+    if (verdicts.some((row) => row.preset !== 'audiobooks')) {
+      throw new Error('an Audiobookshelf scan judged something other than books')
+    }
+    const held = titles.find((row) => row.title === 'Dune' && row.key !== wanted.key)
+    for (const [key, status] of [[held.key, 'candidate'], [saga.key, 'watched'], [wanted.key, 'unmatched']]) {
+      const row = verdicts.find((one) => one.target.key === key)
+      if (row?.status !== status) throw new Error(`${key} is not ${status}: ${JSON.stringify(row)}`)
+    }
+    if (!shelf.methods.length || shelf.methods.some((method) => method !== 'GET')) {
+      throw new Error(`Audiobookshelf was sent ${shelf.methods.join(', ')}`)
+    }
+
+    await press(candidate)
+    await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/library/audiobook/${held.key}`)
+    await page.getByRole('main').getByText(/Dune \{Full Cast\}/).first().waitFor()
+    await shot('cleanup-opened')
+
     if (errors.length > 0) throw new Error(`browser errors: ${errors.join(' | ')}`)
     if (lost.length > 0) throw new Error(`focus was lost after ${[...new Set(lost)].join(', ')}`)
     if (overflowing.length > 0) throw new Error(`pages overflow: ${overflowing.join(', ')}`)
-    return { books: titles.length, phone, imported: true, incomplete: true, grabbed: WANTED, asked: indexer.asked }
+    return { books: titles.length, phone, imported: true, incomplete: true, grabbed: WANTED, asked: indexer.asked, reviewed: verdicts.length }
   } finally {
     page.off('console', onConsole)
     page.off('pageerror', onPageError)
     audible.close()
     indexer.close()
     client.close()
+    shelf.close()
   }
 }
