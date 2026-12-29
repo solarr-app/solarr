@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import {
   libraryRemovalQuery,
   libraryRemovalsQuery,
+  REMOVAL_POLL_MS,
   refreshAfterRemoval,
   startedRemovalsQuery,
   type LibraryRemoval,
   type RemovalTitle,
 } from '../api/removals'
+import { HostError } from '../api/host-error'
 import { useTranslate, type Translate } from '../i18n/i18n-context'
 import { IndeterminateBar, ToastCard, ToastStack } from '../ui'
 
@@ -22,8 +24,8 @@ type Followed = { removal: LibraryRemoval; stopped: boolean }
  * here, until its outcome is dismissed or passes. One that had already finished
  * when the page opened is not news. A finished one may be listed in part or not
  * at all, when it names titles of a kind switched off, so it is then asked for
- * by id. One the host does not know even so was ended by a restart: the host
- * keeps them in memory (ADR-0088).
+ * by id, again and again until the host answers. One it does not know even so
+ * (404) was ended by a restart: the host keeps them in memory (ADR-0088).
  */
 export function RemovalNotices() {
   const queryClient = useQueryClient()
@@ -31,6 +33,16 @@ export function RemovalNotices() {
   const started = useQuery(startedRemovalsQuery()).data
   const followed = useRef(new Map<string, Followed>())
   const [shown, setShown] = useState<readonly Followed[]>([])
+  // Bumped to ask by id again: the list is not polled once nothing in it runs.
+  const [asked, setAsked] = useState(0)
+  const again = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(
+    () => () => {
+      clearTimeout(again.current)
+      again.current = undefined
+    },
+    [],
+  )
 
   useEffect(() => {
     if (data === undefined) return
@@ -54,11 +66,19 @@ export function RemovalNotices() {
       else
         void queryClient.fetchQuery(libraryRemovalQuery(id)).then(
           (found) => settle(found, false),
-          () => settle(latest ?? { ...removal, running: false }, latest === undefined),
+          (error: unknown) => {
+            if (error instanceof HostError && error.status === 404)
+              settle(latest ?? { ...removal, running: false }, latest === undefined)
+            else
+              again.current ??= setTimeout(() => {
+                again.current = undefined
+                setAsked((count) => count + 1)
+              }, REMOVAL_POLL_MS)
+          },
         )
     }
     setShown(inHostOrder(known))
-  }, [data, queryClient, started])
+  }, [asked, data, queryClient, started])
 
   if (shown.length === 0) return null
   const dismiss = (id: string) => {

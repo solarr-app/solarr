@@ -1344,9 +1344,10 @@ test('formats hide the only-restriction badge while media-kinds is pending or fa
     '/api/v1/quality-profiles': json(profiles),
   })
 
+  // Which formats are hidden is not known yet, so the list waits.
   const pendingRender = renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
-  const pendingRow = await screen.findByTestId('format-all-video')
-  expect(pendingRow).not.toHaveTextContent(onlyText)
+  expect(await screen.findByRole('heading', { name: label('formats.title') })).toBeInTheDocument()
+  expect(screen.queryByTestId('format-all-video')).not.toBeInTheDocument()
   pendingRender.unmount()
 
   stubHost({

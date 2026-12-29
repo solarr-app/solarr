@@ -2,11 +2,18 @@ import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 
 import {
   allMediaKindsQuery,
+  customFormatsQuery,
   mediaKindsQuery,
   qualityDefinitionsQuery,
   qualityProfilesQuery,
 } from '../api/queries'
-import type { MediaKindRow, QualityDefinitionRow, QualityProfileRow } from '../api/reads'
+import type {
+  CustomFormatRow,
+  MediaKindRow,
+  PluginManifestRow,
+  QualityDefinitionRow,
+  QualityProfileRow,
+} from '../api/reads'
 import type { JsonSchema } from '../ui/schema-form'
 
 /**
@@ -38,10 +45,12 @@ export function useDomainOfOwner(): (owner: string) => string | undefined {
 
 /** What the host has switched off. Nothing, where it could not say. */
 type OffKinds = {
-  /** Not answered yet, so nothing is known to be on either. */
+  /** Never answered, so nothing is known to be on either. */
   isPending: boolean
   owners: ReadonlySet<string>
   presentationKinds: ReadonlySet<string>
+  /** Every kind the host knows, on or off. */
+  knownPresentationKinds: ReadonlySet<string>
   /** Quality domains none of whose kinds is on. */
   domains: ReadonlySet<string>
 }
@@ -53,9 +62,12 @@ export function useOffKinds(enabled = true): OffKinds {
   const graded = new Set(kinds.filter((kind) => kind.enabled).map((kind) => kind.qualityDomain))
   return {
     domains: new Set(off.map((kind) => kind.qualityDomain).filter((domain) => !graded.has(domain))),
-    isPending: query.isPending,
+    // Not `isPending`: a failed read is pending again whenever another reader
+    // mounts, and what waits here would unmount that reader, without end.
+    isPending: !query.isFetched,
     owners: new Set(off.map((kind) => kind.id)),
     presentationKinds: new Set(off.map((kind) => kind.presentationKind)),
+    knownPresentationKinds: new Set(kinds.map((kind) => kind.presentationKind)),
   }
 }
 
@@ -119,4 +131,44 @@ export function useShownSchema(schema: JsonSchema): JsonSchema {
     },
   )
   return { ...schema, properties: Object.fromEntries(shown) }
+}
+
+/** Whether a format judges only kinds that are off, and so is not shown. */
+export function isHiddenFormat(format: CustomFormatRow, off: ReadonlySet<string>): boolean {
+  return format.mediaKinds.length > 0 && format.mediaKinds.every((kind) => off.has(kind))
+}
+
+/**
+ * The custom formats to show. `all` is every stored one, for what must still
+ * see a hidden format: a name already taken, and what an import would meet.
+ */
+export function useShownFormats() {
+  const off = useOffKinds()
+  const query = useQuery(customFormatsQuery())
+  const all = query.data
+  const hidden = all?.filter((format) => isHiddenFormat(format, off.owners)) ?? []
+  return {
+    all,
+    data: off.isPending ? undefined : all?.filter((format) => !hidden.includes(format)),
+    hiddenKeys: new Set(hidden.map((format) => format.key)),
+    error: query.error,
+    isPending: query.isPending || off.isPending,
+    refetch: query.refetch,
+  }
+}
+
+/**
+ * The plugins a new instance can be of: all but those whose capabilities name
+ * media kinds and only ones that are off. A capability that names no kind says
+ * nothing, so a plugin without any is offered.
+ */
+export function useOfferedPlugins(
+  plugins: readonly PluginManifestRow[] | undefined,
+): readonly PluginManifestRow[] | undefined {
+  const off = useOffKinds()
+  if (off.isPending) return undefined
+  return plugins?.filter((plugin) => {
+    const kinds = plugin.capabilities.filter((name) => off.knownPresentationKinds.has(name))
+    return kinds.length === 0 || kinds.some((name) => !off.presentationKinds.has(name))
+  })
 }

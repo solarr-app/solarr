@@ -10,12 +10,14 @@ import {
 } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { AddPage } from './add-page'
+import { CalendarPage } from './calendar-page'
 import { FormatsPage } from './formats-page'
 import { LibraryPage } from './library-page'
 import { useAcquisition } from './media-kinds'
 import { ProfilesPage } from './profiles-page'
 import { ProvidersPage } from './providers-page'
 import { SetupChecklist } from './setup-readiness'
+import { WantedPage } from './wanted-page'
 
 /**
  * A media kind the host has switched off is missing from every page but
@@ -169,12 +171,7 @@ test('formats say and offer nothing of a kind that is off, and keep its scope', 
   const everywhere = await screen.findByTestId('format-all')
   await waitFor(() => expect(sent(requests, 'GET', '/api/v1/media-kinds')).not.toHaveLength(0))
   expect(everywhere).not.toHaveTextContent('Only')
-  expect(screen.getByTestId('format-spoken')).not.toHaveTextContent('Audiobooks')
-
-  await user.click(screen.getByRole('button', { name: /Quality profile|Profile/ }))
-  await screen.findByRole('option', { name: 'Web' })
-  expect(screen.queryByRole('option', { name: 'Spoken' })).not.toBeInTheDocument()
-  await user.keyboard('{Escape}')
+  expect(screen.queryByTestId('format-spoken')).not.toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Edit Everywhere' }))
   const fields = within(await screen.findByTestId('format-media-kinds'))
@@ -379,4 +376,248 @@ test('nothing is offered to search for a kind that is off', async () => {
   renderApp(<Acquires />)
 
   expect(await screen.findByText('film true, book false')).toBeInTheDocument()
+})
+
+test('the release tester offers no profile of a kind that is off', async () => {
+  stubHost(formatRoutes)
+  const user = userEvent.setup()
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  await user.click(await screen.findByRole('button', { name: /Quality profile/ }))
+  await screen.findByRole('option', { name: 'Web' })
+  expect(screen.queryByRole('option', { name: 'Spoken' })).not.toBeInTheDocument()
+})
+
+test('a format only of kinds that are off is not listed, counted or exported', async () => {
+  const requests = stubHost({
+    ...formatRoutes,
+    '/api/v1/custom-formats/export': { documents: [], losses: [], surface: 'radarr' },
+  })
+  const user = userEvent.setup()
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  await screen.findByTestId('format-all')
+  expect(screen.queryByTestId('format-spoken')).not.toBeInTheDocument()
+  expect(screen.getByText('1 custom format')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Select every format' }))
+  await user.click(screen.getByRole('button', { name: 'Build the document' }))
+  await waitFor(() =>
+    expect(sent(requests, 'POST', '/api/v1/custom-formats/export')).toHaveLength(1),
+  )
+  expect(await sent(requests, 'POST', '/api/v1/custom-formats/export')[0]?.json()).toMatchObject({
+    keys: ['all'],
+  })
+})
+
+test('the release tester claims no format only of kinds that are off', async () => {
+  const verdict = (key: string, name: string) => ({
+    enabled: true,
+    key,
+    matched: true,
+    name,
+    score: 0,
+    specifications: [],
+  })
+  stubHost({
+    ...formatRoutes,
+    '/api/v1/custom-formats/test': {
+      assumed_language: null,
+      formats: [verdict('all', 'Everywhere'), verdict('spoken', 'Unabridged')],
+      profile: null,
+      release: {
+        edition: null,
+        languages: [],
+        modifier: 'none',
+        release_group: '',
+        resolution: 1080,
+        source: 'webdl',
+        subtitle_languages: [],
+        title: 'Dune 1080p',
+        year: null,
+      },
+      score: null,
+      size: null,
+      title: 'Dune 1080p',
+    },
+  })
+  const user = userEvent.setup()
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  await screen.findByTestId('format-all')
+  await user.type(screen.getByLabelText('Release title'), 'Dune 1080p')
+  await user.click(screen.getByRole('button', { name: 'Test the release' }))
+
+  const verdicts = await screen.findByTestId('format-verdicts')
+  expect(verdicts).toHaveTextContent('Everywhere')
+  expect(verdicts).not.toHaveTextContent('Unabridged')
+})
+
+test('an import never overwrites a format hidden with its kind', async () => {
+  const requests = stubHost({
+    ...formatRoutes,
+    // A host that names the hidden format's own key.
+    '/api/v1/custom-formats/translate': {
+      formats: [
+        {
+          conflict: true,
+          enabled: true,
+          include_when_renaming: false,
+          key: 'spoken',
+          losses: [],
+          name: 'Unabridged',
+          specifications: format(2, 'spoken', 'Unabridged', []).specifications,
+        },
+      ],
+    },
+  })
+  const user = userEvent.setup()
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  await screen.findByTestId('format-all')
+  fireEvent.change(screen.getByLabelText('Document'), {
+    target: { value: JSON.stringify([{ name: 'Unabridged' }]) },
+  })
+  await user.click(
+    screen.getByRole('checkbox', { name: 'Overwrite a stored format whose key matches' }),
+  )
+  await user.click(screen.getByRole('button', { name: /^Import/ }))
+
+  await screen.findByTestId('format-import-report')
+  expect(
+    requests.filter(
+      (request) =>
+        request.method !== 'GET' && !new URL(request.url).pathname.endsWith('/translate'),
+    ),
+  ).toHaveLength(0)
+})
+
+test('a profile keeps, uncounted, the score of a format hidden with its kind', async () => {
+  const scored = { ...profile, format_scores: { all: 5, spoken: 7 } }
+  const requests = stubHost({
+    ...profileRoutes,
+    '/api/v1/custom-formats': formatRoutes['/api/v1/custom-formats'],
+    '/api/v1/quality-profiles': [scored],
+    '/api/v1/quality-profiles/web': scored,
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
+  })
+  const user = userEvent.setup()
+  renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
+
+  expect(await screen.findByText('1 custom format scored')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Edit Web' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByLabelText('Everywhere')).toBeInTheDocument()
+  expect(dialog.queryByLabelText('Unabridged')).not.toBeInTheDocument()
+  await user.click(dialog.getByRole('button', { name: /^Save/ }))
+
+  await waitFor(() => expect(sent(requests, 'PUT', '/api/v1/quality-profiles/web')).toHaveLength(1))
+  expect(await sent(requests, 'PUT', '/api/v1/quality-profiles/web')[0]?.json()).toMatchObject({
+    format_scores: { all: 5, spoken: 7 },
+  })
+})
+
+test('wanted and the calendar ask about every kind where the one asked for is off', async () => {
+  const requests = stubHost({
+    '/api/v1/calendar': { end: '1994-01-14', entries: [], start: '1994-01-01' },
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
+    '/api/v1/search-operations': [],
+    '/api/v1/wanted-titles': titles,
+  })
+  const wanted = renderApp(
+    <WantedPage
+      onSearch={vi.fn()}
+      search={{ cutoffUnmet: false, kind: 'audiobook', missingOnly: false, page: 1 }}
+    />,
+  )
+  await waitFor(() => expect(searches(requests, '/api/v1/wanted-titles').at(-1)).toBeNull())
+  wanted.unmount()
+
+  renderApp(
+    <CalendarPage
+      firstDay={7}
+      onSearch={vi.fn()}
+      search={{
+        anchor: '1994-01-01',
+        days: 14,
+        kind: 'audiobook',
+        monitored: undefined,
+        view: 'agenda',
+      }}
+    />,
+  )
+  await waitFor(() => expect(searches(requests, '/api/v1/calendar').at(-1)).toBeNull())
+})
+
+const plugin = (pluginId: string, displayName: string, capabilities: readonly string[]) => ({
+  ...indexer,
+  capabilities,
+  display_name: displayName,
+  kind: 'metadata-provider',
+  plugin_id: pluginId,
+})
+
+const sources = [
+  plugin('films', 'Films', ['probe', 'search', 'movie']),
+  plugin('books', 'Books', ['probe', 'search', 'audiobook']),
+  plugin('both', 'Both', ['probe', 'search', 'movie', 'audiobook']),
+  plugin('other', 'Other', ['probe', 'search']),
+]
+
+async function offeredSources(kinds: unknown) {
+  stubHost({
+    '/api/v1/media-kinds': kinds,
+    '/api/v1/metadata-providers': [],
+    '/api/v1/plugins': sources,
+  })
+  renderApp(<ProvidersPage kind="metadata-provider" />)
+  await userEvent.click(await screen.findByRole('button', { name: /^Add/ }))
+  const picker = await within(await screen.findByRole('dialog')).findByRole('list')
+  return within(picker)
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+}
+
+test('a source for kinds that are all off is not offered', async () => {
+  expect(await offeredSources(mediaKindsWithoutAudiobooks)).toEqual(['Films', 'Both', 'Other'])
+})
+
+test('a source for a kind that is on is offered', async () => {
+  expect(await offeredSources(mediaKinds)).toEqual(['Films', 'Books', 'Both', 'Other'])
+})
+
+test('every source is offered, and stays so, where the kinds cannot be read', async () => {
+  expect(await offeredSources(() => Response.json({}, { status: 500 }))).toEqual([
+    'Films',
+    'Books',
+    'Both',
+    'Other',
+  ])
+})
+
+test('a new source of the only plugin opens its form where the kinds cannot be read', async () => {
+  const requests = stubHost({
+    '/api/v1/media-kinds': () => Response.json({}, { status: 500 }),
+    '/api/v1/metadata-providers': [],
+    '/api/v1/plugins': [sources[1]],
+  })
+  renderApp(<ProvidersPage kind="metadata-provider" />)
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Add/ }))
+  expect(await within(await screen.findByRole('dialog')).findByLabelText('URL')).toBeVisible()
+  // Asked a few times as readers mount, not over and over.
+  expect(sent(requests, 'GET', '/api/v1/media-kinds').length).toBeLessThan(5)
+})
+
+test('a configured source of a kind that is off stays listed and editable', async () => {
+  stubHost({
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
+    '/api/v1/metadata-providers': [{ ...instance, name: 'Shelf', plugin_id: 'books' }],
+    '/api/v1/plugins': sources,
+  })
+  renderApp(<ProvidersPage kind="metadata-provider" />)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Shelf' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(await dialog.findByLabelText('URL')).toHaveValue('https://nzb.example')
 })

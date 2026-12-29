@@ -10,7 +10,7 @@ import {
   useTestFormats,
   useTranslateCustomFormats,
 } from '../api/mutations'
-import { customFormatsQuery, mediaKindsQuery } from '../api/queries'
+import { mediaKindsQuery } from '../api/queries'
 import type {
   CustomFormatRow,
   FormatTestResult,
@@ -24,7 +24,7 @@ import type {
   SpecificationLossResponse,
   TranslatedFormatResponse,
 } from '../api/generated/types.gen'
-import { useOffKinds, useShownProfiles } from './media-kinds'
+import { isHiddenFormat, useOffKinds, useShownFormats, useShownProfiles } from './media-kinds'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
@@ -68,7 +68,7 @@ import {
  */
 export function FormatsPage() {
   const t = useTranslate()
-  const formats = useQuery(customFormatsQuery())
+  const formats = useShownFormats()
   const hostKinds = useQuery(mediaKindsQuery()).data ?? []
   const knownKinds = videoDomainKinds(hostKinds)
   const [draft, setDraft] = useState<FormatDraft | null>(null)
@@ -130,7 +130,7 @@ export function FormatsPage() {
       {draft === null ? null : (
         <FormatEditor
           draft={draft}
-          formats={formats.data ?? []}
+          formats={formats.all ?? []}
           knownKinds={knownKinds}
           onChange={setDraft}
           onDone={() => setDraft(null)}
@@ -144,6 +144,7 @@ export function FormatsPage() {
         canImport={canManage}
         onSelectionChange={setSelected}
         rows={formats.data ?? []}
+        stored={formats.all ?? []}
         selected={selected}
       />
       <ReleaseTester />
@@ -236,9 +237,7 @@ function FormatEntry({
           {/* Covering every known kind is the default, so only a narrower scope is marked.
             Hide the badge while the host's media kinds have not loaded so formats are not
             falsely marked as restricted. */}
-          {knownKinds.length === 0 ||
-          shownScope.length === 0 ||
-          coversAllKinds(row.mediaKinds, knownKinds) ? null : (
+          {knownKinds.length === 0 || coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
                 kinds: formatList(shownScope.map((kind) => mediaKindLabel(t, kind))),
@@ -813,6 +812,8 @@ function ReleaseTester() {
 function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
   const t = useTranslate()
   const { formatNumber } = useI18n()
+  const { hiddenKeys } = useShownFormats()
+  const verdicts = result.formats.filter((format) => !hiddenKeys.has(format.key))
   return (
     <div className="grid gap-3" data-testid="format-test">
       <div className="grid gap-1">
@@ -831,7 +832,7 @@ function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
           ? t('formats.test.score.none')
           : t('formats.test.score', { score: result.score })}
       </p>
-      {result.formats.length === 0 ? (
+      {verdicts.length === 0 ? (
         <EmptyState title={t('formats.test.empty')} />
       ) : (
         <DataTable
@@ -839,7 +840,7 @@ function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
           columns={verdictColumns(t, formatNumber)}
           data-testid="format-verdicts"
           rowKey={(row) => row.key}
-          rows={result.formats}
+          rows={verdicts}
         />
       )}
     </div>
@@ -1331,11 +1332,14 @@ function FormatTransfer({
   onSelectionChange,
   rows,
   selected,
+  stored,
 }: Readonly<{
   /** Importing stores formats; exporting only reads them. */
   canImport: boolean
   onSelectionChange: (selected: ReadonlySet<string>) => void
   rows: readonly CustomFormatRow[]
+  /** Hidden ones too: an import can meet them. */
+  stored: readonly CustomFormatRow[]
   selected: ReadonlySet<string>
 }>) {
   const t = useTranslate()
@@ -1351,7 +1355,7 @@ function FormatTransfer({
         options={surfaces.map((entry) => ({ id: entry, label: t(surfaceKeys[entry]) }))}
         value={surface}
       />
-      {canImport ? <FormatImport rows={rows} surface={surface} /> : null}
+      {canImport ? <FormatImport rows={stored} surface={surface} /> : null}
       <FormatExport
         onSelectionChange={onSelectionChange}
         rows={rows}
@@ -1469,6 +1473,10 @@ function FormatImport({
       return { ...base, reason: '', refusal: 'nothing-expressible' }
     }
     const landed = rows.find((row) => row.key === format.key)
+    // Never overwritten from here: nobody can see what would be lost.
+    if (landed !== undefined && isHiddenFormat(landed, off.owners)) {
+      return { ...base, reason: '', refusal: 'already-stored' }
+    }
     if (
       replace &&
       format.conflict &&

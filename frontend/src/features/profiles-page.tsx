@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { customFormatsQuery, mediaKindsQuery } from '../api/queries'
+import { mediaKindsQuery } from '../api/queries'
 import type {
   CustomFormatRow,
   MediaKindRow,
@@ -9,7 +9,7 @@ import type {
   QualityProfileRow,
 } from '../api/reads'
 import { useRemoveQualityProfile, useSaveQualityProfile } from '../api/mutations'
-import { useShownDefinitions, useShownProfiles } from './media-kinds'
+import { useShownDefinitions, useShownFormats, useShownProfiles } from './media-kinds'
 import { profileStarts, startTerms } from './profile-starts'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
@@ -54,7 +54,7 @@ export function ProfilesPage() {
   const t = useTranslate()
   const profiles = useShownProfiles()
   const definitions = useShownDefinitions()
-  const formats = useQuery(customFormatsQuery())
+  const formats = useShownFormats()
   // Which quality domain each media kind, and so each custom format, is graded in.
   const kinds = useQuery(mediaKindsQuery())
   const canManage = usePermission('settings.manage')
@@ -381,7 +381,11 @@ function ProfileCard({
   row: QualityProfileRow
 }>) {
   const t = useTranslate()
-  const scored = Object.values(row.formatScores).filter((score) => score !== 0).length
+  const { hiddenKeys } = useShownFormats()
+  // The score of a hidden format stays stored, and is not counted here.
+  const scored = Object.entries(row.formatScores).filter(
+    ([key, score]) => score !== 0 && !hiddenKeys.has(key),
+  ).length
   const best = [...row.groups].reverse()
   return (
     <li

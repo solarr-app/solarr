@@ -17,7 +17,7 @@ type Listing = () => Response | Promise<Response>
 function stubHost(
   first: readonly LibraryRemovalResponse[],
   /** What the host answers for one removal asked by id; it knows none unless given. */
-  known: Readonly<Record<string, LibraryRemovalResponse>> = {},
+  known: Readonly<Record<string, LibraryRemovalResponse | Response>> = {},
 ) {
   let listing: Listing = () => Response.json(first)
   const started: LibraryRemovalResponse[] = []
@@ -27,7 +27,8 @@ function stubHost(
     vi.fn((request: Request) => {
       const path = new URL(request.url).pathname
       const one = known[path.replace('/api/v1/library-removals/', '')]
-      if (one !== undefined) return Promise.resolve(Response.json(one))
+      if (one !== undefined)
+        return Promise.resolve(one instanceof Response ? one.clone() : Response.json(one))
       if (path !== '/api/v1/library-removals')
         return Promise.resolve(Response.json({ detail: 'no route' }, { status: 404 }))
       if (request.method === 'POST')
@@ -299,4 +300,25 @@ test('a finished removal the list names only in part is reported whole', async (
   await advance(REMOVAL_POLL_MS * 2)
 
   expect(await screen.findByText(/2 of 2/)).toBeInTheDocument()
+})
+
+test('a removal that cannot be asked for is followed until the host answers', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const known = { one: Response.json({ detail: 'starting' }, { status: 503 }) } as Record<
+    string,
+    LibraryRemovalResponse | Response
+  >
+  const host = stubHost([running()], known)
+  mount()
+  await screen.findByText('Removing The Show')
+
+  // Nothing listed runs, so the list is not asked again.
+  host.answer([])
+  await advance(REMOVAL_POLL_MS * 3)
+  expect(screen.getByText('Removing The Show')).toBeInTheDocument()
+  expect(screen.queryByText(/The removal stopped/)).not.toBeInTheDocument()
+
+  known.one = removed()
+  await advance(REMOVAL_POLL_MS * 2)
+  expect(await screen.findByText('The Show was removed.')).toBeInTheDocument()
 })

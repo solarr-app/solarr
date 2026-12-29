@@ -6,7 +6,7 @@ import { useRemoveProvider, useSaveProvider, useTestProvider } from '../api/muta
 import type { ProviderKind } from '../api/providers'
 import { pluginsQuery, providerInstancesQuery, tagsQuery } from '../api/queries'
 import type { PluginInstanceRow, PluginManifestRow } from '../api/reads'
-import { useShownSchema } from './media-kinds'
+import { useOfferedPlugins, useShownSchema } from './media-kinds'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
@@ -395,7 +395,9 @@ function ProviderEditor({
 }: Readonly<{ instance: PluginInstanceRow | null; kind: ProviderKind; onDone: () => void }>) {
   const t = useTranslate()
   const plugins = useQuery(pluginsQuery(kind))
-  const manifests = plugins.data
+  const offered = useOfferedPlugins(plugins.data)
+  // A configured instance is edited whatever its plugin serves.
+  const manifests = instance === null ? offered : plugins.data
   const [pluginId, setPluginId] = useState<string | null>(instance?.pluginId ?? null)
   // The plugin last chosen, so returning to the choice lands on it.
   const [previous, setPrevious] = useState<string | null>(null)
@@ -427,7 +429,8 @@ function ProviderEditor({
       <ReadState
         data={manifests}
         error={plugins.error}
-        isPending={plugins.isPending}
+        // The offer also waits for the host's kinds.
+        isPending={manifests === undefined && plugins.error === null}
         onRetry={() => void plugins.refetch()}
         subject={t('providers.plugins.pending')}
       >
