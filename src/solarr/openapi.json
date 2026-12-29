@@ -9656,7 +9656,6 @@
           "weekly_limit": {
             "anyOf": [
               {
-                "maximum": 2147483647.0,
                 "type": "integer"
               },
               {
@@ -9668,8 +9667,7 @@
         },
         "required": [
           "kind",
-          "allowed",
-          "weekly_limit"
+          "allowed"
         ],
         "title": "RequestAllowanceBody",
         "type": "object"

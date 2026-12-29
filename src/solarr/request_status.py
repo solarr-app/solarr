@@ -150,8 +150,10 @@ class RequestStatusService:
         Requests of a media type that is off are left out.
         """
 
+        if not (shown := self._shown(requests)):
+            return {}
         reading = self._reading()
-        return {request.id: self._state(request, reading) for request in self._shown(requests)}
+        return {request.id: self._state(request, reading) for request in shown}
 
     def calendar(self, user_id: int, start: date, end: date) -> tuple[RequestCalendarEntry, ...]:
         """The dates of what one person requested inside an inclusive window,
@@ -159,10 +161,12 @@ class RequestStatusService:
 
         if end < start:
             raise ValueError("the calendar window ends before it starts")
+        if not (shown := self._shown(self._store.of_user(user_id))):
+            return ()
         reading = self._reading()
         entries = [
             entry
-            for request in self._shown(self._store.of_user(user_id))
+            for request in shown
             for entry in self._dated(request, reading)
             if start <= entry.on <= end
         ]

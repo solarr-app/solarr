@@ -14,9 +14,10 @@ import hmac
 import secrets
 import unicodedata
 from collections import OrderedDict, deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from functools import cache
 from threading import BoundedSemaphore, Lock
 from time import monotonic
@@ -31,6 +32,7 @@ __all__ = [
     "Account",
     "AccountPersistence",
     "AccountService",
+    "AllowanceChoice",
     "AllowancePersistence",
     "InitialAdmin",
     "LastAdminError",
@@ -42,6 +44,7 @@ __all__ = [
     "RequestPolicy",
     "Role",
     "StoredSession",
+    "Unstated",
     "generate_setup_code",
     "hash_password",
     "normalize_username",
@@ -77,6 +80,8 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 1024
 USERNAME_MAX_LENGTH = 64
+#: The most a weekly limit can be and still be stored.
+MAX_WEEKLY_LIMIT = 2**31 - 1
 
 #: A session nobody has used for this long is gone (ADR-0054 Sessions).
 SESSION_IDLE_LIFETIME = timedelta(days=30)
@@ -232,6 +237,24 @@ class RequestAllowance:
     weekly_limit: int | None
 
 
+class Unstated(Enum):
+    """What nobody said, where None means something of its own."""
+
+    LIMIT = "limit"
+
+
+@dataclass(frozen=True, slots=True)
+class AllowanceChoice:
+    """An allowance as someone states it. A limit left out keeps the stored one,
+    or else is the media type's default, so switching a type off and on again
+    never lifts its limit."""
+
+    kind: str
+    allowed: bool
+    #: None is no limit.
+    weekly_limit: int | None | Unstated = Unstated.LIMIT
+
+
 @dataclass(frozen=True, slots=True)
 class InitialAdmin:
     """The first administrator an automated deployment asks ``serve`` to create.
@@ -344,8 +367,8 @@ class RequestPolicy:
     """What accounts need to keep each requester's allowances."""
 
     store: AllowancePersistence
-    #: Every media type an allowance can name.
-    kinds: frozenset[str]
+    #: Every media type an allowance can name, with its default weekly limit.
+    limits: Mapping[str, int | None]
     #: A new requester's allowances: one for each media type that is on now.
     defaults: Callable[[], Sequence[RequestAllowance]]
 
@@ -408,7 +431,7 @@ class AccountService:
         role: str,
         *,
         first_only: bool = False,
-        requests: Sequence[RequestAllowance] | None = None,
+        requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
     ) -> Account:
         """Add one account; the host's first account must be an administrator.
 
@@ -461,7 +484,7 @@ class AccountService:
         role: str | None = None,
         password: str | None = None,
         keeping: str | None = None,
-        requests: Sequence[RequestAllowance] | None = None,
+        requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
     ) -> Account:
         """Change a role and/or password and sign that account out elsewhere.
 
@@ -511,20 +534,25 @@ class AccountService:
 
         return self._writes.run(change)
 
-    def _check_allowances(self, allowances: Sequence[RequestAllowance]) -> None:
-        kinds = frozenset() if self._requests is None else self._requests.kinds
+    def _check_allowances(self, allowances: Sequence[RequestAllowance | AllowanceChoice]) -> None:
+        kinds = {} if self._requests is None else self._requests.limits
         named: set[str] = set()
         for entry in allowances:
             if entry.kind not in kinds:
                 raise ValueError(f"unknown media type: {entry.kind!r}")
             if entry.kind in named:
                 raise ValueError("a media type may be listed once")
-            if entry.weekly_limit is not None and entry.weekly_limit < 1:
-                raise ValueError("a weekly limit is at least 1, or null for no limit")
+            limit = entry.weekly_limit
+            if isinstance(limit, int) and not 1 <= limit <= MAX_WEEKLY_LIMIT:
+                raise ValueError(f"a weekly limit is 1 to {MAX_WEEKLY_LIMIT}, or null for no limit")
             named.add(entry.kind)
 
     def _keep_allowances(
-        self, user_id: int, given: Sequence[RequestAllowance] | None, *, becoming: bool
+        self,
+        user_id: int,
+        given: Sequence[RequestAllowance | AllowanceChoice] | None,
+        *,
+        becoming: bool,
     ) -> None:
         """Store what was chosen, inside the write that stores the account.
 
@@ -535,10 +563,16 @@ class AccountService:
         policy = self._requests
         if policy is None:
             return
+        stored = {entry.kind: entry for entry in policy.store.allowances(user_id)}
         chosen: dict[str, RequestAllowance] = {}
-        if becoming and not policy.store.allowances(user_id):
+        if becoming and not stored:
             chosen = {entry.kind: entry for entry in policy.defaults()}
-        chosen |= {entry.kind: entry for entry in given or ()}
+        for entry in given or ():
+            limit = entry.weekly_limit
+            if isinstance(limit, Unstated):
+                held = stored.get(entry.kind)
+                limit = policy.limits[entry.kind] if held is None else held.weekly_limit
+            chosen[entry.kind] = RequestAllowance(entry.kind, entry.allowed, limit)
         if chosen:
             policy.store.set_allowances(user_id, tuple(chosen.values()))
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -398,7 +399,8 @@ def test_a_switched_off_media_type_is_hidden(host: _Host) -> None:
     assert [entry.request.id for entry in _service(host).calendar(user, OLD, OLD)] == [film.id]
 
 
-def _queries(host: _Host, requests: tuple[TitleRequest, ...]) -> int:
+@contextmanager
+def _statements() -> Generator[list[str]]:
     statements: list[str] = []
 
     def record(*args: object) -> None:
@@ -406,10 +408,30 @@ def _queries(host: _Host, requests: tuple[TitleRequest, ...]) -> int:
 
     event.listen(Engine, "before_cursor_execute", record)
     try:
-        _service(host).of(requests)
+        yield statements
     finally:
         event.remove(Engine, "before_cursor_execute", record)
+
+
+def _queries(host: _Host, requests: tuple[TitleRequest, ...]) -> int:
+    with _statements() as statements:
+        _service(host).of(requests)
     return len(statements)
+
+
+def test_nothing_is_read_where_no_request_is_shown(host: _Host) -> None:
+    user, token = host.person()
+    (book,) = host.request(token, _book())
+    host.runtime.media_kinds.set_enabled(MetadataKind.AUDIOBOOK.value, False)
+
+    assert _queries(host, ()) == 0
+    assert _queries(host, (book,)) == 0
+    with _statements() as read:
+        assert _service(host).calendar(user, OLD, OLD) == ()
+    # The person's own requests, to find that none is shown.
+    assert len(read) == 1
+    with pytest.raises(ValueError, match="ends before it starts"):
+        _service(host).calendar(user, FUTURE, OLD)
 
 
 def test_shared_facts_and_each_title_are_read_once(host: _Host) -> None:

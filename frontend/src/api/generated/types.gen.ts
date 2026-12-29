@@ -5729,7 +5729,7 @@ export type RequestAllowanceBody = {
     /**
      * Weekly Limit
      */
-    weekly_limit: number | null;
+    weekly_limit?: number | null;
 };
 
 /**

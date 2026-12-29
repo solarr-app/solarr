@@ -25,13 +25,14 @@ from starlette.responses import Response
 from solarr.accounts import (
     SESSION_IDLE_LIFETIME,
     Account,
+    AllowanceChoice,
     LastAdminError,
     LoginAttempt,
     LoginThrottle,
     Permission,
     Principal,
-    RequestAllowance,
     Role,
+    Unstated,
     setup_code_matches,
     username_key,
 )
@@ -470,8 +471,9 @@ class RequestAllowanceBody(BaseModel):
 
     kind: str
     allowed: bool
-    #: Null is no limit.
-    weekly_limit: int | None = Field(le=2**31 - 1)
+    #: Null is no limit. Left out, the stored limit stays, or else the media
+    #: type's default. No default in the schema: a client must not fill in null.
+    weekly_limit: int | None = Field(default_factory=lambda: None)
 
 
 class RequestAllowanceResponse(BaseModel):
@@ -526,10 +528,17 @@ def _tupled(value: list[LibraryFieldId] | None) -> tuple[LibraryFieldId, ...] | 
 
 def _allowances(
     bodies: list[RequestAllowanceBody] | None,
-) -> list[RequestAllowance] | None:
+) -> list[AllowanceChoice] | None:
     if bodies is None:
         return None
-    return [RequestAllowance(body.kind, body.allowed, body.weekly_limit) for body in bodies]
+    return [
+        AllowanceChoice(
+            body.kind,
+            body.allowed,
+            body.weekly_limit if "weekly_limit" in body.model_fields_set else Unstated.LIMIT,
+        )
+        for body in bodies
+    ]
 
 
 def _forwarded_hosts(header: str) -> set[str]:

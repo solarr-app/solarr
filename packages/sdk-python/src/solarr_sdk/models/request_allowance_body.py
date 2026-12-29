@@ -18,12 +18,12 @@ class RequestAllowanceBody:
     Attributes:
         allowed (bool):
         kind (str):
-        weekly_limit (int | None):
+        weekly_limit (int | None | Unset):
     """
 
     allowed: bool
     kind: str
-    weekly_limit: int | None
+    weekly_limit: int | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -31,8 +31,11 @@ class RequestAllowanceBody:
 
         kind = self.kind
 
-        weekly_limit: int | None
-        weekly_limit = self.weekly_limit
+        weekly_limit: int | None | Unset
+        if isinstance(self.weekly_limit, Unset):
+            weekly_limit = UNSET
+        else:
+            weekly_limit = self.weekly_limit
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -40,9 +43,10 @@ class RequestAllowanceBody:
             {
                 "allowed": allowed,
                 "kind": kind,
-                "weekly_limit": weekly_limit,
             }
         )
+        if weekly_limit is not UNSET:
+            field_dict["weekly_limit"] = weekly_limit
 
         return field_dict
 
@@ -53,12 +57,14 @@ class RequestAllowanceBody:
 
         kind = d.pop("kind")
 
-        def _parse_weekly_limit(data: object) -> int | None:
+        def _parse_weekly_limit(data: object) -> int | None | Unset:
             if data is None:
                 return data
-            return cast(int | None, data)
+            if isinstance(data, Unset):
+                return data
+            return cast(int | None | Unset, data)
 
-        weekly_limit = _parse_weekly_limit(d.pop("weekly_limit"))
+        weekly_limit = _parse_weekly_limit(d.pop("weekly_limit", UNSET))
 
         request_allowance_body = cls(
             allowed=allowed,

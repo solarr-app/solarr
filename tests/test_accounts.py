@@ -1235,7 +1235,7 @@ def test_requester_holds_only_its_own_requests(client: TestClient) -> None:
 
 
 def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Path) -> None:
-    """No request route exists yet, so both requirements are probed on their own."""
+    """Each requirement on a bare route, apart from what a request route adds to it."""
 
     app = create_app(tmp_path / "library.db", KEY, frontend_root=tmp_path / "no-spa")
 
@@ -1281,18 +1281,44 @@ _REQUESTER_REACHES = {
 }
 
 
-def test_a_requester_is_refused_everywhere_else(client: TestClient) -> None:
+def _surface_path(path: str) -> bool:
+    return path.startswith(("/sonarr", "/radarr"))
+
+
+def test_a_requester_is_refused_everywhere_else(tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<html></html>")
+    with TestClient(create_app(tmp_path / "library.db", KEY, frontend_root=web)) as client:
+        _sweep_as_a_requester(client)
+
+
+def _sweep_as_a_requester(client: TestClient) -> None:
     _bootstrap(client)
     _add_user(client, "requester", "requester")
     token = _sign_in(client, "requester")
     assert isinstance(client.app, FastAPI)
-    # Every route the app itself holds, but for the compatibility surfaces and
-    # the fallback that answers 404 for what no native route serves.
+    entries = list(iter_route_contexts(client.app.routes))
+    # What is no API route takes no credential, so only the web files may be
+    # one: a websocket or a plain route added later fails here. FastAPI lists
+    # its frontend apart, and has no public way to read it.
+    assert {
+        (type(context.original_route).__name__, path)
+        for context in entries
+        if not isinstance(context.original_route, APIRoute)
+        and not _surface_path(path := str(context.path))
+    } == {("Mount", "/assets"), ("Route", "/assets/{unrouted:anything}")}
+    assert [type(one).__name__ for one in client.app.router._low_priority_routes] == [
+        "_FrontendRouteGroup"
+    ]
+    # Every API route the app holds, but for the compatibility surfaces and the
+    # fallback that answers 404 for what no native route serves.
     routes = {
         (method, route.path)
-        for context in iter_route_contexts(client.app.routes)
+        for context in entries
         if isinstance(route := context.original_route, APIRoute)
-        and not route.path.startswith(("/sonarr", "/radarr", "/api/{"))
+        and not _surface_path(route.path)
+        and not route.path.startswith("/api/{")
         for method in route.methods or ()
     }
     assert routes >= _REQUESTER_REACHES
@@ -1735,6 +1761,79 @@ def _audiobooks(client: TestClient, on: bool) -> None:
     assert switched.status_code == 200, switched.text
 
 
+def _requests(client: TestClient, user_id: int) -> dict[str, tuple[bool, int | None]]:
+    return {
+        entry["kind"]: (entry["allowed"], entry["weekly_limit"])
+        for entry in _account(client, user_id)["requests"]
+    }
+
+
+def test_a_limit_left_out_keeps_the_stored_one(client: TestClient) -> None:
+    _bootstrap(client)
+    sam = _add_user(client, "sam", "requester")
+
+    def put(kind: str, allowed: bool, **limit: int | None) -> None:
+        assert (
+            _change(client, sam, {"requests": [{"kind": kind, "allowed": allowed, **limit}]}) == 200
+        )
+
+    put("movie", True, weekly_limit=2)
+    put("movie", False)
+    assert _requests(client, sam)["movie"] == (False, 2)
+    put("movie", True)
+    assert _requests(client, sam)["movie"] == (True, 2)
+    # Null said out loud is no limit, and that is kept too.
+    put("movie", True, weekly_limit=None)
+    put("movie", False)
+    assert _requests(client, sam)["movie"] == (False, None)
+
+    # A type that is off for the host has its stored limit all the same.
+    put("audiobook", True, weekly_limit=2)
+    put("audiobook", False)
+    _audiobooks(client, True)
+    assert _requests(client, sam)["audiobook"] == (False, 2)
+
+
+def test_a_limit_left_out_with_nothing_stored_is_the_types_default(client: TestClient) -> None:
+    _bootstrap(client)
+    created = client.post(
+        "/api/v1/users",
+        headers={"X-Api-Key": KEY},
+        json={
+            "username": "sam",
+            "password": PASSWORD,
+            "role": "requester",
+            "requests": [
+                {"kind": "movie", "allowed": False},
+                {"kind": "audiobook", "allowed": False},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    _audiobooks(client, True)
+
+    kept = _requests(client, created.json()["id"])
+
+    assert (kept["movie"], kept["audiobook"]) == ((False, 5), (False, 5))
+
+
+@pytest.mark.parametrize("limit", [0, -1, 2**31, 10**30])
+def test_a_limit_out_of_range_is_refused_in_one_sentence(client: TestClient, limit: int) -> None:
+    _bootstrap(client)
+    sam = _add_user(client, "sam", "requester")
+
+    refused = client.put(
+        f"/api/v1/users/{sam}",
+        headers={"X-Api-Key": KEY},
+        json={"requests": [_allowance("movie", True, limit)]},
+    )
+
+    assert (refused.status_code, refused.json()) == (
+        422,
+        {"detail": "a weekly limit is 1 to 2147483647, or null for no limit"},
+    )
+
+
 def test_a_new_requester_gets_the_defaults(client: TestClient, tmp_path: Path) -> None:
     admin = _bootstrap(client)
     assert admin["requests"] is None
@@ -1782,9 +1881,8 @@ def test_a_requester_is_created_with_what_was_chosen(client: TestClient) -> None
         [_allowance("movie", True, -1)],
         [_allowance("movie", True, 2**63)],
         [_allowance("movie", True, 1), _allowance("movie", False, 1)],
-        [{"kind": "movie", "allowed": True}],
     ],
-    ids=["unknown", "zero", "negative", "huge", "twice", "unstated-limit"],
+    ids=["unknown", "zero", "negative", "huge", "twice"],
 )
 def test_allowances_that_make_no_sense_are_refused(
     client: TestClient, requests: list[dict[str, object]]

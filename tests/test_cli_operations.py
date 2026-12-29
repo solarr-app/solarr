@@ -2091,7 +2091,7 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
     # Audiobooks are off on this host, so their allowance is kept but not listed.
     assert added["requests"] == [
         {"kind": "movie", "allowed": True, "weekly_limit": 2},
-        {"kind": "series", "allowed": False, "weekly_limit": None},
+        {"kind": "series", "allowed": False, "weekly_limit": 3},
     ]
     changed = host.json("user", "set-requests", "SAM", "series=4", "movie=off")
     assert changed["requests"] == [

@@ -169,10 +169,14 @@ class MediaTypeRegistry:
     def naming_schemes(self) -> Mapping[str, NamingScheme]:
         return {descriptor.owner: descriptor.naming for descriptor in self._descriptors}
 
-    def request_kinds(self) -> frozenset[str]:
-        """What a request allowance can name, switched-off kinds included."""
+    def request_limits(self) -> Mapping[str, int | None]:
+        """What a request allowance can name, switched-off kinds included, with
+        each one's default weekly limit."""
 
-        return frozenset(descriptor.metadata_kind.value for descriptor in self._descriptors)
+        return {
+            descriptor.metadata_kind.value: descriptor.request_default.weekly_limit
+            for descriptor in self._descriptors
+        }
 
     def request_defaults(self) -> tuple[RequestAllowance, ...]:
         """A new requester's allowances: one for each kind that is on."""

@@ -1113,7 +1113,7 @@ def create_app(
                 AccountStore(engine),
                 writes,
                 requests=RequestPolicy(
-                    request_store, media_types.request_kinds(), media_types.request_defaults
+                    request_store, media_types.request_limits(), media_types.request_defaults
                 ),
             )
             # What requesters looked up, apart from what the library asked.

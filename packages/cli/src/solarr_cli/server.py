@@ -643,6 +643,14 @@ def _request_defaults_over_http(arguments: argparse.Namespace, server: str, api_
     return http_json(server, api_key, "PUT", path, body.to_dict())
 
 
+def _allowance_bodies(arguments: argparse.Namespace) -> list[RequestAllowanceBody]:
+    # ``off`` states no limit, so the host keeps the stored one.
+    return [
+        RequestAllowanceBody(kind=kind, allowed=allowed, weekly_limit=limit if allowed else UNSET)
+        for kind, allowed, limit in allowances(arguments)
+    ]
+
+
 def _user_over_http(
     arguments: argparse.Namespace, server: str, api_key: str, action: str
 ) -> object:
@@ -650,10 +658,7 @@ def _user_over_http(
         return http_json(server, api_key, "GET", "/api/v1/users")
     username = required_string(arguments, "username")
     if action in ("add", "create"):
-        asked = [
-            RequestAllowanceBody(kind=kind, allowed=allowed, weekly_limit=limit)
-            for kind, allowed, limit in allowances(arguments)
-        ]
+        asked = _allowance_bodies(arguments)
         created = UserBody(
             username=username,
             password=read_password(arguments),
@@ -679,16 +684,8 @@ def _user_over_http(
         raise LookupError(f"unknown user: {username!r}")
     path = f"/api/v1/users/{quote(str(matches[0]['id']), safe='')}"
     if action == "set-requests":
-        held = cast(list[dict[str, object]], matches[0].get("requests") or [])
-        limits = {entry["kind"]: cast("int | None", entry["weekly_limit"]) for entry in held}
-        changed = [
-            # Off keeps the limit, for when the type is ticked again.
-            RequestAllowanceBody(
-                kind=kind, allowed=allowed, weekly_limit=limit if allowed else limits.get(kind)
-            )
-            for kind, allowed, limit in allowances(arguments)
-        ]
-        return http_json(server, api_key, "PUT", path, UserUpdateBody(requests=changed).to_dict())
+        changed = UserUpdateBody(requests=_allowance_bodies(arguments))
+        return http_json(server, api_key, "PUT", path, changed.to_dict())
     if action == "remove":
         return http_json(server, api_key, "DELETE", path)
     if action == "set-role":

@@ -1463,7 +1463,7 @@ def test_an_offline_requester_is_stored_as_the_host_stores_it(
     ]
     assert sam["requests"] == kim["requests"] == defaults
     assert lee["requests"] == [
-        {"kind": "movie", "allowed": False, "weekly_limit": None},
+        {"kind": "movie", "allowed": False, "weekly_limit": 5},
         {"kind": "series", "allowed": True, "weekly_limit": None},
     ]
     _, listed = offline("user", "list")
@@ -1481,5 +1481,17 @@ def test_an_offline_requester_is_stored_as_the_host_stores_it(
     assert changed["requests"][0] == {"kind": "movie", "allowed": False, "weekly_limit": 5}
     assert changed["requests"][2] == {"kind": "audiobook", "allowed": True, "weekly_limit": 2}
 
+    status, changed = offline("user", "set-requests", "sam", "audiobook=off")
+    assert changed["requests"][2] == {"kind": "audiobook", "allowed": False, "weekly_limit": 2}
+    for limit in ("0", str(2**31), "1" + "0" * 30):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+        refused = cli.main(
+            ["--database", str(database), "user", "set-requests", "sam", f"movie={limit}"]
+        )
+        said = capsys.readouterr().err
+        assert refused == 1, limit
+        assert "Traceback" not in said
+        if limit != "0":
+            assert "a weekly limit is 1 to 2147483647, or null for no limit" in said
     for server_only in (("request", "list"), ("request", "defaults")):
         assert offline(*server_only)[0] == 1

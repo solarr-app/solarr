@@ -23,9 +23,11 @@ from sqlalchemy import Engine
 from solarr.accounts import (
     Account,
     AccountService,
+    AllowanceChoice,
     InitialAdmin,
     RequestAllowance,
     RequestPolicy,
+    Unstated,
     normalize_username,
     validate_password,
 )
@@ -650,7 +652,7 @@ def _offline_accounts(engine: Engine) -> AccountService:
         WriteCoordinator(),
         requests=RequestPolicy(
             RequestStore(engine),
-            frozenset(kind.value for kind, _ in REQUEST_DEFAULTS.values()),
+            {kind.value: default.weekly_limit for kind, default in REQUEST_DEFAULTS.values()},
             lambda: tuple(
                 RequestAllowance(kind.value, default.allowed, default.weekly_limit)
                 for owner, (kind, default) in REQUEST_DEFAULTS.items()
@@ -678,6 +680,14 @@ def _user_payload(accounts: AccountService, account: Account) -> dict[str, objec
     }
 
 
+def _allowance_choices(arguments: argparse.Namespace) -> list[AllowanceChoice]:
+    # ``off`` states no limit, so the stored one stays.
+    return [
+        AllowanceChoice(kind, allowed, limit if allowed else Unstated.LIMIT)
+        for kind, allowed, limit in allowances(arguments)
+    ]
+
+
 def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> object:
     """``solarr --database PATH user ...`` with the host stopped (ADR-0066).
 
@@ -690,7 +700,7 @@ def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> ob
         return [_user_payload(accounts, account) for account in accounts.list()]
     username = required_string(arguments, "username")
     if action in ("add", "create"):
-        asked = [RequestAllowance(*entry) for entry in allowances(arguments)]
+        asked = _allowance_choices(arguments)
         return _user_payload(
             accounts,
             accounts.create(
@@ -710,13 +720,7 @@ def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> ob
         role = required_string(arguments, "role")
         return _user_payload(accounts, accounts.update(account.id, role=role))
     if action == "set-requests":
-        held = accounts.request_allowances(account) or ()
-        limits = {entry.kind: entry.weekly_limit for entry in held}
-        changed = [
-            # Off keeps the limit, for when the type is ticked again.
-            RequestAllowance(kind, allowed, limit if allowed else limits.get(kind))
-            for kind, allowed, limit in allowances(arguments)
-        ]
+        changed = _allowance_choices(arguments)
         return _user_payload(accounts, accounts.update(account.id, requests=changed))
     password = read_password(arguments)
     return _user_payload(accounts, accounts.update(account.id, password=password))
