@@ -62,6 +62,7 @@ MP3 = "Dune by Frank Herbert [MP3]"
 UNMANAGED = {"cover.jpg": b"cover"}
 UNPROVEN = "could not be read; check that ffprobe works"
 UNMEASURED = "nothing is replaced: the length of the files you have is not known"
+OTHER_LENGTH = "nothing is replaced: it runs {}, the files you have {}"
 
 
 def _facts(
@@ -391,6 +392,13 @@ def _assert_imported(book: Book, transfer: Transfer) -> None:
     assert placed == sorted(transfer.contents().values())
     managed = {path for path in book.listing() if path not in UNMANAGED}
     assert managed == {Path(path).name for path in found.all_paths}
+
+
+def _assert_held_as(book: Book, reason: str) -> None:
+    """Held with exactly ``reason``, under the transfer's name."""
+
+    _assert_held(book, reason)
+    assert book.record().import_failures[0].reason == f"Frank Herbert Dune: {reason}"
 
 
 def _assert_held(book: Book, reason: str) -> None:
@@ -1031,18 +1039,21 @@ def _the_whole_book(transfer: Transfer) -> None:
 
 
 @pytest.mark.parametrize("edition_runtime", [None])
-def test_the_present_files_length_stands_in_for_an_unknown_runtime(
-    book: Book, transfer: Transfer
+@pytest.mark.parametrize(
+    ("present", "had"), [(CHAPTER_SECONDS, "20 h 0 min"), (1.0, "0 min")], ids=["short", "long"]
+)
+def test_a_length_unlike_the_present_files_holds_where_the_runtime_is_unknown(
+    book: Book, transfer: Transfer, present: float, had: str
 ) -> None:
-    book.present(CHAPTERS, seconds=CHAPTER_SECONDS)
+    # Either side may be the wrong one, so no release is refused for it.
+    book.present(CHAPTERS, seconds=present)
     book.grab()
     _a_short_flac(transfer)
 
-    record = book.run()
+    book.run()
 
-    assert record.state is AcquisitionState.FAILED, record.message
-    assert "it runs 30 min, the files you have 20 h 0 min" in record.message
-    assert book.blocked() == [FLAC_A]
+    _assert_held_as(book, OTHER_LENGTH.format("30 min", had))
+    assert book.blocked() == []
     _assert_untouched(book)
 
 
@@ -1071,7 +1082,7 @@ def test_present_files_of_unknown_length_are_kept(
 
     book.run()
 
-    _assert_held(book, UNMEASURED)
+    _assert_held_as(book, UNMEASURED)
     assert book.blocked() == []
     _assert_untouched(book)
 
@@ -1142,10 +1153,10 @@ def test_files_that_arrive_before_publication_are_measured_too(
 
     monkeypatch.setattr(import_publication, "_stage", arrive)
 
-    record = book.run()
+    book.run()
 
-    assert record.state is AcquisitionState.FAILED, record.message
-    assert "the files you have 20 h 0 min" in record.message
+    _assert_held_as(book, OTHER_LENGTH.format("1 h 0 min", "20 h 0 min"))
+    assert book.blocked() == []
     _assert_untouched(book)
 
 

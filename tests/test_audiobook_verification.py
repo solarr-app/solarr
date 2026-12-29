@@ -621,7 +621,11 @@ def test_an_unknown_runtime_is_not_checked(runtime: int | None) -> None:
 def test_a_part_without_a_duration_is_unproven() -> None:
     quality, refusal, unproven = _verify(_book(), [_facts(SECONDS), _facts(0)])
 
-    assert (quality, refusal, unproven) == ("mp3-low", None, "1 of 2 files could not be read")
+    assert (quality, refusal, unproven) == (
+        "mp3-low",
+        None,
+        "1 of 2 files could not be read; check that ffprobe works",
+    )
 
 
 @pytest.mark.parametrize(
@@ -656,7 +660,7 @@ def test_an_unread_part_leaves_an_unknown_asin_unproven() -> None:
 
     _quality, refusal, unproven = _verify(_book(runtime=None), parts)
 
-    assert (refusal, unproven) == (None, "1 of 2 files could not be read")
+    assert (refusal, unproven) == (None, "1 of 2 files could not be read; check that ffprobe works")
 
 
 @pytest.mark.parametrize(
@@ -721,7 +725,7 @@ def test_without_a_probe_the_name_decides(release: str | None, quality: str | No
 
     assert unit.completeness is COMPLETE
     assert (verdict.quality, verdict.refusal) == (quality, None)
-    assert verdict.unproven == "1 of 1 files could not be read"
+    assert verdict.unproven == "1 of 1 files could not be read; check that ffprobe works"
 
 
 def test_the_parts_that_were_read_outrank_the_name() -> None:
@@ -733,4 +737,4 @@ def test_the_parts_that_were_read_outrank_the_name() -> None:
     verdict = book.module.verify_unit(book.items, unit, facts, "flac")
 
     assert verdict.quality == "mp3-low"
-    assert verdict.unproven == "1 of 2 files could not be read"
+    assert verdict.unproven == "1 of 2 files could not be read; check that ffprobe works"

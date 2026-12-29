@@ -202,8 +202,7 @@ def require_replaceable(
         raise ImportRefused(f"{name}: {verdict.refusal}", verdict.quality)
     if present and verdict.unproven is not None:
         # Of the whole download, so no one file is named for it.
-        reason = f"nothing is replaced: {verdict.unproven}; check that ffprobe works"
-        raise UnitHeld(record.query, reason)
+        raise UnitHeld(record.query, f"nothing is replaced: {verdict.unproven}")
     return verdict
 
 

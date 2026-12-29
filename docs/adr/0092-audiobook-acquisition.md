@@ -54,7 +54,9 @@ disc or part a count in their tags or names states.
 - **90 to 110 %.** When the recording's runtime and every file's length are
   known, the total must lie within 90 to 110 % of it. With no runtime on record
   and a file of the book present, the present files' stored length takes its
-  place. Where that is not known for each of them, or one is missing, nothing is
+  place, but a difference refuses nothing: the present files may be the wrong
+  ones, and refusing would fetch one release after another. There, and where
+  their length is not known for each of them or one is missing, nothing is
   replaced and the download is held. With nothing present and no runtime, no
   length is checked. A runtime of 0 is none.
 - **1 %.** A tag naming the ASIN of another recording in the library refuses. An
