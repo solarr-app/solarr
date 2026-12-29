@@ -5,6 +5,45 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.10.0] - 2026-12-29
+
+Mostly improvements to audiobooks, which are still a beta that starts switched off. The change
+to links in SABnzbd downloads also applies to films and series.
+
+### Added
+
+- An audiobook that lost some of its files is downloaded again whole, by the automatic search
+  or RSS sync, once the files have been gone for a day. Any release that is no worse than what
+  is left can replace it. This includes a chapter you deleted on purpose: stop monitoring a
+  book to leave it as it is.
+
+### Changed
+
+- The default folder of an audiobook you add now ends in its ASIN, as in
+  `Dune {Scott Brick} [B002V1OF70]`, so that Audiobookshelf knows the recording without a
+  manual match. Existing books stay where they are, and naming you saved is kept:
+  [what to do for those](docs/setup.md#audiobookshelf).
+- Files inside a linked folder of a finished SABnzbd download are no longer imported, for
+  films and series too. Links are never followed.
+
+### Fixed
+
+- Switching audiobooks on adds an editable **Any Audiobook** quality profile when there is no
+  audiobook profile yet, so a first book can be added at once. A host that already has
+  audiobooks on without one gets it when it next starts.
+- Manual import records an audiobook of one file where it is when the file already lies in its
+  book's folder under another name. It used to put a second copy beside it, which a player such
+  as Audiobookshelf can show as a book of twice the length. Organize can rename the file
+  afterwards.
+- A link in a finished SABnzbd download is no longer dropped without a word when its target is
+  missing. An audiobook with a link that may stand for chapters is held, so a shorter set no
+  longer replaces a complete one. A film or series download with nothing but links to import is
+  held too, and one that imports the rest names the links it left out.
+- Adding or assigning a title with a quality profile it cannot use names the profiles it can,
+  or says that one must be added.
+- The setup checklist asks for a quality profile for films and series as well, when there is
+  only one for audiobooks.
+
 ## [0.9.0] - 2026-12-29
 
 Solarr can now manage audiobooks. This is a beta and starts switched off: until you turn on
