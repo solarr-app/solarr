@@ -42,6 +42,8 @@ class ItemFilePart:
     size: int | None = None
     position: int = 0
     missing: bool = False
+    # When a scan first found it gone (UTC); None while it is there.
+    missing_since: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.path.strip():
@@ -106,6 +108,15 @@ class ItemFile:
     @property
     def incomplete(self) -> bool:
         return any(part.missing for part in self.primary_parts)
+
+    @property
+    def incomplete_since(self) -> datetime | None:
+        """When the last of the missing primary parts was found gone; None while
+        the item is whole, or where that is not known."""
+
+        since = [part.missing_since for part in self.primary_parts if part.missing]
+        known = [moment for moment in since if moment is not None]
+        return max(known) if known and len(known) == len(since) else None
 
     def __post_init__(self) -> None:
         for value, label in (

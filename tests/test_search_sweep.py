@@ -102,7 +102,7 @@ class FakeUnmet:
     #: Items whose present file a profile without upgrades keeps.
     kept: set[str] = field(default_factory=set[str])
 
-    def monitored_cutoff_unmet(self) -> tuple[UpgradeCandidate, ...]:
+    def searchable(self) -> tuple[UpgradeCandidate, ...]:
         return tuple(
             UpgradeCandidate(target, key, "any", None, "no file is present")
             if key not in self.kept
@@ -298,7 +298,7 @@ def test_unaired_and_undated_items_of_a_dated_target_are_skipped(engine: Engine)
 
 def test_unmonitored_items_never_reach_the_sweep(engine: Engine) -> None:
     sweep = make_sweep(engine, {SHOW: {"wanted": day(-2), "unmonitored": day(-2)}})
-    # Monitoring is UpgradeService.monitored_cutoff_unmet's filter; the sweep
+    # Monitoring is UpgradeService.searchable's filter; the sweep
     # searches exactly what it returns.
     sweep.unmet.items.remove((SHOW, "unmonitored"))
 

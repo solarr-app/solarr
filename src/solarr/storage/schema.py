@@ -785,6 +785,8 @@ class ItemFilePartRow(Base):
     role: Mapped[str] = mapped_column(String, nullable=False)
     size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     missing: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    #: When a scan first found it gone, UTC; None while it is there.
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ImportUnitJournalRow(Base):

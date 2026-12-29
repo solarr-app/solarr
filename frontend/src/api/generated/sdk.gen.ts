@@ -3095,7 +3095,8 @@ export const updateTag = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Run Upgrades
  *
- * Start an acquisition for each monitored item below its cutoff.
+ * Start an acquisition for each monitored item that is missing, below its
+ * cutoff, or has had files missing for a day.
  */
 export const runUpgrades = <ThrowOnError extends boolean = false>(options?: Options<RunUpgradesData, ThrowOnError>): RequestResult<RunUpgradesResponses, RunUpgradesErrors, ThrowOnError> => (options?.client ?? client).post<RunUpgradesResponses, RunUpgradesErrors, ThrowOnError>({
     security: [{ name: 'X-Api-Key', type: 'apiKey' }, {

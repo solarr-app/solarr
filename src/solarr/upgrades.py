@@ -20,6 +20,7 @@ from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget, MediaTypeModule, WantedExclusions, WantedScopedModule
 from solarr.profiles import QualityProfileService
 from solarr.queue import AcquisitionRecord, AcquisitionState
+from solarr.repairs import IncompleteCheck
 from solarr.storage import ItemFileStore
 
 if TYPE_CHECKING:
@@ -44,12 +45,20 @@ class ItemFileService:
         return stored
 
     def mark_parts_missing(
-        self, target: LibraryTarget, item_key: str, missing_paths: Collection[str]
+        self,
+        target: LibraryTarget,
+        item_key: str,
+        missing_paths: Collection[str],
+        *,
+        lost: bool = True,
     ) -> bool:
-        """Set which parts of one item's file are missing; whether that changed."""
+        """Set which parts of one item's file are missing; whether that changed.
+
+        ``lost`` is false for parts deleted on request.
+        """
 
         changed = self._writes.run(
-            lambda: self._store.mark_parts_missing(target, item_key, missing_paths)
+            lambda: self._store.mark_parts_missing(target, item_key, missing_paths, lost=lost)
         )
         if changed:
             self._announce(target, item_key)
@@ -110,7 +119,9 @@ class UpgradeService:
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
         acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
         require_enabled: Callable[[str], None] = lambda _owner: None,
+        incomplete: IncompleteCheck | None = None,
     ) -> None:
+        self._incomplete = incomplete
         self._modules = modules
         self._today = today
         self._acquisition_enabled = acquisition_enabled
@@ -227,21 +238,124 @@ class UpgradeService:
         RSS sync grabs a format upgrade its Wanted list does not show. Every
         other monitored present file is a candidate for a proper or repack of
         its quality only, which the decision gate enforces. Unaired
-        episodes and specials are included: upstream's RSS sync judges a
+        episodes and specials are included, as are incomplete items due a
+        repair: upstream's RSS sync judges a
         release for any monitored item, whatever its Wanted lists show.
         """
 
-        return self._monitored(self.cutoff_unmet(formats=True, listed=False, revisions=True))
+        return self._with_repairs(
+            lambda: self._monitored(self.cutoff_unmet(formats=True, listed=False, revisions=True)),
+        )
+
+    def searchable(self, target: LibraryTarget | None = None) -> tuple[UpgradeCandidate, ...]:
+        """What an automatic search looks for: the monitored unmet items, and
+        the incomplete ones due a repair, which no Wanted list shows."""
+
+        return self._with_repairs(lambda: self.monitored_cutoff_unmet(target), target)
+
+    def _with_repairs(
+        self,
+        unmet: Callable[[], tuple[UpgradeCandidate, ...]],
+        target: LibraryTarget | None = None,
+    ) -> tuple[UpgradeCandidate, ...]:
+        """The unmet items and the repairs, each item once.
+
+        The repairs come first: their scan can forget a record or stop its
+        monitoring, which the unmet items must be read after.
+        """
+
+        repairs, unseen = self._repairs(target)
+        if not repairs and not unseen:
+            return unmet()
+        # A repair outranks what else its present file allows.
+        settled = {(candidate.target, candidate.item_key) for candidate in repairs}
+        return (
+            *(
+                candidate
+                for candidate in unmet()
+                if candidate.target not in unseen
+                and (candidate.target, candidate.item_key) not in settled
+            ),
+            *repairs,
+        )
+
+    def _repairs(
+        self, target: LibraryTarget | None
+    ) -> tuple[tuple[UpgradeCandidate, ...], frozenset[LibraryTarget]]:
+        """Monitored items to fetch again whole, because files of theirs have
+        been gone for a while (ADR-0091), and the titles that could not be
+        looked at, for which nothing is searched at all.
+
+        The disk is asked again on every pass, due or not, so a part that came
+        back in between starts its wait anew.
+        """
+
+        check = self._incomplete
+        incomplete = (
+            [
+                item_file
+                for item_file in self._files.list(target)
+                if item_file.incomplete and self._acquisition_enabled(item_file.target.owner)
+            ]
+            if check is not None
+            else []
+        )
+        if check is None or not incomplete:
+            return (), frozenset()
+        seen = {
+            owned: check.looked_at(owned)
+            for owned in dict.fromkeys(item_file.target for item_file in incomplete)
+        }
+        # After the scans, which may stop the monitoring of what is all gone.
+        monitored = self._monitoring()
+        repairs: list[UpgradeCandidate] = []
+        for item_file in incomplete:
+            owned = item_file.target
+            if not seen[owned] or not monitored(owned, item_file.item_key):
+                continue
+            current = self._files.get(owned, item_file.item_key)
+            if current is None or not check.due(current):
+                continue
+            items = {
+                item.key: item
+                for module in self._target_modules(owned)
+                if module.owner == owned.owner
+                for item in module.expand(owned)
+            }
+            item = items.get(current.item_key)
+            if item is None or not check.checkable(item):
+                continue
+            gone = sum(part.missing for part in current.primary_parts)
+            repairs.append(
+                UpgradeCandidate(
+                    owned,
+                    current.item_key,
+                    self._profiles.effective(owned).key,
+                    current,
+                    f"{gone} of {len(current.primary_parts)} files are missing",
+                )
+            )
+        return tuple(repairs), frozenset(owned for owned, looked in seen.items() if not looked)
 
     def _monitored(self, candidates: tuple[UpgradeCandidate, ...]) -> tuple[UpgradeCandidate, ...]:
-        details = self._details.all_details()
-        item_flags = self._details.all_monitored_items()
+        monitored = self._monitoring()
         return tuple(
-            candidate
-            for candidate in candidates
-            if (stored := details.get(candidate.target)) is None or stored.monitored
-            if item_flags.get(candidate.target, {}).get(candidate.item_key) is not False
+            candidate for candidate in candidates if monitored(candidate.target, candidate.item_key)
         )
+
+    def _monitoring(self) -> Callable[[LibraryTarget, str], bool]:
+        """Whether an item is monitored, from one read of the library's flags."""
+
+        details = self._details.all_details()
+        flags = self._details.all_monitored_items()
+
+        def monitored(target: LibraryTarget, item_key: str) -> bool:
+            stored = details.get(target)
+            return (stored is None or stored.monitored) and (
+                flags.get(target, {}).get(item_key) is not False
+            )
+
+        return monitored
 
     def run(
         self, target: LibraryTarget | None = None, category: str = ""
@@ -258,7 +372,7 @@ class UpgradeService:
             self._require_enabled(target.owner)
         records: list[AcquisitionRecord] = []
         live: set[tuple[LibraryTarget, str]] = set()
-        for candidate in self.monitored_cutoff_unmet(target):
+        for candidate in self.searchable(target):
             if not self._acquisition_enabled(candidate.target.owner):
                 continue
             if (candidate.target, candidate.item_key) in live:

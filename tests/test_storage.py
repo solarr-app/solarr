@@ -753,6 +753,8 @@ def test_migration_0061_downgrade_refuses_multi_part_inventory(
             downgrade_to(database, "0060_quality_domains_and_format_scope")
         assert len(_rows(database, "SELECT id FROM item_file_parts")) == 2
 
+        # The later revisions were undone before the refusal.
+        migrate(database)
         store.record(_book(ItemFilePart("/books/book.m4b")))
     finally:
         engine.dispose()
@@ -762,6 +764,36 @@ def test_migration_0061_downgrade_refuses_multi_part_inventory(
     assert (
         _rows(database, "SELECT name FROM sqlite_master WHERE name LIKE '%item_file_parts%'") == []
     )
+
+
+def test_migration_0068_starts_the_wait_of_a_part_already_missing(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    from .conftest import downgrade_to
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        store = ItemFileStore(engine)
+        store.record(
+            _book(
+                ItemFilePart("/books/1.mp3"), ItemFilePart("/books/2.mp3", position=1, missing=True)
+            )
+        )
+        downgrade_to(database, "0067_media_kind_enabled")
+        before = datetime.now(UTC)
+        migrate(database)
+
+        held = store.get(BOOK, "main")
+    finally:
+        engine.dispose()
+
+    assert held is not None
+    assert held.parts[0].missing_since is None
+    assert held.incomplete_since is not None
+    assert before <= held.incomplete_since <= datetime.now(UTC)
 
 
 BOOK = LibraryTarget("movie", "book")

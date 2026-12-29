@@ -232,7 +232,8 @@ def build_router() -> APIRouter:
     def run_upgrades(
         host: RuntimeDep, target: str | None = None, category: str = ""
     ) -> list[dict[str, object]]:
-        """Start an acquisition for each monitored item below its cutoff."""
+        """Start an acquisition for each monitored item that is missing, below its
+        cutoff, or has had files missing for a day."""
 
         scope = parse_target(target) if target is not None else None
         try:

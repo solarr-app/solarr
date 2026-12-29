@@ -894,7 +894,10 @@ class TargetRemovalService:
         return referenced, refused
 
     def _keep_survivors(self, item_file: ItemFile, outcome: FileRemovalOutcome) -> None:
-        """Flag what a failed removal did delete; the record keeps every part."""
+        """Flag what a failed removal did delete; the record keeps every part.
+
+        Not as lost, or the item would be downloaded again (ADR-0091).
+        """
 
         gone = {
             part.path for part in outcome.parts if part.status in ("deleted", "already_missing")
@@ -903,6 +906,7 @@ class TargetRemovalService:
             item_file.target,
             item_file.item_key,
             gone | {part.path for part in item_file.all_parts if part.missing},
+            lost=False,
         )
 
     def _other_references(
