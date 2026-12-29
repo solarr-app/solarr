@@ -515,3 +515,22 @@ def test_a_settings_conversion_is_a_plain_function() -> None:
     upgrade: ConfigurationUpgrade = _rename
 
     assert upgrade(1, {"url": "http://x", "token": "t"}) == {"address": "http://x", "token": "t"}
+
+
+def test_release_statements_are_optional_and_kept_stripped() -> None:
+    plain = Release("R", "https://example.invalid/d", protocol="torrent")
+    assert (plain.author, plain.book_title, plain.languages) == ("", "", ())
+
+    stated = Release(
+        "R",
+        "https://example.invalid/d",
+        protocol="torrent",
+        author=" Frank Herbert ",
+        book_title=" Dune ",
+        languages=("English", " ", "English ", "German"),
+    )
+    assert (stated.author, stated.book_title) == ("Frank Herbert", "Dune")
+    assert stated.languages == ("English", "German")
+
+    with pytest.raises(TypeError, match="languages"):
+        Release("R", "https://example.invalid/d", protocol="torrent", languages="English")  # ty: ignore[invalid-argument-type] -- the test asserts the runtime refusal

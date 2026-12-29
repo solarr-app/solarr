@@ -260,6 +260,10 @@ class NewznabIndexer:
             attributes: dict[str, int | None] = {}
             posted: str | None = None
             item_categories: list[int] = []
+            # What is stated beside the name: one author attribute may be
+            # several joined by commas; each language has its own.
+            stated: dict[str, str] = {}
+            languages: list[str] = []
             for child in item:
                 tag = child.tag.rsplit("}", 1)[-1]
                 if tag == "category":
@@ -278,6 +282,10 @@ class NewznabIndexer:
                         item_categories.append(category)
                 elif name == "usenetdate" and self._protocol == "usenet":
                     posted = child.attrib.get("value")
+                elif name in {"author", "booktitle"}:
+                    stated.setdefault(name, child.attrib.get("value") or "")
+                elif name == "language":
+                    languages.extend((child.attrib.get("value") or "").split(","))
             size_candidates = (
                 _integer(item.findtext("size")),
                 enclosure_length,
@@ -310,6 +318,12 @@ class NewznabIndexer:
                     # when stated, else the item's pubDate.
                     published=_published(posted or item.findtext("pubDate")),
                     categories=tuple(item_categories),
+                    author=stated.get("author", ""),
+                    book_title=stated.get("booktitle", ""),
+                    # NewznabRssParser.GetLanguages: some indexers use an
+                    # element instead of the attribute.
+                    languages=tuple(languages)
+                    or tuple((item.findtext("language") or "").split(",")),
                 )
             )
         return tuple(releases)

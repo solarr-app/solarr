@@ -514,3 +514,199 @@ def test_a_recording_with_no_narrator_on_record_is_not_contradicted() -> None:
 
     assert _mismatch(module, name, "second") is None
     assert _refusal(module, name) is not None
+
+
+def _offered(
+    module: AudiobookModule,
+    name: str,
+    *,
+    key: str = "dune",
+    author: str = "",
+    title: str = "",
+    languages: tuple[str, ...] = (),
+) -> tuple[str | None, str | None]:
+    """The mismatch and the refusal of a release its indexer says more about."""
+
+    release = Release(
+        name,
+        "http://feed.invalid/1",
+        protocol="torrent",
+        author=author,
+        book_title=title,
+        languages=languages,
+    )
+    claims = ClaimCoordinator((module,)).resolve(
+        name, scope=(LibraryTarget("audiobook", key),), offered=release
+    )
+    (claim,) = claims
+    items = frozenset(claim.items)
+    return module.claim_mismatch(claim, items), module.claim_refusal(claim, items, TODAY)
+
+
+@pytest.mark.parametrize(
+    "author",
+    [
+        "Frank Herbert",
+        "Herbert, Frank",
+        "Brian Herbert, Frank Herbert",
+        "Herbert, Brian, Herbert, Frank",
+        "Kevin J. Anderson & Frank Herbert",
+        "FRANK HERBERT",
+    ],
+)
+def test_a_stated_author_stands_in_for_one_the_name_leaves_out(author: str) -> None:
+    module = _module(DUNE)
+
+    assert _refusal(module, "Dune [M4B]") == "the name does not say who wrote it"
+    assert _offered(module, "Dune [M4B]", author=author) == (None, None)
+
+
+@pytest.mark.parametrize("author", ["Brian Herbert", "Brian Herbert, Frank Smith", "Frank"])
+def test_an_author_who_is_not_the_books_stands_in_for_none(author: str) -> None:
+    mismatch, refusal = _offered(_module(DUNE), "Dune [M4B]", author=author)
+
+    assert mismatch is None
+    assert refusal is not None
+
+
+@pytest.mark.parametrize(
+    ("author", "expected"),
+    [
+        ("Frank Herbert", None),
+        ("F. Herbert", None),
+        ("Herbert", None),
+        (" - ", None),
+        ("Brian Herbert", "the indexer says it is by Brian Herbert"),
+        ("Brian Herbert, Frank Smith", "the indexer says it is by Brian Herbert, Frank Smith"),
+    ],
+)
+def test_a_stated_author_beside_a_named_one(author: str, expected: str | None) -> None:
+    name = "Dune by Frank Herbert [M4B]"
+
+    assert _offered(_module(DUNE), name, author=author) == (None, expected)
+
+
+@pytest.mark.parametrize(
+    ("title", "agrees"),
+    [
+        ("Dune", True),
+        ("Dune (Unabridged)", True),
+        ("Dune: Dune Chronicles, Book 1", True),
+        ("Dune by Frank Herbert", True),
+        ("Dune Messiah", False),
+        ("Dune Chronicles", False),
+        ("Dune: House Atreides", False),
+        ("Dune, Book 2", False),
+        ("Soul Catcher", False),
+    ],
+)
+def test_a_stated_title_that_is_not_the_books_needs_a_person(title: str, agrees: bool) -> None:
+    expected = None if agrees else f"the indexer calls it {title}"
+
+    assert _offered(_module(DUNE), "Dune by Frank Herbert [M4B]", title=title) == (None, expected)
+
+
+def test_a_stated_title_may_leave_out_the_subtitle_the_name_gives() -> None:
+    module = _module(_book(title="Mistborn: The Final Empire", author="Brandon Sanderson"))
+    whole = "Mistborn The Final Empire by Brandon Sanderson [M4B]"
+
+    assert _offered(module, whole, title="Mistborn") == (None, None)
+    # The name is what must give it.
+    assert _offered(
+        module, "Mistborn by Brandon Sanderson [M4B]", title="Mistborn: The Final Empire"
+    ) == (None, "the name leaves out: the final empire")
+
+
+@pytest.mark.parametrize(
+    ("tag", "languages", "mismatch", "refusal"),
+    [
+        ("", ("English",), None, None),
+        ("", ("en",), None, None),
+        ("", ("German", "English"), None, None),
+        ("", ("Klingon",), None, None),
+        ("", ("German",), "it is in german", None),
+        ("", ("de",), "it is in german", None),
+        ("GER / ", ("German",), "it is in german", None),
+        ("ENG / ", ("English",), None, None),
+        (
+            "ENG / ",
+            ("German",),
+            None,
+            "the indexer says it is in german, the name in english",
+        ),
+        (
+            "GER / ",
+            ("English",),
+            None,
+            "the indexer says it is in english, the name in german",
+        ),
+    ],
+)
+def test_a_stated_language(
+    tag: str, languages: tuple[str, ...], mismatch: str | None, refusal: str | None
+) -> None:
+    name = f"Dune by Frank Herbert [{tag}M4B]"
+
+    assert _offered(_module(DUNE), name, languages=languages) == (mismatch, refusal)
+
+
+def test_a_stated_language_chooses_between_two_recordings() -> None:
+    module = _module(DUNE, _book("german", language="german"))
+    name = "Dune by Frank Herbert [M4B]"
+
+    assert _offered(module, name)[1] is not None
+    assert _offered(module, name, languages=("English",)) == (None, None)
+    assert _offered(module, name, key="german", languages=("German",)) == (None, None)
+
+
+@pytest.mark.parametrize("pass_", ["search", "rss"])
+@pytest.mark.parametrize(
+    ("author", "grabbed"), [("Frank Herbert", 1), ("", 0), ("Brian Herbert", 0)]
+)
+def test_a_release_without_its_author_is_grabbed_on_the_indexers_word(
+    tmp_path: Path, pass_: str, author: str, grabbed: int
+) -> None:
+    host._reset_recordings()
+    database = tmp_path / "library.db"
+    host._configure_providers(database)
+    app = create_app(database, "api-secret", plugins=host._plugins())
+    with TestClient(app):
+        runtime = cast(Runtime, app.state.runtime)
+        host._seed_dune_pair(app, tmp_path / "library")
+        host._FEED_RELEASES = host._SEARCH_RELEASES = (
+            Release(
+                "Dune [M4B 64kbps]",
+                "http://feed.invalid/1",
+                protocol="torrent",
+                categories=(3030,),
+                author=author,
+            ),
+        )
+
+        if pass_ == "search":
+            runtime.search_sweep.run()
+        else:
+            runtime.rss_sync.run()
+
+        assert len(host._GRABBED) == grabbed
+
+
+def test_what_an_indexer_states_changes_no_film() -> None:
+    film = LibraryTarget("movie", "dune")
+    movie = MovieRecord(
+        film, "Dune", (), 2021, (MovieEdition(MediaItem(film, "default"), is_default=True),)
+    )
+    coordinator = ClaimCoordinator((MovieModule("movie", (movie,)),))
+    name = "Dune.2021.1080p.BluRay.x264-GROUP"
+    release = Release(
+        name,
+        "http://feed.invalid/1",
+        protocol="torrent",
+        author="Someone Else",
+        book_title="Another",
+        languages=("German",),
+    )
+
+    plain = coordinator.resolve(name)
+    assert plain
+    assert coordinator.resolve(name, offered=release) == plain

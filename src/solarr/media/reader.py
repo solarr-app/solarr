@@ -17,9 +17,11 @@ from solarr_parser import (
     parse_release_group,
     parse_season_title,
 )
+from solarr_plugin_api import Release
 
 __all__ = [
     "DEFAULT_VIDEO_READER",
+    "OfferReader",
     "ReleaseReader",
     "ReleaseReading",
     "TitleInheritingReader",
@@ -73,6 +75,15 @@ class TitleInheritingReader(Protocol):
 
     def inherit_title(
         self, readings: tuple[ReleaseReading, ...], grabbed: ReleaseReading
+    ) -> tuple[ReleaseReading, ...]: ...
+
+
+@runtime_checkable
+class OfferReader(Protocol):
+    """Optional capability for readers that use what an indexer states beside a release's name."""
+
+    def with_offer(
+        self, readings: tuple[ReleaseReading, ...], offered: Release
     ) -> tuple[ReleaseReading, ...]: ...
 
 
