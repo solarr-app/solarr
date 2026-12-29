@@ -633,6 +633,16 @@ def _record_narrators(record: AudiobookRecord) -> tuple[str, ...]:
     return (record.narrator,) if record.narrator.strip() else ()
 
 
+def _narrated_title(record: AudiobookRecord) -> str:
+    """The title with who reads it: what tells two recordings of a book apart."""
+
+    narrators = _record_narrators(record)
+    if not narrators:
+        return record.title
+    others = " and others" if len(narrators) > 1 else ""
+    return f"{record.title} ({narrators[0]}{others})"
+
+
 def _record_identifiers(record: AudiobookRecord) -> dict[str, str]:
     identifiers: dict[str, str] = {}
     if record.asin:
@@ -1005,7 +1015,7 @@ class AudiobookModule:
             descriptors.append(
                 CleanupDescriptor(
                     state.record.target,
-                    state.record.title,
+                    _narrated_title(state.record),
                     "audiobooks",
                     EXTERNAL_KIND,
                     () if asin is None else (MetadataIdentifier("asin", asin),),

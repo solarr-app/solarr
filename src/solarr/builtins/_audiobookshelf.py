@@ -105,13 +105,16 @@ class AudiobookshelfMediaServer:
         pages = len(users) + sum(listing.pages for listing in (*libraries, sessions))
         budget = min(_SCAN_TIMEOUT_LIMIT, _SCAN_BASE_TIMEOUT + pages * _SCAN_PAGE_ALLOWANCE)
         with deadline_budget(started + budget - monotonic()):
+            # First of all: a listen that starts later rarely changes their
+            # count under the paging, and the accounts' progress still shows it.
+            listened = self._all(sessions)
             books = _books([self._all(listing) for listing in libraries])
             history = _History(books)
             for user in users:
                 account = self._object(f"api/users/{quote(user, safe='')}", _ACCOUNT_RESPONSE_LIMIT)
                 for row in _rows(account, "mediaProgress"):
                     history.progress(row)
-            for row in self._all(sessions).values():
+            for row in listened.values():
                 history.session(row)
         return ActivitySnapshot(datetime.now(UTC), users, tuple(history.targets()))
 
@@ -297,6 +300,14 @@ class _History:
         return self._by_media.get(media_id) if isinstance(media_id, str) else None
 
     def targets(self) -> list[ActivityTarget]:
+        # A heard copy that states no ASIN may be any recording of its title, so
+        # it counts for all of them: matching by ASIN would never see it.
+        unidentified = {
+            book.title.casefold()
+            for book in self._books
+            if book.id in self._heard and book.title and not book.asin
+        }
+        self._heard.update(book.id for book in self._books if book.title.casefold() in unidentified)
         return [self._target(book) for book in self._books if book.audio]
 
     def _target(self, book: _Book) -> ActivityTarget:

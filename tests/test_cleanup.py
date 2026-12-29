@@ -41,7 +41,13 @@ from solarr.storage import (
     migrate,
 )
 from solarr_parser import InterpretationShape
-from solarr_plugin_api import ActivityItem, ActivitySnapshot, ActivityTarget, MetadataIdentifier
+from solarr_plugin_api import (
+    ActivityItem,
+    ActivitySnapshot,
+    ActivityTarget,
+    MetadataCredit,
+    MetadataIdentifier,
+)
 
 from . import test_audiobook_host as audiobooks
 from .conftest import enable_audiobooks
@@ -1240,8 +1246,16 @@ class _Shelves:
         *,
         chapters: int = 1,
         folder: str | None = None,
+        narrators: tuple[str, ...] = (),
     ) -> LibraryTarget:
         metadata = audiobooks._dune_audiobook(asin=asin, title=title)
+        metadata = replace(
+            metadata,
+            credits=(
+                MetadataCredit("author", "Frank Herbert"),
+                *(MetadataCredit("narrator", name) for name in narrators),
+            ),
+        )
         if not asin:
             metadata = replace(metadata, identifiers=(MetadataIdentifier("isbn", "9780441013593"),))
         directory = self.root / (folder or title)
@@ -1402,6 +1416,20 @@ def test_audiobookshelf_scan_lists_only_audiobooks(tmp_path: Path) -> None:
         assert rows["Dune"]["preset"] == "audiobooks"
         assert shelves.page(scan_id, preset="audiobooks")["total"] == 1
         assert shelves.page(scan_id, preset="movies")["total"] == 0
+
+
+def test_a_book_row_names_who_reads_it(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        _add_film(shelves)
+        shelves.book("B000000001", "Dune", folder="one", narrators=("Scott Brick",))
+        shelves.book(
+            "B000000002", "Dune", folder="cast", narrators=("Simon Vance", "Orlagh Cassidy")
+        )
+        shelves.book("B000000003", "Dune", folder="unknown")
+
+        rows = shelves.rows(shelves.scan("audiobookshelf"))
+
+        assert set(rows) == {"Dune (Scott Brick)", "Dune (Simon Vance and others)", "Dune"}
 
 
 def test_unheard_old_book_is_a_candidate_with_every_part_counted(tmp_path: Path) -> None:

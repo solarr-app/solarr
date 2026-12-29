@@ -268,6 +268,54 @@ def test_reset_disabled_and_readded_history_still_counts(world: _World, url: str
     }
 
 
+def test_a_heard_copy_without_an_asin_counts_for_every_copy_of_its_title(
+    world: _World, url: str
+) -> None:
+    def copy(number: int, title: str, asin: str | None) -> Row:
+        item = _item(number)
+        item["media"]["metadata"] = {"title": title, "asin": asin}
+        return item
+
+    world.items = {
+        "books": [
+            copy(1, "Dune", None),
+            copy(2, "DUNE ", "B000000002"),
+            copy(3, "Emma", "B000000003"),
+            copy(4, "Emma", "B000000004"),
+            copy(5, "Ulysses", None),
+            copy(6, "Ulysses", "B000000006"),
+        ]
+    }
+    world.progress["root"] = [_progress(1, isFinished=True), _progress(3, isFinished=True)]
+
+    assert _watched(url) == {
+        "item-1": True,
+        "item-2": True,
+        # Two recordings that each say which they are stay apart.
+        "item-3": True,
+        "item-4": False,
+        # An unheard copy without an ASIN says nothing of the other.
+        "item-5": False,
+        "item-6": False,
+    }
+
+
+def test_every_session_page_is_read_before_the_accounts(
+    world: _World, url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_audiobookshelf, "_SESSION_PAGE_SIZE", 1)
+    world.sessions = [_session(1, str(row)) for row in range(3)]
+
+    assert _watched(url)["item-1"] is True
+
+    paths = [path for _, path, _ in _Handler.calls]
+    sessions = [index for index, path in enumerate(paths) if path.startswith("/api/sessions")]
+    assert sessions == list(range(sessions[0], sessions[0] + 3))
+    assert sessions[-1] < min(
+        index for index, path in enumerate(paths) if path.startswith("/api/users/")
+    )
+
+
 def test_progress_and_sessions_join_by_item_then_media(world: _World, url: str) -> None:
     world.progress["root"] = [_progress(1, libraryItemId=None, currentTime=4)]
     world.sessions = [_session(2, libraryItemId=None, mediaMetadata=None)]

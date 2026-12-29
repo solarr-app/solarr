@@ -72,6 +72,7 @@ It is a review only: nothing is deleted or changed.
 
 - A book is matched by the ASIN Audiobookshelf has for it, which must be that of the
   recording in your library. Without one the book reads as unmatched.
+- A listened copy without an ASIN counts for every copy of the same title.
 - A `keep` tag on the book in Audiobookshelf protects it.
 - Listening through a public share link is not seen.
 - A book removed from Audiobookshelf and added again loses its history there when both its

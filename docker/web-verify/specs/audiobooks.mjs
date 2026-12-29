@@ -657,7 +657,8 @@ export async function audiobooks(page, outDirectory) {
     await open(page, `${stack.solarr}/cleanup`)
     await page.getByText(/every Audiobookshelf account/).first().waitFor()
     await press(page.getByRole('button', { name: 'Scan', exact: true }))
-    const candidate = page.getByRole('main').getByRole('link', { name: 'Dune', exact: true })
+    // A row names who reads the book, which tells the two recordings apart.
+    const candidate = page.getByRole('main').getByRole('link', { name: 'Dune (Full Cast)', exact: true })
     await candidate.waitFor()
     const kindFilter = page.getByRole('main').getByRole('button', { name: /Library/ })
     if (!await kindFilter.isVisible()) await press(page.getByRole('main').getByRole('button', { name: /^Filters/ }))
@@ -667,7 +668,8 @@ export async function audiobooks(page, outDirectory) {
     await candidate.waitFor()
     // A phone folds the facts away, as it does for films.
     if (!phone) await page.getByRole('main').getByText(/Added to Audiobookshelf/).first().waitFor()
-    if (await page.getByRole('main').getByRole('link', { name: SAGA, exact: true }).count()) {
+    const listened = `${SAGA} (Michael Kramer and others)`
+    if (await page.getByRole('main').getByRole('link', { name: listened, exact: true }).count()) {
       throw new Error('a book that was listened to is offered for cleanup')
     }
     await shot('cleanup')
