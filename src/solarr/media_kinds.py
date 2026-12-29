@@ -71,11 +71,13 @@ class MediaKindSettings:
         settings: SettingValues,
         writes: WriteCoordinator,
         switched_on: Callable[[str], None],
+        switched: Callable[[str], None],
     ) -> None:
         self._kinds = kinds
         self._settings = settings
         self._writes = writes
         self._switched_on = switched_on
+        self._switched = switched
         # Keeps what is saved and what is held in one order.
         self._lock = Lock()
         for owner in kinds.owners:
@@ -95,3 +97,5 @@ class MediaKindSettings:
             logger.info("%s turned %s", self._kinds.label(owner), "on" if enabled else "off")
             if enabled:
                 self._switched_on(owner)
+        # Outside the lock, and last: whoever reads again reads all of the switch.
+        self._switched(owner)

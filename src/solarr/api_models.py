@@ -165,7 +165,8 @@ class ChangeEventResponse(BaseModel):
     time either side changed. The client is told what to re-ask, and asks it.
 
     ``scope`` is the client's own cache vocabulary — ``queue``, ``history``,
-    ``overview``, ``library``, ``calendar``, ``target`` — so the browser
+    ``overview``, ``library``, ``calendar``, ``target``, ``activity``,
+    ``media-kinds`` — so the browser
     invalidates what it was told rather than translating a host table name.
 
     ``owner`` and ``key`` are the opaque halves of the target a target-scoped

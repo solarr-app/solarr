@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -15,15 +17,36 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.cli import _on_database
+from solarr.events import MediaKindSwitched
+from solarr.library_removals import (
+    LibraryRemoval,
+    RemovalTitle,
+    RemovalTitleState,
+    listed_removals,
+)
 from solarr.media import LibraryTarget
+from solarr.media_kinds import MediaKindDisabled
+from solarr.media_types import OPTIONAL_OWNERS
 from solarr.routes.kernel import Runtime
-from solarr.storage import migrate
-from solarr_plugin_api import MetadataCandidate, MetadataIdentifier, MetadataKind, Release
+from solarr.storage import (
+    PluginInstance,
+    PluginInstanceStore,
+    create_library_engine,
+    migrate,
+)
+from solarr_plugin_api import (
+    METADATA_PROVIDER_KIND,
+    MetadataCandidate,
+    MetadataIdentifier,
+    MetadataKind,
+    Release,
+)
 
 from . import test_audiobook_host as host
 from .conftest import enable_audiobooks
 
 HEADERS = host.HEADERS
+NOW = host.NOW
 ENABLED_KEY = "media_kind.enabled.audiobook"
 OFF = "Audiobooks are turned off"
 
@@ -155,6 +178,29 @@ def _listings(client: TestClient, root: Path) -> dict[str, object]:
     }
 
 
+def _film_rows(listings: dict[str, object], book: LibraryTarget) -> dict[str, list[object]]:
+    """The history, activity and transition rows that are not about ``book``."""
+
+    history = cast(dict[str, list[dict[str, object]]], listings["history"])["items"]
+    activity = cast(list[dict[str, object]], listings["activity"])
+    theirs = {row["acquisition"] for row in history if book.key in json.dumps(row)}
+    return {
+        name: [
+            row
+            for row in rows
+            if book.key not in json.dumps(row) and row["acquisition"] not in theirs
+        ]
+        for name, rows in (
+            ("history", history),
+            ("activity", activity),
+            (
+                "acquisition-history",
+                cast(list[dict[str, object]], listings["acquisition-history"]),
+            ),
+        )
+    }
+
+
 def _add_file(database: Path, target: LibraryTarget, item: str, path: str) -> None:
     from solarr.files import ItemFile
     from solarr.storage import ItemFileStore, create_library_engine
@@ -206,9 +252,10 @@ def test_a_kind_that_is_off_is_listed_nowhere(tmp_path: Path) -> None:
         # Only the calendar dates no audiobook, and a transition names no title; every
         # other listing showed this one.
         assert silent == ["calendar", "acquisition-history"]
-        assert len(cast(list[object], hidden["acquisition-history"])) < len(
-            cast(list[object], shown["acquisition-history"])
-        )
+        # Films answer the same rows as before, not merely fewer.
+        films = _film_rows(shown, book)
+        assert _film_rows(hidden, book) == films
+        assert all(films.values())
         overview = cast(dict[str, object], hidden["overview"])
         assert (overview["targets"], overview["downloading"]) == (1, 1)
         # A download already sent is still listed, and its title still opens.
@@ -476,6 +523,16 @@ def test_a_manual_import_refuses_only_the_kind_that_is_off(tmp_path: Path) -> No
         film, audio = previewed.json()
         assert film["status"] == "ready", film
         assert (audio["status"], audio["reason"]) == ("blocked", OFF), audio
+        committed = client.post(
+            "/api/v1/manual-import",
+            headers=HEADERS,
+            json={"folder": str(incoming), "files": requests},
+        ).raise_for_status()
+        film_result, audio_result = committed.json()["results"]
+        assert film_result["status"] == "imported", film_result
+        assert (audio_result["status"], audio_result["message"]) == ("failed", OFF), audio_result
+        files = client.get("/api/v1/item-files", headers=HEADERS).json()
+        assert [row["target"].split("/")[0] for row in files] == ["movie"]
 
 
 def test_the_audiobook_field_of_an_indexer_names_its_kind(tmp_path: Path) -> None:
@@ -491,3 +548,148 @@ def test_the_audiobook_field_of_an_indexer_names_its_kind(tmp_path: Path) -> Non
         ("org.solarr.newznab", "audiobook_categories"): "audiobook",
         ("org.solarr.torznab", "audiobook_categories"): "audiobook",
     }
+
+
+def test_grab_and_retry_are_refused_for_a_kind_that_is_off(tmp_path: Path) -> None:
+    host._reset_recordings()
+    host._SEARCH_RELEASES = (
+        Release("Frank Herbert - Dune m4b", "http://feed.invalid/book", protocol="torrent"),
+    )
+    database = tmp_path / "library.db"
+    host._configure_providers(database)
+    enable_audiobooks(database)
+    app = _app(database)
+    with TestClient(app) as client:
+        _movie, book = host._seed_dune_pair(app, tmp_path / "library")
+        runtime = _runtime(app)
+        items = (_item(app, book),)
+        record = runtime.acquisitions.grab(
+            book,
+            items,
+            Release("Dune.m4b", "http://feed.invalid/held", protocol="torrent"),
+            "feed",
+        )
+        found = client.get(
+            "/api/v1/releases",
+            headers=HEADERS,
+            params={"target": f"{book.owner}/{book.key}", "items": list(items)},
+        ).raise_for_status()
+        candidate = found.json()[0]["id"]
+        _switch(client, False)
+        grabbed = len(host._GRABBED)
+
+        with pytest.raises(MediaKindDisabled, match=OFF):
+            runtime.acquisitions.grab(
+                book,
+                items,
+                Release("Dune.m4b", "http://feed.invalid/other", protocol="torrent"),
+                "feed",
+            )
+        with pytest.raises(MediaKindDisabled, match=OFF):
+            runtime.acquisitions.retry(record.id)
+        refused = client.post(
+            "/api/v1/releases/grab", headers=HEADERS, json={"candidate": candidate}
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["detail"] == {"code": "media_kind_disabled", "message": OFF}
+        assert len(host._GRABBED) == grabbed
+
+
+def _with_instance(database: Path, plugin: str) -> None:
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        PluginInstanceStore(engine, kind=METADATA_PROVIDER_KIND).add(
+            PluginInstance(None, "gone", "Gone", plugin, 1, {})
+        )
+    finally:
+        engine.dispose()
+
+
+def test_an_instance_whose_plugin_is_gone_does_not_stand_in_for_the_source(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    _with_instance(database, "example.uninstalled")
+    with TestClient(create_app(database, "api-secret")) as client:
+        _switch(client, True)
+        assert _audible_sources(client) == ["audible"]
+
+
+@pytest.mark.usefixtures("shared_tmdb_token")
+def test_a_source_added_at_start_and_removed_stays_removed(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    enable_audiobooks(database)
+    with TestClient(create_app(database, "api-secret")) as client:
+        assert _audible_sources(client) == ["audible"]
+        client.delete("/api/v1/metadata-providers/audible", headers=HEADERS).raise_for_status()
+        _switch(client, False)
+        _switch(client, True)
+        assert _audible_sources(client) == []
+
+
+def test_switching_announces_the_reads_that_depend_on_kinds(tmp_path: Path) -> None:
+    app = _app(tmp_path / "library.db")
+    with TestClient(app) as client:
+        runtime = _runtime(app)
+        seen: list[bool] = []
+        runtime.events.subscribe(
+            MediaKindSwitched,
+            lambda event: seen.append(runtime.media_types.enabled(event.owner)),
+        )
+        _switch(client, True)
+        _switch(client, False)
+        # Published once the switch holds, so whoever reads again reads the new answer.
+        assert seen == [True, False]
+
+
+def test_a_finished_removal_of_a_kind_that_is_off_is_not_listed(tmp_path: Path) -> None:
+    host._reset_recordings()
+    database = tmp_path / "library.db"
+    enable_audiobooks(database)
+    app = _app(database)
+    with TestClient(app) as client:
+        movie, book = host._seed_dune_pair(app, tmp_path / "library")
+        runtime = _runtime(app)
+        for target in (book, movie):
+            client.post(
+                "/api/v1/library-removals",
+                headers=HEADERS,
+                json={"targets": [f"{target.owner}/{target.key}"]},
+            ).raise_for_status()
+        deadline = time.monotonic() + 10
+        while any(removal.ended is None for removal in runtime.library_removals.list()):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        shown = client.get("/api/v1/library-removals", headers=HEADERS).json()
+        assert len(shown) == 2
+        _switch(client, False)
+        (left,) = client.get("/api/v1/library-removals", headers=HEADERS).json()
+        assert left == shown[1]
+        # Addressed by its id it still answers, and on again it is listed again.
+        client.get(f"/api/v1/library-removals/{shown[0]['id']}", headers=HEADERS).raise_for_status()
+        _switch(client, True)
+        assert client.get("/api/v1/library-removals", headers=HEADERS).json() == shown
+
+
+def test_a_running_removal_of_a_kind_that_is_off_stays_listed() -> None:
+    target = LibraryTarget("audiobook", "book")
+    title = RemovalTitle(target, "Dune", RemovalTitleState.PENDING)
+    running = LibraryRemoval("1", NOW, False, (title,))
+    finished = LibraryRemoval("2", NOW, False, (title,), ended=NOW)
+    mixed = LibraryRemoval(
+        "3", NOW, False, (title, replace(title, target=LibraryTarget("movie", "film"))), ended=NOW
+    )
+
+    shown = listed_removals((running, finished, mixed), frozenset({"audiobook"}))
+
+    assert [removal.id for removal in shown] == ["1", "3"]
+    assert shown[0] == running
+    assert [item.target.owner for item in shown[1].titles] == ["movie"]
+
+
+def test_the_offline_commands_and_the_host_agree_on_the_optional_kinds(tmp_path: Path) -> None:
+    app = _app(tmp_path / "library.db")
+    with TestClient(app):
+        kinds = _runtime(app).media_types
+        assert tuple(owner for owner in kinds.owners if kinds.optional(owner)) == OPTIONAL_OWNERS

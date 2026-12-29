@@ -14,7 +14,7 @@ it holds.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -69,6 +69,28 @@ class LibraryRemoval:
 
     def count(self, state: RemovalTitleState) -> int:
         return sum(title.state is state for title in self.titles)
+
+
+def listed_removals(
+    removals: Sequence[LibraryRemoval], excluding: Collection[str]
+) -> tuple[LibraryRemoval, ...]:
+    """``removals`` as a list names them while the owners in ``excluding`` are off.
+
+    A finished one says nothing of their titles, and is left out if it had no
+    other. A running one was started and stays whole until it ends.
+    """
+
+    if not excluding:
+        return tuple(removals)
+    listed: list[LibraryRemoval] = []
+    for removal in removals:
+        if removal.ended is None:
+            listed.append(removal)
+            continue
+        titles = tuple(title for title in removal.titles if title.target.owner not in excluding)
+        if titles:
+            listed.append(replace(removal, titles=titles))
+    return tuple(listed)
 
 
 class _Stopped(Exception):

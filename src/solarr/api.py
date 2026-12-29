@@ -75,7 +75,13 @@ from solarr.diagnostics import (
 from solarr.directory_listing import DirectoryBrowser
 from solarr.discovery import DiscoveryService, KindBinding
 from solarr.download_clients import DownloadClientService
-from solarr.events import EventBus, EventSubscription, ImportCompleted, ItemFileChanged
+from solarr.events import (
+    EventBus,
+    EventSubscription,
+    ImportCompleted,
+    ItemFileChanged,
+    MediaKindSwitched,
+)
 from solarr.file_organization import FileOrganizationService, ManagedLocation
 from solarr.files import paths_of
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
@@ -658,6 +664,7 @@ def create_app(
                         refresh_target=library_writes.refresh_audiobook,
                         optional=True,
                         label="Audiobooks",
+                        default_source="audible",
                     ),
                 )
             )
@@ -671,7 +678,9 @@ def create_app(
                     metadata_providers,
                     owner,
                     media_types.get(owner).metadata_kind.value,
+                    media_types.get(owner).default_source,
                 ),
+                lambda owner: events.publish(MediaKindSwitched(owner)),
             )
             naming = NamingService(
                 media_types.naming_schemes(), NamingSettingsStore(engine), writes
@@ -877,6 +886,9 @@ def create_app(
                     acquisition_removal,
                     stalls,
                     lambda identifier: import_journal.open_entry(identifier) is not None,
+                    searched=lambda identifier: media_types.enabled(
+                        acquisitions.get(identifier).target.owner
+                    ),
                 ),
                 completed=CompletedDownloads(completed_download_settings, acquisition_removal),
                 finish_retiring=partial(imports.units.finish_all, "retiring"),
@@ -1165,7 +1177,15 @@ def create_app(
             )
             app.state.runtime = host_runtime
             offer_default_metadata_sources(
-                engine, writes, metadata_providers, enabled=media_types.enabled
+                engine,
+                writes,
+                metadata_providers,
+                kind_sources={
+                    descriptor.owner: descriptor.default_source
+                    for descriptor in media_types.descriptors
+                    if descriptor.default_source
+                },
+                enabled=media_types.enabled,
             )
             _log_startup(database, providers)
             if initial_admin is not None:

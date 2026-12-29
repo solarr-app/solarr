@@ -1435,7 +1435,7 @@
         "type": "object"
       },
       "ChangeEventResponse": {
-        "description": "One notice from the change feed: a scope of a reader's cache is stale.\n\nDeliberately not the changed row. A feed carrying payloads would be a\nsecond source of truth for a document the client pages, filters and sorts\nthrough a read model it does not own, and the two would disagree the first\ntime either side changed. The client is told what to re-ask, and asks it.\n\n``scope`` is the client's own cache vocabulary \u2014 ``queue``, ``history``,\n``overview``, ``library``, ``calendar``, ``target`` \u2014 so the browser\ninvalidates what it was told rather than translating a host table name.\n\n``owner`` and ``key`` are the opaque halves of the target a target-scoped\nnotice happened to, and are null together on every other scope.",
+        "description": "One notice from the change feed: a scope of a reader's cache is stale.\n\nDeliberately not the changed row. A feed carrying payloads would be a\nsecond source of truth for a document the client pages, filters and sorts\nthrough a read model it does not own, and the two would disagree the first\ntime either side changed. The client is told what to re-ask, and asks it.\n\n``scope`` is the client's own cache vocabulary \u2014 ``queue``, ``history``,\n``overview``, ``library``, ``calendar``, ``target``, ``activity``,\n``media-kinds`` \u2014 so the browser\ninvalidates what it was told rather than translating a host table name.\n\n``owner`` and ``key`` are the opaque halves of the target a target-scoped\nnotice happened to, and are null together on every other scope.",
         "properties": {
           "key": {
             "anyOf": [

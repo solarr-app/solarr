@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, status
 
 from solarr import api_models as wire
-from solarr.library_removals import LibraryRemoval, RemovalTitleState
+from solarr.library_removals import LibraryRemoval, RemovalTitleState, listed_removals
 from solarr.routes.kernel import (
     LibraryManage,
     LibraryRead,
@@ -77,7 +77,8 @@ def build_router() -> APIRouter:
     def list_library_removals(host: RuntimeDep) -> list[dict[str, object]]:
         """Removals still running and the newest finished ones since the host started."""
 
-        return [_removal_payload(removal) for removal in host.library_removals.list()]
+        removals = listed_removals(host.library_removals.list(), host.media_types.disabled_owners())
+        return [_removal_payload(removal) for removal in removals]
 
     @router.get(
         "/api/v1/library-removals/{removal_id}",

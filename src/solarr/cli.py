@@ -56,6 +56,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media_kinds import enabled_setting
+from solarr.media_types import OPTIONAL_OWNERS
 from solarr.naming import NamingService
 from solarr.native import (
     custom_format_payload as _format_json,
@@ -404,11 +405,15 @@ def _resolve(
     scope = tuple(_target(value) for value in strings(arguments, "target"))
     settings = HostSettingsStore(engine)
     # As the host does: a kind that is off claims nothing.
-    audiobooks_on = settings.get(enabled_setting("audiobook")) == "true"
-    modules = (
-        store.movie_module("movie"),
-        store.tv_module("tv"),
-        *((store.audiobook_module("audiobook"),) if audiobooks_on else ()),
+    modules = tuple(
+        module
+        for module in (
+            store.movie_module("movie"),
+            store.tv_module("tv"),
+            store.audiobook_module("audiobook"),
+        )
+        if module.owner not in OPTIONAL_OWNERS
+        or settings.get(enabled_setting(module.owner)) == "true"
     )
     coordinator = ClaimCoordinator(modules)
     by_owner = {module.owner: module for module in modules}

@@ -19,6 +19,7 @@ from solarr_plugin_api import MetadataKind
 
 __all__ = [
     "BUILTIN_OWNERS",
+    "OPTIONAL_OWNERS",
     "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
@@ -27,6 +28,8 @@ __all__ = [
 #: The built-in media owners this host composes. Offline commands that never
 #: instantiate a full host registry read the same tuple.
 BUILTIN_OWNERS: tuple[str, ...] = ("movie", "tv", "audiobook")
+#: Those of them a person switches on, for the same commands.
+OPTIONAL_OWNERS: tuple[str, ...] = ("audiobook",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +53,8 @@ class MediaTypeDescriptor:
     optional: bool = False
     #: What a person calls its titles, for a refusal.
     label: str = ""
+    #: The key of the metadata source that comes with this kind; "" is none.
+    default_source: str = ""
 
 
 class MediaTypeRegistry:

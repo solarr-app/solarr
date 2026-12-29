@@ -159,9 +159,21 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         return False
 
     def has_source(self, capability: str) -> bool:
-        """Whether an enabled instance serves ``capability``, running or not."""
+        """Whether an enabled instance is known to serve ``capability``, running or not.
 
-        return self._has_enabled_source(frozenset({capability}))
+        One whose plugin is gone is not known to, so it does not.
+        """
+
+        for instance in self._store.list():
+            if not instance.enabled:
+                continue
+            try:
+                manifest = self._registry.manifest(instance.plugin_id)
+            except LookupError:
+                continue
+            if capability in manifest.capabilities:
+                return True
+        return False
 
     def resolve(self, request: MetadataLookup) -> MetadataResult | None:
         """Resolve through configured providers in priority order declaring the exact capability set."""

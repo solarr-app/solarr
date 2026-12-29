@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 
 from sqlalchemy import Engine
@@ -31,9 +31,8 @@ _SOURCES = (
     ("tvmaze", "TVmaze", "org.solarr.tvmaze", True),
     ("audible", "Audible", "org.solarr.audible", False),
 )
-#: The source an optional kind brings: offered at start only while the kind is on,
-#: and otherwise the first time it is switched on.
-_KIND_SOURCES = {"audiobook": "audible"}
+#: An owner's own source is offered at start only while its kind is on, and
+#: otherwise the first time it is switched on. The marker says it was.
 _KIND_MARKER = "metadata.default_source_offered."
 
 
@@ -42,11 +41,13 @@ def offer_default_metadata_sources(
     writes: WriteCoordinator,
     providers: MetadataProviderService,
     *,
-    enabled: Callable[[str], bool] = lambda _owner: False,
+    kind_sources: Mapping[str, str],
+    enabled: Callable[[str], bool],
 ) -> bool:
     """Give a new host TMDB, TheTVDB and TVmaze, so titles can be found at once.
 
-    An optional kind's source is among them only where ``enabled`` says it is on.
+    ``kind_sources`` names, by owner, the source a media kind brings with it: it
+    is among them only where ``enabled`` says the kind is on.
 
     Offered once: the marker keeps a removed source removed, even on a host that
     looks new again. A build with no shared TheTVDB key offers the others. One
@@ -69,7 +70,7 @@ def offer_default_metadata_sources(
     try:
         with ExitStack() as workers:
             sources: list[tuple[PluginInstance, PreparedPlugin]] = []
-            withheld = {key for owner, key in _KIND_SOURCES.items() if not enabled(owner)}
+            withheld = {key for owner, key in kind_sources.items() if not enabled(owner)}
             for key, name, plugin, needed in _SOURCES:
                 if key in withheld:
                     continue
@@ -89,6 +90,10 @@ def offer_default_metadata_sources(
                 # First, so a crash part-way leaves fewer sources, never a
                 # second offer.
                 mark()
+                added = {source.key for source, _prepared in sources}
+                for owner, key in kind_sources.items():
+                    if key in added:
+                        settings.set(_KIND_MARKER + owner, "true")
                 for source, prepared in sources:
                     providers.add(source, prepared=prepared)
 
@@ -113,16 +118,16 @@ def offer_kind_metadata_source(
     providers: MetadataProviderService,
     owner: str,
     capability: str,
+    key: str,
 ) -> None:
-    """Give a kind just switched on its default source, once.
+    """Give a kind just switched on its default source ``key``, once; "" is none.
 
     None is added beside a source that already serves ``capability``, and one a
     person removes stays removed. Never raises: the switch stands whatever
     becomes of the source, and a failed one is offered again next time.
     """
 
-    key = _KIND_SOURCES.get(owner)
-    if key is None:
+    if not key:
         return
     settings = HostSettingsStore(engine)
     marker = _KIND_MARKER + owner

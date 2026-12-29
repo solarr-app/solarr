@@ -26,6 +26,7 @@ __all__ = [
     "EventSubscription",
     "ImportCompleted",
     "ItemFileChanged",
+    "MediaKindSwitched",
     "SearchOperationChanged",
     "TargetAdded",
     "TargetMonitoringChanged",
@@ -74,6 +75,13 @@ class AcquisitionRemoved:
     """One queue entry was cleared. History keeps what happened to it."""
 
     record: AcquisitionRecord
+
+
+@dataclass(frozen=True, slots=True)
+class MediaKindSwitched:
+    """An optional media kind was switched on or off, and the switch is saved."""
+
+    owner: str
 
 
 @dataclass(frozen=True, slots=True)
