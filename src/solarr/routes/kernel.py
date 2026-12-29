@@ -85,6 +85,7 @@ from solarr.storage import (
     TagStore,
     TargetMetadataStore,
 )
+from solarr.storage.requests import RequestStore
 from solarr.subtitle_files import ExtraFileSettings
 from solarr.title_requests import RequestService
 from solarr.unused_transfers import UnusedTransfers
@@ -200,6 +201,8 @@ class Runtime:
     #: Built-in media type registry composed at startup (ADR-0089).
     media_types: MediaTypeRegistry
     media_kinds: MediaKindSettings
+    #: What people asked for; the lists read it directly.
+    requests: RequestStore
     title_requests: RequestService
     request_status: RequestStatusService
     request_browser: RequestBrowser

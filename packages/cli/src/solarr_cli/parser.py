@@ -19,6 +19,9 @@ from solarr_cli.output import FORMATS
 from solarr_cli.usage import CommandParser, ProgramParser
 
 _ROLES = get_args(UserBodyRole)
+_ALLOWANCE_HELP = (
+    "KIND is movie, series or audiobook, LIMIT how many a week (1 or more), unlimited or off"
+)
 _WATCH_INTERVAL_SECONDS = 5.0
 # A year: past any real wait, and well inside what a sleep or a socket accepts.
 _MOST_SECONDS = 365 * 24 * 60 * 60.0
@@ -90,6 +93,13 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
         add_user.add_argument("username", help="the name it signs in with")
         add_user.add_argument("--role", choices=_ROLES, required=True, help="what it may do")
         _password_source(add_user)
+        add_user.add_argument(
+            "--request",
+            action="append",
+            metavar="KIND=LIMIT",
+            help=f"for a requester: {_ALLOWANCE_HELP}; repeat per media kind, one left out "
+            "gets its default",
+        )
     set_password = user_actions.add_parser(
         "set-password", allow_abbrev=False, help="replace an account's password"
     )
@@ -101,6 +111,32 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     user_actions.add_parser("remove", help="delete an account").add_argument(
         "username", help="the account"
     )
+    set_requests = user_actions.add_parser(
+        "set-requests", help="change what a requester may ask for, and how often"
+    )
+    set_requests.add_argument("username", help="the account")
+    set_requests.add_argument(
+        "request",
+        nargs="+",
+        metavar="KIND=LIMIT",
+        help=f"{_ALLOWANCE_HELP}; a media kind left out keeps its allowance",
+    )
+
+    request = kinds.add_parser("request", help="what requesters asked for, and their defaults")
+    request_actions = request.add_subparsers(dest="action", required=True)
+    defaults = request_actions.add_parser(
+        "defaults",
+        help="read the root folder and quality profile requested titles are added with, "
+        "or set one media kind's",
+    )
+    defaults.add_argument(
+        "request_kind",
+        nargs="?",
+        metavar="KIND",
+        help="movie, series or audiobook, to set; left out, every media kind is read",
+    )
+    defaults.add_argument("--root-folder", metavar="KEY", help="a path root-folder list shows")
+    defaults.add_argument("--profile", metavar="KEY", help="a key quality-profile list shows")
 
     profile = kinds.add_parser("quality-profile", help="manage quality profiles")
     profile_actions = profile.add_subparsers(dest="action", required=True)
@@ -506,6 +542,7 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     add_commands(
         kinds,
         {
+            "request": request_actions,
             "acquisition": acquisition_actions,
             "custom-format": format_actions,
             "series": series_actions,

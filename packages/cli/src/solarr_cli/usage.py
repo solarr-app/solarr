@@ -54,6 +54,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "naming",
         "settings",
         "user",
+        "request",
     ),
     "Migration": ("import",),
     "Parsing": ("resolve", "resolve-path", "parse"),

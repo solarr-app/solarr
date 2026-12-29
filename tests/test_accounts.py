@@ -1234,23 +1234,6 @@ def test_requester_holds_only_its_own_requests(client: TestClient) -> None:
     assert set(session["permissions"]) == ADMIN_PERMISSIONS
 
 
-def test_a_requester_reaches_nothing_but_its_session(client: TestClient) -> None:
-    _bootstrap(client)
-    _add_user(client, "requester", "requester")
-    token = _sign_in(client, "requester")
-
-    for (method, path), route in sorted(_native_routes(client.app).items()):
-        access = access_of(route)
-        if access is None or access.permission is None:
-            continue
-        body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}
-        response = client.request(method, _url(path), headers=_as(token), json=body)
-        assert response.status_code == 403, (method, path, response.text)
-    session = client.get("/api/v1/session", headers=_as(token)).json()
-    assert session["user"]["role"] == "requester"
-    assert session["permissions"] == ["requests.own"]
-
-
 def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Path) -> None:
     """No request route exists yet, so both requirements are probed on their own."""
 
@@ -1276,6 +1259,94 @@ def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Pa
             for caller, headers in callers.items():
                 status = client.get(f"/probe/{probe}", headers=headers).status_code
                 assert status == (200 if caller in expected else 403), (probe, caller)
+
+
+#: Everything a requester is answered on: asking for titles, its own session and
+#: the API description, which names none. Any route not listed must refuse.
+_REQUESTER_REACHES = {
+    ("GET", "/api/v1/requests/search"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"),
+    ("POST", "/api/v1/requests"),
+    ("GET", "/api/v1/requests/mine"),
+    ("GET", "/api/v1/requests/remaining"),
+    ("GET", "/api/v1/requests/calendar"),
+    ("GET", "/api/v1/session"),
+    ("POST", "/api/v1/session"),
+    ("DELETE", "/api/v1/session"),
+    ("GET", "/api/v1/session/preferences"),
+    ("PATCH", "/api/v1/session/preferences"),
+    ("PUT", "/api/v1/session/password"),
+    ("GET", "/openapi.json"),
+}
+
+
+def test_a_requester_is_refused_everywhere_else(client: TestClient) -> None:
+    _bootstrap(client)
+    _add_user(client, "requester", "requester")
+    token = _sign_in(client, "requester")
+    assert isinstance(client.app, FastAPI)
+    # Every route the app itself holds, but for the compatibility surfaces and
+    # the fallback that answers 404 for what no native route serves.
+    routes = {
+        (method, route.path)
+        for context in iter_route_contexts(client.app.routes)
+        if isinstance(route := context.original_route, APIRoute)
+        and not route.path.startswith(("/sonarr", "/radarr", "/api/{"))
+        for method in route.methods or ()
+    }
+    assert routes >= _REQUESTER_REACHES
+
+    # Signing out last: it ends the session the sweep uses.
+    for method, path in sorted(routes, key=lambda one: (one == ("DELETE", "/api/v1/session"), one)):
+        body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}
+        response = client.request(method, _url(path), headers=_as(token), json=body)
+        if (method, path) in _REQUESTER_REACHES:
+            assert response.status_code not in {401, 403}, (method, path, response.text)
+        else:
+            assert response.status_code == 403, (method, path, response.text)
+
+
+@pytest.mark.parametrize("surface", ["sonarr", "radarr"])
+def test_a_requester_session_opens_no_compat_surface(client: TestClient, surface: str) -> None:
+    _bootstrap(client)
+    _add_user(client, "requester", "requester")
+    token = _sign_in(client, "requester")
+    path = f"/{surface}/api/v3/system/status"
+
+    refused = client.get(path, headers=_as(token))
+
+    assert refused.status_code == 401, refused.text
+    # Positive control: the path is served, to the key.
+    assert client.get(path, headers={"X-Api-Key": KEY}).status_code == 200
+
+
+def test_the_web_files_are_public_to_a_requester_as_to_anyone(tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<html>shell</html>")
+    with TestClient(create_app(tmp_path / "library.db", KEY, frontend_root=web)) as client:
+        _bootstrap(client)
+        _add_user(client, "requester", "requester")
+        for headers in (_as(_sign_in(client, "requester")), _as(None)):
+            served = client.get("/", headers=headers)
+            assert (served.status_code, served.text) == (200, "<html>shell</html>")
+
+
+def test_admin_and_api_key_cannot_request(client: TestClient) -> None:
+    _bootstrap(client)
+    for role in ("editor", "viewer", "requester"):
+        _add_user(client, role, role)
+    callers = {"key": {"X-Api-Key": KEY}} | {
+        role: _as(_sign_in(client, role)) for role in ("admin", "editor", "viewer")
+    }
+    body = {"kind": "movie", "namespace": "tmdb", "value": "78"}
+
+    for caller, headers in callers.items():
+        asked = client.post("/api/v1/requests", headers=headers, json=body)
+        assert asked.status_code == 403, (caller, asked.text)
+        listed = client.get("/api/v1/requests", headers=headers)
+        assert listed.status_code == (200 if caller in {"admin", "key"} else 403), caller
 
 
 def test_becoming_a_requester_ends_every_session(client: TestClient) -> None:
@@ -1535,6 +1606,16 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/download-transfers/remove"): "library.manage",
     ("DELETE", "/api/v1/blocklist/{entry_id}"): "library.manage",
     ("POST", "/api/v1/blocklist/unblock"): "library.manage",
+    ("GET", "/api/v1/requests/search"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): "requests.own",
+    ("POST", "/api/v1/requests"): "requests.own",
+    ("GET", "/api/v1/requests/mine"): "requests.own",
+    ("GET", "/api/v1/requests/remaining"): "requests.own",
+    ("GET", "/api/v1/requests/calendar"): "requests.own",
+    ("GET", "/api/v1/requests"): "requests.view",
+    ("GET", "/api/v1/requests/defaults"): "settings.manage",
+    ("PUT", "/api/v1/requests/defaults"): "settings.manage",
 }
 
 #: The only native route that takes no credential: it is how one is obtained.

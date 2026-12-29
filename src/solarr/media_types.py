@@ -21,6 +21,7 @@ from solarr_plugin_api import MetadataKind
 __all__ = [
     "BUILTIN_OWNERS",
     "OPTIONAL_OWNERS",
+    "REQUEST_DEFAULTS",
     "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
@@ -42,6 +43,15 @@ class RequestDefault:
     weekly_limit: int | None
 
 
+#: Each built-in's metadata kind and a new requester's allowance for it, which
+#: an offline command stores without composing a host.
+REQUEST_DEFAULTS: Mapping[str, tuple[MetadataKind, RequestDefault]] = {
+    "movie": (MetadataKind.MOVIE, RequestDefault(True, 5)),
+    "tv": (MetadataKind.SERIES, RequestDefault(True, 3)),
+    "audiobook": (MetadataKind.AUDIOBOOK, RequestDefault(False, 5)),
+}
+
+
 @dataclass(frozen=True, slots=True)
 class MediaTypeDescriptor:
     """Host composition bindings for one built-in media type."""
@@ -59,6 +69,8 @@ class MediaTypeDescriptor:
     refresh_target: Callable[..., RefreshOutcome]
     #: What a new requester may ask for of this kind.
     request_default: RequestDefault
+    #: What a requester calls requests of this kind, as in "Movie requests".
+    request_word: str = ""
     availability_write: Callable[[LibraryTarget, str], None] | None = None
     acquisition_enabled: bool = True
     #: A person may switch this kind off, and it starts off.

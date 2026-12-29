@@ -12,6 +12,7 @@ import copy
 import gc
 import os
 from contextlib import suppress
+from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -23,6 +24,8 @@ from solarr.accounts import (
     Account,
     AccountService,
     InitialAdmin,
+    RequestAllowance,
+    RequestPolicy,
     normalize_username,
     validate_password,
 )
@@ -56,7 +59,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media_kinds import saved_on
-from solarr.media_types import OPTIONAL_OWNERS
+from solarr.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS
 from solarr.naming import NamingService
 from solarr.native import (
     custom_format_payload as _format_json,
@@ -112,10 +115,12 @@ from solarr.storage import (
     migrate,
 )
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.requests import RequestStore
 from solarr.unit_import import unfinished_import
 from solarr.upgrades import ItemFileService
 from solarr_cli import CliUsageError, Local, run
 from solarr_cli.arguments import (
+    allowances,
     argument,
     optional_string,
     parse_instant,
@@ -636,7 +641,26 @@ SERVE_GC_THRESHOLDS = (50_000, 20, 100)
 SERVE_GRACEFUL_SHUTDOWN_SECONDS = 10
 
 
-def _user_payload(account: Account) -> dict[str, object]:
+def _offline_accounts(engine: Engine) -> AccountService:
+    """Accounts as the host keeps them, allowances included, without composing one."""
+
+    settings = HostSettingsStore(engine)
+    return AccountService(
+        AccountStore(engine),
+        WriteCoordinator(),
+        requests=RequestPolicy(
+            RequestStore(engine),
+            frozenset(kind.value for kind, _ in REQUEST_DEFAULTS.values()),
+            lambda: tuple(
+                RequestAllowance(kind.value, default.allowed, default.weekly_limit)
+                for owner, (kind, default) in REQUEST_DEFAULTS.items()
+                if owner not in OPTIONAL_OWNERS or saved_on(settings, owner)
+            ),
+        ),
+    )
+
+
+def _user_payload(accounts: AccountService, account: Account) -> dict[str, object]:
     """An account as the native API answers it, so both paths print the same."""
 
     def when(moment: datetime) -> str:
@@ -648,6 +672,9 @@ def _user_payload(account: Account) -> dict[str, object]:
         "role": account.role,
         "created_at": when(account.created_at),
         "updated_at": when(account.updated_at),
+        "requests": None
+        if (kept := accounts.request_allowances(account)) is None
+        else [asdict(entry) for entry in kept],
     }
 
 
@@ -660,11 +687,18 @@ def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> ob
 
     action = required_string(arguments, "action")
     if action == "list":
-        return [_user_payload(account) for account in accounts.list()]
+        return [_user_payload(accounts, account) for account in accounts.list()]
     username = required_string(arguments, "username")
     if action in ("add", "create"):
+        asked = [RequestAllowance(*entry) for entry in allowances(arguments)]
         return _user_payload(
-            accounts.create(username, read_password(arguments), required_string(arguments, "role"))
+            accounts,
+            accounts.create(
+                username,
+                read_password(arguments),
+                required_string(arguments, "role"),
+                requests=asked or None,
+            ),
         )
     account = accounts.find(username)
     if account is None:
@@ -673,8 +707,19 @@ def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> ob
         accounts.remove(account.id)
         return {"id": account.id, "removed": True}
     if action == "set-role":
-        return _user_payload(accounts.update(account.id, role=required_string(arguments, "role")))
-    return _user_payload(accounts.update(account.id, password=read_password(arguments)))
+        role = required_string(arguments, "role")
+        return _user_payload(accounts, accounts.update(account.id, role=role))
+    if action == "set-requests":
+        held = accounts.request_allowances(account) or ()
+        limits = {entry.kind: entry.weekly_limit for entry in held}
+        changed = [
+            # Off keeps the limit, for when the type is ticked again.
+            RequestAllowance(kind, allowed, limit if allowed else limits.get(kind))
+            for kind, allowed, limit in allowances(arguments)
+        ]
+        return _user_payload(accounts, accounts.update(account.id, requests=changed))
+    password = read_password(arguments)
+    return _user_payload(accounts, accounts.update(account.id, password=password))
 
 
 #: Environment variables that seed the first administrator at ``serve``.
@@ -879,9 +924,7 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
             elif kind == "catalog":
                 result = _execute_catalog(arguments, engine)
             elif kind == "user":
-                result = _user_offline(
-                    arguments, AccountService(AccountStore(engine), WriteCoordinator())
-                )
+                result = _user_offline(arguments, _offline_accounts(engine))
             elif kind in ("quality-profile", "custom-format"):
                 # An offline invocation is the only writer, so it owns
                 # the coordinator for the duration of the command.

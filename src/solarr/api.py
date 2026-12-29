@@ -130,10 +130,10 @@ from solarr.media_kinds import MediaKindSettings
 from solarr.media_servers import MediaServerService
 from solarr.media_types import (
     BUILTIN_OWNERS,
+    REQUEST_DEFAULTS,
     HostMediaModule,
     MediaTypeDescriptor,
     MediaTypeRegistry,
-    RequestDefault,
 )
 from solarr.metadata import AnswerCache, MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
@@ -176,6 +176,7 @@ from solarr.routes import (
     naming,
     plugin_instances,
     quality,
+    requests,
     resolve,
     root_folders,
     settings,
@@ -627,7 +628,8 @@ def create_app(
                         feed_categories=(2000,),
                         metadata_kind=MetadataKind.MOVIE,
                         requestable=MovieModule("movie", ()),
-                        request_default=RequestDefault(True, 5),
+                        request_default=REQUEST_DEFAULTS["movie"][1],
+                        request_word="Movie",
                         build_module=lambda key=None: library.module(
                             "movie", naming.values("movie"), key=key
                         ),
@@ -656,7 +658,8 @@ def create_app(
                         feed_categories=(5000,),
                         metadata_kind=MetadataKind.SERIES,
                         requestable=TvModule("tv", ()),
-                        request_default=RequestDefault(True, 3),
+                        request_default=REQUEST_DEFAULTS["tv"][1],
+                        request_word="TV",
                         build_module=lambda key=None: library.module(
                             "tv", naming.values("tv"), key=key
                         ),
@@ -683,7 +686,8 @@ def create_app(
                         feed_categories=(3030,),
                         metadata_kind=MetadataKind.AUDIOBOOK,
                         requestable=AudiobookModule("audiobook", ()),
-                        request_default=RequestDefault(False, 5),
+                        request_default=REQUEST_DEFAULTS["audiobook"][1],
+                        request_word="Audiobook",
                         build_module=lambda key=None: library.module(
                             "audiobook", naming.values("audiobook"), key=key
                         ),
@@ -1254,6 +1258,7 @@ def create_app(
                 file_organizations=file_organizations,
                 cleanup=cleanup,
                 accounts=accounts,
+                requests=request_store,
                 title_requests=title_requests,
                 request_status=request_status,
                 request_browser=request_browser,
@@ -1417,6 +1422,7 @@ def create_app(
     app.include_router(naming.build_router())
     app.include_router(plugin_instances.build_router())
     app.include_router(quality.build_router())
+    app.include_router(requests.build_router())
     app.include_router(resolve.build_router())
     app.include_router(root_folders.build_router())
     app.include_router(settings.build_router(host_key=host_key))

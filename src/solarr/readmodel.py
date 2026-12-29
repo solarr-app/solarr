@@ -80,6 +80,7 @@ __all__ = [
     "UnknownSortError",
     "WantedEntry",
     "WantedTitle",
+    "first_rating",
     "paged",
 ]
 
@@ -180,7 +181,7 @@ class LibraryField:
         return self.order is not None
 
 
-def _rating(summary: MetadataResult | None) -> float | None:
+def first_rating(summary: MetadataResult | None) -> float | None:
     """The first rating, unknown when it is a zero nobody voted for.
 
     A provider answers an unrated title (an unreleased movie) with 0 from 0
@@ -823,7 +824,7 @@ class LibraryReadModel:
                     origin="" if facts is None else facts.origin,
                     release=None if facts is None else facts.upcoming,
                     aired=None if facts is None else facts.latest,
-                    rating=_rating(summary),
+                    rating=first_rating(summary),
                 )
             )
         return tuple(entries)

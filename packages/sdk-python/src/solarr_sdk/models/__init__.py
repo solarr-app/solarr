@@ -176,6 +176,8 @@ from .list_view_options import ListViewOptions
 from .list_view_options_facts_type_0_item import ListViewOptionsFactsType0Item
 from .list_view_response import ListViewResponse
 from .list_view_response_facts_type_0_item import ListViewResponseFactsType0Item
+from .listed_request_response import ListedRequestResponse
+from .listed_request_response_status import ListedRequestResponseStatus
 from .log_file_response import LogFileResponse
 from .log_level import LogLevel
 from .log_settings_body import LogSettingsBody
@@ -231,6 +233,8 @@ from .notice_preferences_patch_muted_type_0_item import (
 from .notice_preferences_response import NoticePreferencesResponse
 from .notice_preferences_response_muted_item import NoticePreferencesResponseMutedItem
 from .overview_response import OverviewResponse
+from .own_request_response import OwnRequestResponse
+from .own_request_response_status import OwnRequestResponseStatus
 from .pack_upgrade_mode import PackUpgradeMode
 from .page_envelope_blocklist_entry_response import PageEnvelopeBlocklistEntryResponse
 from .page_envelope_history_row_response import PageEnvelopeHistoryRowResponse
@@ -277,6 +281,7 @@ from .release_candidate_response_category_type_0 import (
     ReleaseCandidateResponseCategoryType0,
 )
 from .release_response import ReleaseResponse
+from .remaining_requests_response import RemainingRequestsResponse
 from .remove_transfers_body import RemoveTransfersBody
 from .removed_acquisition_response import RemovedAcquisitionResponse
 from .removed_item_file_response import RemovedItemFileResponse
@@ -289,6 +294,12 @@ from .removed_transfers_response import RemovedTransfersResponse
 from .removed_user_response import RemovedUserResponse
 from .request_allowance_body import RequestAllowanceBody
 from .request_allowance_response import RequestAllowanceResponse
+from .request_candidate_response import RequestCandidateResponse
+from .request_date_response import RequestDateResponse
+from .request_defaults_body import RequestDefaultsBody
+from .request_defaults_response import RequestDefaultsResponse
+from .requestable_part_response import RequestablePartResponse
+from .requestable_title_response import RequestableTitleResponse
 from .resolution_response import ResolutionResponse
 from .resolve_body import ResolveBody
 from .resolved_claim_response import ResolvedClaimResponse
@@ -361,6 +372,7 @@ from .target_row_response import TargetRowResponse
 from .tested_release_response import TestedReleaseResponse
 from .title_removed_response import TitleRemovedResponse
 from .title_removed_response_kind import TitleRemovedResponseKind
+from .title_request_body import TitleRequestBody
 from .transfer_body import TransferBody
 from .translated_format_response import TranslatedFormatResponse
 from .unavailable_kind_response import UnavailableKindResponse
@@ -546,6 +558,8 @@ __all__ = (
     "LibraryRowResponse",
     "LibraryViewsOptions",
     "LibraryViewsResponse",
+    "ListedRequestResponse",
+    "ListedRequestResponseStatus",
     "ListViewOptions",
     "ListViewOptionsFactsType0Item",
     "ListViewResponse",
@@ -603,6 +617,8 @@ __all__ = (
     "NoticePreferencesResponse",
     "NoticePreferencesResponseMutedItem",
     "OverviewResponse",
+    "OwnRequestResponse",
+    "OwnRequestResponseStatus",
     "PackUpgradeMode",
     "PageEnvelopeBlocklistEntryResponse",
     "PageEnvelopeHistoryRowResponse",
@@ -645,6 +661,7 @@ __all__ = (
     "ReleaseCandidateResponse",
     "ReleaseCandidateResponseCategoryType0",
     "ReleaseResponse",
+    "RemainingRequestsResponse",
     "RemovedAcquisitionResponse",
     "RemovedItemFileResponse",
     "RemovedItemFileResponseStatus",
@@ -655,8 +672,14 @@ __all__ = (
     "RemovedTransfersResponse",
     "RemovedUserResponse",
     "RemoveTransfersBody",
+    "RequestablePartResponse",
+    "RequestableTitleResponse",
     "RequestAllowanceBody",
     "RequestAllowanceResponse",
+    "RequestCandidateResponse",
+    "RequestDateResponse",
+    "RequestDefaultsBody",
+    "RequestDefaultsResponse",
     "ResolutionResponse",
     "ResolveBody",
     "ResolvedClaimResponse",
@@ -725,6 +748,7 @@ __all__ = (
     "TestedReleaseResponse",
     "TitleRemovedResponse",
     "TitleRemovedResponseKind",
+    "TitleRequestBody",
     "TransferBody",
     "TranslatedFormatResponse",
     "UnavailableKindResponse",

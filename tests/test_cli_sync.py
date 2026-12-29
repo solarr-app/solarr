@@ -74,6 +74,7 @@ HAND_WRITTEN = _routes(
     "GET /api/v1/quality-profile-assignments/{owner}/{key}",
     "GET /api/v1/quality-profiles",
     "GET /api/v1/quality-profiles/{key}",
+    "GET /api/v1/requests/defaults",
     "GET /api/v1/root-folders",
     "GET /api/v1/root-folders/{path}",
     "GET /api/v1/series",
@@ -109,6 +110,7 @@ HAND_WRITTEN = _routes(
     "PUT /api/v1/notifiers/{key}",
     "PUT /api/v1/quality-profile-assignments",
     "PUT /api/v1/quality-profiles/{key}",
+    "PUT /api/v1/requests/defaults",
     "PUT /api/v1/root-folders/{path}",
     "PUT /api/v1/series/{key}",
     "PUT /api/v1/users/{user_id}",
@@ -130,6 +132,8 @@ HAND_WRITTEN = _routes(
 #: browser's caches went stale, and ``acquisition watch`` follows an entry from a shell.
 #: The API key's routes print a credential to a shell that already holds it, or replace
 #: the one that shell and every connected app runs with, so they stay in Settings > General.
+#: Asking for titles and following one's requests need a signed-in Requester, which
+#: the CLI's API key is not.
 NO_COMMAND = _routes(
     "GET /api/v1/activity",
     "GET /api/v1/events",
@@ -138,10 +142,17 @@ NO_COMMAND = _routes(
     "GET /api/v1/library/fields",
     "GET /api/v1/library/{owner}/{key}/poster",
     "GET /api/v1/metadata/{namespace}/{identifier}/poster",
+    "GET /api/v1/requests/calendar",
+    "GET /api/v1/requests/mine",
+    "GET /api/v1/requests/remaining",
+    "GET /api/v1/requests/search",
+    "GET /api/v1/requests/titles/{kind}/{namespace}/{value}",
+    "GET /api/v1/requests/titles/{kind}/{namespace}/{value}/poster",
     "GET /api/v1/session",
     "GET /api/v1/session/preferences",
     "GET /api/v1/settings/api-key",
     "PATCH /api/v1/session/preferences",
+    "POST /api/v1/requests",
     "POST /api/v1/session",
     "POST /api/v1/settings/api-key/regenerate",
     "PUT /api/v1/session/password",

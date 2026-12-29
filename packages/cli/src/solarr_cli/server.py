@@ -26,6 +26,8 @@ from solarr_sdk.models import (
     InstanceUpdateBody,
     InstanceUpdateBodyConfiguration,
     ProfileAssignmentBody,
+    RequestAllowanceBody,
+    RequestDefaultsBody,
     ResolveBody,
     RootFolderBody,
     RootFolderNameBody,
@@ -37,6 +39,7 @@ from solarr_sdk.models.user_update_body_role_type_0 import check_user_update_bod
 from solarr_sdk.types import UNSET, Unset
 
 from solarr_cli.arguments import (
+    allowances,
     argument,
     optional_string,
     read_password,
@@ -56,7 +59,7 @@ from solarr_cli.commands import (
     request_for,
 )
 from solarr_cli.errors import CliUsageError, NoAnswer
-from solarr_cli.output import Columns, as_text, print_result
+from solarr_cli.output import Column, Columns, as_text, print_result
 
 # What an acquisition watch stops at; a grabbed entry is still on its way.
 _SETTLED_STATES = ("imported", "failed")
@@ -185,9 +188,34 @@ def _table_command(arguments: argparse.Namespace) -> HttpCommand | None:
     return command_for(kind, argument(arguments, "action")) if isinstance(kind, str) else None
 
 
+def _allowed(value: object) -> str:
+    """A requester's allowances on one line, such as ``movie 5, audiobook off``."""
+
+    entries = cast(list[dict[str, object]], value)
+    return ", ".join(
+        f"{entry.get('kind')} "
+        + ("off" if not entry.get("allowed") else str(entry.get("weekly_limit") or "unlimited"))
+        for entry in entries
+    )
+
+
+_USER_COLUMNS = Columns(
+    (
+        Column("ID", "id"),
+        Column("USERNAME", "username"),
+        Column("ROLE", "role"),
+        Column("CREATED_AT", "created_at"),
+        Column("UPDATED_AT", "updated_at"),
+        Column("REQUESTS", "requests", _allowed),
+    )
+)
+
+
 def command_columns(arguments: argparse.Namespace) -> Columns | None:
     """The columns chosen for this command's list, when it has any."""
 
+    if (argument(arguments, "kind"), argument(arguments, "action")) == ("user", "list"):
+        return _USER_COLUMNS
     command = _table_command(arguments)
     return None if command is None else command.columns
 
@@ -485,6 +513,8 @@ def execute_server(arguments: argparse.Namespace, server: str, api_key: str) -> 
 
     action = required_string(arguments, "action")
     key = optional_string(arguments, "key")
+    if kind == "request":
+        return _request_defaults_over_http(arguments, server, api_key)
     if kind == "user":
         return _user_over_http(arguments, server, api_key, action)
     if kind == "acquisition":
@@ -600,6 +630,19 @@ def _profile_over_http(
     return http_json(server, api_key, method, f"/api/v1/quality-profiles/{quote(key, safe='')}")
 
 
+def _request_defaults_over_http(arguments: argparse.Namespace, server: str, api_key: str) -> object:
+    path = "/api/v1/requests/defaults"
+    kind = optional_string(arguments, "request_kind")
+    folder = optional_string(arguments, "root_folder")
+    profile = optional_string(arguments, "profile")
+    if kind is None and folder is None and profile is None:
+        return http_json(server, api_key, "GET", path)
+    if kind is None or folder is None or profile is None:
+        raise CliUsageError("to set defaults, give KIND, --root-folder and --profile")
+    body = RequestDefaultsBody(kind=kind, root_folder_key=folder, profile_key=profile)
+    return http_json(server, api_key, "PUT", path, body.to_dict())
+
+
 def _user_over_http(
     arguments: argparse.Namespace, server: str, api_key: str, action: str
 ) -> object:
@@ -607,10 +650,15 @@ def _user_over_http(
         return http_json(server, api_key, "GET", "/api/v1/users")
     username = required_string(arguments, "username")
     if action in ("add", "create"):
+        asked = [
+            RequestAllowanceBody(kind=kind, allowed=allowed, weekly_limit=limit)
+            for kind, allowed, limit in allowances(arguments)
+        ]
         created = UserBody(
             username=username,
             password=read_password(arguments),
             role=check_user_body_role(required_string(arguments, "role")),
+            requests=asked or UNSET,
         )
         return http_json(server, api_key, "POST", "/api/v1/users", created.to_dict())
     # Accounts are addressed by id on the wire and by name here; the lookup
@@ -630,6 +678,17 @@ def _user_over_http(
     if not matches:
         raise LookupError(f"unknown user: {username!r}")
     path = f"/api/v1/users/{quote(str(matches[0]['id']), safe='')}"
+    if action == "set-requests":
+        held = cast(list[dict[str, object]], matches[0].get("requests") or [])
+        limits = {entry["kind"]: cast("int | None", entry["weekly_limit"]) for entry in held}
+        changed = [
+            # Off keeps the limit, for when the type is ticked again.
+            RequestAllowanceBody(
+                kind=kind, allowed=allowed, weekly_limit=limit if allowed else limits.get(kind)
+            )
+            for kind, allowed, limit in allowances(arguments)
+        ]
+        return http_json(server, api_key, "PUT", path, UserUpdateBody(requests=changed).to_dict())
     if action == "remove":
         return http_json(server, api_key, "DELETE", path)
     if action == "set-role":

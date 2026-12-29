@@ -3338,6 +3338,82 @@ export type ListViewResponse = {
 };
 
 /**
+ * ListedRequestResponse
+ *
+ * A request as an admin reads it.
+ */
+export type ListedRequestResponse = {
+    /**
+     * Expected
+     */
+    expected: string | null;
+    /**
+     * Files
+     */
+    files: number;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * Key
+     */
+    key: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Owner
+     */
+    owner: string | null;
+    /**
+     * Part
+     */
+    part: string | null;
+    /**
+     * Part Label
+     */
+    part_label: string | null;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * So Far
+     */
+    so_far: boolean;
+    /**
+     * Status
+     */
+    status: 'removed' | 'available' | 'on_hold' | 'downloading' | 'searching' | 'partly_available' | 'not_out_yet' | 'not_found_yet';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Username
+     */
+    username: string;
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Year
+     */
+    year: number | null;
+};
+
+/**
  * LogFileResponse
  *
  * One of the host's rotating log files (ADR-0049).
@@ -4345,6 +4421,70 @@ export type OverviewResponse = {
      * Upgradeable
      */
     upgradeable: number;
+};
+
+/**
+ * OwnRequestResponse
+ *
+ * One requested title, or one part of it, and what became of it.
+ */
+export type OwnRequestResponse = {
+    /**
+     * Expected
+     */
+    expected: string | null;
+    /**
+     * Files
+     */
+    files: number;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Part
+     */
+    part: string | null;
+    /**
+     * Part Label
+     */
+    part_label: string | null;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * So Far
+     */
+    so_far: boolean;
+    /**
+     * Status
+     */
+    status: 'removed' | 'available' | 'on_hold' | 'downloading' | 'searching' | 'partly_available' | 'not_out_yet' | 'not_found_yet';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Year
+     */
+    year: number | null;
 };
 
 /**
@@ -5356,6 +5496,28 @@ export type ReleaseResponse = {
 };
 
 /**
+ * RemainingRequestsResponse
+ */
+export type RemainingRequestsResponse = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Left
+     */
+    left: number | null;
+    /**
+     * Set Up
+     */
+    set_up: boolean;
+    /**
+     * Weekly Limit
+     */
+    weekly_limit: number | null;
+};
+
+/**
  * RemoveTransfersBody
  */
 export type RemoveTransfersBody = {
@@ -5586,6 +5748,230 @@ export type RequestAllowanceResponse = {
      * Weekly Limit
      */
     weekly_limit: number | null;
+};
+
+/**
+ * RequestCandidateResponse
+ */
+export type RequestCandidateResponse = {
+    /**
+     * Abridged
+     */
+    abridged: boolean | null;
+    /**
+     * Authors
+     */
+    authors: Array<string>;
+    /**
+     * Has Poster
+     */
+    has_poster: boolean;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Narrators
+     */
+    narrators: Array<string>;
+    /**
+     * Original Title
+     */
+    original_title: string;
+    /**
+     * Overview
+     */
+    overview: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Year
+     */
+    year: number | null;
+};
+
+/**
+ * RequestDateResponse
+ */
+export type RequestDateResponse = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Part
+     */
+    part: string | null;
+    /**
+     * Part Label
+     */
+    part_label: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Year
+     */
+    year: number | null;
+};
+
+/**
+ * RequestDefaultsBody
+ *
+ * Both choices of one media type; null clears the one it names.
+ */
+export type RequestDefaultsBody = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Profile Key
+     */
+    profile_key: string | null;
+    /**
+     * Root Folder Key
+     */
+    root_folder_key: string | null;
+};
+
+/**
+ * RequestDefaultsResponse
+ *
+ * What titles requested of one media type are added with.
+ */
+export type RequestDefaultsResponse = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Profile Key
+     */
+    profile_key: string | null;
+    /**
+     * Root Folder Key
+     */
+    root_folder_key: string | null;
+    /**
+     * Set Up
+     */
+    set_up: boolean;
+};
+
+/**
+ * RequestablePartResponse
+ */
+export type RequestablePartResponse = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Number
+     */
+    number: number | null;
+};
+
+/**
+ * RequestableTitleResponse
+ */
+export type RequestableTitleResponse = {
+    /**
+     * Authors
+     */
+    authors: Array<string>;
+    /**
+     * Genres
+     */
+    genres: Array<string>;
+    /**
+     * Has Poster
+     */
+    has_poster: boolean;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Narrators
+     */
+    narrators: Array<string>;
+    /**
+     * Overview
+     */
+    overview: string;
+    /**
+     * Parts
+     */
+    parts: Array<RequestablePartResponse> | null;
+    /**
+     * Rating
+     */
+    rating: number | null;
+    /**
+     * Requests
+     */
+    requests: Array<OwnRequestResponse>;
+    /**
+     * Runtime Minutes
+     */
+    runtime_minutes: number | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Year
+     */
+    year: number | null;
 };
 
 /**
@@ -6994,6 +7380,30 @@ export type TitleRemovedResponse = {
      * Removed
      */
     removed: boolean;
+};
+
+/**
+ * TitleRequestBody
+ *
+ * One title to ask for, by a source's id; ``parts`` for a divided one.
+ */
+export type TitleRequestBody = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Parts
+     */
+    parts?: Array<string>;
+    /**
+     * Value
+     */
+    value: string;
 };
 
 /**
@@ -13158,6 +13568,418 @@ export type GrabReleaseResponses = {
 };
 
 export type GrabReleaseResponse = GrabReleaseResponses[keyof GrabReleaseResponses];
+
+export type ListRequestsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests';
+};
+
+export type ListRequestsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ListRequestsError = ListRequestsErrors[keyof ListRequestsErrors];
+
+export type ListRequestsResponses = {
+    /**
+     * Response Listrequests
+     *
+     * Successful Response
+     */
+    200: Array<ListedRequestResponse>;
+};
+
+export type ListRequestsResponse = ListRequestsResponses[keyof ListRequestsResponses];
+
+export type RequestTitleData = {
+    body: TitleRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests';
+};
+
+export type RequestTitleErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type RequestTitleError = RequestTitleErrors[keyof RequestTitleErrors];
+
+export type RequestTitleResponses = {
+    /**
+     * Response Requesttitle
+     *
+     * Successful Response
+     */
+    200: Array<OwnRequestResponse>;
+};
+
+export type RequestTitleResponse = RequestTitleResponses[keyof RequestTitleResponses];
+
+export type ListMyRequestDatesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Start
+         */
+        start: string;
+        /**
+         * End
+         */
+        end: string;
+    };
+    url: '/api/v1/requests/calendar';
+};
+
+export type ListMyRequestDatesErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type ListMyRequestDatesError = ListMyRequestDatesErrors[keyof ListMyRequestDatesErrors];
+
+export type ListMyRequestDatesResponses = {
+    /**
+     * Response Listmyrequestdates
+     *
+     * Successful Response
+     */
+    200: Array<RequestDateResponse>;
+};
+
+export type ListMyRequestDatesResponse = ListMyRequestDatesResponses[keyof ListMyRequestDatesResponses];
+
+export type ReadRequestDefaultsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/defaults';
+};
+
+export type ReadRequestDefaultsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ReadRequestDefaultsError = ReadRequestDefaultsErrors[keyof ReadRequestDefaultsErrors];
+
+export type ReadRequestDefaultsResponses = {
+    /**
+     * Response Readrequestdefaults
+     *
+     * Successful Response
+     */
+    200: Array<RequestDefaultsResponse>;
+};
+
+export type ReadRequestDefaultsResponse = ReadRequestDefaultsResponses[keyof ReadRequestDefaultsResponses];
+
+export type UpdateRequestDefaultsData = {
+    body: RequestDefaultsBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/defaults';
+};
+
+export type UpdateRequestDefaultsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type UpdateRequestDefaultsError = UpdateRequestDefaultsErrors[keyof UpdateRequestDefaultsErrors];
+
+export type UpdateRequestDefaultsResponses = {
+    /**
+     * Response Updaterequestdefaults
+     *
+     * Successful Response
+     */
+    200: Array<RequestDefaultsResponse>;
+};
+
+export type UpdateRequestDefaultsResponse = UpdateRequestDefaultsResponses[keyof UpdateRequestDefaultsResponses];
+
+export type ListMyRequestsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/mine';
+};
+
+export type ListMyRequestsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ListMyRequestsError = ListMyRequestsErrors[keyof ListMyRequestsErrors];
+
+export type ListMyRequestsResponses = {
+    /**
+     * Response Listmyrequests
+     *
+     * Successful Response
+     */
+    200: Array<OwnRequestResponse>;
+};
+
+export type ListMyRequestsResponse = ListMyRequestsResponses[keyof ListMyRequestsResponses];
+
+export type ReadRemainingRequestsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/remaining';
+};
+
+export type ReadRemainingRequestsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ReadRemainingRequestsError = ReadRemainingRequestsErrors[keyof ReadRemainingRequestsErrors];
+
+export type ReadRemainingRequestsResponses = {
+    /**
+     * Response Readremainingrequests
+     *
+     * Successful Response
+     */
+    200: Array<RemainingRequestsResponse>;
+};
+
+export type ReadRemainingRequestsResponse = ReadRemainingRequestsResponses[keyof ReadRemainingRequestsResponses];
+
+export type SearchRequestableData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Term
+         */
+        term: string;
+    };
+    url: '/api/v1/requests/search';
+};
+
+export type SearchRequestableErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type SearchRequestableError = SearchRequestableErrors[keyof SearchRequestableErrors];
+
+export type SearchRequestableResponses = {
+    /**
+     * Response Searchrequestable
+     *
+     * Successful Response
+     */
+    200: Array<RequestCandidateResponse>;
+};
+
+export type SearchRequestableResponse = SearchRequestableResponses[keyof SearchRequestableResponses];
+
+export type ReadRequestableTitleData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}';
+};
+
+export type ReadRequestableTitleErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ReadRequestableTitleError = ReadRequestableTitleErrors[keyof ReadRequestableTitleErrors];
+
+export type ReadRequestableTitleResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestableTitleResponse;
+};
+
+export type ReadRequestableTitleResponse = ReadRequestableTitleResponses[keyof ReadRequestableTitleResponses];
+
+export type ReadRequestablePosterData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/poster';
+};
+
+export type ReadRequestablePosterErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * No such title, or it has no cover art.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * The source is not available.
+     */
+    503: Problem;
+};
+
+export type ReadRequestablePosterError = ReadRequestablePosterErrors[keyof ReadRequestablePosterErrors];
+
+export type ReadRequestablePosterResponses = {
+    /**
+     * The cover art.
+     */
+    200: unknown;
+};
 
 export type ResolveNameData = {
     body: ResolveBody;
