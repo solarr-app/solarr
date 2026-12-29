@@ -1,6 +1,7 @@
 # ADR-0089: audiobook media model and first-party media types
 
 - Status: accepted
+- Amended: 2026-12-29, a recording's production is derived (section 1)
 - Date: 2026-12-27
 - Scope: audiobook identity (`LibraryTarget` / `MediaItem`), edition matching policy,
   and first-party `MediaTypeRegistry` boundary
@@ -57,6 +58,16 @@ Audiobook identity reuses the target/item split from
   audiobook directories and `item_file_parts` M:N ownership supersede
   [ADR-0081](0081-item-file-asset-ownership.md) in a dedicated follow-up ADR
   when multi-file asset lifecycle work lands; ADR-0081 remains active until then.
+
+- **A recording's production is derived, not stored** ([#113](https://github.com/solarr-app/solarr/issues/113)).
+  Whether it is a GraphicAudio production, a radio drama, dramatized or read by
+  a full cast is read from the title, subtitle, publisher and narrators already
+  held, with the same words that are read in a release name. One person credited
+  alone, without such a word, makes a plain reading. Anything else is unknown: several
+  narrators may read in turns or act. A stored field would need a migration, a
+  refresh of every book to fill it, and a second place to correct; no catalog
+  states the fact itself. A field a person can set stays possible, for a
+  recording whose metadata says nothing.
 
 ### 2. Edition matching policy across search and import
 

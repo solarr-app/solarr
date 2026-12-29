@@ -7,12 +7,21 @@ overrule.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from solarr_parser import Language, parse_languages
 
 from ._audiobook_names import ReleaseName, name_parts, name_words
+from ._audiobook_productions import (
+    Production,
+    describe,
+    only_states_a_production,
+    recorded_productions,
+    stated_productions,
+    without_productions,
+)
 
 type Words = tuple[str, ...]
 #: Where a phrase stands in a name: the first word and the one past the last.
@@ -20,6 +29,8 @@ type Span = tuple[int, int]
 
 #: Explained only beside the book's own series position.
 _VOLUME_WORDS = frozenset({"book", "vol", "volume"})
+#: "(Part 1 of 2)": the part of a production that is sold in several.
+_PART_RE = re.compile(r"[(\[]\s*(?:part\s+)?(\d+\s+of\s+\d+)\s*[)\]]", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +47,7 @@ class Book:
     language: str
     abridged: bool | None
     years: frozenset[int]
+    publisher: str = ""
 
 
 def _phrase(text: str) -> Words:
@@ -60,8 +72,11 @@ def _bindings(titles: Iterable[str]) -> tuple[frozenset[Words], dict[Words, str]
 
     whole: set[Words] = set()
     short: dict[Words, str] = {}
-    for title in titles:
+    for title in map(without_productions, titles):
         head = title.split("(", 1)[0]
+        before, _, bracket = head.partition("[")
+        if stated_productions(name_words(bracket))[0]:
+            head = before
         whole |= _forms(title) | _forms(head)
         start, _, subtitle = head.partition(":")
         if left := " ".join(name_words(subtitle)):
@@ -156,6 +171,8 @@ class _Indexed:
     authors: frozenset[frozenset[str]]
     author_words: tuple[Words, ...]
     narrator_words: tuple[Words, ...]
+    #: Empty for a plain reading, ``None`` when nothing on record says.
+    productions: frozenset[Production] | None
 
 
 class BookIndex:
@@ -176,6 +193,7 @@ class BookIndex:
                 frozenset(significant for w in author_words if (significant := _significant(w))),
                 author_words,
                 tuple(map(name_words, book.narrators)),
+                recorded_productions(book.titles, book.publisher, book.narrators),
             )
             for binding in bindings:
                 self._titles.setdefault(binding[0], set()).add(book.key)
@@ -202,6 +220,8 @@ class BookIndex:
                 found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
                 found = {key for key in found if self.mismatch(key, name) is None}
+                # None left would hide the release from a person.
+                found = {key for key in found if self._production_doubt(key, name) is None} or found
         return tuple(key for key in self._books if key in found)
 
     def has_asin(self, asin: str) -> bool:
@@ -219,8 +239,13 @@ class BookIndex:
             return "it states the ASIN of another recording"
         if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
             return "it is abridged" if name.abridged else "it is unabridged"
-        if name.narrators and book.narrators and not self._narrator_shared(indexed, name):
-            return f"it is read by {', '.join(name.narrators)}"
+        productions, _ = stated_productions(_name(name))
+        if productions and indexed.productions == frozenset():
+            return f"it is {describe(productions)}"
+        # "Read by Full Cast" names no narrator to compare.
+        readers = [stated for stated in name.narrators if not only_states_a_production(stated)]
+        if readers and book.narrators and not self._narrator_shared(indexed, name):
+            return f"it is read by {', '.join(readers)}"
         # As above, a recording with no narrator on record is contradicted by none.
         named = self._named_recordings(key, _name(name)) if book.narrators else {}
         if named and key not in named:
@@ -236,6 +261,10 @@ class BookIndex:
         words = _name(name)
         if not self._author_named(key, words):
             return "the name does not say who wrote it"
+        productions, production_words = stated_productions(words)
+        doubt = self._production_doubt(key, name)
+        if productions and doubt is not None:
+            return doubt
         titles = self._title_runs(key, words)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
         narrators = [
@@ -243,7 +272,7 @@ class BookIndex:
         ]
         series = [span for phrase in _forms(book.series) for span in _runs(words, phrase)]
         title_spans = [span for spans in titles.values() for span in spans]
-        covered = _positions(words, book.series_position)
+        covered = _positions(words, book.series_position) | production_words
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -256,6 +285,11 @@ class BookIndex:
             return f"the name also says: {' '.join(left)}"
         if name.asin in book.asins:
             return None
+        if doubt is not None:
+            return doubt
+        part = _PART_RE.search(book.titles[0]) if productions else None
+        if part is not None and not _runs(words, name_words(part[1])):
+            return f"the name leaves out: part {part[1]}"
         # "Dune Chronicles" names the series, not the book "Dune".
         others = (*authors, *narrators, *series)
         alone = [
@@ -309,10 +343,37 @@ class BookIndex:
             for person in narrators
         )
 
+    def _production_doubt(self, key: str, name: ReleaseName) -> str | None:
+        """Why a person decides whether this is the recording's production.
+
+        The name states one the library does not know of, or leaves out the one
+        it does: such a name is mostly the plain reading's.
+        """
+
+        indexed = self._books[key]
+        words = _name(name)
+        stated, _ = stated_productions(words)
+        known = indexed.productions or frozenset()
+        if stated:
+            unknown = stated - known
+            if not unknown:
+                return None
+            return f"the library does not say this recording is {describe(unknown)}"
+        # One of its narrators says which recording it is, unless they wrote it.
+        if not known or any(
+            _significant(person) not in indexed.authors and _full_name_runs(words, person)
+            for person in indexed.narrator_words
+        ):
+            return None
+        return f"the name does not say it is {describe(known)}"
+
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""
 
-        return any(self.mismatch(other, name) is None for other in self._namesakes(key, titles))
+        return any(
+            self.mismatch(other, name) is None and self._production_doubt(other, name) is None
+            for other in self._namesakes(key, titles)
+        )
 
     def _namesakes(self, key: str, titles: dict[Words, list[Span]]) -> set[str]:
         """The other recordings by this author of the title the name gives."""

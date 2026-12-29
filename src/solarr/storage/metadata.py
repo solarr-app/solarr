@@ -477,6 +477,23 @@ def alternate_titles(session: Session, owner: str, keys: Select[str]) -> dict[st
     return found
 
 
+def publishers(session: Session, owner: str, keys: Select[str]) -> dict[str, str]:
+    """The publishers recorded for an owner's targets under ``keys``.
+
+    Read inside SQLite, as ``alternate_titles`` is; an unreadable document,
+    which that read reports, states none.
+    """
+
+    document = TargetMetadataRow.result_json
+    rows = session.execute(
+        select(
+            TargetMetadataRow.target_key,
+            case((func.json_valid(document) == 1, func.json_extract(document, "$.publisher"))),
+        ).where(TargetMetadataRow.owner == owner, TargetMetadataRow.target_key.in_(keys))
+    )
+    return {key: stated for key, stated in rows if isinstance(stated, str)}
+
+
 class TargetMetadataStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine

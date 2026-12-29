@@ -1,7 +1,8 @@
 # ADR-0092: audiobook acquisition
 
 - Status: accepted; implemented
-- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading")
+- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading");
+  dramatized and full-cast productions ("Matching")
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -40,6 +41,18 @@ A release found by searching for a book must state that book's title or ASIN.
   left out, an ASIN that is not the book's refuses, and so does a second
   recording in the library that fits as well. An ASIN of the book itself stands
   in for the rules on the title's standing, its subtitle and a second recording.
+- **Dramatized and full-cast productions**, as
+  [ADR-0089](0089-audiobook-media-model-and-first-party-types.md) derives them.
+  A name that states one contradicts a plain reading, and is refused also for a
+  person. It explains the words only for a recording known to be that
+  production: GraphicAudio is also dramatized and full-cast, a radio drama is
+  also dramatized, and nothing else follows from another. For any other recording
+  a person decides. So does a person when the name of a release
+  states no production and the recording is known to be one, since such a name is mostly the
+  plain reading's; one of its narrators in full, or its ASIN, settles it. A
+  dramatization sold in parts needs its part in the name. A second recording that
+  fails these rules does not count as fitting as well, so of two the release goes to the
+  right one.
 - **A person may overrule** what only the strict rules refuse.
 
 ### What counts as a whole book
