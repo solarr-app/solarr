@@ -420,6 +420,7 @@ def test_a_declared_response_still_carries_every_field_it_did(tmp_path: Path) ->
         "release",
         "aired",
         "availability",
+        "future_items",
         "items",
     }
     assert set(target.json()["items"][0]) == {

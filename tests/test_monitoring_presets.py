@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import override
 
@@ -225,3 +226,68 @@ def test_preset_rejects_ambiguous_direct_edits(tmp_path: Path) -> None:
             json={"preset": "all", "monitored": False},
         )
     assert ambiguous.status_code == 422
+
+
+def test_future_preset_monitors_unaired_and_undated_episodes_without_specials(
+    tmp_path: Path,
+) -> None:
+    today = datetime.now(UTC).date()
+    dates = {
+        "s00e01": today + timedelta(days=30),
+        "s01e01": today - timedelta(days=30),
+        "s01e02": today + timedelta(days=30),
+        "s01e03": None,
+    }
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with TestClient(app) as client:
+        episodes = [
+            {
+                "key": key,
+                "season": int(key[1:3]),
+                "number": int(key[4:]),
+                "air_date": None if aired is None else aired.isoformat(),
+            }
+            for key, aired in dates.items()
+        ]
+        added = client.post(
+            "/api/v1/series",
+            headers=HEADERS,
+            json={"key": "show", "title": "Show", "episodes": episodes},
+        )
+        assert added.status_code == 200, added.text
+        url = "/api/v1/library/tv/show/monitoring"
+        client.put(url, headers=HEADERS, json={"preset": "none"})
+        future = client.put(url, headers=HEADERS, json={"preset": "future"})
+        assert future.status_code == 200, future.text
+        assert future.json()["monitoring"] == {
+            "preset": "future",
+            "target_monitored": True,
+            "item_count": 4,
+            "monitored_item_count": 2,
+            "missing_item_count": 4,
+        }
+        assert future.json()["future_items"] == ["s01e02", "s01e03"]
+        assert _states(client, "tv/show") == (
+            True,
+            {"s00e01": False, "s01e01": False, "s01e02": True, "s01e03": True},
+        )
+
+
+def test_future_preset_is_refused_where_the_media_type_has_none(tmp_path: Path) -> None:
+    app = create_app(tmp_path / "library.db", "api-secret")
+    with TestClient(app) as client:
+        movie = {
+            "key": "arrival",
+            "title": "Arrival",
+            "editions": [{"key": "default", "is_default": True}],
+        }
+        assert client.post("/api/v1/movies", headers=HEADERS, json=movie).status_code == 200
+        before = _states(client, "movie/arrival")
+        refused = client.put(
+            "/api/v1/library/movie/arrival/monitoring", headers=HEADERS, json={"preset": "future"}
+        )
+        assert refused.status_code == 422
+        assert "no future items" in refused.text
+        assert _states(client, "movie/arrival") == before
+        shown = client.get("/api/v1/library/movie/arrival", headers=HEADERS).json()
+        assert shown["future_items"] is None

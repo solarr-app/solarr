@@ -436,6 +436,8 @@ export type TargetDetail = {
   aired: string | null
   /** Null where the media type holds nothing back from automatic grabs. */
   availability: TargetAvailability | null
+  /** What the `future` monitoring preset would monitor; null where there is none. */
+  futureItems: readonly string[] | null
   items: readonly ItemRow[]
 }
 
@@ -1037,6 +1039,7 @@ export function toTargetDetail(row: TargetRowResponse): TargetDetail {
           },
     effectiveProfile: row.effective_profile,
     fileCount: row.file_count,
+    futureItems: row.future_items,
     itemCount: row.item_count,
     items: row.items.map(toItemRow),
     key: row.key,

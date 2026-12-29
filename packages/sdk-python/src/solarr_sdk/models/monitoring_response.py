@@ -30,6 +30,7 @@ class MonitoringResponse:
         details (None | TargetDetailsResponse):
         effective_profile (str):
         file_count (int):
+        future_items (list[str] | None):
         item_count (int):
         items (list[ItemRowResponse]):
         key (str):
@@ -54,6 +55,7 @@ class MonitoringResponse:
     details: None | TargetDetailsResponse
     effective_profile: str
     file_count: int
+    future_items: list[str] | None
     item_count: int
     items: list[ItemRowResponse]
     key: str
@@ -100,6 +102,13 @@ class MonitoringResponse:
         effective_profile = self.effective_profile
 
         file_count = self.file_count
+
+        future_items: list[str] | None
+        if isinstance(self.future_items, list):
+            future_items = self.future_items
+
+        else:
+            future_items = self.future_items
 
         item_count = self.item_count
 
@@ -158,6 +167,7 @@ class MonitoringResponse:
                 "details": details,
                 "effective_profile": effective_profile,
                 "file_count": file_count,
+                "future_items": future_items,
                 "item_count": item_count,
                 "items": items,
                 "key": key,
@@ -237,6 +247,21 @@ class MonitoringResponse:
         effective_profile = d.pop("effective_profile")
 
         file_count = d.pop("file_count")
+
+        def _parse_future_items(data: object) -> list[str] | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                future_items_type_0 = cast(list[str], data)
+
+                return future_items_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[str] | None, data)
+
+        future_items = _parse_future_items(d.pop("future_items"))
 
         item_count = d.pop("item_count")
 
@@ -320,6 +345,7 @@ class MonitoringResponse:
             details=details,
             effective_profile=effective_profile,
             file_count=file_count,
+            future_items=future_items,
             item_count=item_count,
             items=items,
             key=key,

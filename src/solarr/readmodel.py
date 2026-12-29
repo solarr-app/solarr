@@ -34,6 +34,7 @@ from solarr.library_search import library_match_rank
 from solarr.media import (
     Availability,
     AvailabilityGatedModule,
+    FutureScopedModule,
     ItemGroup,
     ItemPresentation,
     LibraryFactsModule,
@@ -319,6 +320,9 @@ class TargetPresence:
     availability: Availability | None = None
     #: The dates the Library states for it, or ``None`` where its module states none.
     facts: TargetFacts | None = None
+    #: What the ``future`` monitoring preset would monitor today, or ``None``
+    #: where the owning module has no such preset.
+    future_items: frozenset[str] | None = None
 
     @property
     def monitored(self) -> bool:
@@ -885,6 +889,11 @@ class LibraryReadModel:
                     today,
                 )
                 if isinstance(module, LibraryFactsModule)
+                else None
+            ),
+            future_items=(
+                module.future_items(target, today)
+                if isinstance(module, FutureScopedModule)
                 else None
             ),
         )

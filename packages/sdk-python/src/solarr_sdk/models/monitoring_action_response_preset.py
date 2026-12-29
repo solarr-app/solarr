@@ -1,9 +1,10 @@
 from typing import Literal
 
-MonitoringActionResponsePreset = Literal["all", "missing", "none"]
+MonitoringActionResponsePreset = Literal["all", "future", "missing", "none"]
 
 MONITORING_ACTION_RESPONSE_PRESET_VALUES: set[MonitoringActionResponsePreset] = {
     "all",
+    "future",
     "missing",
     "none",
 }

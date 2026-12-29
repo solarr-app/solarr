@@ -341,6 +341,7 @@ function titleDetail() {
     release: null,
     details: { added: null, monitored: true, path: null },
     effective_profile: 'any',
+    future_items: null,
     file_count: 0,
     item_count: 0,
     items: [],

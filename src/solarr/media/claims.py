@@ -219,3 +219,15 @@ class WantedScopedModule(Protocol):
     """
 
     def wanted_exclusions(self, target: LibraryTarget, today: date) -> WantedExclusions: ...
+
+
+@runtime_checkable
+class FutureScopedModule(Protocol):
+    """A media-type module whose titles can be monitored for future items only.
+
+    A module that does not implement it has no ``future`` monitoring preset.
+    """
+
+    def future_items(self, target: LibraryTarget, today: date) -> frozenset[str]:
+        """The keys of the items that preset monitors."""
+        ...

@@ -21,6 +21,7 @@ from .audiobook import NAMING as AUDIOBOOK_NAMING
 from .availability import Availability, AvailabilityGatedModule
 from .claims import (
     ClaimScopedModule,
+    FutureScopedModule,
     ImportScopedModule,
     LibraryTarget,
     LostFileModule,
@@ -99,6 +100,7 @@ __all__ = [
     "EpisodeChoice",
     "EpisodeRecord",
     "FileFacts",
+    "FutureScopedModule",
     "ImportLayout",
     "ImportScopedModule",
     "ImportUnit",

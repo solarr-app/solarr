@@ -398,7 +398,7 @@ export type MonitoringInput = TargetRef & {
   preset?: MonitoringPreset
 }
 
-export type MonitoringPreset = 'all' | 'missing' | 'none'
+export type MonitoringPreset = 'all' | 'missing' | 'future' | 'none'
 
 export type MonitoringAction = {
   preset: MonitoringPreset

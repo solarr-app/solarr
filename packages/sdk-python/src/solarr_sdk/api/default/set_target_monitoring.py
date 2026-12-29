@@ -39,7 +39,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> HTTPValidationError | MonitoringResponse | Problem | str | None:
+) -> HTTPValidationError | Problem | MonitoringResponse | Problem | str | None:
     if response.status_code == 200:
         response_200 = MonitoringResponse.from_dict(response.json())
 
@@ -65,7 +65,23 @@ def _parse_response(
         return response_413
 
     if response.status_code == 422:
-        response_422 = HTTPValidationError.from_dict(response.json())
+
+        def _parse_response_422(data: object) -> HTTPValidationError | Problem:
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                response_422_type_0 = HTTPValidationError.from_dict(data)
+
+                return response_422_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            if not isinstance(data, dict):
+                raise TypeError()
+            response_422_type_1 = Problem.from_dict(data)
+
+            return response_422_type_1
+
+        response_422 = _parse_response_422(response.json())
 
         return response_422
 
@@ -77,7 +93,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[HTTPValidationError | MonitoringResponse | Problem | str]:
+) -> Response[HTTPValidationError | Problem | MonitoringResponse | Problem | str]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -92,7 +108,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     body: MonitoringBody,
-) -> Response[HTTPValidationError | MonitoringResponse | Problem | str]:
+) -> Response[HTTPValidationError | Problem | MonitoringResponse | Problem | str]:
     """Set Target Monitoring
 
      Edit what the host watches for one target and its items.
@@ -119,7 +135,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | MonitoringResponse | Problem | str]
+        Response[HTTPValidationError | Problem | MonitoringResponse | Problem | str]
     """
 
     kwargs = _get_kwargs(
@@ -141,7 +157,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     body: MonitoringBody,
-) -> HTTPValidationError | MonitoringResponse | Problem | str | None:
+) -> HTTPValidationError | Problem | MonitoringResponse | Problem | str | None:
     """Set Target Monitoring
 
      Edit what the host watches for one target and its items.
@@ -168,7 +184,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | MonitoringResponse | Problem | str
+        HTTPValidationError | Problem | MonitoringResponse | Problem | str
     """
 
     return sync_detailed(
@@ -185,7 +201,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     body: MonitoringBody,
-) -> Response[HTTPValidationError | MonitoringResponse | Problem | str]:
+) -> Response[HTTPValidationError | Problem | MonitoringResponse | Problem | str]:
     """Set Target Monitoring
 
      Edit what the host watches for one target and its items.
@@ -212,7 +228,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | MonitoringResponse | Problem | str]
+        Response[HTTPValidationError | Problem | MonitoringResponse | Problem | str]
     """
 
     kwargs = _get_kwargs(
@@ -232,7 +248,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     body: MonitoringBody,
-) -> HTTPValidationError | MonitoringResponse | Problem | str | None:
+) -> HTTPValidationError | Problem | MonitoringResponse | Problem | str | None:
     """Set Target Monitoring
 
      Edit what the host watches for one target and its items.
@@ -259,7 +275,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | MonitoringResponse | Problem | str
+        HTTPValidationError | Problem | MonitoringResponse | Problem | str
     """
 
     return (

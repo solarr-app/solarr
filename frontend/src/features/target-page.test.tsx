@@ -131,6 +131,7 @@ function target(overrides: Readonly<Record<string, unknown>> = {}) {
     release: null,
     details: { added: '2024-05-01T10:00:00Z', monitored: true, path: '/tv/babylon-5' },
     effective_profile: 'any',
+    future_items: null,
     file_count: 1,
     item_count: 1,
     items: [item],
@@ -1724,6 +1725,7 @@ function book(overrides: Readonly<Record<string, unknown>> = {}) {
   }
   return target({
     effective_profile: 'spoken',
+    future_items: null,
     items: [chapter],
     key: 'dune',
     kind: 'audiobook',
