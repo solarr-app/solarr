@@ -611,3 +611,68 @@ def test_a_title_word_alone_is_not_taken_for_the_format() -> None:
     assert _refusal(_module(DUNE), "Frank Herbert - Dune The Narrator [M4B]") == (
         "the name also says: narrator"
     )
+
+
+def _running(record: AudiobookRecord, minutes: int | None) -> AudiobookRecord:
+    (edition,) = record.editions
+    return replace(record, editions=(replace(edition, runtime_minutes=minutes),))
+
+
+@pytest.mark.parametrize(
+    ("minutes", "stated", "reason"),
+    [
+        (1264, "3h 2m", "it runs 3 h 2 min, the book 21 h 4 min"),
+        (1264, "21h 4m", None),
+        # 90 to 110 %, as for the finished download, and a minute for rounding.
+        (1000, "14h 59m", None),
+        (1000, "14h 58m", "it runs 14 h 58 min, the book 16 h 40 min"),
+        (1000, "18h 21m", None),
+        (1000, "18h 22m", "it runs 18 h 22 min, the book 16 h 40 min"),
+        # Hours alone are up to an hour off.
+        (1264, "18h", None),
+        (1264, "17h", "it runs 17 h 0 min, the book 21 h 4 min"),
+        (1264, "24h", None),
+        (1264, "25h", "it runs 25 h 0 min, the book 21 h 4 min"),
+        (119, "1h", None),
+        (182, "1h", "it runs 1 h 0 min, the book 3 h 2 min"),
+        (None, "3h 2m", None),
+        (0, "3h 2m", None),
+    ],
+)
+def test_a_stated_running_time_is_compared(
+    minutes: int | None, stated: str, reason: str | None
+) -> None:
+    module = _module(_running(DUNE, minutes))
+    name = f"Frank Herbert - Dune [{stated}] M4B"
+
+    assert _mismatch(module, name) == reason
+    assert _refusal(module, name) is None
+    assert _mismatch(module, "Frank Herbert - Dune M4B") is None
+
+
+@pytest.mark.parametrize("title", ["24 Hours", "12 Hours 30 Minutes"])
+def test_a_title_is_no_running_time(title: str) -> None:
+    module = _module(_running(_book(title=title), 600))
+
+    for name in (f"Frank Herbert - {title} [M4B]", f"Frank Herbert [{title}] [M4B]"):
+        assert _refusal(module, name) is None
+        assert _mismatch(module, name) is None
+    assert _mismatch(module, f"Frank Herbert - {title} [3h 2m] [M4B]") == (
+        None if title.startswith("12") else "it runs 3 h 2 min, the book 10 h 0 min"
+    )
+
+
+def test_a_series_name_is_no_running_time() -> None:
+    module = _module(_running(_book(series="24 Hours", position="3"), 600))
+
+    for stated in ("24 Hours", "24 Hours #3"):
+        assert _mismatch(module, f"Frank Herbert - Dune ({stated}) [M4B]") is None
+
+
+def test_a_running_time_tells_two_recordings_apart() -> None:
+    module = _module(_running(DUNE, 1264), _running(_book("second"), 480))
+    name = "Frank Herbert - Dune [21h 4m] M4B"
+
+    assert _refusal(module, name) is None
+    assert _discovered(module, name) == ["dune"]
+    assert _refusal(module, "Frank Herbert - Dune M4B") is not None

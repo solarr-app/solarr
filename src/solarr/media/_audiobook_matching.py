@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from solarr_parser import Language, parse_languages
 
 from ._audiobook_names import CREDIT_PHRASES, ReleaseName, name_parts, name_words
+from ._audiobook_verification import _duration, _length_doubt
 
 type Words = tuple[str, ...]
 #: Where a phrase stands in a name: the first word and the one past the last.
@@ -36,6 +37,7 @@ class Book:
     language: str
     abridged: bool | None
     years: frozenset[int]
+    runtime_minutes: int | None = None
 
 
 def _phrase(text: str) -> Words:
@@ -228,7 +230,7 @@ class BookIndex:
         language = parse_languages(book.language)[0] if book.language else Language.UNKNOWN
         if name.languages and language is not Language.UNKNOWN and language not in name.languages:
             return f"it is in {', '.join(name.languages)}"
-        return None
+        return self._runtime_mismatch(indexed, name)
 
     def refusal(self, key: str, name: ReleaseName) -> str | None:
         indexed = self._books[key]
@@ -325,6 +327,24 @@ class BookIndex:
             _significant(person) not in indexed.authors and _person_runs(words[after:], person)
             for person in narrators
         )
+
+    def _runtime_mismatch(self, indexed: _Indexed, name: ReleaseName) -> str | None:
+        """Whether the check of the finished download would refuse the stated length."""
+
+        stated, book = name.runtime, indexed.book.runtime_minutes
+        if stated is None or not book:
+            return None
+        words = _name(name)
+        # A title or a series may be called "24 Hours".
+        own = [*self._title_runs(indexed.book.key, words).values()]
+        own += [_runs(words, phrase) for phrase in _forms(indexed.book.series)]
+        if any(_overlaps(stated.words, spans) for spans in own):
+            return None
+        # The length nearest to the book's that the name may have rounded.
+        nearest = min(max(book, stated.minutes - stated.rounding), stated.minutes + stated.rounding)
+        if _length_doubt(nearest, book) is None:
+            return None
+        return f"it runs {_duration(stated.minutes * 60)}, the book {_duration(book * 60)}"
 
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""

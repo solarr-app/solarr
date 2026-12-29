@@ -407,3 +407,54 @@ def test_german_edition_words_are_read(word: str, abridged: bool | None) -> None
     for name in (f"Dune ({word}) MP3", f"Dune.{word}.MP3-GRP"):
         assert _read(name).abridged is abridged
         assert _unexplained(name) == "dune"
+
+
+@pytest.mark.parametrize(
+    ("stated", "minutes"),
+    [
+        ("[3h 2m]", 182),
+        ("[21h]", 1260),
+        ("[M4B 21h]", 1260),
+        ("[21 hrs / ENG]", 1260),
+        ("[21 hrs and 4 mins]", 1264),
+        ("[21 hours, 4 minutes]", 1264),
+        ("[45 min]", 45),
+        ("[21:04:30]", 1264),
+        ("- 21h.4m", 1264),
+        ("21h04m", 1264),
+        ("[21h 4m] [21h 4m]", 1264),
+    ],
+)
+def test_a_running_time_is_read(stated: str, minutes: int) -> None:
+    runtime = _read(f"Dune by Frank Herbert {stated} [M4B]").runtime
+    assert runtime is not None
+    assert runtime.minutes == minutes
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Dune by Frank Herbert [M4B]",
+        "24 Hours by Greg Iles [M4B]",
+        "Greg Iles - 24 Hours MP3",
+        "Ann Author - Rome (24 Hours in Rome) [M4B]",
+        "Ann Author - Racing (The 24 Hours of Le Mans) [M4B]",
+        "Ann Author - Tales (5 Minute Stories) [M4B]",
+        # Only the end of a number, or two answers.
+        "Dune by Frank Herbert [10.5 hours] [M4B]",
+        "Dune by Frank Herbert [10-12 hours] [M4B]",
+        "Dune by Frank Herbert [3h 2m] [21h 4m] [M4B]",
+        "Dune by Frank Herbert [0h 0m] [M4B]",
+        "Dune by Frank Herbert [21:99:00] [M4B]",
+        "Dune by Frank Herbert (10 - 12 hours) [M4B]",
+        "Dune by Frank Herbert [21 Std - 4 Min] [M4B]",
+        # An offer, a size, a sample and a time of day.
+        "Dune by Frank Herbert [48h Freeleech] [M4B]",
+        "Dune by Frank Herbert [Freeleech: 24 hours] [M4B]",
+        "Dune by Frank Herbert [M4B 57M]",
+        "Dune by Frank Herbert [Sample: 5 min] [M4B]",
+        "Dune by Frank Herbert 2024-05-01 12:30:45 [M4B]",
+    ],
+)
+def test_other_numbers_are_no_running_time(name: str) -> None:
+    assert _read(name).runtime is None

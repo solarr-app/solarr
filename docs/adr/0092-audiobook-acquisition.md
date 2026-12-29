@@ -28,7 +28,8 @@ A release found by searching for a book must state that book's title or ASIN.
 
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another
-  narrator, another language). A name that omits one of these contradicts
+  narrator, another language, a running time outside the limits of "What counts
+  as a whole book" once rounding is allowed for). A name that omits one of these contradicts
   nothing. A narrator is stated by "read by" and the like: "narrated by",
   "performed by", "Narrator:", "Narr.", "gelesen von", "lu par", "leído por".
   Between

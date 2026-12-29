@@ -45,6 +45,17 @@ _TECHNICAL_SPANS = (
 )
 # ``24 Hours`` is a title; alone, a running time counts only inside brackets.
 _BRACKETED_DURATION_RE = _spans(rf"{_DURATION}|{_MINUTES}")
+# The same with their values. Behind "10." or "10-" the number is only the end
+# of one: ``10.5 hours``. Behind a date, a clock is a time of day.
+_RUNTIME_RE = re.compile(
+    r"(?<![^\W_])(?<!\d[.,:-])(?<!\d[-./]\d\d[ T_])(?:"
+    r"(?P<hours>\d{1,3})[ ._]?(?:h|hrs?|hours?)"
+    r"(?:(?:[ ._,]*|[ ._,]*(?:and|&)[ ._]*)(?P<minutes>[0-5]?\d)[ ._]?(?:m|mins?|minutes?))?"
+    r"|(?P<clock>\d{1,3}:[0-5]\d):[0-5]\d"
+    r"|(?P<alone>\d{1,2})[ ._]?(?:mins?|minutes?)"
+    r")(?![^\W_])",
+    re.IGNORECASE,
+)
 _UNABRIDGED_RE = _spans(r"un[ ._-]?(?:abridged|gek(?:ü|ue)rzt)")
 
 #: Audio formats a release states, by the container they grade as.
@@ -155,6 +166,15 @@ class NameWord:
 
 
 @dataclass(frozen=True, slots=True)
+class StatedRuntime:
+    """A running time a name gives, in minutes."""
+
+    minutes: int
+    rounding: int  # how far the real one may be from it: ``21h`` drops the minutes
+    words: tuple[int, int]  # the first of the name's words that state it, and past the last
+
+
+@dataclass(frozen=True, slots=True)
 class ReleaseName:
     words: tuple[NameWord, ...]
     quality: str  # an AUDIOBOOK_DEFINITIONS id, "unknown" when unstated
@@ -166,6 +186,7 @@ class ReleaseName:
     asin: str | None
     isbn: str | None
     group: str | None
+    runtime: StatedRuntime | None = None
 
 
 @dataclass(slots=True)
@@ -480,6 +501,47 @@ def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], s
     return tuple(narrators), narrated
 
 
+def _read_runtime(text: str, tokens: list[_Token]) -> StatedRuntime | None:
+    """The running time the name states; None when it states two."""
+
+    found: list[StatedRuntime] = []
+    # Words that normalize to nothing are not among the name's.
+    places = [i for i, token in enumerate(tokens) if normalize_title(token.raw)]
+    for match in _RUNTIME_RE.finditer(text):
+        within = [
+            i for i, t in enumerate(tokens) if match.start() <= t.start and t.end <= match.end()
+        ]
+        if not within:
+            continue
+        if match["clock"]:
+            hours, minutes = map(int, match["clock"].split(":"))
+        else:
+            hours, minutes = int(match["hours"] or 0), int(match["minutes"] or match["alone"] or 0)
+        whole = match["clock"] is not None or match["minutes"] is not None
+        if not whole:
+            # ``24 Hours`` and ``(5 Minute Stories)`` are titles, ``[48h Freeleech]``
+            # an offer: nothing unknown may share the bracket.
+            bracket = tokens[within[0]].bracket
+            if bracket is None or any(
+                not t.explained or t.folded in _COMMON | _NOISE | {"freeleech"}
+                for i, t in enumerate(tokens)
+                if t.bracket == bracket and i not in within
+            ):
+                continue
+        if total := hours * 60 + minutes:
+            found.append(
+                StatedRuntime(
+                    total,
+                    60 if match["hours"] and not whole else 1,
+                    (
+                        sum(i < within[0] for i in places),
+                        sum(i <= within[-1] for i in places),
+                    ),
+                )
+            )
+    return found[0] if len({one.minutes for one in found}) == 1 else None
+
+
 def read_release_name(name: str) -> ReleaseName | None:
     """What ``name`` states, or ``None`` for a film's, an episode's or an e-book's."""
 
@@ -572,6 +634,7 @@ def read_release_name(name: str) -> ReleaseName | None:
         asin=asin,
         isbn=isbn,
         group=group,
+        runtime=_read_runtime(text, tokens),
     )
 
 
