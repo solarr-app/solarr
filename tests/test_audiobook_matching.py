@@ -142,6 +142,21 @@ def test_automatic_grab_needs_every_word_explained(name: str, left: str) -> None
 
 @pytest.mark.parametrize(
     "name",
+    [
+        "Frank Herbert - Dune MP3 CD 2007",
+        "Frank Herbert - Dune - MP3 CD - 2007",
+        "Frank Herbert - Dune (MP3 CD 2007)",
+        "Frank Herbert - Dune - Unabridged CD 2007 MP3",
+        "Frank Herbert - Dune (2007) MP3 CD 64 kbps",
+        "Frank Herbert - Dune (2007) [CD 64 kbps MP3]",
+    ],
+)
+def test_a_year_or_a_bitrate_after_cd_numbers_no_disc(name: str) -> None:
+    assert _refusal(_module(DUNE), name) is None
+
+
+@pytest.mark.parametrize(
+    "name",
     ["Frank Herbert - Dune MP3 CD 1", "Frank Herbert - Dune MP3 CD 1 of 2"],
 )
 def test_one_disc_of_a_series_first_book_is_not_taken_for_it(name: str) -> None:

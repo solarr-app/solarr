@@ -79,7 +79,8 @@ _NOISE = frozenset({"by"})
 _COMMON = frozenset({"a", "an", "the", "and", "of"})
 # Where a copy came from: explained only beside a technical word.
 _SOURCES = frozenset({"web", "cd", "dvd"})
-# Directly before a number these name one disc of several instead.
+# Directly before a number these name one disc of several instead, unless it
+# is a year or a bitrate.
 _DISCS = frozenset({"cd", "dvd"})
 _NUMBER_GAP_RE = re.compile(r"[\s._#-]*")
 _REVISION_RE = re.compile(r"proper|(?:repack|rerip)\d*|v\d")
@@ -253,7 +254,11 @@ def _is_contextual(token: _Token) -> bool:
 def _numbers_a_disc(text: str, tokens: list[_Token], index: int) -> bool:
     token, after = tokens[index], tokens[index + 1 : index + 2]
     return token.folded in _DISCS and any(
-        other.raw.isdigit() and _NUMBER_GAP_RE.fullmatch(text, token.end, other.start)
+        other.raw.isdigit()
+        # A bitrate's number is a technical word.
+        and not other.technical
+        and _YEAR_RE.fullmatch(other.raw) is None
+        and _NUMBER_GAP_RE.fullmatch(text, token.end, other.start)
         for other in after
     )
 
