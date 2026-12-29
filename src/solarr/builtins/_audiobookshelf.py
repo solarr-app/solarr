@@ -1,0 +1,370 @@
+"""Bounded, read-only Audiobookshelf activity inventory adapter.
+
+A wrong "not listened to" can lead a person to delete a book somebody heard, so
+what cannot be read for certain fails the snapshot or leaves a book unknown.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from time import monotonic
+from typing import cast
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import Request
+
+from solarr_plugin_api import (
+    ActivityItem,
+    ActivitySnapshot,
+    ActivityTarget,
+    MetadataIdentifier,
+    ProbeResult,
+    http_origin,
+)
+
+from ._activity import MAX_ITEMS as _MAX_ITEMS
+from ._activity import MAX_PAGES as _MAX_PAGES
+from ._activity import MAX_USERS as _MAX_USERS
+from ._activity import REQUEST_TIMEOUT as _REQUEST_TIMEOUT
+from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
+from ._activity import SCAN_BASE_TIMEOUT as _SCAN_BASE_TIMEOUT
+from ._activity import SCAN_PAGE_ALLOWANCE as _SCAN_PAGE_ALLOWANCE
+from ._activity import SCAN_TIMEOUT_LIMIT as _SCAN_TIMEOUT_LIMIT
+from ._activity import JsonObject, json_object, text
+from ._http import (
+    credential_urlopen_no_redirect,
+    deadline_budget,
+    read_capped,
+    require_http_url,
+)
+
+_ITEM_PAGE_SIZE = 500
+_SESSION_PAGE_SIZE = 1000
+_MAX_SESSIONS = 200_000
+
+
+class AudiobookshelfMediaServer:
+    def __init__(self, configuration: Mapping[str, str]) -> None:
+        self._base_url = require_http_url(
+            configuration["base_url"].strip(), "Audiobookshelf base URL"
+        ).rstrip("/")
+        parsed = urlsplit(self._base_url)
+        http_origin(self._base_url)
+        if parsed.query or parsed.fragment:
+            raise ValueError("Audiobookshelf base URL cannot contain a query or fragment")
+        self._api_key = configuration["api_key"].strip()
+        if not (self._api_key.isascii() and self._api_key.isprintable()):
+            # http.client repeats a header it refuses, key and all.
+            raise ValueError("Audiobookshelf API key contains characters that cannot be sent")
+
+    def probe(self) -> ProbeResult:
+        try:
+            with deadline_budget(_REQUEST_TIMEOUT):
+                account = self._object("api/me")
+        except Exception:  # noqa: BLE001 -- a probe reports transport failures as a value
+            return ProbeResult(False, "Audiobookshelf probe failed")
+        if account.get("type") not in ("admin", "root"):
+            return ProbeResult(False, "the API key must belong to an administrator")
+        return ProbeResult(True, "Audiobookshelf responded")
+
+    def snapshot(self) -> ActivitySnapshot:
+        started = monotonic()
+        # Each listing's first page says how long it is, and so how long the
+        # rest of the scan may take.
+        with deadline_budget(_SCAN_BASE_TIMEOUT):
+            users = tuple(_by_id(_rows(self._object("api/users"), "users"), "user"))
+            if not users:
+                raise ValueError("Audiobookshelf returned no users")
+            if len(users) > _MAX_USERS:
+                raise ValueError("Audiobookshelf user count exceeds the scan limit")
+            libraries = [
+                self._listing(
+                    f"api/libraries/{quote(key, safe='')}/items",
+                    {"limit": _ITEM_PAGE_SIZE},
+                    _ITEM_PAGE_SIZE,
+                    "results",
+                    _MAX_ITEMS,
+                )
+                for key in self._book_libraries()
+            ]
+            if sum(listing.total for listing in libraries) > _MAX_ITEMS:
+                raise ValueError("Audiobookshelf inventory exceeds the item limit")
+            sessions = self._listing(
+                "api/sessions",
+                {"sort": "createdAt", "itemsPerPage": _SESSION_PAGE_SIZE},
+                _SESSION_PAGE_SIZE,
+                "sessions",
+                _MAX_SESSIONS,
+            )
+        pages = len(users) + sum(listing.pages for listing in (*libraries, sessions))
+        budget = min(_SCAN_TIMEOUT_LIMIT, _SCAN_BASE_TIMEOUT + pages * _SCAN_PAGE_ALLOWANCE)
+        with deadline_budget(started + budget - monotonic()):
+            books = _books([self._all(listing) for listing in libraries])
+            history = _History(books)
+            for user in users:
+                account = self._object(f"api/users/{quote(user, safe='')}")
+                for row in _rows(account, "mediaProgress"):
+                    history.progress(row)
+            for row in self._all(sessions).values():
+                history.session(row)
+        return ActivitySnapshot(datetime.now(UTC), users, tuple(history.targets()))
+
+    def _book_libraries(self) -> list[str]:
+        libraries = _by_id(_rows(self._object("api/libraries"), "libraries"), "library")
+        result: list[str] = []
+        for key, library in libraries.items():
+            media_type = text(library.get("mediaType"))
+            if not media_type:
+                raise ValueError("Audiobookshelf returned an invalid library")
+            if media_type == "book":
+                result.append(key)
+        return result
+
+    def _listing(
+        self, path: str, query: Mapping[str, str | int], size: int, key: str, limit: int
+    ) -> _Listing:
+        """A paged listing, with its first page read."""
+
+        listing = _Listing(path, query, key, size)
+        total, listing.first = self._page(listing, 0)
+        if total > limit:
+            raise ValueError(f"Audiobookshelf {key} exceed the item limit")
+        listing.total = total
+        if listing.pages > _MAX_PAGES:
+            raise ValueError(f"Audiobookshelf {key} exceed the page limit")
+        return listing
+
+    def _all(self, listing: _Listing) -> dict[str, JsonObject]:
+        rows = list(listing.first)
+        page = listing.first
+        number = 1
+        while len(rows) < listing.total:
+            if not page or number >= _MAX_PAGES:
+                raise ValueError(f"Audiobookshelf {listing.key} ended before their reported total")
+            total, page = self._page(listing, number)
+            if total != listing.total:
+                raise ValueError(f"Audiobookshelf {listing.key} changed during paging")
+            rows.extend(page)
+            number += 1
+        if len(rows) != listing.total:
+            raise ValueError(f"Audiobookshelf returned more {listing.key} than it reported")
+        return _by_id(rows, listing.key)
+
+    def _page(self, listing: _Listing, number: int) -> tuple[int, list[object]]:
+        query = urlencode({**listing.query, "page": number})
+        root = self._object(f"{listing.path}?{query}")
+        total = root.get("total")
+        rows = _rows(root, listing.key)
+        if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+            raise ValueError(f"Audiobookshelf returned an invalid {listing.key} count")
+        if len(rows) > listing.size:
+            raise ValueError(f"Audiobookshelf returned an inconsistent {listing.key} page")
+        return total, rows
+
+    def _object(self, path: str) -> JsonObject:
+        request = Request(
+            f"{self._base_url}/{path}",
+            headers={"Accept": "application/json", "Authorization": f"Bearer {self._api_key}"},
+            method="GET",
+        )
+        with credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT) as response:
+            payload = read_capped(response, limit=_RESPONSE_LIMIT, source="Audiobookshelf")
+        result = json_object(json.loads(payload))
+        if result is None:
+            raise ValueError("Audiobookshelf returned an invalid response")
+        return result
+
+
+@dataclass
+class _Listing:
+    path: str
+    query: Mapping[str, str | int]
+    key: str
+    size: int
+    total: int = 0
+    first: list[object] = field(default_factory=list[object])
+
+    @property
+    def pages(self) -> int:
+        return math.ceil(self.total / self.size)
+
+
+@dataclass(frozen=True)
+class _Book:
+    id: str
+    media_id: str
+    title: str
+    asin: str
+    added: datetime
+    keep: bool
+    audio: bool
+    absent: bool
+
+
+class _History:
+    """Which books any account's progress or anybody's session says were heard."""
+
+    def __init__(self, books: list[_Book]) -> None:
+        self._books = books
+        self._by_item = {book.id: book for book in books}
+        self._by_media = {book.media_id: book for book in books}
+        if len(self._by_media) != len(books):
+            raise ValueError("Audiobookshelf returned a duplicate media id")
+        self._by_asin: dict[str, list[_Book]] = {}
+        self._by_title: dict[str, list[_Book]] = {}
+        for book in books:
+            if book.asin:
+                self._by_asin.setdefault(book.asin.casefold(), []).append(book)
+            if book.title:
+                self._by_title.setdefault(book.title.casefold(), []).append(book)
+        self._heard: set[str] = set()
+        #: A session played a book that nothing identifies.
+        self._unattributed = False
+
+    def progress(self, value: object) -> None:
+        row = json_object(value)
+        if row is None:
+            raise ValueError("Audiobookshelf returned an invalid progress row")
+        if row.get("mediaItemType") == "podcastEpisode":
+            return
+        finished = _boolean(row, "isFinished")
+        # Audiobookshelf stores no finish date for an unfinished book, and no
+        # ebook position for one never read.
+        finished_at = row.get("finishedAt")
+        if finished_at is not None:
+            _number(finished_at)
+        amounts = [_number(row.get("currentTime")), _number(row.get("progress"))]
+        if row.get("ebookProgress") is not None:
+            amounts.append(_number(row["ebookProgress"]))
+        book = self._joined(row.get("libraryItemId"), row.get("mediaItemId"))
+        if book is not None and (finished or finished_at is not None or any(amounts)):
+            self._heard.add(book.id)
+
+    def session(self, row: JsonObject) -> None:
+        if row.get("mediaType") == "podcast":
+            return
+        # Audiobookshelf writes a time listened of zero as null.
+        listened = row.get("timeListening")
+        time_listening = 0.0 if listened is None and "timeListening" in row else _number(listened)
+        position = _number(row.get("currentTime"))
+        book = self._joined(row.get("libraryItemId"), row.get("bookId"))
+        metadata = row.get("mediaMetadata")
+        described = json_object(metadata)
+        if metadata is not None and described is None:
+            raise ValueError("Audiobookshelf returned invalid session metadata")
+        asin = _optional_text(described, "asin") if described is not None else ""
+        title = _optional_text(described, "title") if described is not None else ""
+        if not (time_listening or position):
+            return
+        if book is not None:
+            self._heard.add(book.id)
+        elif asin or title:
+            # The item was removed, and may have been added again under new ids.
+            same = [
+                *self._by_asin.get(asin.casefold(), ()),
+                *self._by_title.get(title.casefold(), ()),
+            ]
+            self._heard.update(match.id for match in same)
+        else:
+            self._unattributed = True
+
+    def _joined(self, item_id: object, media_id: object) -> _Book | None:
+        for value in (item_id, media_id):
+            if value is not None and not isinstance(value, str):
+                raise ValueError("Audiobookshelf returned an invalid item reference")
+        by_item = self._by_item.get(item_id) if isinstance(item_id, str) else None
+        if by_item is not None:
+            return by_item
+        return self._by_media.get(media_id) if isinstance(media_id, str) else None
+
+    def targets(self) -> list[ActivityTarget]:
+        return [self._target(book) for book in self._books if book.audio]
+
+    def _target(self, book: _Book) -> ActivityTarget:
+        watched: bool | None = book.id in self._heard
+        if book.absent or (not watched and self._unattributed):
+            watched = None
+        identifiers = (MetadataIdentifier("asin", book.asin),) if book.asin else ()
+        member = ActivityItem(book.id, (), watched, book.added, book.keep)
+        return ActivityTarget(
+            book.id, "audiobook", identifiers, (member,), watched, book.added, book.keep
+        )
+
+
+def _books(libraries: list[dict[str, JsonObject]]) -> list[_Book]:
+    rows: dict[str, JsonObject] = {}
+    for items in libraries:
+        if rows.keys() & items.keys():
+            raise ValueError("Audiobookshelf returned a duplicate item id")
+        rows.update(items)
+    return [_book(key, row) for key, row in rows.items()]
+
+
+def _book(item_id: str, row: JsonObject) -> _Book:
+    media = json_object(row.get("media"))
+    metadata = json_object(media.get("metadata")) if media is not None else None
+    tags = media.get("tags") if media is not None else None
+    if media is None or metadata is None or not isinstance(tags, list):
+        raise ValueError("Audiobookshelf returned an invalid item")
+    media_id = text(media.get("id"))
+    if not media_id:
+        raise ValueError("Audiobookshelf returned an invalid item")
+    return _Book(
+        item_id,
+        media_id,
+        _optional_text(metadata, "title"),
+        _optional_text(metadata, "asin"),
+        datetime.fromtimestamp(_number(row.get("addedAt")) / 1000, UTC),
+        any(text(tag).casefold() == "keep" for tag in cast(list[object], tags)),
+        _number(media.get("numAudioFiles")) > 0,
+        # Both are read, so that a malformed one is never skipped.
+        any([_boolean(row, "isMissing"), _boolean(row, "isInvalid")]),
+    )
+
+
+def _rows(root: JsonObject, key: str) -> list[object]:
+    rows = root.get(key)
+    if not isinstance(rows, list):
+        raise TypeError(f"Audiobookshelf returned an invalid {key} list")
+    return cast(list[object], rows)
+
+
+def _by_id(values: list[object], what: str) -> dict[str, JsonObject]:
+    result: dict[str, JsonObject] = {}
+    for value in values:
+        row = json_object(value)
+        key = text(row.get("id")) if row is not None else ""
+        if row is None or not key:
+            raise ValueError(f"Audiobookshelf returned an invalid {what} entry")
+        if key in result:
+            raise ValueError(f"Audiobookshelf returned a duplicate {what} id")
+        result[key] = row
+    return result
+
+
+def _number(value: object) -> float:
+    if (
+        not isinstance(value, int | float)
+        or isinstance(value, bool)
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise ValueError("Audiobookshelf returned an invalid number")
+    return float(value)
+
+
+def _boolean(row: JsonObject, key: str) -> bool:
+    value = row.get(key)
+    if not isinstance(value, bool):
+        raise TypeError(f"Audiobookshelf returned an invalid {key}")
+    return value
+
+
+def _optional_text(row: JsonObject, key: str) -> str:
+    value = row.get(key)
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"Audiobookshelf returned an invalid {key}")
+    return text(value)

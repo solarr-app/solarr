@@ -51,15 +51,15 @@ class ActivityTarget:
     def __post_init__(self) -> None:
         non_blank(self.id, "activity target ID")
         non_blank(self.kind, "activity target kind")
-        if self.kind not in {"movie", "series"}:
-            raise ValueError("activity target kind must be movie or series")
+        if self.kind not in {"movie", "series", "audiobook"}:
+            raise ValueError("activity target kind must be movie, series or audiobook")
         _tuple_value(self.identifiers, "activity target identifiers")
         _tuple_value(self.items, "activity target items")
         _nullable_bool(self.watched, "activity target watched state")
         if self.added is not None and self.added.tzinfo is None:
             raise ValueError("activity target added instant must be timezone-aware")
         _bool_value(self.keep, "activity target keep state")
-        expected_locator_size = 0 if self.kind == "movie" else 2
+        expected_locator_size = 2 if self.kind == "series" else 0
         if any(len(item.locator) != expected_locator_size for item in self.items):
             raise ValueError("activity item locator does not match its target kind")
         locators = tuple(item.locator for item in self.items)

@@ -83,6 +83,11 @@ _KINDS: dict[str, tuple[_Discover, str, str]] = {
         "solarr.builtins.jellyfin:definition",
         "solarr.media_servers",
     ),
+    "org.solarr.audiobookshelf": (
+        discover_media_servers,
+        "solarr.builtins.audiobookshelf:definition",
+        "solarr.media_servers",
+    ),
 }
 
 # Every constructor check a bundled adapter makes, with the words it uses.
@@ -107,6 +112,10 @@ _REFUSALS: tuple[tuple[str, dict[str, str], str], ...] = (
     ("org.solarr.jellyfin", {"base_url": "https://jellyfin.example.com/?a=1", "api_key": _SECRET}, "Jellyfin base URL cannot contain a query or fragment"),
     ("org.solarr.jellyfin", {"base_url": f"https://admin:{_SECRET}@jellyfin.example.com", "api_key": _SECRET}, "invalid HTTP destination"),
     ("org.solarr.jellyfin", {"base_url": "https://jellyfin.example.com", "api_key": 'bad"key'}, "Jellyfin API key cannot contain quoted-header control characters"),
+    ("org.solarr.audiobookshelf", {"base_url": "shelf.example.com", "api_key": _SECRET}, "Audiobookshelf base URL must be an http or https URL"),
+    ("org.solarr.audiobookshelf", {"base_url": "https://shelf.example.com/?a=1", "api_key": _SECRET}, "Audiobookshelf base URL cannot contain a query or fragment"),
+    ("org.solarr.audiobookshelf", {"base_url": f"https://admin:{_SECRET}@shelf.example.com", "api_key": _SECRET}, "invalid HTTP destination"),
+    ("org.solarr.audiobookshelf", {"base_url": "https://shelf.example.com", "api_key": "bad\nkey"}, "Audiobookshelf API key contains characters that cannot be sent"),
 )  # fmt: skip
 
 
