@@ -884,3 +884,29 @@ def test_a_taken_folder_is_refused_only_when_asked(tmp_path: Path) -> None:
     # An ordinary add files it there all the same.
     assert place("3", only_free_folder=False) == "/media/Alternate"
     engine.dispose()
+
+
+def test_place_does_not_ask_again_after_an_outage(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    asked: list[int | None] = []
+
+    class _Scene:
+        def fetch_mappings(self, tvdb_id: int | None) -> None:
+            asked.append(tvdb_id)
+
+    writes = WriteCoordinator()
+    service = LibraryWriteService(engine, writes, scene_numbers=_Scene())
+    discovery = _discovery(
+        engine,
+        service,
+        writes,
+        _series(),
+        KindBinding("tv", service.add_series, prepare=service.prepare_series),
+    )
+
+    title = discovery.resolve("series", _series().identifiers[0])
+    placed = discovery.place(title, root_folder_key="/media", profile_key=DEFAULT_PROFILE.key)
+
+    assert asked == [123]
+    assert LibraryStore(engine=engine).tv_record(placed.target).scene_numbers == ()
+    engine.dispose()

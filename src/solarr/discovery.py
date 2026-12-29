@@ -110,6 +110,7 @@ class KindBinding:
     disambiguated_folders: Callable[[MetadataResult], Sequence[str]] | None = None
     #: ``add`` with whatever it would ask the network for already fetched, so
     #: that it can run inside a write; absent where ``add`` asks for nothing.
+    #: An availability choice replaces the prepared add with its own.
     prepare: Callable[[MetadataResult], MetadataAdd] | None = None
 
 

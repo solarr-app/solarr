@@ -8,6 +8,7 @@ title, a wrong miss would add the same one twice.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import override
 
@@ -15,6 +16,7 @@ from sqlalchemy import Engine, select
 
 from solarr.discovery import normalized_name
 from solarr.media import LibraryTarget
+from solarr.media.audiobook import parse_audible_identifier
 from solarr.storage import TargetMetadataStore
 from solarr.storage.schema import AudiobookTargetRow, MovieTargetRow, TargetRow, TvTargetRow
 from solarr.transaction import store_session
@@ -49,9 +51,11 @@ class _Held:
 
 
 class HeldTitleFinder:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, metadata: TargetMetadataStore) -> None:
+        #: ``metadata`` is the host's own store: its decoded summaries are
+        #: reused, so a title found inside a write parses almost nothing there.
         self._engine = engine
-        self._metadata = TargetMetadataStore(engine)
+        self._metadata = metadata
 
     def find(self, owner: str, metadata: MetadataResult) -> LibraryTarget | None:
         """The owner's title the metadata describes, or None for one it does not hold.
@@ -67,6 +71,12 @@ class HeldTitleFinder:
             raise CannotTell(f"{asked} names several held titles: {_listed(named)}")
         if named:
             return named[0].target
+        # The same ASIN spelled with another region, or with none, may well be
+        # this recording, whatever either calls it.
+        asins = _asins(wanted)
+        sold = [one for one in held if asins & _asins(one.ids)]
+        if sold:
+            raise CannotTell(f"{asked} may be a recording already held: {_listed(sold)}")
         name = normalized_name(metadata.title)
         namespaces = {namespace for namespace, _ in wanted}
         # A namesake with an id of a source the request also states is another
@@ -83,9 +93,7 @@ class HeldTitleFinder:
         return None
 
     def _held(self, owner: str) -> list[_Held]:
-        # Read before the session below: a store call nested in another inside a
-        # write would take the write lock early.
-        stored = self._metadata.identifiers(owner)
+        stored = self._metadata.summaries()
         with store_session(self._engine) as session:
             ids = held_identifiers(session, owner)
             named: dict[str, tuple[str, int | None]] = {}
@@ -101,14 +109,28 @@ class HeldTitleFinder:
                 target,
                 *named[target.key],
                 frozenset(ids[target])
-                | {canonical_identifier(one) for one in stored.get(target, ())},
+                | {
+                    canonical_identifier(one)
+                    for one in (stored[target].identifiers if target in stored else ())
+                },
             )
             for target in ids
             if target.key in named
         ]
 
 
-def _spelled(ids: set[tuple[str, str]]) -> str:
+def _asins(ids: Iterable[tuple[str, str]]) -> set[str]:
+    """The ASINs among some ids, without the regions they were sold in."""
+
+    return {
+        asin
+        for namespace, value in ids
+        if namespace in ("audible", "asin")
+        and (asin := parse_audible_identifier(value)[1]) is not None
+    }
+
+
+def _spelled(ids: Iterable[tuple[str, str]]) -> str:
     return ", ".join(f"{namespace}:{value}" for namespace, value in sorted(ids))
 
 
