@@ -142,6 +142,14 @@ def test_automatic_grab_needs_every_word_explained(name: str, left: str) -> None
 
 @pytest.mark.parametrize(
     "name",
+    ["Frank Herbert - Dune MP3 CD 1", "Frank Herbert - Dune MP3 CD 1 of 2"],
+)
+def test_one_disc_of_a_series_first_book_is_not_taken_for_it(name: str) -> None:
+    assert _refusal(_module(DUNE), name) is not None
+
+
+@pytest.mark.parametrize(
+    "name",
     [
         "Frank Herbert - Dune Chronicles 01 - Dune (Unabridged) [MP3] [64 Kbps]",
         "Frank Herbert - Dune (Dune Chronicles, Book 1) [M4B]",

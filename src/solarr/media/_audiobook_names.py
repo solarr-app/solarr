@@ -79,6 +79,9 @@ _NOISE = frozenset({"by"})
 _COMMON = frozenset({"a", "an", "the", "and", "of"})
 # Where a copy came from: explained only beside a technical word.
 _SOURCES = frozenset({"web", "cd", "dvd"})
+# Directly before a number these name one disc of several instead.
+_DISCS = frozenset({"cd", "dvd"})
+_NUMBER_GAP_RE = re.compile(r"[\s._#-]*")
 _REVISION_RE = re.compile(r"proper|(?:repack|rerip)\d*|v\d")
 _EBOOKS = frozenset({"epub", "azw", "azw3", "mobi", "pdf", "cbz", "kfx", "fb2", "djvu"})
 # ``CBR`` is also a bitrate mode and ``Lit`` a word.
@@ -247,6 +250,14 @@ def _is_contextual(token: _Token) -> bool:
     )
 
 
+def _numbers_a_disc(text: str, tokens: list[_Token], index: int) -> bool:
+    token, after = tokens[index], tokens[index + 1 : index + 2]
+    return token.folded in _DISCS and any(
+        other.raw.isdigit() and _NUMBER_GAP_RE.fullmatch(text, token.end, other.start)
+        for other in after
+    )
+
+
 def _read_context(text: str, tokens: list[_Token]) -> None:
     """Explain the words that mean something only beside technical ones."""
 
@@ -255,6 +266,7 @@ def _read_context(text: str, tokens: list[_Token]) -> None:
         for index, token in enumerate(tokens)
         if not token.explained
         and (_is_contextual(token) or token.folded in _SOURCES or _language(token) is not None)
+        and not _numbers_a_disc(text, tokens, index)
     ]
     changed = True
     while changed:

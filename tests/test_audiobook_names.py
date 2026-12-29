@@ -252,6 +252,26 @@ def test_a_source_word_is_explained_only_beside_a_technical_word(name: str) -> N
     assert "web" in _unexplained(name).split()
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Dune MP3 CD 1",
+        "Dune MP3 DVD 2",
+        "Dune MP3 CD.1",
+        "Dune MP3 CD-1",
+        "Dune MP3 CD1",
+        "Dune MP3 CD 1 of 2",
+    ],
+)
+def test_a_numbered_disc_is_no_source(name: str) -> None:
+    assert any(word.startswith(("cd", "dvd")) for word in _unexplained(name).split())
+
+
+@pytest.mark.parametrize("name", ["Dune MP3 CD", "Dune [MP3 CD]", "Dune 1 MP3 CD"])
+def test_a_disc_without_a_number_is_a_source(name: str) -> None:
+    assert not {"cd", "dvd"} & set(_unexplained(name).split())
+
+
 def test_identifiers_are_read() -> None:
     reading = _read("Dune [B002V1OF70] [ISBN 9780441013593] [M4B]")
     assert (reading.asin, reading.isbn) == ("B002V1OF70", "9780441013593")
