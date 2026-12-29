@@ -28,7 +28,8 @@ A release found by searching for a book must state that book's title or ASIN.
 
 A number in a title or in the book's own series position may be written in
 digits, Roman numerals or English words, with or without "book" before it. A
-title that fits only this way loses to another book's that fits as written.
+title that fits only this way loses to another book whose title, with its series
+position, fits as well.
 
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another

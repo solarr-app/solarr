@@ -8,7 +8,7 @@ overrule.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -22,7 +22,6 @@ type Span = tuple[int, int]
 
 #: Explained only beside the book's own series position.
 _VOLUME_WORDS = frozenset({"book", "bk", "vol", "volume"})
-_BOOK_WORDS = frozenset({"book", "bk"})
 
 _UNITS = [
     "one",
@@ -86,6 +85,8 @@ _PART_WORDS = frozenset({"part", "pt", "cd", "dvd", "disc", "disk", "track"})
 #: ``CD1`` as one word; ``17CD`` counts the discs of a whole book.
 _PART_RE = re.compile(r"(?:part|pt|cd|dvd|disc|disk|track)\d{1,3}")
 _RANGE_GAP_RE = re.compile(r"\s*[-–—&]\s*")
+# ``Book 1 - 3 hours`` is no range.
+_CLOSE_RANGE_GAP_RE = re.compile(r"[-–—]|\s*&\s*")
 _NUMBER_SIGN_GAP_RE = re.compile(r"[\s._#-]*")
 
 
@@ -300,17 +301,19 @@ class BookIndex:
 
         by_asin = self._asins.get(name.asin or "", set())
         found = set(by_asin)
-        standings: dict[str, tuple[int, bool]] = {}
+        # How long the longest title of each book found by its title is.
+        lengths: dict[str, int] = {}
         for key in self._candidates(name):
             if (standing := self._standing(key, name)) and self._author_named(key, name):
                 found.add(key)
-                standings[key] = standing
+                lengths[key] = standing[0]
         if len(found) > 1:
             if by_asin:
                 found = set(by_asin)
             else:
-                best = max(standings.values())
-                found = {key for key in found if standings[key] == best}
+                found = {key for key in found if not self._numbered_rival(key, name)}
+                longest = max((lengths[key] for key in found), default=0)
+                found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
                 found = {key for key in found if self.mismatch(key, name) is None}
         return tuple(key for key in self._books if key in found)
@@ -359,6 +362,7 @@ class BookIndex:
         title_spans = [span for spans in titles.values() for span in spans]
         covered = _positions(words, book.series_position)
         covered |= _written_positions(name.words, book.series_position, title_spans, series)
+        positioned = bool(covered)
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -368,7 +372,13 @@ class BookIndex:
             if not word.explained and index not in covered and word.text not in years
         ]
         if left:
-            if found := _several_books(name.words, left):
+            # "Mistborn Trilogy, Book 2: The Well of Ascension" is one book.
+            one_of_series = {
+                end for start, end in series if any(a >= end or b <= start for a, b in title_spans)
+            }
+            if positioned:
+                one_of_series.update(left)
+            if found := _several_books(name.words, left, one_of_series):
                 return f"it holds several books: {_quoted(name.words, found)}"
             if found := _one_part(name.words, left):
                 return f"it is only one part of the book: {_quoted(name.words, found)}"
@@ -450,17 +460,37 @@ class BookIndex:
         )
 
     def _numbered_rival(self, key: str, name: ReleaseName) -> bool:
-        """Whether a title that fits only by its number fits another book no worse."""
+        """Whether a title that fits only by its number fits another book no worse.
+
+        That can also be the other's title with its position in the series:
+        "The Chosen 1" is not "The Chosen One" beside "The Chosen".
+        """
 
         own = self._standing(key, name)
         if own is None or own[1]:
             return False
         return any(
-            standing >= own and self.mismatch(other, name) is None
+            standing >= own[0] and self.mismatch(other, name) is None
             for other in self._candidates(name) - {key}
             if self._books[other].authors & self._books[key].authors
-            and (standing := self._standing(other, name))
+            and (standing := self._positioned_length(other, name))
         )
+
+    def _positioned_length(self, key: str, name: ReleaseName) -> int:
+        """How long a title is in the name, with its own series position behind it."""
+
+        book = self._books[key].book
+        words = _name(name)
+        titles = [span for spans in self._title_runs(key, name).values() for span in spans]
+        series = [span for phrase in _forms(book.series) for span in _runs(words, phrase)]
+        stated = _positions(words, book.series_position)
+        stated |= _written_positions(name.words, book.series_position, titles, series)
+        longest = 0
+        for start, end in titles:
+            while end in stated:
+                end += 1
+            longest = max(longest, end - start)
+        return longest
 
     def _author_named(self, key: str, name: ReleaseName) -> bool:
         indexed = self._books[key]
@@ -572,19 +602,20 @@ def _number(words: Sequence[NameWord], index: int) -> _Number | None:
     """
 
     word = words[index]
+    before = words[index - 1] if index else None
+    after = words[index + 1] if index + 1 < len(words) else None
+    if after and after.gap == "." and len(after.text) == 1 and after.text.isdecimal():
+        return None
     if word.text.isdecimal():
-        following = words[index + 1] if index + 1 < len(words) else None
-        if (
-            index and word.gap == "." and len(word.text) == 1 and words[index - 1].text.isdecimal()
-        ) or (
-            following
-            and following.gap == "."
-            and len(following.text) == 1
-            and following.text.isdecimal()
-        ):
-            return None
-        return _Number(int(word.text), index + 1, "digits")
+        decimal = before and before.text.isdecimal() and word.gap == "." and len(word.text) == 1
+        # No title or series counts this far, and ``int`` refuses endless digits.
+        return (
+            None if decimal or len(word.text) > 9 else _Number(int(word.text), index + 1, "digits")
+        )
     if word.raw.isupper() and word.text in _ROMAN:
+        # "The King and I" ends in a pronoun.
+        if word.text == "i" and before and (before.text == "and" or "&" in word.gap):
+            return None
         return _Number(_ROMAN[word.text], index + 1, "roman")
     value = _NUMBER_WORDS.get(word.text)
     if value is None:
@@ -604,6 +635,8 @@ class _Unit:
     start: int
     end: int
     number: _Number | None = None
+    #: Written as a position in a series is: ``#1``, ``01``.
+    position: bool = False
 
 
 def _units(words: Sequence[NameWord]) -> list[_Unit]:
@@ -616,7 +649,8 @@ def _units(words: Sequence[NameWord]) -> list[_Unit]:
         end = number.end if number else index + 1
         text = words[index].text
         if number:
-            units.append(_Unit(f"#{number.value}", index, end, number))
+            position = "#" in words[index].gap or (text.isdecimal() and text.startswith("0"))
+            units.append(_Unit(f"#{number.value}", index, end, number, position))
         elif text != "and":
             units.append(_Unit("book" if text == "bk" else text, index, end))
         index = end
@@ -629,7 +663,7 @@ class _Numbered:
 
     #: Without a leading "the", and without a "book" before the final number.
     units: tuple[str, ...]
-    #: Whether the title has that "the" and that "book".
+    #: Whether the title has that "the", and that "book" or a sign like it.
     the: bool
     book: bool
     #: How the title writes its final number, if it ends in one.
@@ -645,6 +679,7 @@ def _numbered(title: str) -> _Numbered | None:
     book = final is not None and len(units) > 1 and units[-2].text == "book"
     if book:
         del units[-2]
+    book = book or (final is not None and units[-1].position)
     # A number alone says too little: "5" is not Pynchon's "V".
     if not any(unit.number for unit in units) or all(unit.number for unit in units):
         return None
@@ -672,6 +707,7 @@ def _numbered_runs(units: Sequence[_Unit], title: _Numbered) -> list[Span]:
             position += 1
         else:
             last = units[position - 1]
+            book = book or (title.style is not None and last.position)
             if title.style and book != title.book:
                 without = title.style if book else last.number and last.number.style
                 if without == "word":
@@ -751,20 +787,24 @@ def _counted(words: Sequence[NameWord], index: int) -> _Number | None:
     return number if number and number.value < 1000 else None
 
 
-def _several_books(words: Sequence[NameWord], left: Sequence[int]) -> Span | None:
+def _several_books(
+    words: Sequence[NameWord], left: Sequence[int], of_series: Collection[int]
+) -> Span | None:
     """Which words say that a release holds more than one book.
 
-    Only what nothing explains is asked: a library title may say "Omnibus".
+    Only what nothing explains is asked: a library title may say "Omnibus". At
+    ``of_series``, "Trilogy" names the series of the one book.
     """
 
     unexplained = frozenset(left)
     for index, word in enumerate(words):
-        if index in unexplained and word.text in _PACK_WORDS:
+        named = index in unexplained and index not in of_series
+        if named and word.text in _PACK_WORDS:
             return index, index + 1
         after = words[index + 1].text if index + 1 < len(words) else ""
-        if index in unexplained and word.text in {"box", "boxed"} and after == "set":
+        if named and word.text in {"box", "boxed"} and after == "set":
             return index, index + 2
-        if index in unexplained and word.text == "complete":
+        if named and word.text == "complete":
             # "Complete Dune Series": nothing unknown stands between.
             end = next((i for i in range(index + 1, len(words)) if i in unexplained), len(words))
             for other in range(index + 1, min(end + 1, len(words))):
@@ -788,13 +828,15 @@ def _book_range(words: Sequence[NameWord], index: int) -> Span | None:
     position = first.end
     joined = position < len(words) and words[position].text in {"to", "through", "thru", "and"}
     last = _counted(words, position + joined)
+    plural = words[index].text in _VOLUME_PLURALS
+    gap_re = _RANGE_GAP_RE if plural else _CLOSE_RANGE_GAP_RE
     if (
         last is not None
         and last.value > first.value
-        and (joined or _RANGE_GAP_RE.fullmatch(words[position].gap))
+        and (joined or gap_re.fullmatch(words[position].gap))
     ):
         return index, last.end
-    return (index, first.end) if words[index].text in _VOLUME_PLURALS else None
+    return (index, first.end) if plural else None
 
 
 def _one_part(words: Sequence[NameWord], left: Sequence[int]) -> Span | None:

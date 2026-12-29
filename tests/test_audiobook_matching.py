@@ -646,6 +646,12 @@ def test_a_word_like_a_numeral_is_not_a_position(position: str, word: str) -> No
         ("Room Twenty-One", "Room 20"),
         ("The Chosen One", "The Chosen Book 1"),
         ("The Chosen, Book One", "The Chosen One"),
+        # Written as a volume of "The Chosen".
+        ("The Chosen One", "The Chosen #1"),
+        ("The Chosen One", "The Chosen 01"),
+        ("The King and I", "The King Book One"),
+        ("The King and I", "The King 1"),
+        ("The King & I", "The King One"),
         # A number on its own says too little.
         ("V", "5"),
         ("The Thirteen", "13"),
@@ -738,6 +744,9 @@ def test_a_part_is_refused_as_one_part(name: str, said: str) -> None:
         "Frank Herbert - Dune (Book 2) MP3",
         "Frank Herbert - Dune 17CD MP3",
         "Frank Herbert - Dune Complete MP3",
+        "Frank Herbert - Dune Book 1 - 3 hours",
+        "Frank Herbert - Dune Chronicles Trilogy - Dune MP3",
+        "Frank Herbert - Dune Trilogy, Book 1 - Dune MP3",
     ],
 )
 def test_other_numbers_are_neither_a_pack_nor_a_part(name: str) -> None:
@@ -758,3 +767,36 @@ def test_a_title_that_says_pack_or_part_is_not_refused_for_it(title: str) -> Non
     assert _refusal(module, f"Frank Herbert - {title} Workbook MP3") == (
         "the name also says: workbook"
     )
+
+
+@pytest.mark.parametrize(
+    ("title", "position", "numbered", "name"),
+    [
+        ("The Chosen", "1", "The Chosen One", "The Chosen 1"),
+        ("The Chosen", "1", "The Chosen One", "The Chosen 01"),
+        ("The Chosen", "1", "The Chosen One", "The Chosen I"),
+        ("The Chosen", "1", "The Chosen One", "The Chosen 1 read by Scott Brick"),
+        ("The King", "1", "The King and I", "The King Book 1"),
+        ("The Jungle", "2", "The Jungle Book 2", "The Jungle 2"),
+    ],
+)
+def test_a_volume_of_one_book_is_not_another_book_ending_in_that_number(
+    title: str, position: str, numbered: str, name: str
+) -> None:
+    volume = _book(title=title, series=title, position=position)
+    module = _module(volume, _book("second", numbered, narrator="Simon Vance"))
+    release = f"Frank Herbert - {name} MP3"
+
+    assert _discovered(module, release) == ["dune"]
+    assert _refusal(module, release) is None
+    claim = _scoped(module, release, "second")
+    assert (
+        claim is None
+        or _mismatch(module, release, "second")
+        or _refusal(module, release, "second") is not None
+    )
+
+
+def test_a_decimal_position_is_not_read_from_a_numeral() -> None:
+    assert _refusal(_module(_monsters(MONSTERS)), f"Shirtaloon - {MONSTERS} XI.5 MP3") is not None
+    assert _discovered(_module(DUNE), f"Frank Herbert - Dune {'9' * 5000}") == ["dune"]
