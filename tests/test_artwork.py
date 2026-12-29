@@ -10,6 +10,7 @@ it refuses, and what it says when a provider has nothing — not urllib.
 from __future__ import annotations
 
 import asyncio
+import os
 import socket
 import threading
 import time
@@ -1117,3 +1118,67 @@ def test_in_flight_locks_are_released_after_sequential_and_concurrent_fetches(
     assert len(results) == 2
     assert len(fetch.urls) == 1
     assert service._in_flight == {}
+
+
+def _url(number: int) -> str:
+    return f"https://images.invalid/{number}.png"
+
+
+def _files(root: Path) -> set[str]:
+    return {path.name for path in root.glob("*/*")}
+
+
+def _age(root: Path, artwork: Artwork, seconds: int) -> None:
+    """Make a cached image look last used this long ago."""
+
+    then = time.time() - seconds
+    os.utime(root / artwork.digest[:2] / f"{artwork.digest}.png", (then, then))
+
+
+def test_a_limited_cache_drops_what_was_used_longest_ago(tmp_path: Path) -> None:
+    fetch = RecordingFetch()
+    service = ArtworkService(tmp_path, fetch=fetch, max_bytes=2 * len(PNG))
+    first, second = service.get(_url(1)), service.get(_url(2))
+    _age(tmp_path, first, 200)
+    _age(tmp_path, second, 100)
+    # Read again, the older one is now the one in use.
+    service.get(_url(1))
+
+    third = service.get(_url(3))
+
+    assert _files(tmp_path) == {f"{first.digest}.png", f"{third.digest}.png"}
+
+
+def test_a_limited_cache_clears_what_a_broken_write_left(tmp_path: Path) -> None:
+    left = tmp_path / "ab" / "abcd.png.pending"
+    left.parent.mkdir()
+    left.write_bytes(PNG)
+    service = ArtworkService(tmp_path, fetch=RecordingFetch(), max_bytes=10 * len(PNG))
+
+    stored = service.get(_url(1))
+
+    assert _files(tmp_path) == {f"{stored.digest}.png"}
+
+
+def test_a_cache_that_cannot_be_pruned_still_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    service = ArtworkService(tmp_path, fetch=RecordingFetch(), max_bytes=0)
+
+    def refuse(path: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(f"cannot remove {path} {missing_ok}")
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+
+    assert service.get(_url(1)).body == PNG
+    assert "pruned" in caplog.text
+
+
+def test_a_limited_cache_serves_concurrent_requests(tmp_path: Path) -> None:
+    service = ArtworkService(tmp_path, fetch=RecordingFetch(), max_bytes=3 * len(PNG))
+
+    with ThreadPoolExecutor(8) as pool:
+        served = list(pool.map(lambda n: service.get(_url(n % 12)).body, range(200)))
+
+    assert served == [PNG] * 200
+    assert len(_files(tmp_path)) <= 3

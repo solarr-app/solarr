@@ -149,7 +149,12 @@ from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.repairs import IncompleteCheck
-from solarr.request_browsing import BROWSED_HELD, BROWSED_LIFETIME, RequestBrowser
+from solarr.request_browsing import (
+    BROWSED_ARTWORK_BYTES,
+    BROWSED_HELD,
+    BROWSED_LIFETIME,
+    RequestBrowser,
+)
 from solarr.request_identity import HeldTitleFinder
 from solarr.request_settings import RequestDefaultSettings
 from solarr.request_status import RequestStatusService
@@ -1140,7 +1145,11 @@ def create_app(
                 metadata_providers,
                 browsed,
                 # A cache of its own: a held title's poster would load faster.
-                ArtworkService(database.parent / "request-artwork", fetch=artwork_fetch),
+                ArtworkService(
+                    database.parent / "request-artwork",
+                    fetch=artwork_fetch,
+                    max_bytes=BROWSED_ARTWORK_BYTES,
+                ),
             )
             request_status = RequestStatusService(
                 request_store,

@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
+import os
 import ssl
 import threading
 import time
@@ -63,6 +65,8 @@ __all__ = [
     "poster_url_of",
     "urlopen_artwork",
 ]
+
+logger = logging.getLogger(__name__)
 
 #: The only content types this host will store and serve. An allowlist rather
 #: than a denylist: whatever a provider answers with, what leaves here is an
@@ -242,6 +246,9 @@ class ArtworkService:
     After that one request tries again while the rest keep failing for as
     long as its fetch may take, so a recovering host is not met by every
     waiting request at once; a fetch from the host that succeeds clears it.
+
+    With ``max_bytes`` the cache is kept within that size, the images used
+    longest ago going first; without it, everything stays.
     """
 
     def __init__(
@@ -252,8 +259,13 @@ class ArtworkService:
         clock: Callable[[], float] = time.monotonic,
         host_fetches: int = ARTWORK_HOST_FETCHES,
         stall_seconds: float = ARTWORK_STALL_SECONDS,
+        max_bytes: int | None = None,
     ) -> None:
         self._root = root
+        self._max_bytes = max_bytes
+        #: Held over a write and the pruning after it, so a pruning sees no
+        #: half-written file of this service's own.
+        self._disk = threading.Lock()
         self._fetch = fetch
         self._clock = clock
         self._host_fetches = host_fetches
@@ -439,9 +451,14 @@ class ArtworkService:
     def _cached(self, digest: str) -> Artwork | None:
         for content_type, path in zip(ARTWORK_CONTENT_TYPES, self._paths(digest), strict=True):
             try:
-                return Artwork(content_type, path.read_bytes(), digest)
+                artwork = Artwork(content_type, path.read_bytes(), digest)
             except OSError:
                 continue
+            if self._max_bytes is not None:
+                # The modification time is when it was last used.
+                with suppress(OSError):
+                    os.utime(path)
+            return artwork
         return None
 
     def _store(self, artwork: Artwork) -> None:
@@ -451,8 +468,32 @@ class ArtworkService:
         # Written beside the destination and moved into place, so a torn write
         # never becomes a cache hit that serves half an image forever.
         pending = path.with_suffix(f"{suffix}.pending")
-        pending.write_bytes(artwork.body)
-        pending.replace(path)
+        with self._disk:
+            pending.write_bytes(artwork.body)
+            pending.replace(path)
+            if self._max_bytes is not None:
+                self._prune(self._max_bytes)
+
+    def _prune(self, limit: int) -> None:
+        """Remove what was used longest ago until the cache fits, best effort."""
+
+        try:
+            held: list[tuple[int, int, Path]] = []
+            for path in self._root.glob("*/*"):
+                if path.suffix == ".pending":
+                    # Left by a write that never finished.
+                    path.unlink()
+                    continue
+                found = path.stat()
+                held.append((found.st_mtime_ns, found.st_size, path))
+            total = sum(size for _, size, _ in held)
+            for _, size, path in sorted(held):
+                if total <= limit:
+                    break
+                path.unlink()
+                total -= size
+        except OSError as error:
+            logger.warning("the artwork cache %s could not be pruned: %s", self._root, error)
 
     @contextmanager
     def _lock(self, digest: str) -> Generator[None]:

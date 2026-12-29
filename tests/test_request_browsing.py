@@ -5,20 +5,28 @@ The host, its stores and its stubs are those of ``test_title_requests``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
 
 import anyio
 import pytest
+from anyio import to_thread
 from sqlalchemy import Engine, event
 
 from solarr.accounts import RequestAllowance
 from solarr.artwork import Artwork
-from solarr.request_browsing import RequestableTitle, RequestBrowser, SourceUnavailable
+from solarr.request_browsing import (
+    POSTER_LOOKUPS,
+    RequestableTitle,
+    RequestBrowser,
+    SourceUnavailable,
+)
 from solarr.storage.requests import NewRequest, TitleRequest
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -438,3 +446,107 @@ def test_a_request_fills_nothing_the_library_reads(host: _Host) -> None:
     host.runtime.discovery.resolve("movie", FILM)
 
     assert _asked() == 1
+
+
+def test_a_namespace_only_another_media_type_is_served_under_is_unknown(host: _Host) -> None:
+    user, _ = host.person()
+    # The stub serves films and series, and nothing under this namespace.
+    foreign = MetadataIdentifier("trakt", "78")
+    with pytest.raises(LookupError) as unknown:
+        _browser(host).title(user, "series", MetadataIdentifier("tvdb", "404"))
+
+    for ask in (
+        lambda: _browser(host).title(user, "series", foreign),
+        lambda: _poster(host, user, "series", foreign),
+    ):
+        with pytest.raises(LookupError) as refusal:
+            ask()
+        assert str(refusal.value) == str(unknown.value)
+
+    assert host.client.delete("/api/v1/metadata-providers/stub", headers=HEADERS).is_success
+    with pytest.raises(SourceUnavailable):
+        _browser(host).title(user, "series", foreign)
+
+
+def _listed(number: int) -> MetadataCandidate:
+    return MetadataCandidate(
+        MetadataKind.MOVIE,
+        MetadataIdentifier("tmdb", str(number)),
+        f"Film {number}",
+        poster_url=POSTER.remote_url,
+    )
+
+
+def test_the_posters_of_a_result_list_cost_no_lookups(host: _Host) -> None:
+    stubs.SOURCE.candidates = [_listed(1), _listed(2)]
+    user, _ = host.person()
+    _browser(host).search(user, "movie", "film")
+
+    for number in (1, 2):
+        identifier = MetadataIdentifier("tmdb", str(number))
+        assert _poster(host, user, "movie", identifier).body == IMAGE
+
+    assert stubs.SOURCE.lookups == []
+
+
+def test_a_remembered_poster_still_needs_permission(host: _Host) -> None:
+    stubs.SOURCE.candidates = [_listed(1)]
+    other, _ = host.person("alex")
+    user, _ = host.person()
+    identifier = MetadataIdentifier("tmdb", "1")
+    _browser(host).search(other, "movie", "film")
+
+    host.store.set_allowances(user, [RequestAllowance("movie", False, None)])
+    with pytest.raises(LookupError):
+        _poster(host, user, "movie", identifier)
+    with pytest.raises(LookupError):
+        _poster(host, other, "series", identifier)
+
+
+def test_only_so_many_poster_addresses_are_remembered(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("solarr.request_browsing.POSTERS_HELD", 1)
+    stubs.SOURCE.candidates = [_listed(1), _listed(2)]
+    user, _ = host.person()
+    _browser(host).search(user, "movie", "film")
+
+    _poster(host, user, "movie", MetadataIdentifier("tmdb", "2"))
+    assert stubs.SOURCE.lookups == []
+    with pytest.raises(LookupError):
+        _poster(host, user, "movie", MetadataIdentifier("tmdb", "1"))
+    assert stubs.SOURCE.lookups == [MetadataIdentifier("tmdb", "1")]
+
+
+def test_a_hanging_source_leaves_the_shared_threads_alone(host: _Host) -> None:
+    user, _ = host.person()
+    stubs.SOURCE.release = release = Event()
+
+    async def ask() -> tuple[float, int]:
+        posters = [
+            asyncio.create_task(
+                _browser(host).poster(user, "movie", MetadataIdentifier("tmdb", str(number)))
+            )
+            for number in range(10)
+        ]
+        # Long enough for every one that gets a thread to reach the source.
+        await asyncio.sleep(1)
+        borrowed = to_thread.current_default_thread_limiter().borrowed_tokens
+        asking = len(stubs.SOURCE.lookups)
+        release.set()
+        await asyncio.gather(*posters, return_exceptions=True)
+        return borrowed, asking
+
+    assert anyio.run(ask) == (0, POSTER_LOOKUPS)
+
+
+def test_the_request_side_artwork_is_bounded(
+    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("solarr.api.BROWSED_ARTWORK_BYTES", 0)
+    with _browsing(tmp_path, monkeypatch) as host:
+        _known(_film(images=(POSTER,)))
+        user, _ = host.person()
+
+        assert _poster(host, user, "movie", FILM).body == IMAGE
+        assert not list((tmp_path / "request-artwork").glob("*/*"))

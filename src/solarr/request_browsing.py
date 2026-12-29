@@ -9,9 +9,12 @@ neither does an answer come faster for a title the library asked about.
 from __future__ import annotations
 
 import logging
+from collections import OrderedDict
 from dataclasses import dataclass
+from threading import Lock
 
-from anyio import to_thread
+from anyio import CapacityLimiter, to_thread
+from anyio.lowlevel import RunVar
 
 from solarr.accounts import AccountService
 from solarr.artwork import Artwork, ArtworkFetchError, ArtworkService, poster_url_of
@@ -19,7 +22,7 @@ from solarr.discovery import DEFAULT_SEARCH_RESULTS, once_per_title
 from solarr.log_text import strip_urls
 from solarr.media import ItemGroup
 from solarr.media_types import MediaTypeDescriptor
-from solarr.metadata import AnswerCache, MetadataProviderService
+from solarr.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins import ActivationError
 from solarr.storage.requests import RequestStore, TitleRequest
 from solarr.title_requests import RequestRefused, RequestService
@@ -32,8 +35,11 @@ from solarr_plugin_api import (
 )
 
 __all__ = [
+    "BROWSED_ARTWORK_BYTES",
     "BROWSED_HELD",
     "BROWSED_LIFETIME",
+    "POSTERS_HELD",
+    "POSTER_LOOKUPS",
     "RequestBrowser",
     "RequestableTitle",
     "SourceUnavailable",
@@ -46,6 +52,15 @@ BROWSED_LIFETIME = 10 * 60.0
 #: Answers held at once: searches and titles. A series of a thousand episodes
 #: takes about 0.7 MB, so these stay under 100 MB even if all are that long.
 BROWSED_HELD = 128
+#: Disk the requesters' posters may take: anyone may walk ids.
+BROWSED_ARTWORK_BYTES = 256 * 1024 * 1024
+#: Poster addresses remembered from what requesters searched.
+POSTERS_HELD = 2048
+#: Posters looked up at once, on threads apart from the pool the host's reads
+#: run in, so a source that hangs holds up only posters.
+POSTER_LOOKUPS = 4
+
+_LOOKUPS: RunVar[CapacityLimiter] = RunVar("request_poster_lookups")
 
 #: The one refusal for what does not exist and what may not be seen.
 _NOT_FOUND = "no such title"
@@ -88,6 +103,9 @@ class RequestBrowser:
         self._providers = providers
         self._answers = answers
         self._artwork = artwork
+        self._guard = Lock()
+        #: (media type, identifier) to the address a source listed.
+        self._posters: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
 
     def search(self, user_id: int, kind: str, term: str) -> tuple[MetadataCandidate, ...]:
         """What the sources list for a term, each title from one of them.
@@ -107,7 +125,9 @@ class RequestBrowser:
         except _SOURCE_FAILURES as error:
             raise self._unavailable(f"searching for {kind} titles", error) from None
         # No title is held as far as this choice knows.
-        return once_per_title(found, {})
+        offered = once_per_title(found, {})
+        self._remember(kind, offered)
+        return offered
 
     def title(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> RequestableTitle:
         """One title from its source.
@@ -125,6 +145,8 @@ class RequestBrowser:
         lookup = MetadataLookup(descriptor.metadata_kind, identifier)
         try:
             _, metadata = self._providers.resolve_with_provider(lookup, answers=self._answers)
+        except UnservedNamespace:
+            raise LookupError(_NOT_FOUND) from None
         except _SOURCE_FAILURES as error:
             named = f"{kind} {identifier.namespace}:{identifier.value!r}"
             raise self._unavailable(f"looking up {named}", error) from None
@@ -143,13 +165,39 @@ class RequestBrowser:
     async def poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
         """The poster of a title :meth:`title` answers for; ``LookupError`` for none."""
 
-        title = await to_thread.run_sync(self.title, user_id, kind, identifier)
-        if not (url := poster_url_of(title.metadata)):
+        url = await to_thread.run_sync(self._listed_poster, user_id, kind, identifier)
+        if url is None:
+            try:
+                limiter = _LOOKUPS.get()
+            except LookupError:
+                limiter = CapacityLimiter(POSTER_LOOKUPS)
+                _LOOKUPS.set(limiter)
+            title = await to_thread.run_sync(self.title, user_id, kind, identifier, limiter=limiter)
+            url = poster_url_of(title.metadata)
+        if not url:
             raise LookupError(_NOT_FOUND)
         try:
             return await self._artwork.serve(url)
         except ArtworkFetchError as error:
             raise self._unavailable("fetching a poster", error) from None
+
+    def _remember(self, kind: str, candidates: tuple[MetadataCandidate, ...]) -> None:
+        with self._guard:
+            for candidate in candidates:
+                if candidate.poster_url:
+                    self._posters[kind, candidate.identifier] = candidate.poster_url
+                    self._posters.move_to_end((kind, candidate.identifier))
+            while len(self._posters) > POSTERS_HELD:
+                self._posters.popitem(last=False)
+
+    def _listed_poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> str | None:
+        """The address a search listed, for a person who may request the type."""
+
+        self._media_type(kind)
+        if not self._may_request(user_id, kind):
+            return None
+        with self._guard:
+            return self._posters.get((kind, identifier))
 
     def _media_type(self, kind: str) -> MediaTypeDescriptor:
         try:

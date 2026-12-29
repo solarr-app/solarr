@@ -31,6 +31,7 @@ __all__ = [
     "InstanceStatus",
     "MetadataProviderService",
     "NoMetadataSource",
+    "UnservedNamespace",
 ]
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,10 @@ ANSWERS_HELD = 16
 
 class NoMetadataSource(LookupError):
     """No enabled instance could answer this, running or not."""
+
+
+class UnservedNamespace(LookupError):
+    """Sources look up this media type, and none of them under this namespace."""
 
 
 class MetadataProviderService(PluginInstanceService[MetadataProvider]):
@@ -198,7 +203,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         required = frozenset({"lookup", request.kind.value, request.identifier.namespace})
         keys = self.capable_keys(required)
         if not keys:
-            raise LookupError(
+            # One that would serve the pair but is not running is a failure.
+            unserved = not self._has_enabled_source(
+                required, unknown=True
+            ) and self._has_enabled_source(frozenset({"lookup", request.kind.value}), unknown=False)
+            raise (UnservedNamespace if unserved else LookupError)(
                 "no enabled metadata provider is configured for "
                 f"{request.kind.value}/{request.identifier.namespace} lookup"
             )
