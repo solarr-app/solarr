@@ -1,7 +1,10 @@
 /**
- * Audiobooks through the browser: found by a stubbed Audible, added, imported
- * from folders (one book of forty files, loose files grouped by hand) and read
- * back with a file missing, then the settings pages that name them.
+ * Audiobooks through the browser. The kind starts off, so no page names it;
+ * switched on in General settings they all do, without a reload. Then a book is
+ * found by a stubbed Audible, added, imported from folders (one book of forty
+ * files, loose files grouped by hand) and read back with a file missing, the
+ * settings pages that name it are pictured, and one is searched for by hand and
+ * grabbed from a stubbed indexer into a stubbed download client.
  *
  * Pictures are for a person to look at; what a picture cannot settle is asserted.
  */
@@ -65,6 +68,63 @@ async function catalog() {
   return { close: () => server.close(), url: `http://127.0.0.1:${server.address().port}` }
 }
 
+async function listening(handler) {
+  const server = createServer(handler)
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return { close: () => server.close(), url: `http://127.0.0.1:${server.address().port}` }
+}
+
+const WANTED = 'Frank Herbert - Dune (Unabridged) read by Scott Brick [M4B]'
+const SEQUEL = 'Frank Herbert - Dune Messiah (Unabridged) read by Scott Brick [M4B]'
+
+/** A Newznab indexer holding the book and its sequel, noting the categories it was asked for. */
+async function newznab() {
+  const asked = []
+  // A post date stays what it was, however often it is read.
+  const posted = new Date(Date.now() - 86_400_000).toUTCString()
+  const server = await listening((request, response) => {
+    const url = new URL(request.url, 'http://stub')
+    response.writeHead(200, { 'Content-Type': 'application/xml' })
+    if (url.searchParams.get('t') === 'caps') {
+      response.end('<caps><searching><search available="yes"/></searching></caps>')
+      return
+    }
+    asked.push(url.searchParams.get('cat'))
+    const items = [WANTED, SEQUEL].map((title, index) => `<item><title>${title}</title>
+      <guid>${server.url}/nzb/${index}</guid><link>${server.url}/nzb/${index}</link>
+      <pubDate>${posted}</pubDate>
+      <enclosure url="${server.url}/nzb/${index}" length="1200000000" type="application/x-nzb"/>
+      <newznab:attr name="category" value="3030"/></item>`)
+    response.end(`<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>${items.join('')}</channel></rss>`)
+  })
+  return { ...server, asked }
+}
+
+/** A SABnzbd that takes one job and reports it half downloaded. */
+async function sabnzbd() {
+  const added = []
+  const server = await listening((request, response) => {
+    const query = new URL(request.url, 'http://stub').searchParams
+    const mode = query.get('mode')
+    const slots = added.map((name) => ({
+      nzo_id: 'SABnzbd_nzo_verify', filename: name, status: 'Downloading', cat: 'solarr',
+      percentage: '50', mb: '1144', mbleft: '572', timeleft: '0:10:00',
+    }))
+    if (mode === 'addurl') added.push(query.get('nzbname'))
+    const body = {
+      addurl: { status: true, nzo_ids: ['SABnzbd_nzo_verify'] },
+      get_cats: { categories: ['*', 'solarr'] },
+      get_files: { files: [] },
+      history: { history: { slots: [] } },
+      queue: { queue: { paused: false, slots } },
+      version: { version: '4.3.0' },
+    }[mode] ?? { status: true }
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify(body))
+  })
+  return { ...server, added }
+}
+
 async function send(method, path, body) {
   const answer = await fetch(`${stack.solarr}/api/v1${path}`, {
     method,
@@ -84,7 +144,11 @@ export async function audiobooks(page, outDirectory) {
   async function shot(name, { fullPage = true } = {}) {
     // The page column scrolls, not the document: a tall window shows all of it.
     if (fullPage) await page.setViewportSize({ width: size.width, height: phone ? 3200 : 1800 })
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    // The document, or the column that scrolls in its place.
+    const wide = await page.evaluate(() => Math.max(
+      document.documentElement.scrollWidth - innerWidth,
+      ...[...document.querySelectorAll('main, [role="dialog"]')].map((node) => node.scrollWidth - node.clientWidth),
+    ))
     if (wide > 0) overflowing.push(`${name} by ${wide}px`)
     await page.screenshot({ path: `${outDirectory}/audiobooks-${name}.png`, animations: 'disabled' })
     if (fullPage) await page.setViewportSize(size)
@@ -101,12 +165,152 @@ export async function audiobooks(page, outDirectory) {
     if (await page.evaluate(() => document.activeElement === document.body)) lost.push(after)
   }
 
+  // Expected, and no business of this check: the browser logs the refused search
+  // it provokes and the covers the seeded titles do not have, and every load logs
+  // the Content Security Policy refusing one inline script, on any page.
+  const errors = []
+  const onConsole = (message) => {
+    if (message.type() !== 'error') return
+    const at = message.location().url
+    if (/status of 404/.test(message.text()) && /\/api\/v1\/(releases\?|library\/.*\/poster)/.test(at)) return
+    if (message.text().startsWith('Executing inline script violates')) return
+    errors.push(`${message.text()} (${at})`)
+  }
+  const onPageError = (error) => errors.push(String(error))
+  page.on('console', onConsole)
+  page.on('pageerror', onPageError)
+
+  /** To another page of the running app, as a link does: no reload. */
+  async function go(path) {
+    await page.evaluate((to) => window.history.pushState(null, '', to), path)
+    await page.waitForURL((url) => url.pathname === path)
+  }
+  /** What the Media type filter offers; closed again, focus back on it. */
+  async function mediaTypes() {
+    const trigger = page.getByRole('main').getByRole('button', { name: /Media type/ })
+    const folded = page.getByRole('main').getByRole('button', { name: /^Filters/ })
+    await trigger.or(folded).first().waitFor()
+    if (!await trigger.isVisible()) await press(folded)
+    await press(trigger)
+    const options = page.getByRole('listbox').getByRole('option')
+    await options.first().waitFor()
+    const names = await options.allInnerTexts()
+    await page.keyboard.press('Escape')
+    await page.getByRole('listbox').waitFor({ state: 'hidden' })
+    await page.waitForTimeout(100)
+    if (!await trigger.evaluate((node) => node === document.activeElement)) {
+      lost.push('closing the Media type list')
+    }
+    return names.map((name) => name.trim())
+  }
+  async function silent(where) {
+    const said = await page.getByRole('main').innerText()
+    if (/audiobook/i.test(said)) throw new Error(`${where} names audiobooks while they are off: ${said.match(/.*audiobook.*/i)[0]}`)
+  }
+  /** The five places that show a kind, each as it stands with audiobooks on or off. */
+  async function places(on) {
+    const state = on ? 'on' : 'off'
+    const expectKind = (names, where) => {
+      if (names.includes('Audiobook') !== on) throw new Error(`${where} offers ${names.join(', ')} with audiobooks ${state}`)
+    }
+    const main = page.getByRole('main')
+
+    await go('/add')
+    await page.getByRole('searchbox', { name: 'Title' }).waitFor()
+    expectKind(await mediaTypes(), 'Add')
+    if (!on) await silent('Add')
+    await shot(`kind-${state}-add`)
+
+    await go('/library')
+    await main.getByRole('link', { name: /Bounded Series|Synthetic/ }).first().waitFor()
+    expectKind(await mediaTypes(), 'Library')
+    if (!on) await silent('Library')
+    await shot(`kind-${state}-library`, { fullPage: false })
+
+    await go('/settings/media-management')
+    await page.getByRole('form', { name: /Movies/ }).waitFor()
+    const schemes = await page.getByRole('form', { name: /Audiobooks/ }).count()
+    if (schemes !== (on ? 1 : 0)) throw new Error(`${schemes} audiobook naming schemes with audiobooks ${state}`)
+    if (!on) await silent('Naming')
+    await shot(`kind-${state}-naming`)
+
+    await go('/settings/profiles')
+    const adding = page.getByRole('button', { name: 'Add a profile', exact: true })
+    await adding.waitFor()
+    if (!on) await silent('Quality profiles')
+    await shot(`kind-${state}-profiles`)
+    await press(adding)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).waitFor()
+    const type = dialog.getByRole('button', { name: /Quality type/ })
+    // With one quality type on the host, there is nothing to choose between.
+    let types = []
+    if (await type.count() > 0) {
+      await press(type)
+      types = await page.getByRole('listbox').getByRole('option').allInnerTexts()
+      await page.keyboard.press('Escape')
+      await page.getByRole('listbox').waitFor({ state: 'hidden' })
+      // Escape again only once the dialog has its focus back.
+      await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]') !== null)
+      await page.waitForTimeout(100)
+    }
+    if (types.some((name) => name.trim() === 'Audiobook') !== on) {
+      throw new Error(`a new profile offers the types ${types.join(', ')} with audiobooks ${state}`)
+    }
+    if (!on && /audiobook/i.test(await dialog.innerText())) throw new Error('a new profile names audiobooks while they are off')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+
+    await go('/settings/formats')
+    await main.getByText('Verify Video', { exact: true }).first().waitFor()
+    const spoken = await main.getByText('Verify Spoken', { exact: true }).count()
+    if ((spoken > 0) !== on) throw new Error(`the audiobook format shows ${spoken} times with audiobooks ${state}`)
+    if (!on) await silent('Custom formats')
+    await shot(`kind-${state}-formats`)
+  }
+
   const audible = await catalog()
+  const indexer = await newznab()
+  const client = await sabnzbd()
   try {
+    for (const [name, mediaKinds] of [['Verify Video', ['movie', 'tv']], ['Verify Spoken', ['audiobook']]]) {
+      await send('POST', '/custom-formats', {
+        name,
+        media_kinds: mediaKinds,
+        specifications: [{ kind: 'release-title', parameters: { pattern: 'verify' } }],
+      })
+    }
+
+    // Off, as a host starts: nothing names the kind.
+    await open(page, `${stack.solarr}/library`)
+    await page.evaluate(() => { window.verifyNotReloaded = true })
+    await places(false)
+
+    await go('/settings/general')
+    const kindSwitch = page.getByRole('checkbox', { name: 'Audiobooks (beta)', exact: true })
+    await kindSwitch.waitFor()
+    if (await kindSwitch.isChecked()) throw new Error('audiobooks start switched on')
+    await shot('general-off')
+    await press(kindSwitch, 'Space')
+    await press(page.getByRole('main').getByRole('button', { name: 'Save', exact: true }))
+    await page.getByText('Setting saved.', { exact: true }).first().waitFor()
+    await focused('switching audiobooks on')
+    await shot('general-on')
+
+    // Switching on brought Audible with it.
+    await go('/settings/metadata-sources')
+    await page.getByRole('main').getByText('Audible', { exact: true }).first().waitFor()
+    await shot('metadata-sources')
+    const brought = (await send('GET', '/metadata-providers')).filter((one) => one.plugin_id === 'org.solarr.audible')
+    if (brought.length !== 1) throw new Error(`switching on left ${brought.length} Audible sources`)
+
+    await places(true)
+    if (!await page.evaluate(() => window.verifyNotReloaded === true)) throw new Error('the page was reloaded')
+
     const root = `${library}/audiobooks`
     mkdirSync(root, { recursive: true })
     await send('POST', '/root-folders', { path: root })
-    // A new host may come with public sources; this check asks no one outside.
+    // The check asks its own catalogue in Audible's place, and no one outside.
     for (const provider of await send('GET', '/metadata-providers')) {
       await send('DELETE', `/metadata-providers/${provider.key}`)
     }
@@ -315,12 +519,98 @@ export async function audiobooks(page, outDirectory) {
     await naming.waitFor()
     await naming.scrollIntoViewIfNeeded()
     await shot('naming')
+    // Tall, so the sticky top bar does not lie across the panel.
+    await page.setViewportSize({ width: size.width, height: phone ? 3200 : 1800 })
     await naming.screenshot({ path: `${outDirectory}/audiobooks-naming-panel.png`, animations: 'disabled' })
+    await page.setViewportSize(size)
 
+    // A book with no file is searched for by hand. The indexer stands as a
+    // synced one does, searching no audiobooks until a person says which.
+    let wanted = null
+    for (const row of titles.filter((one) => one.title === 'Dune')) {
+      if ((await send('GET', `/item-files?target=audiobook/${row.key}`)).length === 0) wanted = row
+    }
+    if (wanted === null) throw new Error('no Dune without a file is left to search for')
+    await send('POST', '/indexers', {
+      name: 'Verify Newznab',
+      plugin_id: 'org.solarr.newznab',
+      configuration: { url: indexer.url, api_key: 'unused', audiobook_categories: 'none' },
+    })
+    await send('POST', '/download-clients', {
+      name: 'Verify SABnzbd',
+      plugin_id: 'org.solarr.sabnzbd',
+      configuration: { url: client.url, api_key: 'unused', category: 'solarr' },
+    })
+    const bookPath = `/library/audiobook/${wanted.key}`
+    await open(page, `${stack.solarr}${bookPath}`)
+    const byHandButton = page.getByRole('button', { name: 'Search by hand', exact: true })
+    const search = page.getByRole('dialog', { name: /^Search by hand for Dune/ })
+    await press(byHandButton)
+    await search.getByText('no indexer searches for this kind of title; set its categories in Settings', { exact: false }).waitFor()
+    const toIndexers = search.getByRole('link', { name: 'Open indexer settings', exact: true })
+    await shot('search-no-indexer', { fullPage: false })
+    await press(toIndexers)
+    await page.waitForURL((url) => url.pathname === '/settings/indexers')
+
+    await press(page.getByRole('button', { name: /^Edit Verify Newznab/ }))
+    const editor = page.getByRole('dialog')
+    const categories = editor.getByLabel('Audiobook categories')
+    if (await categories.inputValue() !== 'none') throw new Error('the indexer does not show it searches no audiobooks')
+    await categories.fill('3030')
+    await categories.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+    await shot('indexer-categories', { fullPage: false })
+    await press(editor.getByRole('button', { name: 'Save', exact: true }))
+    await editor.waitFor({ state: 'hidden' })
+
+    await go(bookPath)
+    await press(byHandButton)
+    const releases = search.getByTestId('release-candidates')
+    const grab = search.getByRole('button', { name: `Grab ${WANTED}`, exact: true })
+    await grab.waitFor()
+    const said = async (title) => releases
+      .locator('li, tr')
+      .filter({ has: page.getByRole('button', { name: `Grab ${title}`, exact: true }) })
+      .first()
+      .innerText()
+    for (const [title, verdict] of [[WANTED, 'Accepted'], [SEQUEL, 'Not what was asked for']]) {
+      const row = await said(title)
+      if (!row.includes(verdict)) throw new Error(`${title} is not ${verdict}: ${row}`)
+    }
+    if (indexer.asked.some((asked) => asked !== '3030')) {
+      throw new Error(`the indexer was asked for categories ${indexer.asked.join(' | ')}`)
+    }
+    const why = search.getByRole('button', { name: `Details for ${SEQUEL}`, exact: true })
+    await press(why)
+    await search.getByText('the name also says: messiah', { exact: true }).waitFor()
+    await shot('search-releases', { fullPage: false })
+    const sideways = await search.evaluate((node) =>
+      [node, ...node.querySelectorAll('*')].some(
+        (one) => ['auto', 'scroll'].includes(getComputedStyle(one).overflowX) && one.scrollWidth > one.clientWidth + 1,
+      ),
+    )
+    if (sideways) throw new Error('the releases scroll sideways inside the dialog')
+
+    await press(grab)
+    const download = search.getByRole('link', { name: `Open in Downloads: ${WANTED}`, exact: true })
+    await download.waitFor()
+    await page.waitForTimeout(300)
+    if (!await download.evaluate((node) => node === document.activeElement)) lost.push('grabbing')
+    if (client.added.join() !== WANTED) throw new Error(`the client was given ${client.added.join(' | ')}`)
+    await shot('search-grabbed', { fullPage: false })
+    await page.keyboard.press('Enter')
+    await page.waitForURL((url) => url.pathname === '/queue')
+    await page.getByRole('main').getByText(WANTED, { exact: false }).first().waitFor()
+    await shot('queue')
+
+    if (errors.length > 0) throw new Error(`browser errors: ${errors.join(' | ')}`)
     if (lost.length > 0) throw new Error(`focus was lost after ${[...new Set(lost)].join(', ')}`)
     if (overflowing.length > 0) throw new Error(`pages overflow: ${overflowing.join(', ')}`)
-    return { books: titles.length, phone, imported: true, incomplete: true }
+    return { books: titles.length, phone, imported: true, incomplete: true, grabbed: WANTED, asked: indexer.asked }
   } finally {
+    page.off('console', onConsole)
+    page.off('pageerror', onPageError)
     audible.close()
+    indexer.close()
+    client.close()
   }
 }
