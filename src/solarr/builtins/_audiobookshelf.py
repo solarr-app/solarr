@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -42,8 +43,11 @@ from ._http import (
 )
 
 _ITEM_PAGE_SIZE = 500
-_SESSION_PAGE_SIZE = 1000
+# Each session repeats its book's metadata, description included.
+_SESSION_PAGE_SIZE = 250
 _MAX_SESSIONS = 200_000
+# An account's answer holds all its progress, podcast episodes too, unpaged.
+_ACCOUNT_RESPONSE_LIMIT = 16 * 1024 * 1024
 
 
 class AudiobookshelfMediaServer:
@@ -87,6 +91,7 @@ class AudiobookshelfMediaServer:
                     _ITEM_PAGE_SIZE,
                     "results",
                     _MAX_ITEMS,
+                    _MAX_PAGES,
                 )
                 for key in self._book_libraries()
             ]
@@ -98,6 +103,7 @@ class AudiobookshelfMediaServer:
                 _SESSION_PAGE_SIZE,
                 "sessions",
                 _MAX_SESSIONS,
+                math.ceil(_MAX_SESSIONS / _SESSION_PAGE_SIZE),
             )
         pages = len(users) + sum(listing.pages for listing in (*libraries, sessions))
         budget = min(_SCAN_TIMEOUT_LIMIT, _SCAN_BASE_TIMEOUT + pages * _SCAN_PAGE_ALLOWANCE)
@@ -105,7 +111,7 @@ class AudiobookshelfMediaServer:
             books = _books([self._all(listing) for listing in libraries])
             history = _History(books)
             for user in users:
-                account = self._object(f"api/users/{quote(user, safe='')}")
+                account = self._object(f"api/users/{quote(user, safe='')}", _ACCOUNT_RESPONSE_LIMIT)
                 for row in _rows(account, "mediaProgress"):
                     history.progress(row)
             for row in self._all(sessions).values():
@@ -124,16 +130,22 @@ class AudiobookshelfMediaServer:
         return result
 
     def _listing(
-        self, path: str, query: Mapping[str, str | int], size: int, key: str, limit: int
+        self,
+        path: str,
+        query: Mapping[str, str | int],
+        size: int,
+        key: str,
+        limit: int,
+        max_pages: int,
     ) -> _Listing:
         """A paged listing, with its first page read."""
 
-        listing = _Listing(path, query, key, size)
+        listing = _Listing(path, query, key, size, max_pages)
         total, listing.first = self._page(listing, 0)
         if total > limit:
             raise ValueError(f"Audiobookshelf {key} exceed the item limit")
         listing.total = total
-        if listing.pages > _MAX_PAGES:
+        if listing.pages > max_pages:
             raise ValueError(f"Audiobookshelf {key} exceed the page limit")
         return listing
 
@@ -142,7 +154,7 @@ class AudiobookshelfMediaServer:
         page = listing.first
         number = 1
         while len(rows) < listing.total:
-            if not page or number >= _MAX_PAGES:
+            if not page or number >= listing.max_pages:
                 raise ValueError(f"Audiobookshelf {listing.key} ended before their reported total")
             total, page = self._page(listing, number)
             if total != listing.total:
@@ -164,14 +176,14 @@ class AudiobookshelfMediaServer:
             raise ValueError(f"Audiobookshelf returned an inconsistent {listing.key} page")
         return total, rows
 
-    def _object(self, path: str) -> JsonObject:
+    def _object(self, path: str, limit: int = _RESPONSE_LIMIT) -> JsonObject:
         request = Request(
             f"{self._base_url}/{path}",
             headers={"Accept": "application/json", "Authorization": f"Bearer {self._api_key}"},
             method="GET",
         )
         with credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT) as response:
-            payload = read_capped(response, limit=_RESPONSE_LIMIT, source="Audiobookshelf")
+            payload = read_capped(response, limit=limit, source="Audiobookshelf")
         result = json_object(json.loads(payload))
         if result is None:
             raise ValueError("Audiobookshelf returned an invalid response")
@@ -184,6 +196,7 @@ class _Listing:
     query: Mapping[str, str | int]
     key: str
     size: int
+    max_pages: int
     total: int = 0
     first: list[object] = field(default_factory=list[object])
 
@@ -230,15 +243,20 @@ class _History:
             raise ValueError("Audiobookshelf returned an invalid progress row")
         if row.get("mediaItemType") == "podcastEpisode":
             return
+        where = (
+            f"progress {text(row.get('id'))}"
+            if text(row.get("id"))
+            else f"progress for item {text(row.get('libraryItemId') or row.get('mediaItemId'))}"
+        )
         finished = _boolean(row, "isFinished")
         # Audiobookshelf stores no finish date for an unfinished book, and no
         # ebook position for one never read.
         finished_at = row.get("finishedAt")
         if finished_at is not None:
-            _number(finished_at)
-        amounts = [_number(row.get("currentTime")), _number(row.get("progress"))]
+            _number(row, "finishedAt", where)
+        amounts = [_number(row, "currentTime", where), _number(row, "progress", where)]
         if row.get("ebookProgress") is not None:
-            amounts.append(_number(row["ebookProgress"]))
+            amounts.append(_number(row, "ebookProgress", where))
         book = self._joined(row.get("libraryItemId"), row.get("mediaItemId"))
         if book is not None and (finished or finished_at is not None or any(amounts)):
             self._heard.add(book.id)
@@ -247,9 +265,13 @@ class _History:
         if row.get("mediaType") == "podcast":
             return
         # Audiobookshelf writes a time listened of zero as null.
-        listened = row.get("timeListening")
-        time_listening = 0.0 if listened is None and "timeListening" in row else _number(listened)
-        position = _number(row.get("currentTime"))
+        where = f"session {text(row.get('id'))}"
+        time_listening = (
+            0.0
+            if row.get("timeListening") is None and "timeListening" in row
+            else _number(row, "timeListening", where)
+        )
+        position = _number(row, "currentTime", where)
         book = self._joined(row.get("libraryItemId"), row.get("bookId"))
         metadata = row.get("mediaMetadata")
         described = json_object(metadata)
@@ -312,14 +334,20 @@ def _book(item_id: str, row: JsonObject) -> _Book:
     media_id = text(media.get("id"))
     if not media_id:
         raise ValueError("Audiobookshelf returned an invalid item")
+    where = f"item {item_id}"
+    added = _number(row, "addedAt", where)
+    try:
+        added_at = datetime.fromtimestamp(added / 1000, UTC)
+    except (OverflowError, ValueError, OSError):
+        raise _invalid_number("addedAt", where) from None
     return _Book(
         item_id,
         media_id,
         _optional_text(metadata, "title"),
         _optional_text(metadata, "asin"),
-        datetime.fromtimestamp(_number(row.get("addedAt")) / 1000, UTC),
+        added_at,
         any(text(tag).casefold() == "keep" for tag in cast(list[object], tags)),
-        _number(media.get("numAudioFiles")) > 0,
+        _number(media, "numAudioFiles", where) > 0,
         # Both are read, so that a malformed one is never skipped.
         any([_boolean(row, "isMissing"), _boolean(row, "isInvalid")]),
     )
@@ -345,15 +373,21 @@ def _by_id(values: list[object], what: str) -> dict[str, JsonObject]:
     return result
 
 
-def _number(value: object) -> float:
+def _number(row: JsonObject, key: str, where: str) -> float:
+    value = row.get(key)
     if (
         not isinstance(value, int | float)
         or isinstance(value, bool)
-        or not math.isfinite(value)
-        or value < 0
+        # Also refuses NaN, infinity and an integer too large for a float.
+        or not 0 <= value <= sys.float_info.max
     ):
-        raise ValueError("Audiobookshelf returned an invalid number")
+        raise _invalid_number(key, where)
     return float(value)
+
+
+def _invalid_number(key: str, where: str) -> ValueError:
+    # Upstream stores what clients send, so say which row to repair.
+    return ValueError(f"Audiobookshelf returned an invalid number: {key} of {where}")
 
 
 def _boolean(row: JsonObject, key: str) -> bool:

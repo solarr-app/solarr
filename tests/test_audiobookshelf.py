@@ -102,8 +102,8 @@ class _World:
     failing: tuple[str, ...] = ()
     #: What a listing's total gains on every page after the first.
     drift: dict[str, int] = field(default_factory=dict)
-    #: A listing that reports more rows than it ever serves.
-    short: str = ""
+    #: What a listing says its total is, whatever it serves.
+    reported: dict[str, int] = field(default_factory=dict)
     delay: float = 0.0
     repeated_user: bool = False
 
@@ -149,8 +149,7 @@ class _Handler(QuietHandler):
         world = type(self).world
         size, page = int(query[size_name]), int(query["page"])
         total = len(rows) + (world.drift.get(name, 0) if page else 0)
-        if world.short == name:
-            total = len(rows) + 1
+        total = world.reported.get(name, total)
         self._json({key: rows[page * size : (page + 1) * size], "total": total})
 
     def _json(self, value: object) -> None:
@@ -327,7 +326,7 @@ def test_incomplete_session_paging_fails_the_snapshot(
 ) -> None:
     monkeypatch.setattr(_audiobookshelf, "_SESSION_PAGE_SIZE", 2)
     world.sessions = [_session(1, str(row)) for row in range(3)]
-    world.short = "sessions"
+    world.reported = {"sessions": 4}
 
     with pytest.raises(ValueError, match="ended before"):
         _adapter(url).snapshot()
@@ -340,6 +339,114 @@ def test_too_many_sessions_fail_the_snapshot(
     world.sessions = [_session(1, "1"), _session(1, "2")]
 
     with pytest.raises(ValueError, match="limit"):
+        _adapter(url).snapshot()
+
+
+def test_sessions_are_read_250_to_a_page_past_200_pages(world: _World, url: str) -> None:
+    # One row more than the 200 pages the other listings stop at. Podcast
+    # sessions with nothing but what is read keep this quick.
+    world.sessions = [{"id": str(row), "mediaType": "podcast"} for row in range(50_000)]
+    world.sessions.append(_session(2, "last"))
+
+    assert _watched(url)["item-2"] is True
+    assert _paths("/api/sessions") == [
+        f"/api/sessions?sort=createdAt&itemsPerPage=250&page={page}" for page in range(201)
+    ]
+
+
+@pytest.mark.parametrize(("total", "message"), ((200_000, "ended before"), (200_001, "limit")))
+def test_up_to_200_000_sessions_are_accepted(
+    world: _World, url: str, total: int, message: str
+) -> None:
+    world.reported = {"sessions": total}
+
+    with pytest.raises(ValueError, match=message):
+        _adapter(url).snapshot()
+
+
+def test_one_accounts_progress_may_pass_the_usual_response_limit(world: _World, url: str) -> None:
+    world.progress["root"] = [_progress(1, currentTime=5, displayTitle="x" * 5_000_000)]
+
+    assert _watched(url)["item-1"] is True
+
+    world.sessions = [_session(1, displayTitle="x" * 5_000_000)]
+
+    with pytest.raises(ValueError, match="exceeded"):
+        _adapter(url).snapshot()
+
+
+def test_a_progress_row_that_joins_no_item_is_ignored(world: _World, url: str) -> None:
+    world.progress["root"] = [
+        _progress(9, isFinished=True, currentTime=60),
+    ]
+
+    assert _watched(url) == {"item-1": False, "item-2": False}
+
+
+def test_an_unplayed_session_that_names_nothing_leaves_books_unheard(
+    world: _World, url: str
+) -> None:
+    world.sessions = [
+        _session(
+            9,
+            libraryItemId="gone",
+            bookId="gone",
+            mediaMetadata=None,
+            timeListening=None,
+            currentTime=0,
+        )
+    ]
+
+    assert _watched(url) == {"item-1": False, "item-2": False}
+
+
+@pytest.mark.parametrize(
+    ("place", "name", "where"),
+    (
+        ("progress", "currentTime", "progress progress-1"),
+        ("unnamed", "progress", "progress for item item-1"),
+        ("session", "timeListening", "session session-1"),
+        ("item", "addedAt", "item item-1"),
+        ("media", "numAudioFiles", "item item-1"),
+    ),
+)
+def test_a_refused_number_is_logged_with_its_field_and_row(
+    world: _World,
+    url: str,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    place: str,
+    name: str,
+    where: str,
+) -> None:
+    named = _progress(1, id="progress-1")
+    unnamed = _progress(1)
+    session = _session(1)
+    item = world.items["books"][0]
+    rows = {
+        "progress": named,
+        "unnamed": unnamed,
+        "session": session,
+        "item": item,
+        "media": item["media"],
+    }
+    rows[place][name] = -12345
+    world.progress["root"] = [unnamed if place == "unnamed" else named]
+    world.sessions = [session]
+
+    with caplog.at_level(logging.INFO, logger="solarr.media_servers"):
+        _snapshot_through_the_host(tmp_path, url)
+
+    assert f"invalid number: {name} of {where}" in caplog.text
+    assert "-12345" not in caplog.text
+    assert _SECRET not in caplog.text
+    assert "Book 1" not in caplog.text
+
+
+def test_an_added_date_beyond_the_calendar_names_its_item(world: _World, url: str) -> None:
+    world.items["books"][0]["addedAt"] = 10**20
+
+    with pytest.raises(ValueError, match="addedAt of item item-1"):
         _adapter(url).snapshot()
 
 
@@ -561,10 +668,9 @@ class _RedirectHandler(QuietHandler):
         self.end_headers()
 
 
-def test_key_is_redacted_and_never_follows_a_redirect(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    _RedirectHandler.calls = 0
+def _snapshot_through_the_host(tmp_path: Path, address: str) -> None:
+    """Expect the host to fail the snapshot of a server at ``address``."""
+
     database = tmp_path / "library.db"
     migrate(database)
     engine = create_library_engine(database)
@@ -574,25 +680,30 @@ def test_key_is_redacted_and_never_follows_a_redirect(
         WriteCoordinator(),
         channel=InProcessPluginChannel(),
     )
+    service.add(
+        PluginInstance(
+            None,
+            "shelf",
+            "Shelf",
+            "org.solarr.audiobookshelf",
+            1,
+            {"base_url": address, "api_key": _SECRET},
+        )
+    )
+    with pytest.raises(RuntimeError, match="^media server snapshot failed$"):
+        service.snapshot("shelf")
+    engine.dispose()
+
+
+def test_key_is_redacted_and_never_follows_a_redirect(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _RedirectHandler.calls = 0
     with serve(_RedirectHandler) as address:
         assert _adapter(address).probe() == ProbeResult(False, "Audiobookshelf probe failed")
         assert _RedirectHandler.calls == 1
-        service.add(
-            PluginInstance(
-                None,
-                "shelf",
-                "Shelf",
-                "org.solarr.audiobookshelf",
-                1,
-                {"base_url": address, "api_key": _SECRET},
-            )
-        )
-        with (
-            caplog.at_level(logging.DEBUG),
-            pytest.raises(RuntimeError, match="^media server snapshot failed$"),
-        ):
-            service.snapshot("shelf")
-    engine.dispose()
+        with caplog.at_level(logging.DEBUG):
+            _snapshot_through_the_host(tmp_path, address)
 
     assert _RedirectHandler.calls == 2
     assert "Shelf" in caplog.text and _SECRET not in caplog.text
