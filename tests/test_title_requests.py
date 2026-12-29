@@ -9,26 +9,34 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from threading import Event
+from threading import Barrier, BrokenBarrierError, Event
 from time import monotonic, sleep
 from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
 
 from solarr.accounts import RequestAllowance
 from solarr.api import create_app
 from solarr.events import TargetAdded, TargetMonitoringChanged
 from solarr.files import ItemFile, ItemFilePart
-from solarr.media import LibraryTarget, MinimumAvailability
+from solarr.media import (
+    AudiobookEdition,
+    LibraryTarget,
+    MediaItem,
+    MinimumAvailability,
+    MovieEdition,
+)
 from solarr.media.presentation import presented_items
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import (
+    ActivationError,
     HostPlugins,
     discover_download_clients,
     discover_indexers,
@@ -36,6 +44,7 @@ from solarr.plugins import (
 )
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.routes.kernel import Runtime
+from solarr.search_operations import SearchBusyError
 from solarr.storage import AcquisitionStore, create_library_engine
 from solarr.storage.requests import NewRequest, RequestStore, TitleRequest
 from solarr.title_requests import Remaining, RequestRefused
@@ -622,7 +631,21 @@ def test_what_is_left_is_never_negative_and_leaves_out_what_is_not_allowed(host:
     assert host.runtime.title_requests.remaining(admin.id) == ()
 
 
-def test_simultaneous_requests_cannot_pass_the_limit(host: _Host) -> None:
+def test_simultaneous_requests_cannot_pass_the_limit(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two that may both read the count wait for each other before either goes
+    # on. Inside one write only one gets there, and only waits out the timeout.
+    both = Barrier(2, timeout=1)
+    counted = RequestStore.counted_since
+
+    def meet(self: RequestStore, user_id: int, kind: str, since: datetime) -> int:
+        answer = counted(self, user_id, kind, since)
+        with suppress(BrokenBarrierError):
+            both.wait()
+        return answer
+
+    monkeypatch.setattr(RequestStore, "counted_since", meet)
     user, token = host.person(movie=1)
     films = [_film(1), _film(2)]
     for film in films:
@@ -817,7 +840,7 @@ def _refusal_case(name: str, host: _Host, monkeypatch: pytest.MonkeyPatch) -> _C
             return _Case(_film(404), (), "no movie was found")
         case "source states nothing usable":
             twice = replace(show, episodes=(show.episodes[1], show.episodes[1]))
-            return _Case(twice, (season[1],), "")
+            return _Case(twice, (season[1],), "duplicate episode item key")
         case "unknown part":
             return _Case(show, (season[1], "season-9"), "no part season-9")
         case "special":
@@ -977,3 +1000,197 @@ def test_a_held_partial_season_may_take_a_pack(
     assert record.release is not None and ".S01." in record.release.title, record
     # The pack covers the episode already held too, as the profile allows.
     assert set(record.item_keys) >= {items["S01E02"], items["S01E03"]}
+
+
+def _gone_from_reach(host: _Host, case: str, monkeypatch: pytest.MonkeyPatch) -> MetadataResult:
+    """A title of each standing to the library: what a request would ask for."""
+
+    match case:
+        case "held":
+            host.add(_film(1))
+            return _film(1)
+        case "unknown":
+            return _film(1)
+        case "ambiguous":
+            host.add(_film(1))
+            host.add(_film(2))
+            return _film(
+                1,
+                identifiers=tuple(MetadataIdentifier("tmdb", str(number)) for number in (3, 1, 2)),
+            )
+        case _:
+            held = host.add(_film(1))
+            monkeypatch.setattr(host.runtime.removals, "removing", lambda: (held,))
+            return _film(1)
+
+
+@pytest.mark.parametrize("case", ["held", "unknown", "ambiguous", "being removed"])
+@pytest.mark.parametrize("code", ["limit_reached", "kind_not_allowed"])
+def test_nothing_about_a_title_is_learned_without_room_for_it(
+    host: _Host, monkeypatch: pytest.MonkeyPatch, case: str, code: str
+) -> None:
+    result = _gone_from_reach(host, case, monkeypatch)
+    user, token = host.person(movie=1)
+    # A request made before, so the source is still asked when the type is taken away.
+    host.request(token, _film(50))
+    if code == "kind_not_allowed":
+        host.runtime.accounts.update(user, requests=[RequestAllowance("movie", False, 1)])
+    before = host.library_state()
+
+    assert host.refused(token, result).code == code
+    assert host.library_state() == before
+
+
+def test_a_repeat_succeeds_after_the_series_was_renumbered(host: _Host) -> None:
+    show = _show()
+    season = host.seasons(show)
+    _, token = host.person(series=1)
+    (row,) = host.request(token, show, season[1])
+    # Asked by another id: the source repeats a recent answer to one question.
+    renumbered = replace(
+        show,
+        identifiers=(MetadataIdentifier("imdb", "tt9"), *show.identifiers),
+        episodes=tuple(
+            replace(episode, identifier=MetadataIdentifier("tmdb", episode.identifier.value))
+            for episode in show.episodes
+        ),
+    )
+
+    assert host.request(token, renumbered, season[1]) == (row,)
+    # A further season is refused for the limit, whatever the numbering.
+    assert host.refused(token, renumbered, season[2]).code == "limit_reached"
+    _, other = host.person("kim")
+    refusal = host.refused(other, renumbered, season[2])
+    assert refusal.code == "not_requestable" and "numbers episodes by tmdb" in refusal.reason
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [SearchBusyError(("9",)), RuntimeError("no worker")],
+    ids=["busy", "broken"],
+)
+def test_one_season_that_cannot_be_searched_does_not_stop_the_next(
+    host: _Host, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    show = _show()
+    season = host.seasons(show)
+    submitted: list[tuple[str, ...]] = []
+
+    def submit(target: LibraryTarget, keys: tuple[str, ...]) -> None:
+        del target
+        submitted.append(keys)
+        if len(submitted) == 1:
+            raise failure
+
+    monkeypatch.setattr(host.runtime.search_operations, "submit", submit)
+    _, token = host.person()
+
+    host.request(token, show, season[1], season[2])
+
+    assert len(submitted) == 2
+
+
+def test_a_database_that_fails_while_resolving_is_not_a_refusal(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failure = OperationalError("select", {}, Exception("disk I/O error"))
+
+    def resolve(kind: str, identifier: MetadataIdentifier) -> object:
+        del kind, identifier
+        raise failure
+
+    monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)
+    _, token = host.person()
+
+    with pytest.raises(OperationalError):
+        host.request(token, _film())
+
+
+@pytest.mark.parametrize(
+    ("failure", "unexpected"),
+    [
+        (ActivationError("the source is down"), False),
+        (LookupError("no source"), False),
+        (ValueError("half an answer"), False),
+        (TimeoutError("too slow"), False),
+        (ConnectionError("unreachable"), False),
+        (TypeError("a bug"), True),
+        (RuntimeError("a bug"), True),
+    ],
+    ids=["activation", "lookup", "value", "timeout", "network", "type", "runtime"],
+)
+def test_only_an_unexpected_failure_to_resolve_is_logged_as_an_error(
+    host: _Host,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failure: Exception,
+    unexpected: bool,
+) -> None:
+    def resolve(kind: str, identifier: MetadataIdentifier) -> object:
+        del kind, identifier
+        raise failure
+
+    monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)
+    _, token = host.person()
+    caplog.set_level(logging.INFO, "solarr.title_requests")
+
+    assert host.refused(token, _film()).code == "not_requestable"
+
+    lines = [r for r in caplog.records if r.name == "solarr.title_requests"]
+    errors = [r for r in lines if r.levelno >= logging.ERROR]
+    assert [r.levelno for r in lines if r not in errors] == [logging.INFO]
+    assert len(errors) == unexpected
+    assert [r.exc_info[1] for r in errors if isinstance(r.exc_info, tuple)] == [
+        failure for _ in errors
+    ]
+
+
+def _second_edition(host: _Host, target: LibraryTarget) -> None:
+    item = MediaItem(target, "second")
+    library = host.runtime.library
+    if target.owner == "movie":
+        movie = library.movie_record(target)
+        library.replace_movie(
+            replace(movie, editions=(*movie.editions, MovieEdition(item, ("Extended",))))
+        )
+    else:
+        book = library.audiobook_record(target)
+        library.replace_audiobook(
+            replace(book, editions=(*book.editions, AudiobookEdition(item, ("Abridged",))))
+        )
+
+
+@pytest.mark.parametrize("watched", [True, False])
+@pytest.mark.parametrize("result", [_film(), _book()], ids=["movie", "book"])
+def test_only_the_default_edition_is_monitored_and_searched(
+    host: _Host, result: MetadataResult, watched: bool
+) -> None:
+    target = host.add(result)
+    _second_edition(host, target)
+    keys = list(host.items(target).values())
+    default = host.items(target)[result.title]
+    assert len(keys) == 2
+    # Watched: nothing is monitored yet. Unwatched: everything underneath is.
+    host.runtime.details.set_monitoring(
+        target, monitored=watched, items={key: not watched for key in keys}
+    )
+    _, token = host.person()
+
+    host.request(token, result)
+
+    assert host.watched(target)
+    assert host.monitored(target) == {result.title}
+    assert host.searches == [(target, (default,))]
+
+
+def test_a_refresh_monitors_new_episodes_of_a_requested_season_only(host: _Host) -> None:
+    show = _show({1: (OLD,), 2: (OLD,)})
+    _, token = host.person()
+    (row,) = host.request(token, show, host.seasons(show)[2])
+    assert row.target is not None
+
+    _known(_show({1: (OLD,), 2: (OLD, OLD), 3: (OLD,)}))
+    host.runtime.catalog_refresh.refresh(row.target)
+
+    assert set(host.items(row.target)) == {"S01E01", "S02E01", "S02E02", "S03E01"}
+    assert host.monitored(row.target) == {"S02E01", "S02E02"}

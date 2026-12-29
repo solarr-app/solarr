@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from solarr.accounts import Account, AccountService, RequestAllowance
 from solarr.availability import AvailabilityGate
 from solarr.discovery import DiscoveryService, ResolvedTitle
@@ -25,6 +27,7 @@ from solarr.log_text import strip_urls
 from solarr.media import LibraryTarget, RequestableModule
 from solarr.media.presentation import presented_items
 from solarr.media_types import MediaKindDisabled, MediaTypeDescriptor, MediaTypeRegistry
+from solarr.plugins import ActivationError
 from solarr.queue import AcquisitionRecord
 from solarr.request_identity import CannotTell, HeldTitleFinder
 from solarr.request_settings import RequestDefaults, RequestDefaultSettings
@@ -41,6 +44,9 @@ RefusalCode = Literal["not_requestable", "not_set_up", "kind_not_allowed", "limi
 
 #: How long a request counts against its limit.
 LIMIT_WINDOW = timedelta(days=7)
+
+#: How a source normally fails: not set up, not answering, or answering nonsense.
+_SOURCE_FAILURES = (ActivationError, LookupError, ValueError, OSError)
 
 
 class RequestRefused(Exception):
@@ -220,11 +226,16 @@ class RequestService:
             return self._discovery.resolve(kind, identifier)
         except MediaKindDisabled as error:
             raise RequestRefused("kind_not_allowed", str(error)) from error
+        except SQLAlchemyError:
+            raise
         except Exception as error:
-            # Whatever a source or its plugin raises, the person reads one thing.
+            reason = f"{type(error).__name__}: {strip_urls(str(error))}"
+            if not isinstance(error, _SOURCE_FAILURES):
+                # A plugin runs in this process and can raise anything, so the
+                # person reads the usual refusal; it may as well be a bug.
+                logger.exception("resolving a requested %s title failed: %s", kind, reason)
             raise RequestRefused(
-                "not_requestable",
-                f"the source did not answer: {type(error).__name__}: {strip_urls(str(error))}",
+                "not_requestable", f"the source did not answer: {reason}"
             ) from error
 
     # -- the one write -------------------------------------------------------
@@ -241,7 +252,9 @@ class RequestService:
         kind = title.kind
         self._kind(kind)
         metadata = title.metadata
-        target = self._find(title.owner, metadata, asked)
+        # What stands against this title is raised only once the account could
+        # request at all, so that asking past that tells nothing about it.
+        target, doubt = self._find(title.owner, metadata)
         previous = {
             request.part: request
             for request in self._store.of_user(account.id)
@@ -251,7 +264,6 @@ class RequestService:
         new = tuple(part for part in wanted if part not in previous)
         if not new:
             return _Outcome(tuple(previous[part] for part in wanted))
-        labels = self._labels(title.owner, target, metadata, new)
 
         allowance = self._allowance(account, kind)
         if allowance is None:
@@ -268,6 +280,15 @@ class RequestService:
                 f"{len(new)} asked for with {left} of {allowance.weekly_limit} left",
                 left=left,
             )
+
+        if doubt is None and target is not None:
+            doubt = self._module(title.owner, target.key).request_refusal(
+                target, metadata, tuple(part for part in new if part is not None)
+            )
+        if doubt is not None:
+            name = "" if target is None else f"{target.owner}/{target.key}: "
+            raise RequestRefused("not_requestable", name + doubt)
+        labels = self._labels(title.owner, target, metadata, new)
 
         if target is None:
             target, items = self._add(title, defaults, new)
@@ -295,22 +316,18 @@ class RequestService:
         return _Outcome(tuple(previous[part] for part in wanted), (target, items))
 
     def _find(
-        self, owner: str, metadata: MetadataResult, asked: tuple[str, ...]
-    ) -> LibraryTarget | None:
-        """The held title asked for, if it can be requested; None for one not held."""
+        self, owner: str, metadata: MetadataResult
+    ) -> tuple[LibraryTarget | None, str | None]:
+        """The held title asked for, None for one not held, and why it cannot be
+        told or touched now."""
 
         try:
             target = self._held.find(owner, metadata)
         except CannotTell as error:
-            raise RequestRefused("not_requestable", str(error)) from error
-        if target is None:
-            return None
-        if target in self._being_removed():
-            raise RequestRefused("not_requestable", f"{target.owner}/{target.key} is being removed")
-        refusal = self._module(owner, target.key).request_refusal(target, metadata, asked)
-        if refusal is not None:
-            raise RequestRefused("not_requestable", f"{target.owner}/{target.key}: {refusal}")
-        return target
+            return None, str(error)
+        if target is not None and target in self._being_removed():
+            return target, "it is being removed"
+        return target, None
 
     def _labels(
         self,
@@ -432,23 +449,27 @@ class RequestService:
             # An incomplete file is left to the automatic repair (ADR-0091).
             present = {item.item_key for item in self._files.list(target)}
             downloading = live_items(self._live())
-            for keys in items.values():
-                due = tuple(
-                    key
-                    for key in keys
-                    if key not in unwanted
-                    and key not in present
-                    and (target, key) not in downloading
-                )
-                if not due:
-                    continue
-                try:
-                    self._searches.submit(target, due)
-                except SearchBusyError as error:
-                    logger.info(
-                        "%s/%s is already being searched for: %s", target.owner, target.key, error
-                    )
-        except Exception:
-            logger.exception(
-                "the search for requested %s/%s could not be started", target.owner, target.key
+        except Exception:  # noqa: BLE001 -- the request is recorded by now
+            self._search_failed(target)
+            return
+        for keys in items.values():
+            due = tuple(
+                key
+                for key in keys
+                if key not in unwanted and key not in present and (target, key) not in downloading
             )
+            if not due:
+                continue
+            try:
+                self._searches.submit(target, due)
+            except SearchBusyError as error:
+                logger.info(
+                    "%s/%s is already being searched for: %s", target.owner, target.key, error
+                )
+            except Exception:  # noqa: BLE001 -- the next part still gets its search
+                self._search_failed(target)
+
+    def _search_failed(self, target: LibraryTarget) -> None:
+        logger.exception(
+            "the search for requested %s/%s could not be started", target.owner, target.key
+        )
