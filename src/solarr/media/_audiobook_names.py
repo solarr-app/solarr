@@ -225,10 +225,18 @@ def _completes_abridgement(text: str, tokens: list[_Token], index: int) -> bool:
     )
 
 
+# Extra audiobook release tags, kept out of the shared TV and movie parser.
+_AUDIOBOOK_LANGUAGE_CODES = {"DEU": Language.GERMAN, "ROM": Language.ROMANIAN}
+
+
+def _release_language(word: str) -> Language:
+    return _AUDIOBOOK_LANGUAGE_CODES.get(word) or parse_languages(word)[0]
+
+
 def _language(token: _Token) -> Language | None:
     """The language a word names; a code must be spelled in capitals."""
 
-    found = parse_languages(token.raw)[0]
+    found = _release_language(token.raw)
     if found in (Language.UNKNOWN, Language.ORIGINAL):
         return None
     if len(token.raw) <= 3 and not (token.raw.isupper() or token.raw == "eng"):
@@ -343,7 +351,7 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     ):
         return True
     if len(token.raw) <= 3:
-        return token.raw.isupper() and parse_languages(token.raw)[0] is not Language.UNKNOWN
+        return token.raw.isupper() and _release_language(token.raw) is not Language.UNKNOWN
     # ``Dawn French`` is a name, ``GERMAN.MP3`` is not.
     return _language(token) is not None and any(
         other.technical for other in _beside(text, tokens, index)

@@ -211,6 +211,8 @@ ENG, GER = (Language.ENGLISH,), (Language.GERMAN,)
     ("name", "narrators", "left", "languages", "group"),
     [
         ("Dune read by Scott Brick ENG MP3", ("Scott Brick",), "dune", ENG, None),
+        ("Dune read by Scott Brick DEU M4B", ("Scott Brick",), "dune", GER, None),
+        ("Dune read by Scott Brick ROM M4B", ("Scott Brick",), "dune", (Language.ROMANIAN,), None),
         ("Dune.READ.BY.Scott.Brick.ENG.MP3-GRP", ("Scott Brick",), "dune", ENG, "GRP"),
         ("Dune.READ.BY.Scott.Brick.GERMAN.MP3", ("Scott Brick",), "dune", GER, None),
         (
