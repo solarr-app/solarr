@@ -86,6 +86,8 @@ LocatorT = TypeVar("LocatorT")
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "series"
+#: What a media server calls one, as cleanup matches it.
+EXTERNAL_KIND = "series"
 
 #: How this module divides a series for a reader. A presentation word too.
 GROUP_KIND = "season"
@@ -651,10 +653,6 @@ class TvModule(VideoContentClassifier):
     def targets(self) -> tuple[LibraryTarget, ...]:
         return tuple(state.record.target for state in self._states.values())
 
-    @property
-    def cleanup_kind(self) -> str:
-        return "series"
-
     def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
         return tuple(
             CleanupDescriptor(
@@ -665,7 +663,7 @@ class TvModule(VideoContentClassifier):
                     if state.record.preferred_shape is InterpretationShape.ABSOLUTE_EPISODE
                     else "series"
                 ),
-                self.cleanup_kind,
+                EXTERNAL_KIND,
                 tuple(
                     MetadataIdentifier(namespace, value)
                     for namespace, value in sorted(_record_identifiers(state.record).items())

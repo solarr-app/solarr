@@ -9,12 +9,12 @@ from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
 from solarr.files import ItemFile, sizes_by_path
 from solarr.host import WriteCoordinator
 from solarr.jobs import JobService
-from solarr.media import CleanupDescriptor, CleanupModule, LibraryTarget
+from solarr.media import CleanupDescriptor, CleanupModule, CleanupPreset, LibraryTarget
 from solarr_plugin_api import ActivitySnapshot, ActivityTarget, MetadataIdentifier
 
 ScanState = Literal["queued", "running", "completed", "failed", "interrupted"]
@@ -38,7 +38,6 @@ CandidateStatus = Literal[
     "unavailable",
 ]
 IdentityRelation = Literal["exact", "conflict", "none"]
-CleanupPreset = Literal["movies", "series", "anime", "audiobooks"]
 logger = logging.getLogger(__name__)
 
 #: The most candidates one read answers: the host's list cap, so every rows-per-page
@@ -197,7 +196,7 @@ class CleanupService:
         files: Callable[[], Sequence[ItemFile]],
         *,
         inventory: CleanupInventory | None = None,
-        kinds_of: Callable[[str], frozenset[str]] | None = None,
+        kinds_of: Callable[[str], frozenset[str]] = lambda _key: frozenset(),
         known_kinds: Callable[[], Collection[str]] = frozenset,
         hidden: Callable[[], Collection[str]] = frozenset,
         require_enabled: Callable[[str], None] = lambda _owner: None,
@@ -253,7 +252,7 @@ class CleanupService:
         offset: int = 0,
         limit: int = 50,
     ) -> CleanupPage:
-        if preset not in {"all", "movies", "series", "anime", "audiobooks"}:
+        if preset != "all" and preset not in get_args(CleanupPreset):
             raise ValueError("unknown cleanup preset")
         if status not in {
             "all",
@@ -462,8 +461,6 @@ class CleanupService:
             raise RuntimeError(message) from error
 
     def _scanned_kinds(self, instance_key: str) -> frozenset[str]:
-        if self._kinds_of is None:
-            return DEFAULT_SCANNED_KINDS
         named = self._kinds_of(instance_key).intersection(self._known_kinds())
         return named or DEFAULT_SCANNED_KINDS
 

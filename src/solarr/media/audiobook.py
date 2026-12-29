@@ -98,6 +98,8 @@ from .reader import ReleaseReader, ReleaseReading
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "audiobook"
+#: What a media server calls one, as cleanup matches it.
+EXTERNAL_KIND = "audiobook"
 
 #: Audio containers accepted for audiobook transfers and manual imports.
 AUDIO_SUFFIXES = frozenset(
@@ -989,10 +991,6 @@ class AudiobookModule:
             return None
         return metadata.runtime_minutes
 
-    @property
-    def cleanup_kind(self) -> str:
-        return "audiobook"
-
     def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
         """One item per book: its default recording, identified by that ASIN.
 
@@ -1009,7 +1007,7 @@ class AudiobookModule:
                     state.record.target,
                     state.record.title,
                     "audiobooks",
-                    self.cleanup_kind,
+                    EXTERNAL_KIND,
                     () if asin is None else (MetadataIdentifier("asin", asin),),
                     (CleanupItem(default.item.key, ()),),
                     history_noun="listening",

@@ -30,17 +30,59 @@ from .custom_formats import upstream_expressible
 from .library_reads import LibraryReads
 from .signalr import EventListener, Unsubscribe
 
-__all__ = ["CompatImportEvents"]
+__all__ = ["CompatImportEvents", "import_notification"]
 
 
-class ImportReads(LibraryReads, Protocol):
-    formats: CustomFormatService
+class ProvenanceReads(Protocol):
     download_clients: DownloadClientService
     indexers: IndexerService
 
 
+class ImportReads(LibraryReads, ProvenanceReads, Protocol):
+    formats: CustomFormatService
+
+
 class Resolve(Protocol):
     def __call__(self) -> ImportReads: ...
+
+
+def import_notification(
+    reads: ProvenanceReads,
+    event: ImportCompleted,
+    subject: NotificationSubject,
+    items: tuple[NotificationItem, ...],
+    file: NotificationFile,
+    custom_formats: tuple[NotificationCustomFormat, ...] = (),
+) -> NotificationEvent | None:
+    """What an import says about ``subject``; None without the record of its grab."""
+
+    record = event.record
+    release = record.release
+    if (
+        release is None
+        or record.indexer is None
+        or record.download_client is None
+        or record.handle is None
+    ):
+        return None
+    client = reads.download_clients.get(record.download_client).instance
+    payload = ImportNotificationPayload(
+        "Solarr",
+        "",
+        subject,
+        items,
+        file,
+        NotificationRelease(
+            release.title,
+            reads.indexers.display_name(record.indexer),
+            release.size or file.size,
+        ),
+        NotificationDownload(client.name, release.protocol.capitalize(), record.handle),
+        event.is_upgrade,
+        custom_formats,
+        custom_format_score=record.format_score,
+    )
+    return NotificationEvent("download.imported", datetime.now(UTC), payload)
 
 
 def _named_formats(
@@ -102,44 +144,14 @@ class CompatImportEvents:
         if project is None:
             return None
         subject, items, file = project(reads, event)
-        record = event.record
-        release = record.release
-        if (
-            subject is None
-            or file is None
-            or release is None
-            or record.indexer is None
-            or record.download_client is None
-            or record.handle is None
-        ):
+        if subject is None or file is None:
             return None
-        client = reads.download_clients.get(record.download_client).instance
         surface = {
             NotificationSubjectKind.MOVIE: MOVIE.surface,
             NotificationSubjectKind.SERIES: SERIES.surface,
         }[subject.kind]
-        custom_formats = _named_formats(reads, surface, record.matched_formats)
-        payload = ImportNotificationPayload(
-            "Solarr",
-            "",
-            subject,
-            items,
-            file,
-            NotificationRelease(
-                release.title,
-                reads.indexers.display_name(record.indexer),
-                release.size or file.size,
-            ),
-            NotificationDownload(
-                client.name,
-                release.protocol.capitalize(),
-                record.handle,
-            ),
-            event.is_upgrade,
-            custom_formats,
-            custom_format_score=record.format_score,
-        )
-        return NotificationEvent("download.imported", datetime.now(UTC), payload)
+        custom_formats = _named_formats(reads, surface, event.record.matched_formats)
+        return import_notification(reads, event, subject, items, file, custom_formats)
 
     def _broadcast_movie(
         self, reads: LibraryReads, event: ImportCompleted, listener: EventListener

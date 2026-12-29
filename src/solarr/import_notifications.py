@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
 
-from solarr.compat.import_events import CompatImportEvents
+from solarr.compat.import_events import CompatImportEvents, import_notification
 from solarr.download_clients import DownloadClientService
 from solarr.events import ImportCompleted
 from solarr.files import ItemFile
@@ -24,12 +24,9 @@ from solarr.profiles import QualityProfileService
 from solarr.storage import TargetMetadataStore
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
-    ImportNotificationPayload,
     MetadataResult,
-    NotificationDownload,
     NotificationEvent,
     NotificationFile,
-    NotificationRelease,
     NotificationSubject,
     NotificationSubjectKind,
 )
@@ -69,14 +66,6 @@ class ImportNotifications:
 
     def _native(self, event: ImportCompleted) -> NotificationEvent | None:
         record = event.record
-        release = record.release
-        if (
-            release is None
-            or record.indexer is None
-            or record.download_client is None
-            or record.handle is None
-        ):
-            return None
         reads = self._resolve()
         target = record.target
         module = self._media_types.module_for(target.owner, target.key)
@@ -117,23 +106,7 @@ class ImportNotifications:
             reads.root_folders.get(details.root_folder).path,
             event.source_path,
         )
-        client = reads.download_clients.get(record.download_client).instance
-        payload = ImportNotificationPayload(
-            "Solarr",
-            "",
-            subject,
-            (),
-            file,
-            NotificationRelease(
-                release.title,
-                reads.indexers.display_name(record.indexer),
-                release.size or file.size,
-            ),
-            NotificationDownload(client.name, release.protocol.capitalize(), record.handle),
-            event.is_upgrade,
-            custom_format_score=record.format_score,
-        )
-        return NotificationEvent("download.imported", datetime.now(UTC), payload)
+        return import_notification(reads, event, subject, (), file)
 
     def _file(
         self,

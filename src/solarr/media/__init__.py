@@ -17,6 +17,7 @@ from .audiobook import (
     AudiobookRecord,
     AudiobookReleaseReader,
 )
+from .audiobook import EXTERNAL_KIND as AUDIOBOOK_EXTERNAL_KIND
 from .audiobook import NAMING as AUDIOBOOK_NAMING
 from .availability import Availability, AvailabilityGatedModule
 from .claims import (
@@ -49,6 +50,7 @@ from .content import (
     classifier_for,
 )
 from .coordinator import ClaimCoordinator
+from .movie import EXTERNAL_KIND as MOVIE_EXTERNAL_KIND
 from .movie import NAMING as MOVIE_NAMING
 from .movie import MinimumAvailability, MovieEdition, MovieModule, MovieRecord
 from .presentation import (
@@ -72,6 +74,7 @@ from .reader import (
     ReleaseReading,
     VideoReleaseReader,
 )
+from .tv import EXTERNAL_KIND as TV_EXTERNAL_KIND
 from .tv import NAMING as TV_NAMING
 from .tv import (
     EpisodeChoice,
@@ -87,11 +90,14 @@ from .tv import (
 )
 
 __all__ = [
+    "AUDIOBOOK_EXTERNAL_KIND",
     "AUDIOBOOK_NAMING",
     "AUDIO_SUFFIXES",
     "DEFAULT_AUDIOBOOK_READER",
     "DEFAULT_VIDEO_READER",
+    "MOVIE_EXTERNAL_KIND",
     "MOVIE_NAMING",
+    "TV_EXTERNAL_KIND",
     "TV_NAMING",
     "AudiobookEdition",
     "AudiobookModule",

@@ -22,6 +22,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field, FiniteFloat
 
+from solarr.media import CleanupPreset
 from solarr.season_packs import PackUpgradeMode
 
 __all__ = [
@@ -1978,7 +1979,7 @@ class CleanupScansResponse(BaseModel):
 class CleanupCandidateResponse(BaseModel):
     target: CleanupTargetResponse
     title: str
-    preset: Literal["movies", "series", "anime", "audiobooks"]
+    preset: CleanupPreset
     status: Literal[
         "candidate",
         "excluded",

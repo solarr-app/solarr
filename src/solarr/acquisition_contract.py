@@ -107,8 +107,3 @@ class AcquirableModule(MediaTypeModule, MediaNaming, MediaRuntime, MediaFeed, Pr
 
 class HostMediaModule(AcquirableModule, PresentableModule, CleanupModule, Protocol):
     """Combined module protocol satisfied by every built-in host media module."""
-
-    @property
-    def cleanup_kind(self) -> str:
-        """The ``external_kind`` of its cleanup descriptors, known without any title."""
-        ...

@@ -27,7 +27,6 @@ from solarr_plugin_api import (
 )
 
 from ._activity import MAX_ITEMS as _MAX_ITEMS
-from ._activity import MAX_PAGES as _MAX_PAGES
 from ._activity import MAX_USERS as _MAX_USERS
 from ._activity import REQUEST_TIMEOUT as _REQUEST_TIMEOUT
 from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
@@ -91,7 +90,6 @@ class AudiobookshelfMediaServer:
                     _ITEM_PAGE_SIZE,
                     "results",
                     _MAX_ITEMS,
-                    _MAX_PAGES,
                 )
                 for key in self._book_libraries()
             ]
@@ -103,7 +101,6 @@ class AudiobookshelfMediaServer:
                 _SESSION_PAGE_SIZE,
                 "sessions",
                 _MAX_SESSIONS,
-                math.ceil(_MAX_SESSIONS / _SESSION_PAGE_SIZE),
             )
         pages = len(users) + sum(listing.pages for listing in (*libraries, sessions))
         budget = min(_SCAN_TIMEOUT_LIMIT, _SCAN_BASE_TIMEOUT + pages * _SCAN_PAGE_ALLOWANCE)
@@ -136,17 +133,14 @@ class AudiobookshelfMediaServer:
         size: int,
         key: str,
         limit: int,
-        max_pages: int,
     ) -> _Listing:
         """A paged listing, with its first page read."""
 
-        listing = _Listing(path, query, key, size, max_pages)
+        listing = _Listing(path, query, key, size, math.ceil(limit / size))
         total, listing.first = self._page(listing, 0)
         if total > limit:
             raise ValueError(f"Audiobookshelf {key} exceed the item limit")
         listing.total = total
-        if listing.pages > max_pages:
-            raise ValueError(f"Audiobookshelf {key} exceed the page limit")
         return listing
 
     def _all(self, listing: _Listing) -> dict[str, JsonObject]:

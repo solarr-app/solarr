@@ -56,6 +56,8 @@ from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_d
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "movie"
+#: What a media server calls one, as cleanup matches it.
+EXTERNAL_KIND = "movie"
 
 
 class MinimumAvailability(StrEnum):
@@ -237,17 +239,13 @@ class MovieModule(VideoContentClassifier):
     def targets(self) -> tuple[LibraryTarget, ...]:
         return tuple(state.record.target for state in self._states.values())
 
-    @property
-    def cleanup_kind(self) -> str:
-        return "movie"
-
     def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
         return tuple(
             CleanupDescriptor(
                 state.record.target,
                 state.record.title,
                 "movies",
-                self.cleanup_kind,
+                EXTERNAL_KIND,
                 tuple(
                     MetadataIdentifier(namespace, value)
                     for namespace, value in sorted(_record_identifiers(state.record).items())

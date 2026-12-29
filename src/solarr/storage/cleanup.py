@@ -16,13 +16,12 @@ from solarr.cleanup import (
     CandidateVerdict,
     CleanupCandidate,
     CleanupConflictError,
-    CleanupPreset,
     CleanupScan,
     ScanState,
     apply_live_status,
 )
 from solarr.jobs import JobState
-from solarr.media import LibraryTarget
+from solarr.media import CleanupPreset, LibraryTarget
 from solarr.transaction import holds_uncommitted, store_session
 
 from .generation import TARGET_REVISIONS, changed_targets, read_generation, target_conditions

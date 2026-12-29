@@ -102,10 +102,13 @@ from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
 from solarr.manual_import import ManualImportService
 from solarr.media import (
+    AUDIOBOOK_EXTERNAL_KIND,
     AUDIOBOOK_NAMING,
     DEFAULT_AUDIOBOOK_READER,
     DEFAULT_VIDEO_READER,
+    MOVIE_EXTERNAL_KIND,
     MOVIE_NAMING,
+    TV_EXTERNAL_KIND,
     TV_NAMING,
     EpisodeChoice,
     LibraryTarget,
@@ -594,6 +597,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="movie",
                         presentation_kind="movie",
+                        external_kind=MOVIE_EXTERNAL_KIND,
                         quality_domain=VIDEO_DOMAIN,
                         reader=DEFAULT_VIDEO_READER,
                         naming=MOVIE_NAMING,
@@ -620,6 +624,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="tv",
                         presentation_kind="series",
+                        external_kind=TV_EXTERNAL_KIND,
                         quality_domain=VIDEO_DOMAIN,
                         reader=DEFAULT_VIDEO_READER,
                         naming=TV_NAMING,
@@ -643,6 +648,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="audiobook",
                         presentation_kind="audiobook",
+                        external_kind=AUDIOBOOK_EXTERNAL_KIND,
                         quality_domain=AUDIOBOOK_DOMAIN,
                         reader=DEFAULT_AUDIOBOOK_READER,
                         naming=AUDIOBOOK_NAMING,
@@ -1057,7 +1063,7 @@ def create_app(
                     item_files.list,
                 ),
                 kinds_of=media_servers.capabilities,
-                known_kinds=lambda: {module.cleanup_kind for module in media_types.all_modules()},
+                known_kinds=media_types.external_kinds,
                 hidden=media_types.disabled_owners,
                 require_enabled=media_types.require_enabled,
             )
