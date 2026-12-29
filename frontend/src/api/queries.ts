@@ -20,7 +20,7 @@ import {
   toQualityDefinition,
   toQualityProfile,
   toQueueRow,
-  toReleaseCandidate,
+  toReleaseCandidates,
   toRootFolder,
   toSearchAnswer,
   toSearchOperation,
@@ -985,7 +985,7 @@ export const releaseCandidatesQuery = (search: ReleaseSearch) =>
         ...reading(),
         query: { items: [...search.items], target: search.target },
       })
-      return result.data.map(toReleaseCandidate)
+      return toReleaseCandidates(result.data)
     },
     gcTime: 0,
     // A search the person started shows its own pending state, not the route bar.

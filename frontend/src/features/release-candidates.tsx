@@ -345,7 +345,7 @@ function ReleaseCandidates({
 }
 
 function releaseKey(row: ReleaseCandidateRow): string {
-  return row.id
+  return row.identity
 }
 
 /** Where the grab went. It takes the place, and the focus, of the button that made it. */
