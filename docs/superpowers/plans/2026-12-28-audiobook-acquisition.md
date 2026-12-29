@@ -404,7 +404,7 @@ Decided on 2026-12-29: people who keep only films and series must not meet audio
 - Probe: `/api/me`. Refused when the account is not `admin` or `root`: "the API key must belong to an administrator".
 - Inventory: `/api/libraries` → `libraries[]`, keeping `mediaType == "book"`; then `/api/libraries/<id>/items?limit=500&page=<n>` from `page=0` → `results[]`, `total`. Items are minified: `id`, `addedAt`, `isMissing`, `isInvalid`, `media.{id, tags, numAudioFiles, metadata.{title, asin}}`.
 - Accounts: `/api/users` → `users[]`, disabled ones included; for each, `/api/users/<id>` → `mediaProgress[]`.
-- Sessions: `/api/sessions?sort=createdAt&itemsPerPage=1000&page=<n>` from `page=0` → `sessions[]`, `total`. This one listing covers every account, disabled and deleted ones included, whose sessions the per-account statistics no longer show. More than 200,000 sessions fail the snapshot. The time limit counts these pages too.
+- Sessions: `/api/sessions?sort=createdAt&itemsPerPage=250&page=<n>` from `page=0` → `sessions[]`, `total`; each row repeats its book's description, so larger pages can pass the response limit. This one listing covers every account, disabled and deleted ones included, whose sessions the per-account statistics no longer show. More than 200,000 sessions fail the snapshot. The time limit counts these pages too.
 
 **Rules**
 - Only items with audio files are targets. Identifier: `asin`. An item without one is still returned; Cleanup reports the title as unmatched.

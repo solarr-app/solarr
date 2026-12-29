@@ -70,4 +70,14 @@ Use the native API at `/api/v1` with the key in an `X-Api-Key` header; signed in
 `/openapi.json` describes it. There is a generated
 [Python client](../packages/sdk-python/README.md), and the
 [command line](cli.md) covers the same operations. A **Webhook** under Settings →
-Connect sends events in the form Sonarr and Radarr use.
+Connect announces imports and upgrades, not grabs. Its payload format is the one
+Sonarr uses (series), the one Radarr uses (movies), or Solarr's own, which is the
+same for every kind:
+
+```json
+{"eventType": "import", "kind": "movie", "title": "…", "authors": [],
+ "narrators": [], "year": 1999, "path": "…", "files": ["…"], "quality": "…",
+ "release": "…", "indexer": "…", "downloadClient": "…", "isUpgrade": false}
+```
+
+`path` is the title's folder. `year` is `null` when unknown.

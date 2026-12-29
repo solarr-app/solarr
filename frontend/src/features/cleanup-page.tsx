@@ -8,21 +8,24 @@ import {
   cleanupCandidatesQuery,
   cleanupScanQuery,
   cleanupScansQuery,
+  pluginsQuery,
   providerInstancesQuery,
 } from '../api/queries'
 import type { CleanupCandidate, CleanupScan } from '../api/reads'
 import { FilterBar, FilterCollapsible } from './filters'
+import { useOfferedPlugins, useOffKinds } from './media-kinds'
 import { ReadState } from './read-state'
 import { useResponsivePaging } from './responsive-paging'
 import { WriteState } from './write-state'
 import { useI18n, useTranslate, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import type {
-  CleanupDirection,
-  CleanupPreset,
-  CleanupSearch,
-  CleanupSort,
-  CleanupStatus,
+import {
+  cleanupPresets,
+  type CleanupDirection,
+  type CleanupPreset,
+  type CleanupSearch,
+  type CleanupSort,
+  type CleanupStatus,
 } from '../routing/state'
 import {
   Button,
@@ -64,13 +67,38 @@ function isUncertainScanStart(error: unknown): boolean {
   return error.status === 408 || error.status === 502 || error.status === 504
 }
 
-/** A review-only list from a complete Jellyfin activity snapshot. */
+/** Whether audiobooks are switched on; not while the host has not said. */
+function useAudiobooks(): boolean {
+  const off = useOffKinds()
+  return off.knownPresentationKinds.has('audiobook') && !off.presentationKinds.has('audiobook')
+}
+
+/** Whether a server's history is of books alone, which decides the words for it. */
+function reviewsBooks(capabilities: readonly string[]): boolean {
+  return (
+    capabilities.includes('audiobook') &&
+    !capabilities.includes('movie') &&
+    !capabilities.includes('series')
+  )
+}
+
+/** A review-only list from a complete media-server activity snapshot. */
 export function CleanupPage({ onSearch, search }: CleanupPageProps) {
   const t = useTranslate()
   const providers = useQuery(providerInstancesQuery('media-server'))
   const receipts = useQuery(cleanupScansQuery())
+  // A server of a kind that is off is not offered for a scan.
+  const off = useOffKinds()
+  const plugins = useQuery(pluginsQuery('media-server'))
+  const offered = useOfferedPlugins(plugins.data)
+  const withheld = new Set(
+    plugins.data
+      ?.filter((plugin) => offered !== undefined && !offered.includes(plugin))
+      .map((plugin) => plugin.pluginId),
+  )
   const available = (providers.data ?? []).filter(
-    (provider) => provider.enabled && provider.status === 'available',
+    (provider) =>
+      provider.enabled && provider.status === 'available' && !withheld.has(provider.pluginId),
   )
   const [instanceKey, setInstanceKey] = useState('')
   const [scanId, setScanId] = useState('')
@@ -79,6 +107,12 @@ export function CleanupPage({ onSearch, search }: CleanupPageProps) {
   const chosenInstance = available.some((provider) => provider.key === instanceKey)
     ? instanceKey
     : (available[0]?.key ?? '')
+  const books = reviewsBooks(
+    plugins.data?.find(
+      (plugin) =>
+        plugin.pluginId === available.find((provider) => provider.key === chosenInstance)?.pluginId,
+    )?.capabilities ?? [],
+  )
   const matchingReceipts = (receipts.data ?? []).filter(
     (receipt) => receipt.instanceKey === chosenInstance,
   )
@@ -103,7 +137,7 @@ export function CleanupPage({ onSearch, search }: CleanupPageProps) {
     setAttempt(null)
   }, [attempt, receipts.data])
 
-  if (providers.isPending || receipts.isPending) {
+  if (providers.isPending || receipts.isPending || plugins.isPending || off.isPending) {
     return (
       <Panel title={t('cleanup.title')} titleHidden>
         <PendingState subject={t('cleanup.pending')} />
@@ -127,9 +161,16 @@ export function CleanupPage({ onSearch, search }: CleanupPageProps) {
 
   return (
     <div className="grid gap-4">
-      <Panel description={t('cleanup.description')} title={t('cleanup.title')} titleHidden>
-        <p className="max-w-prose text-body-sm text-fg-secondary">{t('cleanup.boundary')}</p>
+      <Panel
+        description={t(books ? 'cleanup.description.books' : 'cleanup.description')}
+        title={t('cleanup.title')}
+        titleHidden
+      >
+        <p className="max-w-prose text-body-sm text-fg-secondary">
+          {t(books ? 'cleanup.boundary.books' : 'cleanup.boundary')}
+        </p>
         <ScanControls
+          books={books}
           instanceKey={chosenInstance}
           instances={available.map((provider) => ({ id: provider.key, label: provider.name }))}
           onInstance={(next) => {
@@ -164,6 +205,7 @@ export function CleanupPage({ onSearch, search }: CleanupPageProps) {
       </Panel>
       <Review
         attempt={attempt}
+        books={books}
         onCheck={() => void receipts.refetch()}
         onDismiss={() => setAttempt(null)}
         onSearch={onSearch}
@@ -177,6 +219,8 @@ export function CleanupPage({ onSearch, search }: CleanupPageProps) {
 function CleanupSetup() {
   const t = useTranslate()
   const canConfigure = usePermission('settings.manage')
+  // With audiobooks on, more than one kind of server answers for a review.
+  const audiobooks = useAudiobooks()
   return (
     <Panel title={t('cleanup.title')} titleHidden>
       <EmptyState
@@ -186,11 +230,11 @@ function CleanupSetup() {
               className="inline-flex min-h-control items-center rounded-sm bg-accent px-3 py-1.5 text-body font-medium text-fg-on-accent"
               to="/settings/media-servers"
             >
-              {t('cleanup.setup.action')}
+              {t(audiobooks ? 'cleanup.setup.action.any' : 'cleanup.setup.action')}
             </Link>
           ) : undefined
         }
-        description={t('cleanup.setup.description')}
+        description={t(audiobooks ? 'cleanup.setup.description.any' : 'cleanup.setup.description')}
         title={t('cleanup.setup.title')}
       />
     </Panel>
@@ -198,6 +242,7 @@ function CleanupSetup() {
 }
 
 function ScanControls({
+  books,
   instanceKey,
   instances,
   onDismiss,
@@ -207,6 +252,7 @@ function ScanControls({
   onSuccess,
   onUncertain,
 }: Readonly<{
+  books: boolean
   instanceKey: string
   instances: readonly SelectOption<string>[]
   onDismiss: () => void
@@ -227,7 +273,7 @@ function ScanControls({
     <div className="grid min-w-0 gap-3">
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
         <Select
-          label={t('cleanup.connector')}
+          label={t(books ? 'cleanup.connector.books' : 'cleanup.connector')}
           onChange={onInstance}
           options={instances}
           value={instanceKey}
@@ -280,6 +326,7 @@ function ScanControls({
 
 function Review({
   attempt,
+  books,
   onCheck,
   onDismiss,
   onSearch,
@@ -287,6 +334,7 @@ function Review({
   search,
 }: Readonly<{
   attempt: ScanAttempt | null
+  books: boolean
   onCheck: () => void
   onDismiss: () => void
   onSearch: (next: Partial<CleanupSearch>) => void
@@ -324,7 +372,7 @@ function Review({
   }
   return (
     <Panel title={t('cleanup.results.title')}>
-      <ScanResult key={scanId} onSearch={onSearch} scanId={scanId} search={search} />
+      <ScanResult books={books} key={scanId} onSearch={onSearch} scanId={scanId} search={search} />
     </Panel>
   )
 }
@@ -339,10 +387,16 @@ function isExpired(scan: CleanupScan): boolean {
 }
 
 function ScanResult({
+  books,
   onSearch,
   scanId,
   search,
-}: Readonly<{ scanId: string; search: CleanupSearch; onSearch: CleanupPageProps['onSearch'] }>) {
+}: Readonly<{
+  books: boolean
+  scanId: string
+  search: CleanupSearch
+  onSearch: CleanupPageProps['onSearch']
+}>) {
   const t = useTranslate()
   const { formatDateTime } = useI18n()
   const queryClient = useQueryClient()
@@ -362,9 +416,9 @@ function ScanResult({
   if (scan.isError) {
     return <ErrorState description={scan.error.message} onRetry={() => void scan.refetch()} />
   }
-  if (!terminalStates.has(scan.data.state)) return <ScanSummary scan={scan.data} />
+  if (!terminalStates.has(scan.data.state)) return <ScanSummary books={books} scan={scan.data} />
   if (scan.data.state === 'failed' || scan.data.state === 'interrupted') {
-    return <ScanSummary scan={scan.data} />
+    return <ScanSummary books={books} scan={scan.data} />
   }
   if (isExpired(scan.data)) {
     return (
@@ -381,13 +435,13 @@ function ScanResult({
   }
   return (
     <>
-      <ScanSummary scan={scan.data} />
-      <CandidateReview onSearch={onSearch} scan={scan.data} search={search} />
+      <ScanSummary books={books} scan={scan.data} />
+      <CandidateReview books={books} onSearch={onSearch} scan={scan.data} search={search} />
     </>
   )
 }
 
-function ScanSummary({ scan }: Readonly<{ scan: CleanupScan }>) {
+function ScanSummary({ books, scan }: Readonly<{ books: boolean; scan: CleanupScan }>) {
   const t = useTranslate()
   const { formatDateTime, formatNumber } = useI18n()
   return (
@@ -405,7 +459,7 @@ function ScanSummary({ scan }: Readonly<{ scan: CleanupScan }>) {
       </div>
       <p className="text-body-sm text-fg-secondary">
         {scan.state === 'completed'
-          ? t('cleanup.scan.complete', {
+          ? t(books ? 'cleanup.scan.complete.books' : 'cleanup.scan.complete', {
               accounts: formatNumber(scan.userCount),
               rows: formatNumber(scan.rowCount),
             })
@@ -429,18 +483,28 @@ function ScanSummary({ scan }: Readonly<{ scan: CleanupScan }>) {
 }
 
 function CandidateReview({
+  books,
   onSearch,
   scan,
   search,
-}: Readonly<{ scan: CleanupScan; search: CleanupSearch; onSearch: CleanupPageProps['onSearch'] }>) {
+}: Readonly<{
+  books: boolean
+  scan: CleanupScan
+  search: CleanupSearch
+  onSearch: CleanupPageProps['onSearch']
+}>) {
   const t = useTranslate()
+  const audiobooks = useAudiobooks()
+  // A linked or remembered choice of an off kind asks about everything; what is
+  // stored stays, for when the kind is on again.
+  const preset = search.preset === 'audiobooks' && !audiobooks ? 'all' : search.preset
   const paging = useResponsivePaging(search.page, (page) => onSearch({ page }), 'cleanup')
   const candidates = useQuery(
     cleanupCandidatesQuery({
       direction: search.direction,
       limit: paging.pageSize,
       offset: (paging.page - 1) * paging.pageSize,
-      preset: search.preset,
+      preset,
       scanId: scan.id,
       sort: search.sort,
       status: search.status,
@@ -456,7 +520,7 @@ function CandidateReview({
       <FilterBar
         collapsible={{
           activeCount:
-            Number(search.preset !== 'all') +
+            Number(preset !== 'all') +
             Number(search.status !== 'candidate') +
             Number(search.sort !== 'title') +
             Number(search.direction !== 'asc'),
@@ -465,14 +529,14 @@ function CandidateReview({
         <FilterCollapsible>
           <CleanupFilter
             label={t('cleanup.filter.preset')}
-            onChange={(preset) => onSearch({ page: 1, preset })}
-            options={presetOptions(t)}
-            value={search.preset}
+            onChange={(next) => onSearch({ page: 1, preset: next })}
+            options={presetOptions(t, audiobooks)}
+            value={preset}
           />
           <CleanupFilter
             label={t('cleanup.filter.status')}
             onChange={(status) => onSearch({ page: 1, status })}
-            options={statusOptions(t)}
+            options={statusOptions(t, books)}
             value={search.status}
           />
           <CleanupFilter
@@ -618,7 +682,9 @@ function candidateColumns(
     {
       cell: (row) => (
         <span className="grid gap-1">
-          <StatusLabel tone={candidateTone(row.status)}>{statusLabel(t, row.status)}</StatusLabel>
+          <StatusLabel tone={candidateTone(row.status)}>
+            {statusLabel(t, row.status, row.preset === 'audiobooks')}
+          </StatusLabel>
           <span className="text-body-sm text-fg-secondary">{row.reason}</span>
           <span className="text-body-sm text-fg-muted">{row.matchReason}</span>
         </span>
@@ -652,15 +718,16 @@ function CandidateFacts({ row }: Readonly<{ row: CleanupCandidate }>) {
   // One fact line, as every list row: four labelled lines made each candidate
   // the tallest row on the page. The age is the added date's own measure, so
   // it rides beside it; an unknown date is simply not stated.
+  const book = row.preset === 'audiobooks'
   return (
     <FactLine className="min-w-48 max-w-96">
       {row.addedAt === null ? null : (
         <Fact>
           {row.ageDays === null
-            ? t('cleanup.fact.added', {
+            ? t(book ? 'cleanup.fact.added.books' : 'cleanup.fact.added', {
                 date: formatDateTime(new Date(row.addedAt), { dateStyle: 'medium' }),
               })
-            : t('cleanup.fact.addedAge', {
+            : t(book ? 'cleanup.fact.addedAge.books' : 'cleanup.fact.addedAge', {
                 age: t('cleanup.days', { count: row.ageDays }),
                 date: formatDateTime(new Date(row.addedAt), { dateStyle: 'medium' }),
               })}
@@ -725,7 +792,8 @@ function scanStateLabel(t: Translate, state: CleanupScan['state']): string {
   return t(`cleanup.scan.state.${state}` as Parameters<Translate>[0])
 }
 
-function statusLabel(t: Translate, status: string): string {
+function statusLabel(t: Translate, status: string, book: boolean): string {
+  if (book && status === 'watched') return t('cleanup.status.watched.books')
   const known = [
     'candidate',
     'excluded',
@@ -745,14 +813,19 @@ function presetLabel(t: Translate, preset: CleanupCandidate['preset']): string {
   return t(`cleanup.preset.${preset}` as Parameters<Translate>[0])
 }
 
-function presetOptions(t: Translate): readonly SelectOption<CleanupPreset>[] {
-  return ['all', 'movies', 'series', 'anime'].map((id) => ({
-    id: id as CleanupPreset,
-    label: t(`cleanup.preset.${id}` as Parameters<Translate>[0]),
-  }))
+function presetOptions(t: Translate, audiobooks: boolean): readonly SelectOption<CleanupPreset>[] {
+  return cleanupPresets
+    .filter((id) => audiobooks || id !== 'audiobooks')
+    .map((id) => ({
+      id,
+      label:
+        id === 'all' && audiobooks
+          ? t('cleanup.preset.all.books')
+          : t(`cleanup.preset.${id}` as Parameters<Translate>[0]),
+    }))
 }
 
-function statusOptions(t: Translate): readonly SelectOption<CleanupStatus>[] {
+function statusOptions(t: Translate, books: boolean): readonly SelectOption<CleanupStatus>[] {
   return [
     'candidate',
     'all',
@@ -767,10 +840,7 @@ function statusOptions(t: Translate): readonly SelectOption<CleanupStatus>[] {
     'unavailable',
   ].map((id) => ({
     id: id as CleanupStatus,
-    label:
-      id === 'all'
-        ? t('cleanup.status.all')
-        : t(`cleanup.status.${id}` as Parameters<Translate>[0]),
+    label: id === 'all' ? t('cleanup.status.all') : statusLabel(t, id, books),
   }))
 }
 

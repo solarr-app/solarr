@@ -27,6 +27,11 @@ class MediaServerService(PluginInstanceService[MediaServer]):
     ) -> None:
         super().__init__(registry, store, writes, kind_label="media server", channel=channel)
 
+    def capabilities(self, key: str) -> frozenset[str]:
+        """What the manifest of the server's plugin names, its kinds among them."""
+
+        return self._registry.manifest(self._store.get(key).plugin_id).capabilities
+
     def snapshot(self, key: str) -> ActivitySnapshot:
         # Read before the call: redaction must use the configuration the
         # adapter ran with, and a connector removed mid-scan must not mask

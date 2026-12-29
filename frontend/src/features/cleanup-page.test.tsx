@@ -1,12 +1,26 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-import { createI18n } from '../i18n/i18n-context'
+import { AppearanceProvider } from '../design/appearance-context'
+import { noPageViews, sessionKey } from '../api/queries'
+import { createI18n, I18nProvider } from '../i18n/i18n-context'
+import { Route as CleanupRoute } from '../routes/cleanup'
+import { Route as CleanupLazyRoute } from '../routes/cleanup.lazy'
 import { cleanupSearchDefaults, type CleanupSearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
-import { renderApp } from '../test/render'
+import { mediaKinds, mediaKindsWithoutAudiobooks } from '../test/media-kinds'
+import { renderApp, sessionFor } from '../test/render'
 import { narrowDataQuery } from '../ui'
 import { CleanupPage } from './cleanup-page'
 
@@ -498,4 +512,187 @@ test('an uncertain scan start can be dismissed to return to the prior scan', asy
 
   await user.click(within(alert).getByRole('button', { name: t('action.dismiss') }))
   expect(await screen.findByRole('link', { name: 'Quiet Movie' })).toBeInTheDocument()
+})
+
+const bookServer = {
+  ...provider,
+  id: 2,
+  key: 'shelves',
+  name: 'Home Shelves',
+  plugin_id: 'org.solarr.audiobookshelf',
+}
+
+function plugin(id: string, capabilities: readonly string[]) {
+  return {
+    capabilities,
+    config_schema_version: 1,
+    configuration_schema: {},
+    contract_version: 1,
+    display_name: id,
+    implementation_version: '1.0.0',
+    kind: 'media-server',
+    plugin_id: id,
+  }
+}
+
+const serverPlugins = [
+  plugin('jellyfin', ['activity', 'movie', 'series']),
+  plugin('org.solarr.audiobookshelf', ['activity', 'audiobook']),
+]
+
+const heardBook = {
+  ...candidate,
+  preset: 'audiobooks',
+  reason: 'Recorded listening exists for this title',
+  status: 'watched',
+  target: { key: 'dune', owner: 'audiobook' },
+  title: 'Dune',
+}
+
+function stubShelves(overrides: Readonly<Record<string, unknown>> = {}) {
+  return stubHost({
+    'GET /api/v1/cleanup/candidates': {
+      items: [heardBook],
+      limit: 50,
+      offset: 0,
+      scan: { ...scan(), instance_key: 'shelves' },
+      total: 1,
+    },
+    'GET /api/v1/cleanup/scans': { scans: [{ ...scan(), instance_key: 'shelves' }] },
+    'GET /api/v1/cleanup/scans/scan-complete': { ...scan(), instance_key: 'shelves' },
+    'GET /api/v1/media-kinds': mediaKinds,
+    'GET /api/v1/media-servers': [bookServer],
+    'GET /api/v1/plugins': serverPlugins,
+    ...overrides,
+  })
+}
+
+function candidatePresets(calls: readonly Call[]) {
+  return calls
+    .filter((call) => call.pathname === '/api/v1/cleanup/candidates')
+    .map((call) => new URLSearchParams(call.search).get('preset'))
+}
+
+test('with audiobooks on the library filter offers them and sends the choice', async () => {
+  const calls = stubShelves()
+  const user = userEvent.setup()
+  const { onSearch } = renderCleanup()
+
+  await user.click(
+    await screen.findByRole('button', {
+      name: `${t('cleanup.preset.all.books')} ${t('cleanup.filter.preset')}`,
+    }),
+  )
+  await user.click(await screen.findByRole('option', { name: 'Audiobooks' }))
+
+  expect(onSearch).toHaveBeenCalledWith({ page: 1, preset: 'audiobooks' })
+  expect(candidatePresets(calls)).toEqual(['all'])
+})
+
+test('a review of audiobooks speaks of listening and Audiobookshelf', async () => {
+  stubShelves()
+  renderCleanup()
+
+  const table = await screen.findByTestId('cleanup-candidates')
+  expect(within(table).getByText('Listening recorded')).toBeInTheDocument()
+  expect(within(table).getByText(/^Added to Audiobookshelf /)).toBeInTheDocument()
+  expect(screen.getByText(t('cleanup.description.books'))).toBeInTheDocument()
+  expect(screen.getByText(t('cleanup.boundary.books'))).toBeInTheDocument()
+  expect(screen.getByText(/Audiobookshelf accounts/)).toBeInTheDocument()
+  expect(screen.queryByText(/Jellyfin/)).toBeNull()
+})
+
+test('with audiobooks off a linked filter reads as all and their server is not offered', async () => {
+  const calls = stubShelves({
+    'GET /api/v1/cleanup/scans': { scans: [scan()] },
+    'GET /api/v1/cleanup/scans/scan-complete': scan(),
+    'GET /api/v1/media-kinds': mediaKindsWithoutAudiobooks,
+    'GET /api/v1/media-servers': [bookServer, provider],
+  })
+  const user = userEvent.setup()
+  const { onSearch } = renderCleanup({ ...cleanupSearchDefaults, preset: 'audiobooks' })
+
+  await user.click(
+    await screen.findByRole('button', {
+      name: `${t('cleanup.preset.all')} ${t('cleanup.filter.preset')}`,
+    }),
+  )
+  expect(await screen.findByRole('option', { name: t('cleanup.preset.anime') })).toBeVisible()
+  expect(screen.queryByRole('option', { name: 'Audiobooks' })).toBeNull()
+  expect(screen.queryByText('Home Shelves')).toBeNull()
+  expect(candidatePresets(calls)).toEqual(['all'])
+  expect(onSearch).not.toHaveBeenCalled()
+})
+
+test('with audiobooks off an Audiobookshelf connection alone leaves the setup as before', async () => {
+  stubShelves({ 'GET /api/v1/media-kinds': mediaKindsWithoutAudiobooks })
+
+  renderCleanup()
+
+  expect(await screen.findByText(t('cleanup.setup.description'))).toBeInTheDocument()
+})
+
+test('with audiobooks on the setup names no particular server', async () => {
+  stubShelves({ 'GET /api/v1/media-servers': [] })
+
+  renderCleanup()
+
+  expect(await screen.findByRole('link', { name: 'Set up a media server' })).toBeInTheDocument()
+})
+
+/** The real route: its search validation, the account's remembered view and the page. */
+function renderRoute(entry: string, preset: string | null) {
+  const Page = CleanupLazyRoute.options.component
+  if (Page === undefined) throw new Error('the cleanup route draws nothing')
+  const root = createRootRoute({
+    component: () => (
+      <I18nProvider locale="en">
+        <AppearanceProvider>
+          <Outlet />
+        </AppearanceProvider>
+      </I18nProvider>
+    ),
+  })
+  const route = createRoute({
+    component: Page,
+    getParentRoute: () => root,
+    path: '/cleanup',
+    validateSearch: CleanupRoute.options.validateSearch,
+  })
+  const router = createRouter({
+    history: createMemoryHistory({ initialEntries: [entry] }),
+    routeTree: root.addChildren([route]),
+  })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(sessionKey, {
+    ...sessionFor('viewer'),
+    preferences: {
+      libraryLayout: null,
+      pages: {
+        ...noPageViews,
+        cleanup: { ...noPageViews.cleanup, preset },
+      },
+    },
+  })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+}
+
+test.each([
+  ['a reload of its link', '/cleanup?preset=audiobooks', null],
+  ['the remembered view', '/cleanup', 'audiobooks'],
+])('the audiobooks filter survives %s', async (_how, entry, remembered) => {
+  const calls = stubShelves()
+
+  renderRoute(entry, remembered)
+
+  expect(
+    await screen.findByRole('button', {
+      name: `Audiobooks ${t('cleanup.filter.preset')}`,
+    }),
+  ).toBeInTheDocument()
+  await waitFor(() => expect(candidatePresets(calls)).toEqual(['audiobooks']))
 })

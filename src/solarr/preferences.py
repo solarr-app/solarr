@@ -147,7 +147,7 @@ _HOST_WORD = re.compile(HOST_WORD_PATTERN)
 HostWord = str
 
 CalendarView = Literal["agenda", "week", "month"]
-CleanupPresetChoice = Literal["all", "movies", "series", "anime"]
+CleanupPresetChoice = Literal["all", "movies", "series", "anime", "audiobooks"]
 CleanupStatusChoice = Literal[
     "candidate",
     "all",

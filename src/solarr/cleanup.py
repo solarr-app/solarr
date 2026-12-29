@@ -9,12 +9,12 @@ from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
 from solarr.files import ItemFile, sizes_by_path
 from solarr.host import WriteCoordinator
 from solarr.jobs import JobService
-from solarr.media import CleanupDescriptor, CleanupModule, LibraryTarget
+from solarr.media import CleanupDescriptor, CleanupModule, CleanupPreset, LibraryTarget
 from solarr_plugin_api import ActivitySnapshot, ActivityTarget, MetadataIdentifier
 
 ScanState = Literal["queued", "running", "completed", "failed", "interrupted"]
@@ -38,7 +38,6 @@ CandidateStatus = Literal[
     "unavailable",
 ]
 IdentityRelation = Literal["exact", "conflict", "none"]
-CleanupPreset = Literal["movies", "series", "anime"]
 logger = logging.getLogger(__name__)
 
 #: The most candidates one read answers: the host's list cap, so every rows-per-page
@@ -47,6 +46,9 @@ MAX_CANDIDATE_PAGE = 200
 #: Past this many changed candidates in one scan, fall back to full evaluation
 #: instead of checking targets one by one and listing them in SQL.
 INCREMENTAL_TARGET_LIMIT = 32
+
+#: What a scan reviews when its server's manifest names no known kind.
+DEFAULT_SCANNED_KINDS = frozenset({"movie", "series"})
 
 UNAVAILABLE_CONNECTOR_REASON = "Media-server connector is unavailable"
 STALE_EXPIRED_REASON = "Activity snapshot is older than 24 hours"
@@ -175,6 +177,7 @@ class CleanupPersistence(Protocol):
         global_override: tuple[Literal["unavailable", "stale"], str] | None = None,
         stale_targets: frozenset[LibraryTarget] = frozenset(),
         expected_revision: int | None = None,
+        excluding: Collection[str] = (),
     ) -> tuple[tuple[CleanupCandidate, ...], int] | None: ...
     def excluded(self, target: LibraryTarget) -> bool: ...
     def excluded_targets(self) -> frozenset[LibraryTarget]: ...
@@ -193,6 +196,10 @@ class CleanupService:
         files: Callable[[], Sequence[ItemFile]],
         *,
         inventory: CleanupInventory | None = None,
+        kinds_of: Callable[[str], frozenset[str]] = lambda _key: frozenset(),
+        known_kinds: Callable[[], Collection[str]] = frozenset,
+        hidden: Callable[[], Collection[str]] = frozenset,
+        require_enabled: Callable[[str], None] = lambda _owner: None,
     ) -> None:
         self._store = store
         self._jobs = jobs
@@ -204,6 +211,13 @@ class CleanupService:
         #: target, never once per row.
         self._files = files
         self._inventory = inventory
+        #: What a server's manifest names, and every kind a module states, on
+        #: or off: an off kind's server must not be read as one that names none.
+        self._kinds_of = kinds_of
+        self._known_kinds = known_kinds
+        #: The owners that are off: their rows are stored and not read.
+        self._hidden = hidden
+        self._require_enabled = require_enabled
         self._writes.run(self._store.interrupt_active)
 
     def start(self, instance_key: str, age_days: int = 60) -> CleanupScan:
@@ -238,7 +252,7 @@ class CleanupService:
         offset: int = 0,
         limit: int = 50,
     ) -> CleanupPage:
-        if preset not in {"all", "movies", "series", "anime"}:
+        if preset != "all" and preset not in get_args(CleanupPreset):
             raise ValueError("unknown cleanup preset")
         if status not in {
             "all",
@@ -261,6 +275,7 @@ class CleanupService:
         if offset < 0 or not 1 <= limit <= MAX_CANDIDATE_PAGE:
             raise ValueError("invalid cleanup page")
         scan = self._store.get(scan_id)
+        hidden = self._hidden()
         try:
             identity: str | None = self._connector_identity(scan.instance_key)
         except (LookupError, RuntimeError, ValueError):
@@ -277,6 +292,7 @@ class CleanupService:
                 offset=offset,
                 limit=limit,
                 global_override=global_override,
+                excluding=hidden,
             )
             assert paged is not None
             items, total = paged
@@ -297,6 +313,7 @@ class CleanupService:
                     limit=limit,
                     stale_targets=stale_targets,
                     expected_revision=revision,
+                    excluding=hidden,
                 )
                 if paged is not None:
                     items, total = paged
@@ -317,7 +334,7 @@ class CleanupService:
                 expired,
             )
             for row in stored_rows
-            if preset == "all" or row.preset == preset
+            if (preset == "all" or row.preset == preset) and row.target.owner not in hidden
         )
         rows = tuple(row for row in rows if status == "all" or row.status == status)
         reverse = direction == "desc"
@@ -359,6 +376,7 @@ class CleanupService:
         return CleanupPage(scan, ordered[offset : offset + limit], len(ordered), offset, limit)
 
     def set_exclusion(self, target: LibraryTarget, excluded: bool) -> bool:
+        self._require_enabled(target.owner)
         if self._inventory is not None:
             if self._inventory.descriptor(target) is None:
                 raise LookupError("this title is not in the library")
@@ -419,7 +437,7 @@ class CleanupService:
             if snapshot.observed_at <= now - timedelta(hours=24):
                 raise ValueError("media-server snapshot is already stale")
             inventory_revision = self._inventory.revision() if self._inventory is not None else None
-            rows = self._evaluate(snapshot, scan.age_days)
+            rows = self._evaluate(snapshot, scan.age_days, self._scanned_kinds(scan.instance_key))
 
             def publish() -> None:
                 if self._connector_identity(scan.instance_key) != scan.configuration_identity:
@@ -442,10 +460,16 @@ class CleanupService:
                 logger.exception("cleanup scan %s could not persist failure", scan_id)
             raise RuntimeError(message) from error
 
-    def _evaluate(self, snapshot: ActivitySnapshot, threshold: int) -> tuple[CleanupCandidate, ...]:
+    def _scanned_kinds(self, instance_key: str) -> frozenset[str]:
+        named = self._kinds_of(instance_key).intersection(self._known_kinds())
+        return named or DEFAULT_SCANNED_KINDS
+
+    def _evaluate(
+        self, snapshot: ActivitySnapshot, threshold: int, kinds: frozenset[str]
+    ) -> tuple[CleanupCandidate, ...]:
         if not snapshot.user_ids or len(set(snapshot.user_ids)) != len(snapshot.user_ids):
             raise ValueError("media-server snapshot has invalid user scope")
-        descriptors = self._descriptors()
+        descriptors = tuple(row for row in self._descriptors() if row.external_kind in kinds)
         files = self._files_by_target()
         # A remote work can match or conflict with a title only if they share
         # a provider ID, so each title is compared with those works alone, in
@@ -587,16 +611,19 @@ class CleanupService:
             return matched("unknown", "Managed item coverage is incomplete or ambiguous")
         if remote.keep or any(item.keep for item in remote.items):
             return matched("protected", "A media-server keep tag protects this title")
+        noun = descriptor.history_noun
         watched_values = (remote.watched, *(item.watched for item in remote.items))
         if any(value is None for value in watched_values):
-            return matched("unknown", "Viewing history is incomplete for one or more accounts")
+            return matched(
+                "unknown", f"{noun.capitalize()} history is incomplete for one or more accounts"
+            )
         if any(watched_values):
-            return matched("watched", "Recorded viewing exists for this title")
+            return matched("watched", f"Recorded {noun} exists for this title")
         if missing_added or future_added or added is None or age is None or age < 0:
             return matched("unknown", "Date added is missing or in the future")
         if age < threshold:
             return matched("young", f"Added {age} days ago; threshold is {threshold} days")
-        return matched("candidate", f"No recorded viewing and added {age} days ago")
+        return matched("candidate", f"No recorded {noun} and added {age} days ago")
 
     def _current(
         self,

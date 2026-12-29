@@ -1563,7 +1563,8 @@
             "enum": [
               "movies",
               "series",
-              "anime"
+              "anime",
+              "audiobooks"
             ],
             "title": "Preset",
             "type": "string"
@@ -1713,7 +1714,8 @@
                   "all",
                   "movies",
                   "series",
-                  "anime"
+                  "anime",
+                  "audiobooks"
                 ],
                 "type": "string"
               },

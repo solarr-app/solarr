@@ -1,9 +1,10 @@
 from typing import Literal
 
-CleanupCandidateResponsePreset = Literal["anime", "movies", "series"]
+CleanupCandidateResponsePreset = Literal["anime", "audiobooks", "movies", "series"]
 
 CLEANUP_CANDIDATE_RESPONSE_PRESET_VALUES: set[CleanupCandidateResponsePreset] = {
     "anime",
+    "audiobooks",
     "movies",
     "series",
 }

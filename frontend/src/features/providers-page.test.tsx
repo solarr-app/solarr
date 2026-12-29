@@ -753,7 +753,7 @@ test('the media servers section says what media servers are for', async () => {
   expect(await screen.findByRole('heading', { name: 'Media servers' })).toBeInTheDocument()
   expect(
     screen.getByText(
-      'Media servers, such as Jellyfin, that report what has been watched for cleanup review.',
+      'Media servers, such as Jellyfin, that report what has been watched or played, for cleanup review.',
     ),
   ).toBeInTheDocument()
 })

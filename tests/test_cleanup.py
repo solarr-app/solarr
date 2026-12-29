@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
+from time import monotonic, sleep
 from typing import Any, cast
 
 import pytest
@@ -25,8 +28,10 @@ from solarr.jobs import JobService, JobState
 from solarr.media import CleanupDescriptor, CleanupItem, LibraryTarget, MediaItem
 from solarr.media.movie import MovieEdition, MovieRecord
 from solarr.media.tv import EpisodeRecord, TvRecord
+from solarr.media_kinds import MediaKindDisabled
 from solarr.plugin_channel import InProcessPluginChannel, ScriptedCall, ScriptedPluginChannel
 from solarr.plugins import HostPlugins
+from solarr.routes.kernel import Runtime
 from solarr.storage import (
     CleanupStore,
     ItemFileStore,
@@ -36,7 +41,16 @@ from solarr.storage import (
     migrate,
 )
 from solarr_parser import InterpretationShape
-from solarr_plugin_api import ActivityItem, ActivitySnapshot, ActivityTarget, MetadataIdentifier
+from solarr_plugin_api import (
+    ActivityItem,
+    ActivitySnapshot,
+    ActivityTarget,
+    MetadataCredit,
+    MetadataIdentifier,
+)
+
+from . import test_audiobook_host as audiobooks
+from .conftest import enable_audiobooks
 
 
 @dataclass
@@ -1209,3 +1223,392 @@ def test_bytes_and_files_count_each_part_path_once(tmp_path: Path) -> None:
         assert (row.size_bytes, row.file_count) == (30, 2)
     finally:
         jobs.shutdown()
+
+
+_NOW = datetime.now(UTC).replace(microsecond=0)
+_OLD = _NOW - timedelta(days=900)
+
+
+@dataclass
+class _Shelves:
+    """A host holding films and audiobooks, with both media servers connected."""
+
+    client: TestClient
+    runtime: Runtime
+    database: Path
+    root: Path
+    channel: ScriptedPluginChannel
+
+    def book(
+        self,
+        asin: str,
+        title: str,
+        *,
+        chapters: int = 1,
+        folder: str | None = None,
+        narrators: tuple[str, ...] = (),
+    ) -> LibraryTarget:
+        metadata = audiobooks._dune_audiobook(asin=asin, title=title)
+        metadata = replace(
+            metadata,
+            credits=(
+                MetadataCredit("author", "Frank Herbert"),
+                *(MetadataCredit("narrator", name) for name in narrators),
+            ),
+        )
+        if not asin:
+            metadata = replace(metadata, identifiers=(MetadataIdentifier("isbn", "9780441013593"),))
+        directory = self.root / (folder or title)
+        directory.mkdir(parents=True, exist_ok=True)
+        target = self.runtime.library_writes.add_audiobook(
+            metadata,
+            owner="audiobook",
+            provider_instance_key="audible-test",
+            refreshed=_NOW,
+            root_folder_key=str(self.root),
+            profile_key="audio-std",
+            path=str(directory),
+        ).target
+        self.record(target, [directory / f"{n:02}.mp3" for n in range(1, chapters + 1)])
+        return target
+
+    def record(
+        self,
+        target: LibraryTarget,
+        paths: list[Path],
+        *,
+        item_key: str = "default",
+        size: int = 10,
+    ) -> None:
+        for path in paths:
+            path.write_bytes(b"x" * size)
+        parts = tuple(
+            ItemFilePart(str(path), "primary", size, position=position)
+            for position, path in enumerate(paths)
+        )
+        path, total = header_of(parts)
+        engine = create_library_engine(self.database)
+        try:
+            ItemFileStore(engine).record(
+                ItemFile(
+                    None,
+                    target,
+                    item_key,
+                    path,
+                    "m4b-standard",
+                    size=total,
+                    parts=parts,
+                )
+            )
+        finally:
+            engine.dispose()
+
+    def scan(self, server: str, *works: ActivityTarget) -> str:
+        snapshot = ActivitySnapshot(datetime.now(UTC), ("user",), works)
+        self.channel.scripts[(server, "snapshot")] = lambda _call: snapshot
+        started = self.client.post(
+            "/api/v1/cleanup/scans", json={"instance_key": server, "age_days": 60}
+        )
+        assert started.status_code == 202, started.text
+        self.runtime.jobs.poll(started.json()["job_id"], timeout=2)
+        scan_id = started.json()["id"]
+        receipt = self.client.get(f"/api/v1/cleanup/scans/{scan_id}").json()
+        assert receipt["state"] == "completed", receipt
+        return scan_id
+
+    def page(self, scan_id: str, **params: str) -> dict[str, Any]:
+        answer = self.client.get(
+            "/api/v1/cleanup/candidates",
+            params={"scan_id": scan_id, "status": "all", **params},
+        )
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    def rows(self, scan_id: str) -> dict[str, dict[str, Any]]:
+        return {row["title"]: row for row in self.page(scan_id)["items"]}
+
+    def switch_audiobooks(self, *, on: bool) -> None:
+        answer = self.client.put("/api/v1/media-kinds/audiobook", json={"enabled": on})
+        assert answer.status_code == 200, answer.text
+
+
+@contextmanager
+def _shelves(tmp_path: Path) -> Generator[_Shelves]:
+    database = tmp_path / "library.sqlite"
+    enable_audiobooks(database)
+    root = tmp_path / "media"
+    root.mkdir()
+    channel = ScriptedPluginChannel()
+    app = create_app(database, "secret", plugins=HostPlugins(channel=channel))
+    with TestClient(app, headers={"X-Api-Key": "secret"}) as client:
+        runtime = cast(Runtime, cast(Any, client.app).state.runtime)
+        audiobooks._seed_profiles(runtime)
+        runtime.root_folders.add(audiobooks.RootFolder(None, str(root)))
+        for key in ("jellyfin", "audiobookshelf"):
+            added = client.post(
+                "/api/v1/media-servers",
+                json={
+                    "key": key,
+                    "name": key,
+                    "plugin_id": f"org.solarr.{key}",
+                    "configuration": {"base_url": "http://127.0.0.1:1", "api_key": "private"},
+                },
+            )
+            assert added.status_code == 200, added.text
+        yield _Shelves(client, runtime, database, root, channel)
+
+
+def _heard(asin: str, *, watched: bool | None = False, keep: bool = False) -> ActivityTarget:
+    identifiers = (MetadataIdentifier("asin", asin),) if asin else ()
+    return ActivityTarget(
+        f"abs-{asin}",
+        "audiobook",
+        identifiers,
+        (ActivityItem(f"abs-item-{asin}", (), watched, _OLD),),
+        watched,
+        _OLD,
+        keep,
+    )
+
+
+def _add_film(shelves: _Shelves) -> ActivityTarget:
+    added = shelves.client.post(
+        "/api/v1/movies",
+        json={
+            "key": "movie",
+            "title": "Movie",
+            "tmdb_id": 42,
+            "editions": [{"key": "default", "is_default": True}],
+        },
+    )
+    assert added.status_code == 200, added.text
+    shelves.record(LibraryTarget("movie", "movie"), [shelves.root / "movie.mkv"])
+    return ActivityTarget(
+        "jf-movie",
+        "movie",
+        (MetadataIdentifier("tmdb", "42"),),
+        (ActivityItem("jf-file", (), False, _OLD),),
+        False,
+        _OLD,
+    )
+
+
+def test_jellyfin_scan_lists_no_audiobooks(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        film = _add_film(shelves)
+        shelves.book("B000000001", "Dune")
+
+        rows = shelves.rows(shelves.scan("jellyfin", film))
+
+        assert set(rows) == {"Movie"}
+        assert rows["Movie"]["reason"] == "No recorded viewing and added 900 days ago"
+
+
+def test_audiobookshelf_scan_lists_only_audiobooks(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        _add_film(shelves)
+        shelves.book("B000000001", "Dune")
+
+        scan_id = shelves.scan("audiobookshelf", _heard("B000000001"))
+        rows = shelves.rows(scan_id)
+
+        assert set(rows) == {"Dune"}
+        assert rows["Dune"]["preset"] == "audiobooks"
+        assert shelves.page(scan_id, preset="audiobooks")["total"] == 1
+        assert shelves.page(scan_id, preset="movies")["total"] == 0
+
+
+def test_a_book_row_names_who_reads_it(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        _add_film(shelves)
+        shelves.book("B000000001", "Dune", folder="one", narrators=("Scott Brick",))
+        shelves.book(
+            "B000000002", "Dune", folder="cast", narrators=("Simon Vance", "Orlagh Cassidy")
+        )
+        shelves.book("B000000003", "Dune", folder="unknown")
+
+        rows = shelves.rows(shelves.scan("audiobookshelf"))
+
+        assert set(rows) == {"Dune (Scott Brick)", "Dune (Simon Vance and others)", "Dune"}
+
+
+def test_unheard_old_book_is_a_candidate_with_every_part_counted(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        shelves.book("B000000001", "Dune", chapters=40)
+
+        row = shelves.rows(shelves.scan("audiobookshelf", _heard("B000000001")))["Dune"]
+
+        assert (row["status"], row["file_count"], row["size_bytes"]) == ("candidate", 40, 400)
+        assert row["match_reason"] == "Exact provider ID: asin"
+        assert row["reason"] == "No recorded listening and added 900 days ago"
+
+
+def test_listened_kept_unmatched_and_unknown_books_are_not_removable(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        shelves.book("B000000001", "Heard")
+        shelves.book("B000000002", "Kept")
+        shelves.book("B000000003", "Elsewhere")
+        shelves.book("B000000004", "Unsure")
+        shelves.book("", "Nameless")
+        # A second recording's files: the server's history is of the default one.
+        other = shelves.book("B000000006", "Other Recording")
+        shelves.runtime.item_files.forget(other, "default")
+        shelves.record(other, [shelves.root / "other.m4b"], item_key="second")
+
+        rows = shelves.rows(
+            shelves.scan(
+                "audiobookshelf",
+                _heard("B000000001", watched=True),
+                _heard("B000000002", keep=True),
+                _heard("B000000004", watched=None),
+                _heard(""),
+                _heard("B000000006"),
+            )
+        )
+
+        assert {title: (row["status"], row["reason"]) for title, row in rows.items()} == {
+            "Heard": ("watched", "Recorded listening exists for this title"),
+            "Kept": ("protected", "A media-server keep tag protects this title"),
+            "Elsewhere": ("unmatched", "No exact media-server identifier match"),
+            "Unsure": ("unknown", "Listening history is incomplete for one or more accounts"),
+            "Nameless": ("unmatched", "No exact media-server identifier match"),
+            "Other Recording": ("unknown", "Managed item coverage is incomplete or ambiguous"),
+        }
+
+
+def test_removing_a_book_deletes_its_parts_and_leaves_cover_and_siblings(
+    tmp_path: Path,
+) -> None:
+    with _shelves(tmp_path) as shelves:
+        book = shelves.book("B000000001", "Dune", chapters=3, folder="Frank Herbert/Dune")
+        shelves.book("B000000002", "Dune Messiah", folder="Frank Herbert/Dune Messiah")
+        folder = shelves.root / "Frank Herbert" / "Dune"
+        (folder / "cover.jpg").write_bytes(b"art")
+        scan_id = shelves.scan("audiobookshelf", _heard("B000000001"), _heard("B000000002"))
+
+        started = shelves.client.post(
+            "/api/v1/library-removals",
+            json={"targets": [f"{book.owner}/{book.key}"], "delete_files": True},
+        )
+        assert started.status_code == 202, started.text
+        deadline = monotonic() + 5
+        while shelves.client.get(f"/api/v1/library-removals/{started.json()['id']}").json()[
+            "state"
+        ] != ("finished"):
+            assert monotonic() < deadline
+            sleep(0.01)
+
+        assert sorted(path.name for path in folder.iterdir()) == ["cover.jpg"]
+        assert (shelves.root / "Frank Herbert" / "Dune Messiah" / "01.mp3").exists()
+        assert shelves.rows(scan_id)["Dune"]["status"] == "stale"
+        assert shelves.rows(scan_id)["Dune Messiah"]["status"] == "candidate"
+
+
+def test_a_changed_part_makes_a_stored_book_candidate_stale(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        book = shelves.book("B000000001", "Dune", chapters=3)
+        scan_id = shelves.scan("audiobookshelf", _heard("B000000001"))
+        assert shelves.rows(scan_id)["Dune"]["status"] == "candidate"
+
+        engine = create_library_engine(shelves.database)
+        try:
+            store = ItemFileStore(engine)
+            (held,) = store.list(book)
+            # Only the last chapter differs: the file's own path and row stay.
+            parts = (*held.parts[:2], replace(held.parts[2], size=11))
+            path, size = header_of(parts)
+            store.record(replace(held, path=path, size=size, parts=parts))
+        finally:
+            engine.dispose()
+
+        assert shelves.rows(scan_id)["Dune"]["status"] == "stale"
+
+
+def test_a_scan_while_audiobooks_are_off_lists_nothing_and_never_films(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        _add_film(shelves)
+        shelves.book("B000000001", "Dune")
+        shelves.switch_audiobooks(on=False)
+
+        scan_id = shelves.scan("audiobookshelf", _heard("B000000001"))
+
+        assert shelves.page(scan_id)["total"] == 0
+
+
+def test_stored_books_leave_the_review_while_off_and_return(tmp_path: Path) -> None:
+    with _shelves(tmp_path) as shelves:
+        book = shelves.book("B000000001", "Dune")
+        scan_id = shelves.scan("audiobookshelf", _heard("B000000001"))
+        assert shelves.page(scan_id)["total"] == 1
+
+        shelves.switch_audiobooks(on=False)
+        assert shelves.page(scan_id)["total"] == 0
+        for excluded in (True, False):
+            refused = shelves.client.put(
+                "/api/v1/cleanup/exclusions",
+                json={"target": {"owner": book.owner, "key": book.key}, "excluded": excluded},
+            )
+            assert refused.status_code == 409, refused.text
+            assert refused.json()["detail"]["code"] == "media_kind_disabled"
+
+        shelves.switch_audiobooks(on=True)
+        assert shelves.rows(scan_id)["Dune"]["status"] == "candidate"
+
+
+@pytest.mark.parametrize("read", ["sql", "sql-override", "in-memory"])
+def test_a_hidden_owner_is_neither_listed_nor_counted_on_any_read_path(
+    tmp_path: Path, read: str
+) -> None:
+    database = tmp_path / "cleanup.sqlite"
+    shown = _descriptor("a-shown", "1")
+    hidden_row = _descriptor("b-hidden", "2", owner="other-owner")
+    descriptors = {row.target: row for row in (shown, hidden_row)}
+    files = {target: (_file(target),) for target in descriptors}
+    snapshot = ActivitySnapshot(_NOW, ("u",), (_remote("1", _NOW), _remote("2", _NOW)))
+    migrate(database)
+    engine = create_library_engine(database)
+    store = CleanupStore(engine)
+    writes = WriteCoordinator()
+    jobs = JobService(JobStore(engine), writes)
+    identity = ["v1"]
+    off: set[str] = set()
+
+    def require_enabled(owner: str) -> None:
+        if owner in off:
+            raise MediaKindDisabled(owner)
+
+    service = CleanupService(
+        store,
+        jobs,
+        writes,
+        lambda _key: snapshot,
+        lambda _key: identity[0],
+        lambda: (_Module("custom-owner", tuple(descriptors.values())),),
+        lambda: tuple(held for row in files.values() for held in row),
+        inventory=None
+        if read == "in-memory"
+        else CleanupInventory(
+            store.inventory_revision,
+            store.changed_inventory,
+            descriptors.get,
+            lambda target: files.get(target, ()),
+        ),
+        hidden=lambda: frozenset(off),
+        require_enabled=require_enabled,
+    )
+    try:
+        scan_id = _run(service, jobs)
+        if read == "sql-override":
+            identity[0] = "v2"
+        off.add("other-owner")
+
+        first = service.candidates(scan_id, status="all", limit=1)
+        second = service.candidates(scan_id, status="all", offset=1, limit=1)
+
+        assert [row.target for row in first.items] == [shown.target]
+        assert (first.total, second.total, second.items) == (1, 1, ())
+        with pytest.raises(MediaKindDisabled):
+            service.set_exclusion(hidden_row.target, True)
+    finally:
+        jobs.shutdown()
+        engine.dispose()

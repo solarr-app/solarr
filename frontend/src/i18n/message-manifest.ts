@@ -152,10 +152,20 @@ export const messageDescriptors = {
     id: 'cleanup.description',
     message: 'Find older titles with no recorded viewing across every Jellyfin account.',
   }),
+  'cleanup.description.books': defineMessage({
+    id: 'cleanup.description.books',
+    message:
+      'Find older audiobooks with no recorded listening across every Audiobookshelf account.',
+  }),
   'cleanup.boundary': defineMessage({
     id: 'cleanup.boundary',
     message:
       'This review never deletes files, changes monitoring, removes torrents or writes to Jellyfin. Every result needs a complete, current scan.',
+  }),
+  'cleanup.boundary.books': defineMessage({
+    id: 'cleanup.boundary.books',
+    message:
+      'This review never deletes files, changes monitoring, removes torrents or writes to Audiobookshelf. Every result needs a complete, current scan.',
   }),
   'cleanup.pending': defineMessage({ id: 'cleanup.pending', message: 'cleanup setup' }),
   'cleanup.setup.title': defineMessage({
@@ -166,8 +176,20 @@ export const messageDescriptors = {
     id: 'cleanup.setup.description',
     message: 'Cleanup review needs an available Jellyfin connection configured on this host.',
   }),
+  'cleanup.setup.description.any': defineMessage({
+    id: 'cleanup.setup.description.any',
+    message: 'Cleanup review needs an available media-server connection configured on this host.',
+  }),
   'cleanup.setup.action': defineMessage({ id: 'cleanup.setup.action', message: 'Set up Jellyfin' }),
+  'cleanup.setup.action.any': defineMessage({
+    id: 'cleanup.setup.action.any',
+    message: 'Set up a media server',
+  }),
   'cleanup.connector': defineMessage({ id: 'cleanup.connector', message: 'Jellyfin connection' }),
+  'cleanup.connector.books': defineMessage({
+    id: 'cleanup.connector.books',
+    message: 'Audiobookshelf connection',
+  }),
   'cleanup.age': defineMessage({ id: 'cleanup.age', message: 'Older than (days)' }),
   'cleanup.age.invalid': defineMessage({
     id: 'cleanup.age.invalid',
@@ -239,6 +261,11 @@ export const messageDescriptors = {
     message:
       'Reviewed {rows} titles across {accounts} Jellyfin accounts, including disabled accounts.',
   }),
+  'cleanup.scan.complete.books': defineMessage({
+    id: 'cleanup.scan.complete.books',
+    message:
+      'Reviewed {rows} titles across {accounts} Audiobookshelf accounts, including disabled accounts.',
+  }),
   'cleanup.scan.threshold': defineMessage({
     id: 'cleanup.scan.threshold',
     message: 'Reviewed titles older than {days} days.',
@@ -263,9 +290,17 @@ export const messageDescriptors = {
     id: 'cleanup.preset.all',
     message: 'Movies, series and anime',
   }),
+  'cleanup.preset.all.books': defineMessage({
+    id: 'cleanup.preset.all.books',
+    message: 'Movies, series, anime and audiobooks',
+  }),
   'cleanup.preset.movies': defineMessage({ id: 'cleanup.preset.movies', message: 'Movies' }),
   'cleanup.preset.series': defineMessage({ id: 'cleanup.preset.series', message: 'Series' }),
   'cleanup.preset.anime': defineMessage({ id: 'cleanup.preset.anime', message: 'Anime' }),
+  'cleanup.preset.audiobooks': defineMessage({
+    id: 'cleanup.preset.audiobooks',
+    message: 'Audiobooks',
+  }),
   'cleanup.status.all': defineMessage({ id: 'cleanup.status.all', message: 'All results' }),
   'cleanup.status.candidate': defineMessage({
     id: 'cleanup.status.candidate',
@@ -279,6 +314,10 @@ export const messageDescriptors = {
   'cleanup.status.watched': defineMessage({
     id: 'cleanup.status.watched',
     message: 'Viewing recorded',
+  }),
+  'cleanup.status.watched.books': defineMessage({
+    id: 'cleanup.status.watched.books',
+    message: 'Listening recorded',
   }),
   'cleanup.status.young': defineMessage({ id: 'cleanup.status.young', message: 'Recently added' }),
   'cleanup.status.unknown': defineMessage({ id: 'cleanup.status.unknown', message: 'Unknown' }),
@@ -328,9 +367,17 @@ export const messageDescriptors = {
     id: 'cleanup.fact.added',
     message: 'Added to Jellyfin {date}',
   }),
+  'cleanup.fact.added.books': defineMessage({
+    id: 'cleanup.fact.added.books',
+    message: 'Added to Audiobookshelf {date}',
+  }),
   'cleanup.fact.addedAge': defineMessage({
     id: 'cleanup.fact.addedAge',
     message: 'Added to Jellyfin {date} ({age} ago)',
+  }),
+  'cleanup.fact.addedAge.books': defineMessage({
+    id: 'cleanup.fact.addedAge.books',
+    message: 'Added to Audiobookshelf {date} ({age} ago)',
   }),
   'cleanup.fact.files': defineMessage({
     id: 'cleanup.fact.files',
@@ -5297,7 +5344,7 @@ export const messageDescriptors = {
   'providers.kind.mediaServer.description': defineMessage({
     id: 'providers.kind.mediaServer.description',
     message:
-      'Media servers, such as Jellyfin, that report what has been watched for cleanup review.',
+      'Media servers, such as Jellyfin, that report what has been watched or played, for cleanup review.',
   }),
   'providers.kind.metadataProvider.description': defineMessage({
     id: 'providers.kind.metadataProvider.description',

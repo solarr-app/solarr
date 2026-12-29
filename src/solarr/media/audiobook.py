@@ -14,7 +14,12 @@ from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Revision, normalize_title
-from solarr_plugin_api import SEARCH_KIND_AUDIOBOOK, IndexerQuery, MetadataResult
+from solarr_plugin_api import (
+    SEARCH_KIND_AUDIOBOOK,
+    IndexerQuery,
+    MetadataIdentifier,
+    MetadataResult,
+)
 
 from ._audiobook_files import (
     BRACED_RE,
@@ -73,7 +78,7 @@ from .claims import (
     UnitVerdict,
     WantedExclusions,
 )
-from .cleanup import CleanupDescriptor
+from .cleanup import CleanupDescriptor, CleanupItem
 from .content import (
     ImportLayout,
     ImportUnit,
@@ -82,11 +87,19 @@ from .content import (
     UnitPart,
     _relative_posix,
 )
-from .presentation import ItemPresentation, TargetFacts, TargetPresentation, sort_key
+from .presentation import (
+    ItemPresentation,
+    TargetFacts,
+    TargetPresentation,
+    credits_for_role,
+    sort_key,
+)
 from .reader import ReleaseReader, ReleaseReading
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "audiobook"
+#: What a media server calls one, as cleanup matches it.
+EXTERNAL_KIND = "audiobook"
 
 #: Audio containers accepted for audiobook transfers and manual imports.
 AUDIO_SUFFIXES = frozenset(
@@ -122,14 +135,6 @@ def parse_audible_identifier(value: str) -> tuple[str | None, str | None]:
         norm_region = region.strip().casefold() or None
         return norm_region, normalize_asin(asin)
     return None, normalize_asin(value)
-
-
-def credits_for_role(metadata: MetadataResult, role: str) -> tuple[str, ...]:
-    """Return distinct non-blank credit names matching ``role``, preserving order."""
-
-    folded = role.casefold()
-    names = [credit.name.strip() for credit in metadata.credits if credit.role.casefold() == folded]
-    return tuple(dict.fromkeys(name for name in names if name))
 
 
 def audible_identity(metadata: MetadataResult) -> tuple[str | None, str | None]:
@@ -628,6 +633,16 @@ def _record_narrators(record: AudiobookRecord) -> tuple[str, ...]:
     return (record.narrator,) if record.narrator.strip() else ()
 
 
+def _narrated_title(record: AudiobookRecord) -> str:
+    """The title with who reads it: what tells two recordings of a book apart."""
+
+    narrators = _record_narrators(record)
+    if not narrators:
+        return record.title
+    others = " and others" if len(narrators) > 1 else ""
+    return f"{record.title} ({narrators[0]}{others})"
+
+
 def _record_identifiers(record: AudiobookRecord) -> dict[str, str]:
     identifiers: dict[str, str] = {}
     if record.asin:
@@ -987,7 +1002,28 @@ class AudiobookModule:
         return metadata.runtime_minutes
 
     def cleanup_descriptors(self) -> tuple[CleanupDescriptor, ...]:
-        return ()
+        """One item per book: its default recording, identified by that ASIN.
+
+        A file of any other recording is no item here, so what a server says of
+        the default one never answers for it.
+        """
+
+        descriptors: list[CleanupDescriptor] = []
+        for state in self._states.values():
+            default = _default_edition(state.record)
+            asin = normalize_asin(default.audible_asin)
+            descriptors.append(
+                CleanupDescriptor(
+                    state.record.target,
+                    _narrated_title(state.record),
+                    "audiobooks",
+                    EXTERNAL_KIND,
+                    () if asin is None else (MetadataIdentifier("asin", asin),),
+                    (CleanupItem(default.item.key, ()),),
+                    history_noun="listening",
+                )
+            )
+        return tuple(descriptors)
 
     def presentations(self) -> tuple[TargetPresentation, ...]:
         return tuple(self._presentation(state.record) for state in self._states.values())

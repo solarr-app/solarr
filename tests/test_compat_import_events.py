@@ -148,6 +148,7 @@ def test_notification_uses_neutral_values_and_surface_ids(
     assert payload.subject.identifiers == {"tmdb": "78", "imdb": "tt0083658"}
     assert payload.file.id == movie["movieFile"]["id"]
     assert payload.file.path == movie["movieFile"]["path"]
+    assert payload.file.files == (payload.file.path,)
     assert payload.file.source_path == "/downloads/Movie.2026.1080p-GROUP.mkv"
     assert payload.application_url == ""
     assert payload.download.client == "Client"

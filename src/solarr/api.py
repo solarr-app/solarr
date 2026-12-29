@@ -86,6 +86,7 @@ from solarr.file_organization import FileOrganizationService, ManagedLocation
 from solarr.files import paths_of
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
 from solarr.host import DatabaseLease, HostApiKey, WriteCoordinator
+from solarr.import_notifications import ImportNotifications
 from solarr.indexers import IndexerService
 from solarr.jobs import JobService
 from solarr.library import (
@@ -101,10 +102,13 @@ from solarr.lifecycle import InstanceConflict
 from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
 from solarr.manual_import import ManualImportService
 from solarr.media import (
+    AUDIOBOOK_EXTERNAL_KIND,
     AUDIOBOOK_NAMING,
     DEFAULT_AUDIOBOOK_READER,
     DEFAULT_VIDEO_READER,
+    MOVIE_EXTERNAL_KIND,
     MOVIE_NAMING,
+    TV_EXTERNAL_KIND,
     TV_NAMING,
     EpisodeChoice,
     LibraryTarget,
@@ -593,6 +597,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="movie",
                         presentation_kind="movie",
+                        external_kind=MOVIE_EXTERNAL_KIND,
                         quality_domain=VIDEO_DOMAIN,
                         reader=DEFAULT_VIDEO_READER,
                         naming=MOVIE_NAMING,
@@ -619,6 +624,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="tv",
                         presentation_kind="series",
+                        external_kind=TV_EXTERNAL_KIND,
                         quality_domain=VIDEO_DOMAIN,
                         reader=DEFAULT_VIDEO_READER,
                         naming=TV_NAMING,
@@ -642,6 +648,7 @@ def create_app(
                     MediaTypeDescriptor(
                         owner="audiobook",
                         presentation_kind="audiobook",
+                        external_kind=AUDIOBOOK_EXTERNAL_KIND,
                         quality_domain=AUDIOBOOK_DOMAIN,
                         reader=DEFAULT_AUDIOBOOK_READER,
                         naming=AUDIOBOOK_NAMING,
@@ -894,8 +901,12 @@ def create_app(
                 finish_retiring=partial(imports.units.finish_all, "retiring"),
             )
 
+            import_notifications = ImportNotifications(
+                compat_events, lambda: app.state.runtime, media_types
+            )
+
             def dispatch_notification(event: ImportCompleted) -> None:
-                notification = compat_events.notification(event)
+                notification = import_notifications.notification(event)
                 if notification is not None:
                     notifiers.dispatch(notification)
 
@@ -1051,6 +1062,10 @@ def create_app(
                     cleanup_descriptor,
                     item_files.list,
                 ),
+                kinds_of=media_servers.capabilities,
+                known_kinds=media_types.external_kinds,
+                hidden=media_types.disabled_owners,
+                require_enabled=media_types.require_enabled,
             )
             host_runtime = Runtime(
                 library,

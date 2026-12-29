@@ -20,6 +20,17 @@ from solarr_plugin_api import (
     http_origin,
 )
 
+from ._activity import MAX_ITEMS as _MAX_ITEMS
+from ._activity import MAX_PAGES as _MAX_PAGES
+from ._activity import MAX_USERS as _MAX_USERS
+from ._activity import REQUEST_TIMEOUT as _REQUEST_TIMEOUT
+from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
+from ._activity import SCAN_BASE_TIMEOUT as _SCAN_BASE_TIMEOUT
+from ._activity import SCAN_PAGE_ALLOWANCE as _SCAN_PAGE_ALLOWANCE
+from ._activity import SCAN_TIMEOUT_LIMIT as _SCAN_TIMEOUT_LIMIT
+from ._activity import JsonObject
+from ._activity import json_object as _object
+from ._activity import text as _text
 from ._http import (
     credential_urlopen_no_redirect,
     deadline_budget,
@@ -27,16 +38,8 @@ from ._http import (
     require_http_url,
 )
 
-_REQUEST_TIMEOUT = 10.0
-# A scan reads the inventory once overall and once per account, so its budget
-# grows with the pages it must fetch, from a base for the first requests up to
-# a hard ceiling (ADR-0053 bounds total elapsed time, not a fixed figure).
-# Scans share the single generic job worker, so the ceiling stays low: a
-# 7,700-item, 12-account library scans in about 35 s.
-_SCAN_BASE_TIMEOUT = 60.0
-_SCAN_PAGE_ALLOWANCE = 2.0
-_SCAN_TIMEOUT_LIMIT = 180.0
-_RESPONSE_LIMIT = 4 * 1024 * 1024
+# A scan reads the inventory once overall and once per account: 7,700 items and
+# 12 accounts take about 35 s.
 # Without images an item with these fields is under 1 KiB (420 KiB per 500 on
 # a real library), well inside the response limit; 200 pages still cover
 # _MAX_ITEMS.
@@ -44,9 +47,6 @@ _PAGE_SIZE = 500
 # Account sweeps request no extra fields, only ids and user data, so their
 # pages can be larger and stay well inside the response limit.
 _USER_PAGE_SIZE = 1000
-_MAX_PAGES = 200
-_MAX_ITEMS = 100_000
-_MAX_USERS = 100
 _ITEM_TYPES = "Movie,Series,Season,Episode"
 # Viewing is read for movies, episodes and series roots only; season keep tags
 # come from the overall sweep. Seasons are left out of account sweeps because
@@ -60,8 +60,6 @@ _FIELDS = "Tags,ProviderIds,DateCreated,ParentId"
 # were not seen grouping; they ask too, as a precaution, since a grouped one
 # would fail the scan as an inventory change.
 _UNGROUPED = {"CollapseBoxSetItems": "false"}
-
-JsonObject = dict[str, object]
 
 
 class JellyfinMediaServer:
@@ -414,14 +412,6 @@ def _latest_complete(values: tuple[datetime | None, ...]) -> datetime | None:
     if any(value is None for value in values):
         return None
     return max(cast(tuple[datetime, ...], values), default=None)
-
-
-def _object(value: object) -> JsonObject | None:
-    return cast(JsonObject, value) if isinstance(value, dict) else None
-
-
-def _text(value: object) -> str:
-    return value.strip() if isinstance(value, str) else ""
 
 
 def _integer(value: object) -> int | None:

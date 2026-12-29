@@ -1635,6 +1635,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.fact.added.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.fact.addedAge.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.fact.added"
 msgstr ""
 
@@ -2175,6 +2185,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.preset.audiobooks"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.scheme.audiobook"
 msgstr ""
 
@@ -2186,6 +2201,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "mediaKind.audiobook.optional"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.connector.books"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2666,6 +2686,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.setup.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.setup.description.any"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4160,6 +4185,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.description.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.description"
 msgstr ""
 
@@ -5080,6 +5110,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.status.watched.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "shell.live"
 msgstr ""
 
@@ -5631,6 +5666,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.preset.all"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.preset.all.books"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7735,6 +7775,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "cleanup.scan.complete.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.scan.complete"
 msgstr ""
 
@@ -8526,6 +8571,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "settings.section.qualitySizes.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.setup.action.any"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10371,6 +10421,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "system.guidance.refresh"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "cleanup.boundary.books"
 msgstr ""
 
 #. js-lingui-explicit-id

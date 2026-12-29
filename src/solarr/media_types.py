@@ -55,6 +55,8 @@ class MediaTypeDescriptor:
     label: str = ""
     #: The key of the metadata source that comes with this kind; "" is none.
     default_source: str = ""
+    #: What a media server calls its titles, known without loading a library.
+    external_kind: str = ""
 
 
 class MediaTypeRegistry:
@@ -100,6 +102,11 @@ class MediaTypeRegistry:
         if descriptor is None:
             return False
         return not descriptor.optional or owner in self._switched_on
+
+    def external_kinds(self) -> frozenset[str]:
+        """What every kind is to a media server, the ones switched off included."""
+
+        return frozenset(descriptor.external_kind for descriptor in self._descriptors)
 
     def disabled_owners(self) -> frozenset[str]:
         """The kinds that are off, which lists leave out."""

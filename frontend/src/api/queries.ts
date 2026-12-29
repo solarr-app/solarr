@@ -762,7 +762,7 @@ export const cleanupScanQuery = (scanId: string) =>
 
 export type CleanupCandidateFilters = {
   scanId: string
-  preset: 'all' | 'movies' | 'series' | 'anime'
+  preset: 'all' | 'movies' | 'series' | 'anime' | 'audiobooks'
   status: string
   sort: 'title' | 'age' | 'size'
   direction: 'asc' | 'desc'

@@ -14,6 +14,9 @@ from .common import NOTIFIER_KIND, ConfigurationUpgrade, PluginManifest, ProbeRe
 class NotificationSubjectKind(StrEnum):
     MOVIE = "movie"
     SERIES = "series"
+    #: A notifier is sent a kind other than the two above only when its
+    #: manifest capabilities name the kind's value.
+    AUDIOBOOK = "audiobook"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +32,11 @@ class NotificationLanguage:
 
 @dataclass(frozen=True, slots=True)
 class NotificationSubject:
-    """The movie or series owning an imported file."""
+    """The movie, series or audiobook owning an imported file.
+
+    An audiobook has no numeric id, so ``id`` is 0 and ``key`` identifies it;
+    ``year`` is 0 when unknown. The other kinds require both to be positive.
+    """
 
     kind: NotificationSubjectKind
     id: int
@@ -45,11 +52,18 @@ class NotificationSubject:
     series_type: str = "standard"
     original_language: NotificationLanguage | None = None
     original_country: str = ""
+    key: str = ""
+    authors: tuple[str, ...] = ()
+    narrators: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         non_blank(self.title, "notification subject title")
         non_blank(self.path, "notification subject path")
-        if self.id < 1 or self.year < 1:
+        if self.kind is NotificationSubjectKind.AUDIOBOOK:
+            non_blank(self.key, "notification subject key")
+            if self.id < 0 or self.year < 0:
+                raise ValueError("notification subject id and year cannot be negative")
+        elif self.id < 1 or self.year < 1:
             raise ValueError("notification subject id and year must be positive")
 
 
@@ -82,7 +96,11 @@ class NotificationItem:
 
 @dataclass(frozen=True, slots=True)
 class NotificationFile:
-    """The durable imported file, including its pre-import source path."""
+    """The durable imported file, including its pre-import source path.
+
+    ``files`` is every placed path in order. A file of several parts has the
+    folder that holds them as ``path``.
+    """
 
     id: int
     relative_path: str
@@ -96,6 +114,7 @@ class NotificationFile:
     date_added: datetime
     languages: tuple[NotificationLanguage, ...] = ()
     indexer_flags: tuple[str, ...] = ()
+    files: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         non_blank(self.relative_path, "notification file relative path")
@@ -154,8 +173,8 @@ class NotificationCustomFormat:
 class ImportNotificationPayload:
     """Neutral import event mapped by adapters into provider-specific payloads.
 
-    ``subject`` is the owning movie or series, ``items`` carries episodes for
-    series imports, and ``file``, ``release``, and ``download`` retain the
+    ``subject`` is the owning movie, series or audiobook, ``items`` carries
+    episodes for series imports, and ``file``, ``release``, and ``download`` retain the
     imported file plus its acquisition provenance.
     """
 
@@ -174,6 +193,8 @@ class ImportNotificationPayload:
         non_blank(self.instance_name, "notification instance name")
         if self.subject.kind is NotificationSubjectKind.MOVIE and self.items:
             raise ValueError("movie import notifications cannot contain episodes")
+        if self.subject.kind is NotificationSubjectKind.AUDIOBOOK and self.items:
+            raise ValueError("audiobook import notifications cannot contain items")
         if self.subject.kind is NotificationSubjectKind.SERIES and not self.items:
             raise ValueError("series import notifications require at least one episode")
         if any(item.subject_id != self.subject.id for item in self.items):
