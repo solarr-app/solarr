@@ -178,8 +178,9 @@ that a person can keep away from a kind implements `KindScopedIndexer`:
         return kind != SEARCH_KIND_AUDIOBOOK or bool(self._audiobook_categories)
 ```
 
-The host does not ask an adapter for a kind it declines, and asks one without the
-method for every kind. `searches` must do no IO.
+The host may still call an adapter for a kind it declines, so the adapter must
+then return nothing and send no request. One without the method is asked for every
+kind. `searches` must do no IO.
 
 A setting that serves one media kind only says so with `ConfigField.media_kind`,
 the kind's id from `/api/v1/media-kinds`. The web app leaves the field out while

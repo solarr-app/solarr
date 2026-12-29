@@ -388,8 +388,9 @@ def test_compat_queue_removes_exactly_what_it_lists(
 
 def _film_grabs(
     base: Path, release: Release, *, with_book: bool, sweep: bool
-) -> list[tuple[str, tuple[str, ...]]]:
-    """What one pass, the sweep or RSS, grabs for the film of a new library."""
+) -> tuple[list[tuple[str, tuple[str, ...]]], list[str]]:
+    """What one pass, the sweep or RSS, grabs in a new library: the film's
+    grabs, and the titles grabbed for the book beside it."""
 
     host._reset_recordings()
     base.mkdir()
@@ -399,8 +400,9 @@ def _film_grabs(
     with TestClient(app):
         runtime = cast(Runtime, app.state.runtime)
         root = base / "library"
+        book = None
         if with_book:
-            film, _ = host._seed_dune_pair(app, root)
+            film, book = host._seed_dune_pair(app, root)
         else:
             root.mkdir()
             video, _ = host._seed_profiles(runtime)
@@ -423,11 +425,13 @@ def _film_grabs(
             runtime.search_sweep.run()
         else:
             runtime.rss_sync.run()
-        return [
+        grabbed = [
             (entry.release.title, entry.item_keys)
             for entry in runtime.acquisitions.list(film)
             if entry.release is not None
         ]
+        books = () if book is None else runtime.acquisitions.list(book)
+        return grabbed, [entry.release.title for entry in books if entry.release is not None]
 
 
 @pytest.mark.parametrize("categories", [(), (2000,), (3030,), (5070,)])
@@ -443,9 +447,12 @@ def test_video_grabs_are_unchanged_beside_audiobooks(
 
     for sweep in (False, True):
         kind = "sweep" if sweep else "rss"
-        alone = _film_grabs(tmp_path / f"alone-{kind}", release, with_book=False, sweep=sweep)
-        beside = _film_grabs(tmp_path / f"beside-{kind}", release, with_book=True, sweep=sweep)
+        alone, _ = _film_grabs(tmp_path / f"alone-{kind}", release, with_book=False, sweep=sweep)
+        beside, book = _film_grabs(
+            tmp_path / f"beside-{kind}", release, with_book=True, sweep=sweep
+        )
 
+        assert book == ["Dune by Frank Herbert [M4B]"], kind
         assert beside == alone, kind
         # The feed is read for the video categories alone; a search takes the release.
         assert alone != [] or (not sweep and categories == (3030,)), kind

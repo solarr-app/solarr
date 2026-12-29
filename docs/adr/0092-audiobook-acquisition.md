@@ -57,8 +57,8 @@ disc or part a count in their tags or names states.
 - Audio tagged with one other language, or tagged abridged for an unabridged
   recording, is refused.
 
-A damaged file or a refused check fails the acquisition, and an automatic
-release is blocklisted. A file that is still being written, or not yet read,
+A damaged file fails the acquisition and blocklists the release, however it was
+grabbed. A refused check fails it too, but blocklists only an automatic grab. A file that is still being written, or not yet read,
 holds the download. A download not every file of which could be read never
 replaces a present file.
 
@@ -75,9 +75,9 @@ must be strictly better than the present file, so two equally mislabelled
 releases never take turns. With upgrades off, only a revision of the present
 quality replaces it.
 
-A release imported before whose files were not what its name said, or whose
-quality was not recorded, is not grabbed automatically again while the book has
-a file. The default audiobook profile allows `unknown`, ranked lowest.
+A release imported before is not grabbed automatically again while the book has
+a file, when its files were not what its name said, or when a person cleared
+that import from the queue and no quality was recorded for it. The default audiobook profile allows `unknown`, ranked lowest.
 
 ### Indexers
 
@@ -109,6 +109,9 @@ upgrades but not grabs, which Solarr announces for no kind. This narrows the
 - A wrong recording that its name does not betray is fetched once and refused at
   import when its runtime or tags differ. Another narrator with a similar
   runtime is not noticed.
-- An audiobook filed under a film category is found by search, not by the feed.
+- An audiobook filed under a film category is found by neither search nor feed,
+  unless that category is added to the indexer's Audiobook categories.
+- A missing last chapter goes unnoticed when nothing states how many there are
+  and what is there stays within the length limit.
 - Without a working ffprobe, a missing book can still be imported on what its
   file names show, but no present file is replaced.
