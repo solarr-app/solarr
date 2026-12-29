@@ -24,6 +24,7 @@ from sqlalchemy.exc import OperationalError
 
 from solarr.accounts import RequestAllowance
 from solarr.api import create_app
+from solarr.artwork import Fetch, urlopen_artwork
 from solarr.events import TargetAdded, TargetMonitoringChanged
 from solarr.files import ItemFile, ItemFilePart
 from solarr.media import (
@@ -82,6 +83,9 @@ class _Source:
     #: Set while a lookup waits for ``release``.
     waiting: Event = field(default_factory=Event)
     release: Event | None = None
+    #: What a search for a word of their title answers, in the source's order.
+    candidates: list[MetadataCandidate] = field(default_factory=list[MetadataCandidate])
+    searches: list[str] = field(default_factory=list[str])
 
 
 SOURCE = _Source()
@@ -95,8 +99,15 @@ class _Provider:
         return ProbeResult(True, "stub provider")
 
     def search(self, request: MetadataQuery) -> tuple[MetadataCandidate, ...]:
-        del request
-        return ()
+        SOURCE.searches.append(request.term)
+        if SOURCE.failure is not None:
+            raise SOURCE.failure
+        return tuple(
+            candidate
+            for candidate in SOURCE.candidates
+            if candidate.kind is request.kind
+            and request.term.casefold() in candidate.title.casefold()
+        )[: request.limit]
 
     def lookup(self, request: MetadataLookup) -> MetadataResult | None:
         SOURCE.lookups.append(request.identifier)
@@ -313,7 +324,9 @@ class _Host:
 
 
 @contextmanager
-def _started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[_Host]:
+def _started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, artwork_fetch: Fetch = urlopen_artwork
+) -> Generator[_Host]:
     enable_audiobooks(tmp_path / "library.db")
     plugins = HostPlugins(
         metadata_providers=discover_metadata_providers(
@@ -347,9 +360,10 @@ def _started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[_Host
     )
     engine = create_library_engine(tmp_path / "library.db")
     try:
-        with TestClient(
-            create_app(tmp_path / "library.db", "api-secret", plugins=plugins)
-        ) as client:
+        app = create_app(
+            tmp_path / "library.db", "api-secret", plugins=plugins, artwork_fetch=artwork_fetch
+        )
+        with TestClient(app) as client:
             runtime = cast(Runtime, cast(Any, client.app).state.runtime)
 
             def post(path: str, body: object) -> None:
@@ -1095,8 +1109,8 @@ def test_a_database_that_fails_while_resolving_is_not_a_refusal(
 ) -> None:
     failure = OperationalError("select", {}, Exception("disk I/O error"))
 
-    def resolve(kind: str, identifier: MetadataIdentifier) -> object:
-        del kind, identifier
+    def resolve(kind: str, identifier: MetadataIdentifier, *, answers: object) -> object:
+        del kind, identifier, answers
         raise failure
 
     monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)
@@ -1126,8 +1140,8 @@ def test_only_an_unexpected_failure_to_resolve_is_logged_as_an_error(
     failure: Exception,
     unexpected: bool,
 ) -> None:
-    def resolve(kind: str, identifier: MetadataIdentifier) -> object:
-        del kind, identifier
+    def resolve(kind: str, identifier: MetadataIdentifier, *, answers: object) -> object:
+        del kind, identifier, answers
         raise failure
 
     monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)

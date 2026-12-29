@@ -1,0 +1,165 @@
+"""What a requester reads before asking: search, a title and its poster.
+
+Nothing here looks at the library, so an answer is the same whether or not a
+title is held, and the reader's own requests are all it adds to what the
+sources say. What was looked up is remembered apart from the library's, so
+neither does an answer come faster for a title the library asked about.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from anyio import to_thread
+
+from solarr.accounts import AccountService
+from solarr.artwork import Artwork, ArtworkFetchError, ArtworkService, poster_url_of
+from solarr.discovery import DEFAULT_SEARCH_RESULTS, once_per_title
+from solarr.log_text import strip_urls
+from solarr.media import ItemGroup
+from solarr.media_types import MediaTypeDescriptor
+from solarr.metadata import AnswerCache, MetadataProviderService
+from solarr.plugins import ActivationError
+from solarr.storage.requests import RequestStore, TitleRequest
+from solarr.title_requests import RequestRefused, RequestService
+from solarr_plugin_api import (
+    MetadataCandidate,
+    MetadataIdentifier,
+    MetadataLookup,
+    MetadataQuery,
+    MetadataResult,
+)
+
+__all__ = [
+    "BROWSED_HELD",
+    "BROWSED_LIFETIME",
+    "RequestBrowser",
+    "RequestableTitle",
+    "SourceUnavailable",
+]
+
+logger = logging.getLogger(__name__)
+
+#: How long what was looked up for a requester is given again.
+BROWSED_LIFETIME = 10 * 60.0
+#: Answers held at once: searches and titles. A series of a thousand episodes
+#: takes about 0.7 MB, so these stay under 100 MB even if all are that long.
+BROWSED_HELD = 128
+
+#: The one refusal for what does not exist and what may not be seen.
+_NOT_FOUND = "no such title"
+
+_SOURCE_FAILURES = (ActivationError, LookupError, ValueError)
+
+
+class SourceUnavailable(Exception):
+    """A source failed or is not set up. Says nothing of why; the log does."""
+
+    def __init__(self) -> None:
+        super().__init__("the source is not available")
+
+
+@dataclass(frozen=True, slots=True)
+class RequestableTitle:
+    """A title as the sources describe it, and what the reader asked of it."""
+
+    kind: str
+    metadata: MetadataResult
+    #: None for a title that is not divided.
+    parts: tuple[ItemGroup, ...] | None
+    #: The reader's own, matched by any shared id.
+    requests: tuple[TitleRequest, ...]
+
+
+class RequestBrowser:
+    def __init__(
+        self,
+        accounts: AccountService,
+        store: RequestStore,
+        requests: RequestService,
+        providers: MetadataProviderService,
+        answers: AnswerCache,
+        artwork: ArtworkService,
+    ) -> None:
+        self._accounts = accounts
+        self._store = store
+        self._requests = requests
+        self._providers = providers
+        self._answers = answers
+        self._artwork = artwork
+
+    def search(self, user_id: int, kind: str, term: str) -> tuple[MetadataCandidate, ...]:
+        """What the sources list for a term, each title from one of them.
+
+        Raises ``LookupError`` for a media type the person may not request,
+        ``ValueError`` for a blank term and :class:`SourceUnavailable`.
+        """
+
+        descriptor = self._media_type(kind)
+        if not self._may_request(user_id, kind):
+            raise LookupError(_NOT_FOUND)
+        if not (cleaned := term.strip()):
+            raise ValueError("search term must be non-blank")
+        query = MetadataQuery(descriptor.metadata_kind, cleaned, limit=DEFAULT_SEARCH_RESULTS)
+        try:
+            found = self._providers.discover(query, answers=self._answers)
+        except _SOURCE_FAILURES as error:
+            raise self._unavailable(f"searching for {kind} titles", error) from None
+        # No title is held as far as this choice knows.
+        return once_per_title(found, {})
+
+    def title(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> RequestableTitle:
+        """One title from its source.
+
+        Answered for a media type the person may request, and for a title of
+        that type they requested. Raises ``LookupError`` otherwise, as for an
+        id no source knows, and :class:`SourceUnavailable`.
+        """
+
+        descriptor = self._media_type(kind)
+        allowed = self._may_request(user_id, kind)
+        own = [request for request in self._store.of_user(user_id) if request.kind == kind]
+        if not allowed and not own:
+            raise LookupError(_NOT_FOUND)
+        lookup = MetadataLookup(descriptor.metadata_kind, identifier)
+        try:
+            _, metadata = self._providers.resolve_with_provider(lookup, answers=self._answers)
+        except _SOURCE_FAILURES as error:
+            named = f"{kind} {identifier.namespace}:{identifier.value!r}"
+            raise self._unavailable(f"looking up {named}", error) from None
+        if metadata is None:
+            raise LookupError(_NOT_FOUND)
+        ids = {identifier, *metadata.identifiers}
+        matched = tuple(request for request in own if ids.intersection(request.identifiers))
+        if not allowed and not matched:
+            raise LookupError(_NOT_FOUND)
+        if descriptor.requestable is None:
+            raise TypeError(f"titles of {descriptor.owner!r} cannot be requested")
+        return RequestableTitle(
+            kind, metadata, descriptor.requestable.request_parts(metadata), matched
+        )
+
+    async def poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
+        """The poster of a title :meth:`title` answers for; ``LookupError`` for none."""
+
+        title = await to_thread.run_sync(self.title, user_id, kind, identifier)
+        if not (url := poster_url_of(title.metadata)):
+            raise LookupError(_NOT_FOUND)
+        try:
+            return await self._artwork.serve(url)
+        except ArtworkFetchError as error:
+            raise self._unavailable("fetching a poster", error) from None
+
+    def _media_type(self, kind: str) -> MediaTypeDescriptor:
+        try:
+            return self._requests.media_type(kind)
+        except RequestRefused:
+            raise LookupError(_NOT_FOUND) from None
+
+    def _may_request(self, user_id: int, kind: str) -> bool:
+        return self._requests.allowance(self._accounts.get(user_id), kind) is not None
+
+    def _unavailable(self, doing: str, error: Exception) -> SourceUnavailable:
+        logger.info("%s failed: %s: %s", doing, type(error).__name__, strip_urls(str(error)))
+        return SourceUnavailable()

@@ -27,6 +27,7 @@ from solarr_plugin_api import (
 
 __all__ = [
     "DEFAULT_PROVENANCE",
+    "AnswerCache",
     "InstanceStatus",
     "MetadataProviderService",
     "NoMetadataSource",
@@ -59,7 +60,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         clock: Callable[[], float] = monotonic,
     ) -> None:
         super().__init__(registry, store, writes, kind_label="metadata provider", channel=channel)
-        self._answers = _Answers(clock)
+        self._answers = AnswerCache(clock)
 
     @override
     def capable_keys(
@@ -98,7 +99,9 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
             raise ActivationError(self._failure(key, "updated_since", error)) from None
 
-    def discover(self, request: MetadataQuery) -> tuple[MetadataCandidate, ...]:
+    def discover(
+        self, request: MetadataQuery, *, answers: AnswerCache | None = None
+    ) -> tuple[MetadataCandidate, ...]:
         """Search through every configured provider that declares the capability.
 
         Every capable instance is asked rather than only the first: a term is
@@ -107,7 +110,8 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         deduplicated on the identifier they would be added by, and the answer
         stays inside the caller's limit. A provider that fails is passed over
         while another finds something; when none does, its failure is raised,
-        so a broken source never reads as "nothing matched".
+        so a broken source never reads as "nothing matched". ``answers`` is as
+        for :meth:`resolve_with_provider`.
         """
 
         required = frozenset({"search", request.kind.value})
@@ -126,7 +130,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         failure: ActivationError | None = None
         for key in keys:
             try:
-                candidates = self._remembered(key, request, self.search)
+                candidates = self._remembered(key, request, self.search, answers)
             except ActivationError as error:
                 logger.warning("%s", error)
                 failure = failure or error
@@ -179,13 +183,16 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         _key, result = self.resolve_with_provider(request)
         return result
 
-    def resolve_with_provider(self, request: MetadataLookup) -> tuple[str, MetadataResult | None]:
+    def resolve_with_provider(
+        self, request: MetadataLookup, *, answers: AnswerCache | None = None
+    ) -> tuple[str, MetadataResult | None]:
         """Resolve and retain the configured instance that supplied the facts.
 
         Tries each capable instance in order until one returns a match, falling
         back to ``(keys[0], None)`` when none do. May repeat an answer of the
         last few minutes. A refresh asks through ``lookup``, which always goes
-        to the source.
+        to the source. A caller that must not learn from its speed what others
+        asked passes ``answers`` of its own: only those are then read and filled.
         """
 
         required = frozenset({"lookup", request.kind.value, request.identifier.namespace})
@@ -196,13 +203,17 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
                 f"{request.kind.value}/{request.identifier.namespace} lookup"
             )
         for key in keys:
-            result = self._remembered(key, request, self.lookup)
+            result = self._remembered(key, request, self.lookup, answers)
             if result is not None:
                 return key, result
         return keys[0], None
 
     def _remembered[RequestT, AnswerT](
-        self, key: str, request: RequestT, ask: Callable[[str, RequestT], AnswerT]
+        self,
+        key: str,
+        request: RequestT,
+        ask: Callable[[str, RequestT], AnswerT],
+        answers: AnswerCache | None,
     ) -> AnswerT:
         """The held answer to this very question, or one shared source call (ADR-0083).
 
@@ -213,7 +224,7 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
 
         generation = self.configuration_generation
         question = (generation, key, request)
-        return self._answers.get_or_ask(
+        return (self._answers if answers is None else answers).get_or_ask(
             question,
             lambda: ask(key, request),
             should_hold=lambda: self.configuration_generation == generation,
@@ -241,11 +252,22 @@ class _Flight:
     error: BaseException | None = None
 
 
-class _Answers:
-    """A bounded, short-lived store of what sources answered, with in-flight coalescing."""
+class AnswerCache:
+    """A bounded, short-lived store of what sources answered, with in-flight coalescing.
 
-    def __init__(self, clock: Callable[[], float]) -> None:
+    Without a ``lifetime``, :data:`ANSWER_LIFETIME` as it stands when an answer is held.
+    """
+
+    def __init__(
+        self,
+        clock: Callable[[], float] = monotonic,
+        *,
+        lifetime: float | None = None,
+        size: int = ANSWERS_HELD,
+    ) -> None:
         self._clock = clock
+        self._lifetime = lifetime
+        self._size = size
         self._guard = Lock()
         self._held: OrderedDict[object, tuple[float, object]] = OrderedDict()
         self._in_flight: dict[object, _Flight] = {}
@@ -290,8 +312,9 @@ class _Answers:
                 del self._in_flight[question]
             if answer and should_hold():
                 self._drop_expired()
-                self._held[question] = (self._clock() + ANSWER_LIFETIME, answer)
-                while len(self._held) > ANSWERS_HELD:
+                lifetime = ANSWER_LIFETIME if self._lifetime is None else self._lifetime
+                self._held[question] = (self._clock() + lifetime, answer)
+                while len(self._held) > self._size:
                     self._held.popitem(last=False)
         flight.done.set()
         return answer

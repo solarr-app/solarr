@@ -117,9 +117,12 @@ from solarr.media import (
     MOVIE_NAMING,
     TV_EXTERNAL_KIND,
     TV_NAMING,
+    AudiobookModule,
     EpisodeChoice,
     LibraryTarget,
     MinimumAvailability,
+    MovieModule,
+    TvModule,
 )
 from solarr.media.cleanup import CleanupDescriptor
 from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
@@ -132,7 +135,7 @@ from solarr.media_types import (
     MediaTypeRegistry,
     RequestDefault,
 )
-from solarr.metadata import MetadataProviderService
+from solarr.metadata import AnswerCache, MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.naming import NamingService
 from solarr.notifications import NotifierService
@@ -146,6 +149,7 @@ from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.repairs import IncompleteCheck
+from solarr.request_browsing import BROWSED_HELD, BROWSED_LIFETIME, RequestBrowser
 from solarr.request_identity import HeldTitleFinder
 from solarr.request_settings import RequestDefaultSettings
 from solarr.request_status import RequestStatusService
@@ -617,6 +621,7 @@ def create_app(
                         naming=MOVIE_NAMING,
                         feed_categories=(2000,),
                         metadata_kind=MetadataKind.MOVIE,
+                        requestable=MovieModule("movie", ()),
                         request_default=RequestDefault(True, 5),
                         build_module=lambda key=None: library.module(
                             "movie", naming.values("movie"), key=key
@@ -645,6 +650,7 @@ def create_app(
                         naming=TV_NAMING,
                         feed_categories=(5000,),
                         metadata_kind=MetadataKind.SERIES,
+                        requestable=TvModule("tv", ()),
                         request_default=RequestDefault(True, 3),
                         build_module=lambda key=None: library.module(
                             "tv", naming.values("tv"), key=key
@@ -671,6 +677,7 @@ def create_app(
                         naming=AUDIOBOOK_NAMING,
                         feed_categories=(3030,),
                         metadata_kind=MetadataKind.AUDIOBOOK,
+                        requestable=AudiobookModule("audiobook", ()),
                         request_default=RequestDefault(False, 5),
                         build_module=lambda key=None: library.module(
                             "audiobook", naming.values("audiobook"), key=key
@@ -1100,6 +1107,8 @@ def create_app(
                     request_store, media_types.request_kinds(), media_types.request_defaults
                 ),
             )
+            # What requesters looked up, apart from what the library asked.
+            browsed = AnswerCache(lifetime=BROWSED_LIFETIME, size=BROWSED_HELD)
             title_requests = RequestService(
                 accounts,
                 request_store,
@@ -1122,6 +1131,16 @@ def create_app(
                 availability,
                 acquisitions.live,
                 lambda: {*removal.removing(), *removal_runner.waiting()},
+                answers=browsed,
+            )
+            request_browser = RequestBrowser(
+                accounts,
+                request_store,
+                title_requests,
+                metadata_providers,
+                browsed,
+                # A cache of its own: a held title's poster would load faster.
+                ArtworkService(database.parent / "request-artwork", fetch=artwork_fetch),
             )
             request_status = RequestStatusService(
                 request_store,
@@ -1228,6 +1247,7 @@ def create_app(
                 accounts=accounts,
                 title_requests=title_requests,
                 request_status=request_status,
+                request_browser=request_browser,
                 preferences=InterfacePreferenceService(InterfacePreferenceStore(engine), writes),
                 log_settings=log_settings,
                 search_sweep=search_sweep,

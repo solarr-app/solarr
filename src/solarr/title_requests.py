@@ -27,6 +27,7 @@ from solarr.log_text import strip_urls
 from solarr.media import LibraryTarget, RequestableModule
 from solarr.media.presentation import presented_items
 from solarr.media_types import MediaKindDisabled, MediaTypeDescriptor, MediaTypeRegistry
+from solarr.metadata import AnswerCache
 from solarr.plugins import ActivationError
 from solarr.queue import AcquisitionRecord
 from solarr.request_identity import CannotTell, HeldTitleFinder
@@ -101,6 +102,7 @@ class RequestService:
         live: Callable[[], Sequence[AcquisitionRecord]],
         being_removed: Callable[[], Collection[LibraryTarget]],
         *,
+        answers: AnswerCache,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._accounts = accounts
@@ -117,6 +119,8 @@ class RequestService:
         self._availability = availability
         self._live = live
         self._being_removed = being_removed
+        #: Lookups for requesters, so none is faster for what the library asked.
+        self._answers = answers
         self._clock = clock
 
     def request(
@@ -192,7 +196,9 @@ class RequestService:
             raise RequestRefused("kind_not_allowed", "the session may not request")
         return principal.account
 
-    def _kind(self, kind: str) -> MediaTypeDescriptor:
+    def media_type(self, kind: str) -> MediaTypeDescriptor:
+        """The descriptor of a media type that is on; else :class:`RequestRefused`."""
+
         for descriptor in self._media_types.descriptors:
             if descriptor.metadata_kind.value == kind:
                 if not self._media_types.enabled(descriptor.owner):
@@ -200,7 +206,9 @@ class RequestService:
                 return descriptor
         raise RequestRefused("kind_not_allowed", f"there is no media type {kind!r}")
 
-    def _allowance(self, account: Account, kind: str) -> RequestAllowance | None:
+    def allowance(self, account: Account, kind: str) -> RequestAllowance | None:
+        """The account's allowance of a media type it may request, or None."""
+
         for allowance in self._accounts.request_allowances(account) or ():
             if allowance.kind == kind and allowance.allowed:
                 return allowance
@@ -217,13 +225,13 @@ class RequestService:
     ) -> ResolvedTitle:
         """Ask the source, for a media type the account could get an answer about."""
 
-        self._kind(kind)
-        if self._allowance(account, kind) is None and not any(
+        self.media_type(kind)
+        if self.allowance(account, kind) is None and not any(
             request.kind == kind for request in self._store.of_user(account.id)
         ):
             raise RequestRefused("kind_not_allowed", f"{kind} is not allowed to this account")
         try:
-            return self._discovery.resolve(kind, identifier)
+            return self._discovery.resolve(kind, identifier, answers=self._answers)
         except MediaKindDisabled as error:
             raise RequestRefused("kind_not_allowed", str(error)) from error
         except SQLAlchemyError:
@@ -250,7 +258,7 @@ class RequestService:
         # Read again: the source may have taken long enough for the admin to act.
         account = self._requester(token)
         kind = title.kind
-        self._kind(kind)
+        self.media_type(kind)
         metadata = title.metadata
         # What stands against this title is raised only once the account could
         # request at all, so that asking past that tells nothing about it.
@@ -265,7 +273,7 @@ class RequestService:
         if not new:
             return _Outcome(tuple(previous[part] for part in wanted))
 
-        allowance = self._allowance(account, kind)
+        allowance = self.allowance(account, kind)
         if allowance is None:
             raise RequestRefused("kind_not_allowed", f"{kind} is not allowed to this account")
         defaults = self.defaults.get(kind)

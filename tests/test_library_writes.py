@@ -436,7 +436,10 @@ class _StubProviders:
     def __init__(self, answers: dict[tuple[str, str], MetadataResult]) -> None:
         self._answers = answers
 
-    def resolve_with_provider(self, lookup: MetadataLookup) -> tuple[str, MetadataResult | None]:
+    def resolve_with_provider(
+        self, lookup: MetadataLookup, *, answers: object = None
+    ) -> tuple[str, MetadataResult | None]:
+        del answers
         key = (lookup.identifier.namespace, lookup.identifier.value)
         return f"audible-{lookup.identifier.value.split(':', 1)[0]}", self._answers.get(key)
 

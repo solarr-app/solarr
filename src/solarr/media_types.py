@@ -14,7 +14,7 @@ from solarr.accounts import RequestAllowance
 from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding
 from solarr.library_writes import RefreshOutcome
-from solarr.media import LibraryTarget, NamingScheme, ReleaseReader
+from solarr.media import LibraryTarget, NamingScheme, ReleaseReader, RequestableModule
 from solarr.media_kinds import MediaKindDisabled
 from solarr_plugin_api import MetadataKind
 
@@ -69,6 +69,9 @@ class MediaTypeDescriptor:
     default_source: str = ""
     #: What a media server calls its titles, known without loading a library.
     external_kind: str = ""
+    #: A module holding no titles, for what of a title can be asked of its
+    #: metadata without reading the library.
+    requestable: RequestableModule | None = None
 
 
 class MediaTypeRegistry:

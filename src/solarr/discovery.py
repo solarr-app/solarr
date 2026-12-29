@@ -25,7 +25,7 @@ from typing import Protocol
 
 from solarr.library import RootFolderService
 from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
-from solarr.metadata import MetadataProviderService, NoMetadataSource
+from solarr.metadata import AnswerCache, MetadataProviderService, NoMetadataSource
 from solarr.plugins import ActivationError
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -48,6 +48,7 @@ __all__ = [
     "ResolvedTitle",
     "SearchAnswer",
     "normalized_name",
+    "once_per_title",
 ]
 
 #: The largest number of candidates one search answers with. Discovery exists to
@@ -224,7 +225,7 @@ class DiscoveryService:
                 if isinstance(error, NoMetadataSource):
                     without_source.add(kind.value)
         held = self._held_candidates([hit for answer in per_kind for hit in answer])
-        candidates = _interleaved([_once(answer, held) for answer in per_kind], bounded)
+        candidates = _interleaved([once_per_title(answer, held) for answer in per_kind], bounded)
         return SearchAnswer(
             cleaned,
             candidates,
@@ -299,13 +300,18 @@ class DiscoveryService:
             path=path,
         )
 
-    def resolve(self, kind: str, identifier: MetadataIdentifier) -> ResolvedTitle:
-        """Look a title up and fetch all its add needs; nothing is written."""
+    def resolve(
+        self, kind: str, identifier: MetadataIdentifier, *, answers: AnswerCache | None = None
+    ) -> ResolvedTitle:
+        """Look a title up and fetch all its add needs; nothing is written.
+
+        ``answers`` is as for ``MetadataProviderService.resolve_with_provider``.
+        """
 
         binding = self._binding(kind)
         self._require_enabled(binding.owner)
         provider_key, metadata = self._providers.resolve_with_provider(
-            MetadataLookup(MetadataKind(kind), identifier)
+            MetadataLookup(MetadataKind(kind), identifier), answers=answers
         )
         if metadata is None:
             raise LookupError(f"no {kind} was found for {identifier.namespace}:{identifier.value}")
@@ -391,7 +397,7 @@ class DiscoveryService:
         return self._kinds[self._kind(name)]
 
 
-def _once(
+def once_per_title(
     candidates: tuple[MetadataCandidate, ...], held: Mapping[MetadataCandidate, LibraryTarget]
 ) -> tuple[MetadataCandidate, ...]:
     """One kind's candidates, each title offered from one source only.
