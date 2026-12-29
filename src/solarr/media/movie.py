@@ -398,6 +398,7 @@ class MovieModule(VideoContentClassifier):
                     metadata.digital_release,
                 )
             ),
+            release_date(minimum, metadata),
         )
 
     def claims(

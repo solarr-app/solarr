@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from functools import cached_property
 from typing import Literal
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -21,7 +20,7 @@ from solarr.availability import AvailabilityGate
 from solarr.files import ItemFile
 from solarr.item_state import live_items, unreleased_items, whole_files
 from solarr.library import LibraryDetailService, TargetDetails
-from solarr.media import LibraryTarget, RequestableModule
+from solarr.media import Availability, LibraryTarget, RequestableModule
 from solarr.media.presentation import ItemPresentation, presented_items
 from solarr.media_types import MediaTypeRegistry
 from solarr.queue import AcquisitionRecord
@@ -85,76 +84,35 @@ class _Title:
     presented: tuple[ItemPresentation, ...]
     #: Items not out yet by their own dates.
     unreleased: frozenset[str]
-    #: Whether its minimum availability is not reached.
-    held: bool
+    #: The verdict holding it back from its minimum availability, if any.
+    held: Availability | None
 
 
 class _Unreadable(Exception):
     """The title failed to load earlier in this call."""
 
 
+@dataclass(frozen=True, slots=True)
 class _Reading:
-    """The facts one call shares, each read when first needed and only once."""
+    """The facts one call shares, all read before the first title is.
 
-    def __init__(
-        self,
-        details: LibraryDetailService,
-        files: ItemFileService,
-        metadata: TargetMetadataStore,
-        journal: ImportJournalStore,
-        live: Callable[[], Sequence[AcquisitionRecord]],
-        searches: Callable[[], Sequence[SearchOperation]],
-        now: datetime,
-    ) -> None:
-        self._details = details
-        self._files = files
-        self._metadata = metadata
-        self._journal = journal
-        self._live = live
-        self._searches = searches
-        self.now = now
-        self.today = now.astimezone(UTC).date()
-        #: None: the title cannot be read.
-        self.titles: dict[LibraryTarget, _Title | None] = {}
+    A read that fails then fails the call, and is not blamed on a title.
+    """
 
-    @cached_property
-    def details(self) -> Mapping[LibraryTarget, TargetDetails]:
-        return self._details.all_details()
-
-    @cached_property
-    def monitored_items(self) -> Mapping[LibraryTarget, Mapping[str, bool]]:
-        return self._details.all_monitored_items()
-
-    @cached_property
-    def files(self) -> Mapping[LibraryTarget, Mapping[str, ItemFile]]:
-        return self._files.present()
-
-    @cached_property
-    def summaries(self) -> Mapping[LibraryTarget, MetadataResult]:
-        return self._metadata.summaries()
-
-    @cached_property
-    def gate(self) -> AvailabilityGate:
-        return AvailabilityGate(self.summaries.get, clock=lambda: self.now)
-
-    @cached_property
-    def stuck(self) -> Collection[tuple[LibraryTarget, str]]:
-        """Items a finished download of which is waiting to be imported."""
-
-        partly_imported = (record for record in self.live if record.import_failures)
-        return unresolved_items(self._journal) | live_items(partly_imported)
-
-    @cached_property
-    def live(self) -> Sequence[AcquisitionRecord]:
-        return self._live()
-
-    @cached_property
-    def downloading(self) -> Collection[tuple[LibraryTarget, str]]:
-        return live_items(self.live)
-
-    @cached_property
-    def searching(self) -> Collection[tuple[LibraryTarget, str]]:
-        return {(one.target, key) for one in self._searches() for key in one.item_keys}
+    today: date
+    gate: AvailabilityGate
+    details: Mapping[LibraryTarget, TargetDetails]
+    monitored_items: Mapping[LibraryTarget, Mapping[str, bool]]
+    files: Mapping[LibraryTarget, Mapping[str, ItemFile]]
+    summaries: Mapping[LibraryTarget, MetadataResult]
+    #: Items a finished download of which is waiting to be imported.
+    stuck: Collection[tuple[LibraryTarget, str]]
+    downloading: Collection[tuple[LibraryTarget, str]]
+    searching: Collection[tuple[LibraryTarget, str]]
+    #: None: the title cannot be read.
+    titles: dict[LibraryTarget, _Title | None] = field(
+        default_factory=dict[LibraryTarget, "_Title | None"]
+    )
 
     def whole(self, target: LibraryTarget) -> frozenset[str]:
         return whole_files(self.files.get(target, {}).values())
@@ -215,14 +173,20 @@ class RequestStatusService:
     # -- reading -------------------------------------------------------------
 
     def _reading(self) -> _Reading:
+        now = self._clock()
+        summaries = self._metadata.summaries()
+        live = self._live()
+        partly_imported = (record for record in live if record.import_failures)
         return _Reading(
-            self._details,
-            self._files,
-            self._metadata,
-            self._journal,
-            self._live,
-            self._searches,
-            self._clock(),
+            today=now.astimezone(UTC).date(),
+            gate=AvailabilityGate(summaries.get, clock=lambda: now),
+            details=self._details.all_details(),
+            monitored_items=self._details.all_monitored_items(),
+            files=self._files.present(),
+            summaries=summaries,
+            stuck=unresolved_items(self._journal) | live_items(partly_imported),
+            downloading=live_items(live),
+            searching={(one.target, key) for one in self._searches() for key in one.item_keys},
         )
 
     def _shown(self, requests: Sequence[TitleRequest]) -> tuple[TitleRequest, ...]:
@@ -259,7 +223,7 @@ class RequestStatusService:
                 module,
                 presented_items(module, target),
                 unreleased_items(module, target, reading.today),
-                reading.gate.held(module, target) is not None,
+                reading.gate.held(module, target),
             )
         title = reading.titles[target]
         assert title is not None
@@ -313,24 +277,40 @@ class RequestStatusService:
 
         if files and not missing:
             return state("available")
-        if missing:
-            keys = {(target, key) for key in missing}
-            if not keys.isdisjoint(reading.stuck) or not self._monitored(target, missing, reading):
-                return state("on_hold")
-            if not keys.isdisjoint(reading.downloading):
-                return state("downloading")
-            if not keys.isdisjoint(reading.searching):
-                return state("searching")
+        # What is on its way counts before the release too: it may be grabbed by hand.
+        keys = {(target, key) for key in items if key not in whole}
+        if not keys.isdisjoint(reading.stuck) or (
+            missing and not self._monitored(target, missing, reading)
+        ):
+            return state("on_hold")
+        if not keys.isdisjoint(reading.downloading):
+            return state("downloading")
+        if not keys.isdisjoint(reading.searching):
+            return state("searching")
         if len(missing) < len(released):
             return state("partly_available")
         if not released:
-            coming = (
-                day
-                for day, _ in self._dates(target, part, title, items, reading)
-                if day > reading.today
-            )
-            return state("not_out_yet", min(coming, default=None))
+            return state("not_out_yet", self._expected(target, part, title, items, reading))
         return state("not_found_yet")
+
+    def _expected(
+        self,
+        target: LibraryTarget,
+        part: str | None,
+        title: _Title,
+        items: tuple[str, ...],
+        reading: _Reading,
+    ) -> date | None:
+        """When what is not out yet comes out, where a date still ahead says so.
+
+        A date of today is ahead: it may not be out yet.
+        """
+
+        opens = None if title.held is None else title.held.available_from
+        if opens is not None and opens >= reading.today:
+            return opens
+        dates = self._dates(target, part, title, items, reading)
+        return min((day for day, _ in dates if day >= reading.today), default=None)
 
     def _monitored(self, target: LibraryTarget, keys: tuple[str, ...], reading: _Reading) -> bool:
         """Whether any of these is monitored, which also takes the title to be."""

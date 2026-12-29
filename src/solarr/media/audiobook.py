@@ -959,6 +959,7 @@ class AudiobookModule:
             released is None or released <= today,
             ("released",),
             released is not None,
+            released,
         )
 
     def search_query(self, items: tuple[MediaItem, ...]) -> str:

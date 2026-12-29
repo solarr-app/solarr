@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Generator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -19,11 +19,13 @@ from solarr.files import ItemFile
 from solarr.media import LibraryTarget
 from solarr.media.movie import MovieModule
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
-from solarr.request_status import RequestState, RequestStatusService
+from solarr.request_status import RequestState, RequestStatus, RequestStatusService
 from solarr.storage import AcquisitionStore
 from solarr.storage.import_journal import ImportJournalStore, JournalPart
+from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.requests import NewRequest, TitleRequest
 from solarr.storage.search_operations import SearchOperationStore
+from solarr.upgrades import ItemFileService
 from solarr_plugin_api import MetadataKind, MetadataResult
 
 from . import test_title_requests as stubs
@@ -419,3 +421,91 @@ def test_shared_facts_and_each_title_are_read_once(host: _Host) -> None:
 
     assert len(rows) == 30
     assert _queries(host, rows) == _queries(host, rows[:1])
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+@pytest.mark.parametrize(
+    ("cinema", "digital", "expected"),
+    [(30, None, 120), (-1, None, 89), (7, 90, 90)],
+    ids=["only a cinema date", "cinema over", "cinema and digital"],
+)
+def test_a_held_film_is_expected_when_its_availability_opens(
+    host: _Host, cinema: int, digital: int | None, expected: int
+) -> None:
+    def day(offset: int) -> date:
+        return _today() + timedelta(offset)
+
+    (film,) = _requested(
+        host,
+        _film(
+            theatrical_release=day(cinema),
+            digital_release=None if digital is None else day(digital),
+        ),
+    )
+
+    assert _state(host, film) == RequestState("not_out_yet", False, 0, 1, day(expected))
+
+
+def test_a_book_held_by_its_own_date_is_expected_then(host: _Host) -> None:
+    (book,) = _requested(host, _book(release_date=FUTURE))
+    stored = host.runtime.target_metadata.get(_target(book))
+    assert stored is not None
+    host.runtime.target_metadata.record(
+        replace(stored, result=replace(stored.result, release_date=None))
+    )
+
+    assert _state(host, book) == RequestState("not_out_yet", False, 0, 1, FUTURE)
+
+
+def test_an_episode_dated_today_is_expected_today(host: _Host) -> None:
+    (season,) = _requested(host, _show({1: (_today(),)}), 1)
+
+    assert _state(host, season) == RequestState("not_out_yet", False, 0, 1, _today())
+
+
+@pytest.mark.parametrize(
+    ("arrange", "status"),
+    [
+        (lambda host, request: _download(host, request, "Film 78"), "downloading"),
+        (lambda host, request: _search(host, request, "Film 78"), "searching"),
+        (lambda host, request: _stuck(host, request, "Film 78"), "on_hold"),
+    ],
+    ids=["download", "search", "stuck import"],
+)
+def test_what_is_on_its_way_counts_before_the_release(
+    host: _Host, arrange: Callable[[_Host, TitleRequest], object], status: RequestStatus
+) -> None:
+    (film,) = _requested(host, _film(digital_release=FUTURE))
+    arrange(host, film)
+
+    assert _state(host, film) == RequestState(status, False, 0, 1, None)
+
+
+@pytest.mark.parametrize(
+    ("store", "method"),
+    [
+        (ImportJournalStore, "open_entries"),
+        (ItemFileService, "present"),
+        (TargetMetadataStore, "summaries"),
+    ],
+)
+def test_a_shared_read_that_fails_fails_the_call(
+    host: _Host,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    store: type,
+    method: str,
+) -> None:
+    (film,) = _requested(host, _film())
+
+    def broken(*args: object) -> None:
+        raise ValueError("unreadable")
+
+    monkeypatch.setattr(store, method, broken)
+
+    with pytest.raises(ValueError, match="unreadable"):
+        _service(host).of([film])
+    assert not [record for record in caplog.records if record.name == "solarr.request_status"]
