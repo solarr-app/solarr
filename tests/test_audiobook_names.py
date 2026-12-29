@@ -290,3 +290,52 @@ def test_the_reader_carries_the_name_reading() -> None:
     assert reader.parse_with_context(title, "Dune") == (reading,)
     assert reader.release_group(title) == "GRP"
     assert reader.fallback_candidates(title) == ()
+
+
+@pytest.mark.parametrize(
+    ("code", "language"),
+    [
+        ("DEU", Language.GERMAN),
+        ("GER", Language.GERMAN),
+        ("ROM", Language.ROMANIAN),
+        ("RUM", Language.ROMANIAN),
+        ("RON", Language.ROMANIAN),
+        ("CZE", Language.CZECH),
+        ("CES", Language.CZECH),
+        ("GRE", Language.GREEK),
+        ("ELL", Language.GREEK),
+        ("ICE", Language.ICELANDIC),
+        ("ISL", Language.ICELANDIC),
+        ("SLO", Language.SLOVAK),
+        ("SLK", Language.SLOVAK),
+        ("PER", Language.PERSIAN),
+        ("FAS", Language.PERSIAN),
+        ("ALB", Language.ALBANIAN),
+        ("SQI", Language.ALBANIAN),
+        ("GEO", Language.GEORGIAN),
+        ("KAT", Language.GEORGIAN),
+        ("FRE", Language.FRENCH),
+        ("FRA", Language.FRENCH),
+        ("DUT", Language.DUTCH),
+        ("NLD", Language.DUTCH),
+        ("CHI", Language.CHINESE),
+        ("ZHO", Language.CHINESE),
+    ],
+)
+def test_both_codes_of_a_language_are_read(code: str, language: Language) -> None:
+    name = f"Dune by Frank Herbert [{code} / M4B]"
+    assert _read(name).languages == (language,)
+    assert _unexplained(name) == "dune frank herbert"
+
+
+def test_a_code_ends_a_narrator() -> None:
+    reading = _read("Dune.READ.BY.Scott.Brick.DEU.MP3-GRP")
+    assert (reading.narrators, reading.languages) == (("Scott Brick",), (Language.GERMAN,))
+
+
+@pytest.mark.parametrize(
+    "name", ["Dune (MP3 CD-ROM)", "Dune MP3 CD ROM", "Dune [DVD-ROM]", "Rom by Ann Author [M4B]"]
+)
+def test_rom_is_not_always_romanian(name: str) -> None:
+    assert _read(name).languages == ()
+    assert "rom" in _unexplained(name).split()

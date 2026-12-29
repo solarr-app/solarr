@@ -514,3 +514,14 @@ def test_a_recording_with_no_narrator_on_record_is_not_contradicted() -> None:
 
     assert _mismatch(module, name, "second") is None
     assert _refusal(module, name) is not None
+
+
+@pytest.mark.parametrize(
+    ("code", "language"), [("DEU", "german"), ("GER", "german"), ("ROM", "romanian")]
+)
+def test_a_language_code_accepts_its_own_recording_only(code: str, language: str) -> None:
+    name = f"Dune by Frank Herbert [{code} / M4B]"
+
+    assert _refusal(_module(_book(language=language)), name) is None
+    assert _mismatch(_module(_book(language=language)), name) is None
+    assert _mismatch(_module(DUNE), name) == f"it is in {language}"

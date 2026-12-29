@@ -84,6 +84,9 @@ _SOURCES = frozenset({"web", "cd", "dvd"})
 _DISCS = frozenset({"cd", "dvd"})
 _NUMBER_GAP_RE = re.compile(r"[\s._#-]*")
 _REVISION_RE = re.compile(r"proper|(?:repack|rerip)\d*|v\d")
+# Codes trackers use for books that the parser does not read: film and episode
+# names share its table.
+_LANGUAGE_CODES = {"DEU": Language.GERMAN, "ROM": Language.ROMANIAN}
 _EBOOKS = frozenset({"epub", "azw", "azw3", "mobi", "pdf", "cbz", "kfx", "fb2", "djvu"})
 # ``CBR`` is also a bitrate mode and ``Lit`` a word.
 _CONTEXT_EBOOKS = frozenset({"cbr", "lit"})
@@ -143,6 +146,7 @@ class _Token:
     initials: bool = False
     technical: bool = False
     explained: bool = False
+    disc_rom: bool = False  # the "ROM" of "CD-ROM"
 
     @property
     def folded(self) -> str:
@@ -175,6 +179,12 @@ def _tokenize(text: str) -> list[_Token]:
             previous.end = token.end
             previous.initials = True
             continue
+        token.disc_rom = (
+            previous is not None
+            and token.folded == "rom"
+            and previous.folded in _DISCS
+            and _NUMBER_GAP_RE.fullmatch(text, previous.end, token.start) is not None
+        )
         tokens.append(token)
     return tokens
 
@@ -225,10 +235,16 @@ def _completes_abridgement(text: str, tokens: list[_Token], index: int) -> bool:
     )
 
 
+def _named_language(token: _Token) -> Language:
+    if token.disc_rom:
+        return Language.UNKNOWN
+    return _LANGUAGE_CODES.get(token.raw) or parse_languages(token.raw)[0]
+
+
 def _language(token: _Token) -> Language | None:
     """The language a word names; a code must be spelled in capitals."""
 
-    found = parse_languages(token.raw)[0]
+    found = _named_language(token)
     if found in (Language.UNKNOWN, Language.ORIGINAL):
         return None
     if len(token.raw) <= 3 and not (token.raw.isupper() or token.raw == "eng"):
@@ -343,7 +359,7 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     ):
         return True
     if len(token.raw) <= 3:
-        return token.raw.isupper() and parse_languages(token.raw)[0] is not Language.UNKNOWN
+        return token.raw.isupper() and _named_language(token) is not Language.UNKNOWN
     # ``Dawn French`` is a name, ``GERMAN.MP3`` is not.
     return _language(token) is not None and any(
         other.technical for other in _beside(text, tokens, index)
