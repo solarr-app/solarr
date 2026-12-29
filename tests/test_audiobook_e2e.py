@@ -1,18 +1,19 @@
-"""One person's audiobooks from search to recovery, through the running host.
+"""One person's audiobooks through the running host: two recordings of one book
+from search to recovery, and one found, downloaded and upgraded without them.
 
-The catalog is the built-in Audible provider against a stubbed Audible server.
-The rules each step rests on are pinned beside their code; this follows two
-recordings of one book all the way through.
+The catalog is the built-in Audible provider against a stubbed Audible server,
+and releases come from the built-in Torznab adapter against a stubbed indexer.
+The rules each step rests on are pinned beside their code.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar, cast
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import pytest
 from fastapi import FastAPI
@@ -20,10 +21,29 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.default_sources import DEFAULT_SOURCES_MARKER
-from solarr.plugins import HostPlugins, discover_metadata_providers
+from solarr.media_analysis import MediaAnalysisService
+from solarr.media_info import AudioTrack, MediaFacts
+from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins import (
+    HostPlugins,
+    discover_download_clients,
+    discover_indexers,
+    discover_metadata_providers,
+)
+from solarr.queue import AcquisitionState
 from solarr.routes.kernel import Runtime
-from solarr.storage import HostSettingsStore, create_library_engine
-from solarr_plugin_api import Release
+from solarr.storage import HostSettingsStore, create_library_engine, migrate
+from solarr_plugin_api import (
+    DOWNLOAD_CLIENT_KIND,
+    DownloadClientDefinition,
+    DownloadHandle,
+    DownloadRequest,
+    DownloadState,
+    DownloadStatus,
+    PluginManifest,
+    ProbeResult,
+    Release,
+)
 
 from . import test_audiobook_host as recording
 from .conftest import QuietHandler, entry_point, serve
@@ -290,3 +310,229 @@ def test_two_recordings_of_a_book_from_search_to_a_restored_chapter(
             assert _get(client, f"/{surface}/api/v3/{listing}") == []
             for resource in ("qualityprofile", "customformat"):
                 assert "Spoken" not in json.dumps(_get(client, f"/{surface}/api/v3/{resource}"))
+
+
+class _Torznab(QuietHandler):
+    """An indexer's two answers: what a search finds and what its feed holds."""
+
+    found: ClassVar[list[str]] = []
+    recent: ClassVar[list[str]] = []
+    requests: ClassVar[list[dict[str, str]]] = []
+
+    def do_GET(self) -> None:
+        query = {name: values[0] for name, values in parse_qs(urlsplit(self.path).query).items()}
+        type(self).requests.append(query)
+        titles = type(self).found if "q" in query else type(self).recent
+        if "3030" not in query.get("cat", "").split(","):
+            titles = []
+        items = "".join(
+            f"<item><title>{title}</title><link>http://indexer.invalid/{quote(title)}.torrent</link>"
+            '<size>700</size><torznab:attr name="category" value="3030"/>'
+            '<torznab:attr name="seeders" value="10"/></item>'
+            for title in titles
+        )
+        payload = (
+            '<rss xmlns:torznab="http://torznab.com/schemas/2015/feed">'
+            f"<channel>{items}</channel></rss>"
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/xml")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+class _FinishedDownloads:
+    """A download client whose transfers are done: each holds the files set here."""
+
+    added: ClassVar[list[str]] = []
+    holds: ClassVar[dict[str, tuple[str, ...]]] = {}
+
+    def __init__(self, configuration: Mapping[str, str]) -> None:
+        del configuration
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(True, "ready")
+
+    def add(self, request: DownloadRequest) -> DownloadHandle:
+        type(self).added.append(request.release.title)
+        return DownloadHandle(f"finished-{len(type(self).added)}")
+
+    def add_with_timeout(self, request: DownloadRequest, _timeout: float) -> DownloadHandle:
+        return self.add(request)
+
+    def status(self, handle: DownloadHandle) -> DownloadStatus:
+        title = type(self).added[int(handle.id.rpartition("-")[2]) - 1]
+        files = type(self).holds.get(title)
+        state = DownloadState.DOWNLOADING if files is None else DownloadState.COMPLETED
+        return DownloadStatus(handle, state, state.value, files=files or ())
+
+    def remove(self, handle: DownloadHandle, *, delete_data: bool = False) -> None:
+        del handle, delete_data
+
+
+finished_downloads_definition = DownloadClientDefinition(
+    PluginManifest(
+        "tests.audiobook_e2e.client",
+        1,
+        "1.0.0",
+        1,
+        frozenset({"probe", "download", "torrent"}),
+        (),
+        kind=DOWNLOAD_CLIENT_KIND,
+    ),
+    _FinishedDownloads,
+)
+
+
+def test_audiobook_is_found_downloaded_and_imported(
+    tmp_path: Path, audible_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for recorded in (_Torznab.found, _Torznab.recent, _Torznab.requests, _FinishedDownloads.added):
+        recorded.clear()
+    _FinishedDownloads.holds.clear()
+    runtime_seconds = 1262 * 60
+
+    def probed(
+        _service: MediaAnalysisService, path: Path, *, timeout: float | None = None
+    ) -> MediaFacts:
+        del timeout
+        if path.suffix == ".mp3":
+            track = AudioTrack("mp3", bitrate=128_000)
+            return MediaFacts("mp3", runtime_seconds / 40, None, (track,))
+        return MediaFacts("aac", runtime_seconds, None, (AudioTrack("aac", bitrate=64_000),))
+
+    monkeypatch.setattr(MediaAnalysisService, "read_source", probed)
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        # No source of the real internet; audiobooks stay off, as on a new host.
+        HostSettingsStore(engine).set(DEFAULT_SOURCES_MARKER, "true")
+    finally:
+        engine.dispose()
+    library = tmp_path / "library"
+    library.mkdir()
+    chapters = [
+        tmp_path / "downloads" / "mp3" / "Dune" / f"{n:02} - Dune.mp3" for n in range(1, 41)
+    ]
+    single = tmp_path / "downloads" / "m4b" / "Dune.m4b"
+    chapters[0].parent.mkdir(parents=True)
+    single.parent.mkdir(parents=True)
+    for number, path in enumerate(chapters, 1):
+        path.write_bytes(f"chapter {number}".encode())
+    single.write_bytes(b"the whole book")
+    mp3 = "Frank Herbert - Dune (Unabridged) [MP3]"
+    m4b = "Dune by Frank Herbert [M4B]"
+
+    plugins = replace(
+        _plugins(),
+        indexers=discover_indexers(
+            (entry_point("torznab", "solarr.builtins.torznab:definition", "solarr.indexers"),)
+        ),
+        download_clients=discover_download_clients(
+            (
+                entry_point(
+                    "finished-client",
+                    "tests.test_audiobook_e2e:finished_downloads_definition",
+                    "solarr.download_clients",
+                ),
+            )
+        ),
+        channel=InProcessPluginChannel(),
+    )
+    app = create_app(database, "api-secret", library_root=library, plugins=plugins)
+    with serve(_Torznab) as indexer_url, TestClient(app) as client:
+        for path, body in (
+            (
+                "metadata-providers",
+                {
+                    "key": "audible",
+                    "plugin_id": "org.solarr.audible",
+                    "configuration": {"region": "com", "base_url": audible_url},
+                },
+            ),
+            (
+                "indexers",
+                {
+                    "key": "torznab",
+                    "plugin_id": "org.solarr.torznab",
+                    "configuration": {"url": indexer_url, "api_key": "k"},
+                },
+            ),
+            (
+                "download-clients",
+                {"key": "client", "plugin_id": "tests.audiobook_e2e.client", "configuration": {}},
+            ),
+        ):
+            _post(
+                client,
+                f"/api/v1/{path}",
+                {"name": body["key"], "config_schema_version": 1, **body},
+            )
+        client.put(
+            "/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": True}
+        ).raise_for_status()
+        _post(client, "/api/v1/root-folders", {"path": str(library)}, 201)
+        _post(
+            client,
+            "/api/v1/quality-profiles",
+            {
+                "key": "spoken",
+                "name": "Spoken",
+                "domain": "audiobook",
+                "groups": [["mp3-low", "mp3-standard", "mp3-high"], ["m4b-standard", "m4b-high"]],
+            },
+            201,
+        )
+        hit = _get(client, "/api/v1/metadata/search", query="Dune", kind="audiobook")["candidates"][
+            0
+        ]
+        target = _post(
+            client,
+            "/api/v1/library",
+            {
+                "kind": "audiobook",
+                "namespace": hit["namespace"],
+                "id": hit["id"],
+                "root_folder": str(library),
+                "profile": "spoken",
+            },
+            201,
+        )["target"]
+        runtime = _runtime(client)
+        folder = library / "Frank Herbert" / "Dune" / "01 - Dune {Scott Brick}"
+
+        # The sweep finds the missing book; its forty chapters are imported.
+        _Torznab.found[:] = [mp3]
+        _FinishedDownloads.holds[mp3] = tuple(map(str, chapters))
+        runtime.search_sweep.run()
+        assert _FinishedDownloads.added == [mp3]
+        runtime.acquisition_monitor.reconcile()
+        book = _files(client)[target]
+        parts = [folder / path.name for path in chapters]
+        assert [part["path"] for part in book["parts"]] == [str(path) for path in parts]
+        assert (book["quality"], book["incomplete"]) == ("mp3-standard", False)
+        assert sorted(folder.iterdir()) == parts
+
+        # An M4B in the feed replaces all of them.
+        _Torznab.recent[:] = [m4b]
+        _FinishedDownloads.holds[m4b] = (str(single),)
+        runtime.rss_sync.run()
+        assert _FinishedDownloads.added == [mp3, m4b]
+        runtime.acquisition_monitor.reconcile()
+        book = _files(client)[target]
+        assert [part["path"] for part in book["parts"]] == [str(folder / "Dune.m4b")]
+        assert book["quality"] == "m4b-standard"
+        assert list(folder.iterdir()) == [folder / "Dune.m4b"]
+        assert (folder / "Dune.m4b").read_bytes() == b"the whole book"
+        assert [record.state for record in runtime.acquisitions.list()] == [
+            AcquisitionState.IMPORTED
+        ] * 2
+
+        # The book is at its cutoff: nothing is asked for and nothing grabbed.
+        asked = len(_Torznab.requests)
+        runtime.search_sweep.run()
+        assert _Torznab.requests[asked:] == []
+        assert _FinishedDownloads.added == [mp3, m4b]

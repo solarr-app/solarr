@@ -1,12 +1,13 @@
 """What acquiring audiobooks must not do: fetch a mislabelled release twice,
-let an *arr client remove its downloads, or change what a film gets."""
+let an *arr client remove its downloads, change what a film gets, or search for
+a book nobody wants."""
 
 from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -386,9 +387,9 @@ def test_compat_queue_removes_exactly_what_it_lists(
 
 
 def _film_grabs(
-    base: Path, release: Release, *, with_book: bool
+    base: Path, release: Release, *, with_book: bool, sweep: bool
 ) -> list[tuple[str, tuple[str, ...]]]:
-    """What an RSS pass and a sweep grab for the film of one library."""
+    """What one pass, the sweep or RSS, grabs for the film of a new library."""
 
     host._reset_recordings()
     base.mkdir()
@@ -416,23 +417,16 @@ def _film_grabs(
         other = Release(
             "Dune by Frank Herbert [M4B]", "http://feed.invalid/book", protocol="torrent"
         )
-        feed = (release, other)
-        host._FEED_RELEASES = host._SEARCH_RELEASES = feed
+        host._FEED_RELEASES = host._SEARCH_RELEASES = (release, other)
 
-        runtime.rss_sync.run()
-        grabbed = [
+        if sweep:
+            runtime.search_sweep.run()
+        else:
+            runtime.rss_sync.run()
+        return [
             (entry.release.title, entry.item_keys)
             for entry in runtime.acquisitions.list(film)
             if entry.release is not None
-        ]
-        runtime.search_sweep.run()
-        return [
-            *grabbed,
-            *(
-                (entry.release.title, entry.item_keys)
-                for entry in runtime.acquisitions.list(film)
-                if entry.release is not None
-            ),
         ]
 
 
@@ -447,8 +441,74 @@ def test_video_grabs_are_unchanged_beside_audiobooks(
         categories=categories,
     )
 
-    alone = _film_grabs(tmp_path / "alone", release, with_book=False)
-    beside = _film_grabs(tmp_path / "beside", release, with_book=True)
+    for sweep in (False, True):
+        kind = "sweep" if sweep else "rss"
+        alone = _film_grabs(tmp_path / f"alone-{kind}", release, with_book=False, sweep=sweep)
+        beside = _film_grabs(tmp_path / f"beside-{kind}", release, with_book=True, sweep=sweep)
 
-    assert beside == alone
-    assert alone != []
+        assert beside == alone, kind
+        # The feed is read for the video categories alone; a search takes the release.
+        assert alone != [] or (not sweep and categories == (3030,)), kind
+
+
+def _add_book(
+    runtime: Runtime, root: Path, asin: str, title: str, released: date, *, monitored: bool = True
+) -> tuple[LibraryTarget, str]:
+    added = runtime.library_writes.add_audiobook(
+        replace(host._dune_audiobook(asin=asin, title=title), release_date=released),
+        owner="audiobook",
+        provider_instance_key="audible-test",
+        refreshed=host.NOW,
+        root_folder_key=str(root),
+        profile_key="audio-std",
+        path=f"{root}/Frank Herbert/{title}",
+        monitored=monitored,
+    )
+    return added.target, added.editions[0].item.key
+
+
+@pytest.mark.parametrize("pass_", ["sweep", "rss"])
+def test_unmonitored_unreleased_and_complete_books_are_not_searched(
+    tmp_path: Path, pass_: str
+) -> None:
+    host._reset_recordings()
+    database = tmp_path / "library.db"
+    host._configure_providers(database)
+    app = create_app(database, "api-secret", plugins=host._plugins())
+    with TestClient(app):
+        runtime = cast(Runtime, app.state.runtime)
+        root = tmp_path / "library"
+        root.mkdir()
+        host._seed_profiles(runtime)
+        runtime.root_folders.add(RootFolder(None, str(root)))
+        released = date(2007, 1, 2)
+        coming = datetime.now(UTC).date() + timedelta(days=365)
+        wanted, _ = _add_book(runtime, root, "B000000001", "Dune", released)
+        _add_book(runtime, root, "B000000002", "Soul Catcher", released, monitored=False)
+        _add_book(runtime, root, "B000000003", "Whipping Star", coming)
+        complete, item = _add_book(runtime, root, "B000000004", "The Santaroga Barrier", released)
+        runtime.item_files.record(
+            ItemFile(None, complete, item, f"{root}/book.m4b", "m4b-high", size=1)
+        )
+        offered = tuple(
+            Release(
+                f"{title} by Frank Herbert [M4B]",
+                f"http://feed.invalid/book/{number}",
+                protocol="torrent",
+                categories=(3030,),
+            )
+            for number, title in enumerate(
+                ("Dune", "Soul Catcher", "Whipping Star", "The Santaroga Barrier")
+            )
+        )
+        host._FEED_RELEASES = host._SEARCH_RELEASES = offered
+
+        if pass_ == "sweep":
+            assert "1 of 1 due item" in runtime.search_sweep.run()
+            asked = {query.query for query in host._SEARCH_QUERIES}
+            assert asked and all("Dune" in query for query in asked), asked
+        else:
+            assert "1 grabbed" in runtime.rss_sync.run()
+            assert host._SEARCH_QUERIES == []
+        assert [request.release.title for request in host._GRABBED] == [offered[0].title]
+        assert [record.target for record in runtime.acquisitions.list()] == [wanted]
