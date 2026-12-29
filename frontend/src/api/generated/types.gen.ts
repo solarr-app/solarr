@@ -3911,7 +3911,7 @@ export type MonitoringActionResponse = {
     /**
      * Preset
      */
-    preset: 'all' | 'missing' | 'none';
+    preset: 'all' | 'missing' | 'future' | 'none';
     /**
      * Target Monitored
      */
@@ -3942,7 +3942,7 @@ export type MonitoringBody = {
     /**
      * Preset
      */
-    preset?: 'all' | 'missing' | 'none' | null;
+    preset?: 'all' | 'missing' | 'future' | 'none' | null;
 };
 
 /**
@@ -3969,6 +3969,10 @@ export type MonitoringResponse = {
      * File Count
      */
     file_count: number;
+    /**
+     * Future Items
+     */
+    future_items: Array<string> | null;
     /**
      * Item Count
      */
@@ -6824,6 +6828,10 @@ export type TargetRowResponse = {
      * File Count
      */
     file_count: number;
+    /**
+     * Future Items
+     */
+    future_items: Array<string> | null;
     /**
      * Item Count
      */
@@ -10792,7 +10800,7 @@ export type SetTargetMonitoringErrors = {
     /**
      * Validation Error
      */
-    422: HttpValidationError;
+    422: HttpValidationError | Problem;
 };
 
 export type SetTargetMonitoringError = SetTargetMonitoringErrors[keyof SetTargetMonitoringErrors];

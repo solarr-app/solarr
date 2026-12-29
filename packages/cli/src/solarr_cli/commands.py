@@ -963,8 +963,9 @@ COMMANDS = (
             Argument(
                 "--preset",
                 "body",
-                "instead of the above, watch all items, missing items or none",
-                metavar="all|missing|none",
+                "instead of the above, watch all items, missing items, a series' future "
+                "episodes (unaired or undated, no specials) or none",
+                metavar="all|missing|future|none",
             ),
         ),
         shape=_monitoring_body,

@@ -2550,6 +2550,10 @@ export const messageDescriptors = {
     id: 'target.monitoring.preset.missing',
     message: 'Missing existing items',
   }),
+  'target.monitoring.preset.future': defineMessage({
+    id: 'target.monitoring.preset.future',
+    message: 'Future episodes',
+  }),
   'target.monitoring.preset.none': defineMessage({
     id: 'target.monitoring.preset.none',
     message: 'None',
@@ -2575,6 +2579,11 @@ export const messageDescriptors = {
     id: 'target.monitoring.confirm.missing',
     message:
       'Monitor only the {count, plural, one {# missing item} other {# missing items}} for {title} and unmonitor items that already have files.',
+  }),
+  'target.monitoring.confirm.future': defineMessage({
+    id: 'target.monitoring.confirm.future',
+    message:
+      '{count, plural, =0 {{title} has no upcoming episodes listed. Every existing episode will be unmonitored.} one {Monitor only the # episode of {title} that is still to air or undated. All others will be unmonitored, including specials.} other {Monitor only the # episodes of {title} that are still to air or undated. All others will be unmonitored, including specials.}}',
   }),
   'target.monitoring.confirm.none': defineMessage({
     id: 'target.monitoring.confirm.none',

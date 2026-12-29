@@ -1,9 +1,10 @@
 from typing import Literal
 
-MonitoringBodyPresetType0 = Literal["all", "missing", "none"]
+MonitoringBodyPresetType0 = Literal["all", "future", "missing", "none"]
 
 MONITORING_BODY_PRESET_TYPE_0_VALUES: set[MonitoringBodyPresetType0] = {
     "all",
+    "future",
     "missing",
     "none",
 }

@@ -737,6 +737,24 @@ class TvModule(VideoContentClassifier):
             ),
         )
 
+    def future_items(self, target: LibraryTarget, today: date) -> frozenset[str]:
+        """The episodes ``EpisodeChoice.FUTURE`` monitors, as when adding a series."""
+
+        episodes = self._state(target).record.episodes
+        seasons = {episode.season for episode in episodes}
+        return frozenset(
+            episode.item.key
+            for episode in episodes
+            if chosen_episode(
+                EpisodeChoice.FUTURE,
+                episode.season,
+                episode.number,
+                episode.air_date,
+                seasons=seasons,
+                today=today,
+            )
+        )
+
     def library_facts(
         self,
         target: LibraryTarget,

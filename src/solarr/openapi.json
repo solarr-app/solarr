@@ -6534,6 +6534,7 @@
             "enum": [
               "all",
               "missing",
+              "future",
               "none"
             ],
             "title": "Preset",
@@ -6581,6 +6582,7 @@
                 "enum": [
                   "all",
                   "missing",
+                  "future",
                   "none"
                 ],
                 "type": "string"
@@ -6647,6 +6649,20 @@
           "file_count": {
             "title": "File Count",
             "type": "integer"
+          },
+          "future_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Future Items"
           },
           "item_count": {
             "title": "Item Count",
@@ -6766,6 +6782,7 @@
           "release",
           "aired",
           "availability",
+          "future_items",
           "items"
         ],
         "title": "MonitoringResponse",
@@ -11371,6 +11388,20 @@
             "title": "File Count",
             "type": "integer"
           },
+          "future_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Future Items"
+          },
           "item_count": {
             "title": "Item Count",
             "type": "integer"
@@ -11479,6 +11510,7 @@
           "release",
           "aired",
           "availability",
+          "future_items",
           "items"
         ],
         "title": "TargetRowResponse",
@@ -19193,7 +19225,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
                 }
               }
             },

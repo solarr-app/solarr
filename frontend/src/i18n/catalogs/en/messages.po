@@ -50,6 +50,11 @@ msgstr "{completed} of {total}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.monitoring.confirm.future"
+msgstr "{count, plural, =0 {{title} has no upcoming episodes listed. Every existing episode will be unmonitored.} one {Monitor only the # episode of {title} that is still to air or undated. All others will be unmonitored, including specials.} other {Monitor only the # episodes of {title} that are still to air or undated. All others will be unmonitored, including specials.}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.run"
 msgstr "{count, plural, =0 {Import selected files} one {Import # file} other {Import # files}}"
 
@@ -4286,6 +4291,11 @@ msgstr "Full season"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.monitor.future"
+msgstr "Future episodes"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.monitoring.preset.future"
 msgstr "Future episodes"
 
 #. js-lingui-explicit-id

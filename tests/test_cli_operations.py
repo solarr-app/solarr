@@ -730,6 +730,11 @@ def test_what_a_title_watches_and_waits_for_changes_through_the_cli(host: Host) 
     assert "both monitored" in host.cli("library", "monitoring", series, *both).stderr
     assert host.cli("library", "monitoring", series, "--monitor-item", "nope").returncode == 1
 
+    future = host.json("library", "monitoring", series, "--preset", "future")
+    assert future["monitoring"]["preset"] == "future"
+    shown = host.json("library", "show", series)
+    assert [item["key"] for item in shown["items"] if item["monitored"]] == shown["future_items"]
+
     preset = host.json("library", "monitoring", series, "--preset", "none")
     assert preset["monitoring"]["preset"] == "none"
     assert not any(item["monitored"] for item in host.json("library", "show", series)["items"])

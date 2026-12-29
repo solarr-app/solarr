@@ -16,7 +16,7 @@ import tempfile
 from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 from threading import Lock
@@ -30,7 +30,7 @@ from solarr.files import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.log_text import counted
 from solarr.managed_paths import open_directory_no_follow
-from solarr.media import LibraryTarget, PresentableModule, TargetPresentation
+from solarr.media import FutureScopedModule, LibraryTarget, PresentableModule
 from solarr.profiles import QualityProfileService
 from solarr.queue import ImportUnfinishedError, UnfinishedImport
 from solarr.storage import (
@@ -61,7 +61,7 @@ __all__ = [
     "TargetRemovalService",
 ]
 
-MonitoringPreset = Literal["all", "missing", "none"]
+MonitoringPreset = Literal["all", "missing", "future", "none"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,20 +84,30 @@ class TargetMonitoringService:
         modules: Callable[[], Sequence[PresentableModule]],
         writes: WriteCoordinator,
         events: EventBus | None = None,
+        today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     ) -> None:
         self._engine = engine
         self._modules = modules
+        self._today = today
         self._writes = writes
         self._events = events
         self._details = TargetDetailStore(engine)
         self._monitoring = ItemMonitoringStore(engine)
 
     def apply(self, target: LibraryTarget, preset: MonitoringPreset) -> MonitoringPresetOutcome:
-        """Resolve and commit the preset while no other in-process write can intervene."""
+        """Resolve and commit the preset while no other in-process write can intervene.
+
+        A :class:`ValueError` refuses ``future`` where the media type has none.
+        """
 
         def run() -> MonitoringPresetOutcome:
-            presentation = self._presentation(target)
-            item_keys = tuple(item.item.key for item in presentation.items)
+            module = self._owning(target)
+            item_keys = tuple(item.item.key for item in module.presentation(target).items)
+            future: frozenset[str] = frozenset()
+            if preset == "future":
+                if not isinstance(module, FutureScopedModule):
+                    raise ValueError(f"{target.owner} titles have no future items to monitor")
+                future = module.future_items(target, self._today())
             with store_session(self._engine) as session, session.begin():
                 present = set(
                     session.scalars(
@@ -109,7 +119,9 @@ class TargetMonitoringService:
                 )
                 target_monitored = preset != "none"
                 states = {
-                    key: preset == "all" or (preset == "missing" and key not in present)
+                    key: preset == "all"
+                    or (preset == "missing" and key not in present)
+                    or key in future
                     for key in item_keys
                 }
                 existing = self._details.get(target)
@@ -134,10 +146,10 @@ class TargetMonitoringService:
             self._events.publish(TargetMonitoringChanged(target))
         return outcome
 
-    def _presentation(self, target: LibraryTarget) -> TargetPresentation:
+    def _owning(self, target: LibraryTarget) -> PresentableModule:
         for module in self._modules():
             if module.owner == target.owner:
-                return module.presentation(target)
+                return module
         raise LookupError(f"no media module owns {target.owner} titles")
 
 
