@@ -7,6 +7,8 @@ import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from enum import Enum
+from functools import partial
 
 from sqlalchemy import Engine, and_, select, tuple_
 from sqlalchemy.orm import Session
@@ -33,6 +35,7 @@ from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_
 from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.scene_numbering import (
     SceneNumberLookup,
+    XemMapping,
     merge_scene_numbers,
     resolve_xem_scene_numbers,
 )
@@ -148,6 +151,54 @@ _ID_COLUMNS = {
     "tmdb": (MovieTargetRow.tmdb_id, TvTargetRow.tmdb_id),
     "tvdb": (TvTargetRow.tvdb_id,),
 }
+
+
+def canonical_identifier(identifier: MetadataIdentifier) -> tuple[str, str]:
+    """The one spelling of an external id, for comparing titles by their ids."""
+
+    if identifier.namespace == "audible":
+        region, asin = parse_audible_identifier(identifier.value)
+        if asin is not None:
+            return identifier.namespace, asin if region is None else f"{region}:{asin}"
+    return identifier.namespace, identifier.value
+
+
+def held_identifiers(session: Session, owner: str) -> dict[LibraryTarget, set[tuple[str, str]]]:
+    """Every id each title of one owner states outside its stored metadata.
+
+    Its columns, the ids its key was built from and each edition's Audible id,
+    each as :func:`canonical_identifier` spells it. A title stating none is
+    listed with none.
+    """
+
+    found: dict[str, set[tuple[str, str]]] = {
+        key: {canonical_identifier(MetadataIdentifier(*one)) for one in _external_ids_of(key)}
+        for key in session.scalars(
+            select(TargetRow.target_key).where(TargetRow.owner == owner).order_by(TargetRow.id)
+        )
+    }
+    for namespace, columns in _ID_COLUMNS.items():
+        for column in columns:
+            row = column.class_
+            for key, value in session.execute(
+                select(TargetRow.target_key, column)
+                .join(row, row.target_id == TargetRow.id)
+                .where(TargetRow.owner == owner, column.is_not(None))
+            ):
+                found.setdefault(key, set()).add((namespace, str(value)))
+    for key, region, asin in session.execute(
+        select(
+            TargetRow.target_key,
+            AudiobookEditionRow.audible_region,
+            AudiobookEditionRow.audible_asin,
+        )
+        .join(ItemRow, ItemRow.target_id == TargetRow.id)
+        .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
+        .where(TargetRow.owner == owner, AudiobookEditionRow.audible_asin.is_not(None))
+    ):
+        value = f"{asin}" if region is None else f"{region}:{asin}"
+        found.setdefault(key, set()).add(canonical_identifier(MetadataIdentifier("audible", value)))
+    return {LibraryTarget(owner, key): ids for key, ids in found.items()}
 
 
 def target_key_from_external_ids(result: MetadataResult) -> str:
@@ -317,6 +368,12 @@ def _audible_held(
     return found
 
 
+class Unset(Enum):
+    """An argument the caller left out, where ``None`` is a value of its own."""
+
+    UNSET = "unset"
+
+
 class LibraryWriteService:
     """Build and commit one complete library aggregate as one SQLite write."""
 
@@ -442,7 +499,10 @@ class LibraryWriteService:
         monitored: bool = True,
         item_monitoring: bool | Mapping[str, bool] = True,
         monitor_new_items: bool = True,
+        scene_mappings: tuple[XemMapping, ...] | None | Unset = Unset.UNSET,
     ) -> TvRecord:
+        """Add a series, asking TheXEM for its scene numbers unless they are given."""
+
         validate_metadata_result(result)
         if result.kind is not MetadataKind.SERIES:
             raise ValueError("series add requires series metadata")
@@ -466,12 +526,12 @@ class LibraryWriteService:
             removed_aliases=(),
             scene_numbers=(),
         )
-        if (
-            self._scene_numbers is not None
-            and record.tvdb_id is not None
-            and catalog_numbering(record) == "tvdb"
-        ):
-            xem_mappings = self._scene_numbers.fetch_mappings(record.tvdb_id)
+        if record.tvdb_id is not None and catalog_numbering(record) == "tvdb":
+            xem_mappings = (
+                self._fetch_scene_mappings(record.tvdb_id)
+                if scene_mappings is Unset.UNSET
+                else scene_mappings
+            )
             if xem_mappings:
                 record = replace(
                     record,
@@ -495,6 +555,23 @@ class LibraryWriteService:
         if self._events is not None:
             self._events.publish(TargetAdded(record))
         return record
+
+    def prepare_series(self, result: MetadataResult) -> partial[TvRecord]:
+        """``add_series`` with TheXEM already asked, so the add needs no network."""
+
+        # Only a TVDB-numbered catalog takes scene numbers.
+        tvdb_id = (
+            _numeric_id(_namespace_ids(result), "tvdb")
+            if any(episode.identifier.namespace == "tvdb" for episode in result.episodes)
+            else None
+        )
+        mappings = None if tvdb_id is None else self._fetch_scene_mappings(tvdb_id)
+        return partial(self.add_series, scene_mappings=mappings)
+
+    def _fetch_scene_mappings(self, tvdb_id: int) -> tuple[XemMapping, ...] | None:
+        if self._scene_numbers is None:
+            return None
+        return self._scene_numbers.fetch_mappings(tvdb_id)
 
     def add_audiobook(
         self,

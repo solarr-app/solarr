@@ -649,6 +649,7 @@ def create_app(
                             "tv",
                             library_writes.add_series,
                             lambda metadata: naming.metadata_folder("tv", metadata),
+                            prepare=library_writes.prepare_series,
                             monitoring_choices={
                                 choice.value: partial(episode_monitoring, choice)
                                 for choice in EpisodeChoice

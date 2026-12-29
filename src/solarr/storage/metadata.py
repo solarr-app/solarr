@@ -527,6 +527,36 @@ class TargetMetadataStore:
             except (TypeError, ValueError):
                 return None
 
+    def identifiers(self, owner: str) -> dict[LibraryTarget, tuple[MetadataIdentifier, ...]]:
+        """The ids each of one owner's stored documents states.
+
+        Read inside SQLite, so no series' episode catalog is decoded. A document
+        whose ids cannot be read is left out.
+        """
+
+        document = TargetMetadataRow.result_json
+        valid = func.json_valid(document) == 1
+        found: dict[LibraryTarget, tuple[MetadataIdentifier, ...]] = {}
+        with store_session(self._engine) as session:
+            for key, shape, stated in session.execute(
+                select(
+                    TargetMetadataRow.target_key,
+                    case((valid, func.json_type(document))),
+                    case((valid, func.json_extract(document, "$.identifiers"))),
+                ).where(TargetMetadataRow.owner == owner)
+            ):
+                try:
+                    if shape != "object" or stated is None:
+                        raise ValueError("invalid stored metadata JSON")
+                    ids = tuple(
+                        _decode_identifier(one) for one in _list(json.loads(stated), "identifiers")
+                    )
+                except (TypeError, ValueError) as error:
+                    logger.info("metadata of %s/%s states no readable ids: %s", owner, key, error)
+                    continue
+                found[LibraryTarget(owner, key)] = ids
+        return found
+
     def original_language(self, target: LibraryTarget) -> str:
         """The original language one target's provider stated, or ``""``.
 
