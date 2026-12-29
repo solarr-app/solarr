@@ -343,6 +343,7 @@ class Harness:
         *,
         enabled: bool = True,
         timeout: int = 30,
+        searched: Callable[[str], bool] = lambda _acquisition_id: True,
     ) -> None:
         self.clock = Clock()
         self.blocklist = RecordingBlocklist()
@@ -350,7 +351,11 @@ class Harness:
         self.settings = StalledDownloadSettings(MemorySettings())
         self.settings.update(StalledDownloadConfiguration(enabled, timeout))
         self.stalls = StalledDownloads(
-            self.settings, self.blocklist, self.transfers, StallClock(self.clock)
+            self.settings,
+            self.blocklist,
+            self.transfers,
+            StallClock(self.clock),
+            searched=searched,
         )
         acquisitions = ObservedAcquisitions(self.stalls, observed)
         self.monitor = AcquisitionMonitor(acquisitions, acquisitions, stalls=self.stalls)
@@ -403,6 +408,21 @@ def test_a_download_stalled_past_the_timeout_is_failed_removed_and_searched(
     assert harness.transfers.held == [("a", "client", "hash-a")]
     assert [record.getMessage() for record in caplog.records] == [
         f"download stalled for Movie a: {reason}"
+    ]
+
+
+def test_a_stalled_download_nothing_is_searched_for_is_failed_and_said(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    harness = Harness({A: _dead, _record("moving"): _moving()}, searched=lambda _id: False)
+
+    with caplog.at_level(logging.INFO, logger="solarr.stalled_downloads"):
+        harness.passes(30)
+
+    ((failed, asked),) = harness.blocklist.calls
+    assert (failed, asked["remove"], asked["search"]) == (("a",), True, False)
+    assert [(record.levelno, record.getMessage()) for record in caplog.records][1:] == [
+        (logging.INFO, "no replacement is searched for Movie a: its media kind is turned off")
     ]
 
 

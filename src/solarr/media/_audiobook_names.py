@@ -1,0 +1,514 @@
+"""What an audiobook release name states, read from the name alone.
+
+A word is *explained* when a rule here says what it is for. The rest is title,
+author or something unknown, so a rule that explains too much is the worse error.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+from solarr.media_info import VIDEO_SUFFIXES
+from solarr.quality import AUDIOBOOK_DEFINITIONS, grade_audio_bitrate
+from solarr_parser import Language, Revision, normalize_title, parse_languages, parse_quality
+
+ASIN_RE = re.compile(r"(?<![A-Za-z0-9])(B0[A-Z0-9]{8})(?![A-Za-z0-9])", re.IGNORECASE)
+ISBN_TAG_RE = re.compile(r"(?:isbn[-_ :]*)(97[89][\d-]{10,16}|\d[\d-]{8,12}[\dXx])", re.IGNORECASE)
+_ISBN13_RE = re.compile(r"(?<!\d)(97[89]\d{10})(?!\d)")
+
+_VIDEO_RE = re.compile(
+    r"(?<![^\W_])(?:\d{3,4}[pi]|[xh][. ]?26[45]|hevc|xvid|divx|blu-?ray|bdrip|brrip|web-?dl"
+    r"|web-?rip|hdtv|dvdrip|dvdscr|hdrip|remux|uhd|s\d{2}(?:e\d{1,3})?|s\de\d{1,3})(?![^\W_])",
+    re.IGNORECASE,
+)
+
+
+def _spans(pattern: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![^\W_])(?:{pattern})(?![^\W_])", re.IGNORECASE)
+
+
+_BITRATE_RE = _spans(
+    r"(?P<rate>\d{2,4})[ ._]?(?:kbps|kbit(?:/s)?|kb/s|kbs)"
+    r"|(?P<short>32|40|48|56|64|80|96|112|128|160|192|224|256|320)k"
+)
+_DURATION = r"\d{1,3}[ ._]?(?:h|hrs?|hours?)"
+_MINUTES = r"\d{1,2}[ ._]?(?:m|mins?|minutes?)"
+# Sample rates, sizes, running times, and spellings of two words.
+_TECHNICAL_SPANS = (
+    _spans(r"\d{2}(?:[.,]\d{1,2})?[ ._]?khz|\d{4,6}[ ._]?hz"),
+    _spans(r"\d{1,4}(?:[.,]\d{1,2})?[ ._]?[kmg]i?b"),
+    _spans(rf"{_DURATION}[ ._]?{_MINUTES}|\d{{1,3}}:\d{{2}}:\d{{2}}"),
+    _spans(r"audio[ ._-]book|joint[ ._-]stereo"),
+)
+# ``24 Hours`` is a title; alone, a running time counts only inside brackets.
+_BRACKETED_DURATION_RE = _spans(rf"{_DURATION}|{_MINUTES}")
+_UNABRIDGED_RE = _spans(r"un[ ._-]?abridged")
+
+#: Audio formats a release states, by the container they grade as.
+_FORMATS = {
+    "m4b": "m4b",
+    "mp3": "mp3",
+    "flac": "flac",
+    "m4a": "aac",
+    "aac": "aac",
+    "wma": "",
+    "aiff": "",
+    "aif": "",
+}
+# Also title words, so they count only beside other technical words or in brackets.
+_CONTEXT_FORMATS = {"opus": "aac", "ogg": "aac", "wav": ""}
+_CONTEXT_MODES = frozenset({"mono", "stereo"})
+_MODES = frozenset({"vbr", "cbr", "abr", "kbps"})
+_TAGS = frozenset(
+    {
+        "audiobook",
+        "unabridged",
+        "abridged",
+        "retail",
+        "audible",
+        "vip",
+        "freeleech",
+        "chapterized",
+    }
+)
+_NOISE = frozenset({"by"})
+# Explained anywhere but at the head of the title, where a library keeps them.
+_COMMON = frozenset({"a", "an", "the", "and", "of"})
+# Where a copy came from: explained only beside a technical word.
+_SOURCES = frozenset({"web", "cd", "dvd"})
+# Directly before a number these name one disc of several instead, unless it
+# is a year or a bitrate.
+_DISCS = frozenset({"cd", "dvd"})
+_NUMBER_GAP_RE = re.compile(r"[\s._#-]*")
+_REVISION_RE = re.compile(r"proper|(?:repack|rerip)\d*|v\d")
+_EBOOKS = frozenset({"epub", "azw", "azw3", "mobi", "pdf", "cbz", "kfx", "fb2", "djvu"})
+# ``CBR`` is also a bitrate mode and ``Lit`` a word.
+_CONTEXT_EBOOKS = frozenset({"cbr", "lit"})
+_YEAR_RE = re.compile(r"(?:19|20)\d{2}")
+_TOKEN_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+# Between two words that are "directly next to" each other: no bracket, no dash.
+_ADJACENT_GAP_RE = re.compile(r"[\s._/|,+&]*")
+_GROUP_RE = re.compile(r"-(?P<group>[^\W_]+)(?:\s*[\[({][^][(){}]*[])}])*\s*$")
+_MAX_NARRATOR_WORDS = 4
+
+
+def normalize_isbn(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = re.sub(r"[^0-9Xx]", "", value).upper()
+    return cleaned if len(cleaned) in {10, 13} else None
+
+
+def extract_identifiers(text: str) -> tuple[str | None, str | None]:
+    """The ASIN and ISBN ``text`` states."""
+
+    asin_match = ASIN_RE.search(text)
+    asin = asin_match.group(1).upper() if asin_match is not None else None
+    isbn: str | None = None
+    isbn_match = ISBN_TAG_RE.search(text) or _ISBN13_RE.search(text)
+    if isbn_match is not None:
+        isbn = normalize_isbn(isbn_match.group(1))
+    return asin, isbn
+
+
+@dataclass(frozen=True, slots=True)
+class NameWord:
+    text: str  # normalize_title form of one word
+    explained: bool  # format, bitrate, language, year, noise, group …
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseName:
+    words: tuple[NameWord, ...]
+    quality: str  # an AUDIOBOOK_DEFINITIONS id, "unknown" when unstated
+    revision: Revision
+    languages: tuple[Language, ...]
+    abridged: bool | None
+    narrators: tuple[str, ...]  # only what "read by" / "narrated by" states
+    year: int | None
+    asin: str | None
+    isbn: str | None
+    group: str | None
+
+
+@dataclass(slots=True)
+class _Token:
+    raw: str
+    start: int
+    end: int
+    bracket: int | None  # where the innermost bracket around it opens
+    initials: bool = False
+    technical: bool = False
+    explained: bool = False
+
+    @property
+    def folded(self) -> str:
+        return self.raw.casefold()
+
+
+def _tokenize(text: str) -> list[_Token]:
+    brackets: list[int | None] = []
+    stack: list[int] = []
+    for index, character in enumerate(text):
+        if character in ")]}" and stack:
+            stack.pop()
+        brackets.append(stack[-1] if stack else None)
+        if character in "([{":
+            stack.append(index)
+    tokens: list[_Token] = []
+    for match in _TOKEN_RE.finditer(text):
+        token = _Token(match[0], match.start(), match.end(), brackets[match.start()])
+        previous = tokens[-1] if tokens else None
+        # ``J.R.R.`` and ``J R R`` are the one word ``JRR``.
+        if (
+            previous is not None
+            and len(token.raw) == 1
+            and token.raw.isalpha()
+            and (previous.initials or (len(previous.raw) == 1 and previous.raw.isalpha()))
+            and previous.bracket == token.bracket
+            and not text[previous.end : token.start].strip(" ._")
+        ):
+            previous.raw += token.raw
+            previous.end = token.end
+            previous.initials = True
+            continue
+        tokens.append(token)
+    return tokens
+
+
+def name_words(text: str) -> tuple[str, ...]:
+    """``text``'s words, split and folded as a release name's are."""
+
+    return name_parts(text)[0]
+
+
+def name_parts(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A person's name as words, and which of them were written as initials."""
+
+    tokens = _tokenize(unicodedata.normalize("NFC", text))
+    words = tuple((normalize_title(token.raw), token.initials) for token in tokens)
+    return (
+        tuple(word for word, _ in words if word),
+        tuple(word for word, initials in words if word and initials),
+    )
+
+
+def _beside(text: str, tokens: list[_Token], index: int) -> list[_Token]:
+    """The words directly next to one: no bracket or dash between."""
+
+    pairs = ((index - 1, index), (index, index + 1))
+    return [
+        tokens[left if right == index else right]
+        for left, right in pairs
+        if left >= 0
+        and right < len(tokens)
+        and tokens[left].bracket == tokens[right].bracket
+        and _ADJACENT_GAP_RE.fullmatch(text, tokens[left].end, tokens[right].start)
+    ]
+
+
+def _completes_abridgement(text: str, tokens: list[_Token], index: int) -> bool:
+    """Whether "complete" stands beside "(un)abridged", "and" between or not."""
+
+    beside = _beside(text, tokens, index)
+    beside += [
+        further
+        for other in beside
+        if other.folded == "and"
+        for further in _beside(text, tokens, tokens.index(other))
+    ]
+    return any(
+        other.folded == "abridged" or _UNABRIDGED_RE.match(text, other.start) for other in beside
+    )
+
+
+def _language(token: _Token) -> Language | None:
+    """The language a word names; a code must be spelled in capitals."""
+
+    found = parse_languages(token.raw)[0]
+    if found in (Language.UNKNOWN, Language.ORIGINAL):
+        return None
+    if len(token.raw) <= 3 and not (token.raw.isupper() or token.raw == "eng"):
+        return None
+    # Outside brackets two letters are a word: ``IT``.
+    if len(token.raw) <= 2 and token.bracket is None:
+        return None
+    return found
+
+
+def _is_contextual(token: _Token) -> bool:
+    folded = token.folded
+    return (
+        folded in _CONTEXT_FORMATS
+        or folded in _CONTEXT_MODES
+        or folded in _EBOOKS
+        or folded in _CONTEXT_EBOOKS
+        or _REVISION_RE.fullmatch(folded) is not None
+        or token.raw == "REAL"
+    )
+
+
+def _numbers_a_disc(text: str, tokens: list[_Token], index: int) -> bool:
+    token, after = tokens[index], tokens[index + 1 : index + 2]
+    return token.folded in _DISCS and any(
+        other.raw.isdigit()
+        # A bitrate's number is a technical word.
+        and not other.technical
+        and _YEAR_RE.fullmatch(other.raw) is None
+        and _NUMBER_GAP_RE.fullmatch(text, token.end, other.start)
+        for other in after
+    )
+
+
+def _read_context(text: str, tokens: list[_Token]) -> None:
+    """Explain the words that mean something only beside technical ones."""
+
+    pending = [
+        index
+        for index, token in enumerate(tokens)
+        if not token.explained
+        and (_is_contextual(token) or token.folded in _SOURCES or _language(token) is not None)
+        and not _numbers_a_disc(text, tokens, index)
+    ]
+    changed = True
+    while changed:
+        changed = False
+        for index in pending:
+            token = tokens[index]
+            if token.explained:
+                continue
+            language = _language(token) is not None
+            bracketed = token.bracket is not None and token.folded not in _SOURCES
+            if bracketed or any(
+                other.technical
+                or (language and (_language(other) or _YEAR_RE.fullmatch(other.raw)))
+                for other in _beside(text, tokens, index)
+            ):
+                token.explained = True
+                token.technical = not language
+                changed = True
+    for index, token in enumerate(tokens):
+        if index == 0 or token.explained or _YEAR_RE.fullmatch(token.raw) is None:
+            continue
+        if token.bracket is not None or any(
+            other.technical or (other.explained and _language(other))
+            for other in _beside(text, tokens, index)
+        ):
+            token.explained = True
+
+
+def _read_group(text: str, tokens: list[_Token], narrated: set[int]) -> str | None:
+    match = _GROUP_RE.search(text)
+    if match is None:
+        return None
+    name = match["group"]
+    index = next((i for i, token in enumerate(tokens) if token.start == match.start("group")), None)
+    if not index or name.isdigit() or tokens[index].explained:
+        return None
+    before = tokens[index - 1]
+    # Directly after: nothing between but the hyphen and closing brackets.
+    if text[before.end : match.start()].strip("])}"):
+        return None
+    if not (before.technical or index - 1 in narrated):
+        return None
+    tokens[index].explained = True
+    return name
+
+
+def _narrator(text: str, words: list[_Token]) -> str:
+    name = ""
+    for position, token in enumerate(words):
+        raw = ".".join(token.raw) + "." if token.initials else token.raw
+        if position:
+            gap = text[words[position - 1].end : token.start]
+            name += "-" if gap == "-" else " "
+        name += raw
+    return name
+
+
+def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
+    """Whether a word cannot be part of a narrator's name."""
+
+    token = tokens[index]
+    if token.initials:
+        return False
+    if (
+        token.technical
+        or _is_contextual(token)
+        or token.folded in _COMMON | _NOISE | _SOURCES | {"complete", "read", "narrated"}
+        or any(character.isdigit() for character in token.raw)
+    ):
+        return True
+    if len(token.raw) <= 3:
+        return token.raw.isupper() and parse_languages(token.raw)[0] is not Language.UNKNOWN
+    # ``Dawn French`` is a name, ``GERMAN.MP3`` is not.
+    return _language(token) is not None and any(
+        other.technical for other in _beside(text, tokens, index)
+    )
+
+
+def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], set[int]]:
+    """The narrators "read by" states, and which words are their names."""
+
+    narrators: list[str] = []
+    narrated: set[int] = set()
+    tail = _GROUP_RE.search(text)
+    for index in range(len(tokens) - 1):
+        first, by = tokens[index], tokens[index + 1]
+        if first.folded not in {"read", "narrated"} or by.folded != "by":
+            continue
+        first.explained = True
+        names: list[list[int]] = [[]]
+        previous = by
+        position = index + 2
+        while position < len(tokens):
+            token = tokens[position]
+            gap = text[previous.end : token.start]
+            # A full stop behind initials belongs to them.
+            allowed = r":?[\s._]*" if previous is by else r"[\s._]*|-|\s*&\s*"
+            if re.fullmatch(allowed, gap) is None or token.bracket != by.bracket:
+                break
+            if token.folded == "and":
+                names.append([])
+                previous = token
+                position += 1
+                continue
+            if "&" in gap:
+                names.append([])
+            if _ends_narrator(text, tokens, position):
+                break
+            name = names[-1]
+            if name and tail is not None and tail.start("group") == token.start:
+                # ``Scott.Brick-Tribe`` ends in a group. Spaced, ``Robinette-Kowal``
+                # may be the name itself: which it is cannot be told.
+                start = tokens[name[0]].start if len(name) > 1 else by.end
+                spaced = any(c.isspace() for c in text[start : previous.end])
+                if spaced and token.raw.istitle():
+                    name.clear()
+                break
+            name.append(position)
+            previous = token
+            position += 1
+        # A run longer than a name is a name and something else: explain neither.
+        if any(len(name) > _MAX_NARRATOR_WORDS for name in names):
+            continue
+        for name in names:
+            if name:
+                narrators.append(_narrator(text, [tokens[i] for i in name]))
+                narrated.update(name)
+    for index in narrated:
+        tokens[index].explained = True
+    return tuple(narrators), narrated
+
+
+def read_release_name(name: str) -> ReleaseName | None:
+    """What ``name`` states, or ``None`` for a film's, an episode's or an e-book's."""
+
+    text = unicodedata.normalize("NFC", name)
+    if _VIDEO_RE.search(text) or PurePosixPath(text).suffix.lower() in VIDEO_SUFFIXES:
+        return None
+    tokens = _tokenize(text)
+    bitrates = [int(match["rate"] or match["short"]) for match in _BITRATE_RE.finditer(text)]
+    spans = [
+        match.span()
+        for pattern in (_BITRATE_RE, *_TECHNICAL_SPANS, _UNABRIDGED_RE)
+        for match in pattern.finditer(text)
+    ]
+    spans += [
+        match.span()
+        for match in _BRACKETED_DURATION_RE.finditer(text)
+        if any(t.start == match.start() and t.bracket is not None for t in tokens)
+    ]
+    identifiers = [
+        match.span()
+        for pattern in (ASIN_RE, ISBN_TAG_RE, _ISBN13_RE)
+        for match in pattern.finditer(text)
+    ]
+    for token in tokens:
+        folded = token.folded
+        token.technical = (
+            folded in _FORMATS
+            or folded in _MODES
+            or folded in _TAGS
+            or any(start <= token.start and token.end <= end for start, end in spans)
+        )
+        token.explained = (
+            token.technical
+            or folded in _NOISE
+            or any(start <= token.start and token.end <= end for start, end in identifiers)
+        )
+    for index, token in enumerate(tokens):
+        if token.folded == "complete" and _completes_abridgement(text, tokens, index):
+            token.explained = True
+    head = next((token for token in tokens if not token.explained), None)
+    for token in tokens:
+        if token.folded in _COMMON and token is not head:
+            token.explained = True
+    narrators, narrated = _read_narrators(text, tokens)
+    _read_context(text, tokens)
+    group = _read_group(text, tokens, narrated)
+
+    stated = [t for i, t in enumerate(tokens) if t.explained and i not in narrated]
+    containers = {
+        {**_FORMATS, **_CONTEXT_FORMATS}[t.folded]
+        for t in stated
+        if t.folded in _FORMATS or t.folded in _CONTEXT_FORMATS
+    }
+    unabridged = _UNABRIDGED_RE.search(text) is not None
+    # ``un abridged`` spells the opposite in two words.
+    abridged = any(t.folded == "abridged" for t in stated) and not re.search(
+        r"un[ ._-]abridged", text, re.IGNORECASE
+    )
+    ebook = any(
+        t.folded in _EBOOKS
+        or (t.folded in _CONTEXT_EBOOKS and (t.bracket is not None or t is tokens[-1]))
+        for t in tokens
+    )
+    audio = (
+        (containers or bitrates or narrators or unabridged or abridged)
+        or any(t.folded == "audiobook" for t in stated)
+        or re.search(r"audio[ ._-]book", text, re.IGNORECASE)
+    )
+    if ebook and not audio:
+        return None
+
+    languages = dict.fromkeys(language for t in stated if (language := _language(t)) is not None)
+    revisions = " ".join(
+        t.raw for t in stated if _REVISION_RE.fullmatch(t.folded) or t.raw == "REAL"
+    )
+    year = next((int(t.raw) for t in stated if _YEAR_RE.fullmatch(t.raw) and not t.technical), None)
+    asin, isbn = extract_identifiers(text)
+    words = tuple(
+        NameWord(word, token.explained) for token in tokens if (word := normalize_title(token.raw))
+    )
+    return ReleaseName(
+        words=words,
+        quality=_quality(containers, min(bitrates, default=0) * 1000),
+        revision=parse_quality(revisions).revision if revisions else Revision(),
+        languages=tuple(languages),
+        # Both said is no answer.
+        abridged=None if abridged == unabridged else abridged,
+        narrators=narrators,
+        year=year,
+        asin=asin,
+        isbn=isbn,
+        group=group,
+    )
+
+
+def _quality(containers: set[str], bitrate: int) -> str:
+    """The lowest definition among the formats stated, so none is over-claimed."""
+
+    graded = {
+        grade_audio_bitrate(container, bitrate)
+        if container in {"m4b", "mp3"}
+        else {"flac": "flac", "aac": "aac-standard"}.get(container, "unknown")
+        for container in containers
+    }
+    return next(
+        (definition.id for definition in AUDIOBOOK_DEFINITIONS if definition.id in graded),
+        "unknown",
+    )

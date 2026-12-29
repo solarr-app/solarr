@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import {
   changeQueryKey,
+  changeQueryKeys,
   startChangeFeed,
   toChangeNotice,
   type LiveStatus,
@@ -98,6 +99,24 @@ test('every scope the host publishes maps to the key that read is cached under',
     'target',
     'movie',
     'arrival',
+  ])
+})
+
+test('a media kind switching asks again for every read that depends on kinds', () => {
+  const switched = { key: null, owner: null, scope: 'media-kinds', seq: 1 }
+
+  expect(changeQueryKeys(switched)).toEqual([
+    ['media-kinds'],
+    ['library'],
+    ['calendar'],
+    ['history'],
+    ['activity'],
+    ['search-operations'],
+    ['wanted'],
+    ['blocklist'],
+    ['naming'],
+    ['metadata-search'],
+    ['providers', 'metadata-provider'],
   ])
 })
 

@@ -14,14 +14,22 @@ import { RemovalNotices } from './removal-notices'
 type Listing = () => Response | Promise<Response>
 
 /** A host whose list of removals is whatever `answer` last said. */
-function stubHost(first: readonly LibraryRemovalResponse[]) {
+function stubHost(
+  first: readonly LibraryRemovalResponse[],
+  /** What the host answers for one removal asked by id; it knows none unless given. */
+  known: Readonly<Record<string, LibraryRemovalResponse | Response>> = {},
+) {
   let listing: Listing = () => Response.json(first)
   const started: LibraryRemovalResponse[] = []
   let asked = 0
   vi.stubGlobal(
     'fetch',
     vi.fn((request: Request) => {
-      if (new URL(request.url).pathname !== '/api/v1/library-removals')
+      const path = new URL(request.url).pathname
+      const one = known[path.replace('/api/v1/library-removals/', '')]
+      if (one !== undefined)
+        return Promise.resolve(one instanceof Response ? one.clone() : Response.json(one))
+      if (path !== '/api/v1/library-removals')
         return Promise.resolve(Response.json({ detail: 'no route' }, { status: 404 }))
       if (request.method === 'POST')
         return Promise.resolve(Response.json(started.shift(), { status: 202 }))
@@ -262,4 +270,77 @@ test('the removal the host works on is the one said to run, whichever was seen f
 
   expect(await screen.findByText('Removing A Film')).toBeInTheDocument()
   expect(screen.getByText('Waiting to remove B Show')).toBeInTheDocument()
+})
+
+test('a removal the list leaves out is asked for before it is called stopped', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const host = stubHost([running()], { one: removed() })
+  mount()
+  await screen.findByText('Removing The Show')
+
+  host.answer([])
+  await advance(REMOVAL_POLL_MS * 2)
+
+  expect(await screen.findByText('The Show was removed.')).toBeInTheDocument()
+  expect(screen.queryByText(/The removal stopped/)).not.toBeInTheDocument()
+})
+
+test('a finished removal the list names only in part is reported whole', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const titles = (state: 'pending' | 'removed') => [
+    removalTitle('tv/show', 'The Show', { state }),
+    removalTitle('audiobook/book', 'The Book', { state }),
+  ]
+  const whole = removal('one', 'finished', titles('removed'))
+  const host = stubHost([removal('one', 'running', titles('pending'))], { one: whole })
+  mount()
+  await screen.findByRole('status')
+
+  host.answer([{ ...whole, titles: whole.titles.slice(0, 1) }])
+  await advance(REMOVAL_POLL_MS * 2)
+
+  expect(await screen.findByText(/2 of 2/)).toBeInTheDocument()
+})
+
+test('a removal that cannot be asked for is followed until the host answers', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const known = { one: Response.json({ detail: 'starting' }, { status: 503 }) } as Record<
+    string,
+    LibraryRemovalResponse | Response
+  >
+  const host = stubHost([running()], known)
+  mount()
+  await screen.findByText('Removing The Show')
+
+  // Nothing listed runs, so the list is not asked again.
+  host.answer([])
+  await advance(REMOVAL_POLL_MS * 3)
+  expect(screen.getByText('Removing The Show')).toBeInTheDocument()
+  expect(screen.queryByText(/The removal stopped/)).not.toBeInTheDocument()
+
+  known.one = removed()
+  await advance(REMOVAL_POLL_MS * 2)
+  expect(await screen.findByText('The Show was removed.')).toBeInTheDocument()
+})
+
+test('a page that is gone asks no more', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const host = stubHost([running()], {
+    one: Response.json({ detail: 'starting' }, { status: 503 }),
+  })
+  const view = mount()
+  await screen.findByText('Removing The Show')
+  host.answer([])
+  await advance(REMOVAL_POLL_MS * 3)
+  const byId = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([request]) => (request as Request).url.endsWith('/library-removals/one'))
+      .length
+  expect(byId()).toBeGreaterThan(1)
+
+  view.unmount()
+  const asked = byId()
+  await advance(REMOVAL_POLL_MS * 5)
+  expect(byId()).toBe(asked)
 })

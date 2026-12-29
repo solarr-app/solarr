@@ -8,14 +8,14 @@ import {
   useSaveTargetTags,
   useSetAvailability,
 } from '../api/mutations'
-import { mediaKindsQuery, qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
+import { qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
 import type { TargetAvailability, TargetDetail } from '../api/reads'
 import { stageLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../shell/page-title'
 import { usePermission } from '../shell/permissions'
 import { Button, LongText, OptionsPopover, Panel, Poster, Select } from '../ui'
-import { domainOfOwner, profilesFor } from './media-kinds'
+import { profilesFor, useDomainOfOwner } from './media-kinds'
 import { ReadState } from './read-state'
 import { titleWithYear } from './subject'
 import { TagChoices } from './tag-choices'
@@ -283,8 +283,8 @@ function ProfileControl({ detail }: Readonly<{ detail: TargetDetail }>) {
   const profiles = useQuery(qualityProfilesQuery())
   const save = useSaveQualityProfileAssignment()
   const known = profiles.data ?? []
-  const kinds = useQuery(mediaKindsQuery())
-  const offered = profilesFor(known, domainOfOwner(kinds.data, detail.owner))
+  const domainOfOwner = useDomainOfOwner()
+  const offered = profilesFor(known, domainOfOwner(detail.owner))
   const assigned = detail.assignedProfile
   // The host states assignments as profile keys. A key whose profile this page
   // has not read is shown as itself rather than hidden: an assignment to a
@@ -353,7 +353,8 @@ function ProfileControl({ detail }: Readonly<{ detail: TargetDetail }>) {
  * The release stage automatic acquisition waits for (ADR-0060).
  *
  * Shown only where the host states a policy, so a series never grows a control
- * nothing reads. The sentence under it is today's verdict, and says plainly
+ * nothing reads, and offered only where the policy has stages to choose among.
+ * The sentence under it is today's verdict, and says plainly
  * that a search started by hand is never held back.
  */
 function AvailabilityControl({
@@ -363,10 +364,11 @@ function AvailabilityControl({
   const t = useTranslate()
   const canManage = usePermission('library.manage')
   const save = useSetAvailability()
+  const hasChoice = availability.stages.length > 1
 
   return (
     <>
-      {canManage ? (
+      {!hasChoice ? null : canManage ? (
         <Select
           isPending={save.isPending}
           label={t('target.availability')}
@@ -387,9 +389,9 @@ function AvailabilityControl({
       <p
         aria-live="polite"
         className={
-          // Available is what the select already implies; only a wait needs words.
-          // On a line of its own, so the controls stay level beside each other.
-          canManage && availability.available
+          // Available is what the select, or having none, already implies; only
+          // a wait needs words. On a line of its own, so the controls stay level.
+          availability.available && (canManage || !hasChoice)
             ? 'sr-only'
             : 'order-last col-span-2 basis-full text-body-sm text-fg-secondary'
         }

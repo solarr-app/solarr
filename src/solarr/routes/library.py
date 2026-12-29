@@ -16,6 +16,7 @@ from solarr.catalog_refresh import RefreshUnavailableError
 from solarr.files import paths_of
 from solarr.library import TargetRemovalOutcome
 from solarr.media import LibraryTarget
+from solarr.media_kinds import MediaKindRequired
 from solarr.native import (
     added_target_payload,
     item_media_payload,
@@ -30,7 +31,9 @@ from solarr.routes.kernel import (
     ARTWORK_RESPONSES,
     LibraryManage,
     LibraryRead,
+    Runtime,
     RuntimeDep,
+    SettingsManage,
     artwork_response,
     file_removal_payload,
     image_response,
@@ -109,6 +112,10 @@ class AddTargetBody(BaseModel):
     #: ``latest_season`` or ``pilot``, none of which takes the specials.
     #: Absent monitors every item. Refused for a kind that offers no choice.
     monitor: str | None = None
+
+
+class MediaKindBody(BaseModel):
+    enabled: bool
 
 
 class AvailabilityBody(BaseModel):
@@ -233,15 +240,37 @@ def build_router() -> APIRouter:
         module is one more entry here.
         """
 
-        return [
-            {
-                "id": descriptor.owner,
-                "presentation_kind": descriptor.presentation_kind,
-                "quality_domain": descriptor.quality_domain,
-                "acquisition_enabled": descriptor.acquisition_enabled,
-            }
-            for descriptor in host.media_types.descriptors
-        ]
+        return [media_kind_payload(host, owner) for owner in host.media_types.owners]
+
+    @router.put(
+        "/api/v1/media-kinds/{owner}",
+        operation_id="updateMediaKind",
+        response_model=wire.MediaKindResponse,
+        dependencies=[SettingsManage],
+    )
+    def update_media_kind(owner: str, body: MediaKindBody, host: RuntimeDep) -> dict[str, object]:
+        """Switch an optional media kind on or off.
+
+        Off lists, searches and refreshes nothing of the kind and deletes
+        nothing; a download already sent is still imported.
+        """
+
+        try:
+            host.media_kinds.set_enabled(owner, body.enabled)
+        except (LookupError, MediaKindRequired) as error:
+            raise problem(error) from None
+        return media_kind_payload(host, owner)
+
+    def media_kind_payload(host: Runtime, owner: str) -> dict[str, object]:
+        descriptor = host.media_types.get(owner)
+        return {
+            "id": owner,
+            "presentation_kind": descriptor.presentation_kind,
+            "quality_domain": descriptor.quality_domain,
+            "acquisition_enabled": host.media_types.acquisition_enabled_for(owner),
+            "enabled": host.media_types.enabled(owner),
+            "optional": descriptor.optional,
+        }
 
     @router.get(
         "/api/v1/library/{owner}/{key}",

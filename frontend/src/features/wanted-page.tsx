@@ -19,7 +19,7 @@ import {
   type WantedTitle,
 } from '../api/reads'
 import { FilterBar, KindFilter } from './filters'
-import { useAcquisition } from './media-kinds'
+import { useAcquisition, useShownSearch } from './media-kinds'
 import { EmptyLibrary } from './empty-library'
 import { ReadState } from './read-state'
 import { useResponsivePaging } from './responsive-paging'
@@ -72,7 +72,8 @@ export type WantedPageProps = {
  * hundred searches is the one click here that costs real money on someone's
  * seedbox.
  */
-export function WantedPage({ onSearch, search }: WantedPageProps) {
+export function WantedPage({ onSearch, search: asked }: WantedPageProps) {
+  const search = useShownSearch(asked)
   const t = useTranslate()
   const scope: WantedScope = { cutoffUnmet: search.cutoffUnmet, missingOnly: search.missingOnly }
   return (

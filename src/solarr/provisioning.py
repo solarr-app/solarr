@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
@@ -47,6 +47,8 @@ class IndexerRequest:
     # Configuration fields the upstream definition has no way to state. An
     # update keeps their stored values instead of resetting them.
     inexpressible: frozenset[str] = frozenset()
+    # Values a new instance starts with; an update never applies them.
+    creation_defaults: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +116,10 @@ class IndexerProvisioning:
         self._check_name(name, replacing=replacing)
 
     def provision(self, request: IndexerRequest, *, validate: bool = True) -> ProvisionedIndexer:
+        # Merged before the probe, so it tests the configuration that is stored.
+        request = replace(
+            request, configuration={**request.creation_defaults, **request.configuration}
+        )
         self.check_name(request.name, remote_id=None)
         # The probe talks to a remote host over the network, so it stays outside
         # the write lock: every other writer in the host would otherwise wait on

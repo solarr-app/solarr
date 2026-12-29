@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
+  libraryRemovalQuery,
   libraryRemovalsQuery,
   refreshAfterRemoval,
   startedRemovalsQuery,
@@ -19,8 +20,10 @@ type Followed = { removal: LibraryRemoval; stopped: boolean }
  *
  * A removal is followed from the moment it is seen running or was started
  * here, until its outcome is dismissed or passes. One that had already finished
- * when the page opened is not news. One the host no longer lists was ended by a
- * restart: the host keeps them in memory (ADR-0088).
+ * when the page opened is not news. A finished one may be listed in part or not
+ * at all, when it names titles of a kind switched off, so it is then asked for
+ * by id, until the host answers. One it does not know even so (404) was ended
+ * by a restart: the host keeps them in memory (ADR-0088).
  */
 export function RemovalNotices() {
   const queryClient = useQueryClient()
@@ -29,22 +32,41 @@ export function RemovalNotices() {
   const followed = useRef(new Map<string, Followed>())
   const [shown, setShown] = useState<readonly Followed[]>([])
 
+  const settle = useCallback(
+    (next: LibraryRemoval, stopped: boolean) => {
+      const known = followed.current
+      const current = known.get(next.id)?.removal
+      // Another read may have settled it, or the reader dismissed it, meanwhile.
+      if (current?.running !== true || current === next) return
+      known.set(next.id, { removal: next, stopped })
+      if (!next.running) refreshAfterRemoval(queryClient, next)
+      setShown(inHostOrder(known))
+    },
+    [queryClient],
+  )
+
   useEffect(() => {
     if (data === undefined) return
     const known = followed.current
-    const listed = new Map(data.map((removal) => [removal.id, removal]))
     const follow = [...started, ...data.filter((removal) => removal.running)]
     for (const removal of follow)
       if (!known.has(removal.id)) known.set(removal.id, { removal, stopped: false })
-    for (const [id, { removal }] of known) {
-      if (!removal.running) continue
-      const latest = listed.get(id)
-      const next = latest ?? { ...removal, running: false }
-      known.set(id, { removal: next, stopped: latest === undefined })
-      if (!next.running) refreshAfterRemoval(queryClient, next)
-    }
+    for (const removal of data)
+      if (known.has(removal.id) && !namedInPart(removal, known.get(removal.id)?.removal))
+        settle(removal, false)
     setShown(inHostOrder(known))
-  }, [data, queryClient, started])
+  }, [data, settle, started])
+
+  // Followed removals the list cannot answer for.
+  const listed = new Map(data?.map((removal) => [removal.id, removal]))
+  const unanswered = shown.filter(({ removal }) => {
+    const latest = listed.get(removal.id)
+    return (
+      data !== undefined &&
+      removal.running &&
+      (latest === undefined || namedInPart(latest, removal))
+    )
+  })
 
   if (shown.length === 0) return null
   const dismiss = (id: string) => {
@@ -58,6 +80,14 @@ export function RemovalNotices() {
   const first = shown.find((one) => one.removal.running)
   return (
     <ToastStack>
+      {unanswered.map(({ removal }) => (
+        <AskById
+          key={removal.id}
+          latest={listed.get(removal.id)}
+          removal={removal}
+          settle={settle}
+        />
+      ))}
       {shown.map((one) =>
         one.removal.running ? (
           <Progress key={one.removal.id} removal={one.removal} waiting={one !== first} />
@@ -72,6 +102,34 @@ export function RemovalNotices() {
       )}
     </ToastStack>
   )
+}
+
+/** A finished removal listed without some of the titles it was followed with. */
+function namedInPart(latest: LibraryRemoval, followed: LibraryRemoval | undefined): boolean {
+  return !latest.running && latest.titles.length < (followed?.titles.length ?? 0)
+}
+
+/**
+ * Asks for one removal by id, drawing nothing. The query asks again by itself,
+ * and stops once this is no longer on the page.
+ */
+function AskById({
+  latest,
+  removal,
+  settle,
+}: Readonly<{
+  removal: LibraryRemoval
+  /** What the list says of it, if it names it at all. */
+  latest: LibraryRemoval | undefined
+  settle: (next: LibraryRemoval, stopped: boolean) => void
+}>) {
+  const { data: found, error } = useQuery(libraryRemovalQuery(removal.id))
+  useEffect(() => {
+    if (found !== undefined) settle(found, false)
+    // Only a removal the host does not know ends the asking in an error.
+    else if (error !== null) settle(latest ?? { ...removal, running: false }, latest === undefined)
+  }, [error, found, latest, removal, settle])
+  return null
 }
 
 /**

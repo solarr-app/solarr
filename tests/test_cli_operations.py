@@ -463,6 +463,21 @@ def test_an_unused_download_is_listed_and_removed_with_cli_calls_only(
     assert "expected CLIENT:HANDLE" in malformed.stderr
 
 
+def test_an_optional_media_kind_is_switched_on_and_off(host: Host) -> None:
+    def audiobooks() -> object:
+        return next(row for row in host.json("media-kind", "list") if row["id"] == "audiobook")[
+            "enabled"
+        ]
+
+    assert audiobooks() is False
+    assert host.json("media-kind", "enable", "audiobook")["enabled"] is True
+    assert audiobooks() is True
+    assert host.json("media-kind", "disable", "audiobook")["enabled"] is False
+    refused = host.cli("media-kind", "disable", "movie")
+    assert refused.returncode != 0
+    assert "cannot be turned off" in refused.stderr
+
+
 def test_a_release_is_blocked_listed_and_forgotten(host: Host) -> None:
     host.indexer()
     target, items = host.add("movie", "tmdb", "78")
@@ -636,6 +651,7 @@ def test_titles_are_found_added_and_listed_with_cli_calls_only(host: Host) -> No
     assert [row["title"] for row in only_movies["candidates"]] == ["Blade Runner"]
 
     # Audiobooks have no source here, which is not why nothing matched.
+    host.json("media-kind", "enable", "audiobook")
     nothing = host.json("metadata", "search", "no such title")
     assert (nothing["candidates"], nothing["searched"]) == ([], ["movie", "series"])
     assert [row["kind"] for row in nothing["unavailable"]] == ["audiobook"]
@@ -1363,6 +1379,7 @@ def test_files_a_person_reviewed_are_imported_through_the_cli(host: Host, tmp_pa
 
 
 def test_an_audiobook_of_chapters_is_imported_through_the_cli(host: Host, tmp_path: Path) -> None:
+    host.json("media-kind", "enable", "audiobook")
     host.runtime.profiles.add(DEFAULT_AUDIOBOOK_PROFILE)
     root = host.json("root-folder", "list")[0]["path"]
     added = host.runtime.library_writes.add_audiobook(

@@ -14,7 +14,7 @@ from typing import cast
 
 from solarr.compat.naming import clean_title, movie_slug
 from solarr.compat.specifications import LANGUAGE_IDS
-from solarr.formats import original_language
+from solarr.languages import original_language
 from solarr_plugin_api import EpisodeMetadata, MetadataImage, MetadataResult
 
 

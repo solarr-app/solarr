@@ -620,12 +620,14 @@ const bothKinds = json([
     presentation_kind: 'movie',
     quality_domain: 'video',
     acquisition_enabled: true,
+    enabled: true,
   },
   {
     id: 'tv',
     presentation_kind: 'series',
     quality_domain: 'video',
     acquisition_enabled: true,
+    enabled: true,
   },
 ])
 
@@ -1342,9 +1344,10 @@ test('formats hide the only-restriction badge while media-kinds is pending or fa
     '/api/v1/quality-profiles': json(profiles),
   })
 
+  // Which formats are hidden is not known yet, so the list waits.
   const pendingRender = renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
-  const pendingRow = await screen.findByTestId('format-all-video')
-  expect(pendingRow).not.toHaveTextContent(onlyText)
+  expect(await screen.findByRole('heading', { name: label('formats.title') })).toBeInTheDocument()
+  expect(screen.queryByTestId('format-all-video')).not.toBeInTheDocument()
   pendingRender.unmount()
 
   stubHost({
@@ -1374,18 +1377,21 @@ test('formats do not badge video-domain formats', async () => {
       presentation_kind: 'audiobook',
       quality_domain: 'audiobook',
       acquisition_enabled: false,
+      enabled: true,
     },
     {
       id: 'movie',
       presentation_kind: 'movie',
       quality_domain: 'video',
       acquisition_enabled: true,
+      enabled: true,
     },
     {
       id: 'tv',
       presentation_kind: 'series',
       quality_domain: 'video',
       acquisition_enabled: true,
+      enabled: true,
     },
   ])
   const { requests } = stubHost({

@@ -24,7 +24,10 @@ class IndexerQuery:
     searches ``query`` (additive, contract version 1).
 
     ``kind`` says what is searched for: ``SEARCH_KIND_TV``,
-    ``SEARCH_KIND_ANIME`` or ``SEARCH_KIND_MOVIE``, or blank when unstated.
+    ``SEARCH_KIND_ANIME``, ``SEARCH_KIND_MOVIE`` or
+    ``SEARCH_KIND_AUDIOBOOK``, or blank when unstated. An audiobook search
+    states the book's ``title`` and first ``author`` (additive, contract
+    version 1).
     ``categories`` are the kind's default Newznab categories; an adapter that
     keeps its own categories per kind, as upstream's indexer settings do,
     searches those instead, and answers nothing for a kind it is not
@@ -39,6 +42,7 @@ class IndexerQuery:
     episode: int | None = None
     identifiers: tuple[MetadataIdentifier, ...] = ()
     kind: str = ""
+    author: str = ""
 
     def __post_init__(self) -> None:
         non_blank(self.query, "query")
@@ -52,10 +56,16 @@ class IndexerQuery:
 
 @dataclass(frozen=True, slots=True)
 class FeedRequest:
-    """A request for an indexer's most recent releases, without a query."""
+    """A request for an indexer's most recent releases, without a query.
+
+    ``kind`` names the one search kind the feed is read for, such as
+    ``SEARCH_KIND_AUDIOBOOK``; blank for the video feed, which covers several
+    (additive, contract version 1).
+    """
 
     categories: tuple[int, ...] = ()
     limit: int = 100
+    kind: str = ""
 
     def __post_init__(self) -> None:
         if self.limit < 1:
@@ -172,10 +182,22 @@ class SeedingIndexer(Protocol):
     def minimum_seeders(self) -> int: ...
 
 
-#: ``IndexerQuery.kind`` values: a standard series, an anime series, a movie.
+@runtime_checkable
+class KindScopedIndexer(Protocol):
+    """Optional capability: which search kinds this instance is configured to search.
+
+    The host does not ask an indexer for a kind it declines; an adapter without
+    the method is asked for every kind. ``searches`` must not do IO.
+    """
+
+    def searches(self, kind: str) -> bool: ...
+
+
+#: ``IndexerQuery.kind`` values: a standard series, an anime series, a movie, an audiobook.
 SEARCH_KIND_TV = "tv"
 SEARCH_KIND_ANIME = "anime"
 SEARCH_KIND_MOVIE = "movie"
+SEARCH_KIND_AUDIOBOOK = "audiobook"
 
 #: How long the host keeps an adopted capabilities answer: upstream's caps cache.
 CAPABILITIES_TTL = timedelta(days=7)

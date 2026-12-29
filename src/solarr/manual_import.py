@@ -42,6 +42,7 @@ from solarr.managed_paths import copy_regular, staged_name
 from solarr.media import (
     ClaimCoordinator,
     ContentClassifier,
+    FolderReader,
     ImportUnit,
     ItemGroup,
     LibraryTarget,
@@ -58,6 +59,7 @@ from solarr.media import (
     states_media,
 )
 from solarr.media_info import MediaFacts, UnreadableVideo
+from solarr.media_kinds import MediaKindDisabled
 from solarr.queue import AcquisitionRecord, ImportUnfinishedError
 from solarr.storage import JournalEntry, ManualInventory
 from solarr.storage.import_journal import path_key
@@ -99,6 +101,10 @@ ResultStatus = Literal["imported", "already_imported", "failed"]
 
 class ImportableModule(AcquirableModule, PresentableModule, Protocol):
     """A media module that claims, names and presents its targets."""
+
+
+def _owned(modules: Sequence[ImportableModule]) -> dict[str, ImportableModule]:
+    return {module.owner: module for module in modules}
 
 
 class InvalidImportFolder(ValueError):
@@ -455,7 +461,13 @@ class ManualImportService:
         *,
         extra_files: Callable[[], ExtraFileConfiguration] | None = None,
         read_source: SourceReader = lambda _path, /, *, timeout=None: None,
+        all_modules: Callable[[], Sequence[ImportableModule]] | None = None,
+        require_enabled: Callable[[str], None] = lambda _owner: None,
     ) -> None:
+        # ``modules`` names what may be matched; an import already under way is
+        # finished against ``all_modules``, whatever is switched off meanwhile.
+        self._all_modules = all_modules or modules
+        self._require_enabled = require_enabled
         # What ffprobe says of a file being named (ADR-0050 Decision 10).
         self._read_source = read_source
         self._modules = modules
@@ -554,7 +566,10 @@ class ManualImportService:
 
     def _by_owner(self) -> dict[str, ImportableModule]:
         # Built once per operation: a module is a snapshot of its whole library.
-        return {module.owner: module for module in self._modules()}
+        return _owned(self._modules())
+
+    def _every_owner(self) -> dict[str, ImportableModule]:
+        return _owned(self._all_modules())
 
     @staticmethod
     def _walk(root: Path, kinds: tuple[_Kind, ...], suffixes_in: _Suffixes) -> _Folder:
@@ -781,6 +796,11 @@ class ManualImportService:
         person's choice of that file where the scan was unsure.
         """
 
+        # First: a kind that is off takes no files, so its own would read as no media.
+        try:
+            self._require_enabled(request.target.owner)
+        except MediaKindDisabled as error:
+            raise _Refused(str(error)) from None
         members = request.paths or (request.path,)
         if PurePosixPath(request.path) not in map(PurePosixPath, members):
             raise _Refused("path must be one of paths")
@@ -1047,7 +1067,7 @@ class ManualImportService:
         the record is written.
         """
 
-        module = self._by_owner()[plan.target.owner]
+        module = self._every_owner()[plan.target.owner]
         self._items(module, request)
         if reason := self._imports.units.busy(plan.target):
             raise _Refused(reason)
@@ -1381,7 +1401,7 @@ class ManualImportService:
             ):
                 if copy and not _same_content(part.source, destination):
                     raise _Refused(f"the file at {destination} changed; retry")
-            module = self._by_owner()[plan.target.owner]
+            module = self._every_owner()[plan.target.owner]
             current = self._unit_destinations(
                 classifier_for(module), plan.target, plan.items, plan.unit, held=False
             )
@@ -1474,7 +1494,7 @@ class ManualImportService:
         source_identity: tuple[int, int, int, int],
         staged_identity: tuple[int, int, int, int],
     ) -> None:
-        modules = self._by_owner()
+        modules = self._every_owner()
         current = self._plan(
             root,
             request,
@@ -1689,7 +1709,12 @@ def _folder_claims(
         for module in modules.values():
             domain = module.reader.domain
             if domain not in neutral_by_domain:
-                neutral_by_domain[domain] = module.reader.parse_candidates(folder)
+                reader = module.reader
+                neutral_by_domain[domain] = (
+                    reader.parse_folder_candidates(folder)
+                    if isinstance(reader, FolderReader)
+                    else reader.parse_candidates(folder)
+                )
         scope = tuple(
             target
             for module in modules.values()

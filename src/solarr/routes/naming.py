@@ -53,8 +53,13 @@ def build_router() -> APIRouter:
         dependencies=[LibraryRead],
     )
     def read_naming(host: RuntimeDep) -> dict[str, object]:
+        off = host.media_types.disabled_owners()
         return {
-            "schemes": [_naming_scheme(host.naming.config(owner)) for owner in host.naming.owners()]
+            "schemes": [
+                _naming_scheme(host.naming.config(owner))
+                for owner in host.naming.owners()
+                if owner not in off
+            ]
         }
 
     @router.put(

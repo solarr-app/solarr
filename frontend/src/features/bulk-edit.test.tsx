@@ -8,7 +8,7 @@ import { REMOVAL_POLL_MS } from '../api/removals'
 import type { LibrarySearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { removal, removalTitle } from '../test/removal'
-import { mediaKinds } from '../test/media-kinds'
+import { mediaKinds, mediaKindsWithoutAudiobooks } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { LibraryPage } from './library-page'
 
@@ -561,5 +561,27 @@ test('a selection is offered the profiles of its own quality domain', async () =
   const editor = await openEditor()
   await userEvent.click(within(editor).getByRole('button', { name: /Quality profile/ }))
   await screen.findByRole('option', { name: 'Web' })
+  expect(screen.queryByRole('option', { name: 'Spoken' })).not.toBeInTheDocument()
+})
+
+test('a title of a kind that is off is offered none of its profiles', async () => {
+  // Listed still, as just after the switch.
+  stubHost({
+    '/api/v1/library': json({
+      ...library,
+      items: [{ ...row('audiobook:v1:x', 'Dune', 'audiobook'), kind: 'audiobook' }],
+    }),
+    '/api/v1/media-kinds': json(mediaKindsWithoutAudiobooks),
+    '/api/v1/quality-profiles': json([
+      ...profiles,
+      { ...profiles[0], domain: 'audiobook', key: 'spoken', name: 'Spoken' },
+    ]),
+  })
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
+
+  await selectEverything()
+  const editor = await openEditor()
+  await userEvent.click(within(editor).getByRole('button', { name: /Quality profile/ }))
+  await screen.findAllByRole('option')
   expect(screen.queryByRole('option', { name: 'Spoken' })).not.toBeInTheDocument()
 })

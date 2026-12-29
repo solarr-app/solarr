@@ -228,10 +228,14 @@ class StalledDownloads:
         transfers: StallTransfers,
         clock: StallClock | None = None,
         unfinished: Callable[[str], bool] = lambda _acquisition_id: False,
+        searched: Callable[[str], bool] = lambda _acquisition_id: True,
     ) -> None:
-        """``unfinished`` says whether a download's import is unfinished."""
+        """``unfinished`` says whether a download's import is unfinished, and
+        ``searched`` whether a replacement may be looked for.
+        """
 
         self._unfinished = unfinished
+        self._searched = searched
         self._settings = settings
         self._blocklist = blocklist
         self._transfers = transfers
@@ -293,12 +297,17 @@ class StalledDownloads:
                 # Failing it would drop an import only a person may give up on.
                 return
             logger.warning("download stalled for %s: %s", title, reason)
+            search = self._searched(acquisition_id)
+            if not search:
+                logger.info(
+                    "no replacement is searched for %s: its media kind is turned off", title
+                )
             outcomes = self._blocklist.block_acquisitions(
                 (acquisition_id,),
                 reason=reason,
                 remove=True,
                 delete_data=True,
-                search=True,
+                search=search,
             )
         for outcome in outcomes:
             problem = outcome.error or outcome.removal_error or outcome.search_error

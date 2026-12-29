@@ -251,20 +251,27 @@ def test_indexers_synced_before_categories_were_read_take_them(tmp_path: Path) -
             "tv_categories": "none",
             "anime_categories": "5070",
             "movie_categories": "none",
+            "audiobook_categories": "none",
         },
         "movies": {
             "url": "http://p",
             "tv_categories": "none",
             "anime_categories": "none",
             "movie_categories": "2000",
+            "audiobook_categories": "none",
         },
         "explicit": {
             "url": "http://p",
             "tv_categories": "5030",
             "anime_categories": "none",
             "movie_categories": "none",
+            "audiobook_categories": "none",
         },
-        "malformed": {"url": "http://p", "movie_categories": "none"},
+        "malformed": {
+            "url": "http://p",
+            "movie_categories": "none",
+            "audiobook_categories": "none",
+        },
     }
     assert downgraded == {key: rows[key][2] for key in rows if key != "explicit"} | {
         "explicit": {"url": "http://p"}

@@ -1,4 +1,4 @@
-"""A new host starts with TMDB, TheTVDB, TVmaze and Audible, once (ADR-0083)."""
+"""A new host starts with TMDB, TheTVDB and TVmaze, once (ADR-0083)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ PASSWORD = "correct horse battery staple"
 DEFAULTS = [
     ("tmdb", "TMDB", "org.solarr.tmdb"),
     ("tvmaze", "TVmaze", "org.solarr.tvmaze"),
-    ("audible", "Audible", "org.solarr.audible"),
 ]
 TVDB = ("tvdb", "TheTVDB", "org.solarr.tvdb")
 
@@ -76,7 +75,6 @@ def test_removed_defaults_stay_removed_after_a_restart(tmp_path: Path) -> None:
     assert _sources(database, remove="tmdb") == DEFAULTS[1:]
     # The host has no source, plugin or account left, as a new one has none.
     assert _sources(database, remove="tvmaze") == DEFAULTS[2:]
-    assert _sources(database, remove="audible") == []
     assert _sources(database) == []
 
 
@@ -135,16 +133,6 @@ def test_a_host_from_before_the_thetvdb_key_does_not_gain_the_source(
 
     # Still without an account, so only the marker says it is not new.
     assert _sources(database) == DEFAULTS
-
-
-@pytest.mark.usefixtures("shared_tmdb_token")
-def test_a_host_from_before_audible_does_not_gain_the_source(tmp_path: Path) -> None:
-    """Hosts whose default-sources marker is already set are left untouched."""
-
-    database = tmp_path / "library.db"
-    assert _sources(database) == DEFAULTS
-    assert _sources(database, remove="audible") == DEFAULTS[:2]
-    assert _sources(database) == DEFAULTS[:2]
 
 
 @pytest.mark.usefixtures("shared_tvdb_key")

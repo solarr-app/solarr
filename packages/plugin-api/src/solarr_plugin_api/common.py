@@ -49,6 +49,8 @@ class ConfigField:
     service may take to answer. A value above the host's own limit for a
     search, a feed read or a probe raises that limit, up to the host's
     maximum; a lower one leaves it alone.
+    ``media_kind`` names the one media kind a field is for, so a form can
+    leave it out while the host runs without that kind.
     """
 
     name: str
@@ -62,6 +64,7 @@ class ConfigField:
     suggested: str | None = field(default=None, kw_only=True)
     choices: tuple[ConfigChoice, ...] = field(default=(), kw_only=True)
     answer_timeout: bool = field(default=False, kw_only=True)
+    media_kind: str = field(default="", kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.name, "configuration field name")

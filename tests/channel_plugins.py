@@ -8,9 +8,15 @@ from pathlib import Path
 from time import sleep
 
 from solarr_plugin_api import (
+    INDEXER_KIND,
+    ConfigField,
+    FeedRequest,
+    IndexerDefinition,
+    IndexerFactory,
     MetadataIdentifier,
     MetadataKind,
     MetadataResult,
+    PluginManifest,
     ProbeResult,
     Release,
     ReleaseFetchError,
@@ -92,3 +98,44 @@ class ControlledPlugin:
 
 def factory(configuration: Mapping[str, str]) -> ControlledPlugin:
     return ControlledPlugin(configuration)
+
+
+class UnscopedIndexer:
+    """An indexer written before ``searches``."""
+
+    def __init__(self, configuration: Mapping[str, str]) -> None:
+        self.configuration = configuration
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(True, "ready")
+
+    def search(self, query: object) -> tuple[Release, ...]:
+        return ()
+
+    def recent(self, request: FeedRequest, timeout: float) -> tuple[Release, ...]:
+        kind = getattr(request, "kind", "") or "video"
+        return (Release(kind, "https://example.invalid/1", protocol="torrent"),)
+
+
+class ScopedIndexer(UnscopedIndexer):
+    def searches(self, kind: str) -> bool:
+        if self.configuration.get("searches") == "crash":
+            os._exit(17)
+        return False
+
+
+def _indexer_definition(plugin_id: str, factory: IndexerFactory) -> IndexerDefinition:
+    manifest = PluginManifest(
+        plugin_id,
+        1,
+        "1.0.0",
+        1,
+        frozenset({"probe", "search"}),
+        (ConfigField("searches", False),),
+        kind=INDEXER_KIND,
+    )
+    return IndexerDefinition(manifest, factory)
+
+
+unscoped_definition = _indexer_definition("tests.channel.unscoped", UnscopedIndexer)
+scoped_definition = _indexer_definition("tests.channel.scoped", ScopedIndexer)

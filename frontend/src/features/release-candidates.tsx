@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
+import { codedRefusal } from '../api/host-error'
 import { useGrabRelease } from '../api/mutations'
 import { qualityDefinitionsQuery, releaseCandidatesQuery } from '../api/queries'
 import type { QualityDefinitionRow, ReleaseCandidateRow, TargetDetail } from '../api/reads'
@@ -9,7 +10,7 @@ import { useMediaQuery, wideDataQuery } from '../design/use-media-query'
 import { languageLabel, stateLabel, stateTone } from '../i18n/host-words'
 import { useI18n, useTranslate } from '../i18n/i18n-context'
 import type { MessageKey } from '../i18n/message-manifest'
-import { useFailureMessage } from '../shell/permissions'
+import { useFailureMessage, usePermission } from '../shell/permissions'
 import {
   Button,
   Checkbox,
@@ -131,6 +132,7 @@ function ReleaseCandidates({
   linksToDownloads = true,
 }: Readonly<ReleaseCandidatesProps & { grab: ReturnType<typeof useGrabRelease> }>) {
   const t = useTranslate()
+  const canConfigure = usePermission('settings.manage')
   const definitions = useQuery(qualityDefinitionsQuery())
   const [hidesRefused, setHidesRefused] = useState(false)
   const [filterText, setFilterText] = useState('')
@@ -172,6 +174,14 @@ function ReleaseCandidates({
         />
       </div>
       <ReadState
+        // Nothing was asked: what is missing is an indexer, set up elsewhere.
+        action={
+          canConfigure && codedRefusal(query.error, 'no_indexer_for_kind') !== null ? (
+            <Link className="text-accent underline" to="/settings/indexers">
+              {t('system.guidance.openIndexers')}
+            </Link>
+          ) : undefined
+        }
         data={query.data}
         error={query.error}
         isPending={query.isPending}
@@ -335,7 +345,7 @@ function ReleaseCandidates({
 }
 
 function releaseKey(row: ReleaseCandidateRow): string {
-  return row.id
+  return row.identity
 }
 
 /** Where the grab went. It takes the place, and the focus, of the button that made it. */

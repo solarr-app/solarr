@@ -866,6 +866,27 @@ export const messageDescriptors = {
   'kind.movie.plural': defineMessage({ id: 'kind.movie.plural', message: 'movies' }),
   'kind.series.plural': defineMessage({ id: 'kind.series.plural', message: 'series' }),
   'mediaKind.audiobook': defineMessage({ id: 'mediaKind.audiobook', message: 'Audiobooks' }),
+  'mediaKind.audiobook.optional': defineMessage({
+    id: 'mediaKind.audiobook.optional',
+    message: 'Audiobooks (beta)',
+  }),
+  'mediaKind.audiobook.hint': defineMessage({
+    id: 'mediaKind.audiobook.hint',
+    message:
+      'Find, download and organize audiobooks. Turning this off hides them and deletes nothing.',
+  }),
+  'mediaKind.optional.hint': defineMessage({
+    id: 'mediaKind.optional.hint',
+    message: 'Turning this off hides it and deletes nothing.',
+  }),
+  'mediaKind.save': defineMessage({ id: 'mediaKind.save', message: 'Save' }),
+  'mediaKind.saved': defineMessage({ id: 'mediaKind.saved', message: 'Setting saved.' }),
+  'mediaKind.save.failed': defineMessage({
+    id: 'mediaKind.save.failed',
+    message: 'Could not save the setting',
+  }),
+  'mediaKind.save.subject': defineMessage({ id: 'mediaKind.save.subject', message: 'Setting' }),
+  'mediaKind.pending': defineMessage({ id: 'mediaKind.pending', message: 'Optional media' }),
   'mediaKind.movie': defineMessage({ id: 'mediaKind.movie', message: 'Movies' }),
   'mediaKind.tv': defineMessage({ id: 'mediaKind.tv', message: 'Series' }),
   'state.grabbed': defineMessage({ id: 'state.grabbed', message: 'Downloading' }),

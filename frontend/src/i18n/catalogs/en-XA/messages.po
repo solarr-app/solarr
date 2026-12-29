@@ -2185,6 +2185,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.audiobook.optional"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.field.author_folder"
 msgstr ""
 
@@ -3021,6 +3026,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "stalledDownloads.save.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.save.failed"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4160,6 +4170,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.audiobook.hint"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.setup.description"
 msgstr ""
 
@@ -4275,12 +4290,12 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.monitoring.preset.future"
+msgid "add.monitor.future"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "add.monitor.future"
+msgid "target.monitoring.preset.future"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6435,6 +6450,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.pending"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "schemaForm.optional"
 msgstr ""
 
@@ -7805,6 +7825,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.save"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.save"
 msgstr ""
 
@@ -8515,7 +8540,17 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.save.subject"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.field.other"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.saved"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10566,6 +10601,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "queue.importAgain"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.optional.hint"
 msgstr ""
 
 #. js-lingui-explicit-id

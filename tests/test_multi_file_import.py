@@ -1392,20 +1392,18 @@ def test_a_download_kept_for_an_unfinished_import_says_why(
     assert "is unfinished (its root folder" in refused, refused
 
 
-@pytest.mark.parametrize("surface", ["sonarr", "radarr"])
 def test_a_refused_blocklisting_removal_is_not_answered_as_an_unknown_id(
     host: Host,
     transfer: Transfer,
     monkeypatch: pytest.MonkeyPatch,
     client_removals: list[bool],
-    surface: str,
 ) -> None:
     book = _book(host, transfer, ONE, FORTY)
     _interrupt(book, monkeypatch, "publishing", 20)
     host.library.rename(host.library.parent / "away")
 
     answered = host.client.delete(
-        f"/{surface}/api/v3/queue/{book.acquisition}?removeFromClient=true&blocklist=true",
+        f"/radarr/api/v3/queue/{book.acquisition}?removeFromClient=true&blocklist=true",
         headers=HEADERS,
     )
 
@@ -1414,6 +1412,27 @@ def test_a_refused_blocklisting_removal_is_not_answered_as_an_unknown_id(
     assert "unfinished" in answered.text
     assert book.runtime.blocklist.list(book.library_target) == ()
     assert client_removals == []
+
+
+def test_a_blocklisting_removal_of_a_film_through_sonarr_is_of_an_unknown_id(
+    host: Host,
+    transfer: Transfer,
+    monkeypatch: pytest.MonkeyPatch,
+    client_removals: list[bool],
+) -> None:
+    book = _book(host, transfer, ONE, FORTY)
+    _interrupt(book, monkeypatch, "publishing", 20)
+
+    answered = host.client.delete(
+        f"/sonarr/api/v3/queue/{book.acquisition}?removeFromClient=true&blocklist=true",
+        headers=HEADERS,
+    )
+
+    assert answered.status_code == 404, (answered.status_code, answered.text)
+    assert book.runtime.blocklist.list(book.library_target) == ()
+    assert client_removals == []
+    assert book.record().state is AcquisitionState.GRABBED
+    assert book.open_phase() == "publishing"
 
 
 # -- after the commit, and around it -------------------------------------------

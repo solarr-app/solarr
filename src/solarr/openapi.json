@@ -1435,7 +1435,7 @@
         "type": "object"
       },
       "ChangeEventResponse": {
-        "description": "One notice from the change feed: a scope of a reader's cache is stale.\n\nDeliberately not the changed row. A feed carrying payloads would be a\nsecond source of truth for a document the client pages, filters and sorts\nthrough a read model it does not own, and the two would disagree the first\ntime either side changed. The client is told what to re-ask, and asks it.\n\n``scope`` is the client's own cache vocabulary \u2014 ``queue``, ``history``,\n``overview``, ``library``, ``calendar``, ``target`` \u2014 so the browser\ninvalidates what it was told rather than translating a host table name.\n\n``owner`` and ``key`` are the opaque halves of the target a target-scoped\nnotice happened to, and are null together on every other scope.",
+        "description": "One notice from the change feed: a scope of a reader's cache is stale.\n\nDeliberately not the changed row. A feed carrying payloads would be a\nsecond source of truth for a document the client pages, filters and sorts\nthrough a read model it does not own, and the two would disagree the first\ntime either side changed. The client is told what to re-ask, and asks it.\n\n``scope`` is the client's own cache vocabulary \u2014 ``queue``, ``history``,\n``overview``, ``library``, ``calendar``, ``target``, ``activity``,\n``media-kinds`` \u2014 so the browser\ninvalidates what it was told rather than translating a host table name.\n\n``owner`` and ``key`` are the opaque halves of the target a target-scoped\nnotice happened to, and are null together on every other scope.",
         "properties": {
           "key": {
             "anyOf": [
@@ -6296,6 +6296,19 @@
         "title": "MediaFactsResponse",
         "type": "object"
       },
+      "MediaKindBody": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "MediaKindBody",
+        "type": "object"
+      },
       "MediaKindResponse": {
         "description": "One media kind the host runs: the owner its titles are filed under.",
         "properties": {
@@ -6303,9 +6316,17 @@
             "title": "Acquisition Enabled",
             "type": "boolean"
           },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "optional": {
+            "title": "Optional",
+            "type": "boolean"
           },
           "presentation_kind": {
             "title": "Presentation Kind",
@@ -6320,7 +6341,9 @@
           "id",
           "presentation_kind",
           "quality_domain",
-          "acquisition_enabled"
+          "acquisition_enabled",
+          "enabled",
+          "optional"
         ],
         "title": "MediaKindResponse",
         "type": "object"
@@ -7905,7 +7928,7 @@
           },
           "configuration_schema": {
             "additionalProperties": true,
-            "description": "The plugin's configuration as a JSON Schema 2020-12 object: string properties in the order a form asks for them, with title, description, examples, default, writeOnly for secrets and oneOf/const for choices.",
+            "description": "The plugin's configuration as a JSON Schema 2020-12 object: string properties in the order a form asks for them, with title, description, examples, default, writeOnly for secrets, oneOf/const for choices and media_kind for a field only one media kind uses.",
             "title": "Configuration Schema",
             "type": "object"
           },
@@ -19975,6 +19998,114 @@
           }
         ],
         "summary": "List Media Kinds"
+      }
+    },
+    "/api/v1/media-kinds/{owner}": {
+      "put": {
+        "description": "Switch an optional media kind on or off.\n\nOff lists, searches and refreshes nothing of the kind and deletes\nnothing; a download already sent is still imported.",
+        "operationId": "updateMediaKind",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaKindBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaKindResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request conflicts with what the host holds."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Update Media Kind"
       }
     },
     "/api/v1/media-servers": {

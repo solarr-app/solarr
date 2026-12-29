@@ -473,3 +473,16 @@ def serve(handler: type[BaseHTTPRequestHandler]) -> Generator[str]:
         server.shutdown()
         thread.join()
         server.server_close()
+
+
+def enable_audiobooks(database: Path) -> None:
+    """Switch audiobooks on, as a person does; a host reads it when it starts."""
+
+    from solarr.storage import HostSettingsStore, create_library_engine
+
+    solarr.storage.database.migrate(database)
+    engine = create_library_engine(database)
+    try:
+        HostSettingsStore(engine).set("media_kind.enabled.audiobook", "true")
+    finally:
+        engine.dispose()

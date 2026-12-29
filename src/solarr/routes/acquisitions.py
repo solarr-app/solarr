@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from solarr import api_models as wire
+from solarr.acquisition_judging import IneligibleIndexers, NoEligibleIndexers
 from solarr.native import (
     acquisition_payload,
     release_candidate_payload,
@@ -145,7 +146,12 @@ def build_router() -> APIRouter:
         """
 
         if target is None:
-            operations = list(host.search_operations.list_active())
+            off = host.media_types.disabled_owners()
+            operations = [
+                operation
+                for operation in host.search_operations.list_active()
+                if operation.target.owner not in off
+            ]
         else:
             operations = [
                 operation
@@ -245,7 +251,8 @@ def build_router() -> APIRouter:
         dependencies=[LibraryRead],
     )
     def list_history(host: RuntimeDep) -> list[dict[str, object]]:
-        return [transition_payload(item) for item in host.acquisitions.history()]
+        off = host.media_types.disabled_owners()
+        return [transition_payload(item) for item in host.acquisitions.history(excluding=off)]
 
     @router.get(
         "/api/v1/acquisitions/{acquisition_id}/history",
@@ -339,6 +346,13 @@ def build_router() -> APIRouter:
 
         try:
             candidates = host.acquisitions.candidates(parse_target(target), tuple(items))
+        except NoEligibleIndexers as error:
+            if error.cause is not IneligibleIndexers.KIND:
+                raise problem(error) from None
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                {"code": "no_indexer_for_kind", "message": str(error)},
+            ) from None
         except (LookupError, TypeError, ValueError) as error:
             raise problem(error) from None
         # One lookup per indexer: a search lists many releases of each.

@@ -50,7 +50,7 @@ export const profileStarts: readonly ProfileStart[] = [
   { domain: 'audiobook', groups: mp3, id: 'mp3', label: 'profiles.start.mp3' },
   {
     domain: 'audiobook',
-    groups: [['mp3-low'], ...mp3, ['aac-standard'], ...m4b, ['flac']],
+    groups: [['unknown'], ['mp3-low'], ...mp3, ['aac-standard'], ...m4b, ['flac']],
     id: 'any-audiobook',
     label: 'profiles.start.anyFormat',
   },

@@ -14,7 +14,8 @@ T = TypeVar("T", bound="PluginManifestResponseConfigurationSchema")
 @_attrs_define
 class PluginManifestResponseConfigurationSchema:
     """The plugin's configuration as a JSON Schema 2020-12 object: string properties in the order a form asks for them,
-    with title, description, examples, default, writeOnly for secrets and oneOf/const for choices.
+    with title, description, examples, default, writeOnly for secrets, oneOf/const for choices and media_kind for a
+    field only one media kind uses.
 
     """
 

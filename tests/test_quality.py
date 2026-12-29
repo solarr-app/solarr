@@ -472,16 +472,36 @@ def test_quality_catalog_default_exposes_video_and_audiobook_domains() -> None:
         "flac",
     ]
     assert all(definition.domain == AUDIOBOOK_DOMAIN for definition in AUDIOBOOK_DEFINITIONS)
-    assert "unknown" not in DEFAULT_AUDIOBOOK_PROFILE.definition_ids
-    assert set(DEFAULT_AUDIOBOOK_PROFILE.definition_ids) == {
-        "mp3-low",
-        "mp3-standard",
-        "mp3-high",
-        "aac-standard",
-        "m4b-standard",
-        "m4b-high",
-        "flac",
+
+
+def test_default_audiobook_profile_ranks_unknown_lowest() -> None:
+    from solarr.quality import AUDIOBOOK_DEFINITIONS, DEFAULT_AUDIOBOOK_PROFILE
+
+    assert DEFAULT_AUDIOBOOK_PROFILE.rank("unknown") == 0
+    assert DEFAULT_AUDIOBOOK_PROFILE.definition_ids == {
+        definition.id for definition in AUDIOBOOK_DEFINITIONS
     }
+
+
+def test_a_saved_audiobook_profile_is_left_as_it_was(tmp_path: Path) -> None:
+    from solarr.quality import AUDIOBOOK_DOMAIN, DEFAULT_AUDIOBOOK_PROFILE
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = QualityProfileStore(create_library_engine(database))
+    saved = QualityProfile(
+        None,
+        DEFAULT_AUDIOBOOK_PROFILE.key,
+        "Mine",
+        (QualityGroup(("m4b-high",)),),
+        domain=AUDIOBOOK_DOMAIN,
+    )
+    store.add(saved)
+    profiles = QualityProfileService(QualityRegistry(), store, WriteCoordinator())
+
+    (stored,) = [item for item in profiles.list() if item.key == saved.key]
+
+    assert stored.definition_ids == {"m4b-high"}
 
 
 def test_grade_audio_facts_ranks_flac_m4b_aac_and_mp3_bitrates() -> None:
@@ -519,6 +539,12 @@ def test_grade_audio_facts_ranks_flac_m4b_aac_and_mp3_bitrates() -> None:
         < registry.rank(m4b_high)
         < registry.rank(flac)
     )
+    # The codec decides; a name only tells a book file from another AAC.
+    assert grade_audio_facts(facts("mp3", 64_000), Path("book.flac")) == "mp3-low"
+    assert grade_audio_facts(facts("mp3", 64_000), Path("book.m4b")) == "mp3-low"
+    assert grade_audio_facts(facts("aac", 128_000), Path("book.mp3")) == "aac-standard"
+    assert grade_audio_facts(facts("aac", 128_000), Path("book.m4a")) == "aac-standard"
+    assert grade_audio_facts(facts("aac", 128_000), Path("book.m4b")) == "m4b-high"
     # Missing probe falls back to container suffix, or unknown when unrecognized.
     assert grade_audio_facts(None, Path("book.flac")) == "flac"
     assert grade_audio_facts(None, Path("book.m4b")) == "m4b-standard"

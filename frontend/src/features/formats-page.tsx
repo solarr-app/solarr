@@ -10,7 +10,7 @@ import {
   useTestFormats,
   useTranslateCustomFormats,
 } from '../api/mutations'
-import { customFormatsQuery, mediaKindsQuery, qualityProfilesQuery } from '../api/queries'
+import { mediaKindsQuery } from '../api/queries'
 import type {
   CustomFormatRow,
   FormatTestResult,
@@ -24,6 +24,7 @@ import type {
   SpecificationLossResponse,
   TranslatedFormatResponse,
 } from '../api/generated/types.gen'
+import { isHiddenFormat, useOffKinds, useShownFormats, useShownProfiles } from './media-kinds'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
@@ -67,7 +68,7 @@ import {
  */
 export function FormatsPage() {
   const t = useTranslate()
-  const formats = useQuery(customFormatsQuery())
+  const formats = useShownFormats()
   const hostKinds = useQuery(mediaKindsQuery()).data ?? []
   const knownKinds = videoDomainKinds(hostKinds)
   const [draft, setDraft] = useState<FormatDraft | null>(null)
@@ -112,6 +113,7 @@ export function FormatsPage() {
               <FormatList
                 canManage={canManage}
                 knownKinds={knownKinds}
+                offKinds={formats.off.owners}
                 onEdit={open}
                 onSelect={(key, isSelected) => setSelected(toggle(selected, key, isSelected))}
                 rows={rows}
@@ -129,7 +131,7 @@ export function FormatsPage() {
       {draft === null ? null : (
         <FormatEditor
           draft={draft}
-          formats={formats.data ?? []}
+          formats={formats.all ?? []}
           knownKinds={knownKinds}
           onChange={setDraft}
           onDone={() => setDraft(null)}
@@ -143,6 +145,7 @@ export function FormatsPage() {
         canImport={canManage}
         onSelectionChange={setSelected}
         rows={formats.data ?? []}
+        stored={formats.all ?? []}
         selected={selected}
       />
       <ReleaseTester />
@@ -153,6 +156,7 @@ export function FormatsPage() {
 function FormatList({
   canManage,
   knownKinds,
+  offKinds,
   onEdit,
   onSelect,
   rows,
@@ -160,6 +164,7 @@ function FormatList({
 }: Readonly<{
   canManage: boolean
   knownKinds: readonly string[]
+  offKinds: ReadonlySet<string>
   onEdit: (draft: FormatDraft) => void
   onSelect: (key: string, isSelected: boolean) => void
   rows: readonly CustomFormatRow[]
@@ -181,6 +186,7 @@ function FormatList({
             isSelected={selected.has(row.key)}
             key={row.key}
             knownKinds={knownKinds}
+            offKinds={offKinds}
             onEdit={onEdit}
             onSelect={onSelect}
             row={row}
@@ -204,6 +210,7 @@ function FormatEntry({
   canManage,
   isSelected,
   knownKinds,
+  offKinds,
   onEdit,
   onSelect,
   row,
@@ -211,12 +218,14 @@ function FormatEntry({
   canManage: boolean
   isSelected: boolean
   knownKinds: readonly string[]
+  offKinds: ReadonlySet<string>
   onEdit: (draft: FormatDraft) => void
   onSelect: (key: string, isSelected: boolean) => void
   row: CustomFormatRow
 }>) {
   const t = useTranslate()
   const { formatList } = useI18n()
+  const shownScope = row.mediaKinds.filter((kind) => !offKinds.has(kind))
   return (
     <Disclosure
       actions={
@@ -236,7 +245,7 @@ function FormatEntry({
           {knownKinds.length === 0 || coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
-                kinds: formatList(row.mediaKinds.map((kind) => mediaKindLabel(t, kind))),
+                kinds: formatList(shownScope.map((kind) => mediaKindLabel(t, kind))),
               })}
             </Badge>
           )}
@@ -575,7 +584,8 @@ function MediaKindsField({
                 const chosen = kinds.filter((entry) =>
                   entry === kind ? next : ticked.includes(entry),
                 )
-                onChange(chosen)
+                // A kind with no box here keeps its place in the scope.
+                onChange([...chosen, ...value.filter((entry) => !kinds.includes(entry))])
               }}
             />
           )
@@ -699,7 +709,7 @@ function SpecificationFields({
  */
 function ReleaseTester() {
   const t = useTranslate()
-  const profiles = useQuery(qualityProfilesQuery())
+  const profiles = useShownProfiles()
   const kinds = (useQuery(mediaKindsQuery()).data ?? []).map((kind) => kind.id)
   const test = useTestFormats()
   const [title, setTitle] = useState('')
@@ -807,6 +817,8 @@ function ReleaseTester() {
 function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
   const t = useTranslate()
   const { formatNumber } = useI18n()
+  const { hiddenKeys } = useShownFormats()
+  const verdicts = result.formats.filter((format) => !hiddenKeys.has(format.key))
   return (
     <div className="grid gap-3" data-testid="format-test">
       <div className="grid gap-1">
@@ -825,7 +837,7 @@ function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
           ? t('formats.test.score.none')
           : t('formats.test.score', { score: result.score })}
       </p>
-      {result.formats.length === 0 ? (
+      {verdicts.length === 0 ? (
         <EmptyState title={t('formats.test.empty')} />
       ) : (
         <DataTable
@@ -833,7 +845,7 @@ function TestOutcome({ result }: Readonly<{ result: FormatTestResult }>) {
           columns={verdictColumns(t, formatNumber)}
           data-testid="format-verdicts"
           rowKey={(row) => row.key}
-          rows={result.formats}
+          rows={verdicts}
         />
       )}
     </div>
@@ -1325,11 +1337,14 @@ function FormatTransfer({
   onSelectionChange,
   rows,
   selected,
+  stored,
 }: Readonly<{
   /** Importing stores formats; exporting only reads them. */
   canImport: boolean
   onSelectionChange: (selected: ReadonlySet<string>) => void
   rows: readonly CustomFormatRow[]
+  /** Hidden ones too: an import can meet them. */
+  stored: readonly CustomFormatRow[]
   selected: ReadonlySet<string>
 }>) {
   const t = useTranslate()
@@ -1345,7 +1360,7 @@ function FormatTransfer({
         options={surfaces.map((entry) => ({ id: entry, label: t(surfaceKeys[entry]) }))}
         value={surface}
       />
-      {canImport ? <FormatImport rows={rows} surface={surface} /> : null}
+      {canImport ? <FormatImport rows={stored} surface={surface} /> : null}
       <FormatExport
         onSelectionChange={onSelectionChange}
         rows={rows}
@@ -1379,6 +1394,7 @@ function FormatImport({
   const hostKinds = useQuery(mediaKindsQuery()).data ?? []
   const kinds = hostKinds.map((kind) => kind.id)
   const defaultKinds = videoDomainKinds(hostKinds)
+  const off = useOffKinds()
   const translate = useTranslateCustomFormats()
   const importOne = useImportCustomFormats()
   const save = useSaveCustomFormat()
@@ -1462,11 +1478,15 @@ function FormatImport({
       return { ...base, reason: '', refusal: 'nothing-expressible' }
     }
     const landed = rows.find((row) => row.key === format.key)
+    // Never overwritten from here: nobody can see what would be lost.
+    if (landed !== undefined && isHiddenFormat(landed, off.owners)) {
+      return { ...base, reason: '', refusal: 'already-stored' }
+    }
     if (
       replace &&
       format.conflict &&
       document !== undefined &&
-      judgesBeyond(landed, mediaKinds, kinds)
+      judgesBeyond(landed, mediaKinds, [...kinds, ...off.owners])
     ) {
       // Rewriting it would change what the other kinds judge too. Only the
       // host can give the chosen kinds their own copy in one write.

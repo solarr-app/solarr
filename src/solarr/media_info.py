@@ -87,11 +87,15 @@ _INTERLACED = frozenset({"tt", "bb", "tb", "bt"})
 #: is folded: it maps ID3 frames, MP4 atoms and Vorbis comments to these.
 _TAG_NAMES = (
     "title", "artist", "album", "album_artist", "composer", "genre", "date",
-    "disc", "track", "asin", "isbn", "publisher", "comment",
+    "disc", "track", "asin", "isbn", "publisher", "comment", "track_total", "disc_total",
 )  # fmt: skip
 _TAG_ALIASES = {
     "audible_asin": "asin",
     "cdek": "asin",
+    "tracktotal": "track_total",
+    "totaltracks": "track_total",
+    "disctotal": "disc_total",
+    "totaldiscs": "disc_total",
 }
 #: Characters kept of one tag value: room for any title or list of authors and
 #: the start of a long description, while a hostile file cannot swell its row.

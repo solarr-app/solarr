@@ -2,11 +2,12 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import type { ProviderKind } from '../api/providers'
-import { providerInstancesQuery, qualityProfilesQuery, rootFoldersQuery } from '../api/queries'
+import { providerInstancesQuery, rootFoldersQuery } from '../api/queries'
 import { useTranslate } from '../i18n/i18n-context'
 import type { MessageKey } from '../i18n/message-manifest'
 import { usePermission } from '../shell/permissions'
 import { Icon, Panel } from '../ui'
+import { useShownProfiles } from './media-kinds'
 import { providerSectionRoutes } from './settings-sections'
 
 type SetupStep = {
@@ -30,7 +31,7 @@ const providerSteps: readonly { kind: ProviderKind; label: MessageKey }[] = [
  */
 export function useSetupReadiness(enabled = true): readonly SetupStep[] | null {
   const folders = useQuery({ ...rootFoldersQuery(), enabled })
-  const profiles = useQuery({ ...qualityProfilesQuery(), enabled })
+  const profiles = useShownProfiles(enabled)
   const providers = useQueries({
     queries: providerSteps.map((step) => ({ ...providerInstancesQuery(step.kind), enabled })),
   })

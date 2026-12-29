@@ -36,7 +36,7 @@ import {
 } from '../i18n/host-words'
 import { type Translate, useI18n, useTranslate } from '../i18n/i18n-context'
 import { useFailureMessage, usePermission } from '../shell/permissions'
-import { profilesFor } from './media-kinds'
+import { profilesFor, useShownSearch } from './media-kinds'
 import { RoleRefusal } from './role-refusal'
 import { rootFolderLabel, titleWithYear } from './subject'
 import { usePageViews, useRememberPage } from '../routing/remembered'
@@ -76,7 +76,8 @@ export type AddPageProps = {
  * happened is said on the result's own row: neither is ever below a list the
  * person would have to scroll past.
  */
-export function AddPage({ onSearch, search }: AddPageProps) {
+export function AddPage({ onSearch, search: asked }: AddPageProps) {
+  const search = useShownSearch(asked)
   const t = useTranslate()
   const canManage = usePermission('library.manage')
   // An editor adds titles but cannot fix the settings a search depends on.

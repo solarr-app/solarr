@@ -136,9 +136,11 @@ Each consumer's rule:
 - **Removal.** Removing an item deletes its present primary and companion
   parts. A missing part reports `already_missing`. If one part cannot be
   deleted, the record keeps ownership of every surviving part.
-- **Automatic repair.** Re-downloading or copying in missing parts is deferred
-  to Plan 4. Until then the person restores the file, and the next scan clears
-  the state.
+- **Automatic repair.** Nothing re-downloads or copies in just the missing
+  parts, and audiobook acquisition ([ADR-0092](0092-audiobook-acquisition.md))
+  does not plan to. The person restores the file, and the next scan clears the
+  state. The usual upgrade rules still apply: an item below its cutoff is still
+  searched, and an upgrade may replace all of its files.
 
 ### 4. Publication journal for multi-part units
 

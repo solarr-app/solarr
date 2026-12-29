@@ -2185,6 +2185,11 @@ msgstr "Audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.audiobook.optional"
+msgstr "Audiobooks (beta)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.field.author_folder"
 msgstr "Author folder"
 
@@ -3022,6 +3027,11 @@ msgstr "Could not save season pack settings"
 #: src/i18n/message-manifest.ts
 msgid "stalledDownloads.save.failed"
 msgstr "Could not save stalled download settings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.save.failed"
+msgstr "Could not save the setting"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4160,6 +4170,11 @@ msgstr "Find something to add"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.audiobook.hint"
+msgstr "Find, download and organize audiobooks. Turning this off hides them and deletes nothing."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.setup.description"
 msgstr "Finding a title asks a metadata provider, and none is enabled on this host."
 
@@ -4275,12 +4290,12 @@ msgstr "Full season"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.monitoring.preset.future"
+msgid "add.monitor.future"
 msgstr "Future episodes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "add.monitor.future"
+msgid "target.monitoring.preset.future"
 msgstr "Future episodes"
 
 #. js-lingui-explicit-id
@@ -6435,6 +6450,11 @@ msgstr "Option {number}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.pending"
+msgstr "Optional media"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "schemaForm.optional"
 msgstr "Optional."
 
@@ -7805,6 +7825,11 @@ msgstr "Same"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.save"
+msgstr "Save"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.save"
 msgstr "Save"
 
@@ -8515,8 +8540,18 @@ msgstr "Set up Jellyfin"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "mediaKind.save.subject"
+msgstr "Setting"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.field.other"
 msgstr "Setting {number}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.saved"
+msgstr "Setting saved."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10567,6 +10602,11 @@ msgstr "Try importing {title} again"
 #: src/i18n/message-manifest.ts
 msgid "queue.importAgain"
 msgstr "Try the import again"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "mediaKind.optional.hint"
+msgstr "Turning this off hides it and deletes nothing."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

@@ -35,6 +35,7 @@ from solarr.unit_import import UnitImports
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
 
+from .conftest import enable_audiobooks
 from .test_import_journal import Crash
 from .test_manual_import import HEADERS, Host, _item_files, _movie, _preview, _run, _scan
 from .test_manual_journal import _stop_at
@@ -99,7 +100,9 @@ class Book:
 
 @pytest.fixture
 def host(tmp_path: Path) -> Host:
-    return Host(tmp_path)
+    host = Host(tmp_path)
+    enable_audiobooks(host.database)
+    return host
 
 
 @pytest.fixture
@@ -1204,3 +1207,18 @@ def test_recording_in_place_holds_only_while_nothing_has_changed(
     assert result["status"] == "failed", result
     assert said in result["message"]
     assert book.recorded() == []
+
+
+@pytest.mark.parametrize(
+    "folder",
+    # The last states another ASIN above the book's folder, so only that folder names it.
+    ["Dune", "Dune (2007) {Scott Brick}", "Rips [B000000000]/new/Dune"],
+)
+def test_a_folder_naming_the_book_gives_its_bare_files_a_target(
+    host: Host, book: Book, folder: str
+) -> None:
+    host.write(f"{folder}/01.mp3", b"x")
+
+    [unit] = _scan(book.client, host.source)["files"]
+
+    assert [candidate["target"] for candidate in unit["candidates"]] == [book.name]

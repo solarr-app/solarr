@@ -1,20 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { apiKeyQuery, useRegenerateApiKey, type ApiKey } from '../api/api-key'
+import { useSwitchMediaKind } from '../api/mutations'
+import { allMediaKindsQuery } from '../api/queries'
+import type { MediaKindRow } from '../api/reads'
+import { optionalKindHint, optionalKindLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, ConfirmAction, Icon, Panel, Toast } from '../ui'
+import { Button, Checkbox, ConfirmAction, Icon, Panel, Toast } from '../ui'
 import { ReadState } from './read-state'
 import { RoleRefusal } from './role-refusal'
+import { useSavedDraft } from './saved-draft'
 import { WriteState } from './write-state'
 
 /** As long as a generated key, so the mask says nothing about a custom one. */
 const MASK = '•'.repeat(32)
 
 /**
- * Host-wide settings an administrator keeps: for now the API key other apps
- * connect with (ADR-0066).
+ * Host-wide settings an administrator keeps: the optional media kinds, and the
+ * API key other apps connect with (ADR-0066).
  *
  * The key is masked until asked for, so a shared screen does not give it
  * away, and copying it never needs it shown.
@@ -25,17 +30,87 @@ export function GeneralPage() {
   const query = useQuery({ ...apiKeyQuery(), enabled: canManage })
   if (!canManage) return <RoleRefusal title={t('settings.section.general')} />
   return (
-    <Panel description={t('apiKey.description')} title={t('apiKey.title')}>
+    <div className="grid gap-4">
+      <OptionalKinds />
+      <Panel description={t('apiKey.description')} title={t('apiKey.title')}>
+        <ReadState
+          data={query.data}
+          error={query.error}
+          isPending={query.isPending}
+          onRetry={() => void query.refetch()}
+          subject={t('apiKey.pending')}
+        >
+          {(key) => <ApiKeyField apiKey={key} />}
+        </ReadState>
+      </Panel>
+    </div>
+  )
+}
+
+/** One switch for each kind that can be off; nothing on a host with none. */
+function OptionalKinds() {
+  const t = useTranslate()
+  const query = useQuery(allMediaKindsQuery())
+  const optional = query.data?.filter((kind) => kind.optional)
+  if (optional?.length === 0) return null
+  return (
+    <Panel title={t('settings.section.general')} titleHidden>
       <ReadState
-        data={query.data}
+        data={optional}
         error={query.error}
         isPending={query.isPending}
         onRetry={() => void query.refetch()}
-        subject={t('apiKey.pending')}
+        subject={t('mediaKind.pending')}
       >
-        {(key) => <ApiKeyField apiKey={key} />}
+        {(kinds) => kinds.map((kind) => <KindSwitch key={kind.id} kind={kind} />)}
       </ReadState>
     </Panel>
+  )
+}
+
+function KindSwitch({ kind }: Readonly<{ kind: MediaKindRow }>) {
+  const t = useTranslate()
+  const save = useSwitchMediaKind()
+  const described = useId()
+  const [enabled, setEnabled] = useSavedDraft(kind.enabled)
+  const changed = enabled !== kind.enabled
+  return (
+    <form
+      className="grid max-w-md gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (save.isPending || !changed) return
+        save.mutate({ enabled, owner: kind.id })
+      }}
+    >
+      <div className="grid gap-1">
+        <Checkbox
+          aria-describedby={described}
+          isDisabled={save.isPending}
+          isSelected={enabled}
+          label={optionalKindLabel(t, kind.id)}
+          onChange={setEnabled}
+        />
+        <p className="text-body-sm text-fg-muted" id={described}>
+          {optionalKindHint(t, kind.id)}
+        </p>
+      </div>
+      <WriteState
+        error={save.error}
+        failedTitle={t('mediaKind.save.failed')}
+        errorInPlace
+        floating
+        isPending={save.isPending}
+        onDismiss={() => save.reset()}
+        outcome={save.isSuccess ? t('mediaKind.saved') : null}
+        subject={t('mediaKind.save.subject')}
+      />
+      <div className="flex">
+        <Button isDisabled={!changed} isPending={save.isPending} type="submit" variant="primary">
+          {t('mediaKind.save')}
+        </Button>
+      </div>
+    </form>
   )
 }
 

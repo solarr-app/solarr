@@ -55,6 +55,8 @@ from solarr.media import (
     TargetPresentation,
     TvRecord,
 )
+from solarr.media_kinds import saved_on
+from solarr.media_types import OPTIONAL_OWNERS
 from solarr.naming import NamingService
 from solarr.native import (
     custom_format_payload as _format_json,
@@ -95,6 +97,7 @@ from solarr.queue import ImportUnfinishedError
 from solarr.storage import (
     AccountStore,
     CustomFormatStore,
+    HostSettingsStore,
     ImportJournalStore,
     ImportMappingStore,
     ItemFileStore,
@@ -395,13 +398,21 @@ def _execute_profile(arguments: argparse.Namespace, profiles: QualityProfileServ
     return {"key": key, "removed": True}
 
 
-def _resolve(arguments: argparse.Namespace, store: LibraryStore, *, path: bool) -> object:
+def _resolve(
+    arguments: argparse.Namespace, store: LibraryStore, engine: Engine, *, path: bool
+) -> object:
     release_value = required_string(arguments, "release")
     scope = tuple(_target(value) for value in strings(arguments, "target"))
-    modules = (
-        store.movie_module("movie"),
-        store.tv_module("tv"),
-        store.audiobook_module("audiobook"),
+    settings = HostSettingsStore(engine)
+    # As the host does: a kind that is off claims nothing.
+    modules = tuple(
+        module
+        for module in (
+            store.movie_module("movie"),
+            store.tv_module("tv"),
+            store.audiobook_module("audiobook"),
+        )
+        if module.owner not in OPTIONAL_OWNERS or saved_on(settings, module.owner)
     )
     coordinator = ClaimCoordinator(modules)
     by_owner = {module.owner: module for module in modules}
@@ -862,7 +873,7 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
         store = LibraryStore(engine=engine)
         try:
             if kind in ("resolve", "resolve-path"):
-                result = _resolve(arguments, store, path=kind == "resolve-path")
+                result = _resolve(arguments, store, engine, path=kind == "resolve-path")
             elif kind == "import":
                 result = _execute_import(arguments, engine, store)
             elif kind == "catalog":

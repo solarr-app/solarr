@@ -10,15 +10,17 @@ exhaust an indexer's API limit.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from typing import Protocol
 
+from solarr.acquisition_contract import AcquirableModule
 from solarr.availability import AvailabilityGate
 from solarr.diagnostics import SettingValues
 from solarr.log_text import counted, strip_urls
-from solarr.media import Availability, LibraryTarget, MediaTypeModule
+from solarr.media import Availability, LibraryTarget, MediaItem, MediaTypeModule
 from solarr.media.presentation import PresentableModule, unreleased
 from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
@@ -74,6 +76,16 @@ class SweepAcquisitions(Protocol):
     ) -> AcquisitionRecord: ...
 
     def live(self) -> tuple[AcquisitionRecord, ...]: ...
+
+
+class SweepIndexers(Protocol):
+    def capable_selection(
+        self, required: frozenset[str], *, target_tag_ids: frozenset[int] | None
+    ) -> tuple[tuple[str, ...], bool]: ...
+
+    def searches(self, key: str, kind: str) -> bool: ...
+
+    def display_name(self, key: str) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +149,7 @@ class SweepCandidate:
 class SearchSweep:
     def __init__(
         self,
-        modules: Callable[[], Sequence[MediaTypeModule]],
+        modules: Callable[[], Sequence[AcquirableModule]],
         upgrades: UnmetItems,
         acquisitions: SweepAcquisitions,
         store: SearchSweepStore,
@@ -145,7 +157,9 @@ class SearchSweep:
         *,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         availability: AvailabilityGate | None = None,
+        indexers: SweepIndexers | None = None,
     ) -> None:
+        self._indexers = indexers
         self._modules = modules
         self._availability = availability
         self._upgrades = upgrades
@@ -167,7 +181,7 @@ class SearchSweep:
 
         now = self._clock()
         budget = self._settings.current().budget
-        candidates, unaired, in_flight, held = self._eligible(now.date())
+        candidates, unaired, in_flight, held, unserved = self._eligible(now.date())
         backoffs = self._reconcile(candidates, in_flight)
         due = sorted(
             (
@@ -277,6 +291,8 @@ class SearchSweep:
             summary += f", {waiting} not yet available"
         if len(held) > waiting:
             summary += f", {len(held) - waiting} with no release date known"
+        if unserved:
+            summary += f", {unserved} with no indexer for their kind"
         if halted:
             summary += f"; {halted}"
         logger.info("missing and cutoff search sweep %s", summary)
@@ -308,10 +324,12 @@ class SearchSweep:
         set[tuple[LibraryTarget, str]],
         set[tuple[LibraryTarget, str]],
         dict[tuple[LibraryTarget, str], Availability],
+        int,
     ]:
-        """Split the monitored unmet items into searchable, unaired, in flight and
+        """Split the monitored unmet items into searchable, unaired, in flight,
         held back with the verdict holding them (ADR-0060: upstream's automatic
-        search skips a movie before its minimum availability)."""
+        search skips a movie before its minimum availability) and the count
+        of those no indexer searches for."""
 
         modules = {module.owner: module for module in self._modules()}
         dates = self._dates(tuple(modules.values()))
@@ -325,6 +343,19 @@ class SearchSweep:
         unaired: set[tuple[LibraryTarget, str]] = set()
         in_flight: set[tuple[LibraryTarget, str]] = set()
         held: dict[tuple[LibraryTarget, str], Availability] = {}
+        indexers = self._indexers
+        keys = (
+            ()
+            if indexers is None
+            else indexers.capable_selection(frozenset({"search"}), target_tag_ids=None)[0]
+        )
+
+        @cache
+        def served(kind: str) -> bool:
+            return indexers is not None and any(indexers.searches(key, kind) for key in keys)
+
+        left_out: set[str] = set()
+        unserved = 0
         for unmet in self._upgrades.monitored_cutoff_unmet():
             if unmet.target.owner not in modules:
                 continue
@@ -342,14 +373,41 @@ class SearchSweep:
                 in_flight.add(key)
             elif (verdict := self._held(unmet.target, modules, verdicts)) is not None:
                 held[key] = verdict
+            # A host without a search indexer searches as it always did.
+            elif keys and (kinds := self._unserved(modules[unmet.target.owner], unmet, served)):
+                left_out |= kinds
+                unserved += 1
             else:
                 candidates.append(SweepCandidate(unmet.target, unmet.item_key, dated))
-        return candidates, unaired, in_flight, held
+        if indexers is not None:
+            for kind in sorted(left_out):
+                logger.info(
+                    "no indexer searches for %s titles; declined by %s",
+                    kind,
+                    ", ".join(map(indexers.display_name, keys)),
+                )
+        return candidates, unaired, in_flight, held, unserved
+
+    def _unserved(
+        self,
+        module: AcquirableModule,
+        unmet: UpgradeCandidate,
+        served: Callable[[str], bool],
+    ) -> set[str]:
+        """The kinds an item is searched by, when no indexer serves any of them."""
+
+        try:
+            queries = module.search_queries((MediaItem(unmet.target, unmet.item_key),))
+        except Exception as error:  # noqa: BLE001 -- one item never ends the pass
+            logger.warning("sweep could not tell what %s searches: %s", unmet.item_key, error)
+            return set()
+        kinds = {query.kind for query in queries}
+        return set() if any(map(served, kinds)) else kinds
 
     def _held(
         self,
         target: LibraryTarget,
-        modules: dict[str, MediaTypeModule],
+        modules: Mapping[str, MediaTypeModule],
         known: dict[LibraryTarget, Availability | None],
     ) -> Availability | None:
         if self._availability is None:

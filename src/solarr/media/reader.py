@@ -76,6 +76,13 @@ class TitleInheritingReader(Protocol):
     ) -> tuple[ReleaseReading, ...]: ...
 
 
+@runtime_checkable
+class FolderReader(Protocol):
+    """A reader that reads a folder's name otherwise than a release's."""
+
+    def parse_folder_candidates(self, folder: str) -> tuple[ReleaseReading, ...]: ...
+
+
 class VideoReleaseReader:
     """Shared ReleaseReader for movie and tv, backed by solarr-parser."""
 

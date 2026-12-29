@@ -12,6 +12,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from functools import cache, partial
 from threading import BoundedSemaphore, Event
 from time import monotonic
@@ -33,6 +34,7 @@ from solarr.indexers import IndexerService
 from solarr.media import (
     ClaimCoordinator,
     ClaimScopedModule,
+    ImportVerifyingModule,
     LibraryTarget,
     MediaItem,
     ReleaseReader,
@@ -42,7 +44,7 @@ from solarr.media import (
 )
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
 from solarr.plugins import ActivationError
-from solarr.quality import QualityProfile
+from solarr.quality import VIDEO_DOMAIN, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory, RemovedEntry
 from solarr.release_order import age_rank, peer_rank, protocol_rank
 from solarr.season_packs import PackUpgradeRule
@@ -163,6 +165,19 @@ class Graded:
     reading: ReleaseReading | None = None
 
 
+class IneligibleIndexers(Enum):
+    """Why no indexer may be asked, in the words a person reads."""
+
+    TAGS = "no eligible indexers for target tags"
+    KIND = "no indexer searches for this kind of title; set its categories in Settings"
+
+
+class NoEligibleIndexers(LookupError):
+    def __init__(self, cause: IneligibleIndexers) -> None:
+        super().__init__(cause.value)
+        self.cause = cause
+
+
 @dataclass(frozen=True, slots=True)
 class Assessment:
     """One search, judged: everything a decision about it needs, gathered once."""
@@ -171,49 +186,74 @@ class Assessment:
     items: tuple[MediaItem, ...]
     policy: DecisionPolicy
     query: str
-    eligible: bool
     searched: bool
     graded: tuple[Graded, ...]
     unavailable: tuple[str, ...] = ()
     provider_count: int = 0
     #: Unavailable indexers not asked because they are backed off (ADR-0059).
     backed_off: tuple[tuple[str, datetime], ...] = ()
+    ineligible: IneligibleIndexers | None = None
+
+    @property
+    def eligible(self) -> bool:
+        return self.ineligible is None
 
 
 def _blocked_reason(entry: BlocklistEntry) -> str:
     return f"release is blocklisted since {entry.created.date().isoformat()}: {entry.reason}"
 
 
-def _imported_before(
+def _imports_of(
     records: Sequence[AcquisitionRecord],
     removed: Sequence[RemovedEntry],
     release: Release,
-    covered: tuple[MediaItem, ...],
-) -> bool:
-    """Whether an earlier acquisition of some of these items imported this release.
+    keys: set[str],
+) -> tuple[list[AcquisitionRecord], list[RemovedEntry]]:
+    """The earlier acquisitions of some of these items that imported this release:
+    the records, and the entries a person cleared from the queue.
 
     By name as well as by link: a link can carry a session's key, and another
-    indexer offers the same release under its own. An entry a person cleared
-    from the queue keeps only its name.
+    indexer offers the same release under its own. A cleared entry is matched
+    by name alone.
     """
 
-    keys = {item.key for item in covered}
     title = release.title.casefold()
-    return any(
-        record.state is AcquisitionState.IMPORTED
-        and record.release is not None
-        and (
-            record.release.title.casefold() == title
-            or record.release.download_url == release.download_url
-        )
-        and not keys.isdisjoint(record.item_keys)
-        for record in records
-    ) or any(
-        entry.release_title is not None
-        and entry.release_title.casefold() == title
-        and not keys.isdisjoint(entry.item_keys)
-        for entry in removed
+    return (
+        [
+            record
+            for record in records
+            if record.state is AcquisitionState.IMPORTED
+            and record.release is not None
+            and (
+                record.release.title.casefold() == title
+                or record.release.download_url == release.download_url
+            )
+            and not keys.isdisjoint(record.item_keys)
+        ],
+        [
+            entry
+            for entry in removed
+            if entry.release_title is not None
+            and entry.release_title.casefold() == title
+            and not keys.isdisjoint(entry.item_keys)
+        ],
     )
+
+
+def _mislabelled(
+    imports: tuple[Sequence[AcquisitionRecord], Sequence[RemovedEntry]],
+    named: str,
+    name_of: Callable[[str], str],
+) -> str | None:
+    """Why a release imported before is not taken again: what it brought is not
+    what its name says, or was never recorded."""
+
+    records, cleared = imports
+    for quality in (*(r.quality for r in records), *(e.quality for e in cleared)):
+        if quality is not None and quality != named:
+            refusal = f"already imported, and it was {name_of(quality)}"
+            return refusal if named == "unknown" else f"{refusal}, not {name_of(named)}"
+    return "already imported once" if any(e.quality is None for e in cleared) else None
 
 
 def _ordered(
@@ -307,12 +347,14 @@ class ReleaseJudge:
         clock: Callable[[], float] = monotonic,
         pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
         acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
+        require_enabled: Callable[[str], None] = lambda _owner: None,
     ) -> None:
         """``monitored_for`` gives recorded item flags; an unrecorded item is
         monitored, and absent, every item is. ``pack_rule`` gives the saved
         season pack rule (ADR-0085)."""
 
         self._acquisition_enabled = acquisition_enabled
+        self._require_enabled = require_enabled
         self._blocklist_for = blocklist_for
         self._clock = clock
         self._files = files
@@ -354,6 +396,7 @@ class ReleaseJudge:
         module = self._module_for(target.owner)
         if module is None:
             raise LookupError(f"no media module owns targets of kind {target.owner!r}")
+        self._require_enabled(target.owner)
         if not self._acquisition_enabled(target.owner):
             raise ValueError(f"acquisition is disabled for media type {target.owner!r}")
         expanded = {item.key: item for item in module.expand(target)}
@@ -388,7 +431,6 @@ class ReleaseJudge:
                 items,
                 policy,
                 query,
-                bool(admitted) or not running,
                 bool(offered),
                 _ordered(
                     self.judge(target, module, items, policy, item_keys, offered, feed=True),
@@ -397,6 +439,7 @@ class ReleaseJudge:
                 ),
                 (),
                 len({key for _, key in offered}),
+                ineligible=None if admitted or not running else IneligibleIndexers.TAGS,
             )
         queries = module.search_queries(items)
         candidates: list[tuple[Release, str]] = []
@@ -404,6 +447,35 @@ class ReleaseJudge:
         eligible, capable = self._indexers.capable_selection(
             frozenset({"search"}), target_tag_ids=frozenset(self._tag_ids_for(target))
         )
+        kinds = {search_query.kind for search_query in queries}
+
+        def serves(key: str) -> bool:
+            return any(self._indexers.searches(key, kind) for kind in kinds)
+
+        # Outside video, a declining indexer takes no part: it would answer
+        # without a request, clearing its back-off and hiding an outage.
+        # Video searches keep counting it, as they always have, and ask no
+        # further once one indexer serves them.
+        if module.reader.domain != VIDEO_DOMAIN:
+            serving = tuple(filter(serves, eligible))
+        else:
+            serving = eligible if any(map(serves, eligible)) else ()
+        if eligible and not serving:
+            logger.info(
+                "no indexer searches for %s titles; declined by %s",
+                ", ".join(sorted(kinds)),
+                ", ".join(map(self._indexers.display_name, eligible)),
+            )
+            return Assessment(
+                module,
+                items,
+                policy,
+                query,
+                False,
+                (),
+                ineligible=IneligibleIndexers.KIND,
+            )
+        eligible = serving
         # An indexer backed off after failures is not asked, as upstream's
         # enabled lists leave it out, but it still counts as eligible: when
         # every eligible indexer is backed off the search is an outage
@@ -503,12 +575,12 @@ class ReleaseJudge:
             items,
             policy,
             query,
-            bool(eligible) or not capable,
             bool(candidates),
             _ordered(graded, policy.profile, datetime.now(UTC)),
             tuple(unavailable),
             len(eligible),
             tuple(blocked.items()),
+            None if eligible or not capable else IneligibleIndexers.TAGS,
         )
 
     def judge(
@@ -628,11 +700,26 @@ class ReleaseJudge:
                 if refusal is not None
                 else policy.assess(context, present, feed_since=oldest, pack=pack)
             )
+            # A name that lied once would pass for an upgrade over what replaced
+            # the files it brought.
+            if (
+                assessment.grade is not None
+                and present
+                and isinstance(module, ImportVerifyingModule)
+            ):
+                held = {item_file.item_key for item_file in present}
+                lie = _mislabelled(
+                    _imports_of(records(), removed(), release, held),
+                    preferred.reading.quality_definition_id or "unknown",
+                    policy.name_of,
+                )
+                if lie is not None:
+                    assessment = ReleaseAssessment(None, lie, RejectionCategory.NOT_UPGRADE)
             if (
                 pack is not None
                 and assessment.grade is not None
                 and assessment.kept
-                and _imported_before(records(), removed(), release, covered)
+                and any(_imports_of(records(), removed(), release, {item.key for item in covered}))
             ):
                 # An episode this pack turned out not to hold is still missing,
                 # and would let the same pack through on every pass.

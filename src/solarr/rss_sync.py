@@ -32,6 +32,7 @@ from solarr.media import (
     ReleaseReading,
 )
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
+from solarr.quality import VIDEO_DOMAIN
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
@@ -73,6 +74,8 @@ class FeedSources(Protocol):
     ) -> tuple[Release, ...]: ...
 
     def answer_limit(self, key: str, usual: float) -> float: ...
+
+    def searches(self, key: str, kind: str) -> bool: ...
 
     def display_name(self, key: str) -> str: ...
 
@@ -139,6 +142,15 @@ class RssSyncSettings:
         return configuration
 
 
+@dataclass(frozen=True, slots=True)
+class _Feed:
+    """One request of a pass: its quality domain and the search kinds it reads."""
+
+    domain: str
+    kinds: tuple[str, ...]
+    request: FeedRequest
+
+
 class RssSync:
     def __init__(
         self,
@@ -185,25 +197,16 @@ class RssSync:
         blocked = self._indexers.blocked(sources)
         # One snapshot of the library per pass, for the feed request and the claims.
         modules = {module.owner: module for module in self._modules()}
-        request = FeedRequest(
-            tuple(
-                sorted(
-                    {
-                        category
-                        for module in modules.values()
-                        if self._acquisition_enabled(module.owner)
-                        for category in module.feed_categories
-                    }
-                )
-            )
+        brought, answered, halted = self._read(
+            [key for key in sources if key not in blocked],
+            self._feeds(tuple(modules.values())),
+            stop,
         )
-        releases, answered, halted = self._read(
-            [key for key in sources if key not in blocked], request, stop
-        )
+        releases = [(release, source) for release, source, _ in brought]
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
         held: dict[LibraryTarget, Availability] = {}
         if not halted:
-            groups, held = self._groups(modules, releases)
+            groups, held = self._groups(modules, releases, [domain for *_, domain in brought])
         judged = grabbed = busy = failed = 0
         live = self._live()
         for (target, item_keys), candidates in sorted(
@@ -252,8 +255,10 @@ class RssSync:
             if record.state is AcquisitionState.GRABBED:
                 grabbed += 1
                 live.update((record.target, key) for key in record.item_keys)
+        # A release both feeds brought is one release.
+        read = len({(release.protocol, release.download_url) for release, _ in releases})
         summary = (
-            f"read {counted(len(releases), 'release')} from {answered} of "
+            f"read {counted(read, 'release')} from {answered} of "
             f"{counted(len(sources), 'indexer')}"
             + (f" ({len(blocked)} backed off after failures)" if blocked else "")
             + f"; {judged} of {counted(len(groups), 'match', 'matches')} judged, {grabbed} grabbed"
@@ -272,65 +277,131 @@ class RssSync:
         logger.info("RSS sync %s", summary)
         return summary
 
+    def _feeds(self, modules: Sequence[AcquirableModule]) -> list[_Feed]:
+        """The video feed, then one per other quality domain with a title.
+
+        A feed of its own has its own page, so one domain never displaces
+        another.
+        """
+
+        domains: dict[str, list[AcquirableModule]] = {VIDEO_DOMAIN: []}
+        for module in modules:
+            if self._acquisition_enabled(module.owner):
+                domains.setdefault(module.reader.domain, []).append(module)
+        feeds: list[_Feed] = []
+        for domain, found in domains.items():
+            video = domain == VIDEO_DOMAIN
+            if not video and not any(module.targets() for module in found):
+                continue
+            # The video feed reads the same categories whatever is enabled, so
+            # every video kind counts as one it serves.
+            serving = [m for m in modules if m.reader.domain == domain] if video else found
+            kinds = tuple(dict.fromkeys(kind for module in serving for kind in module.feed_kinds))
+            categories = {category for module in found for category in module.feed_categories}
+            request = FeedRequest(tuple(sorted(categories)), kind="" if video else kinds[0])
+            feeds.append(_Feed(domain, kinds, request))
+        return feeds
+
     def _read(
-        self, sources: Sequence[str], request: FeedRequest, stop: StopSignal | None
-    ) -> tuple[list[tuple[Release, str]], int, str]:
-        """Each source's recent releases, once each; a failing source is skipped."""
+        self, sources: Sequence[str], feeds: Sequence[_Feed], stop: StopSignal | None
+    ) -> tuple[list[tuple[Release, str, str]], int, str]:
+        """Each source's recent releases, once per domain; a failing source is skipped.
+
+        A release comes with its source and the domain whose feed brought it.
+        """
 
         stopped = Event()
 
-        def read(key: str) -> tuple[Release, ...] | None:
-            if stop is not None and stop.is_set():
-                stopped.set()
-                return None
+        def fetch(key: str, feed: _Feed, limit: float) -> tuple[Release, ...] | bool:
+            """The releases, or else whether the indexer is to blame for none."""
+
+            what = "RSS feed read"
+            if feed.domain != VIDEO_DOMAIN:
+                what += f" of categories {','.join(map(str, feed.request.categories))}"
             try:
-                limit = self._indexers.answer_limit(key, FEED_DEADLINE)
-                recent = self._indexers.recent_with_timeout(key, request, limit)
+                return self._indexers.recent_with_timeout(key, feed.request, limit)
             except PluginStarting:
-                return None
+                return False
             except PluginUnavailable as error:
                 # Host-caused, so no back-off.
                 logger.warning(
-                    "indexer %r was unavailable for the RSS feed read: %s",
+                    "indexer %r was unavailable for the %s: %s",
                     self._indexers.display_name(key),
+                    what,
                     error,
                 )
-                return None
+                return False
             except TimeoutError:
                 logger.warning(
-                    "indexer %r did not answer the RSS feed read in time",
+                    "indexer %r did not answer the %s in time",
                     self._indexers.display_name(key),
+                    what,
                 )
             except Exception as error:  # noqa: BLE001 -- one indexer never ends the pass
-                logger.warning("%s (RSS feed read)", strip_urls(str(error)))
-            else:
-                self._indexers.record_success(key)
-                return recent
-            self._indexers.record_failure(key)
-            return None
+                logger.warning("%s (%s)", strip_urls(str(error)), what)
+            return True
 
-        releases: list[tuple[Release, str]] = []
-        seen: set[tuple[str, str]] = set()
+        def read(key: str) -> list[tuple[str, tuple[Release, ...]]] | None:
+            if stop is not None and stop.is_set():
+                stopped.set()
+                return None
+            limit = self._indexers.answer_limit(key, FEED_DEADLINE)
+            serving = feeds
+            if len(feeds) > 1:
+                # A feed of kinds the indexer declines would send nothing, and
+                # that must not count as an answer.
+                serving = [
+                    feed
+                    for feed in feeds
+                    if any(self._indexers.searches(key, kind) for kind in feed.kinds)
+                ]
+            found: list[tuple[str, tuple[Release, ...]]] = []
+            # The first feed decides the back-off; a later one's failure is
+            # only logged.
+            for position, feed in enumerate(serving):
+                if position and stop is not None and stop.is_set():
+                    stopped.set()
+                    break
+                recent = fetch(key, feed, limit)
+                if not isinstance(recent, bool):
+                    found.append((feed.domain, recent))
+                    if not position:
+                        self._indexers.record_success(key)
+                elif not position:
+                    if recent:
+                        self._indexers.record_failure(key)
+                    break
+            return found or None
+
+        releases: list[tuple[Release, str, str]] = []
+        seen: set[tuple[str, str, str]] = set()
         answered = 0
         # Every feed at once, kept in source order (as in search).
-        for key, recent in zip(sources, self._indexer_slots.fan_out(sources, read), strict=True):
-            if recent is None:
+        for key, found in zip(sources, self._indexer_slots.fan_out(sources, read), strict=True):
+            if found is None:
                 continue
             answered += 1
-            for release in recent:
-                identity = (release.protocol, release.download_url)
-                if identity not in seen:
-                    seen.add(identity)
-                    releases.append((release, key))
+            for domain, recent in found:
+                for release in recent:
+                    identity = (release.protocol, release.download_url, domain)
+                    if identity not in seen:
+                        seen.add(identity)
+                        releases.append((release, key, domain))
         return releases, answered, "stopped by shutdown" if stopped.is_set() else ""
 
     def _groups(
-        self, modules: Mapping[str, AcquirableModule], releases: Sequence[tuple[Release, str]]
+        self,
+        modules: Mapping[str, AcquirableModule],
+        releases: Sequence[tuple[Release, str]],
+        domains: Sequence[str] = (),
     ) -> tuple[
         dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]],
         dict[LibraryTarget, Availability],
     ]:
         """Releases whose preferred reading covers only wanted, idle items, by item set.
+
+        ``domains`` names, per release, the quality domain whose feed brought
+        it: only that domain's titles may claim it.
 
         A target its module holds back as not yet available is left out, as
         upstream's RSS sync refuses a movie before its minimum availability
@@ -350,11 +421,14 @@ class RssSync:
         verdicts: dict[LibraryTarget, Availability | None] = {}
         selections: dict[frozenset[int], frozenset[str]] = {}
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
-        for release, source in releases:
+        for index, (release, source) in enumerate(releases):
             try:
                 claims = coordinator.resolve(release.title, categories=release.categories)
                 enabled_claims = frozenset(
-                    claim for claim in claims if self._acquisition_enabled(claim.target.owner)
+                    claim
+                    for claim in claims
+                    if self._acquisition_enabled(claim.target.owner)
+                    and (not domains or modules[claim.target.owner].reader.domain == domains[index])
                 )
                 targets = {claim.target for claim in enabled_claims}
                 if len(targets) != 1:

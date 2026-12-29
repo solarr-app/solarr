@@ -20,6 +20,7 @@ from solarr.plugins import discover_metadata_providers
 from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
+    MetadataAlternateTitle,
     MetadataCollection,
     MetadataCredit,
     MetadataIdentifier,
@@ -172,6 +173,7 @@ def test_audible_lookup_maps_full_recording_metadata(server_url: str) -> None:
             "product": {
                 "asin": "B08G9PRS1K",
                 "title": "Project Hail Mary",
+                "subtitle": "A Novel",
                 "language": "english",
                 "release_date": "2021-05-04",
                 "publisher_summary": "<p>Alone in <b>space</b> &amp; time.</p>",
@@ -233,6 +235,9 @@ def test_audible_lookup_maps_full_recording_metadata(server_url: str) -> None:
     assert bare == prefixed
     assert prefixed.kind is MetadataKind.AUDIOBOOK
     assert prefixed.title == "Project Hail Mary"
+    assert prefixed.alternate_titles == (
+        MetadataAlternateTitle("Project Hail Mary: A Novel", "audible"),
+    )
     assert prefixed.identifiers == (MetadataIdentifier("audible", "com:B08G9PRS1K"),)
     assert prefixed.original_language == "english"
     assert prefixed.year == 2021

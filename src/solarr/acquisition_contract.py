@@ -94,6 +94,11 @@ class MediaFeed(Protocol):
         """The Newznab category families this module's releases are posted under."""
         ...
 
+    @property
+    def feed_kinds(self) -> tuple[str, ...]:
+        """The search kinds (``IndexerQuery.kind``) this module's queries state."""
+        ...
+
 
 class AcquirableModule(MediaTypeModule, MediaNaming, MediaRuntime, MediaFeed, Protocol):
     """A media module that can claim releases, name imports, state runtime and

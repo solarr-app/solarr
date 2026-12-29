@@ -60,7 +60,9 @@ NO_CATEGORIES = "none"
 # tracker and is never synced. A field upstream has but did not send, or sent
 # malformed, does not belong here: it falls back to the adapter's default.
 # Nor do the categories of a kind the surface never searches, which are always off.
-INEXPRESSIBLE = frozenset({"timeout"})
+INEXPRESSIBLE = frozenset({"timeout", "audiobook_categories"})
+# A synced indexer searches no audiobooks until a person sets their categories.
+CREATION_DEFAULTS: Mapping[str, str] = {"audiobook_categories": NO_CATEGORIES}
 # Each surface's category fields by the search kind configuration field they
 # fill. A kind the surface's application never searches is turned
 # off: a Sonarr-synced indexer was never asked for a movie, and the
@@ -121,6 +123,7 @@ def _translate(surface: str, document: Mapping[str, Any]) -> IndexerRequest:
         json.dumps(_without_secret(document), sort_keys=True),
         _enabled(document),
         INEXPRESSIBLE,
+        CREATION_DEFAULTS,
     )
 
 

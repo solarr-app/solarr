@@ -243,6 +243,20 @@ export function mediaKindLabel(t: Translate, kind: string): string {
   return key === undefined ? kind : t(key)
 }
 
+/** Words for switching an optional kind; a kind without its own is named by `mediaKindLabel`. */
+const optionalKindKeys: Readonly<Record<string, { label: MessageKey; hint: MessageKey }>> = {
+  audiobook: { hint: 'mediaKind.audiobook.hint', label: 'mediaKind.audiobook.optional' },
+}
+
+export function optionalKindLabel(t: Translate, kind: string): string {
+  const keys = optionalKindKeys[kind]
+  return keys === undefined ? mediaKindLabel(t, kind) : t(keys.label)
+}
+
+export function optionalKindHint(t: Translate, kind: string): string {
+  return t(optionalKindKeys[kind]?.hint ?? 'mediaKind.optional.hint')
+}
+
 export function qualityDomainLabel(t: Translate, domain: string): string {
   const key = qualityDomainKeys[domain]
   return key === undefined ? domain : t(key)

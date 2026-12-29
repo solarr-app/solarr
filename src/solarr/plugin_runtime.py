@@ -23,6 +23,7 @@ from solarr_plugin_api import (
     DownloadClientInspection,
     DownloadClientListing,
     IncrementalMetadataProvider,
+    KindScopedIndexer,
     MetadataUpdates,
     ReleaseFetchError,
     SeedingIndexer,
@@ -98,6 +99,8 @@ class AdapterRuntime:
             return None
         elif method == "minimum_seeders" and not isinstance(adapter, SeedingIndexer):
             return 0
+        elif method == "searches" and not isinstance(adapter, KindScopedIndexer):
+            return True
         elif method == "updated_since" and not isinstance(adapter, IncrementalMetadataProvider):
             return MetadataUpdates(None)
         operation = cast(Callable[..., object], getattr(adapter, method))

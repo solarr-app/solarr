@@ -531,7 +531,10 @@ export function importWaits(row: Pick<QueueRow, 'importFailures' | 'state'>): bo
  * claimed this target is not, because importing it would file the wrong file.
  */
 export type ReleaseCandidateRow = {
+  /** What a grab names it by. The host issues a new one at each search. */
   id: string
+  /** Which release this is from one search to the next, for the row it is drawn in. */
+  identity: string
   title: string
   infoUrl: string | null
   size: number | null
@@ -771,6 +774,9 @@ export type MediaKindRow = {
   presentationKind: string
   qualityDomain: string
   acquisitionEnabled: boolean
+  /** Whether the host has the kind switched on; only an optional one can be off. */
+  enabled: boolean
+  optional: boolean
 }
 
 export type CustomFormatRow = {
@@ -1109,7 +1115,27 @@ export function toQueueRow(row: QueueRowResponse): QueueRow {
   }
 }
 
-export function toReleaseCandidate(row: ReleaseCandidateResponse): ReleaseCandidateRow {
+/** Every release of one search, told apart by what an indexer says of it. */
+export function toReleaseCandidates(
+  rows: readonly ReleaseCandidateResponse[],
+): ReleaseCandidateRow[] {
+  const seen = new Map<string, number>()
+  return rows.map((row) => {
+    const said = JSON.stringify([
+      row.indexer_name,
+      row.title,
+      row.size,
+      row.published,
+      row.info_url,
+    ])
+    // Listed twice over, the two keep their order.
+    const nth = seen.get(said) ?? 0
+    seen.set(said, nth + 1)
+    return { ...toReleaseCandidate(row), identity: `${said}#${nth}` }
+  })
+}
+
+function toReleaseCandidate(row: ReleaseCandidateResponse): Omit<ReleaseCandidateRow, 'identity'> {
   return {
     accepted: row.accepted,
     acquisition: row.acquisition ?? null,
@@ -1296,7 +1322,9 @@ function toSpecification(row: SpecificationResponse): SpecificationRow {
 export function toMediaKind(row: MediaKindResponse): MediaKindRow {
   return {
     acquisitionEnabled: row.acquisition_enabled,
+    enabled: row.enabled,
     id: row.id,
+    optional: row.optional,
     presentationKind: row.presentation_kind,
     qualityDomain: row.quality_domain,
   }

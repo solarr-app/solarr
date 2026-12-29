@@ -23,6 +23,7 @@ from .claims import (
     ClaimScopedModule,
     FutureScopedModule,
     ImportScopedModule,
+    ImportVerifyingModule,
     LibraryTarget,
     LostFileModule,
     MediaClaim,
@@ -31,6 +32,7 @@ from .claims import (
     MonitoringChange,
     TargetEvaluation,
     TargetProvenance,
+    UnitVerdict,
     WantedExclusions,
     WantedScopedModule,
 )
@@ -62,7 +64,13 @@ from .presentation import (
     sort_key,
     unreleased,
 )
-from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, VideoReleaseReader
+from .reader import (
+    DEFAULT_VIDEO_READER,
+    FolderReader,
+    ReleaseReader,
+    ReleaseReading,
+    VideoReleaseReader,
+)
 from .tv import NAMING as TV_NAMING
 from .tv import (
     EpisodeChoice,
@@ -100,10 +108,12 @@ __all__ = [
     "EpisodeChoice",
     "EpisodeRecord",
     "FileFacts",
+    "FolderReader",
     "FutureScopedModule",
     "ImportLayout",
     "ImportScopedModule",
     "ImportUnit",
+    "ImportVerifyingModule",
     "ItemGroup",
     "ItemPresentation",
     "LibraryFactsModule",
@@ -137,6 +147,7 @@ __all__ = [
     "TvRecord",
     "UnitCompleteness",
     "UnitPart",
+    "UnitVerdict",
     "VideoContentClassifier",
     "VideoReleaseReader",
     "WantedExclusions",

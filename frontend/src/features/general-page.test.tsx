@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { mediaKinds, mediaKindsWithoutAudiobooks } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { GeneralPage } from './general-page'
 
@@ -196,4 +197,86 @@ test('by keyboard, regenerating opens on Cancel and keeps focus on its trigger w
   expect(trigger).toHaveFocus()
   expect(trigger).not.toHaveAttribute('aria-disabled')
   expect(regenerations(requests)).toHaveLength(1)
+})
+
+const HINT =
+  'Find, download and organize audiobooks. Turning this off hides them and deletes nothing.'
+
+const apiKey = () => Response.json({ api_key: OLD, source: 'generated' })
+
+test('each optional kind has a switch, saved on request', async () => {
+  let kinds = mediaKindsWithoutAudiobooks
+  const requests = stubHost({
+    'GET /api/v1/settings/api-key': apiKey,
+    'GET /api/v1/media-kinds': () => Response.json(kinds),
+    'PUT /api/v1/media-kinds/audiobook': () => {
+      kinds = mediaKinds
+      return Response.json(mediaKinds[2])
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderGeneral()
+
+  const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
+  expect(audiobooks).not.toBeChecked()
+  expect(audiobooks).toHaveAccessibleDescription(HINT)
+  // Only what can be switched off has a switch.
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  const save = screen.getByRole('button', { name: 'Save' })
+  expect(save).toBeDisabled()
+  await expectNoAccessibilityViolations(container)
+
+  await user.click(audiobooks)
+  await user.click(save)
+
+  expect(await screen.findByText('Setting saved.')).toBeInTheDocument()
+  expect(audiobooks).toBeChecked()
+  const writes = requests.filter((request) => request.method === 'PUT')
+  expect(writes).toHaveLength(1)
+  expect(await writes[0]?.json()).toEqual({ enabled: true })
+  // What depends on kinds is read again without a reload.
+  await waitFor(() =>
+    expect(
+      requests.filter((request) => new URL(request.url).pathname === '/api/v1/media-kinds'),
+    ).toHaveLength(2),
+  )
+})
+
+test('a refused switch says so and keeps the choice', async () => {
+  stubHost({
+    'GET /api/v1/settings/api-key': apiKey,
+    'GET /api/v1/media-kinds': () => Response.json(mediaKinds),
+    'PUT /api/v1/media-kinds/audiobook': () =>
+      Response.json({ detail: 'the host said no' }, { status: 500 }),
+  })
+  const user = userEvent.setup()
+  renderGeneral()
+
+  const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
+  await user.click(audiobooks)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('the host said no')
+  expect(audiobooks).not.toBeChecked()
+})
+
+test('an optional kind with no words of its own is still switchable', async () => {
+  stubHost({
+    'GET /api/v1/settings/api-key': apiKey,
+    'GET /api/v1/media-kinds': () =>
+      Response.json([{ ...mediaKinds[2], id: 'comic', presentation_kind: 'comic' }]),
+  })
+  renderGeneral()
+
+  const comic = await screen.findByRole('checkbox', { name: 'comic' })
+  expect(comic).toHaveAccessibleDescription('Turning this off hides it and deletes nothing.')
+})
+
+test('a role without settings.manage is offered no switch', async () => {
+  const requests = stubHost({})
+  renderGeneral('editor')
+
+  expect(await screen.findByText("Your role can't do this")).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(requests).toHaveLength(0)
 })

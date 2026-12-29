@@ -197,6 +197,7 @@ from .manual_import_scan_response import ManualImportScanResponse
 from .media_analysis_body import MediaAnalysisBody
 from .media_analysis_response import MediaAnalysisResponse
 from .media_facts_response import MediaFactsResponse
+from .media_kind_body import MediaKindBody
 from .media_kind_response import MediaKindResponse
 from .metadata_alternate_title_response import MetadataAlternateTitleResponse
 from .metadata_candidate_response import MetadataCandidateResponse
@@ -568,6 +569,7 @@ __all__ = (
     "MediaAnalysisBody",
     "MediaAnalysisResponse",
     "MediaFactsResponse",
+    "MediaKindBody",
     "MediaKindResponse",
     "MetadataAlternateTitleResponse",
     "MetadataCandidateResponse",

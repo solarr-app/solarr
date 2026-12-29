@@ -30,12 +30,14 @@ from solarr.media import (
     TitleAlias,
     TvModule,
     TvRecord,
+    distinct_aliases,
 )
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY
 from solarr.transaction import holds_uncommitted, store_session
 from solarr_parser import InterpretationShape, normalize_title
 
 from .generation import CATALOG, TARGET_REVISIONS, changed_targets, read_generation
+from .metadata import alternate_titles
 from .projection import (
     EPISODE,
     MOVIE,
@@ -1034,6 +1036,7 @@ class LibraryStore:
                 .order_by(AudiobookEditionNarratorRow.position)
             ).all()
         )
+        alternates = alternate_titles(session, owner, select(TargetRow.target_key).where(selected))
         records: list[tuple[int, AudiobookRecord]] = []
         for row in targets:
             target = LibraryTarget(owner, row.target_key)
@@ -1058,7 +1061,7 @@ class LibraryStore:
                     AudiobookRecord(
                         target,
                         row.title,
-                        (),
+                        distinct_aliases(row.title, alternates.get(row.target_key, ())),
                         row.year,
                         built_editions,
                         author=", ".join(authors.get(row.id, ())),

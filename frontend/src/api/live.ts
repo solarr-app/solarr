@@ -73,6 +73,7 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
       return ['activity']
     case 'calendar':
     case 'history':
+    case 'media-kinds':
     case 'library':
     case 'queue':
       // The prefix, not the exact key: these reads are keyed by their filters
@@ -83,17 +84,38 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
   }
 }
 
+/** The keys a scope's notice reaches besides its own. */
+const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
+  activity: [['search-operations']],
+  // Every other read that leaves out a kind switched off. The host publishes
+  // this one scope for a switch, so the list is kept here alone.
+  'media-kinds': [
+    ['library'],
+    ['calendar'],
+    ['history'],
+    ['activity'],
+    ['search-operations'],
+    ['wanted'],
+    ['blocklist'],
+    ['naming'],
+    ['metadata-search'],
+    // The first switch-on can add a metadata source.
+    ['providers', 'metadata-provider'],
+  ],
+}
+
 /**
  * Every key one notice invalidates.
  *
  * A search starting or ending is published as activity, and the pages that
  * report on searches read them under a key of their own. Without the second
- * key they learn of a finish only from a poll.
+ * key they learn of a finish only from a poll. A media kind switching likewise
+ * changes reads that no other scope names.
  */
 export function changeQueryKeys(notice: ChangeEventResponse): readonly (readonly unknown[])[] {
   const queryKey = changeQueryKey(notice)
   if (queryKey === null) return []
-  return notice.scope === 'activity' ? [queryKey, ['search-operations']] : [queryKey]
+  return [queryKey, ...(alsoStale[notice.scope] ?? [])]
 }
 
 /**

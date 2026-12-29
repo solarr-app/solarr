@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -64,6 +64,28 @@ class SupersededAcquisitionError(RuntimeError):
         self.acquisition_id = acquisition_id
         self.canonical_id = canonical_id
         super().__init__("this download was superseded by a newer attempt")
+
+
+def none_about(
+    column: ColumnElement[int], owners: Collection[str]
+) -> tuple[ColumnElement[bool], ...]:
+    """Conditions leaving out rows whose acquisition ``column`` is about one of ``owners``.
+
+    An acquisition removed since is still known by what removing it left behind.
+    No condition at all when ``owners`` is empty.
+    """
+
+    if not owners:
+        return ()
+    named = sorted(owners)
+    return (
+        column.not_in(select(AcquisitionRow.id).where(AcquisitionRow.owner.in_(named))),
+        column.not_in(
+            select(RemovedAcquisitionRow.acquisition_id).where(
+                RemovedAcquisitionRow.owner.in_(named)
+            )
+        ),
+    )
 
 
 class AcquisitionStore:
@@ -396,7 +418,11 @@ class AcquisitionStore:
             return len(chosen)
 
     def summaries(
-        self, target: LibraryTarget | None = None, *, superseded: bool = False
+        self,
+        target: LibraryTarget | None = None,
+        *,
+        superseded: bool = False,
+        excluding: Collection[str] = (),
     ) -> tuple[AcquisitionSummary, ...]:
         """Summaries in id order, without a record's rejections or files.
 
@@ -404,6 +430,8 @@ class AcquisitionStore:
         """
 
         selected: list[ColumnElement[bool]] = []
+        if excluding:
+            selected.append(AcquisitionRow.owner.not_in(sorted(excluding)))
         if not superseded:
             selected.append(AcquisitionRow.superseded_by.is_(None))
         if target is not None:
@@ -599,10 +627,16 @@ class AcquisitionStore:
                         )
             return {"applied": apply, "groups": groups, "conflicts": conflicts}
 
-    def history(self, acquisition_id: str | None = None) -> tuple[AcquisitionTransition, ...]:
+    def history(
+        self, acquisition_id: str | None = None, *, excluding: Collection[str] = ()
+    ) -> tuple[AcquisitionTransition, ...]:
         """Every recorded transition, oldest first, optionally for one acquisition."""
 
-        statement = select(AcquisitionHistoryRow).order_by(AcquisitionHistoryRow.id)
+        statement = (
+            select(AcquisitionHistoryRow)
+            .where(*none_about(AcquisitionHistoryRow.__table__.c.acquisition_id, excluding))
+            .order_by(AcquisitionHistoryRow.id)
+        )
         if acquisition_id is not None:
             statement = statement.where(
                 AcquisitionHistoryRow.acquisition_id == self._identifier(acquisition_id)

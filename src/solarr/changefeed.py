@@ -44,6 +44,7 @@ from solarr.events import (
     EventSubscription,
     ImportCompleted,
     ItemFileChanged,
+    MediaKindSwitched,
     SearchOperationChanged,
     TargetAdded,
     TargetMonitoringChanged,
@@ -84,6 +85,8 @@ class ChangeScope(StrEnum):
     #: nudge like every other scope: the events themselves are fetched from
     #: that read, so they have one source and one path (ADR-0037 amendment).
     ACTIVITY = "activity"
+    #: An optional kind was switched: the kinds, and the lists they narrow.
+    MEDIA_KINDS = "media-kinds"
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,6 +301,10 @@ def publish_changes(events: EventBus, feed: ChangeFeed) -> tuple[EventSubscripti
     making every write announce it twice is how the two drift apart.
     """
 
+    def switched(_event: MediaKindSwitched) -> None:
+        # Which reads leave out an off kind is the client's to know.
+        feed.publish((ChangeScope.MEDIA_KINDS,))
+
     def announce[EventT: DomainEvent](
         event_type: type[EventT],
         scopes: tuple[ChangeScope, ...],
@@ -309,6 +316,7 @@ def publish_changes(events: EventBus, feed: ChangeFeed) -> tuple[EventSubscripti
         return events.subscribe(event_type, handler)
 
     return (
+        events.subscribe(MediaKindSwitched, switched),
         announce(TargetAdded, _TARGET_SHAPE, lambda event: event.record.target),
         announce(TargetRemoved, _TARGET_SHAPE, lambda event: event.target),
         announce(TargetMonitoringChanged, _TARGET_SHAPE, lambda event: event.target),

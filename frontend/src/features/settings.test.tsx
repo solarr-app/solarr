@@ -665,7 +665,7 @@ test('a finished host’s settings landing page has no setup checklist', async (
 
   expect(await screen.findByRole('region', { name: 'Essentials' })).toBeInTheDocument()
   // Every read answered, and the answer was "finished".
-  await waitFor(() => expect(requests).toHaveLength(5))
+  await waitFor(() => expect(requests).toHaveLength(6))
   await waitFor(() => expect(screen.queryByTestId('setup-checklist')).not.toBeInTheDocument())
   expect(screen.queryByRole('region', { name: 'Finish setting up' })).not.toBeInTheDocument()
 })

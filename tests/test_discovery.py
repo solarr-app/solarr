@@ -34,7 +34,7 @@ from solarr_plugin_api import (
 )
 from tests.test_metadata_provider_conformance import _TvdbHandler
 
-from .conftest import entry_point, serve
+from .conftest import enable_audiobooks, entry_point, serve
 
 HEADERS = {"X-Api-Key": "api-secret"}
 
@@ -58,6 +58,7 @@ def client(tmp_path: Path, any_root_folder: None) -> Any:
     """A host whose only metadata provider is the controlled two-kind one."""
 
     provider = _provider()
+    enable_audiobooks(tmp_path / "library.db")
     with TestClient(
         create_app(
             tmp_path / "library.db",
@@ -155,6 +156,7 @@ def test_a_kind_without_a_configured_provider_is_named_rather_than_silently_empt
     """A movie-only host says so instead of answering "nothing matched"."""
 
     provider = entry_point("tmdb", "solarr.builtins.tmdb:definition", "solarr.metadata_providers")
+    enable_audiobooks(tmp_path / "library.db")
     with TestClient(
         create_app(
             tmp_path / "library.db",
@@ -578,6 +580,7 @@ def test_a_host_without_an_audiobook_source_is_told_so_and_can_add_audible(
             ),
         )
     )
+    enable_audiobooks(tmp_path / "library.db")
     with TestClient(
         create_app(
             tmp_path / "library.db",

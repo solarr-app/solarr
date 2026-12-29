@@ -7,7 +7,7 @@ import { noPageViews } from '../api/queries'
 import { librarySearchDefaults, type AddSearch } from '../routing/state'
 import { resolveLibrary } from '../routing/remembered'
 import { expectNoAccessibilityViolations } from '../test/axe'
-import { mediaKinds } from '../test/media-kinds'
+import { mediaKinds, mediaKindsWithoutAudiobookSearch } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { AddPage, candidateExternalLink } from './add-page'
 import { LibraryPage } from './library-page'
@@ -899,10 +899,11 @@ test('an audiobook is told apart by who wrote and read it, and links to Audible'
   )
 })
 
-test('an audiobook add offers only audiobook profiles and no search', async () => {
+test('an audiobook add offers only audiobook profiles and no search where none is run', async () => {
   let body: unknown
   const { requests } = stubHost({
     ...destinations,
+    '/api/v1/media-kinds': json(mediaKindsWithoutAudiobookSearch),
     '/api/v1/library': async (request) => {
       body = await request.json()
       return Response.json(
@@ -932,12 +933,86 @@ test('an audiobook add offers only audiobook profiles and no search', async () =
     'Spoken',
   ])
   await userEvent.keyboard('{Escape}')
-  // Nothing searches for audiobooks yet, so no search is offered or started.
+  // This host searches for no audiobook, so no search is offered or started.
   expect(screen.queryByRole('checkbox', { name: /Search/ })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
   expect(await screen.findByText('Added to your library.')).toBeInTheDocument()
   expect(body).toMatchObject({ kind: 'audiobook', profile: 'spoken' })
   expect(requests.filter((request) => request.url.includes('search-operations'))).toHaveLength(0)
+})
+
+test('an audiobook add offers to search for the book and starts that search', async () => {
+  const searches: unknown[] = []
+  stubHost({
+    ...destinations,
+    '/api/v1/library': json(
+      {
+        created: true,
+        key: 'dune',
+        kind: 'audiobook',
+        owner: 'audiobook',
+        target: 'audiobook/dune',
+      },
+      201,
+    ),
+    '/api/v1/library/audiobook/dune': json({
+      aired: null,
+      assigned_profile: null,
+      availability: null,
+      details: { added: null, monitored: true, path: '/library/Dune' },
+      effective_profile: 'spoken',
+      file_count: 0,
+      item_count: 1,
+      items: [
+        {
+          acquisition: null,
+          dated: null,
+          file: null,
+          group: null,
+          key: 'default',
+          label: 'Dune',
+          monitored: true,
+          ordering: [0],
+          unreleased: false,
+          wanted_reason: 'missing',
+        },
+      ],
+      key: 'dune',
+      kind: 'audiobook',
+      metadata: null,
+      missing_count: 1,
+      monitored: true,
+      owner: 'audiobook',
+      poster: false,
+      release: null,
+      sort_title: 'dune',
+      tag_ids: [],
+      target: 'audiobook/dune',
+      title: 'Dune',
+      year: 2007,
+    }),
+    '/api/v1/metadata/search': json({ candidates: [dune], term: 'dune', unavailable: [] }),
+    '/api/v1/quality-profiles': json([webProfile, audiobookProfile]),
+    '/api/v1/search-operations': async (request) => {
+      if (request.method !== 'POST') return Response.json([])
+      searches.push(await request.json())
+      return Response.json({ id: 'search-1', state: 'queued', target: 'audiobook/dune' })
+    },
+  })
+
+  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/add',
+  })
+  await choose('Add Dune (2007)')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Search for it now' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+
+  expect(
+    await screen.findByText('Added to your library. Searching for it now.'),
+  ).toBeInTheDocument()
+  expect(searches).toEqual([
+    expect.objectContaining({ items: ['default'], target: 'audiobook/dune' }),
+  ])
 })
 
 test('an audiobook add says which quality profile is missing and links to add one', async () => {

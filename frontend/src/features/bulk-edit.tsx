@@ -1,11 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { mediaKindsQuery, qualityProfilesQuery } from '../api/queries'
 import type { LibraryRow } from '../api/reads'
 import { useBulkEdit, type BulkEditInput } from '../api/mutations'
 import { useStartRemoval } from '../api/removals'
-import { domainOfOwner, profilesFor } from './media-kinds'
+import { profilesFor, useDomainOfOwner, useShownProfiles } from './media-kinds'
 import { WriteState } from './write-state'
 import { useTranslate } from '../i18n/i18n-context'
 import {
@@ -45,7 +43,7 @@ type ProfileChoice = 'unchanged' | 'default' | (string & {})
 
 export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelProps) {
   const t = useTranslate()
-  const profiles = useQuery(qualityProfilesQuery())
+  const profiles = useShownProfiles()
   const edit = useBulkEdit()
   const removal = useStartRemoval()
   const [monitoring, setMonitoring] = useState<Monitoring>('unchanged')
@@ -54,8 +52,8 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
   const [editing, setEditing] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
   // A profile grades one quality domain, so it cannot be given across two.
-  const kinds = useQuery(mediaKindsQuery())
-  const domains = [...new Set(selection.map((row) => domainOfOwner(kinds.data, row.owner)))]
+  const domainOfOwner = useDomainOfOwner()
+  const domains = [...new Set(selection.map((row) => domainOfOwner(row.owner)))]
   const mixed = domains.length > 1
 
   const change = input(selection, monitoring, mixed ? 'unchanged' : profile)

@@ -144,6 +144,8 @@ class DiscoveryService:
         held: HeldTargets,
         *,
         path_in_use: Callable[[str], bool] | None = None,
+        enabled: Callable[[str], bool] = lambda _owner: True,
+        require_enabled: Callable[[str], None] = lambda _owner: None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if not kinds:
@@ -153,13 +155,18 @@ class DiscoveryService:
         self._kinds = dict(kinds)
         self._held = held
         self._path_in_use = path_in_use
+        self._enabled = enabled
+        self._require_enabled = require_enabled
         self._now = now
 
     @property
     def kinds(self) -> tuple[str, ...]:
-        """Every kind this host can search and add, in registration order."""
+        """Every kind this host can search and add now, in registration order."""
 
-        return tuple(kind.value for kind in self._kinds)
+        return tuple(kind.value for kind in self._on())
+
+    def _on(self) -> tuple[MetadataKind, ...]:
+        return tuple(kind for kind, binding in self._kinds.items() if self._enabled(binding.owner))
 
     def search(
         self,
@@ -230,6 +237,7 @@ class DiscoveryService:
         monitor: str | None = None,
     ) -> AddedTarget:
         binding = self._binding(kind)
+        self._require_enabled(binding.owner)
         choices = binding.monitoring_choices or {}
         if monitor is not None and monitor not in choices:
             raise ValueError(
@@ -291,10 +299,12 @@ class DiscoveryService:
 
     def _requested(self, kinds: Sequence[str]) -> tuple[MetadataKind, ...]:
         if not kinds:
-            return tuple(self._kinds)
+            return self._on()
         resolved: list[MetadataKind] = []
         for name in dict.fromkeys(kinds):
-            resolved.append(self._kind(name))
+            kind = self._kind(name)
+            self._require_enabled(self._kinds[kind].owner)
+            resolved.append(kind)
         return tuple(resolved)
 
     def _kind(self, name: str) -> MetadataKind:

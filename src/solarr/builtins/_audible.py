@@ -17,6 +17,7 @@ from urllib.parse import quote
 from urllib.request import Request
 
 from solarr_plugin_api import (
+    MetadataAlternateTitle,
     MetadataCandidate,
     MetadataCollection,
     MetadataCredit,
@@ -167,10 +168,14 @@ class AudibleMetadataProvider:
         poster = _largest_image(product.get("product_images"))
         runtime = integer_value(product.get("runtime_length_min"))
         rating = _rating(product.get("rating"))
+        subtitle = text_value(product.get("subtitle"))
         return MetadataResult(
             MetadataKind.AUDIOBOOK,
             title,
             (MetadataIdentifier("audible", f"{self._region}:{product_asin}"),),
+            alternate_titles=(
+                (MetadataAlternateTitle(f"{title}: {subtitle}", "audible"),) if subtitle else ()
+            ),
             original_language=text_value(product.get("language")),
             year=released.year if released is not None else None,
             overview=_plain_text(

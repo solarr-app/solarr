@@ -26,7 +26,7 @@ class PluginManifestResponse:
         config_schema_version (int):
         configuration_schema (PluginManifestResponseConfigurationSchema): The plugin's configuration as a JSON Schema
             2020-12 object: string properties in the order a form asks for them, with title, description, examples, default,
-            writeOnly for secrets and oneOf/const for choices.
+            writeOnly for secrets, oneOf/const for choices and media_kind for a field only one media kind uses.
         contract_version (int):
         display_name (None | str):
         implementation_version (str):

@@ -1665,6 +1665,8 @@ async function libraryRemoval(page) {
       file: detailFile ? {
         format_score: 0,
         item: 's01e01',
+        incomplete: false,
+        parts: [],
         path: '/media/detail-show/s01e01.mkv',
         quality: 'webdl-1080p',
         release_title: 'Detail.Show.S01E01',

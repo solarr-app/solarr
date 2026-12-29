@@ -113,7 +113,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         required = frozenset({"search", request.kind.value})
         keys = self.capable_keys(required)
         if not keys:
-            absent = LookupError if self._has_enabled_source(required) else NoMetadataSource
+            absent = (
+                LookupError
+                if self._has_enabled_source(required, unknown=True)
+                else NoMetadataSource
+            )
             raise absent(
                 f"no enabled metadata provider is configured for {request.kind.value} search"
             )
@@ -141,10 +145,11 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
             raise failure
         return tuple(found)
 
-    def _has_enabled_source(self, required: frozenset[str]) -> bool:
+    def _has_enabled_source(self, required: frozenset[str], *, unknown: bool) -> bool:
         """Whether an instance somebody enabled covers ``required``, running or not.
 
-        One whose plugin is gone says nothing of what it covered, so it counts.
+        One whose plugin is gone says nothing of what it covered: it answers
+        ``unknown``.
         """
 
         for instance in self._store.list():
@@ -153,10 +158,20 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
             try:
                 manifest = self._registry.manifest(instance.plugin_id)
             except LookupError:
-                return True
+                if unknown:
+                    return True
+                continue
             if required <= manifest.capabilities:
                 return True
         return False
+
+    def has_source(self, capability: str) -> bool:
+        """Whether an enabled instance is known to serve ``capability``, running or not.
+
+        One whose plugin is gone is not known to, so it does not.
+        """
+
+        return self._has_enabled_source(frozenset({capability}), unknown=False)
 
     def resolve(self, request: MetadataLookup) -> MetadataResult | None:
         """Resolve through configured providers in priority order declaring the exact capability set."""

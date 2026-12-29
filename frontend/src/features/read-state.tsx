@@ -11,6 +11,8 @@ export type ReadStateProps<TData> = {
   error: unknown
   data: TData | undefined
   onRetry: () => void
+  /** What a person can do about a failure besides retrying, beside the retry. */
+  action?: ReactNode
   /**
    * Shape the pending state takes: the content it stands in for (rows of a
    * list or table, a poster grid, a title's header), or the one-line pending
@@ -34,6 +36,7 @@ export type ReadStateProps<TData> = {
  * slot, so its coming and going never remounts the content.
  */
 export function ReadState<TData>({
+  action,
   children,
   data,
   error,
@@ -46,7 +49,11 @@ export function ReadState<TData>({
   const failure = useFailureMessage()
   const refusal =
     error === null || error === undefined ? null : (
-      <ErrorState description={failure(error, t('state.error.title'))} onRetry={onRetry} />
+      <ErrorState
+        action={action}
+        description={failure(error, t('state.error.title'))}
+        onRetry={onRetry}
+      />
     )
   if (refusal !== null && data === undefined) return refusal
   if (isPending || data === undefined) {

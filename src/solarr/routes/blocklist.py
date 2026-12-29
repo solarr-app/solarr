@@ -61,7 +61,11 @@ def build_router() -> APIRouter:
     ) -> dict[str, object]:
         """Every blocked release, newest first, optionally for one target."""
 
-        entries = host.blocklist.list(parse_target(target) if target else None)
+        entries = (
+            host.blocklist.list(parse_target(target))
+            if target
+            else host.blocklist.list(excluding=host.media_types.disabled_owners())
+        )
         answer = paged(entries, page, page_size)
         names = cache(host.reads.named)
         indexer_name = cache(host.indexers.display_name)

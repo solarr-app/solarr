@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import UTC
 from typing import cast
@@ -81,10 +81,14 @@ class BlocklistStore:
                 raise LookupError(f"unknown blocklist entry: {entry_id!r}")
             return self._value(row)
 
-    def list(self, target: LibraryTarget | None = None) -> tuple[BlocklistEntry, ...]:
-        """Every entry, newest first, optionally for one target."""
+    def list(
+        self, target: LibraryTarget | None = None, *, excluding: Collection[str] = ()
+    ) -> tuple[BlocklistEntry, ...]:
+        """Every entry, newest first, optionally for one target or leaving owners out."""
 
         statement = select(ReleaseBlocklistRow).order_by(ReleaseBlocklistRow.id.desc())
+        if excluding:
+            statement = statement.where(ReleaseBlocklistRow.owner.not_in(sorted(excluding)))
         if target is not None:
             statement = statement.where(
                 ReleaseBlocklistRow.owner == target.owner,

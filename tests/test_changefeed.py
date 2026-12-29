@@ -28,6 +28,7 @@ from solarr.events import (
     EventBus,
     ImportCompleted,
     ItemFileChanged,
+    MediaKindSwitched,
     SearchOperationChanged,
     TargetAdded,
     TargetMonitoringChanged,
@@ -106,6 +107,18 @@ def test_a_target_appearing_or_leaving_invalidates_every_read_that_lists_it() ->
             (ChangeScope.CALENDAR, None, None),
             (ChangeScope.TARGET, "movie", "arrival"),
         }
+
+
+def test_a_media_kind_switching_is_announced_as_that_alone() -> None:
+    bus = EventBus()
+    feed = ChangeFeed()
+    publish_changes(bus, feed)
+
+    published = _drain(feed, (MediaKindSwitched("audiobook"),), bus)
+
+    assert [(notice.scope, notice.owner, notice.key) for notice in published] == [
+        (ChangeScope.MEDIA_KINDS, None, None)
+    ]
 
 
 def test_an_acquisition_moving_invalidates_the_queue_its_history_and_the_home() -> None:

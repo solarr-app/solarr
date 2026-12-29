@@ -33,6 +33,7 @@ from solarr.media import (
     UnitPart,
 )
 from solarr.media._naming import resolve_values
+from solarr.media.audiobook import AudiobookReading
 from solarr.media_info import (
     AudioTrack,
     FfprobeReader,
@@ -305,6 +306,21 @@ def test_audiobook_classifier_valid_probe_rejects_audio_less_files() -> None:
     assert module.valid_probe(MediaFacts("mp3", 30.0, None, audio=(AudioTrack("mp3"),))) is None
 
 
+def test_path_readings_are_unchanged() -> None:
+    (reading,) = AudiobookReleaseReader().parse_path_candidates(
+        "Frank Herbert/Dune (1965) [B002V1OF70]/Dune MP3-GRP.mp3"
+    )
+    assert (reading.quality_definition_id, reading.release_group, reading.languages) == (
+        None,
+        None,
+        (),
+    )
+    assert isinstance(reading.detail, AudiobookReading)
+    assert reading.detail.name is None
+    assert (reading.detail.asin, reading.detail.year) == ("B002V1OF70", 1965)
+    assert "dune" in reading.detail.candidates
+
+
 def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path: Path) -> None:
     dune = _book(
         extra_editions=(("graphic-audio", ("Graphic Audio",)),),
@@ -400,7 +416,7 @@ def test_audiobook_module_presentations_monitoring_and_manual_matching(tmp_path:
     assert revision == Revision()
 
     fallback_mp3 = tmp_path / "01.mp3"
-    mp3_facts = MediaFacts("mp3", 60.0, None, (AudioTrack("mp3", bitrate=128_000),))
+    mp3_facts = MediaFacts("mp3", 60.0, None, (AudioTrack("aac", bitrate=128_000),))
     fallback_quality, _fallback_rev = module.grade_manual_unit(
         ImportUnit(
             (UnitPart(m4b, "primary", position=1), UnitPart(fallback_mp3, "primary", position=2)),

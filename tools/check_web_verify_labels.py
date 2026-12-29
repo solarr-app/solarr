@@ -47,6 +47,8 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "/media/detail-show/s01e01.mkv",
         "/media/title-24.mkv",
         "Arrakis.mp3",
+        "Audible",
+        "Audiobook categories",
         # The folder a recording is filed in names who read it.
         "{Scott Brick}",
         "Blade Runner",
@@ -74,6 +76,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "Library title 24",
         "Library title 5",
         "Michael Kramer",
+        "no indexer searches for this kind of title; set its categories in Settings",
         "Queue title 1",
         "Queue title 3",
         "Queue title 20",
@@ -86,10 +89,14 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "The Way of Kings",
         "Spoken word",
         "Scott Brick",
+        "the name also says: messiah",
         "the present WEBDL-1080p file already meets the cutoff",
         "Server URL",
         "Verify Alias Holder",
         "Verify Import Movie",
+        "Verify Newznab",
+        "Verify Spoken",
+        "Verify Video",
         "Verify.Import.Movie.2001.1080p.BluRay.mkv",
     }
 )
@@ -130,6 +137,9 @@ UNCHECKED: frozenset[str] = frozenset(
         "hydrat|minified react error",
         "hydrat|minified react error #(418|423|425)",
         "minified react error #(418|423|425)|hydrat",
+        # What the browser itself logs, and the reads it names there.
+        "status of 404",
+        r"\/api\/v1\/(releases\?|library\/.*\/poster)",
         # Retired copy the monitoring journey asserts is gone.
         "Apply monitoring",
         "Current monitoring:",

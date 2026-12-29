@@ -1886,6 +1886,39 @@ test('a grabbed release says it is downloading and links to it instead of grabbi
   expect(await screen.findByRole('button', { name })).toBeEnabled()
 })
 
+test('a grabbed release keeps focus when the next search names it anew', async () => {
+  let searches = 0
+  stubHost({
+    // The host gives every release a new id at each search.
+    '/api/v1/releases': () => {
+      searches += 1
+      const acquisition = searches === 1 ? null : 'acq-1'
+      return Response.json([
+        { ...acceptedRelease, acquisition, id: `first-${searches}` },
+        { ...refusedRelease, id: `second-${searches}` },
+      ])
+    },
+    '/api/v1/releases/grab': json(queueRow({ message: 'transfer started' }), 201),
+    [TARGET_PATH]: json(detail()),
+  })
+
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Choose S01E01' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Search by hand' }))
+  await userEvent.click(
+    await screen.findByRole('button', { name: `Grab ${acceptedRelease.title}` }),
+  )
+  const name = `Open in Downloads: ${acceptedRelease.title}`
+  await waitFor(() => expect(screen.getByRole('link', { name })).toHaveFocus())
+  const link = screen.getByRole('link', { name })
+  await waitFor(() => expect(searches).toBe(2))
+
+  // The same row, not one drawn again in its place.
+  await waitFor(() => expect(screen.getByRole('link', { name })).toBe(link))
+  await expect(waitFor(() => expect(link).not.toHaveFocus(), { timeout: 300 })).rejects.toThrow()
+})
+
 test('a release the host says is downloading is marked on arrival', async () => {
   stubHost({
     '/api/v1/releases': json([{ ...acceptedRelease, acquisition: 'acq-1' }, refusedRelease]),

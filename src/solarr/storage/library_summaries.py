@@ -224,6 +224,7 @@ class LibrarySummaryStore:
         page_size: int,
         max_page_size: int,
         today: date,
+        excluding: Collection[str] = (),
     ) -> LibrarySummaryPage:
         """Filter, order, count and page combined-library rows in SQL."""
 
@@ -241,6 +242,7 @@ class LibrarySummaryStore:
                 descending=descending,
                 page=page,
                 size=size,
+                excluding=excluding,
             )
 
         for _ in range(3):
@@ -415,6 +417,7 @@ class LibrarySummaryStore:
         descending: bool,
         page: int,
         size: int,
+        excluding: Collection[str],
     ) -> LibrarySummaryPage:
         s = LibrarySummaryRow
         d = TargetDetailRow
@@ -441,6 +444,8 @@ class LibrarySummaryStore:
         }
 
         conditions: list[ColumnElement[bool]] = []
+        if excluding:
+            conditions.append(s.owner.not_in(sorted(excluding)))
         if kind is not None:
             conditions.append(s.kind == kind)
         if monitored is not None:

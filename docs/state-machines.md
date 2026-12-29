@@ -407,8 +407,9 @@ catalog refresh (ADR-0078).
 - P4. A part is gone only when `lstat` finds nothing and its drive is known to
   be there (ADR-0078, Decision 4). Otherwise its flag is left as it was; a part
   that `lstat` finds has its flag cleared.
-- P5. An `incomplete` item is never unmonitored. Automatic repair is deferred
-  to Plan 4.
+- P5. An `incomplete` item is never unmonitored. Nothing restores only the
+  missing files: a person does that. Below its cutoff the item is still searched,
+  and an upgrade may replace it.
 - P6. A flag change writes only the flags, keeps the header's path and size, and
   publishes `ItemFileChanged`.
 
