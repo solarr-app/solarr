@@ -78,7 +78,7 @@ const destinations = [
   },
   {
     description:
-      'Media servers, such as Jellyfin, that report what has been watched for cleanup review.',
+      'Media servers, such as Jellyfin, that report what has been watched or played, for cleanup review.',
     keywords: ['jellyfin', 'plex', 'emby'],
     label: 'Media servers',
     route: '/settings/media-servers',

@@ -55,6 +55,12 @@ item must be covered; whole-series viewing includes all external episodes,
 including those not currently stored in Solarr. Multi-episode ranges may map
 several locators to one external file. Distinct ambiguous editions stay unknown.
 
+Amended 2026-12-29. A connector's manifest names the media kinds its history
+covers, and a scan judges only titles of those kinds; one naming none covers
+movies and series. A second bundled connector, Audiobookshelf, covers
+audiobooks, which adds the `audiobooks` preset. A book matches on the ASIN of its
+recording.
+
 ## Policy, freshness and persistence
 
 The initial age threshold is 60 days (editable 1–36500). Age means the newest

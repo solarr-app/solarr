@@ -252,7 +252,7 @@ uv run solarr file-organization apply ID --entry ENTRY
 uv run solarr file-organization show ID            # it moves in the background
 ```
 
-`cleanup` asks a media server what nobody has watched, and deletes nothing:
+`cleanup` asks a media server what nobody has played, and deletes nothing:
 
 ```bash
 uv run solarr cleanup start --instance jellyfin --age-days 60   # prints the scan

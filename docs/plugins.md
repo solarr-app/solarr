@@ -63,7 +63,7 @@ sandbox: a plugin can do whatever Solarr's user can. Install only code you trust
 | Download client | `DownloadClientDefinition` | `solarr.download_clients` | qBittorrent, SABnzbd |
 | Metadata provider | `MetadataProviderDefinition` | `solarr.metadata_providers` | TMDB, TheTVDB, TVmaze |
 | Notifier | `NotifierDefinition` | `solarr.notifiers` | Webhook |
-| Media server | `MediaServerDefinition` | `solarr.media_servers` | Jellyfin |
+| Media server | `MediaServerDefinition` | `solarr.media_servers` | Jellyfin, Audiobookshelf |
 
 The contract is the `solarr-plugin-api` package
 ([source](../packages/plugin-api/src/solarr_plugin_api)). It has no dependencies, and each
@@ -207,6 +207,22 @@ An audiobook subject has a `key` and no numeric `id` (it is 0); its `year` is 0
 when unknown, and it has `authors` and `narrators` and no `items`. `file.files`
 lists every placed file. For a book of several files, `file.path` is the book's
 folder and `file.size` their total.
+
+### Media servers and media kinds
+
+A media server's manifest capabilities name the media kinds its history covers, and
+Cleanup judges only titles of those kinds: `movie`, `series` or `audiobook`.
+
+```python
+frozenset({"probe", "activity", "audiobook"})
+```
+
+One that names none is reviewed for films and series. As with notifiers, the web app does
+not offer a plugin whose capabilities name only media kinds that are switched off.
+
+An `ActivityTarget` of kind `audiobook` is one book. Identify it by its ASIN, in the
+`asin` namespace. Give it one `ActivityItem` with an empty locator, as for a film. Leave
+`watched` as `None` when you cannot tell for certain whether the book was listened to.
 
 ### Change your settings
 

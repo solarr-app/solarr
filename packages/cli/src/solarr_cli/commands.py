@@ -1508,7 +1508,7 @@ COMMANDS = (
         ("cleanup", "start"),
         "POST",
         "/api/v1/cleanup/scans",
-        "ask a media server in the background what nobody has watched; cleanup show follows it. "
+        "ask a media server in the background what nobody has played; cleanup show follows it. "
         "It deletes nothing",
         (
             Argument(
@@ -1522,7 +1522,7 @@ COMMANDS = (
             Argument(
                 "--age-days",
                 "body",
-                "how long unwatched before a title counts",
+                "how long since it was added before a title counts",
                 metavar="N",
                 integer=True,
             ),
@@ -1807,7 +1807,7 @@ _GROUP_HELP = {
     "manual-import": "import files a person has reviewed from a folder on the host",
     "file-organization": "rename a title's files under the naming settings",
     "naming": "read and change how files and folders are named",
-    "cleanup": "review what nobody has watched",
+    "cleanup": "review what nobody has played",
     "settings": "read and change the host's scheduled and import settings",
     "diagnostics": "run health checks, and read and set logging",
 }

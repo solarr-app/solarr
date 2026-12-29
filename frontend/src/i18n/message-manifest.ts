@@ -5344,7 +5344,7 @@ export const messageDescriptors = {
   'providers.kind.mediaServer.description': defineMessage({
     id: 'providers.kind.mediaServer.description',
     message:
-      'Media servers, such as Jellyfin, that report what has been watched for cleanup review.',
+      'Media servers, such as Jellyfin, that report what has been watched or played, for cleanup review.',
   }),
   'providers.kind.metadataProvider.description': defineMessage({
     id: 'providers.kind.metadataProvider.description',

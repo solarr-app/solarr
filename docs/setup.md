@@ -56,6 +56,27 @@ Switching them off again hides them and stops searching for them, but deletes no
 a download already sent is still finished. Indexers added by Prowlarr need
 [their audiobook categories set](connecting-apps.md#audiobooks).
 
+### Audiobookshelf
+
+[Cleanup](#review-old-audiobooks) can ask Audiobookshelf what has been listened to. Under
+Settings → Media servers, add **Audiobookshelf** with the address you open it at and an API
+key from its Settings → API Keys. The key must belong to an administrator, because only an
+administrator can read every account's listening history. Audiobookshelf is offered only
+while audiobooks are on, and Solarr only reads from it.
+
+### Review old audiobooks
+
+On the Cleanup page, choose the Audiobookshelf connection and **Scan**. A book is a
+candidate when no account has listened to it and Audiobookshelf added it long enough ago.
+It is a review only: nothing is deleted or changed.
+
+- A book is matched by the ASIN Audiobookshelf has for it, which must be that of the
+  recording in your library. Without one the book reads as unmatched.
+- A `keep` tag on the book in Audiobookshelf protects it.
+- Listening through a public share link is not seen.
+- A book removed from Audiobookshelf and added again loses its history there when both its
+  ASIN and title changed, or when it was only marked finished by hand and never played.
+
 ## Bring in files you already have
 
 Add the titles first, then open **Import** and choose the folder. Solarr proposes

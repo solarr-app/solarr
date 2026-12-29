@@ -5261,7 +5261,7 @@ msgstr "Media servers"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.kind.mediaServer.description"
-msgstr "Media servers, such as Jellyfin, that report what has been watched for cleanup review."
+msgstr "Media servers, such as Jellyfin, that report what has been watched or played, for cleanup review."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

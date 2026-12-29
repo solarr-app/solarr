@@ -42,10 +42,13 @@ named by its `import_layout`. The host owns where the title's folder is, and
 publishes a unit of several files whole, through a journal that a restart or a
 repeated manual import finishes. Organize does not move such a unit yet.
 
-A media type states whether the host acquires for it. An audiobook target is one
-recording, and audiobooks are not acquired: they are added from the catalog and
-their files are imported by hand, so search, RSS and upgrades skip them
-(ADR-0089) and the compatibility surfaces do not list them (ADR-0090).
+A media type states whether the host acquires for it, and the host skips one that
+does not in search, RSS and upgrades (ADR-0089). Audiobooks are acquired
+(ADR-0092); the compatibility surfaces do not list them (ADR-0090).
+
+Cleanup judges a title only with a media server whose history covers its kind:
+the module states the kind, the server's plugin manifest names the ones it
+covers, and a manifest naming none means films and series (ADR-0053).
 
 ## Parser
 
