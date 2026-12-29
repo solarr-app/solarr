@@ -101,9 +101,10 @@ class KindBinding:
     monitoring_choices: (
         Mapping[str, Callable[[MetadataResult, date], Mapping[str, bool]]] | None
     ) = None
-    #: Alternate folder when the default destination is already held by another
-    #: target; keeps collision disambiguation inside the owning media module.
-    disambiguated_folder: Callable[[MetadataResult], str] | None = None
+    #: Alternate folders, tried in turn, when the default destination is already
+    #: held by another target; keeps collision disambiguation inside the owning
+    #: media module.
+    disambiguated_folders: Callable[[MetadataResult], Sequence[str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,11 +272,14 @@ class DiscoveryService:
         destination = path or str(PurePosixPath(folder.path) / name)
         if (
             not path
-            and binding.disambiguated_folder is not None
+            and binding.disambiguated_folders is not None
             and self._path_in_use is not None
             and self._path_in_use(destination)
         ):
-            destination = str(PurePosixPath(folder.path) / binding.disambiguated_folder(metadata))
+            for alternate in binding.disambiguated_folders(metadata):
+                destination = str(PurePosixPath(folder.path) / alternate)
+                if not self._path_in_use(destination):
+                    break
         # Resolved before the write, so an add that finds the target already
         # present can name it without depending on the failed write's result.
         existing = LibraryTarget(binding.owner, target_key_from_external_ids(metadata))

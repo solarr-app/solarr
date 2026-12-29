@@ -521,9 +521,9 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
 
     _reset_recordings()
     us = _dune_audiobook("com", "B00US00001")
-    de = _dune_audiobook("de", "B00DE00002")
+    de = _dune_audiobook("de", "B00US00001")
     _METADATA_CATALOG[("audible", "com:B00US00001")] = us
-    _METADATA_CATALOG[("audible", "de:B00DE00002")] = de
+    _METADATA_CATALOG[("audible", "de:B00US00001")] = de
 
     database = tmp_path / "library.db"
     root_path = tmp_path / "library"
@@ -544,7 +544,7 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
         )
         second = runtime.discovery.add(
             "audiobook",
-            MetadataIdentifier("audible", "de:B00DE00002"),
+            MetadataIdentifier("audible", "de:B00US00001"),
             root_folder_key=root,
             profile_key=audio_profile,
         )
@@ -552,8 +552,8 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
         first_details = runtime.details.get(first.target)
         second_details = runtime.details.get(second.target)
         assert first_details is not None and second_details is not None
-        assert first_details.path == f"{root}/Frank Herbert/Dune {{Scott Brick}}"
-        assert second_details.path == f"{root}/Frank Herbert/Dune {{Scott Brick}} [de-B00DE00002]"
+        assert first_details.path == f"{root}/Frank Herbert/Dune {{Scott Brick}} [B00US00001]"
+        assert second_details.path == f"{first_details.path} [de-B00US00001]"
 
         resolved = client.post(
             "/api/v1/resolve-path",
@@ -561,9 +561,9 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
             json={"input": f"{root}/Frank Herbert/Dune {{Scott Brick}} [B00US00001]/Dune.m4b"},
         )
         assert resolved.status_code == 200, resolved.text
-        assert [claim["target"] for claim in resolved.json()["claims"]] == [
-            f"{first.target.owner}/{first.target.key}"
-        ]
+        assert {claim["target"] for claim in resolved.json()["claims"]} == {
+            f"{added.target.owner}/{added.target.key}" for added in (first, second)
+        }
 
         assert runtime.media_types.owners == ("movie", "tv", "audiobook")
         assert tuple(m.owner for m in runtime.media_types.acquirable_modules()) == (
@@ -594,7 +594,7 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
         database,
     )
     assert isinstance(cli_resolved, dict)
-    assert len(cast(list[object], cli_resolved["claims"])) == 1
+    assert len(cast(list[object], cli_resolved["claims"])) == 2
 
 
 def test_quality_profiles_and_definitions_expose_and_preserve_domain(tmp_path: Path) -> None:

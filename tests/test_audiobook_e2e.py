@@ -209,8 +209,8 @@ def test_two_recordings_of_a_book_from_search_to_a_restored_chapter(
         for number, path in enumerate(chapters, 1):
             path.write_bytes(f"chapter {number}".encode())
         book_folder = library / "Frank Herbert" / "Dune"
-        brick_folder = book_folder / "01 - Dune {Scott Brick}"
-        cast_folder = book_folder / "01 - Dune {Full Cast}"
+        brick_folder = book_folder / "01 - Dune {Scott Brick} [B002V1OF70]"
+        cast_folder = book_folder / "01 - Dune {Full Cast} [B00CAST0001]"
         # What Audiobookshelf or a person keeps beside a book.
         cast_folder.mkdir(parents=True)
         unmanaged = {cast_folder / "cover.jpg": b"art", cast_folder / "metadata.json": b"{}"}
@@ -502,7 +502,7 @@ def test_audiobook_is_found_downloaded_and_imported(
             201,
         )["target"]
         runtime = _runtime(client)
-        folder = library / "Frank Herbert" / "Dune" / "01 - Dune {Scott Brick}"
+        folder = library / "Frank Herbert" / "Dune" / "01 - Dune {Scott Brick} [B002V1OF70]"
 
         # The sweep finds the missing book; its forty chapters are imported.
         _Torznab.found[:] = [mp3]

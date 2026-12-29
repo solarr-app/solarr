@@ -337,6 +337,29 @@ Rejected: importing first and renaming once the worker has read the file. A
 name would change after import, and every media server and client that saw the
 first name would have to catch up.
 
+### 11. Audiobook folders state the ASIN (2026-12-29)
+
+Amends Decision 5 for audiobooks (#102). Audiobookshelf takes a book's ASIN
+from its folder name where it stands as ` [ASIN]`, and Cleanup matches by that
+ASIN. `book_folder` and `series_book_folder` therefore end in `{ [Asin]}` by default,
+which renders nothing for a book without one.
+
+- **Last in the name.** Audiobookshelf 3.0.1 takes the ASIN off first and then
+  reads narrators only from braces that end the name (`getASIN`, `getNarrator`
+  in `server/utils/scandir.js`), so both are read.
+- **A folder that is taken** gets ` [ASIN]` where its template states none, and
+  then ` [region-ASIN]`, as one ASIN can be sold in several regions. Before,
+  only ` [region-ASIN]` was added, which Audiobookshelf does not read. In that
+  second form it reads the ASIN but not the narrators, as the braces no longer
+  end the name.
+- **Nothing moves.** By Decision 6 a recorded folder never changes, for an
+  import, an upgrade or Organize. A saved owner stores its full set, so it keeps
+  its templates; no migration rewrites them, since a saved value equal to the old
+  default cannot be told from a choice.
+
+Rejected: writing the ASIN to a metadata file beside the book, which gives
+Solarr a file to own, and to keep in step with what Audiobookshelf writes there.
+
 ## Verification
 
 `tests/test_media_naming.py` (unchanged defaults), `tests/test_media_naming_templates.py`

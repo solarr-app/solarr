@@ -483,13 +483,22 @@ def test_library_writes_add_refresh_and_folder_disambiguation(tmp_path: Path) ->
             "com", "B00USABRD1", narrators=("Scott Brick",), abridged=True
         )
 
-        naming_values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+        # The same recording sold in another region has the same ASIN.
+        uk_abridged = _audiobook_result(
+            "uk", "B00USABRD1", narrators=("Scott Brick",), abridged=True
+        )
+
+        # Folders that state no ASIN, so that these recordings collide.
+        naming_values = resolve_values(
+            AUDIOBOOK_NAMING.fields, {"book_folder": "{Book Title} {{{Narrator}}}"}
+        )
         providers = _StubProviders(
             {
                 ("audible", "com:B00USOMIT1"): us_omitted,
                 ("audible", "de:B00DEOMIT1"): de_omitted,
                 ("audible", "com:B00USNARR1"): us_narrated,
                 ("audible", "com:B00USABRD1"): us_abridged,
+                ("audible", "uk:B00USABRD1"): uk_abridged,
             }
         )
         discovery = DiscoveryService(
@@ -500,7 +509,7 @@ def test_library_writes_add_refresh_and_folder_disambiguation(tmp_path: Path) ->
                     "audiobook",
                     service.add_audiobook,
                     folder=lambda meta: AUDIOBOOK_NAMING.metadata_folder(naming_values, meta),
-                    disambiguated_folder=lambda meta: AUDIOBOOK_NAMING.disambiguated_folder(
+                    disambiguated_folders=lambda meta: AUDIOBOOK_NAMING.disambiguated_folders(
                         naming_values, meta
                     ),
                 )
@@ -517,18 +526,25 @@ def test_library_writes_add_refresh_and_folder_disambiguation(tmp_path: Path) ->
                 root_folder_key="/media",
                 profile_key=DEFAULT_AUDIOBOOK_PROFILE.key,
             )
-            for ident in ("com:B00USOMIT1", "de:B00DEOMIT1", "com:B00USNARR1", "com:B00USABRD1")
+            for ident in (
+                "com:B00USOMIT1",
+                "de:B00DEOMIT1",
+                "com:B00USNARR1",
+                "com:B00USABRD1",
+                "uk:B00USABRD1",
+            )
         ]
         assert all(entry.created for entry in added)
-        assert len({entry.target for entry in added}) == 4
+        assert len({entry.target for entry in added}) == 5
         stored_details = [details.get(entry.target) for entry in added]
         assert all(entry is not None for entry in stored_details)
         paths = [entry.path for entry in stored_details if entry is not None]
         assert paths == [
             "/media/Frank Herbert/Dune",
-            "/media/Frank Herbert/Dune [de-B00DEOMIT1]",
+            "/media/Frank Herbert/Dune [B00DEOMIT1]",
             "/media/Frank Herbert/Dune {Scott Brick}",
-            "/media/Frank Herbert/Dune {Scott Brick} [com-B00USABRD1]",
+            "/media/Frank Herbert/Dune {Scott Brick} [B00USABRD1]",
+            "/media/Frank Herbert/Dune {Scott Brick} [B00USABRD1] [uk-B00USABRD1]",
         ]
         assert details.path_in_use("/media/Frank Herbert/Dune") is True
         assert details.path_in_use("/media/Frank Herbert/Missing") is False

@@ -447,6 +447,30 @@ def test_a_book_of_one_file_is_imported_without_ffprobe(
     assert _run(book.client, host.source, request)["already_imported"] == 1
 
 
+def test_a_book_added_before_the_folder_held_its_asin_stays_where_it_is(
+    host: Host, book: Book
+) -> None:
+    """A new default names only the folders of books added after it (ADR-0050)."""
+
+    assert ASIN in book.runtime.naming.config("audiobook").examples[0].path
+    host.write("Dune.m4b", b"the whole book")
+
+    [result] = _run(book.client, host.source, [book.chosen("Dune.m4b")])["results"]
+    response = book.client.post(
+        "/api/v1/file-organization/preview",
+        headers=HEADERS,
+        json={"target": {"owner": book.target.owner, "key": book.target.key}},
+    )
+
+    placed = str(book.folder / "Dune.m4b")
+    assert (result["status"], result["destination"]) == ("imported", placed)
+    assert response.status_code < 300, response.text
+    assert [
+        (entry["status"], entry["source"], entry["destination"])
+        for entry in response.json()["entries"]
+    ] == [("unchanged", placed, placed)]
+
+
 def test_forty_chapters_are_imported_beside_what_is_already_there_and_once(
     host: Host, book: Book
 ) -> None:

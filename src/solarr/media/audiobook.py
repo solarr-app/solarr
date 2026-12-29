@@ -520,8 +520,8 @@ def _series_position_value(position: str) -> Value:
 
 #: A file or folder name is one path segment, kept within 255 bytes.
 _MAX_SEGMENT_BYTES = 255
-#: Room in a folder name for the `` [region-asin]`` that tells two recordings apart.
-_FOLDER_BYTES = _MAX_SEGMENT_BYTES - 32
+#: Room in a folder name for the `` [asin] [region-asin]`` that tells two recordings apart.
+_FOLDER_BYTES = _MAX_SEGMENT_BYTES - 40
 #: Room in a file name for its extension and for the name an import stages it under.
 _FILE_BYTES = _MAX_SEGMENT_BYTES - max(map(len, AUDIO_SUFFIXES)) - STAGED_SUFFIX_BYTES
 #: A full cast is named in a folder only as far as this.
@@ -1389,16 +1389,22 @@ _SAMPLE_SERIES = AudiobookRecord(
 
 
 class AudiobookNaming:
-    """Audiobookshelf-compatible naming scheme for audiobooks."""
+    """Audiobookshelf-compatible naming scheme for audiobooks.
+
+    Audiobookshelf reads a book's ASIN from its folder where the name holds it as
+    `` [ASIN]``, and its narrators from the braces once that is taken off, so the
+    braces must close what remains (``getASIN`` and ``getNarrator`` in its
+    ``server/utils/scandir.js``).
+    """
 
     fields: tuple[NamingField, ...] = (
         NamingField(AUTHOR_FOLDER, "folder", "{Author}", _FOLDER_TOKENS),
         NamingField(SERIES_FOLDER, "folder", "{Series}", _FOLDER_TOKENS),
-        NamingField(BOOK_FOLDER, "folder", "{Book Title} {{{Narrator}}}", _FOLDER_TOKENS),
+        NamingField(BOOK_FOLDER, "folder", "{Book Title} {{{Narrator}}}{ [Asin]}", _FOLDER_TOKENS),
         NamingField(
             SERIES_BOOK_FOLDER,
             "folder",
-            "{Series Position:00} - {Book Title} {{{Narrator}}}",
+            "{Series Position:00} - {Book Title} {{{Narrator}}}{ [Asin]}",
             _FOLDER_TOKENS,
         ),
         NamingField(SINGLE_FILE, "file", "{Book Title}", _FILE_TOKENS),
@@ -1493,14 +1499,29 @@ class AudiobookNaming:
             identifiers={} if asin is None else {"asin": asin},
         )
 
-    def disambiguated_folder(self, values: Mapping[str, str], metadata: MetadataResult) -> str:
-        folder = self.metadata_folder(values, metadata)
+    def disambiguated_folders(
+        self, values: Mapping[str, str], metadata: MetadataResult
+    ) -> tuple[str, ...]:
+        """Folders to try in turn when another book has the one its naming gives.
+
+        The ASIN tells two recordings apart, in the form Audiobookshelf reads. A
+        folder that states it already is held by the same ASIN from another
+        region, so the region follows, beside the ASIN again because a bare
+        `` [it]`` would read as a title.
+        """
+
+        folder = PurePosixPath(self.metadata_folder(values, metadata))
         region, asin = audible_identity(metadata)
         if not asin:
-            return folder
-        suffix = f"{region}-{asin}" if region else asin
-        pure = PurePosixPath(folder)
-        return pure.with_name(f"{pure.name} [{suffix}]").as_posix()
+            return ()
+        stated = f" [{asin}]"
+        folders: list[PurePosixPath] = []
+        if f"{stated} " not in f"{folder.name} ":
+            folder = folder.with_name(f"{folder.name}{stated}")
+            folders.append(folder)
+        copy = f"{region}-{asin}" if region else asin
+        folders.append(folder.with_name(f"{folder.name} [{copy}]"))
+        return tuple(entry.as_posix() for entry in folders)
 
     def folder_name(
         self,

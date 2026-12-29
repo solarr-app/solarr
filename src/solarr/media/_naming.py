@@ -147,7 +147,7 @@ class NamingField:
 
     ``tokens`` is empty for a ``choice`` field; ``choices`` is empty for a
     template. ``default`` is the value an install that never saved naming
-    renders with, and is always the pre-configuration behavior.
+    renders with.
     """
 
     key: str
