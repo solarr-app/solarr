@@ -82,6 +82,11 @@ class MediaTypeRegistry:
                     f"media type {owner!r} quality_domain {descriptor.quality_domain!r} "
                     f"does not match reader domain {descriptor.reader.domain!r}"
                 )
+            if descriptor.metadata_kind.value != descriptor.request_default.kind:
+                raise ValueError(
+                    f"media type {owner!r} metadata_kind {descriptor.metadata_kind.value!r} "
+                    f"does not match request_default kind {descriptor.request_default.kind!r}"
+                )
             by_owner[owner] = descriptor
             ordered.append(descriptor)
         self._descriptors = tuple(ordered)

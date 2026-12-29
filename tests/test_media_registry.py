@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import cast
@@ -102,6 +103,12 @@ def test_registry_rejects_duplicate_or_blank_owners() -> None:
 def test_registry_rejects_quality_domain_reader_domain_mismatch() -> None:
     with pytest.raises(ValueError, match="quality_domain"):
         MediaTypeRegistry((_descriptor("movie", quality_domain="audiobook"),))
+
+
+def test_registry_rejects_an_allowance_for_another_metadata_kind() -> None:
+    movie = replace(_descriptor("movie"), request_default=RequestAllowance("series", True, 1))
+    with pytest.raises(ValueError, match="request_default"):
+        MediaTypeRegistry((movie,))
 
 
 def test_registry_exposes_all_host_composition_maps() -> None:

@@ -1733,6 +1733,18 @@ def test_allowances_are_only_for_a_requester(client: TestClient) -> None:
     assert _change(client, admin["id"], {"requests": []}) == 422
 
 
+def test_a_refused_allowance_write_creates_no_account(client: TestClient, tmp_path: Path) -> None:
+    _bootstrap(client)
+    body = {"username": "ada", "password": PASSWORD, "role": "requester"}
+
+    refuse_writes(tmp_path / "library.db", "request_allowances", "no room")
+    with pytest.raises(SQLAlchemyError):
+        client.post("/api/v1/users", headers={"X-Api-Key": KEY}, json=body)
+    allow_writes(tmp_path / "library.db", "request_allowances")
+
+    assert len(client.get("/api/v1/users", headers={"X-Api-Key": KEY}).json()) == 1
+
+
 def test_allowances_change_with_the_role_or_not_at_all(client: TestClient, tmp_path: Path) -> None:
     admin = _bootstrap(client)
 
