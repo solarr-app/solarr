@@ -129,11 +129,9 @@ def test_the_longest_title_wins_between_two_books() -> None:
         ("Dune: Messiah by Frank Herbert", "messiah"),
         ("Frank Herbert - Dune-Messiah", "messiah"),
         ("Dune 1-6 by Frank Herbert", "6"),
-        ("Dune: Books 1-6 by Frank Herbert", "books 6"),
         ("Dune Saga Books by Frank Herbert", "saga books"),
         ("Dune (Dune Chronicles, Book 2) by Frank Herbert", "book 2"),
         ("Dune Complete by Frank Herbert", "complete"),
-        ("Frank Herbert - Dune Part 1", "part"),
     ],
 )
 def test_automatic_grab_needs_every_word_explained(name: str, left: str) -> None:
@@ -681,3 +679,82 @@ def test_a_longer_title_by_number_wins_over_the_series_first_book() -> None:
     assert _discovered(module, name) == ["dune"]
     assert _refusal(module, name) is None
     assert _refusal(module, name, "first") == "the name also says: xi"
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("Frank Herbert - Dune Books 1-6 MP3", "Books 1-6"),
+        ("Frank.Herbert.Dune.Books.1-6.MP3", "Books 1-6"),
+        ("Frank_Herbert_Dune_Books_1-6", "Books 1-6"),
+        ("Dune: Books 1-6 by Frank Herbert", "Books 1-6"),
+        ("Frank Herbert - Dune Vol. 1-6 MP3", "Vol 1-6"),
+        ("Frank Herbert - Dune Books 1 to 6 MP3", "Books 1 to 6"),
+        ("Frank Herbert - Dune Books One and Two MP3", "Books One and Two"),
+        ("Frank Herbert - Dune Books 1 & 2 MP3", "Books 1 & 2"),
+        ("Frank Herbert - Dune Books I-III MP3", "Books I-III"),
+        ("Dune Trilogy - Frank Herbert MP3", "Trilogy"),
+        ("Frank Herbert - Dune Omnibus MP3", "Omnibus"),
+        ("Frank Herbert - Dune Box Set MP3", "Box Set"),
+        ("Frank Herbert - Dune Boxed Set MP3", "Boxed Set"),
+        ("Frank Herbert - Dune Complete Series MP3", "Complete Series"),
+        ("Frank Herbert - The Complete Dune Series MP3", "Complete Dune Series"),
+        ("Frank Herbert - Dune Books 1-3 (1 of 5) MP3", "Books 1-3"),
+    ],
+)
+def test_a_pack_is_refused_as_several_books(name: str, said: str) -> None:
+    assert _refusal(_module(DUNE), name) == f"it holds several books: {said}"
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("Frank Herbert Dune (1 of 2) MP3", "1 of 2"),
+        ("Frank Herbert Dune (2 of 2) MP3", "2 of 2"),
+        ("Frank Herbert - Dune Part 1", "Part 1"),
+        ("Frank.Herbert.Dune.Part.2.MP3", "Part 2"),
+        ("Frank Herbert - Dune Part One MP3", "Part One"),
+        ("Frank Herbert - Dune Part 1 of 3 MP3", "Part 1 of 3"),
+        ("Frank Herbert - Dune MP3 CD 1", "CD 1"),
+        ("Frank Herbert - Dune CD1 MP3", "CD1"),
+        ("Frank Herbert - Dune Disc 02 MP3", "Disc 02"),
+        ("Frank Herbert - Dune Track 7 MP3", "Track 7"),
+    ],
+)
+def test_a_part_is_refused_as_one_part(name: str, said: str) -> None:
+    assert _refusal(_module(DUNE), name) == f"it is only one part of the book: {said}"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Frank Herbert - Dune 2026-09-16 MP3",
+        "Frank.Herbert.-.Dune.2026-09-16.MP3",
+        "Frank Herbert - Dune (v5.0) Extra MP3",
+        "Frank Herbert - Dune 5.5 MP3",
+        "Frank Herbert - Dune Book 5.5 MP3",
+        "Frank Herbert - Dune Part 5.5 MP3",
+        "Frank Herbert - Dune (Book 1 of 6) MP3",
+        "Frank Herbert - Dune (Book 2) MP3",
+        "Frank Herbert - Dune 17CD MP3",
+        "Frank Herbert - Dune Complete MP3",
+    ],
+)
+def test_other_numbers_are_neither_a_pack_nor_a_part(name: str) -> None:
+    refused = _refusal(_module(DUNE), name)
+
+    assert refused is not None
+    assert refused.startswith("the name also says: ")
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["The Dune Omnibus", "Dune, Part Two", "Dune Trilogy", "Dune: Books 1-3", "Dune Box Set"],
+)
+def test_a_title_that_says_pack_or_part_is_not_refused_for_it(title: str) -> None:
+    module = _module(_book(title=title))
+
+    assert _refusal(module, f"Frank Herbert - {title} MP3") is None
+    assert _refusal(module, f"Frank Herbert - {title} Workbook MP3") == (
+        "the name also says: workbook"
+    )

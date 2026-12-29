@@ -66,6 +66,28 @@ _HYPHEN_OR_SPACE_RE = re.compile(r"[\s._-]+")
 #: Between a series and its number: no bracket and no ``&``.
 _SERIES_GAP_RE = re.compile(r"[\s._,:#-]+")
 
+_VOLUME_PLURALS = frozenset({"books", "bks", "vols", "volumes"})
+_PACK_WORDS = frozenset(
+    {
+        "duology",
+        "trilogy",
+        "tetralogy",
+        "quadrilogy",
+        "pentalogy",
+        "hexalogy",
+        "heptalogy",
+        "octology",
+        "omnibus",
+        "boxset",
+    }
+)
+_COLLECTIONS = frozenset({"series", "saga", "collection", "works", *_PACK_WORDS})
+_PART_WORDS = frozenset({"part", "pt", "cd", "dvd", "disc", "disk", "track"})
+#: ``CD1`` as one word; ``17CD`` counts the discs of a whole book.
+_PART_RE = re.compile(r"(?:part|pt|cd|dvd|disc|disk|track)\d{1,3}")
+_RANGE_GAP_RE = re.compile(r"\s*[-–—&]\s*")
+_NUMBER_SIGN_GAP_RE = re.compile(r"[\s._#-]*")
+
 
 @dataclass(frozen=True, slots=True)
 class Book:
@@ -341,12 +363,16 @@ class BookIndex:
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
         left = [
-            word.text
+            index
             for index, word in enumerate(name.words)
             if not word.explained and index not in covered and word.text not in years
         ]
         if left:
-            return f"the name also says: {' '.join(left)}"
+            if found := _several_books(name.words, left):
+                return f"it holds several books: {_quoted(name.words, found)}"
+            if found := _one_part(name.words, left):
+                return f"it is only one part of the book: {_quoted(name.words, found)}"
+            return f"the name also says: {' '.join(words[index] for index in left)}"
         if name.asin in book.asins:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
@@ -705,3 +731,93 @@ def _written_positions(
             continue
         found.update(range(index, number.end))
     return found
+
+
+def _quoted(words: Sequence[NameWord], span: Span) -> str:
+    """The words of ``span`` as the name writes them."""
+
+    first, *rest = words[slice(*span)]
+    return first.raw + "".join(
+        (" " if _SPACE_RE.fullmatch(word.gap) else word.gap) + word.raw for word in rest
+    )
+
+
+def _counted(words: Sequence[NameWord], index: int) -> _Number | None:
+    """The number of a book or a part at ``index``: no year, no bitrate."""
+
+    if index >= len(words) or words[index].explained:
+        return None
+    number = _number(words, index)
+    return number if number and number.value < 1000 else None
+
+
+def _several_books(words: Sequence[NameWord], left: Sequence[int]) -> Span | None:
+    """Which words say that a release holds more than one book.
+
+    Only what nothing explains is asked: a library title may say "Omnibus".
+    """
+
+    unexplained = frozenset(left)
+    for index, word in enumerate(words):
+        if index in unexplained and word.text in _PACK_WORDS:
+            return index, index + 1
+        after = words[index + 1].text if index + 1 < len(words) else ""
+        if index in unexplained and word.text in {"box", "boxed"} and after == "set":
+            return index, index + 2
+        if index in unexplained and word.text == "complete":
+            # "Complete Dune Series": nothing unknown stands between.
+            end = next((i for i in range(index + 1, len(words)) if i in unexplained), len(words))
+            for other in range(index + 1, min(end + 1, len(words))):
+                if words[other].text in _COLLECTIONS:
+                    return index, other + 1
+        if (
+            word.text in _VOLUME_PLURALS | _VOLUME_WORDS
+            and (span := _book_range(words, index))
+            and not unexplained.isdisjoint(range(*span))
+        ):
+            return span
+    return None
+
+
+def _book_range(words: Sequence[NameWord], index: int) -> Span | None:
+    """``Books 1-6``, ``Vol. 1 to 3`` or ``Books 1 & 2``, from its first word on."""
+
+    first = _counted(words, index + 1)
+    if first is None or not _NUMBER_SIGN_GAP_RE.fullmatch(words[index + 1].gap):
+        return None
+    position = first.end
+    joined = position < len(words) and words[position].text in {"to", "through", "thru", "and"}
+    last = _counted(words, position + joined)
+    if (
+        last is not None
+        and last.value > first.value
+        and (joined or _RANGE_GAP_RE.fullmatch(words[position].gap))
+    ):
+        return index, last.end
+    return (index, first.end) if words[index].text in _VOLUME_PLURALS else None
+
+
+def _one_part(words: Sequence[NameWord], left: Sequence[int]) -> Span | None:
+    """Which words say that a release is one part of a book: ``CD 1``, ``1 of 2``."""
+
+    unexplained = frozenset(left)
+    for index, word in enumerate(words):
+        if index in unexplained and _PART_RE.fullmatch(word.text):
+            return index, index + 1
+        named = word.text in _PART_WORDS
+        start = index + named
+        number = _counted(words, start)
+        if number is None or (named and not _NUMBER_SIGN_GAP_RE.fullmatch(words[start].gap)):
+            continue
+        end = number.end
+        if end < len(words) and words[end].text == "of" and (count := _counted(words, end + 1)):
+            # "Book 1 of 6" counts the books of a series.
+            if not named and index and words[index - 1].text in _VOLUME_WORDS:
+                continue
+            if count.value >= number.value:
+                end = count.end
+        elif not named:
+            continue
+        if not unexplained.isdisjoint(range(index, end)):
+            return index, end
+    return None
