@@ -661,8 +661,8 @@ def create_app(
                             "audiobook",
                             library_writes.add_audiobook,
                             lambda metadata: naming.metadata_folder("audiobook", metadata),
-                            disambiguated_folder=lambda metadata: (
-                                AUDIOBOOK_NAMING.disambiguated_folder(
+                            disambiguated_folders=lambda metadata: (
+                                AUDIOBOOK_NAMING.disambiguated_folders(
                                     naming.values("audiobook"), metadata
                                 )
                             ),

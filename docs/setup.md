@@ -64,6 +64,19 @@ key from its Settings → API Keys. The key must belong to an administrator, bec
 administrator can read every account's listening history. Audiobookshelf is offered only
 while audiobooks are on, and Solarr only reads from it.
 
+Audiobookshelf reads a book's ASIN from its folder name, as in `Dune {Scott Brick}
+[B002V1OF70]`. Solarr's default audiobook naming writes it there for each book you add, and
+leaves it out when the book has none. A tag or metadata file that Audiobookshelf ranks above
+the folder name can still state another ASIN.
+
+A book keeps the folder it was added with, so these need a step from you:
+
+- **Naming you saved yourself** stays as it is. Under Settings → Media management, add
+  `{ [Asin]}` to the end of both book folder templates. It applies to books added after that.
+- **A book added earlier and not yet downloaded:** remove it and add it again.
+- **A book already in your library**, of one file or several: match it by hand in
+  Audiobookshelf. Organize renames files and never the book's folder, so it does not help.
+
 ### Review old audiobooks
 
 On the Cleanup page, choose the Audiobookshelf connection and **Scan**. A book is a

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -99,8 +100,11 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
     values = resolve_values(AUDIOBOOK_NAMING.fields, None)
     assert values["author_folder"] == "{Author}"
     assert values["series_folder"] == "{Series}"
-    assert values["book_folder"] == "{Book Title} {{{Narrator}}}"
-    assert values["series_book_folder"] == "{Series Position:00} - {Book Title} {{{Narrator}}}"
+    assert values["book_folder"] == "{Book Title} {{{Narrator}}}{ [Asin]}"
+    assert (
+        values["series_book_folder"]
+        == "{Series Position:00} - {Book Title} {{{Narrator}}}{ [Asin]}"
+    )
     assert values["single_file"] == "{Book Title}"
     assert values["part_file"] == "{Part:00} - {Book Title}"
     assert AUDIOBOOK_NAMING.problems(values) == {}
@@ -126,16 +130,16 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
         "audiobook", (series_book, fractional, standalone_narrated, standalone_plain)
     )
     assert module.import_layout((series_book.editions[0].item,)) == PurePosixPath(
-        "Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick}/Dune"
+        "Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick} [B002V1OF70]/Dune"
     )
     assert module.import_layout((fractional.editions[0].item,)) == PurePosixPath(
-        "Frank Herbert/Dune Chronicles/01.5 - Dune Short {Scott Brick}/Dune Short"
+        "Frank Herbert/Dune Chronicles/01.5 - Dune Short {Scott Brick} [B002V1OF70]/Dune Short"
     )
     assert module.import_layout((standalone_narrated.editions[0].item,)) == PurePosixPath(
-        "Frank Herbert/The Dragon in the Sea {Scott Brick}/The Dragon in the Sea"
+        "Frank Herbert/The Dragon in the Sea {Scott Brick} [B002V1OF70]/The Dragon in the Sea"
     )
     assert module.import_layout((standalone_plain.editions[0].item,)) == PurePosixPath(
-        "Frank Herbert/The Dragon in the Sea/The Dragon in the Sea"
+        "Frank Herbert/The Dragon in the Sea [B002V1OF70]/The Dragon in the Sea"
     )
 
     multi_unit = ImportUnit(
@@ -145,11 +149,11 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
         )
     )
     assert module.unit_layout((series_book.editions[0].item,), multi_unit) == ImportLayout(
-        PurePosixPath("Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick}"),
+        PurePosixPath("Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick} [B002V1OF70]"),
         (PurePosixPath("01 - Dune"), PurePosixPath("02 - Dune")),
     )
     assert module.unit_layout((series_book.editions[0].item,), ImportUnit(())) == ImportLayout(
-        PurePosixPath("Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick}"),
+        PurePosixPath("Frank Herbert/Dune Chronicles/01 - Dune {Scott Brick} [B002V1OF70]"),
         (),
     )
 
@@ -169,7 +173,7 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
     )
     assert (
         AUDIOBOOK_NAMING.metadata_folder(values, meta)
-        == "Frank Herbert/Dune Chronicles/02 - Dune Messiah {Scott Brick}"
+        == "Frank Herbert/Dune Chronicles/02 - Dune Messiah {Scott Brick} [B000000001]"
     )
 
     bad_part = resolve_values(AUDIOBOOK_NAMING.fields, {"part_file": "{Book Title}"})
@@ -505,6 +509,74 @@ def test_the_folder_saved_at_add_is_the_folder_an_import_names(
         assert added.startswith("Frank Herbert B002V1OF70/")
 
 
+def _audiobookshelf_reads(folder: str) -> tuple[str, str | None, str | None]:
+    """The title, narrators and ASIN Audiobookshelf 3.0.1 takes from a book's folder.
+
+    The patterns of ``getASIN`` and ``getNarrator``, in the order it applies them
+    (``server/utils/scandir.js``).
+    """
+
+    name = PurePosixPath(folder).name
+    asin = re.search(r"(?: |^)\[([A-Z0-9]{10})](?= |$)", name)
+    if asin is not None:
+        name = name.replace(asin[0], "", 1).strip()
+    narrated = re.search(r"^(.*) \{(.*)\}$", name)
+    title, narrators = (name, None) if narrated is None else narrated.groups()
+    return title, narrators, None if asin is None else asin[1]
+
+
+@pytest.mark.parametrize("series", ["", "Dune Chronicles"])
+@pytest.mark.parametrize("narrators", [(), ("Scott Brick",), ("Scott Brick", "Simon Vance")])
+def test_audiobookshelf_reads_the_asin_from_a_default_folder(
+    series: str, narrators: tuple[str, ...]
+) -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+    metadata, _record = _recording(series=series, narrators=narrators)
+
+    folder = AUDIOBOOK_NAMING.metadata_folder(values, metadata)
+
+    assert _audiobookshelf_reads(folder) == (
+        "01 - Dune" if series else "Dune",
+        ", ".join(narrators) or None,
+        "B002V1OF70",
+    )
+
+
+@pytest.mark.parametrize("series", ["", "Dune Chronicles"])
+@pytest.mark.parametrize("narrator", ["", "Scott Brick"])
+def test_a_book_without_an_asin_leaves_nothing_in_its_folder(series: str, narrator: str) -> None:
+    book = _book(series=series, series_position="1", narrator=narrator, asin=None)
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+
+    folder = _layout(values, book, 1).target_folder
+
+    title = "01 - Dune" if series else "Dune"
+    assert folder.name == (f"{title} {{{narrator}}}" if narrator else title)
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        # The folder states the ASIN already: only another region's copy has it.
+        ({}, ["Dune {Scott Brick} [B002V1OF70] [com]"]),
+        (
+            {"book_folder": "{Book Title}"},
+            ["Dune [B002V1OF70]", "Dune [B002V1OF70] [com]"],
+        ),
+    ],
+)
+def test_audiobookshelf_reads_the_asin_from_a_folder_that_was_taken(
+    stored: dict[str, str], expected: list[str]
+) -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, stored)
+    metadata, _record = _recording()
+
+    folders = AUDIOBOOK_NAMING.disambiguated_folders(values, metadata)
+
+    assert [PurePosixPath(folder).name for folder in folders] == expected
+    assert {_audiobookshelf_reads(folder)[2] for folder in folders} == {"B002V1OF70"}
+
+
 _FULL_CAST = tuple(f"Narrator Number {number:02}" for number in range(20))
 _LONG_NAMES: dict[str, dict[str, object]] = {
     "full cast": {"narrators": _FULL_CAST, "series": "Dune Chronicles"},
@@ -536,9 +608,9 @@ def test_long_names_still_make_folders_and_files(
     several = _layout(values, record, 2)
 
     assert AUDIOBOOK_NAMING.metadata_folder(values, metadata) == single.target_folder.as_posix()
-    disambiguated = AUDIOBOOK_NAMING.disambiguated_folder(values, metadata)
-    assert disambiguated.endswith(" [com-B002V1OF70]")
-    (tmp_path / disambiguated).mkdir(parents=True)
+    *_, longest = AUDIOBOOK_NAMING.disambiguated_folders(values, metadata)
+    assert longest.endswith(" [B002V1OF70] [com]")
+    (tmp_path / longest).mkdir(parents=True)
     folder = tmp_path / single.target_folder
     folder.mkdir(parents=True, exist_ok=True)
     names = [*single.relative_files, *several.relative_files]
@@ -555,7 +627,7 @@ def test_a_cast_too_long_for_a_name_keeps_whole_names() -> None:
 
     book = PurePosixPath(AUDIOBOOK_NAMING.metadata_folder(values, metadata)).name
 
-    kept = book.removeprefix("Dune {").removesuffix("}").split(", ")
+    kept = book.removeprefix("Dune {").removesuffix("} [B002V1OF70]").split(", ")
     assert kept == list(_FULL_CAST[: len(kept)])
     assert 1 < len(kept) < len(_FULL_CAST)
 
