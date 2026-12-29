@@ -525,3 +525,89 @@ def test_a_language_code_accepts_its_own_recording_only(code: str, language: str
     assert _refusal(_module(_book(language=language)), name) is None
     assert _mismatch(_module(_book(language=language)), name) is None
     assert _mismatch(_module(DUNE), name) == f"it is in {language}"
+
+
+@pytest.mark.parametrize(
+    "credit",
+    [
+        "Performed by {}",
+        "Narrator: {}",
+        "Narr. {}",
+        "Gelesen von {}",
+        "Lu par {}",
+        "Leído por {}",
+        "Read by {}",
+    ],
+)
+def test_a_credited_narrator_is_compared(credit: str) -> None:
+    def name(narrator: str) -> str:
+        return f"Frank Herbert - Dune ({credit.format(narrator)}) MP3"
+
+    module = _module(DUNE)
+
+    assert _refusal(module, name("Scott Brick")) is None
+    assert _mismatch(module, name("Scott Brick")) is None
+    assert _mismatch(module, name("Simon Vance, Scott Brick")) is None
+    assert _mismatch(module, name("Jim Dale")) == "it is read by Jim Dale"
+
+
+def test_german_edition_words_are_compared() -> None:
+    module = _module(DUNE)
+
+    assert _refusal(module, "Frank Herbert - Dune (Hörbuch, Ungekürzt) MP3") is None
+    assert _mismatch(module, "Frank Herbert - Dune (Hörbuch, Ungekürzt) MP3") is None
+    assert _mismatch(module, "Frank Herbert - Dune (Gekürzt) MP3") == "it is abridged"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "The Narrator",
+        "Stories Performed by Candlelight",
+        "The Narrator: Dark Secrets",
+        "Das Hörbuch",
+        "Lu par hasard",
+    ],
+)
+def test_a_title_may_hold_a_credit_or_edition_word(title: str) -> None:
+    module = _module(_book(title=title))
+    name = f"Frank Herbert - {title} [M4B]"
+
+    assert _refusal(module, name) is None
+    assert _mismatch(module, name) is None
+    credited = f"Frank Herbert - {title} (Read by Jim Dale) [M4B]"
+    assert "Jim Dale" in (_mismatch(module, credited) or "")
+
+
+@pytest.mark.parametrize(
+    ("title", "name", "stated"),
+    [
+        ("The Narrator", "The Narrator (Narrator: Jim Dale)", "Jim Dale"),
+        ("The Narrator", "Narrator: Dark Secrets", "Dark Secrets"),
+        (
+            "Stories Performed by Candlelight",
+            "Stories Performed by Candlelight and Moonlight",
+            "Candlelight, Moonlight",
+        ),
+    ],
+)
+def test_a_credit_word_in_the_title_hides_no_other_narrator(
+    title: str, name: str, stated: str
+) -> None:
+    module = _module(_book(title=title))
+
+    assert _mismatch(module, f"Frank Herbert - {name} [M4B]") == f"it is read by {stated}"
+
+
+def test_a_byline_behind_a_credit_in_the_title_is_no_narrator() -> None:
+    module = _module(_book(title="Stories Performed by Candlelight"))
+    name = "Stories.Performed.by.Candlelight.Frank.Herbert.MP3-GRP"
+
+    assert _mismatch(module, name) is None
+    assert _refusal(module, name) is None
+
+
+def test_a_title_word_alone_is_not_taken_for_the_format() -> None:
+    assert _refusal(_module(DUNE), "Frank Herbert - Dune The Narrator [M4B]") == (
+        "the name also says: narrator"
+    )

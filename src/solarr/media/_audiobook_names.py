@@ -45,7 +45,7 @@ _TECHNICAL_SPANS = (
 )
 # ``24 Hours`` is a title; alone, a running time counts only inside brackets.
 _BRACKETED_DURATION_RE = _spans(rf"{_DURATION}|{_MINUTES}")
-_UNABRIDGED_RE = _spans(r"un[ ._-]?abridged")
+_UNABRIDGED_RE = _spans(r"un[ ._-]?(?:abridged|gek(?:ü|ue)rzt)")
 
 #: Audio formats a release states, by the container they grade as.
 _FORMATS = {
@@ -62,17 +62,48 @@ _FORMATS = {
 _CONTEXT_FORMATS = {"opus": "aac", "ogg": "aac", "wav": ""}
 _CONTEXT_MODES = frozenset({"mono", "stereo"})
 _MODES = frozenset({"vbr", "cbr", "abr", "kbps"})
-_TAGS = frozenset(
-    {
-        "audiobook",
+_AUDIOBOOK = frozenset({"audiobook", "hörbuch", "hoerbuch"})
+_ABRIDGED = frozenset({"abridged", "gekürzt", "gekuerzt"})
+_TAGS = (
+    _AUDIOBOOK
+    | _ABRIDGED
+    | {
         "unabridged",
-        "abridged",
+        "ungekürzt",
+        "ungekuerzt",
         "retail",
         "audible",
         "vip",
         "freeleech",
         "chapterized",
     }
+)
+#: What stands before a narrator's name, with the "and" of its language.
+_CREDITS = {
+    ("read", "by"): "and",
+    ("narrated", "by"): "and",
+    ("performed", "by"): "and",
+    ("gelesen", "von"): "und",
+    ("lu", "par"): "et",
+    ("leído", "por"): "y",
+    ("leido", "por"): "y",
+}
+# "Gelesen von der Autorin" and "lu par l'auteur" give no name. Inside a name
+# such a word is part of it: "Jan van der Berg".
+_ARTICLE_RE = re.compile(
+    r"d(?:er|ie|en|em)|(?:ein|sein|ihr)e[mr]|l(?:[ea]s?|os)?|l['’].+|une?|una|el|s(?:on|a|es|us?)"
+)
+# Also title words ("The Narrator", "Der Narr"), so they credit someone only as
+# a label: at the start of a bracket or behind a dash or comma, and punctuated.
+_LABELS = frozenset({"narrator", "narr"})
+_LABEL_START_RE = re.compile(r"[-–—,;|/(\[{]")
+_LABEL_END_RE = re.compile(r"\.?:|\.[\s_]")
+#: The same as a release name's words, the labels last.
+CREDIT_PHRASES = tuple(
+    dict.fromkeys(
+        tuple(map(normalize_title, words))
+        for words in (*_CREDITS, *((label,) for label in sorted(_LABELS)))
+    )
 )
 _NOISE = frozenset({"by"})
 # Explained anywhere but at the head of the title, where a library keeps them.
@@ -130,7 +161,7 @@ class ReleaseName:
     revision: Revision
     languages: tuple[Language, ...]
     abridged: bool | None
-    narrators: tuple[str, ...]  # only what "read by" / "narrated by" states
+    narrators: tuple[str, ...]  # only what "read by" and the like state
     year: int | None
     asin: str | None
     isbn: str | None
@@ -231,7 +262,7 @@ def _completes_abridgement(text: str, tokens: list[_Token], index: int) -> bool:
         for further in _beside(text, tokens, tokens.index(other))
     ]
     return any(
-        other.folded == "abridged" or _UNABRIDGED_RE.match(text, other.start) for other in beside
+        other.folded in _ABRIDGED or _UNABRIDGED_RE.match(text, other.start) for other in beside
     )
 
 
@@ -345,6 +376,26 @@ def _narrator(text: str, words: list[_Token]) -> str:
     return name
 
 
+# A second credit ends the first one's name.
+_CREDIT_WORDS = _LABELS | {"complete", "read", "narrated", "performed", "gelesen"}
+
+
+def _credit(text: str, tokens: list[_Token], index: int) -> tuple[int, str] | None:
+    """The last word of the narrator credit that starts here, and its "and"."""
+
+    token, after = tokens[index], tokens[index + 1 : index + 2]
+    if after and (joiner := _CREDITS.get((token.folded, after[0].folded))):
+        return index + 1, joiner
+    if (
+        index
+        and token.folded in _LABELS
+        and _LABEL_START_RE.search(text, tokens[index - 1].end, token.start)
+        and _LABEL_END_RE.match(text, token.end)
+    ):
+        return index, "and"
+    return None
+
+
 def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     """Whether a word cannot be part of a narrator's name."""
 
@@ -354,7 +405,7 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     if (
         token.technical
         or _is_contextual(token)
-        or token.folded in _COMMON | _NOISE | _SOURCES | {"complete", "read", "narrated"}
+        or token.folded in _COMMON | _NOISE | _SOURCES | _CREDIT_WORDS
         or any(character.isdigit() for character in token.raw)
     ):
         return True
@@ -367,28 +418,33 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
 
 
 def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], set[int]]:
-    """The narrators "read by" states, and which words are their names."""
+    """The narrators the name credits, and which words are their names."""
 
     narrators: list[str] = []
     narrated: set[int] = set()
     tail = _GROUP_RE.search(text)
-    for index in range(len(tokens) - 1):
-        first, by = tokens[index], tokens[index + 1]
-        if first.folded not in {"read", "narrated"} or by.folded != "by":
+    for index in range(len(tokens)):
+        credit = _credit(text, tokens, index)
+        if credit is None:
             continue
-        first.explained = True
+        last, joiner = credit
+        for token in tokens[index : last + 1]:
+            token.explained = True
+        by = tokens[last]
         names: list[list[int]] = [[]]
+        joiners: list[tuple[_Token, list[int]]] = []
         previous = by
-        position = index + 2
+        position = last + 1
         while position < len(tokens):
             token = tokens[position]
             gap = text[previous.end : token.start]
             # A full stop behind initials belongs to them.
-            allowed = r":?[\s._]*" if previous is by else r"[\s._]*|-|\s*&\s*"
+            allowed = r"\.?:?[\s._]*" if previous is by else r"[\s._]*|-|\s*&\s*"
             if re.fullmatch(allowed, gap) is None or token.bracket != by.bracket:
                 break
-            if token.folded == "and":
+            if token.folded in {"and", joiner}:
                 names.append([])
+                joiners.append((token, names[-1]))
                 previous = token
                 position += 1
                 continue
@@ -397,6 +453,8 @@ def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], s
             if _ends_narrator(text, tokens, position):
                 break
             name = names[-1]
+            if not name and joiner != "and" and _ARTICLE_RE.fullmatch(token.folded):
+                break
             if name and tail is not None and tail.start("group") == token.start:
                 # ``Scott.Brick-Tribe`` ends in a group. Spaced, ``Robinette-Kowal``
                 # may be the name itself: which it is cannot be told.
@@ -415,6 +473,8 @@ def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], s
             if name:
                 narrators.append(_narrator(text, [tokens[i] for i in name]))
                 narrated.update(name)
+        for token, name in joiners:
+            token.explained = token.explained or bool(name)
     for index in narrated:
         tokens[index].explained = True
     return tuple(narrators), narrated
@@ -475,8 +535,8 @@ def read_release_name(name: str) -> ReleaseName | None:
     }
     unabridged = _UNABRIDGED_RE.search(text) is not None
     # ``un abridged`` spells the opposite in two words.
-    abridged = any(t.folded == "abridged" for t in stated) and not re.search(
-        r"un[ ._-]abridged", text, re.IGNORECASE
+    abridged = any(t.folded in _ABRIDGED for t in stated) and not re.search(
+        r"un[ ._-](?:abridged|gek(?:ü|ue)rzt)", text, re.IGNORECASE
     )
     ebook = any(
         t.folded in _EBOOKS
@@ -485,7 +545,7 @@ def read_release_name(name: str) -> ReleaseName | None:
     )
     audio = (
         (containers or bitrates or narrators or unabridged or abridged)
-        or any(t.folded == "audiobook" for t in stated)
+        or any(t.folded in _AUDIOBOOK for t in stated)
         or re.search(r"audio[ ._-]book", text, re.IGNORECASE)
     )
     if ebook and not audio:

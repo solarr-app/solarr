@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from solarr_parser import Language, parse_languages
 
-from ._audiobook_names import ReleaseName, name_parts, name_words
+from ._audiobook_names import CREDIT_PHRASES, ReleaseName, name_parts, name_words
 
 type Words = tuple[str, ...]
 #: Where a phrase stands in a name: the first word and the one past the last.
@@ -297,13 +297,30 @@ class BookIndex:
         narrators = indexed.narrator_words
         if any(_fits(stated, known) for stated in name.narrators for known in narrators):
             return True
+        words = _name(name)
+        credits = [span for phrase in CREDIT_PHRASES for span in _runs(words, phrase)]
+        # "Performed by Candlelight" inside the book's own title credits nobody.
+        # A title that is only the label, "Narrator", does not hide a credit.
+        titles = [
+            span for spans in self._title_runs(indexed.book.key, words).values() for span in spans
+        ]
+        # The byline may follow it unseparated: "Candlelight.Frank.Herbert".
+        of_title = {word for start, end in titles for word in words[start:end]}
+        of_title.update(word for person in indexed.author_words for word in person)
+        if (
+            credits
+            and of_title.issuperset(
+                word for stated in name.narrators for word in name_words(stated)
+            )
+            and all(
+                any(a <= start and end <= b and b - a > end - start for a, b in titles)
+                for start, end in credits
+            )
+        ):
+            return True
         # Only the first of "read by A, B" is stated. An author named there is
         # more likely the byline than a second narrator.
-        words = _name(name)
-        after = next(
-            (end for _, end in _runs(words, ("read", "by")) + _runs(words, ("narrated", "by"))),
-            None,
-        )
+        after = next((end for _, end in credits), None)
         return after is not None and any(
             _significant(person) not in indexed.authors and _person_runs(words[after:], person)
             for person in narrators

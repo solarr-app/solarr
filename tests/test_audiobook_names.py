@@ -339,3 +339,71 @@ def test_a_code_ends_a_narrator() -> None:
 def test_rom_is_not_always_romanian(name: str) -> None:
     assert _read(name).languages == ()
     assert "rom" in _unexplained(name).split()
+
+
+@pytest.mark.parametrize(
+    ("name", "narrators", "left"),
+    [
+        ("Dune (Performed by Scott Brick) MP3", ("Scott Brick",), "dune"),
+        ("Dune.PERFORMED.BY.Scott.Brick.MP3-GRP", ("Scott Brick",), "dune"),
+        ("Dune (Narrator: Scott Brick) [M4B]", ("Scott Brick",), "dune"),
+        ("Dune - Narrator: Scott Brick [M4B]", ("Scott Brick",), "dune"),
+        ("Dune [Narr. Scott Brick] [M4B]", ("Scott Brick",), "dune"),
+        ("Dune, Narr.: S. Brick & Simon Vance [M4B]", ("S Brick", "Simon Vance"), "dune"),
+        ("Dune (Gelesen von Simon Jäger) MP3", ("Simon Jäger",), "dune"),
+        ("Dune gelesen von Max von Sydow und Cher MP3", ("Max von Sydow", "Cher"), "dune"),
+        ("Dune (Lu par Jean Dupont et Anne Roy) MP3", ("Jean Dupont", "Anne Roy"), "dune"),
+        ("Dune [Leído por Juan Paz y Eva Sol] MP3", ("Juan Paz", "Eva Sol"), "dune"),
+        ("Dune [Leido por Juan Paz] MP3", ("Juan Paz",), "dune"),
+        ("Dune read by Scott Brick performed by Cher", ("Scott Brick", "Cher"), "dune"),
+        # No name follows the joining word.
+        ("Dune gelesen von Cher und die Band [M4B]", ("Cher",), "dune und die band"),
+        ("Dune (Gelesen von der Autorin) MP3", (), "dune der autorin"),
+        ("Dune (Lu par l'auteur) MP3", (), "dune lauteur"),
+        ("Dune (Gelesen von den Autoren) MP3", (), "dune den autoren"),
+        ("Dune (Lu par les auteurs) MP3", (), "dune les auteurs"),
+        ("Dune (Lu par son auteur) MP3", (), "dune son auteur"),
+        ("Dune (Leído por los autores) MP3", (), "dune los autores"),
+        ("Dune (Gelesen von Jan van der Berg) MP3", ("Jan van der Berg",), "dune"),
+        ("Dune (Lu par Cher et) MP3", ("Cher",), "dune et"),
+    ],
+)
+def test_other_credits_state_a_narrator(name: str, narrators: tuple[str, ...], left: str) -> None:
+    assert (_read(name).narrators, _unexplained(name)) == (narrators, left)
+
+
+@pytest.mark.parametrize(
+    ("name", "left"),
+    [
+        ("The Narrator by Ann Author [M4B]", "the narrator ann author"),
+        ("Ann Author - The Narrator: Dark Secrets [M4B]", "ann author narrator dark secrets"),
+        ("Ann Author - Narrator [M4B]", "ann author narrator"),
+        ("The Narrator - Ann Author [M4B]", "the narrator ann author"),
+        ("Der.Narr.Ann.Author.MP3", "der narr ann author"),
+        ("Ann Author - Der Narr. Roman [M4B]", "ann author der narr roman"),
+        ("Lu Xun - Performed Lives [M4B]", "lu xun performed lives"),
+    ],
+)
+def test_a_credit_word_in_a_title_names_nobody(name: str, left: str) -> None:
+    assert (_read(name).narrators, _unexplained(name)) == ((), left)
+
+
+@pytest.mark.parametrize(
+    ("word", "abridged"),
+    [
+        ("Ungekürzt", False),
+        ("UNGEKÜRZT", False),
+        ("ungekuerzt", False),
+        ("Un-gekürzt", False),
+        ("Gekürzt", True),
+        ("gekuerzt", True),
+        ("Hörbuch", None),
+        ("Hoerbuch", None),
+        # The umlaut as a letter and a combining mark.
+        ("Ungeku\u0308rzt", False),
+    ],
+)
+def test_german_edition_words_are_read(word: str, abridged: bool | None) -> None:
+    for name in (f"Dune ({word}) MP3", f"Dune.{word}.MP3-GRP"):
+        assert _read(name).abridged is abridged
+        assert _unexplained(name) == "dune"
