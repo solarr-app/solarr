@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 
@@ -558,10 +559,14 @@ def test_a_book_without_an_asin_leaves_nothing_in_its_folder(series: str, narrat
     ("stored", "expected"),
     [
         # The folder states the ASIN already: only another region's copy has it.
-        ({}, ["Dune {Scott Brick} [B002V1OF70] [com]"]),
+        ({}, ["Dune {Scott Brick} [B002V1OF70] [com-B002V1OF70]"]),
+        (
+            {"book_folder": "{Book Title}{ [Asin]} {{{Narrator}}}"},
+            ["Dune [B002V1OF70] {Scott Brick} [com-B002V1OF70]"],
+        ),
         (
             {"book_folder": "{Book Title}"},
-            ["Dune [B002V1OF70]", "Dune [B002V1OF70] [com]"],
+            ["Dune [B002V1OF70]", "Dune [B002V1OF70] [com-B002V1OF70]"],
         ),
     ],
 )
@@ -575,6 +580,30 @@ def test_audiobookshelf_reads_the_asin_from_a_folder_that_was_taken(
 
     assert [PurePosixPath(folder).name for folder in folders] == expected
     assert {_audiobookshelf_reads(folder)[2] for folder in folders} == {"B002V1OF70"}
+
+
+def test_a_taken_folder_has_an_alternative_without_a_region() -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+    metadata, _record = _recording()
+    metadata = replace(metadata, identifiers=(MetadataIdentifier("asin", "B002V1OF70"),))
+
+    folders = AUDIOBOOK_NAMING.disambiguated_folders(values, metadata)
+
+    assert folders
+    assert AUDIOBOOK_NAMING.metadata_folder(values, metadata) not in folders
+
+
+def test_a_region_in_a_folder_is_not_read_as_a_title() -> None:
+    values = resolve_values(AUDIOBOOK_NAMING.fields, None)
+    metadata, record = _recording()
+    metadata = replace(metadata, identifiers=(MetadataIdentifier("audible", "it:0593102355"),))
+    dune = replace(record, asin="0593102355")
+    module = AudiobookModule("audiobook", (dune, _book(key="it", title="It", asin=None)))
+    (folder,) = AUDIOBOOK_NAMING.disambiguated_folders(values, metadata)
+
+    claims = ClaimCoordinator((module,)).resolve_path(f"{folder}/Dune.m4b")
+
+    assert {claim.target for claim in claims} == {dune.target}
 
 
 _FULL_CAST = tuple(f"Narrator Number {number:02}" for number in range(20))
@@ -609,7 +638,7 @@ def test_long_names_still_make_folders_and_files(
 
     assert AUDIOBOOK_NAMING.metadata_folder(values, metadata) == single.target_folder.as_posix()
     *_, longest = AUDIOBOOK_NAMING.disambiguated_folders(values, metadata)
-    assert longest.endswith(" [B002V1OF70] [com]")
+    assert longest.endswith(" [B002V1OF70] [com-B002V1OF70]")
     (tmp_path / longest).mkdir(parents=True)
     folder = tmp_path / single.target_folder
     folder.mkdir(parents=True, exist_ok=True)

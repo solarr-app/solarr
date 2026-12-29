@@ -348,8 +348,10 @@ which renders nothing for a book without one.
   reads narrators only from braces that end the name (`getASIN`, `getNarrator`
   in `server/utils/scandir.js`), so both are read.
 - **A folder that is taken** gets ` [ASIN]` where its template states none, and
-  then ` [region]`, as one ASIN can be sold in several regions. This replaces
-  ` [region-ASIN]`, which Audiobookshelf does not read.
+  then ` [region-ASIN]`, as one ASIN can be sold in several regions. Before,
+  only ` [region-ASIN]` was added, which Audiobookshelf does not read. In that
+  second form it reads the ASIN but not the narrators, as the braces no longer
+  end the name.
 - **Nothing moves.** By Decision 6 a recorded folder never changes, for an
   import, an upgrade or Organize. A saved owner stores its full set, so it keeps
   its templates; no migration rewrites them, since a saved value equal to the old

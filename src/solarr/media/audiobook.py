@@ -520,8 +520,8 @@ def _series_position_value(position: str) -> Value:
 
 #: A file or folder name is one path segment, kept within 255 bytes.
 _MAX_SEGMENT_BYTES = 255
-#: Room in a folder name for the `` [asin] [region]`` that tells two recordings apart.
-_FOLDER_BYTES = _MAX_SEGMENT_BYTES - 32
+#: Room in a folder name for the `` [asin] [region-asin]`` that tells two recordings apart.
+_FOLDER_BYTES = _MAX_SEGMENT_BYTES - 40
 #: Room in a file name for its extension and for the name an import stages it under.
 _FILE_BYTES = _MAX_SEGMENT_BYTES - max(map(len, AUDIO_SUFFIXES)) - STAGED_SUFFIX_BYTES
 #: A full cast is named in a folder only as far as this.
@@ -1506,7 +1506,8 @@ class AudiobookNaming:
 
         The ASIN tells two recordings apart, in the form Audiobookshelf reads. A
         folder that states it already is held by the same ASIN from another
-        region, so the region follows.
+        region, so the region follows, beside the ASIN again because a bare
+        `` [it]`` would read as a title.
         """
 
         folder = PurePosixPath(self.metadata_folder(values, metadata))
@@ -1515,11 +1516,11 @@ class AudiobookNaming:
             return ()
         stated = f" [{asin}]"
         folders: list[PurePosixPath] = []
-        if not folder.name.endswith(stated):
+        if f"{stated} " not in f"{folder.name} ":
             folder = folder.with_name(f"{folder.name}{stated}")
             folders.append(folder)
-        if region:
-            folders.append(folder.with_name(f"{folder.name} [{region}]"))
+        copy = f"{region}-{asin}" if region else asin
+        folders.append(folder.with_name(f"{folder.name} [{copy}]"))
         return tuple(entry.as_posix() for entry in folders)
 
     def folder_name(

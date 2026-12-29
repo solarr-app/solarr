@@ -544,7 +544,7 @@ def test_library_writes_add_refresh_and_folder_disambiguation(tmp_path: Path) ->
             "/media/Frank Herbert/Dune [B00DEOMIT1]",
             "/media/Frank Herbert/Dune {Scott Brick}",
             "/media/Frank Herbert/Dune {Scott Brick} [B00USABRD1]",
-            "/media/Frank Herbert/Dune {Scott Brick} [B00USABRD1] [uk]",
+            "/media/Frank Herbert/Dune {Scott Brick} [B00USABRD1] [uk-B00USABRD1]",
         ]
         assert details.path_in_use("/media/Frank Herbert/Dune") is True
         assert details.path_in_use("/media/Frank Herbert/Missing") is False

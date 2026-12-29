@@ -553,7 +553,7 @@ def test_discovery_disambiguates_colliding_audiobook_folders_and_routes_and_cli_
         second_details = runtime.details.get(second.target)
         assert first_details is not None and second_details is not None
         assert first_details.path == f"{root}/Frank Herbert/Dune {{Scott Brick}} [B00US00001]"
-        assert second_details.path == f"{first_details.path} [de]"
+        assert second_details.path == f"{first_details.path} [de-B00US00001]"
 
         resolved = client.post(
             "/api/v1/resolve-path",
