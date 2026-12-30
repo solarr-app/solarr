@@ -58,7 +58,6 @@ from ._diagnostics_checks import (
     stored_check,
     stuck_imports_outcome,
 )
-from ._diagnostics_checks import log_run as _log_run  # noqa: F401 -- tested directly
 from ._diagnostics_log import (
     DEBUG_LOG_FILE_NAME,
     ENTRY_CAPACITY,

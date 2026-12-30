@@ -27,6 +27,7 @@ from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.system import diagnostics
+from solarr.system._diagnostics_checks import log_run
 from solarr.system.diagnostics import (
     CheckCategory,
     CheckResult,
@@ -38,7 +39,6 @@ from solarr.system.diagnostics import (
     EntryLevel,
     ProviderSource,
     Redactor,
-    _log_run,
 )
 from solarr.system.jobs import JobService, JobState
 from solarr_plugin_api import INDEXER_KIND, ProbeResult
@@ -603,7 +603,7 @@ def test_an_instance_joining_a_fault_starts_it_and_a_filling_disk_stays_one_faul
         ),
     )
 
-    _log_run(before, after)
+    log_run(before, after)
 
     assert [entry.getMessage() for entry in caplog.records] == [
         "provider check started failing for Torrent Downloads (sonarr-12, radarr-11): "
