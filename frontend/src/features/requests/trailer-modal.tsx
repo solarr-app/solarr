@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { useTranslate } from '../../i18n/i18n-context'
-import { Button, Icon, ModalDialog } from '../../ui'
+import { Icon, ModalDialog } from '../../ui'
 
 export type TrailerModalProps = {
   isOpen: boolean
@@ -18,6 +18,7 @@ export type TrailerModalProps = {
  */
 export function TrailerModal({ isOpen, onClose, ...asked }: Readonly<TrailerModalProps>) {
   const t = useTranslate()
+  const privacyId = useId()
   const [playing, setPlaying] = useState<string | null>(null)
   // The trailer last opened. The dialog is still in view while it goes away,
   // and by then its parent may have none.
@@ -53,23 +54,33 @@ export function TrailerModal({ isOpen, onClose, ...asked }: Readonly<TrailerModa
           {/* The player stops at once; its box stays until the dialog is gone. */}
           {isOpen ? (
             <iframe
-              allow="encrypted-media; fullscreen; picture-in-picture"
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               className="size-full border-0"
               referrerPolicy="strict-origin-when-cross-origin"
-              src={`https://www.youtube-nocookie.com/embed/${trailerId}`}
+              src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1`}
               title={name}
             />
           ) : null}
         </div>
       ) : (
         <div className="flex min-h-48 w-full flex-col items-center justify-center gap-3 rounded-md bg-surface-sunken p-4 text-center sm:aspect-video">
-          <span className="flex size-12 items-center justify-center rounded-full bg-accent text-fg-on-accent">
-            <Icon className="size-6" filled name="play" />
-          </span>
-          <p className="max-w-prose text-body text-fg-secondary">{t('requests.trailer.privacy')}</p>
-          <Button onPress={() => setPlaying(trailerId)} variant="primary">
-            {t('requests.trailer.play')}
-          </Button>
+          <button
+            aria-describedby={privacyId}
+            aria-label={t('requests.trailer.play')}
+            className="group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            onClick={() => setPlaying(trailerId)}
+            type="button"
+          >
+            <span className="flex size-14 items-center justify-center rounded-full bg-accent text-fg-on-accent shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)] group-hover:bg-accent-hover">
+              <Icon className="size-7" filled name="play" />
+            </span>
+            <span className="max-w-prose text-body text-fg-secondary" id={privacyId}>
+              {t('requests.trailer.privacy')}
+            </span>
+            <span className="inline-flex min-h-control items-center justify-center rounded-sm border border-accent bg-accent px-3 py-0.5 text-body font-medium text-fg-on-accent shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)] group-hover:border-accent-hover group-hover:bg-accent-hover">
+              {t('requests.trailer.play')}
+            </span>
+          </button>
         </div>
       )}
       <a

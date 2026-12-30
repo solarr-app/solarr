@@ -1,8 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { type RefObject, useRef, useState } from 'react'
 
 import { codedRefusal } from '../../api/host-error'
 import { useRequestTitle } from '../../api/mutations'
 import type { OwnRequest, RemainingRequests, RequestableTitle } from '../../api/reads'
+import { phaseOfRows, startRequestJob, updateRequestJob } from '../../api/request-jobs'
 import { type Translate, useTranslate } from '../../i18n/i18n-context'
 import { ErrorState } from '../../ui'
 import { kindNotAllowedMessage, notSetUpMessage, refusalMessage } from './request-status'
@@ -31,6 +33,7 @@ export function useTitleRequest(
   remaining: readonly RemainingRequests[] | undefined,
 ): TitleRequest {
   const t = useTranslate()
+  const queryClient = useQueryClient()
   const requestMutation = useRequestTitle()
   const [requested, setRequested] = useState<string | null>(null)
   const statusRef = useRef<HTMLDivElement>(null)
@@ -73,10 +76,19 @@ export function useTitleRequest(
     statusRef,
     submit: (parts, onRequested) => {
       setRequested(null)
+      const jobId = startRequestJob(queryClient, {
+        kind: title.kind,
+        partsCount: parts.length,
+        title: title.title,
+      })
       requestMutation.mutate(
         { kind: title.kind, namespace: title.namespace, parts, value: title.value },
         {
-          onSuccess: () => {
+          onSuccess: (rows) => {
+            updateRequestJob(queryClient, jobId, {
+              phase: phaseOfRows(rows),
+              rowIds: rows.map((row) => row.id),
+            })
             onRequested?.()
             setRequested(
               parts.length === 0
@@ -89,7 +101,15 @@ export function useTitleRequest(
             focusStatus()
           },
           onError: (failure) => {
-            if (codedRefusal(failure, 'already_available') !== null) focusStatus()
+            if (codedRefusal(failure, 'already_available') !== null) {
+              updateRequestJob(queryClient, jobId, { phase: 'available' })
+              focusStatus()
+            } else {
+              updateRequestJob(queryClient, jobId, {
+                error: refusalMessage(t, title.kind, failure),
+                phase: 'failed',
+              })
+            }
           },
         },
       )

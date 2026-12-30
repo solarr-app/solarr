@@ -227,6 +227,57 @@ UX walkthrough finding R11), owned by `SolarrMark` in
 - Touch/hover differences: no action depends on hover, primary touch targets remain at
   least 24x24 CSS pixels, and row actions do not require horizontal scrolling.
 
+## Page patterns and visual hierarchy
+
+Keep these structural rules consistent across every feature surface:
+
+- **Tab and filter hierarchy (no nested pills or double underlines)**:
+  - Top-level section tabs (Activity, Settings, System, Requests) use underlined tabs
+    on one horizontal rule (`SectionNav` or `Tabs variant="underline"`).
+  - Secondary view/status slices inside a tab (Discover feeds, Requests statuses) use
+    pills (`RadioGroup variant="pills"`, or a pill strip with a sliding indicator on
+    swipeable mobile feeds).
+  - Media-type switches (`All | Movies | TV | Audiobooks`) use segmented controls
+    (`RadioGroup variant="segmented"`).
+  - Never stack pill tabs directly above pill filters, or underline tabs above
+    underline tabs.
+- **Surface framing (no cards inside cards)**:
+  - Primary browse and list tabs (Library, Wanted, Activity, Discover, Requests) place
+    their filter controls, tables, and mobile cards directly on the page surface
+    (`bg-surface`). Do not wrap an entire list tab and its filters inside an outer
+    `Panel`.
+  - Reserve `Panel` for distinct grouped sections within a detail or settings page
+    (e.g., a Seasons checklist on a title page, or grouped settings forms).
+- **Consistent filter bar across desktop and mobile**:
+  - **Desktop**: Row 1 places the full-width search/filter input (`flex-1`) on the left
+    and the segmented media-type switch on the right; Row 2 places the primary slice
+    pills on the left and secondary toggles/quotas on the right. Sibling tabs share
+    this layout so controls stay in the same position when switching tabs.
+  - **Mobile (`< 48rem`)**: keep the primary slice pills at the top for one-tap
+    switching, and place the search input plus a **Filters** button (opening a
+    `BottomSheet` for secondary filters like media type) in a fixed bottom `Dock` in
+    the thumb zone, reserving matching scroll room (`useDockRoom`).
+- **Badges, imagery, and honest action copy**:
+  - Reserve badges/pills for operational status (`Available`, `Partly available`,
+    `Downloading`, `Searching`); render descriptive metadata (genres, credits, year,
+    runtime) as plain inline `FactLine` text rather than a wall of pills.
+  - For audiobooks without a wide backdrop, fall back to the cover art as the
+    QuickInspect backdrop.
+  - Media preview overlays (e.g., trailer gate) must make the play icon itself
+    clickable and start playback in one click (`autoplay=1`).
+  - Action labels must match what the press actually does: use **View details** when
+    opening an inspector, and **Request …** only when submitting a request.
+- **Multi-item selection lists**:
+  - When selecting across many items (such as TV seasons), use a compact vertical
+    checklist (checkbox, label, status, and inline expand for details/episodes) rather
+    than horizontal tabs that overflow on long lists.
+- **Background jobs and live progress**:
+  - Asynchronous host operations (bulk removals, title requests and their background
+    searches) hand off immediately to a persistent `ToastCard` with an
+    `IndeterminateBar` mounted in the application shell (`RemovalNotices`,
+    `RequestNotices`), refreshing via SSE invalidation (`live.ts`) and short polling
+    until settling into a dismissible outcome toast.
+
 ## Interaction states
 
 - Cleanup review uses host-owned eligibility and durable scan receipts. Show the

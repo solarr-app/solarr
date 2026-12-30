@@ -2,28 +2,193 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { myRequestsQuery } from '../../api/queries'
-import type { OwnRequest } from '../../api/reads'
+import type { OwnRequest, RequestStatus } from '../../api/reads'
+import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import { Badge, Button, type Column, DataTable, EmptyState } from '../../ui'
+import {
+  Badge,
+  BottomSheet,
+  Button,
+  type Column,
+  DataTable,
+  EmptyState,
+  Icon,
+  RadioGroup,
+  TextField,
+} from '../../ui'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
+import { Dock } from './dock'
 import { RequestTitleLink, statusAndDateColumns, TitleCell } from './request-cells'
-import { loadFailure, RequestStatusLabel } from './request-status'
+import { loadFailure, requestKindSwitchLabel } from './request-status'
+import { useDockRoom } from './use-dock-room'
 
-const SHORT_LIST = 5
+export type RequestStatusFilter = 'all' | 'active' | 'waiting' | 'available'
 
 const titleLinkClass =
   'text-body font-medium text-fg underline decoration-transparent hover:text-accent hover:decoration-current'
 
+/** Whether a request's status falls into the selected filter bucket. */
+export function matchesStatusFilter(status: RequestStatus, filter: RequestStatusFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'active') {
+    return status === 'searching' || status === 'downloading' || status === 'partly_available'
+  }
+  if (filter === 'waiting') {
+    return status === 'not_found_yet' || status === 'not_out_yet' || status === 'on_hold'
+  }
+  return status === 'available'
+}
+
+/** Shared filter bar matching Discover's search + kind switch + pills layout. */
+export function RequestsFilterBar({
+  kind,
+  kinds,
+  onKindChange,
+  onQueryChange,
+  onStatusChange,
+  query,
+  searchPlaceholder,
+  status,
+}: Readonly<{
+  kind: string
+  kinds: readonly string[]
+  onKindChange: (kind: string) => void
+  onQueryChange: (query: string) => void
+  onStatusChange: (status: RequestStatusFilter) => void
+  query: string
+  searchPlaceholder: string
+  status: RequestStatusFilter
+}>) {
+  const t = useTranslate()
+  const isNarrow = useMediaQuery(narrowDataQuery)
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false)
+  useDockRoom(isNarrow, '5.5rem')
+
+  const hasKindFilter = kinds.length > 1
+  const activeFilters = kind !== 'all' && hasKindFilter ? 1 : 0
+  const statusPills = (
+    <div className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]">
+      <RadioGroup
+        className="[&_[role=radiogroup]]:flex-nowrap [&_label]:whitespace-nowrap"
+        label={t('requests.list.filter.status')}
+        labelHidden
+        onChange={onStatusChange}
+        options={[
+          { label: t('requests.kind.all'), value: 'all' },
+          { label: t('requests.list.filter.active'), value: 'active' },
+          { label: t('requests.list.filter.waiting'), value: 'waiting' },
+          { label: t('requests.list.filter.available'), value: 'available' },
+        ]}
+        value={status}
+        variant="pills"
+      />
+    </div>
+  )
+
+  if (isNarrow) {
+    return (
+      <>
+        {statusPills}
+        <Dock testId="requests-dock">
+          <TextField
+            className="min-w-0 flex-1"
+            label={t('requests.list.filter.search')}
+            labelHidden
+            onChange={onQueryChange}
+            placeholder={searchPlaceholder}
+            type="search"
+            value={query}
+            variant="search"
+          />
+          {hasKindFilter ? (
+            <Button className="shrink-0" onPress={() => setIsFiltersOpen(true)}>
+              <Icon className="size-4 shrink-0" name="filter" />
+              <span className="sr-only min-[24rem]:not-sr-only">{t('requests.filters.title')}</span>
+              {activeFilters === 0 ? null : (
+                <>
+                  {' '}
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-label tabular-nums text-fg-on-accent">
+                    {activeFilters}
+                  </span>{' '}
+                  <span className="sr-only">{t('requests.filters.active')}</span>
+                </>
+              )}
+            </Button>
+          ) : null}
+        </Dock>
+        {hasKindFilter ? (
+          <BottomSheet
+            isOpen={isFiltersOpen}
+            onOpenChange={setIsFiltersOpen}
+            title={t('requests.filters.title')}
+          >
+            <div className="grid gap-4">
+              <RadioGroup
+                label={t('requests.kind.label')}
+                onChange={onKindChange}
+                options={[
+                  { label: t('requests.kind.all'), value: 'all' },
+                  ...kinds.map((entry) => ({
+                    label: requestKindSwitchLabel(t, entry),
+                    value: entry,
+                  })),
+                ]}
+                value={kind}
+                variant="pills"
+              />
+              <Button className="w-full" onPress={() => setIsFiltersOpen(false)} variant="primary">
+                {t('requests.filters.done')}
+              </Button>
+            </div>
+          </BottomSheet>
+        ) : null}
+      </>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <TextField
+          className="min-w-48 flex-1"
+          label={t('requests.list.filter.search')}
+          labelHidden
+          onChange={onQueryChange}
+          placeholder={searchPlaceholder}
+          type="search"
+          value={query}
+          variant="search"
+        />
+        {hasKindFilter ? (
+          <RadioGroup
+            label={t('requests.kind.label')}
+            labelHidden
+            onChange={onKindChange}
+            options={[
+              { label: t('requests.kind.all'), value: 'all' },
+              ...kinds.map((entry) => ({
+                label: requestKindSwitchLabel(t, entry),
+                value: entry,
+              })),
+            ]}
+            value={kind}
+            variant="segmented"
+          />
+        ) : null}
+      </div>
+      {statusPills}
+    </div>
+  )
+}
+
 /**
- * The reader's own requests: a few, what is under way first, or all of them with
- * their dates. `isWhole` is for where the list is the page.
+ * The reader's own requests in a full-width, filterable table.
  */
-export function MyRequests({ isWhole = false }: Readonly<{ isWhole?: boolean }>) {
+export function MyRequests() {
   const t = useTranslate()
   const mine = useQuery(myRequestsQuery())
-  const [isFull, setIsFull] = useState(isWhole)
   return (
     <ReadState
       data={mine.data}
@@ -38,47 +203,32 @@ export function MyRequests({ isWhole = false }: Readonly<{ isWhole?: boolean }>)
         rows.length === 0 ? (
           <EmptyState title={t('requests.list.empty')} />
         ) : (
-          <>
-            {isFull ? <FullList rows={rows} /> : <ShortList rows={rows} />}
-            {isWhole ? null : (
-              <Button className="justify-self-start" onPress={() => setIsFull(!isFull)}>
-                {t(isFull ? 'requests.mine.short' : 'requests.mine.full')}
-              </Button>
-            )}
-          </>
+          <FilterableMyRequests rows={rows} />
         )
       }
     </ReadState>
   )
 }
 
-function ShortList({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
-  const isOver = (row: OwnRequest) => row.status === 'available' || row.status === 'removed'
-  const first = [...rows.filter((row) => !isOver(row)), ...rows.filter(isOver)].slice(0, SHORT_LIST)
-  return (
-    <ul className="grid list-none p-0">
-      {first.map((row) => (
-        <li
-          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-border py-row first:border-t-0 first:pt-0"
-          key={row.id}
-        >
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <RequestTitleLink className={titleLinkClass} title={row}>
-              {titleWithYear(row.title, row.year)}
-            </RequestTitleLink>
-            {row.partLabel === null ? null : (
-              <span className="text-body-sm text-fg-muted">{row.partLabel}</span>
-            )}
-          </span>
-          <RequestStatusLabel request={row} />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function FullList({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
+function FilterableMyRequests({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
   const { formatDateTime, t } = useI18n()
+  const [status, setStatus] = useState<RequestStatusFilter>('all')
+  const [kind, setKind] = useState('all')
+  const [query, setQuery] = useState('')
+
+  const kinds = [...new Set(rows.map((row) => row.kind))]
+  const term = query.trim().toLowerCase()
+  const isOver = (row: OwnRequest) => row.status === 'available' || row.status === 'removed'
+  const ordered = [...rows.filter((row) => !isOver(row)), ...rows.filter(isOver)]
+  const filtered = ordered.filter(
+    (row) =>
+      matchesStatusFilter(row.status, status) &&
+      (kind === 'all' || row.kind === kind) &&
+      (term === '' ||
+        row.title.toLowerCase().includes(term) ||
+        (row.partLabel?.toLowerCase().includes(term) ?? false)),
+  )
+
   const columns: readonly Column<OwnRequest>[] = [
     {
       cell: (row) => (
@@ -99,13 +249,46 @@ function FullList({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
     },
     ...statusAndDateColumns<OwnRequest>(t, formatDateTime),
   ]
+
+  const hasFilters = status !== 'all' || kind !== 'all' || term !== ''
   return (
-    <DataTable
-      caption={t('requests.list.caption')}
-      columns={columns}
-      data-testid="my-requests-list"
-      rowKey={(row) => String(row.id)}
-      rows={rows}
-    />
+    <div className="grid gap-4">
+      <RequestsFilterBar
+        kind={kind}
+        kinds={kinds}
+        onKindChange={setKind}
+        onQueryChange={setQuery}
+        onStatusChange={setStatus}
+        query={query}
+        searchPlaceholder={t('requests.list.filter.placeholder')}
+        status={status}
+      />
+      {filtered.length === 0 ? (
+        <EmptyState
+          action={
+            hasFilters ? (
+              <Button
+                onPress={() => {
+                  setStatus('all')
+                  setKind('all')
+                  setQuery('')
+                }}
+              >
+                {t('requests.list.filter.clear')}
+              </Button>
+            ) : undefined
+          }
+          title={t('requests.list.filter.empty')}
+        />
+      ) : (
+        <DataTable
+          caption={t('requests.list.caption')}
+          columns={columns}
+          data-testid="my-requests-list"
+          rowKey={(row) => String(row.id)}
+          rows={filtered}
+        />
+      )}
+    </div>
   )
 }

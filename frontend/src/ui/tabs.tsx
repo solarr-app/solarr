@@ -13,16 +13,27 @@ export type TabsProps = {
   items: readonly TabItem[]
   selectedId: string
   onSelect: (id: string) => void
+  /** Visual style: `underline` matches SectionNav for top-level page sections. */
+  variant?: 'pills' | 'underline'
   /** The open tab's content. */
   children: ReactNode
 }
 
-const tabClass = [
+const pillTabClass = [
   'flex min-h-control shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5',
   'border-border-strong bg-surface-raised text-body-sm font-medium whitespace-nowrap text-fg-secondary',
   'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
   'data-hovered:border-fg-muted data-hovered:text-fg',
   'data-selected:border-accent data-selected:bg-accent-surface data-selected:text-accent',
+].join(' ')
+
+// Matches SectionNav: underlined tabs on one full-width rule.
+const underlineTabClass = [
+  '-mb-px flex shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2',
+  'text-body-sm whitespace-nowrap text-fg-secondary',
+  'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+  'data-hovered:border-border-strong data-hovered:text-fg',
+  'data-selected:border-accent data-selected:font-semibold data-selected:text-accent',
 ].join(' ')
 
 /**
@@ -31,7 +42,14 @@ const tabClass = [
  * The arrows move along the tabs and Enter or Space opens one, so passing over
  * a long line of them reads nothing on the way.
  */
-export function Tabs({ children, items, label, onSelect, selectedId }: Readonly<TabsProps>) {
+export function Tabs({
+  children,
+  items,
+  label,
+  onSelect,
+  selectedId,
+  variant = 'pills',
+}: Readonly<TabsProps>) {
   const list = useRef<HTMLDivElement>(null)
   // Only this line is scrolled, never the page around it.
   useLayoutEffect(() => {
@@ -44,6 +62,7 @@ export function Tabs({ children, items, label, onSelect, selectedId }: Readonly<
     line.scrollLeft += (box.left + box.right - seen.left - seen.right) / 2
   }, [selectedId])
 
+  const isUnderline = variant === 'underline'
   return (
     <AriaTabs
       // The tab or control in focus has a ring of its own.
@@ -54,13 +73,19 @@ export function Tabs({ children, items, label, onSelect, selectedId }: Readonly<
     >
       <TabList
         aria-label={label}
-        // Room for the focus ring, which the scrolling edge would cut. Positioned, so
-        // that a tab's words for screen readers scroll with it instead of widening the page.
-        className="relative -m-1 flex gap-2 overflow-x-auto overscroll-x-contain p-1 pb-2 [scrollbar-width:thin]"
+        className={
+          isUnderline
+            ? 'relative flex overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:thin]'
+            : 'relative -m-1 flex gap-2 overflow-x-auto overscroll-x-contain p-1 pb-2 [scrollbar-width:thin]'
+        }
         ref={list}
       >
         {items.map((item) => (
-          <Tab className={tabClass} id={item.id} key={item.id}>
+          <Tab
+            className={isUnderline ? underlineTabClass : pillTabClass}
+            id={item.id}
+            key={item.id}
+          >
             {item.label}
           </Tab>
         ))}

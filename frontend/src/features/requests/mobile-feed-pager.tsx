@@ -181,22 +181,30 @@ export function MobileFeedPager({
 
   return (
     <div className="-mx-3 sm:-mx-4">
-      <div className="sticky top-[var(--shell-bar-h,3.5rem)] z-10 border-b border-border bg-surface px-2">
+      <div className="sticky top-[var(--shell-bar-h,3.5rem)] z-10 bg-surface px-3 py-1.5 sm:px-4">
         <div
           aria-label={t('requests.feed.label')}
-          className="relative flex overflow-x-auto [scrollbar-width:none]"
+          className="relative flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
           onKeyDown={onKeyDown}
           ref={tabs}
           role="tablist"
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0.5 left-0 rounded-full border border-accent bg-accent-surface"
+            data-testid="feed-indicator"
+            ref={indicator}
+          />
           {feeds.map(({ feed, label }, index) => (
             <button
               aria-controls={`${id}-${feed}`}
               aria-selected={index === activeIndex}
               className={[
-                'min-h-11 grow cursor-pointer rounded-sm px-1.5 text-body-sm font-medium whitespace-nowrap -outline-offset-2',
+                'relative z-10 min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-body-sm font-medium whitespace-nowrap -outline-offset-2',
                 'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
-                index === activeIndex ? 'text-fg' : 'text-fg-muted',
+                index === activeIndex
+                  ? 'border-transparent text-accent'
+                  : 'border-border-strong text-fg-secondary hover:border-fg-muted hover:text-fg',
               ].join(' ')}
               id={`${id}-${feed}-tab`}
               key={feed}
@@ -208,12 +216,6 @@ export function MobileFeedPager({
               {label}
             </button>
           ))}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-accent"
-            data-testid="feed-indicator"
-            ref={indicator}
-          />
         </div>
       </div>
 

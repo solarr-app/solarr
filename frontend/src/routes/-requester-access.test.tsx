@@ -442,6 +442,52 @@ test('a viewer has no /requests page', async () => {
   expect(state.asked).not.toContain('/api/v1/requests')
 })
 
+test('an admin can open a request title page while requests are enabled, and a viewer cannot', async () => {
+  const state = host({ ...admin, requestsEnabled: true, showsRequests: true })
+  state.answer = (path) =>
+    path === '/api/v1/requests/titles/movie/tmdb/438631'
+      ? Response.json({
+          abridged: null,
+          authors: [],
+          certification: null,
+          collection_position: null,
+          collection_title: null,
+          digital_release: null,
+          genres: [],
+          has_backdrop: false,
+          has_poster: false,
+          holding: null,
+          kind: 'movie',
+          namespace: 'tmdb',
+          narrators: [],
+          network: null,
+          original_title: 'Dune',
+          overview: 'Desert.',
+          parts: null,
+          physical_release: null,
+          publisher: null,
+          rating: null,
+          rating_votes: null,
+          requestable: true,
+          requests: [],
+          runtime_minutes: 155,
+          status: null,
+          studio: null,
+          theatrical_release: null,
+          title: 'Dune',
+          trailer_id: null,
+          value: '438631',
+          year: 2021,
+        })
+      : Response.json([])
+  open('/requests/movie/tmdb/438631')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Dune (2021)' })).toBeInTheDocument()
+
+  state.account = { ...viewer, requestsEnabled: true }
+  open('/requests/movie/tmdb/438631')
+  await notFound()
+})
+
 const signedOut = {
   authenticated: false,
   permissions: [],

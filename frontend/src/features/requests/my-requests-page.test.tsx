@@ -66,11 +66,12 @@ function feedPage(items: readonly unknown[], overrides: Wire = {}) {
 /** A host whose reads answer as told; what is left out is empty. A `Response` is sent as it is. */
 function stubHost(
   answers: Readonly<
-    Partial<Record<'discover' | 'mine' | 'remaining' | 'search' | 'title', Answer>>
+    Partial<Record<'all' | 'discover' | 'mine' | 'remaining' | 'search' | 'title', Answer>>
   >,
 ) {
   const calls: string[] = []
   const reads: Readonly<Record<string, readonly [Answer | undefined, unknown]>> = {
+    '/api/v1/requests': [answers.all, []],
     '/api/v1/requests/discover': [answers.discover, feedPage([])],
     '/api/v1/requests/mine': [answers.mine, []],
     '/api/v1/requests/remaining': [answers.remaining, [movies]],
@@ -98,13 +99,13 @@ function Address() {
 }
 const address = () => decodeURIComponent(screen.getByTestId('address').textContent ?? '')
 
-function open(initialPath = '/requests') {
+function open(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
   return renderApp(
     <>
       <MyRequestsPage />
       <Address />
     </>,
-    { initialPath, session: sessionFor('requester') },
+    { initialPath, session: sessionFor(role) },
   )
 }
 
@@ -114,7 +115,7 @@ const cardTitles = (within_: HTMLElement) =>
     .queryAllByRole('button')
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
 const showMine = async () =>
-  userEvent.click(await screen.findByRole('button', { name: /^My requests/ }))
+  userEvent.click(await screen.findByRole('tab', { name: /^My requests/ }))
 
 afterEach(() => {
   vi.useRealTimers()
@@ -179,30 +180,35 @@ test('my requests open from their button, with every status, and close again', a
   })
   open()
 
-  const toggle = await screen.findByRole('button', { name: 'My requests · 2' })
-  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const tab = await screen.findByRole('tab', { name: 'My requests · 2' })
   expect(screen.queryByText('Dune: Part Two (2024)')).not.toBeInTheDocument()
-  await userEvent.click(toggle)
+  await userEvent.click(tab)
+  await waitFor(() => expect(address()).toBe('?tab=requests'))
 
-  expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const panel = screen.getByRole('region', { name: 'My requests' })
-  expect(within(panel).getByRole('link', { name: 'Dune: Part Two (2024)' })).toHaveAttribute(
+  const table = await screen.findByTestId('my-requests-list')
+  expect(within(table).getByRole('link', { name: 'Dune: Part Two (2024)' })).toHaveAttribute(
     'href',
     '/requests/movie/tmdb/693134',
   )
   // What is under way comes first.
-  expect(within(panel).getAllByRole('link')[0]).toHaveTextContent('Severance (2022)')
-  expect(panel).toHaveTextContent('Season 2')
-  expect(within(panel).getByText('Available')).toBeInTheDocument()
-  expect(within(panel).getByText('Downloading')).toBeInTheDocument()
-  expect(within(panel).getByText('6 of 10 episodes')).toBeInTheDocument()
+  expect(within(table).getAllByRole('link')[0]).toHaveTextContent('Severance (2022)')
+  expect(table).toHaveTextContent('Season 2')
+  expect(within(table).getByText('Available')).toBeInTheDocument()
+  expect(within(table).getByText('Downloading')).toBeInTheDocument()
+  expect(within(table).getByText('6 of 10 episodes')).toBeInTheDocument()
 
-  await userEvent.click(within(panel).getByRole('button', { name: 'Show full list' }))
-  const table = within(panel).getByTestId('my-requests-list')
-  expect(within(table).getByText('Dune: Part Two (2024)')).toBeInTheDocument()
+  // Filter by status inside the Requests tab.
+  await userEvent.click(screen.getByRole('radio', { name: 'In progress' }))
+  expect(
+    within(screen.getByTestId('my-requests-list')).getByText('Severance (2022)'),
+  ).toBeInTheDocument()
+  expect(
+    within(screen.getByTestId('my-requests-list')).queryByText('Dune: Part Two (2024)'),
+  ).not.toBeInTheDocument()
 
-  await userEvent.click(toggle)
-  expect(screen.queryByRole('region', { name: 'My requests' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('tab', { name: 'Discover' }))
+  await waitFor(() => expect(address()).toBe(''))
+  expect(screen.queryByTestId('my-requests-list')).not.toBeInTheDocument()
 })
 
 test('a failure reading remaining requests shows an error state with retry and keeps the list usable', async () => {
@@ -356,7 +362,7 @@ test('the spotlight turns through titles of the feed by hand, without reading an
   await expectNoAccessibilityViolations(document.body)
 })
 
-test('the spotlight offers only details for a title already held in full', async () => {
+test('the spotlight offers View details for both available and unrequested titles', async () => {
   stubHost({
     discover: () =>
       feedPage([
@@ -368,10 +374,9 @@ test('the spotlight offers only details for a title already held in full', async
 
   const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
   expect(within(spotlight).getByRole('button', { name: 'View details' })).toBeVisible()
-  expect(within(spotlight).queryByRole('button', { name: 'Inspect & request' })).toBeNull()
 
   await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
-  expect(within(spotlight).getByRole('button', { name: 'Inspect & request' })).toBeVisible()
+  expect(within(spotlight).getByRole('button', { name: 'View details' })).toBeVisible()
 })
 
 test('hiding available titles goes by the title, never by one season', async () => {
@@ -717,7 +722,7 @@ test('a phone has feed tabs and a dock, and one of each control', async () => {
 
   const open_ = await screen.findByRole('tabpanel', { name: 'Trending' })
   expect(await within(open_).findByRole('button', { name: /From trending/ })).toBeVisible()
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Discover')
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Requests')
   expect(screen.getAllByRole('searchbox')).toHaveLength(1)
   expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument()
   // Only what is open and what a swipe reaches next is read.
@@ -740,10 +745,11 @@ test('a phone has feed tabs and a dock, and one of each control', async () => {
   await waitFor(() => expect(sheet).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Filters 1 active' })).toBeInTheDocument()
 
-  // My requests in a sheet of their own.
+  // My requests opens in its own tab, hiding the discovery dock.
   await showMine()
-  const mine = await screen.findByRole('dialog', { name: 'My requests' })
-  expect(within(mine).getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  const table = await screen.findByTestId('my-requests-list')
+  expect(within(table).getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  expect(screen.queryByTestId('discovery-dock')).not.toBeInTheDocument()
 })
 
 test('on a phone a search from the dock takes the place of the feeds', async () => {
@@ -754,7 +760,7 @@ test('on a phone a search from the dock takes the place of the feeds', async () 
   const field = await screen.findByRole('searchbox', { name: 'Search' })
   await userEvent.type(field, 'dune{Enter}')
   expect(cardTitles(await screen.findByTestId('request-search-results'))).toEqual(['Dune'])
-  expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+  expect(screen.queryByRole('tablist', { name: 'Feed' })).not.toBeInTheDocument()
   expect(field).toHaveValue('dune')
 
   await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
@@ -763,4 +769,69 @@ test('on a phone a search from the dock takes the place of the feeds', async () 
     'true',
   )
   await expectNoAccessibilityViolations(document.body)
+})
+
+test('scrolling near the end of a discovery feed loads the next page automatically', async () => {
+  const callbacks: IntersectionObserverCallback[] = []
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        callbacks.push(callback)
+      }
+      disconnect() {}
+      observe() {}
+      unobserve() {}
+    },
+  )
+  const host = stubHost({
+    discover: (url) =>
+      url.searchParams.get('page') === '1'
+        ? feedPage([candidate('Arrival')], { has_more: true })
+        : feedPage([candidate('Heat')]),
+  })
+  open()
+
+  const cards = await grid()
+  expect(cardTitles(cards)).toEqual(['Arrival'])
+  await waitFor(() => expect(callbacks.length).toBeGreaterThan(0))
+
+  act(() => {
+    callbacks.at(-1)?.(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    )
+  })
+
+  await waitFor(() => expect(cardTitles(cards)).toEqual(['Arrival', 'Heat']))
+  expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+  expect(host.discovers().map((call) => call.split('?')[1])).toEqual([
+    'feed=trending&kind=movie&page=1',
+    'feed=trending&kind=movie&page=2',
+  ])
+})
+
+test('an admin sees discovery and toggles everyone’s requests without polling /requests/mine', async () => {
+  const host = stubHost({
+    all: () => [
+      {
+        ...ownRequestWire({ title: 'Dune', year: 2021 }),
+        key: 'dune',
+        owner: 'movie',
+        username: 'mia',
+      },
+    ],
+    discover: () => feedPage([candidate('Arrival')]),
+    remaining: () => [{ kind: 'movie', left: null, set_up: true, weekly_limit: null }],
+  })
+  open('/requests', 'admin')
+
+  expect(cardTitles(await grid())).toEqual(['Arrival'])
+  const tab = await screen.findByRole('tab', { name: 'All requests · 1' })
+  await userEvent.click(tab)
+
+  const table = await screen.findByTestId('all-requests-list')
+  expect(table).toHaveTextContent('mia')
+  expect(table).toHaveTextContent('Dune (2021)')
+  expect(host.calls.filter((call) => call.includes('/requests/mine'))).toEqual([])
 })

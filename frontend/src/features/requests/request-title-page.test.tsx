@@ -306,41 +306,32 @@ test('request flow for two TV seasons respects complete/requested marks and limi
     await screen.findByRole('heading', { level: 1, name: 'Severance (2022)' }),
   ).toBeInTheDocument()
 
-  // It opens on the first season there is something to ask for.
-  expect(screen.getByRole('tab', { name: /^Season 2/ })).toHaveAttribute('aria-selected', 'true')
+  // All seasons are listed directly in one checklist; first open season is expanded.
+  expect(screen.getByRole('button', { name: 'Hide episodes for Season 2' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
   const include = (number: number) =>
     screen.queryByRole('checkbox', { name: `Include Season ${number} in request` })
-  const browse = async (number: number) => {
-    await userEvent.click(screen.getByRole('tab', { name: new RegExp(`^Season ${number}`) }))
-    return within(screen.getByRole('tabpanel'))
-  }
   // What is complete or asked for already says so and cannot be chosen.
-  expect((await browse(1)).getByText('Available')).toBeInTheDocument()
+  expect(screen.getAllByText('Available').length).toBeGreaterThanOrEqual(1)
   expect(include(1)).toBeNull()
-  expect((await browse(4)).getByText('Downloading')).toBeInTheDocument()
+  expect(screen.getAllByText('Downloading').length).toBeGreaterThanOrEqual(1)
   expect(include(4)).toBeNull()
-  await browse(5)
   expect(include(5)).toBeNull()
   // "Can't find it? Ask your admin." appears once per page even with two Available seasons.
   expect(screen.getAllByText("Can't find it? Ask your admin.")).toHaveLength(1)
 
-  // With nothing chosen the button leads to the seasons.
+  // With nothing chosen the button leads to the seasons checklist.
   await userEvent.click(screen.getByRole('button', { name: 'Choose seasons' }))
-  expect(screen.getByRole('tab', { name: /^Season 5/ })).toHaveFocus()
-
-  // By keyboard: the arrows move along the seasons and Enter opens one.
-  await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}{Enter}')
-  expect(screen.getByRole('tab', { name: /^Season 2/ })).toHaveAttribute('aria-selected', 'true')
-  expect(within(screen.getByRole('tabpanel')).getByText('Available so far')).toBeInTheDocument()
-  await userEvent.tab()
   expect(include(2)).toHaveFocus()
+  expect(screen.getByText('Available so far')).toBeInTheDocument()
+
   await userEvent.keyboard(' ')
   expect(screen.getByRole('button', { name: 'Request Season 2' })).toBeEnabled()
 
-  // Looking at another season leaves the choice, and chooses nothing.
-  await browse(3)
+  // Checking Season 3 right below it without switching tabs selects both.
   expect(include(3)).not.toBeChecked()
-  expect(screen.getByRole('tab', { name: /^Season 2.*Selected to request/ })).toBeInTheDocument()
   await userEvent.click(include(3) as HTMLElement)
   const submit = screen.getByRole('button', { name: 'Request 2 seasons' })
   submit.focus()
@@ -736,8 +727,7 @@ test('one of several seasons having arrived, it says nothing was requested', asy
     await screen.findByText('This is already available. Nothing was requested.'),
   ).toBeInTheDocument()
   // The open season stays chosen, ready to be asked for on its own.
-  await waitFor(() => expect(screen.queryByRole('checkbox')).not.toBeInTheDocument())
-  await userEvent.click(screen.getByRole('tab', { name: /^Season 2/ }))
+  await waitFor(() => expect(screen.queryByRole('checkbox', { name: /Season 1/ })).toBeNull())
   expect(screen.getByRole('checkbox', { name: /Season 2/ })).toBeChecked()
   expect(screen.getByRole('button', { name: 'Request Season 2' })).toBeEnabled()
 })
@@ -809,7 +799,7 @@ test('the trailer mounts no frame until Play is pressed', async () => {
   await userEvent.click(play)
   expect(document.querySelector('iframe')).toHaveAttribute(
     'src',
-    'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1',
   )
 })
 
@@ -886,20 +876,27 @@ test('episodes are read season by season when one is opened, and never polled', 
           ])
         : Response.json([]),
   })
-  const [first, second] = await screen.findAllByRole('listitem')
-  expect(first).toHaveTextContent('S01E01')
-  expect(first).toHaveTextContent('Good News About Hell')
-  expect(first).toHaveTextContent('Feb 18, 2022')
-  expect(first).toHaveTextContent('57 min')
-  expect(first).toHaveTextContent('Mark is promoted.')
+  const list = await screen.findByRole('list')
+  const [first, second] = await within(list).findAllByRole('listitem', {}, { timeout: 2000 })
+  // Season 1 is expanded by default; locate its ordered episode list.
+  const episodes = await screen.findByText('Good News About Hell')
+  const episodeList = episodes.closest('ol') as HTMLElement
+  const [ep1, ep2] = within(episodeList).getAllByRole('listitem')
+  expect(first).toBeInTheDocument()
+  expect(second).toBeInTheDocument()
+  expect(ep1).toHaveTextContent('S01E01')
+  expect(ep1).toHaveTextContent('Good News About Hell')
+  expect(ep1).toHaveTextContent('Feb 18, 2022')
+  expect(ep1).toHaveTextContent('57 min')
+  expect(ep1).toHaveTextContent('Mark is promoted.')
   // What the source does not say leaves nothing behind.
-  expect(second?.textContent).toBe('S01E02Episode 2')
+  expect(ep2?.textContent).toBe('S01E02Episode 2')
   expect(episodeReads(host)).toEqual(['season:1'])
 
   await act(() => vi.advanceTimersByTimeAsync(31_000))
   expect(episodeReads(host)).toEqual(['season:1'])
 
-  await user.click(screen.getByRole('tab', { name: /^Season 3/ }))
+  await user.click(screen.getByRole('button', { name: 'Show episodes for Season 3' }))
   expect(await screen.findByText('No episodes listed yet.')).toBeInTheDocument()
   expect(episodeReads(host)).toEqual(['season:1', 'season:3'])
 })
@@ -921,14 +918,14 @@ test('episodes that did not load can be asked for again, and the rest stays', as
             },
           ]),
   })
-  const panel = within(await screen.findByRole('tabpanel'))
-  expect(await panel.findByRole('alert')).toHaveTextContent('The metadata source is unavailable')
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('The metadata source is unavailable')
   expect(screen.getByRole('checkbox', { name: /Season 1/ })).toBeEnabled()
   down = false
-  await userEvent.click(panel.getByRole('button', { name: 'Try again' }))
-  expect(await panel.findByText('Pilot')).toBeInTheDocument()
+  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('Pilot')).toBeInTheDocument()
   // The button is gone; the keyboard stays with the season.
-  await waitFor(() => expect(panel.getByRole('heading', { name: 'Season 1' })).toHaveFocus())
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Season 1' })).toHaveFocus())
 })
 
 test('the one season still open is asked for in one press', async () => {

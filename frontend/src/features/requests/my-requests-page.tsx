@@ -1,7 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 
-import { myRequestsQuery, remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
+import {
+  allRequestsQuery,
+  myRequestsQuery,
+  remainingRequestsQuery,
+  searchRequestableQuery,
+} from '../../api/queries'
 import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
 import {
   narrowDataQuery,
@@ -13,8 +18,8 @@ import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { pageScrollSelector } from '../../shell/app-shell'
 import { useStatePageTitle } from '../../shell/page-title'
+import { usePermission } from '../../shell/permissions'
 import {
-  BottomSheet,
   Button,
   EmptyState,
   ErrorState,
@@ -22,8 +27,10 @@ import {
   Panel,
   PendingSkeleton,
   RadioGroup,
+  Tabs,
 } from '../../ui'
 import { ReadState } from '../read-state'
+import { AllRequests } from './all-requests-page'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
 import {
   DiscoveryDock,
@@ -90,30 +97,43 @@ function DiscoverHeading({ className }: Readonly<{ className?: string }>) {
       className={`min-w-0 text-heading text-fg outline-none ${className ?? ''}`.trimEnd()}
       tabIndex={-1}
     >
-      {t('requests.discover.title')}
+      {t('page.requests.title')}
     </h1>
   )
 }
 
 function WholeList() {
   const t = useTranslate()
-  return (
+  const isAdminView = usePermission('requests.view')
+  return isAdminView ? (
+    <Panel title={t('requests.all.title')}>
+      <AllRequests />
+    </Panel>
+  ) : (
     <Panel title={t('requests.list.title')}>
-      <MyRequests isWhole />
+      <MyRequests />
     </Panel>
   )
 }
 
 function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[] }>) {
   const t = useTranslate()
+  const isAdminView = usePermission('requests.view')
   const view = useRequestsView(allowed)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const isWide = useMediaQuery(wideLayoutQuery)
   // Beside the sidebar there is room for the heading, the search and the rest in one line.
   const isOneLine = !useMediaQuery(wideDataQuery)
-  const mine = useQuery(myRequestsQuery())
-  const mineId = useId()
-  const [isMineOpen, setIsMineOpen] = useState(false)
+  const mine = useQuery({ ...myRequestsQuery(), enabled: !isAdminView })
+  const everyone = useQuery({ ...allRequestsQuery(), enabled: isAdminView })
+  const requestsCount = isAdminView ? everyone.data?.length : mine.data?.length
+  const requestsTitle = isAdminView ? t('requests.all.title') : t('requests.list.title')
+  const requestsTabLabel =
+    requestsCount === undefined
+      ? requestsTitle
+      : t(isAdminView ? 'requests.all.button' : 'requests.mine.button', {
+          count: requestsCount,
+        })
   const page = useRef<HTMLDivElement>(null)
   const searchForm = useRef<HTMLFormElement>(null)
   const { hold } = useHeldPlace()
@@ -136,8 +156,9 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const current = allowed.find((entry) => entry.kind === view.kind)
   const canBrowse = current?.setUp ?? allowed.some((entry) => entry.setUp)
   const isSearching = view.query !== ''
+  const onDiscoverTab = view.tab === 'discover'
   // The feed tabs stay at the top of the screen, and the dock at its foot.
-  useDockRoom(isNarrow && canBrowse, '7rem')
+  useDockRoom(isNarrow && canBrowse && onDiscoverTab, '7rem')
 
   const choice: CandidateChoice = {
     onSelect: (candidate) => {
@@ -180,26 +201,10 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     <Feed {...choice} feed={view.feed} view={view} />
   )
 
-  const mineButton = (
-    <Button
-      {...(isNarrow ? {} : { 'aria-controls': mineId, 'aria-expanded': isMineOpen })}
-      className="shrink-0"
-      onPress={() => setIsMineOpen(!isMineOpen)}
-    >
-      {mine.data === undefined
-        ? t('requests.list.title')
-        : t('requests.mine.button', { count: mine.data.length })}
-    </Button>
-  )
-
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" ref={page}>
+  const discoverContent = (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {isNarrow ? (
         <div className="grid gap-1">
-          <div className="flex items-center justify-between gap-3">
-            <DiscoverHeading />
-            {canBrowse ? mineButton : null}
-          </div>
           <WeeklyQuota allowed={allowed} kind={view.kind} />
           {/* Without the dock, which is where a phone chooses it otherwise. */}
           {canBrowse ? null : (
@@ -208,14 +213,8 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
         </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          {isOneLine ? null : (
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <DiscoverHeading />
-              <WeeklyQuota allowed={allowed} kind={view.kind} />
-            </div>
-          )}
+          {isOneLine ? null : <WeeklyQuota allowed={allowed} kind={view.kind} />}
           <div className="flex flex-wrap items-center gap-3">
-            {isOneLine ? <DiscoverHeading className="me-2" /> : null}
             {canBrowse ? (
               <RequestSearch
                 className="min-w-48 flex-1"
@@ -225,28 +224,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
               />
             ) : null}
             <KindSwitch allowed={allowed} view={view} />
-            {canBrowse ? mineButton : null}
           </div>
-        </div>
-      )}
-
-      {isNarrow ? (
-        <BottomSheet
-          isOpen={isMineOpen && canBrowse}
-          onOpenChange={setIsMineOpen}
-          title={t('requests.list.title')}
-        >
-          <div className="grid gap-4">
-            <MyRequests />
-          </div>
-        </BottomSheet>
-      ) : (
-        <div className="empty:hidden" id={mineId}>
-          {isMineOpen && canBrowse ? (
-            <Panel title={t('requests.list.title')}>
-              <MyRequests />
-            </Panel>
-          ) : null}
         </div>
       )}
 
@@ -286,13 +264,38 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
           <WholeList />
         </>
       )}
+    </div>
+  )
+
+  const requestsContent = isAdminView ? <AllRequests /> : <MyRequests />
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" ref={page}>
+      <DiscoverHeading />
+      <Tabs
+        items={[
+          { id: 'discover', label: t('requests.discover.title') },
+          { id: 'requests', label: requestsTabLabel },
+        ]}
+        label={t('requests.tabs.label')}
+        onSelect={(tab) =>
+          view.show(
+            { tab: tab === 'discover' ? undefined : (tab as 'requests') },
+            { replace: false },
+          )
+        }
+        selectedId={view.tab}
+        variant="underline"
+      >
+        {onDiscoverTab ? discoverContent : requestsContent}
+      </Tabs>
       <TrailerModal
         isOpen={trailer !== null}
         onClose={() => setTrailer(null)}
         title={inspected?.title ?? ''}
         trailerId={trailer ?? ''}
       />
-      {isNarrow && canBrowse ? (
+      {isNarrow && canBrowse && onDiscoverTab ? (
         <DiscoveryDock allowed={allowed} formRef={searchForm} view={view} />
       ) : null}
     </div>

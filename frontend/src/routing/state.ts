@@ -157,7 +157,12 @@ export const discoveryFeeds = [
 ] as const satisfies readonly DiscoveryFeed[]
 
 /** A Requester's view of `/requests`; everyone's requests take none of it. */
+export const requestsTabs = ['discover', 'requests'] as const
+export type RequestsTab = (typeof requestsTabs)[number]
+
 export type RequestsSearch = {
+  /** Which top-level tab is open on /requests (`discover` default). */
+  tab?: RequestsTab | undefined
   /** One media type, or `all`. */
   kind?: string | undefined
   query?: string | undefined

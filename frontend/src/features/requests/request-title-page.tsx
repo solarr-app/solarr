@@ -98,9 +98,10 @@ function TitleDetail({
   const seasons = useRef<HTMLDivElement>(null)
   const showSeasons = () => {
     seasons.current?.scrollIntoView?.({ block: 'start' })
-    seasons.current
-      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-      ?.focus({ preventScroll: true })
+    const target =
+      seasons.current?.querySelector<HTMLElement>('input[type="checkbox"]') ??
+      seasons.current?.querySelector<HTMLElement>('h3, button')
+    target?.focus({ preventScroll: true })
   }
 
   return (

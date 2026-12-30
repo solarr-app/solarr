@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
-import { requestableBackdropUrl } from '../../api/artwork'
-import { remainingRequestsQuery, requestableTitleQuery } from '../../api/queries'
-import type { RequestCandidate, RequestableTitle } from '../../api/reads'
+import { requestableBackdropUrl, requestablePosterUrl } from '../../api/artwork'
+import {
+  remainingRequestsQuery,
+  requestablePartItemsQuery,
+  requestableTitleQuery,
+} from '../../api/queries'
+import type { RequestablePart, RequestCandidate, RequestableTitle } from '../../api/reads'
 import type { MessageKey } from '../../i18n/catalog'
 import { kindLabel } from '../../i18n/host-words'
 import { useTranslate } from '../../i18n/i18n-context'
 import type { RequestsSearch } from '../../routing/state'
-import { Badge, BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
+import { BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
@@ -152,17 +156,18 @@ function InspectContent({
       <RequestStatusLabel request={wholeRequest} />
     )
 
+  const hasBackdrop = candidate.hasBackdrop || title?.hasBackdrop === true
+  const hasPoster = candidate.hasPoster || title?.hasPoster === true
+  const backdropSrc = hasBackdrop
+    ? requestableBackdropUrl(kind, namespace, value)
+    : kind === 'audiobook' && hasPoster
+      ? requestablePosterUrl(kind, namespace, value)
+      : null
+
   return (
     <>
       <div className={isDrawer ? 'relative' : 'relative -mx-4'}>
-        <Backdrop
-          isDrawer={isDrawer}
-          src={
-            candidate.hasBackdrop || title?.hasBackdrop
-              ? requestableBackdropUrl(kind, namespace, value)
-              : null
-          }
-        />
+        <Backdrop isDrawer={isDrawer} src={backdropSrc} />
         {trailerId === null ? null : (
           <Button className="absolute start-4 bottom-2" onPress={() => onWatchTrailer(trailerId)}>
             <Icon className="size-4" filled name="play" />
@@ -187,13 +192,7 @@ function InspectContent({
           />
         </div>
         {title === undefined || title.genres.length === 0 ? null : (
-          <ul className="flex list-none flex-wrap gap-1.5 p-0">
-            {title.genres.map((genre) => (
-              <li key={genre}>
-                <Badge>{genre}</Badge>
-              </li>
-            ))}
-          </ul>
+          <p className="text-body-sm text-fg-muted">{title.genres.join(' · ')}</p>
         )}
         {overview.length === 0 ? null : (
           <p className="max-w-prose text-body text-fg-secondary">{overview}</p>
@@ -215,6 +214,9 @@ function InspectContent({
             </RequestTitleLink>
           </div>
         </div>
+        {isDrawer && title !== undefined && title.parts !== null && title.parts.length > 0 ? (
+          <InspectSeasons parts={title.parts} title={title} />
+        ) : null}
       </div>
     </>
   )
@@ -366,5 +368,97 @@ function InspectRequest({
         </p>
       ) : null}
     </>
+  )
+}
+
+/** Compact expandable season/episode overview inside the wide QuickInspect drawer. */
+function InspectSeasons({
+  parts,
+  title,
+}: Readonly<{ parts: readonly RequestablePart[]; title: RequestableTitle }>) {
+  const t = useTranslate()
+  const [expanded, setExpanded] = useState<string | null>(null)
+  return (
+    <div className="grid gap-1.5 border-t border-border pt-3">
+      <h3 className="text-body-sm font-semibold text-fg">{t('requests.title.seasons')}</h3>
+      <ul className="grid list-none gap-1 p-0">
+        {parts.map((part) => {
+          const isOpen = expanded === part.key
+          return (
+            <li
+              className="overflow-hidden rounded-sm border border-border bg-surface-sunken/40"
+              key={part.key}
+            >
+              <button
+                aria-expanded={isOpen}
+                className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-start text-body-sm font-medium text-fg hover:bg-surface-sunken"
+                onClick={() => setExpanded(isOpen ? null : part.key)}
+                type="button"
+              >
+                <span className="truncate">{part.label}</span>
+                <Icon
+                  className={`size-4 shrink-0 text-fg-muted transition-transform duration-[var(--solarr-duration-fast)] ${
+                    isOpen ? 'rotate-90' : ''
+                  }`.trimEnd()}
+                  name="chevron"
+                />
+              </button>
+              {isOpen ? <InspectSeasonEpisodes part={part} title={title} /> : null}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function InspectSeasonEpisodes({
+  part,
+  title,
+}: Readonly<{ part: RequestablePart; title: RequestableTitle }>) {
+  const t = useTranslate()
+  const items = useQuery(
+    requestablePartItemsQuery(title.kind, title.namespace, title.value, part.key),
+  )
+  return (
+    <div className="border-t border-border bg-surface-raised px-2.5 py-2">
+      <ReadState
+        data={items.data}
+        describe={(error) => titleLoadFailure(t, error)}
+        error={items.error}
+        isPending={items.isPending}
+        onRetry={() => void items.refetch()}
+        pending="rows"
+        subject={t('requests.guide.pending')}
+      >
+        {(episodes) =>
+          episodes.length === 0 ? (
+            <p className="text-body-sm text-fg-muted">{t('requests.guide.empty')}</p>
+          ) : (
+            <ol className="grid list-none gap-2 p-0">
+              {episodes.map((episode, index) => (
+                <li
+                  className="grid gap-0.5 border-b border-border pb-2 last:border-b-0 last:pb-0"
+                  key={`${episode.code}:${index}`}
+                >
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="shrink-0 font-mono text-label text-fg-muted">
+                      {episode.code}
+                    </span>
+                    <span className="text-body-sm font-medium text-fg">
+                      {episode.title.trim() ||
+                        t('requests.guide.untitled', { number: episode.number })}
+                    </span>
+                  </div>
+                  {episode.overview.trim().length === 0 ? null : (
+                    <p className="text-body-sm text-pretty text-fg-secondary">{episode.overview}</p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )
+        }
+      </ReadState>
+    </div>
   )
 }

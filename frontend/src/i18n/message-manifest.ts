@@ -8020,7 +8020,7 @@ export const messageDescriptors = {
   }),
   'requests.spotlight.inspect': defineMessage({
     id: 'requests.spotlight.inspect',
-    message: 'Inspect & request',
+    message: 'Request',
   }),
   'requests.spotlight.details': defineMessage({
     id: 'requests.spotlight.details',
@@ -8358,6 +8358,10 @@ export const messageDescriptors = {
     id: 'requests.all.title',
     message: 'Requests',
   }),
+  'requests.all.button': defineMessage({
+    id: 'requests.all.button',
+    message: 'All requests · {count}',
+  }),
   'requests.all.pending': defineMessage({
     id: 'requests.all.pending',
     message: 'Requests',
@@ -8373,6 +8377,119 @@ export const messageDescriptors = {
   'requests.all.column.person': defineMessage({
     id: 'requests.all.column.person',
     message: 'Person',
+  }),
+  'requests.guide.episodes': defineMessage({
+    id: 'requests.guide.episodes',
+    message: 'Episodes',
+  }),
+  'requests.guide.showEpisodes': defineMessage({
+    id: 'requests.guide.showEpisodes',
+    message: 'Show episodes for {part}',
+  }),
+  'requests.guide.hideEpisodes': defineMessage({
+    id: 'requests.guide.hideEpisodes',
+    message: 'Hide episodes for {part}',
+  }),
+  'requests.job.submitting': defineMessage({
+    id: 'requests.job.submitting',
+    message: 'Requesting {title}…',
+  }),
+  'requests.job.submitting.seasons': defineMessage({
+    id: 'requests.job.submitting.seasons',
+    message: '{count, plural, one {# season} other {# seasons}}',
+  }),
+  'requests.job.searching': defineMessage({
+    id: 'requests.job.searching',
+    message: 'Searching for {title}…',
+  }),
+  'requests.job.searching.detail': defineMessage({
+    id: 'requests.job.searching.detail',
+    message: 'Looking for releases in the background.',
+  }),
+  'requests.job.searching.seasons': defineMessage({
+    id: 'requests.job.searching.seasons',
+    message:
+      '{count, plural, one {Looking for # season in the background.} other {Looking for # seasons in the background.}}',
+  }),
+  'requests.job.downloading': defineMessage({
+    id: 'requests.job.downloading',
+    message: 'Downloading {title}',
+  }),
+  'requests.job.downloading.detail': defineMessage({
+    id: 'requests.job.downloading.detail',
+    message: 'Release found and sent to your download client.',
+  }),
+  'requests.job.available': defineMessage({
+    id: 'requests.job.available',
+    message: '{title} is available',
+  }),
+  'requests.job.notOutYet': defineMessage({
+    id: 'requests.job.notOutYet',
+    message: 'Requested {title}',
+  }),
+  'requests.job.notOutYet.detail': defineMessage({
+    id: 'requests.job.notOutYet.detail',
+    message: 'Not released yet — Solarr will look for it automatically.',
+  }),
+  'requests.job.onHold': defineMessage({
+    id: 'requests.job.onHold',
+    message: '{title} needs attention',
+  }),
+  'requests.job.onHold.detail': defineMessage({
+    id: 'requests.job.onHold.detail',
+    message: 'Download is on hold.',
+  }),
+  'requests.job.notFoundYet': defineMessage({
+    id: 'requests.job.notFoundYet',
+    message: 'Requested {title}',
+  }),
+  'requests.job.notFoundYet.detail': defineMessage({
+    id: 'requests.job.notFoundYet.detail',
+    message: 'No release found yet — Solarr will keep checking.',
+  }),
+  'requests.job.failed': defineMessage({
+    id: 'requests.job.failed',
+    message: 'Could not request {title}',
+  }),
+  'requests.tabs.label': defineMessage({
+    id: 'requests.tabs.label',
+    message: 'Requests sections',
+  }),
+  'requests.list.filter.status': defineMessage({
+    id: 'requests.list.filter.status',
+    message: 'Status',
+  }),
+  'requests.list.filter.active': defineMessage({
+    id: 'requests.list.filter.active',
+    message: 'In progress',
+  }),
+  'requests.list.filter.waiting': defineMessage({
+    id: 'requests.list.filter.waiting',
+    message: 'Waiting',
+  }),
+  'requests.list.filter.available': defineMessage({
+    id: 'requests.list.filter.available',
+    message: 'Available',
+  }),
+  'requests.list.filter.search': defineMessage({
+    id: 'requests.list.filter.search',
+    message: 'Filter requests',
+  }),
+  'requests.list.filter.placeholder': defineMessage({
+    id: 'requests.list.filter.placeholder',
+    message: 'Filter by title…',
+  }),
+  'requests.all.filter.placeholder': defineMessage({
+    id: 'requests.all.filter.placeholder',
+    message: 'Filter by title or person…',
+  }),
+  'requests.list.filter.empty': defineMessage({
+    id: 'requests.list.filter.empty',
+    message: 'No requests match these filters.',
+  }),
+  'requests.list.filter.clear': defineMessage({
+    id: 'requests.list.filter.clear',
+    message: 'Clear filters',
   }),
 } as const
 

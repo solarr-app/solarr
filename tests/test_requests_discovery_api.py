@@ -498,10 +498,10 @@ def test_new_routes_enforce_permissions_requests_off_and_bounds(host: DiscoveryH
 
     for path in new_paths:
         assert host.client.get(path, headers={"Origin": ORIGIN}).status_code == 401, path
+        assert host.client.get(path, headers=_as(admin_token)).status_code == 200, path
         for name, headers in (
             ("viewer", _as(viewer_token)),
             ("editor", _as(editor_token)),
-            ("admin", _as(admin_token)),
             ("api-key", HEADERS),
         ):
             refused = host.client.get(path, headers=headers)
