@@ -96,9 +96,10 @@ test('backdrops dim in every theme instead of borrowing the foreground colour', 
     const scrim = /--solarr-scrim:\s*([^;]+);/.exec(blockFor(`:root[data-theme='${theme}']`))?.[1]
     expect(scrim, theme).toMatch(/^rgb\((0 0 0|16 20 26) \/ 0\.\d+\)$/)
   }
-  for (const file of ['modal-dialog.tsx', 'drawer.tsx']) {
+  expect(readSource('ui/overlay.ts')).toContain('bg-scrim')
+  for (const file of ['modal-dialog.tsx', 'drawer.tsx', 'bottom-sheet.tsx']) {
     const source = readSource(`ui/${file}`)
-    expect(source, file).toContain('bg-scrim')
+    expect(source, file).toContain('scrimClass')
     expect(source, file).not.toMatch(/bg-fg\//)
   }
 })

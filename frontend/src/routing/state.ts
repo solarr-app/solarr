@@ -1,3 +1,4 @@
+import type { DiscoveryFeed } from '../api/reads'
 import type { LibrarySortValue } from '../features/filters'
 import type { LibraryLink, WantedLink } from './remembered'
 import { BUILT_IN_AGENDA_DAYS, localIsoDate, type AgendaDays, type CalendarView } from './search'
@@ -148,10 +149,20 @@ export type AddSearch = {
 
 export const addSearchDefaults: AddSearch = { kind: undefined, query: undefined }
 
-/** A Requester's search on `/requests`; everyone's requests take none of it. */
+export const discoveryFeeds = [
+  'trending',
+  'popular',
+  'upcoming',
+  'top_rated',
+] as const satisfies readonly DiscoveryFeed[]
+
+/** A Requester's view of `/requests`; everyone's requests take none of it. */
 export type RequestsSearch = {
+  /** One media type, or `all`. */
   kind?: string | undefined
   query?: string | undefined
+  feed?: DiscoveryFeed | undefined
+  hideAvailable?: boolean | undefined
 }
 
 declare module '@tanstack/react-router' {

@@ -42,3 +42,12 @@ export function requestablePosterUrl(kind: string, namespace: string, value: str
     url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/poster',
   })
 }
+
+/** The wide art behind one requestable title, served under the Requester's own area. */
+export function requestableBackdropUrl(kind: string, namespace: string, value: string): string {
+  return client.buildUrl({
+    baseUrl: hostBaseUrl(),
+    path: { kind, namespace, value },
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop',
+  })
+}

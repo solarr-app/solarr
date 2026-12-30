@@ -4,6 +4,7 @@ import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { useTranslate } from '../i18n/i18n-context'
 import { Button } from './button'
 import { Icon } from './icon'
+import { scrimClass } from './overlay'
 
 export type ModalDialogProps = {
   title: string
@@ -22,11 +23,7 @@ export type ModalDialogProps = {
  */
 const bodyPaddingClass = 'px-4 pt-4 sm:px-6 sm:pt-5'
 
-const overlayClass = [
-  'fixed inset-0 z-40 flex items-end justify-center bg-scrim p-0 backdrop-blur-[2px]',
-  'transition-opacity ease-standard duration-[var(--solarr-duration-slow)]',
-  'data-entering:opacity-0 data-exiting:opacity-0 sm:items-center sm:p-6',
-].join(' ')
+const overlayClass = `${scrimClass} z-40 flex items-end justify-center p-0 backdrop-blur-[2px] sm:items-center sm:p-6`
 
 const sizeClass = { md: 'sm:max-w-2xl', lg: 'sm:max-w-4xl', xl: 'sm:max-w-7xl' } as const
 
