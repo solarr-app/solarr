@@ -5,6 +5,31 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.12.0] - 2026-12-30
+
+### Added
+
+- Requesters can browse trending, popular, upcoming and top-rated movies, series and
+  audiobooks, hide what is already available, and look at a title without leaving the
+  list. On a phone, swipe between the lists.
+- A title's request page shows its backdrop and trailer, every season's episodes with
+  their descriptions, a movie's release dates, and an audiobook's narrator, publisher and
+  series. A trailer loads from YouTube only after you press Play.
+- Plugins that provide metadata can offer lists to browse ([how](docs/plugins.md)).
+
+### Changed
+
+- Requesters choose seasons on each season's tab, or all missing ones at once.
+- Titles with an apostrophe, `&`, an accent or dotted initials, such as *Ocean's
+  Eleven* or *Amélie*, are now also searched as release names often spell them (*Oceans
+  Eleven*, *Amelie*). This finds more releases for films, audiobooks and series, and
+  can take one more request per indexer.
+
+### Fixed
+
+- Searching for an audiobook whose title names its author, such as *George Orwell's
+  1984*, no longer sends the name twice, which made some indexers find nothing.
+
 ## [0.11.0] - 2026-12-30
 
 ### Added
