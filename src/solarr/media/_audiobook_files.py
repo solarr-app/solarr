@@ -9,6 +9,11 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
+#: Audio containers accepted for audiobook transfers and manual imports.
+AUDIO_SUFFIXES = frozenset(
+    {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac", ".wma", ".wav", ".aiff", ".aif"}
+)
+
 NATURAL_TOKEN_RE = re.compile(r"(\d+)")
 LEADING_INT_RE = re.compile(r"^\s*(\d+)")
 PART_FOLDER_RE = re.compile(
