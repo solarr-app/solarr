@@ -12,7 +12,7 @@ import { Badge, BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
-import { Rating, RequestTitleLink } from './request-cells'
+import { Rating, RequestTitleLink, runtimeLabel } from './request-cells'
 import {
   isCompleteHolding,
   isNotFound,
@@ -252,7 +252,7 @@ function InspectFacts({
 }>) {
   const t = useTranslate()
   const rating = title?.rating ?? candidate.rating
-  const runtime = title?.runtimeMinutes ?? null
+  const runtime = runtimeLabel(t, title?.runtimeMinutes ?? null)
   const maker = title?.network || title?.studio || null
   return (
     <FactLine className="tabular-nums text-body-sm">
@@ -262,9 +262,7 @@ function InspectFacts({
           <Rating value={rating} />
         </Fact>
       )}
-      {runtime === null || runtime <= 0 ? null : (
-        <Fact>{t('target.metadata.runtimeValue', { count: runtime })}</Fact>
-      )}
+      {runtime === null ? null : <Fact>{runtime}</Fact>}
       {maker === null ? null : <Fact>{maker}</Fact>}
     </FactLine>
   )

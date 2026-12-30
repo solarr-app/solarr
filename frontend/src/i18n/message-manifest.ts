@@ -7755,7 +7755,7 @@ export const messageDescriptors = {
   }),
   'requests.title.back': defineMessage({
     id: 'requests.title.back',
-    message: 'Back to requests',
+    message: 'Back to discovery',
   }),
   'requests.title.pending': defineMessage({
     id: 'requests.title.pending',
@@ -7780,10 +7780,6 @@ export const messageDescriptors = {
   'requests.title.request.other': defineMessage({
     id: 'requests.title.request.other',
     message: 'Request',
-  }),
-  'requests.title.request.seasons.none': defineMessage({
-    id: 'requests.title.request.seasons.none',
-    message: 'Request seasons',
   }),
   'requests.title.request.seasons.count': defineMessage({
     id: 'requests.title.request.seasons.count',
@@ -8041,6 +8037,92 @@ export const messageDescriptors = {
   'requests.inspect.noParts': defineMessage({
     id: 'requests.inspect.noParts',
     message: 'No seasons to request yet.',
+  }),
+  'requests.title.backToResults': defineMessage({
+    id: 'requests.title.backToResults',
+    message: 'Back to results',
+  }),
+  'requests.title.by': defineMessage({ id: 'requests.title.by', message: 'By {names}' }),
+  'requests.title.votes': defineMessage({
+    id: 'requests.title.votes',
+    message: '{count, plural, one {# vote} other {# votes}}',
+  }),
+  'requests.title.collection': defineMessage({
+    id: 'requests.title.collection',
+    message: 'Part of {title}',
+  }),
+  'requests.title.selectMissing': defineMessage({
+    id: 'requests.title.selectMissing',
+    message: 'Select all missing',
+  }),
+  'requests.title.clearSelection': defineMessage({
+    id: 'requests.title.clearSelection',
+    message: 'Clear selection',
+  }),
+  'requests.title.onlyLeft': defineMessage({
+    id: 'requests.title.onlyLeft',
+    message: '{left, plural, =0 {None left this week.} other {Only # left this week.}}',
+  }),
+  'requests.title.include': defineMessage({
+    id: 'requests.title.include',
+    message: 'Include {part} in request',
+  }),
+  'requests.title.included': defineMessage({
+    id: 'requests.title.included',
+    message: 'Selected to request',
+  }),
+  'requests.runtime.hours': defineMessage({ id: 'requests.runtime.hours', message: '{hours}h' }),
+  'requests.runtime.hoursMinutes': defineMessage({
+    id: 'requests.runtime.hoursMinutes',
+    message: '{hours}h {minutes}m',
+  }),
+  'requests.guide.pending': defineMessage({ id: 'requests.guide.pending', message: 'episodes' }),
+  'requests.guide.empty': defineMessage({
+    id: 'requests.guide.empty',
+    message: 'No episodes listed yet.',
+  }),
+  'requests.guide.untitled': defineMessage({
+    id: 'requests.guide.untitled',
+    message: 'Episode {number}',
+  }),
+  'requests.release.title': defineMessage({
+    id: 'requests.release.title',
+    message: 'Release dates',
+  }),
+  'requests.release.theatrical': defineMessage({
+    id: 'requests.release.theatrical',
+    message: 'Theatrical',
+  }),
+  'requests.release.digital': defineMessage({ id: 'requests.release.digital', message: 'Digital' }),
+  'requests.release.physical': defineMessage({
+    id: 'requests.release.physical',
+    message: 'Physical',
+  }),
+  'requests.release.upcoming': defineMessage({
+    id: 'requests.release.upcoming',
+    message: 'Upcoming',
+  }),
+  'requests.edition.title': defineMessage({
+    id: 'requests.edition.title',
+    message: 'About this edition',
+  }),
+  'requests.edition.narrators': defineMessage({
+    id: 'requests.edition.narrators',
+    message: 'Narrated by',
+  }),
+  'requests.edition.publisher': defineMessage({
+    id: 'requests.edition.publisher',
+    message: 'Publisher',
+  }),
+  'requests.edition.recording': defineMessage({
+    id: 'requests.edition.recording',
+    message: 'Recording',
+  }),
+  'requests.edition.length': defineMessage({ id: 'requests.edition.length', message: 'Length' }),
+  'requests.edition.series': defineMessage({ id: 'requests.edition.series', message: 'Series' }),
+  'requests.edition.position': defineMessage({
+    id: 'requests.edition.position',
+    message: '{title}, book\u00a0{position}',
   }),
   'requests.calendar.notAvailable': defineMessage({
     id: 'requests.calendar.notAvailable',

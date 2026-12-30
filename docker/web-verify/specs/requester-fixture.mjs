@@ -60,6 +60,10 @@ export const BOOKS = {
   tide: ['B0LONGTIDE', 'The Long Tide', -40, 195],
 }
 
+/** A series TMDB lists and no series source knows: it can be read about, not asked for. */
+export const UNLISTED_SHOW = { kind: 'series', namespace: 'tmdb', value: '301', title: 'Far Shore' }
+export const TRAILER_ID = 'verifyTrail'
+
 export const movie = (name) => ({ kind: 'movie', namespace: 'tmdb', value: String(MOVIES[name][0]) })
 export const show = (name) => ({ kind: 'series', namespace: 'tvmaze', value: String(SERIES[name][0]) })
 export const book = (name) => ({ kind: 'audiobook', namespace: 'audible', value: `com:${BOOKS[name][0]}` })
@@ -86,6 +90,12 @@ async function posters(page) {
       <div style="position:absolute;bottom:40px;left:30px;right:30px;font-size:44px;line-height:1.1;text-align:center">${title}</div></body>`)
     drawn.set(id, await tool.screenshot())
   }
+  // One wide picture for every title that has one, light enough to hide words laid on it.
+  await tool.setViewportSize({ width: 1280, height: 720 })
+  await tool.setContent(`<body style="margin:0;width:1280px;height:720px;overflow:hidden;background:linear-gradient(150deg,#f4d9a8,#2f6f8f)">
+    <div style="position:absolute;top:120px;left:820px;width:240px;height:240px;border-radius:50%;background:#fff6e0"></div>
+    <div style="position:absolute;top:420px;left:-100px;width:1500px;height:600px;border-radius:50%;background:#173445"></div></body>`)
+  drawn.set('wide', await tool.screenshot())
   await tool.close()
   return drawn
 }
@@ -124,6 +134,25 @@ async function sources(drawn) {
     vote_count: 120,
     release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, release_date: day(offset) }] }] },
     external_ids: {},
+    // One film with all a title page can show.
+    ...(id === MOVIES.lights[0]
+      ? {
+          backdrop_path: '/wide.png',
+          belongs_to_collection: { id: 900, name: 'Harbour Collection' },
+          production_companies: [{ name: 'Verify Pictures' }],
+          videos: { results: [{ site: 'YouTube', type: 'Trailer', key: TRAILER_ID }] },
+          release_dates: {
+            results: [{
+              iso_3166_1: 'US',
+              release_dates: [
+                { type: 3, release_date: day(offset - 60), certification: 'PG-13' },
+                { type: 4, release_date: day(offset) },
+                { type: 5, release_date: day(400) },
+              ],
+            }],
+          },
+        }
+      : {}),
   })
   const tvShow = ([id, name, , seasons]) => ({
     id,
@@ -148,6 +177,7 @@ async function sources(drawn) {
         name: `Chapter ${index + 1}`,
         airdate: day(first + index * every),
         runtime: 48,
+        summary: index % 3 === 2 ? null : OVERVIEW,
       })),
     )
   const product = ([asin, title, offset]) => ({
@@ -175,6 +205,18 @@ async function sources(drawn) {
     const term = url.searchParams.get('query') ?? url.searchParams.get('q') ?? url.searchParams.get('keywords') ?? ''
     if (term === UNAVAILABLE_TERM || path === `/tmdb/movie/${UNAVAILABLE_ID}`) return answer({}, 503)
     if (path === '/tmdb/search/movie') return answer({ results: named(Object.values(MOVIES), term).map(tmdbMovie) })
+    if (path === `/tmdb/tv/${UNLISTED_SHOW.value}`) {
+      return answer({
+        id: Number(UNLISTED_SHOW.value),
+        name: UNLISTED_SHOW.title,
+        first_air_date: day(200),
+        overview: OVERVIEW,
+        backdrop_path: '/wide.png',
+        genres: [{ name: 'Drama' }],
+        external_ids: {},
+        videos: { results: [{ site: 'YouTube', type: 'Trailer', key: TRAILER_ID }] },
+      })
+    }
     // The discovery feeds: what is out, or for the coming ones what is not.
     if (/^\/tmdb\/(trending\/tv|tv\/|discover\/tv)/.test(path)) {
       return answer({ page: 1, total_pages: 1, results: [] })

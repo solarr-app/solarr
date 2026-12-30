@@ -195,6 +195,8 @@ class RequestableTitleResponse(BaseModel):
     certification: str | None
     status: str | None
     collection_title: str | None
+    #: Its place in the collection, in the source's words (``3``, ``1-3``).
+    collection_position: str | None
     theatrical_release: dt.date | None
     digital_release: dt.date | None
     physical_release: dt.date | None
@@ -595,6 +597,9 @@ def build_router() -> APIRouter:
             certification=metadata.certification or None,
             status=metadata.status or None,
             collection_title=None if metadata.collection is None else metadata.collection.title,
+            collection_position=None
+            if metadata.collection is None
+            else metadata.collection.position or None,
             theatrical_release=metadata.theatrical_release,
             digital_release=metadata.digital_release,
             physical_release=metadata.physical_release,

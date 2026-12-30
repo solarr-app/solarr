@@ -44,6 +44,17 @@ export function Rating({ value }: Readonly<{ value: number }>) {
   )
 }
 
+/** How long a title runs, in hours once it is an hour. Zero is a source's unknown. */
+export function runtimeLabel(t: Translate, minutes: number | null): string | null {
+  if (minutes === null || minutes <= 0) return null
+  if (minutes < 60) return t('target.metadata.runtimeValue', { count: minutes })
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0
+    ? t('requests.runtime.hours', { hours })
+    : t('requests.runtime.hoursMinutes', { hours, minutes: rest })
+}
+
 /** A title over the part of it that was asked for, if it has parts. */
 export function TitleCell({
   children,

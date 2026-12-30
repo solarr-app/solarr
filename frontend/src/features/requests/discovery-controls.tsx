@@ -12,6 +12,7 @@ import {
   RadioGroup,
   TextField,
 } from '../../ui'
+import { Dock } from './dock'
 import { remainingLabel, requestKindSwitchLabel } from './request-status'
 import type { RequestsView } from './use-requests-view'
 
@@ -179,27 +180,22 @@ export function DiscoveryDock({
   const active = (view.kind !== 'all' && allowed.length > 1 ? 1 : 0) + (view.hideAvailable ? 1 : 0)
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-linear-to-t from-surface from-30% to-transparent px-3 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div
-          className="pointer-events-auto mx-auto flex max-w-md items-center gap-2 rounded-lg border border-border-strong bg-surface-overlay p-2 shadow-overlay"
-          data-testid="discovery-dock"
-        >
-          <RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />
-          <Button className="shrink-0" onPress={() => setIsOpen(true)}>
-            <Icon className="size-4" name="filter" />
-            {t('requests.filters.title')}
-            {active === 0 ? null : (
-              <>
-                {' '}
-                <span className="flex size-5 items-center justify-center rounded-full bg-accent text-label tabular-nums text-fg-on-accent">
-                  {active}
-                </span>{' '}
-                <span className="sr-only">{t('requests.filters.active')}</span>
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
+      <Dock testId="discovery-dock">
+        <RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />
+        <Button className="shrink-0" onPress={() => setIsOpen(true)}>
+          <Icon className="size-4" name="filter" />
+          {t('requests.filters.title')}
+          {active === 0 ? null : (
+            <>
+              {' '}
+              <span className="flex size-5 items-center justify-center rounded-full bg-accent text-label tabular-nums text-fg-on-accent">
+                {active}
+              </span>{' '}
+              <span className="sr-only">{t('requests.filters.active')}</span>
+            </>
+          )}
+        </Button>
+      </Dock>
       <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} title={t('requests.filters.title')}>
         <div className="grid gap-4">
           <KindSwitch allowed={allowed} variant="pills" view={view} />

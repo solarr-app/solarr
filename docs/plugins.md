@@ -193,6 +193,39 @@ A `Release` may also carry what the indexer states apart from the name: `author`
 `book_title` and `languages`. Solarr matches audiobooks by them, so pass them on only
 as the indexer gives them, never read from the name.
 
+### Metadata providers: feeds and other sources' ids
+
+Two optional methods serve the Requests pages. The host calls one only when the
+manifest's capabilities name it for that kind:
+
+| Capability | Method |
+| --- | --- |
+| `browse:movie`, `browse:series`, `browse:audiobook` | `browse` (`DiscoveryMetadataProvider`) |
+| `bridge:series` (or `bridge:movie`, `bridge:audiobook`) | `bridge_identifier` (`IdentifierBridgeProvider`) |
+
+```python
+    def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage:
+        rows, pages = self._feed(request.kind, request.feed, request.page)
+        candidates = tuple(self._candidate(row) for row in rows[: request.limit])
+        return MetadataDiscoveryPage(candidates, has_more=request.page < pages)
+```
+
+- **`browse`** answers one page of a feed: `trending`, `popular`, `upcoming` or
+  `top_rated`. Return an empty page for a feed you do not have. Raise when the service
+  fails, so the page can say so. A candidate may carry a `rating` from 0 to 10 and a
+  `backdrop_url`, a wide picture under the same rules as a poster: `https`, JPEG, PNG or
+  WebP, at most 5 MiB.
+- **`bridge_identifier`** is for a provider that lists titles it cannot fully describe.
+  TMDB lists series, but their episodes come from another source. It is asked about an id
+  no enabled source looks up, and answers the ids other sources know the title by, or
+  `None` for an unknown title. Solarr reads the title by the first of those ids that
+  an enabled source knows, and takes only a missing `fanart` image or `trailer_id` from
+  your answer. Without a match it shows your answer, and the title cannot be requested.
+- A `trailer_id`, here or in a lookup, is a YouTube video id of 11 characters. Anything
+  else is dropped.
+- `browse:series` and `bridge:series` do not make a provider a source of series. Only the
+  plain capability, `series`, does.
+
 ### Notifiers and media kinds
 
 A notification is an `ImportNotificationPayload`, and its subject's `kind` says

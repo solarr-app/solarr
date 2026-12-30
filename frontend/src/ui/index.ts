@@ -92,5 +92,6 @@ export {
   type SkeletonShape,
 } from './states'
 
+export { Tabs, type TabItem, type TabsProps } from './tabs'
 export { Toast, TOAST_HOST_ID, TOAST_MS, ToastCard, ToastStack, type ToastCardProps } from './toast'
 export { Tooltip, type TooltipProps } from './tooltip'

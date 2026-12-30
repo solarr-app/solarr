@@ -10349,6 +10349,17 @@
             ],
             "title": "Certification"
           },
+          "collection_position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Position"
+          },
           "collection_title": {
             "anyOf": [
               {
@@ -10593,6 +10604,7 @@
           "certification",
           "status",
           "collection_title",
+          "collection_position",
           "theatrical_release",
           "digital_release",
           "physical_release",

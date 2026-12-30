@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { myRequestsQuery, remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
 import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
@@ -40,6 +40,7 @@ import { QuickInspect } from './quick-inspect'
 import { loadFailure, notSetUpMessage } from './request-status'
 import { TrailerModal } from './trailer-modal'
 import { candidateKey } from './use-discovery-feed'
+import { useDockRoom } from './use-dock-room'
 import { type RequestsView, useRequestsView } from './use-requests-view'
 
 /**
@@ -135,7 +136,8 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const current = allowed.find((entry) => entry.kind === view.kind)
   const canBrowse = current?.setUp ?? allowed.some((entry) => entry.setUp)
   const isSearching = view.query !== ''
-  useDockRoom(isNarrow && canBrowse)
+  // The feed tabs stay at the top of the screen, and the dock at its foot.
+  useDockRoom(isNarrow && canBrowse, '7rem')
 
   const choice: CandidateChoice = {
     onSelect: (candidate) => {
@@ -441,22 +443,4 @@ function useHeldPlace(): { hold: (element: Element | null) => void } {
         element !== null && box !== undefined && isSeen ? { element, top: box.top } : null
     },
   }
-}
-
-/**
- * Keeps what takes the keyboard focus clear of the feed tabs above and the dock
- * below, and toasts above that dock: the document scrolls on a phone, and both
- * lie over it.
- */
-function useDockRoom(hasDock: boolean) {
-  useEffect(() => {
-    if (!hasDock) return
-    const root = document.documentElement.style
-    root.setProperty('scroll-padding-block', '7rem 6rem')
-    root.setProperty('--page-dock-h', 'calc(3.5rem + max(0.75rem, env(safe-area-inset-bottom)))')
-    return () => {
-      root.removeProperty('--page-dock-h')
-      root.removeProperty('scroll-padding-block')
-    }
-  }, [hasDock])
 }

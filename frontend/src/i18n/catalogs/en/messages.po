@@ -445,6 +445,11 @@ msgstr "{count, plural, one {# unused download} other {# unused downloads}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.votes"
+msgstr "{count, plural, one {# vote} other {# votes}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.selection.search.review"
 msgstr "{count, plural, one {# wanted item will be searched for} other {# wanted items will be searched for}}"
 
@@ -680,6 +685,16 @@ msgstr "{hours, plural, one {# hour} other {# hours}}, {minutes, plural, one {# 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.runtime.hours"
+msgstr "{hours}h"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.runtime.hoursMinutes"
+msgstr "{hours}h {minutes}m"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "download.duration"
 msgstr "{hours}h {minutes}m {seconds}s"
 
@@ -787,6 +802,11 @@ msgstr "{label} cannot be changed here."
 #: src/i18n/message-manifest.ts
 msgid "formats.release.languages.assumed"
 msgstr "{language} (the original language of {title}; the name states none)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.onlyLeft"
+msgstr "{left, plural, =0 {None left this week.} other {Only # left this week.}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1140,6 +1160,11 @@ msgstr "{title} was removed."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.edition.position"
+msgstr "{title}, book {position}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "removals.files.of"
 msgstr "{title}: {done} of {total} files deleted"
 
@@ -1362,6 +1387,11 @@ msgstr "A title no longer in the library"
 #: src/i18n/message-manifest.ts
 msgid "users.requests.unit.perWeek"
 msgstr "a week"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.edition.title"
+msgstr "About this edition"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2425,13 +2455,18 @@ msgstr "Back to discovery"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.back"
+msgstr "Back to discovery"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "folderBrowser.back"
 msgstr "Back to folders"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.title.back"
-msgstr "Back to requests"
+msgid "requests.title.backToResults"
+msgstr "Back to results"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2567,6 +2602,11 @@ msgstr "Build the document"
 #: src/i18n/message-manifest.ts
 msgid "formats.exporting"
 msgstr "Building…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.by"
+msgstr "By {names}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2886,6 +2926,11 @@ msgstr "Clear selection"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "blocklist.selection.clear"
+msgstr "Clear selection"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.clearSelection"
 msgstr "Clear selection"
 
 #. js-lingui-explicit-id
@@ -3615,6 +3660,11 @@ msgstr "Did not reach it"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.release.digital"
+msgstr "Digital"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.filter.direction"
 msgstr "Direction"
 
@@ -4010,6 +4060,11 @@ msgstr "Episode"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.guide.untitled"
+msgstr "Episode {number}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.field.standard_episode"
 msgstr "Episode file"
 
@@ -4017,6 +4072,11 @@ msgstr "Episode file"
 #: src/i18n/message-manifest.ts
 msgid "parse.field.numbers"
 msgstr "Episode numbers"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.guide.pending"
+msgstr "episodes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4995,6 +5055,11 @@ msgstr "In your library"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.include"
+msgstr "Include {part} in request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.include"
 msgstr "Include again"
 
@@ -5327,6 +5392,11 @@ msgstr "Leave without saving"
 #: src/i18n/message-manifest.ts
 msgid "requests.quota.week"
 msgstr "left"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.edition.length"
+msgstr "Length"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6070,6 +6140,11 @@ msgstr "Named tests over releases, scored per profile — and a place to try one
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.edition.narrators"
+msgstr "Narrated by"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "status.attention"
 msgstr "Needs attention"
 
@@ -6227,6 +6302,11 @@ msgstr "No downloads match this state."
 #: src/i18n/message-manifest.ts
 msgid "parse.episodes.none"
 msgstr "No episode numbering was read from this."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.guide.empty"
+msgstr "No episodes listed yet."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7100,6 +7180,11 @@ msgstr "Part file"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.collection"
+msgstr "Part of {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.status.partlyAvailable"
 msgstr "Partly available"
 
@@ -7172,6 +7257,11 @@ msgstr "Payload format"
 #: src/i18n/message-manifest.ts
 msgid "requests.all.column.person"
 msgstr "Person"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.release.physical"
+msgstr "Physical"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7352,6 +7442,11 @@ msgstr "Protected"
 #: src/i18n/message-manifest.ts
 msgid "system.category.provider"
 msgstr "Providers"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.edition.publisher"
+msgstr "Publisher"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7660,6 +7755,11 @@ msgstr "Recorded before this host kept times"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.edition.recording"
+msgstr "Recording"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.refresh"
 msgstr "Refresh"
 
@@ -7722,6 +7822,11 @@ msgstr "Release"
 #: src/i18n/message-manifest.ts
 msgid "blocklist.column.release"
 msgstr "Release"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.release.title"
+msgstr "Release dates"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8207,11 +8312,6 @@ msgstr "Request limits not saved for {username}"
 #: src/i18n/message-manifest.ts
 msgid "requests.title.request.movie"
 msgstr "Request movie"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.title.request.seasons.none"
-msgstr "Request seasons"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9145,6 +9245,11 @@ msgstr "Select {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.selectMissing"
+msgstr "Select all missing"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "blocklist.selection.selectAll"
 msgstr "Select all on this page"
 
@@ -9225,6 +9330,11 @@ msgstr "Selected folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.included"
+msgstr "Selected to request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.hand.separate"
 msgstr "Separate these files"
 
@@ -9256,6 +9366,11 @@ msgstr "Series"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.scheme.tv"
+msgstr "Series"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.edition.series"
 msgstr "Series"
 
 #. js-lingui-explicit-id
@@ -11085,6 +11200,11 @@ msgstr "The year and monitoring are always shown. Up and Down change the order."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.release.theatrical"
+msgstr "Theatrical"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "release.foreign.hint"
 msgstr "Their names do not match this title, so they cannot be grabbed."
 
@@ -11722,6 +11842,11 @@ msgstr "up to {maximum} MB/min"
 #: src/i18n/message-manifest.ts
 msgid "updates.current"
 msgstr "Up to date"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.release.upcoming"
+msgstr "Upcoming"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

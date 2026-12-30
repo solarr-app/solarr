@@ -428,6 +428,9 @@ def test_extended_movie_and_audiobook_detail_fields(host: DiscoveryHost) -> None
         release_date=OLD,
         publisher="Audible Studios",
         abridged=False,
+        collection=MetadataCollection(
+            "Lone Astronauts", MetadataIdentifier("audible", "us:B0SERIES01"), position="2"
+        ),
         ratings=(MetadataRating("audible", 0.0, 0),),
         credits=(
             MetadataCredit("author", "Andy Weir"),
@@ -450,6 +453,7 @@ def test_extended_movie_and_audiobook_detail_fields(host: DiscoveryHost) -> None
     assert movie_detail["rating"] == 8.5
     assert movie_detail["rating_votes"] == 9876
     assert movie_detail["collection_title"] == "Dune Collection"
+    assert movie_detail["collection_position"] is None
     assert movie_detail["theatrical_release"] == "2024-03-01"
     assert movie_detail["digital_release"] == "2024-04-16"
     assert movie_detail["physical_release"] == "2024-05-14"
@@ -461,6 +465,8 @@ def test_extended_movie_and_audiobook_detail_fields(host: DiscoveryHost) -> None
     _assert_no_remote_urls(book_detail)
     assert book_detail["publisher"] == "Audible Studios"
     assert book_detail["abridged"] is False
+    assert book_detail["collection_title"] == "Lone Astronauts"
+    assert book_detail["collection_position"] == "2"
     assert book_detail["authors"] == ["Andy Weir"]
     assert book_detail["narrators"] == ["Ray Porter"]
     assert book_detail["rating"] is None

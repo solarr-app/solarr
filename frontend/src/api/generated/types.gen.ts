@@ -6095,6 +6095,10 @@ export type RequestableTitleResponse = {
      */
     certification: string | null;
     /**
+     * Collection Position
+     */
+    collection_position: string | null;
+    /**
      * Collection Title
      */
     collection_title: string | null;

@@ -124,6 +124,7 @@ class DiscoveryFeed(StrEnum):
     UPCOMING = "upcoming"
     TOP_RATED = "top_rated"
 
+
 @dataclass(frozen=True, slots=True)
 class MetadataDiscoveryQuery:
     kind: MetadataKind
@@ -131,18 +132,22 @@ class MetadataDiscoveryQuery:
     limit: int = 20
     page: int = 1
 
+
 @dataclass(frozen=True, slots=True)
 class MetadataDiscoveryPage:
     candidates: tuple[MetadataCandidate, ...]
     has_more: bool = False
 
+
 @runtime_checkable
 class DiscoveryMetadataProvider(Protocol):
     def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage: ...
 
+
 @dataclass(frozen=True, slots=True)
 class MetadataBridgeResult:
     """Alternate identifiers plus optional artwork/trailer overlay from a discovery provider."""
+
     title: str
     identifiers: tuple[MetadataIdentifier, ...]
     year: int | None = None
@@ -155,6 +160,7 @@ class MetadataBridgeResult:
     trailer_id: str = ""
     network: str = ""
     status: str = ""
+
 
 @runtime_checkable
 class IdentifierBridgeProvider(Protocol):

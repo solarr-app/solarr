@@ -551,7 +551,7 @@ test('the way back from a result shows the search it came from', async () => {
   const router = open('/requests?kind=movie&query=dune&feed=popular&hideAvailable=true')
   await userEvent.click(await screen.findByRole('button', { name: /^Dune/ }))
   await userEvent.click(await screen.findByRole('link', { name: 'Full page & release dates' }))
-  await userEvent.click(await screen.findByRole('link', { name: 'Back to requests' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Back to results' }))
 
   expect(await screen.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
   expect(router.state.location.search).toEqual({

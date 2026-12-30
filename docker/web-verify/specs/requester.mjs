@@ -17,9 +17,11 @@ import {
   sessionOf,
   show,
   titlePath,
+  TRAILER_ID,
   UNAVAILABLE_ID,
   UNAVAILABLE_READ,
   UNAVAILABLE_TERM,
+  UNLISTED_SHOW,
 } from './requester-fixture.mjs'
 
 /** What the browser logs for what these checks provoke, and for nothing else. */
@@ -269,7 +271,7 @@ export function requests(page, outDirectory) {
     }
     for (const [after, back] of [
       ["the browser's Back", () => page.goBack()],
-      ['Back to requests', () => press(main.getByRole('link', { name: 'Back to requests', exact: true }))],
+      ['Back to results', () => press(main.getByRole('link', { name: 'Back to results', exact: true }))],
     ]) {
       await press(results.getByRole('button', { name: /Harbour at Dawn/ }))
       const fullPage = page.getByRole('link', { name: /^Full (page|details)/ })
@@ -334,7 +336,7 @@ export function requests(page, outDirectory) {
 
 /** Title pages: what can be requested and what cannot, by keyboard, to the limit's edge. */
 export function requestTitle(page, outDirectory) {
-  return journey(page, outDirectory, 'sam', async ({ focused, go, main, press, shot, signIn, world }) => {
+  return journey(page, outDirectory, 'sam', async ({ focused, go, main, phone, press, shot, signIn, world }) => {
     const cantFind = main.getByText("Can't find it? Ask your admin.", { exact: true })
     const requestMovie = main.getByRole('button', { name: 'Request movie', exact: true })
     const announced = main.locator('[role="status"][tabindex="-1"]')
@@ -347,7 +349,47 @@ export function requestTitle(page, outDirectory) {
 
     await visit(movie('lights'), 'Harbour Lights')
     await main.getByText(/movies left this week$/).waitFor()
+    const releases = await main.getByRole('region', { name: 'Release dates' }).getByRole('listitem').allInnerTexts()
+    if (releases.map((one) => one.split('\n')[0]).join() !== 'Theatrical,Digital,Physical') fail(`the release dates read ${releases.join(' | ')}`)
+    // The words stand below the art, whatever it shows.
+    const [art, title] = await Promise.all([
+      main.locator('img[src$="/backdrop"]').boundingBox(),
+      main.getByRole('heading', { level: 1 }).boundingBox(),
+    ])
+    if (title.y < art.y + art.height) fail('the title lies on the art')
+    // Poster, title, request: side by side in that order, on a phone the request beneath.
+    const [poster, ask] = await Promise.all([main.locator('img[src$="/poster"]').boundingBox(), requestMovie.boundingBox()])
+    if (poster.x + poster.width > title.x) fail('the title is not beside its poster')
+    if (phone ? ask.y < title.y + title.height : ask.x < title.x + title.width) fail('the request is not where it belongs')
     await shot('film-requestable')
+
+    // Nothing is asked of YouTube before Play, and then the page's policy lets the player in.
+    const beyond = []
+    const record = (request) => {
+      const url = new URL(request.url())
+      if (url.protocol.startsWith('http') && url.origin !== new URL(stack.solarr).origin) beyond.push(url.href)
+    }
+    const player = 'https://www.youtube-nocookie.com/**'
+    page.on('request', record)
+    await page.route(player, (route) => route.fulfill({ contentType: 'text/html', body: '<p>player</p>' }))
+    try {
+      const watch = main.getByRole('button', { name: 'Watch trailer', exact: true })
+      await press(watch)
+      const play = page.getByRole('button', { name: 'Play trailer', exact: true })
+      await play.waitFor()
+      await shot('trailer')
+      if (await page.locator('iframe').count() > 0 || beyond.length > 0) fail(`the trailer loads before Play: ${beyond.join(', ')}`)
+      await press(play)
+      await page.frameLocator('iframe').getByText('player', { exact: true }).waitFor()
+      if (beyond.join() !== `https://www.youtube-nocookie.com/embed/${TRAILER_ID}`) fail(`playing asked for ${beyond.join(', ')}`)
+      await page.keyboard.press('Escape')
+      await play.waitFor({ state: 'detached' })
+      await page.locator('iframe').waitFor({ state: 'detached' })
+      await focused(watch, 'closing the trailer')
+    } finally {
+      page.off('request', record)
+      await page.unroute(player)
+    }
     await press(requestMovie)
     await announced.getByText('Requested Harbour Lights.', { exact: true }).waitFor()
     await focused(announced, 'requesting a film')
@@ -368,27 +410,74 @@ export function requestTitle(page, outDirectory) {
 
     // Two seasons are left of five: the third one ticked is over the limit.
     await visit(show('tidewater'), 'Tidewater')
-    const box = (number) => main.getByRole('checkbox', { name: `Season ${number}`, exact: true })
-    for (const [number, offered] of [[1, false], [2, true], [3, false], [4, true], [5, true]]) {
-      if ((await box(number).count() > 0) !== offered) fail(`season ${number} ${offered ? 'lacks' : 'has'} a box`)
+    const reads = []
+    const recordRead = (request) => {
+      const part = /\/parts\/([^/]+)\/items$/.exec(new URL(request.url()).pathname)
+      if (part) reads.push(decodeURIComponent(part[1]))
     }
-    await main.getByText('6 of 10 episodes', { exact: true }).waitFor()
-    await main.getByText('Available so far', { exact: true }).first().waitFor()
-    const submit = main.getByRole('button', { name: /^Request (\d+ )?seasons?$/ })
-    if (!await submit.isDisabled()) fail('seasons can be requested with none ticked')
-    for (const number of [2, 4]) await press(box(number), 'Space')
+    const tab = (number) => main.getByRole('tab', { name: new RegExp(`^Season ${number}\\b`) })
+    const box = (number) => main.getByRole('checkbox', { name: `Include Season ${number} in request`, exact: true })
+    const panel = main.getByRole('tabpanel')
+    /** Looks at one season, by keyboard. */
+    const look = async (number) => {
+      await press(tab(number))
+      await panel.getByRole('heading', { name: `Season ${number}`, exact: true }).waitFor()
+      await panel.getByText(new RegExp(`^S0${number}E01$`)).waitFor()
+    }
+    if (await tab(2).getAttribute('aria-selected') !== 'true') fail('the page does not open on the first season to ask for')
+    page.on('request', recordRead)
+    try {
+      for (const [number, offered] of [[1, false], [3, false], [4, true], [5, true], [2, true]]) {
+        await look(number)
+        if ((await box(number).count() > 0) !== offered) fail(`season ${number} ${offered ? 'lacks' : 'has'} a box`)
+        if (number === 5) await panel.getByText('Available so far', { exact: true }).waitFor()
+      }
+    } finally {
+      page.off('request', recordRead)
+    }
+    // Each season was read when opened, once, and the one it opened on before.
+    if (new Set(reads).size !== reads.length || reads.length !== 4) fail(`the episodes were read as ${reads.join(', ')}`)
+    await panel.getByText('6 of 10 episodes', { exact: true }).waitFor()
+    await press(main.getByRole('button', { name: 'Choose seasons', exact: true }))
+    await focused(tab(2), 'choosing seasons')
+
+    const bar = page.getByTestId('season-request-bar')
+    const submit = (phone ? bar : main).getByRole('button', { name: /^Request (Season \d+|\d+ seasons)$/ })
+    if (await submit.count() > 0) fail('seasons can be requested with none chosen')
+    await press(box(2), 'Space')
+    await look(4)
+    await press(box(4), 'Space')
     if (await submit.isDisabled()) fail('as many seasons as are left cannot be requested')
-    await press(box(5), 'Space')
-    await main.getByText('You only have 2 seasons left this week.', { exact: true }).waitFor()
+    await press(main.getByRole('button', { name: 'Select all missing', exact: true }))
+    await (phone
+      ? bar.getByText('Only 2 left this week.', { exact: true })
+      : main.getByText('You only have 2 seasons left this week.', { exact: true })).waitFor()
     if (!await submit.isDisabled()) fail('more seasons than are left can be requested')
     await shot('series-over-limit')
-    for (const number of [2, 5]) await press(box(number), 'Space')
+    await press(main.getByRole('button', { name: 'Clear selection', exact: true }))
+    await press(box(4), 'Space')
     await shot('series')
+    if (phone) {
+      // The last episode can be scrolled clear of the bar.
+      const gap = await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+        const last = [...document.querySelectorAll('main ol > li')].at(-1).getBoundingClientRect()
+        return document.querySelector('[data-testid="season-request-bar"]').getBoundingClientRect().top - last.bottom
+      })
+      if (gap < 0) fail(`the request bar covers the last episode by ${-gap}px`)
+    }
     await press(submit)
     await announced.getByText('Requested 1 season of Tidewater.', { exact: true }).waitFor()
     await focused(announced, 'requesting a season')
     await box(4).waitFor({ state: 'detached' })
     await shot('series-requested')
+
+    await go(titlePath(UNLISTED_SHOW))
+    await heading(UNLISTED_SHOW.title).waitFor()
+    await main.getByText("Can't be requested yet", { exact: true }).waitFor()
+    await main.getByRole('button', { name: 'Watch trailer', exact: true }).waitFor()
+    if (await main.getByRole('button', { name: /Request|Choose/ }).count() > 0) fail('a title no source lists can be requested')
+    await shot('series-unlisted')
 
     await visit(book('tide'), 'The Long Tide')
     await main.getByText(/Ellis Marlowe/).waitFor()

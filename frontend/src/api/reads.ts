@@ -1589,6 +1589,8 @@ export type RequestableTitle = {
   abridged: boolean | null
   ratingVotes: number | null
   collectionTitle: string | null
+  /** Its place in the collection, in the source's words. */
+  collectionPosition: string | null
   theatricalRelease: string | null
   digitalRelease: string | null
   physicalRelease: string | null
@@ -1726,6 +1728,7 @@ export function toRequestableTitle(row: RequestableTitleResponse): RequestableTi
     abridged: row.abridged,
     authors: row.authors,
     certification: row.certification,
+    collectionPosition: row.collection_position,
     collectionTitle: row.collection_title,
     digitalRelease: row.digital_release,
     genres: row.genres,

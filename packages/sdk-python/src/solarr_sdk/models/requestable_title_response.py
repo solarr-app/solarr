@@ -25,6 +25,7 @@ class RequestableTitleResponse:
         abridged (bool | None):
         authors (list[str]):
         certification (None | str):
+        collection_position (None | str):
         collection_title (None | str):
         digital_release (datetime.date | None):
         genres (list[str]):
@@ -56,6 +57,7 @@ class RequestableTitleResponse:
     abridged: bool | None
     authors: list[str]
     certification: None | str
+    collection_position: None | str
     collection_title: None | str
     digital_release: datetime.date | None
     genres: list[str]
@@ -96,6 +98,9 @@ class RequestableTitleResponse:
 
         certification: None | str
         certification = self.certification
+
+        collection_position: None | str
+        collection_position = self.collection_position
 
         collection_title: None | str
         collection_title = self.collection_title
@@ -193,6 +198,7 @@ class RequestableTitleResponse:
                 "abridged": abridged,
                 "authors": authors,
                 "certification": certification,
+                "collection_position": collection_position,
                 "collection_title": collection_title,
                 "digital_release": digital_release,
                 "genres": genres,
@@ -247,6 +253,13 @@ class RequestableTitleResponse:
             return cast(None | str, data)
 
         certification = _parse_certification(d.pop("certification"))
+
+        def _parse_collection_position(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        collection_position = _parse_collection_position(d.pop("collection_position"))
 
         def _parse_collection_title(data: object) -> None | str:
             if data is None:
@@ -431,6 +444,7 @@ class RequestableTitleResponse:
             abridged=abridged,
             authors=authors,
             certification=certification,
+            collection_position=collection_position,
             collection_title=collection_title,
             digital_release=digital_release,
             genres=genres,
