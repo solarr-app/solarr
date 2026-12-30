@@ -1,7 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { DOMAttributes, Ref } from 'react'
 
-import { useInterfacePreferences } from '../api/preferences'
+import { isRequester, sessionQuery } from '../api/queries'
 import { localIsoDate } from '../routing/search'
 import {
   acquisitionSearchDefaults,
@@ -18,13 +19,17 @@ type StartLinkProps = Omit<DOMAttributes<HTMLAnchorElement>, 'onClick'> & {
 
 /**
  * A link to the reader's start page: the Library unless they chose
- * another on Preferences. Linked directly rather than through `/`, which would
+ * another on Preferences; a Requester's is their requests. Linked directly rather than through `/`, which would
  * only redirect, and asking no question so each page opens as remembered.
  */
 export function StartLink({ onClick, ...passed }: StartLinkProps) {
   // React Aria's handlers are typed for any element; the link is an anchor.
   const anchor = passed as object
-  const start = useInterfacePreferences()?.startPage ?? 'library'
+  const session = useQuery(sessionQuery()).data
+  if (session !== undefined && isRequester(session)) {
+    return <Link {...anchor} onClick={onClick} to="/requests" />
+  }
+  const start = session?.preferences?.startPage ?? 'library'
   switch (start) {
     case 'wanted':
       return <Link {...anchor} onClick={onClick} search={wantedSearchDefaults} to="/wanted" />

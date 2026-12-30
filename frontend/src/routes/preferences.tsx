@@ -6,5 +6,5 @@ import { createFileRoute } from '@tanstack/react-router'
  * never sees its navigation entry.
  */
 export const Route = createFileRoute('/preferences')({
-  staticData: { titleKey: 'page.preferences.title' },
+  staticData: { requester: true, titleKey: 'page.preferences.title' },
 })

@@ -422,6 +422,9 @@ export const messageDescriptors = {
   'nav.history': defineMessage({ id: 'nav.history', message: 'History' }),
   'nav.library': defineMessage({ id: 'nav.library', message: 'Library' }),
   'nav.queue': defineMessage({ id: 'nav.queue', message: 'Downloads' }),
+  'nav.requests': defineMessage({ id: 'nav.requests', message: 'Requests' }),
+  'page.requests.title': defineMessage({ id: 'page.requests.title', message: 'Requests' }),
+  'page.request.title': defineMessage({ id: 'page.request.title', message: 'Request' }),
   'nav.settings': defineMessage({ id: 'nav.settings', message: 'Settings' }),
   'page.componentStates.actions': defineMessage({
     id: 'page.componentStates.actions',

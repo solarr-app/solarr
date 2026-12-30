@@ -4,7 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 
 import { candidatePosterUrl, targetPosterUrl } from '../api/artwork'
 import { useAddTarget } from '../api/mutations'
-import { libraryQuery, metadataSearchQuery, sessionQuery, type Permission } from '../api/queries'
+import {
+  isRequester,
+  libraryQuery,
+  metadataSearchQuery,
+  sessionQuery,
+  type Permission,
+} from '../api/queries'
 import type { MetadataCandidate } from '../api/reads'
 import {
   AddForm,
@@ -237,7 +243,14 @@ export type ShellCommandPaletteProps = {
  * and queries metadata inline so new titles can be added without leaving the
  * current screen.
  */
-export function ShellCommandPalette({ isWide, sections }: Readonly<ShellCommandPaletteProps>) {
+export function ShellCommandPalette(props: Readonly<ShellCommandPaletteProps>) {
+  const session = useQuery(sessionQuery()).data
+  // It searches the library and links to pages a Requester does not have.
+  if (session !== undefined && isRequester(session)) return null
+  return <Palette {...props} />
+}
+
+function Palette({ isWide, sections }: Readonly<ShellCommandPaletteProps>) {
   const { formatList, t } = useI18n()
   const navigate = useNavigate()
   const pathname = useLocation({ select: (location) => location.pathname })

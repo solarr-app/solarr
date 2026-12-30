@@ -12,7 +12,8 @@ import { useEffect, type ReactNode } from 'react'
 
 import { deploymentBasePath } from '../api/deployment'
 import { useChangeFeed } from '../api/live'
-import { isSignedIn, sessionQuery } from '../api/queries'
+import { isRequester, isSignedIn, sessionQuery } from '../api/queries'
+import { useSessionSync } from '../api/session-sync'
 import { appearanceBootstrapScript } from '../design/appearance'
 import { AppearanceProvider } from '../design/appearance-context'
 import type { MessageKey } from '../i18n/catalog'
@@ -20,7 +21,9 @@ import { loadedLocale } from '../i18n/catalog-loader'
 import { I18nProvider, useTranslate } from '../i18n/i18n-context'
 import { detectLocale, sourceLocale, type LocaleTag } from '../i18n/locales'
 import type { RouterContext } from '../router'
+import { isClosedTo } from '../routing/requester-access'
 import { ActivityCenter } from '../shell/activity'
+import { NotFoundPage } from '../features/not-found-page'
 import { RemovalNotices } from '../features/removal-notices'
 import { AppShell, SignInFrame } from '../shell/app-shell'
 import { defaultNavigationSections, permittedSections } from '../shell/navigation'
@@ -149,10 +152,15 @@ function Shell() {
   const tab = usePageTabTitle()
   useDocumentTitle(tab ?? title, t('brand.name'))
   const location = useLocation()
+  const matches = useMatches()
+  const generation = useSessionSync()
   // Already resolved by the gate above; read from the cache, never refetched
   // here, so the shell renders the answer the route was admitted on.
   const session = useSessionState()
-  const live = useChangeFeed(session.kind === 'accepted')
+  // A Requester's pages ask again by themselves: the feed and the activity
+  // notices name titles from the whole library, and the host refuses both.
+  const requester = session.kind === 'accepted' && isRequester(session.session)
+  const live = useChangeFeed(session.kind === 'accepted' && !requester)
   const hydrated = useHydrated()
   // Nothing route-dependent before hydration.
   //
@@ -191,30 +199,34 @@ function Shell() {
     )
   }
   const signedIn = session.kind === 'accepted' ? session.session : null
-  // While the session resolves the splash covers the frame, but the page stays
-  // mounted beneath it, so its reads run beside the session read rather than
-  // after it. It is hidden and inert meanwhile, out of reach of focus and
-  // assistive technology. A reader the host then refuses is sent to sign in,
-  // and whatever those reads got (refusals) is discarded with them.
+  // While the session resolves the splash covers the frame, and the page stays
+  // mounted beneath it, hidden and inert, out of reach of focus and assistive
+  // technology. Its loader waits for the session, which decides whether the
+  // page may be loaded at all. A reader the host refuses is sent to sign in.
   const resolving = session.kind === 'pending'
+  // The route's own gate decides on every load; this covers the moment between
+  // another account answering and its load, so the page is never drawn for it.
+  const closed = signedIn !== null && isClosedTo(signedIn, matches)
   return (
     <>
       {resolving ? null : <RouteProgress />}
       <AppShell
+        // Another account gets pages of its own, not what these have drawn.
+        key={generation}
         account={signedIn?.user}
         activity={
-          signedIn === null ? null : (
+          signedIn === null || requester ? null : (
             <>
               <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
               {signedIn.permissions.includes('library.manage') ? <RemovalNotices /> : null}
             </>
           )
         }
-        back={back}
+        back={requester ? undefined : back}
         // The splash names nothing yet; the page's heading arrives with it.
         headingInPage={headingInPage || resolving}
-        live={live}
-        title={title}
+        live={requester ? undefined : live}
+        title={closed ? t('page.notFound.title') : title}
         {...(signedIn === null
           ? {}
           : { sections: permittedSections(defaultNavigationSections(), signedIn.permissions) })}
@@ -225,7 +237,7 @@ function Shell() {
           className={resolving ? 'invisible contents' : 'contents'}
           inert={resolving}
         >
-          <Outlet />
+          {closed ? <NotFoundPage /> : <Outlet />}
         </div>
       </AppShell>
     </>

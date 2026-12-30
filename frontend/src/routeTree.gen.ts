@@ -27,6 +27,7 @@ import { Route as ActivityHistoryRouteImport } from './routes/_activity.history'
 import { Route as ActivityQueueRouteImport } from './routes/_activity.queue'
 import { Route as ActivityUnusedDownloadsRouteImport } from './routes/_activity.unused-downloads'
 import { Route as LibraryIndexRouteImport } from './routes/library.index'
+import { Route as RequestsIndexRouteImport } from './routes/requests.index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsConnectRouteImport } from './routes/settings.connect'
 import { Route as SettingsDownloadClientsRouteImport } from './routes/settings.download-clients'
@@ -51,6 +52,7 @@ import { Route as SystemEventsRouteImport } from './routes/system.events'
 import { Route as SystemParseRouteImport } from './routes/system.parse'
 import { Route as SystemStatusRouteImport } from './routes/system.status'
 import { Route as LibraryOwnerKeyRouteImport } from './routes/library.$owner.$key'
+import { Route as RequestsKindNamespaceValueRouteImport } from './routes/requests.$kind.$namespace.$value'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -151,6 +153,11 @@ const LibraryIndexRoute = LibraryIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LibraryRoute,
 } as any).lazy(() => import('./routes/library.index.lazy').then((d) => d.Route))
+const RequestsIndexRoute = RequestsIndexRouteImport.update({
+  id: '/requests/',
+  path: '/requests/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -297,6 +304,12 @@ const LibraryOwnerKeyRoute = LibraryOwnerKeyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/library.$owner.$key.lazy').then((d) => d.Route),
 )
+const RequestsKindNamespaceValueRoute =
+  RequestsKindNamespaceValueRouteImport.update({
+    id: '/requests/$kind/$namespace/$value',
+    path: '/requests/$kind/$namespace/$value',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -337,9 +350,11 @@ export interface FileRoutesByFullPath {
   '/system/parse': typeof SystemParseRoute
   '/system/status': typeof SystemStatusRoute
   '/library/': typeof LibraryIndexRoute
+  '/requests/': typeof RequestsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/system/': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
+  '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -377,9 +392,11 @@ export interface FileRoutesByTo {
   '/system/parse': typeof SystemParseRoute
   '/system/status': typeof SystemStatusRoute
   '/library': typeof LibraryIndexRoute
+  '/requests': typeof RequestsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/system': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
+  '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -422,9 +439,11 @@ export interface FileRoutesById {
   '/system/parse': typeof SystemParseRoute
   '/system/status': typeof SystemStatusRoute
   '/library/': typeof LibraryIndexRoute
+  '/requests/': typeof RequestsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/system/': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
+  '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -467,9 +486,11 @@ export interface FileRouteTypes {
     | '/system/parse'
     | '/system/status'
     | '/library/'
+    | '/requests/'
     | '/settings/'
     | '/system/'
     | '/library/$owner/$key'
+    | '/requests/$kind/$namespace/$value'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -507,9 +528,11 @@ export interface FileRouteTypes {
     | '/system/parse'
     | '/system/status'
     | '/library'
+    | '/requests'
     | '/settings'
     | '/system'
     | '/library/$owner/$key'
+    | '/requests/$kind/$namespace/$value'
   id:
     | '__root__'
     | '/'
@@ -551,9 +574,11 @@ export interface FileRouteTypes {
     | '/system/parse'
     | '/system/status'
     | '/library/'
+    | '/requests/'
     | '/settings/'
     | '/system/'
     | '/library/$owner/$key'
+    | '/requests/$kind/$namespace/$value'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -570,6 +595,8 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRouteWithChildren
   SystemRoute: typeof SystemRouteWithChildren
   WantedRoute: typeof WantedRoute
+  RequestsIndexRoute: typeof RequestsIndexRoute
+  RequestsKindNamespaceValueRoute: typeof RequestsKindNamespaceValueRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -699,6 +726,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/library/'
       preLoaderRoute: typeof LibraryIndexRouteImport
       parentRoute: typeof LibraryRoute
+    }
+    '/requests/': {
+      id: '/requests/'
+      path: '/requests'
+      fullPath: '/requests/'
+      preLoaderRoute: typeof RequestsIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/settings/': {
       id: '/settings/'
@@ -868,6 +902,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryOwnerKeyRouteImport
       parentRoute: typeof LibraryRoute
     }
+    '/requests/$kind/$namespace/$value': {
+      id: '/requests/$kind/$namespace/$value'
+      path: '/requests/$kind/$namespace/$value'
+      fullPath: '/requests/$kind/$namespace/$value'
+      preLoaderRoute: typeof RequestsKindNamespaceValueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -981,6 +1022,8 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRouteWithChildren,
   SystemRoute: SystemRouteWithChildren,
   WantedRoute: WantedRoute,
+  RequestsIndexRoute: RequestsIndexRoute,
+  RequestsKindNamespaceValueRoute: RequestsKindNamespaceValueRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

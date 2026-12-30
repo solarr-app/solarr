@@ -1,0 +1,308 @@
+import { RouterProvider } from '@tanstack/react-router'
+import { hydrate } from '@tanstack/react-router/ssr/client'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
+
+import { sessionKey, type Permission, type Role } from '../api/queries'
+import { wideLayoutQuery } from '../design/use-media-query'
+import { getRouter } from '../router'
+import { librarySearchDefaults } from '../routing/state'
+import { setMedia } from '../test/media'
+
+/**
+ * A Requester is offered, loads and renders nothing but their own pages. These
+ * run the application's own router and root over a stubbed host.
+ */
+
+type Account = { id: number; role: Role; permissions: readonly Permission[] }
+
+const requester: Account = { id: 3, permissions: ['requests.own'], role: 'requester' }
+const viewer: Account = { id: 2, permissions: ['library.read'], role: 'viewer' }
+const admin: Account = {
+  id: 1,
+  permissions: ['library.manage', 'library.read', 'settings.manage', 'users.manage'],
+  role: 'admin',
+}
+
+const marked = ['/', '/calendar', '/preferences', '/requests/', '/requests/$kind/$namespace/$value']
+
+function sessionBody({ id, permissions, role }: Account) {
+  return {
+    authenticated: true,
+    permissions,
+    preferences: {
+      library: {
+        default_layout: null,
+        views: {
+          list: { facts: null },
+          poster: { facts: null, size: null },
+          table: { columns: null },
+        },
+      },
+      notices: { muted: [] },
+      shell: { start_page: 'queue' },
+      version: 1,
+    },
+    principal: 'user',
+    setup_required: false,
+    user: { id, role, username: `account-${id}` },
+  }
+}
+
+/** A host that answers the session, and records every address it is asked. */
+function host(account: Account) {
+  const asked: string[] = []
+  const state = {
+    account,
+    asked,
+    answer: (_path: string): Response | Promise<Response> => Response.json([]),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      asked.push(pathname)
+      if (pathname === '/api/v1/session') {
+        return Promise.resolve(Response.json(sessionBody(state.account)))
+      }
+      return Promise.resolve(state.answer(pathname))
+    }),
+  )
+  return state
+}
+
+const beyondSession = (asked: readonly string[]) =>
+  asked.filter((path) => path !== '/api/v1/session')
+
+function open(path: string) {
+  window.history.replaceState({}, '', path)
+  const router = getRouter()
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+const queryClientOf = (router: ReturnType<typeof getRouter>) => router.options.context.queryClient
+
+const notFound = () => screen.findByRole('heading', { level: 1, name: 'Not found' })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.replaceState({}, '', '/')
+  delete (window as { $_TSR?: unknown }).$_TSR
+})
+
+test('every route is closed unless marked', async () => {
+  const state = host(requester)
+  const router = open('/requests')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  const routes = Object.values(router.routesById)
+  expect(
+    routes
+      .filter((route) => route.options.staticData?.requester === true)
+      .map((route) => route.fullPath)
+      .sort((a, b) => a.localeCompare(b)),
+  ).toEqual(marked)
+
+  const closed = routes.filter(
+    (route) =>
+      !route.isRoot &&
+      route.fullPath !== '/login' &&
+      !marked.includes(route.fullPath) &&
+      // A pathless layout has no address of its own.
+      !route.id.endsWith('/_activity'),
+  )
+  expect(closed.length).toBeGreaterThan(20)
+  for (const route of closed) {
+    await act(() => router.navigate({ href: route.fullPath.replace(/\$\w+/g, 'x') }))
+    await notFound()
+    // Its chunk was not fetched either.
+    expect({ lazy: (route as { _lazy?: unknown })._lazy, path: route.fullPath }).toEqual({
+      lazy: undefined,
+      path: route.fullPath,
+    })
+  }
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('a library link shows the ordinary not-found page, for a held title and an unknown one', async () => {
+  const state = host(requester)
+  const router = open('/library/movie/held')
+  await notFound()
+  const main = () => screen.getByRole('main').innerHTML
+  const held = main()
+
+  await act(() => router.navigate({ href: '/library/movie/unknown' }))
+  await notFound()
+  expect(main()).toBe(held)
+  await act(() => router.navigate({ href: '/no/such/page' }))
+  await notFound()
+  expect(main()).toBe(held)
+
+  expect(screen.queryByRole('link', { name: 'Library' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute(
+    'href',
+    '/requests',
+  )
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('a pasted link, hydrated over the prerendered shell, loads nothing either', async () => {
+  const state = host(requester)
+  window.history.replaceState({}, '', '/library/movie/held')
+  const router = getRouter()
+  // As the SPA shell leaves it: the root alone is already loaded, so its own
+  // gate does not run for this first load.
+  const [root] = router.matchRoutes('/')
+  if (root === undefined) throw new Error('no root match')
+  Object.assign(window, {
+    $_TSR: {
+      buffer: [],
+      h: () => undefined,
+      router: {
+        manifest: { routes: {} },
+        matches: [{ i: root.id.replaceAll('/', '#'), s: 'success', ssr: true, u: Date.now() }],
+      },
+    },
+  })
+  await act(() => hydrate(router))
+  render(<RouterProvider router={router} />)
+
+  await notFound()
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('preloading a link reads nothing', async () => {
+  const state = host(requester)
+  const router = open('/requests')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+
+  await act(async () => {
+    await router.preloadRoute({
+      params: { key: 'held', owner: 'movie' },
+      search: librarySearchDefaults,
+      to: '/library/$owner/$key',
+    })
+    await router.preloadRoute({ to: '/settings/users' })
+  })
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('the menu holds Requests and Calendar only, and the start page opens Requests', async () => {
+  const state = host(requester)
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  expect(router.state.location.pathname).toBe('/requests')
+
+  const menu = screen.getByRole('navigation', { name: 'Sections' })
+  expect(
+    within(menu)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['Requests', 'Calendar'])
+  for (const brand of screen.getAllByRole('link', { name: 'Solarr' })) {
+    expect(brand).toHaveAttribute('href', '/requests')
+  }
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  await userEvent.keyboard('{Control>}k{/Control}/')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  // No library calendar, for now an empty page.
+  await act(() => router.navigate({ href: '/calendar' }))
+  await screen.findByRole('heading', { level: 1, name: 'Calendar' })
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  // Neither change feed nor activity notices.
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('Preferences shows password, date and appearance, without start page and notices', async () => {
+  host(requester)
+  open('/preferences')
+  await screen.findByRole('group', { name: 'Dates and times' })
+
+  expect(screen.getByRole('button', { name: /First day of the week/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Notices' })).not.toBeInTheDocument()
+})
+
+test('the request pages are not found for anyone else', async () => {
+  host(viewer)
+  const router = open('/requests')
+  await notFound()
+  await act(() => router.navigate({ href: '/requests/movie/tmdb/1' }))
+  await notFound()
+})
+
+test('another identity drops every read and closes the page it may not open', async () => {
+  const state = host(admin)
+  const router = open('/preferences')
+  await screen.findByRole('button', { name: /Start page/ })
+  const queryClient = queryClientOf(router)
+  queryClient.setQueryData(['users'], ['held'])
+
+  // A change of preferences alone keeps what was read.
+  act(() => {
+    queryClient.setQueryData(sessionKey, (session: object) => ({
+      ...session,
+      preferences: null,
+    }))
+  })
+  expect(queryClient.getQueryData(['users'])).toEqual(['held'])
+
+  // An answer still in flight under the old account.
+  let answer = (_response: Response) => {}
+  state.answer = () =>
+    new Promise<Response>((resolve) => {
+      answer = resolve
+    })
+  const late = queryClient.prefetchQuery({
+    queryFn: () =>
+      fetch(new Request(`${window.location.origin}/api/v1/tags`)).then((r) => r.json()),
+    queryKey: ['tags'],
+  })
+
+  state.account = requester
+  await act(() => queryClient.refetchQueries({ queryKey: sessionKey }))
+  expect(queryClient.getQueryData(['users'])).toBeUndefined()
+  answer(Response.json(['old account']))
+  await act(() => late)
+  expect(queryClient.getQueryData(['tags'])).toBeUndefined()
+
+  await act(() => router.navigate({ href: '/settings/users' }))
+  await notFound()
+  state.answer = () => Response.json([])
+  state.account = admin
+  await act(() => queryClient.refetchQueries({ queryKey: sessionKey }))
+  await screen.findByRole('heading', { name: 'Users' })
+})
+
+test('a page open under another account turns into not found', async () => {
+  const state = host(admin)
+  const router = open('/settings/users')
+  await screen.findByRole('heading', { name: 'Users' })
+  const before = state.asked.length
+
+  state.account = requester
+  await act(() => queryClientOf(router).refetchQueries({ queryKey: sessionKey }))
+  await notFound()
+  expect(beyondSession(state.asked.slice(before))).toEqual([])
+})
+
+test('a sign-in in another tab makes this one ask who it is', async () => {
+  const state = host(admin)
+  const router = open('/preferences')
+  await screen.findByRole('button', { name: /Start page/ })
+  queryClientOf(router).setQueryData(['users'], ['held'])
+
+  state.account = requester
+  const other = new BroadcastChannel('solarr-session')
+  other.postMessage('changed')
+
+  await waitFor(() => expect(queryClientOf(router).getQueryData(['users'])).toBeUndefined())
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument(),
+  )
+  other.close()
+})

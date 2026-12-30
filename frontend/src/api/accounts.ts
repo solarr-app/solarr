@@ -21,6 +21,7 @@ import {
   removeUser,
   updateUser,
 } from './generated/sdk.gen'
+import { announceSignIn } from './session-sync'
 import type { UserResponse } from './generated/types.gen'
 import { sessionKey, signedOut, toSession, type Role, type Session } from './queries'
 
@@ -104,8 +105,10 @@ export function useRemoveUser(): UseMutationResult<number, Error, UserRemoval> {
       // Removing one's own account ends this session with it. Reading the list
       // again would only earn a 401 to flash on screen; the session read is
       // what signs this browser out.
-      if (isSelf) void queryClient.invalidateQueries({ queryKey: sessionKey })
-      else void queryClient.invalidateQueries({ queryKey: usersKey })
+      if (isSelf) {
+        void queryClient.invalidateQueries({ queryKey: sessionKey })
+        announceSignIn()
+      } else void queryClient.invalidateQueries({ queryKey: usersKey })
     },
     retry: false,
   })
@@ -163,6 +166,7 @@ export function useSignOut(): UseMutationResult<Session, Error, void> {
     onSuccess: (session) => {
       forgetReads(queryClient)
       queryClient.setQueryData(sessionKey, session)
+      announceSignIn()
     },
     retry: false,
   })

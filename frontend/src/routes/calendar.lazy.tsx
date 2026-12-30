@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { createLazyFileRoute, useNavigate } from '@tanstack/react-router'
 
 import { CalendarPage } from '../features/calendar-page'
 import { useI18n } from '../i18n/i18n-context'
 import { formattingLocale } from '../i18n/locales'
 import { useInterfacePreferences } from '../api/preferences'
+import { isRequester, sessionQuery } from '../api/queries'
 import { calendarAnchorOf } from '../routing/search'
 import {
   calendarFrameOf,
@@ -15,8 +17,14 @@ import {
 } from '../routing/remembered'
 
 export const Route = createLazyFileRoute('/calendar')({
-  component: CalendarRoute,
+  component: CalendarForRole,
 })
+
+/** A Requester's calendar is still to come; the library's is never theirs. */
+function CalendarForRole() {
+  const session = useQuery(sessionQuery()).data
+  return session !== undefined && isRequester(session) ? null : <CalendarRoute />
+}
 
 function CalendarRoute() {
   const { locale } = useI18n()

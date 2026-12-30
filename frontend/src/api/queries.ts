@@ -460,6 +460,26 @@ export function isSignedIn(session: Session): boolean {
   return session.authenticated
 }
 
+/**
+ * A Requester: the household account that only searches, asks for titles and
+ * follows its own requests. The host refuses it everything else.
+ */
+export function isRequester(session: Session): boolean {
+  return session.permissions.includes('requests.own')
+}
+
+/**
+ * Whose reads these are: the account and what it may do. Preferences are not
+ * part of it. A key session and a host without accounts have one too.
+ */
+export function sessionIdentity(session: Session): string {
+  return JSON.stringify([
+    session.principal,
+    session.user?.id ?? null,
+    [...session.permissions].sort(),
+  ])
+}
+
 /** Which of what is wanted: upstream's Missing and Cutoff Unmet pages, or both. */
 export type WantedScope = {
   missingOnly?: boolean | undefined

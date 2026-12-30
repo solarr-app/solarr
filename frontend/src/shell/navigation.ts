@@ -12,6 +12,7 @@ export type SectionRoute =
   | '/import'
   | '/library'
   | '/queue'
+  | '/requests'
   | '/settings'
   | '/system'
   | '/unused-downloads'
@@ -79,6 +80,12 @@ export function defaultNavigationSections(): readonly NavigationSection[] {
   return navigationSections({ includeComponentStates: import.meta.env.DEV })
 }
 
+/** All a Requester is offered; their own pages, not the operator's loop. */
+const requesterSections: readonly NavigationSection[] = [
+  { id: 'requests', labelKey: 'nav.requests', to: '/requests' },
+  { id: 'calendar', labelKey: 'nav.calendar', to: '/calendar' },
+]
+
 /**
  * The sections a role can use (ADR-0054).
  *
@@ -90,6 +97,7 @@ export function permittedSections(
   sections: readonly NavigationSection[],
   permissions: readonly Permission[],
 ): readonly NavigationSection[] {
+  if (permissions.includes('requests.own')) return requesterSections
   return sections.filter(
     (section) => section.permission === undefined || permissions.includes(section.permission),
   )

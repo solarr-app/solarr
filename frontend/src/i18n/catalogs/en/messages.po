@@ -7640,8 +7640,23 @@ msgstr "Replace illegal characters"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "page.request.title"
+msgstr "Request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "role.requester"
 msgstr "Requester"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "nav.requests"
+msgstr "Requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "page.requests.title"
+msgstr "Requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
