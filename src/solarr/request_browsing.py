@@ -1,29 +1,34 @@
 """What a requester reads before asking: search, a title and its poster.
 
-Nothing here looks at the library, so an answer is the same whether or not a
-title is held, and the reader's own requests are all it adds to what the
-sources say. What was looked up is remembered apart from the library's, so
-requesters cannot fill its caches.
+Everything comes from the sources but for two things: the reader's own requests,
+and the marks saying how much of a title is already there. Of the library
+nothing else is told, and nothing where it cannot be told which title is meant.
+What was looked up is remembered apart from the library's, so requesters cannot
+fill its caches.
 """
 
 from __future__ import annotations
 
 import logging
 from collections import OrderedDict
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cache
 from threading import Lock
 
 from anyio import CapacityLimiter, to_thread
 from anyio.lowlevel import RunVar
+from sqlalchemy.exc import SQLAlchemyError
 
 from solarr.accounts import AccountService
 from solarr.artwork import Artwork, ArtworkFetchError, ArtworkService, poster_url_of
-from solarr.discovery import DEFAULT_SEARCH_RESULTS, once_per_title
+from solarr.discovery import DEFAULT_SEARCH_RESULTS, DiscoveryService, once_per_title
 from solarr.log_text import strip_urls
-from solarr.media import ItemGroup, requestable_module
-from solarr.media_types import MediaTypeDescriptor
+from solarr.media import ItemGroup, LibraryTarget, RequestableModule, requestable_module
+from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry
 from solarr.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins import ActivationError
+from solarr.request_status import Holding, RequestStatusService
 from solarr.storage.requests import RequestStore, TitleRequest, sharing_an_id
 from solarr.title_requests import RequestRefused, RequestService
 from solarr_plugin_api import (
@@ -40,6 +45,7 @@ __all__ = [
     "BROWSED_LIFETIME",
     "POSTERS_HELD",
     "POSTER_LOOKUPS",
+    "FoundTitle",
     "RequestBrowser",
     "RequestableTitle",
     "SourceUnavailable",
@@ -76,8 +82,17 @@ class SourceUnavailable(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class FoundTitle:
+    """One search result, and how much of it is already there."""
+
+    candidate: MetadataCandidate
+    holding: Holding | None
+
+
+@dataclass(frozen=True, slots=True)
 class RequestableTitle:
-    """A title as the sources describe it, and what the reader asked of it."""
+    """A title as the sources describe it, what the reader asked of it, and what
+    is already there."""
 
     kind: str
     metadata: MetadataResult
@@ -85,6 +100,9 @@ class RequestableTitle:
     parts: tuple[ItemGroup, ...] | None
     #: The reader's own, matched by any shared id.
     requests: tuple[TitleRequest, ...]
+    holding: Holding | None
+    #: By part key; a part without a mark is left out.
+    part_holdings: Mapping[str, Holding]
 
 
 class RequestBrowser:
@@ -96,6 +114,9 @@ class RequestBrowser:
         providers: MetadataProviderService,
         answers: AnswerCache,
         artwork: ArtworkService,
+        discovery: DiscoveryService,
+        status: RequestStatusService,
+        media_types: MediaTypeRegistry,
     ) -> None:
         self._accounts = accounts
         self._store = store
@@ -103,11 +124,14 @@ class RequestBrowser:
         self._providers = providers
         self._answers = answers
         self._artwork = artwork
+        self._discovery = discovery
+        self._status = status
+        self._media_types = media_types
         self._guard = Lock()
         #: (media type, identifier) to the address a source listed.
         self._posters: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
 
-    def search(self, user_id: int, kind: str, term: str) -> tuple[MetadataCandidate, ...]:
+    def search(self, user_id: int, kind: str, term: str) -> tuple[FoundTitle, ...]:
         """What the sources list for a term, each title from one of them.
 
         Raises ``LookupError`` for a media type the person may not request,
@@ -124,10 +148,15 @@ class RequestBrowser:
             found = self._providers.discover(query, answers=self._answers)
         except _SOURCE_FAILURES as error:
             raise self._unavailable(f"searching for {kind} titles", error) from None
-        # No title is held as far as this choice knows.
-        offered = once_per_title(found, {})
+        held = self._discovery.held_candidates(found)
+        offered = once_per_title(found, held)
         self._remember(kind, offered)
-        return offered
+        marked = self._markable(descriptor, {one: held[one] for one in offered if one in held})
+        holdings = self._status.holdings({target: (None,) for target in marked.values()})
+        return tuple(
+            FoundTitle(one, holdings.get((marked[one], None)) if one in marked else None)
+            for one in offered
+        )
 
     def title(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> RequestableTitle:
         """One title from its source.
@@ -136,6 +165,17 @@ class RequestBrowser:
         that type they requested. Raises ``LookupError`` otherwise, as for an
         id no source knows, and :class:`SourceUnavailable`.
         """
+
+        descriptor, metadata, matched = self._described(user_id, kind, identifier)
+        requestable = requestable_module(descriptor.requestable, descriptor.owner)
+        parts = requestable.request_parts(metadata)
+        holding, part_holdings = self._holdings(descriptor.owner, metadata, parts or ())
+        return RequestableTitle(kind, metadata, parts, matched, holding, part_holdings)
+
+    def _described(
+        self, user_id: int, kind: str, identifier: MetadataIdentifier
+    ) -> tuple[MediaTypeDescriptor, MetadataResult, tuple[TitleRequest, ...]]:
+        """What :meth:`title` says without looking at the library."""
 
         descriptor = self._media_type(kind)
         allowed = self._may_request(user_id, kind)
@@ -155,8 +195,77 @@ class RequestBrowser:
         matched = sharing_an_id(own, identifier, metadata.identifiers)
         if not allowed and not matched:
             raise LookupError(_NOT_FOUND)
+        return descriptor, metadata, matched
+
+    def _markable(
+        self,
+        descriptor: MediaTypeDescriptor,
+        held: Mapping[MetadataCandidate, LibraryTarget],
+    ) -> Mapping[MetadataCandidate, LibraryTarget]:
+        """The held results whose availability may be told.
+
+        A result states one id, a title and a year. Where the type divides
+        nothing that is enough to ask whether the id is another edition's.
+        """
+
+        if not held:
+            return {}
+        removing = self._requests.being_removed()
         requestable = requestable_module(descriptor.requestable, descriptor.owner)
-        return RequestableTitle(kind, metadata, requestable.request_parts(metadata), matched)
+        answer: dict[MetadataCandidate, LibraryTarget] = {}
+        # Asked of the media types once, however many results are held.
+        library = cache(self._library)
+        for candidate, target in held.items():
+            if target in removing:
+                continue
+            stated = MetadataResult(
+                candidate.kind, candidate.title, (candidate.identifier,), year=candidate.year
+            )
+            if requestable.request_parts(stated) is None and self._disputed(
+                library, target, stated
+            ):
+                continue
+            answer[candidate] = target
+        return answer
+
+    def _holdings(
+        self, owner: str, metadata: MetadataResult, parts: tuple[ItemGroup, ...]
+    ) -> tuple[Holding | None, Mapping[str, Holding]]:
+        """The marks of the title the metadata describes and of its parts."""
+
+        target, doubt = self._requests.find_held(owner, metadata)
+        if target is None or doubt is not None:
+            return None, {}
+        if self._disputed(self._library, target, metadata):
+            return None, {}
+        holdings = self._status.holdings({target: (None, *(group.key for group in parts))})
+        return holdings.get((target, None)), {
+            group.key: holdings[target, group.key]
+            for group in parts
+            if (target, group.key) in holdings
+        }
+
+    def _library(self, owner: str) -> RequestableModule:
+        """The owner's whole library, which is kept between calls."""
+
+        return requestable_module(self._media_types.module_for(owner), owner)
+
+    def _disputed(
+        self,
+        library: Callable[[str], RequestableModule],
+        target: LibraryTarget,
+        metadata: MetadataResult,
+    ) -> bool:
+        """Whether what is held may not be what the metadata names."""
+
+        try:
+            reason = library(target.owner).request_refusal(target, metadata, ())
+        except SQLAlchemyError:
+            raise
+        except Exception:  # A title that cannot be read has no mark.
+            logger.exception("%s/%s cannot be read", target.owner, target.key)
+            return True
+        return reason is not None
 
     async def poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
         """The poster of a title :meth:`title` answers for; ``LookupError`` for none."""
@@ -168,8 +277,10 @@ class RequestBrowser:
             except LookupError:
                 limiter = CapacityLimiter(POSTER_LOOKUPS)
                 _LOOKUPS.set(limiter)
-            title = await to_thread.run_sync(self.title, user_id, kind, identifier, limiter=limiter)
-            url = poster_url_of(title.metadata)
+            _, metadata, _ = await to_thread.run_sync(
+                self._described, user_id, kind, identifier, limiter=limiter
+            )
+            url = poster_url_of(metadata)
         if not url:
             raise LookupError(_NOT_FOUND)
         try:

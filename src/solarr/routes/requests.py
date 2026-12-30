@@ -2,15 +2,16 @@
 
 A requester may not see the library, so these answers have models of their own
 and none of them is the library's with fields blanked. Titles are named by the
-ids of their sources, never by owner and key, and a refusal is its code and a
-fixed sentence: the reason is in the log (issue #106).
+ids of their sources, never by owner and key; of a title they did not ask for
+only its availability is told; and a refusal is its code and a fixed sentence:
+the reason is in the log (issue #106).
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -20,8 +21,8 @@ from solarr.artwork import poster_url_of
 from solarr.media import ItemGroup
 from solarr.media.presentation import credits_for_role
 from solarr.readmodel import first_rating
-from solarr.request_browsing import SourceUnavailable
-from solarr.request_status import RequestState, RequestStatus
+from solarr.request_browsing import FoundTitle, SourceUnavailable
+from solarr.request_status import Holding, RequestState, RequestStatus
 from solarr.routes.kernel import (
     RequestsOwn,
     RequestsView,
@@ -33,7 +34,7 @@ from solarr.routes.kernel import (
 )
 from solarr.storage.requests import TitleRequest
 from solarr.title_requests import RefusalCode, RequestRefused
-from solarr_plugin_api import MetadataCandidate, MetadataIdentifier
+from solarr_plugin_api import MetadataIdentifier
 
 #: Bounds on what a requester sends: all of it can reach a source or the log.
 MAX_KIND_LENGTH = 32
@@ -102,6 +103,16 @@ class ListedRequestResponse(OwnRequestResponse):
     key: str | None
 
 
+class RequestHoldingResponse(BaseModel):
+    """How much of a title, or of one part of it, is already there."""
+
+    status: Literal["available", "partly_available"]
+    #: Available, and listed items are still to come.
+    so_far: bool
+    files: int
+    items: int
+
+
 class RequestCandidateResponse(BaseModel):
     kind: str
     namespace: str
@@ -115,6 +126,8 @@ class RequestCandidateResponse(BaseModel):
     abridged: bool | None
     #: The poster route serves it; a source's address is not sent (ADR-0038).
     has_poster: bool
+    #: Null: no mark.
+    holding: RequestHoldingResponse | None
 
 
 class RequestablePartResponse(BaseModel):
@@ -122,6 +135,7 @@ class RequestablePartResponse(BaseModel):
     kind: str
     number: int | None
     label: str
+    holding: RequestHoldingResponse | None
 
 
 class RequestableTitleResponse(BaseModel):
@@ -141,6 +155,8 @@ class RequestableTitleResponse(BaseModel):
     parts: list[RequestablePartResponse] | None
     #: The reader's own.
     requests: list[OwnRequestResponse]
+    #: Null: no mark.
+    holding: RequestHoldingResponse | None
 
 
 class RemainingRequestsResponse(BaseModel):
@@ -212,6 +228,7 @@ def _refusal(host: Runtime, kind: str, refusal: RequestRefused) -> HTTPException
         "kind_not_allowed": _REFUSED,
         "limit_reached": "This is over your weekly limit.",
         "not_set_up": "{} requests are not set up yet. Ask your admin.",
+        "already_available": "This is already available.",
     }
     message = messages[refusal.code]
     if refusal.code == "not_set_up":
@@ -261,7 +278,16 @@ def _own(host: Runtime, requests: Sequence[TitleRequest]) -> list[OwnRequestResp
     ]
 
 
-def _candidate(found: MetadataCandidate) -> RequestCandidateResponse:
+def _holding(holding: Holding | None) -> RequestHoldingResponse | None:
+    if holding is None:
+        return None
+    return RequestHoldingResponse(
+        status=holding.status, so_far=holding.so_far, files=holding.files, items=holding.items
+    )
+
+
+def _candidate(result: FoundTitle) -> RequestCandidateResponse:
+    found = result.candidate
     return RequestCandidateResponse(
         kind=found.kind.value,
         namespace=found.identifier.namespace,
@@ -274,12 +300,17 @@ def _candidate(found: MetadataCandidate) -> RequestCandidateResponse:
         narrators=list(found.narrators),
         abridged=found.abridged,
         has_poster=bool(found.poster_url),
+        holding=_holding(result.holding),
     )
 
 
-def _part(group: ItemGroup) -> RequestablePartResponse:
+def _part(group: ItemGroup, holding: Holding | None) -> RequestablePartResponse:
     return RequestablePartResponse(
-        key=group.key, kind=group.kind, number=group.number, label=group.label
+        key=group.key,
+        kind=group.kind,
+        number=group.number,
+        label=group.label,
+        holding=_holding(holding),
     )
 
 
@@ -355,8 +386,11 @@ def build_router() -> APIRouter:
             authors=list(credits_for_role(metadata, "author")),
             narrators=list(credits_for_role(metadata, "narrator")),
             has_poster=bool(poster_url_of(metadata)),
-            parts=None if title.parts is None else [_part(group) for group in title.parts],
+            parts=None
+            if title.parts is None
+            else [_part(group, title.part_holdings.get(group.key)) for group in title.parts],
             requests=_own(host, title.requests),
+            holding=_holding(title.holding),
         )
 
     @router.get(

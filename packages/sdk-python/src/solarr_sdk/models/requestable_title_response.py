@@ -10,6 +10,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.own_request_response import OwnRequestResponse
+    from ..models.request_holding_response import RequestHoldingResponse
     from ..models.requestable_part_response import RequestablePartResponse
 
 
@@ -23,6 +24,7 @@ class RequestableTitleResponse:
         authors (list[str]):
         genres (list[str]):
         has_poster (bool):
+        holding (None | RequestHoldingResponse):
         kind (str):
         namespace (str):
         narrators (list[str]):
@@ -39,6 +41,7 @@ class RequestableTitleResponse:
     authors: list[str]
     genres: list[str]
     has_poster: bool
+    holding: None | RequestHoldingResponse
     kind: str
     namespace: str
     narrators: list[str]
@@ -54,6 +57,7 @@ class RequestableTitleResponse:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.own_request_response import OwnRequestResponse  # noqa: PLC0415
+        from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
         from ..models.requestable_part_response import RequestablePartResponse  # noqa: PLC0415
 
         authors = self.authors
@@ -61,6 +65,12 @@ class RequestableTitleResponse:
         genres = self.genres
 
         has_poster = self.has_poster
+
+        holding: dict[str, Any] | None
+        if isinstance(self.holding, RequestHoldingResponse):
+            holding = self.holding.to_dict()
+        else:
+            holding = self.holding
 
         kind = self.kind
 
@@ -105,6 +115,7 @@ class RequestableTitleResponse:
                 "authors": authors,
                 "genres": genres,
                 "has_poster": has_poster,
+                "holding": holding,
                 "kind": kind,
                 "namespace": namespace,
                 "narrators": narrators,
@@ -124,6 +135,7 @@ class RequestableTitleResponse:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.own_request_response import OwnRequestResponse  # noqa: PLC0415
+        from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
         from ..models.requestable_part_response import RequestablePartResponse  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -132,6 +144,21 @@ class RequestableTitleResponse:
         genres = cast(list[str], d.pop("genres"))
 
         has_poster = d.pop("has_poster")
+
+        def _parse_holding(data: object) -> None | RequestHoldingResponse:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                holding_type_0 = RequestHoldingResponse.from_dict(data)
+
+                return holding_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | RequestHoldingResponse, data)
+
+        holding = _parse_holding(d.pop("holding"))
 
         kind = d.pop("kind")
 
@@ -199,6 +226,7 @@ class RequestableTitleResponse:
             authors=authors,
             genres=genres,
             has_poster=has_poster,
+            holding=holding,
             kind=kind,
             namespace=namespace,
             narrators=narrators,

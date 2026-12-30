@@ -1141,6 +1141,16 @@ def create_app(
                 lambda: {*removal.removing(), *removal_runner.waiting()},
                 answers=browsed,
             )
+            request_status = RequestStatusService(
+                request_store,
+                media_types,
+                details,
+                files,
+                target_metadata,
+                import_journal,
+                acquisitions.live,
+                search_operations.list_active,
+            )
             request_browser = RequestBrowser(
                 accounts,
                 request_store,
@@ -1153,16 +1163,9 @@ def create_app(
                     fetch=artwork_fetch,
                     max_bytes=BROWSED_ARTWORK_BYTES,
                 ),
-            )
-            request_status = RequestStatusService(
-                request_store,
+                discovery,
+                request_status,
                 media_types,
-                details,
-                files,
-                target_metadata,
-                import_journal,
-                acquisitions.live,
-                search_operations.list_active,
             )
             host_runtime = Runtime(
                 library,

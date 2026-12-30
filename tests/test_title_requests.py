@@ -122,15 +122,13 @@ def test_a_title_that_was_removed_can_be_requested_again(host: Host) -> None:
     assert len(host.store.of_user(user)) == 2
 
 
-@pytest.mark.parametrize("present", [("S01E01", "S01E02"), ("S01E01",)])
-def test_a_held_title_gets_only_its_missing_items(host: Host, present: tuple[str, ...]) -> None:
+def test_a_held_title_gets_only_its_missing_items(host: Host) -> None:
     show = a_show()
     target = host.add(show)
     host.runtime.details.set_monitoring(
         target, items={key: False for key in host.items(target).values()}
     )
-    for label in present:
-        host.has_file(target, label)
+    host.has_file(target, "S01E01")
     tag = host.runtime.tags.add("kept")
     host.runtime.tags.replace(target, (tag.id,))
     before = host.runtime.details.get(target)
@@ -138,12 +136,11 @@ def test_a_held_title_gets_only_its_missing_items(host: Host, present: tuple[str
 
     (row,) = host.request(token, show, host.seasons(show)[1])
 
-    missing = {"S01E01", "S01E02"} - set(present)
     assert row.target == target
-    assert host.monitored(target) == missing
+    assert host.monitored(target) == {"S01E02"}
     assert host.runtime.details.get(target) == before
     assert host.runtime.tags.tag_ids(target) == (tag.id,)
-    assert host.searched() == ([("tv", sorted(missing))] if missing else [])
+    assert host.searched() == [("tv", ["S01E02"])]
 
 
 def test_an_unmonitored_title_monitors_only_what_was_asked(host: Host) -> None:
@@ -154,7 +151,7 @@ def test_an_unmonitored_title_monitors_only_what_was_asked(host: Host) -> None:
     host.has_file(target, "S01E01")
     host.has_file(target, "S01E02")
 
-    host.request(token, show, season[1])
+    assert host.refused(token, show, season[1]).code == "already_available"
     assert not host.watched(target)
 
     _, other = host.person("kim")
@@ -883,7 +880,6 @@ def _forbid_the_library(monkeypatch: pytest.MonkeyPatch, host: Host) -> None:
         ("unknown part", "not_requestable", None),
         ("not allowed", "kind_not_allowed", None),
         ("defaults unset", "not_set_up", None),
-        ("limit reached", "limit_reached", 0),
     ],
 )
 def test_a_refusal_that_costs_nothing_does_not_look_at_the_library(
@@ -976,3 +972,79 @@ def test_a_title_its_own_request_names_is_not_added_twice(host: Host) -> None:
     assert "requested it before" in refusal.reason
     assert host.library_state() == before
     assert host.request(token, dropped, season[1]) == (first,)
+
+
+_COMPLETE = {
+    "film": (a_film(), ("Film 78",)),
+    "book": (a_book(), ("The Book",)),
+    "season": (a_show({1: (OLD, OLD), 2: (OLD,)}), ("S01E01", "S01E02")),
+}
+
+
+def _season_of(host: Host, result: MetadataResult, number: int = 1) -> list[str]:
+    return [host.seasons(result)[number]] if result.kind is MetadataKind.SERIES else []
+
+
+@pytest.mark.parametrize("room", [True, False], ids=["room", "at the limit"])
+@pytest.mark.parametrize("name", _COMPLETE)
+def test_what_is_complete_is_refused_and_costs_nothing(
+    host: Host, caplog: pytest.LogCaptureFixture, name: str, room: bool
+) -> None:
+    result, files = _COMPLETE[name]
+    target = host.add(result, monitored=False)
+    for label in files:
+        host.has_file(target, label)
+    limit = None if room else 1
+    user, token = host.person(movie=limit, series=limit, audiobook=limit)
+    if not room:
+        spent = replace(_earlier(user, timedelta(), 1), kind=result.kind.value)
+        host.store.record([spent])
+    before = host.library_state()
+    caplog.set_level(logging.INFO, "solarr.title_requests")
+
+    refusal = host.refused(token, result, *_season_of(host, result))
+
+    assert (refusal.code, refusal.left) == ("already_available", None)
+    assert host.library_state() == before
+    assert host.searches == [] and len(host.store.of_user(user)) == (0 if room else 1)
+    assert any(target.key in line for line in caplog.messages)
+
+
+def test_one_complete_season_refuses_the_whole_request(host: Host) -> None:
+    show = a_show()
+    season = host.seasons(show)
+    target = host.add(show)
+    host.has_file(target, "S01E01")
+    host.has_file(target, "S01E02")
+    _, token = host.person()
+    before = host.library_state()
+
+    assert host.refused(token, show, season[2], season[1]).code == "already_available"
+    assert host.library_state() == before and host.searches == []
+
+
+def test_a_season_available_so_far_can_be_requested(host: Host) -> None:
+    show = a_show({1: (OLD, FUTURE)})
+    target = host.add(show, monitored=False)
+    host.has_file(target, "S01E01")
+    _, token = host.person(series=1)
+
+    (row,) = host.request(token, show, host.seasons(show)[1])
+
+    assert row.target == target and host.monitored(target) == {"S01E02"}
+    assert host.searches == []
+
+
+def test_repeating_an_own_request_that_became_available_still_answers_it(host: Host) -> None:
+    show = a_show()
+    season = host.seasons(show)
+    _, token = host.person(series=1)
+    (row,) = host.request(token, show, season[1])
+    assert row.target is not None
+    host.has_file(row.target, "S01E01")
+    host.has_file(row.target, "S01E02")
+
+    assert host.request(token, show, season[1]) == (row,)
+    # Asked by another id, so that only the held title tells it is the same one.
+    elsewhere = replace(show, identifiers=(MetadataIdentifier("imdb", "tt9"), *show.identifiers))
+    assert host.request(token, elsewhere, season[1]) == (row,)

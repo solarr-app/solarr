@@ -5766,6 +5766,7 @@ export type RequestCandidateResponse = {
      * Has Poster
      */
     has_poster: boolean;
+    holding: RequestHoldingResponse | null;
     /**
      * Kind
      */
@@ -5891,9 +5892,34 @@ export type RequestDefaultsResponse = {
 };
 
 /**
+ * RequestHoldingResponse
+ *
+ * How much of a title, or of one part of it, is already there.
+ */
+export type RequestHoldingResponse = {
+    /**
+     * Files
+     */
+    files: number;
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * So Far
+     */
+    so_far: boolean;
+    /**
+     * Status
+     */
+    status: 'available' | 'partly_available';
+};
+
+/**
  * RequestablePartResponse
  */
 export type RequestablePartResponse = {
+    holding: RequestHoldingResponse | null;
     /**
      * Key
      */
@@ -5928,6 +5954,7 @@ export type RequestableTitleResponse = {
      * Has Poster
      */
     has_poster: boolean;
+    holding: RequestHoldingResponse | null;
     /**
      * Kind
      */

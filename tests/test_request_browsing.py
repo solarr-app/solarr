@@ -10,6 +10,7 @@ import logging
 import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
@@ -21,12 +22,15 @@ from sqlalchemy import Engine, event
 
 from solarr.accounts import RequestAllowance
 from solarr.artwork import Artwork
+from solarr.media import AudiobookEdition, MediaItem
 from solarr.request_browsing import (
     POSTER_LOOKUPS,
+    FoundTitle,
     RequestableTitle,
     RequestBrowser,
     SourceUnavailable,
 )
+from solarr.request_status import Holding
 from solarr.storage.requests import NewRequest, TitleRequest
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -113,18 +117,22 @@ def _tables_read() -> Generator[set[str]]:
         event.remove(Engine, "before_cursor_execute", note)
 
 
-def _answers_about_the_film(host: Host, user: int) -> str:
+def _answers_about_the_film(host: Host, user: int) -> tuple[str, bool]:
+    """Everything answered about the film without its marks, and whether it had any."""
+
     browser = _browser(host)
-    return repr(
-        (
-            browser.search(user, "movie", "film"),
-            browser.title(user, "movie", FILM),
-            _poster(host, user, "movie", FILM),
-        )
+    found = browser.search(user, "movie", "film")
+    title = browser.title(user, "movie", FILM)
+    marked = title.holding is not None and any(one.holding is not None for one in found)
+    answered = (
+        [replace(one, holding=None) for one in found],
+        replace(title, holding=None, part_holdings={}),
+        _poster(host, user, "movie", FILM),
     )
+    return repr(answered), marked
 
 
-def test_answers_do_not_depend_on_the_library(
+def test_only_the_marks_depend_on_the_library(
     tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     answers: list[str] = []
@@ -132,8 +140,7 @@ def test_answers_do_not_depend_on_the_library(
         with browsing(tmp_path / str(held), monkeypatch) as host:
             film = a_film(images=(POSTER,))
             if held:
-                # Stored under another name and more ids than the source gives now,
-                # and listed second in the search.
+                # Stored under another name and more ids than the source gives now.
                 target = host.add(
                     a_film(
                         title="Stored Name",
@@ -145,8 +152,9 @@ def test_answers_do_not_depend_on_the_library(
                     f"/api/v1/library/{target.owner}/{target.key}/poster", headers=HEADERS
                 )
                 assert served.content == IMAGE
+                host.has_file(target, "Stored Name")
             known(film)
-            SOURCE.candidates = [_candidate("other", "1"), _candidate("tmdb", "78")]
+            SOURCE.candidates = [_candidate("tmdb", "78"), _candidate("other", "1", "Film 1")]
             user, _ = host.person()
 
             def unread(url: str) -> object:
@@ -154,22 +162,45 @@ def test_answers_do_not_depend_on_the_library(
 
             for name in ("serve", "get"):
                 monkeypatch.setattr(host.runtime.artwork, name, unread)
-            with _tables_read() as tables:
-                answers.append(_answers_about_the_film(host, user))
-            # The account, its own requests and the configured sources: no title's.
-            assert tables <= {
-                "users",
-                "request_allowances",
-                "requests",
-                "plugin_instances",
-                "indexer_tag_scopes",
-            }
+            answered, marked = _answers_about_the_film(host, user)
+            answers.append(answered)
+            assert marked is held
 
     assert answers[0] == answers[1]
 
 
-def test_two_sources_naming_one_title_show_the_first_ones(host: Host) -> None:
-    host.add(a_film(identifiers=(MetadataIdentifier("imdb", "tt78"),)))
+def _marks(found: tuple[FoundTitle, ...]) -> dict[str, Holding | None]:
+    return {one.candidate.identifier.value: one.holding for one in found}
+
+
+def test_search_marks_what_is_available(host: Host) -> None:
+    complete = host.add(a_film(1))
+    host.has_file(complete, "Film 1")
+    host.add(a_film(2))
+    show = a_show()
+    series = host.add(show)
+    host.has_file(series, "S01E01")
+    SOURCE.candidates = [_candidate("tmdb", str(n), f"Film {n}") for n in (1, 2, 3)]
+    SOURCE.candidates.append(
+        MetadataCandidate(
+            MetadataKind.SERIES, MetadataIdentifier("tvdb", "900"), "The Show", year=2001
+        )
+    )
+    user, _ = host.person()
+
+    assert _marks(_browser(host).search(user, "movie", "film")) == {
+        "1": Holding("available", False, 1, 1),
+        "2": None,
+        "3": None,
+    }
+    assert _marks(_browser(host).search(user, "series", "show")) == {
+        "900": Holding("partly_available", False, 1, 5)
+    }
+
+
+def test_two_sources_naming_one_title_show_the_held_one(host: Host) -> None:
+    target = host.add(a_film(identifiers=(MetadataIdentifier("imdb", "tt78"),)))
+    host.has_file(target, "Film 78")
     SOURCE.candidates = [
         _candidate("tmdb", "78"),
         _candidate("imdb", "tt78"),
@@ -180,7 +211,126 @@ def test_two_sources_naming_one_title_show_the_first_ones(host: Host) -> None:
 
     found = _browser(host).search(user, "movie", " film ")
 
-    assert [hit.identifier.value for hit in found] == ["78", "79", "tt80"]
+    assert _marks(found) == {"tt78": Holding("available", False, 1, 1), "tt80": None}
+
+
+def test_a_result_naming_another_edition_is_not_marked(host: Host) -> None:
+    book = a_book()
+    target = host.add(book)
+    host.has_file(target, "The Book")
+    library = host.runtime.library
+    record = library.audiobook_record(target)
+    other = AudiobookEdition(
+        MediaItem(target, "second"), ("Abridged",), audible_asin="B000000002", audible_region="us"
+    )
+    library.replace_audiobook(replace(record, editions=(*record.editions, other)))
+    user, _ = host.person()
+
+    for asin, holding in (
+        ("us:B000000002", None),
+        ("us:B000000001", Holding("available", False, 1, 1)),
+    ):
+        SOURCE.candidates = [
+            MetadataCandidate(
+                MetadataKind.AUDIOBOOK,
+                MetadataIdentifier("audible", asin),
+                f"The Book {asin}",
+                year=2001,
+            )
+        ]
+        known(a_book(asin))
+
+        assert _marks(_browser(host).search(user, "audiobook", asin)) == {asin: holding}
+        assert _title(host, user, a_book(asin)).holding == holding
+
+
+def test_a_title_marks_each_season(host: Host) -> None:
+    show = a_show()
+    target = host.add(show)
+    for label in ("S01E01", "S01E02", "S02E01"):
+        host.has_file(target, label)
+    season = host.seasons(show)
+    user, _ = host.person()
+
+    title = _title(host, user, show)
+
+    assert title.holding == Holding("partly_available", False, 3, 5)
+    assert title.part_holdings == {
+        season[1]: Holding("available", False, 2, 2),
+        season[2]: Holding("partly_available", False, 1, 2),
+    }
+
+
+@pytest.mark.parametrize("case", ["ambiguous", "being removed", "queued for removal"])
+def test_an_ambiguous_title_is_not_marked(
+    host: Host, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    asked = a_film(1)
+    held = [host.add(a_film(1))]
+    host.has_file(held[0], "Film 1")
+    match case:
+        case "ambiguous":
+            held.append(host.add(a_film(2)))
+            host.has_file(held[1], "Film 2")
+            ids = tuple(MetadataIdentifier("tmdb", str(n)) for n in (3, 1, 2))
+            asked = a_film(1, identifiers=ids)
+        case "being removed":
+            monkeypatch.setattr(host.runtime.removals, "removing", lambda: tuple(held))
+        case _:
+            monkeypatch.setattr(host.runtime.library_removals, "waiting", lambda: set(held))
+    known(asked)
+    user, _ = host.person()
+
+    title = _title(host, user, asked)
+
+    assert (title.holding, dict(title.part_holdings)) == (None, {})
+    if case != "ambiguous":
+        SOURCE.candidates = [_candidate("tmdb", "1", "Film 1")]
+        assert _marks(_browser(host).search(user, "movie", "film")) == {"1": None}
+
+
+@contextmanager
+def _statements() -> Generator[list[str]]:
+    statements: list[str] = []
+
+    def note(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(Engine, "before_cursor_execute", note)
+    try:
+        yield statements
+    finally:
+        event.remove(Engine, "before_cursor_execute", note)
+
+
+def test_search_reads_holdings_once(host: Host) -> None:
+    names = ("Aa 1", "Bb 1", "Bb 2", "Bb 3")
+    for number, name in enumerate(names, 1):
+        target = host.add(a_film(number, title=name))
+        host.has_file(target, name)
+    SOURCE.candidates = [_candidate("tmdb", str(n), name) for n, name in enumerate(names, 1)]
+    user, _ = host.person()
+    counts: list[int] = []
+    for term, results in (("aa", 1), ("bb", 3)):
+        _browser(host).search(user, "movie", term)  # warms what is cached between calls
+        with _statements() as statements:
+            found = _browser(host).search(user, "movie", term)
+        assert [one.holding is not None for one in found] == [True] * results
+        counts.append(len(statements))
+
+    assert counts[0] == counts[1]
+
+
+def test_a_poster_does_not_look_at_the_library(host: Host) -> None:
+    film = a_film(images=(POSTER,))
+    target = host.add(film)
+    host.has_file(target, "Film 78")
+    user, _ = host.person()
+
+    with _tables_read() as tables:
+        assert _poster(host, user, "movie", FILM).body == IMAGE
+
+    assert "library_targets" not in tables
 
 
 def test_search_needs_a_media_type_the_person_may_request(host: Host) -> None:

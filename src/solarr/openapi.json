@@ -9726,6 +9726,16 @@
             "title": "Has Poster",
             "type": "boolean"
           },
+          "holding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestHoldingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -9780,7 +9790,8 @@
           "authors",
           "narrators",
           "abridged",
-          "has_poster"
+          "has_poster",
+          "holding"
         ],
         "title": "RequestCandidateResponse",
         "type": "object"
@@ -9954,8 +9965,51 @@
         "title": "RequestDefaultsResponse",
         "type": "object"
       },
+      "RequestHoldingResponse": {
+        "description": "How much of a title, or of one part of it, is already there.",
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "so_far": {
+            "title": "So Far",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "partly_available"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "so_far",
+          "files",
+          "items"
+        ],
+        "title": "RequestHoldingResponse",
+        "type": "object"
+      },
       "RequestablePartResponse": {
         "properties": {
+          "holding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestHoldingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -9984,7 +10038,8 @@
           "key",
           "kind",
           "number",
-          "label"
+          "label",
+          "holding"
         ],
         "title": "RequestablePartResponse",
         "type": "object"
@@ -10008,6 +10063,16 @@
           "has_poster": {
             "title": "Has Poster",
             "type": "boolean"
+          },
+          "holding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestHoldingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "title": "Kind",
@@ -10105,7 +10170,8 @@
           "narrators",
           "has_poster",
           "parts",
-          "requests"
+          "requests",
+          "holding"
         ],
         "title": "RequestableTitleResponse",
         "type": "object"

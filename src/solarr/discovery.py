@@ -224,7 +224,7 @@ class DiscoveryService:
                 unavailable[kind.value] = str(error)
                 if isinstance(error, NoMetadataSource):
                     without_source.add(kind.value)
-        held = self._held_candidates([hit for answer in per_kind for hit in answer])
+        held = self.held_candidates([hit for answer in per_kind for hit in answer])
         candidates = _interleaved([once_per_title(answer, held) for answer in per_kind], bounded)
         return SearchAnswer(
             cleaned,
@@ -235,12 +235,16 @@ class DiscoveryService:
             tuple(sorted(kind.value for kind in requested if kind.value not in unavailable)),
         )
 
-    def _held_candidates(
+    def held_candidates(
         self, candidates: Sequence[MetadataCandidate]
     ) -> Mapping[MetadataCandidate, LibraryTarget]:
+        """The candidates the library holds under their own id, and the title each is."""
+
         held: dict[MetadataCandidate, LibraryTarget] = {}
         for kind, binding in self._kinds.items():
             mine = [candidate for candidate in candidates if candidate.kind is kind]
+            if not mine:
+                continue
             found = self._held(binding.owner, {candidate.identifier for candidate in mine})
             held.update(
                 (candidate, found[candidate.identifier])

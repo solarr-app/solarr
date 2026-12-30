@@ -1,8 +1,8 @@
-"""What became of a request: its status and its dates (issue #106).
+"""What became of a request, and how much of a title is there (issue #106).
 
-Both are worked out on each read, for the requested items only, from what the
-host already holds: nothing is stored and no source is asked. A person's list
-is polled, so the facts every row shares are read once per call and each title
+Statuses, dates and holdings are worked out on each read from what the host
+already holds: nothing is stored and no source is asked. A person's list is
+polled, so the facts every row shares are read once per call and each title
 once, however many of its parts were requested.
 """
 
@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from functools import cache
 from typing import Literal
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,7 +34,13 @@ from solarr.unit_import import unresolved_items
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import MetadataResult
 
-__all__ = ["RequestCalendarEntry", "RequestState", "RequestStatus", "RequestStatusService"]
+__all__ = [
+    "Holding",
+    "RequestCalendarEntry",
+    "RequestState",
+    "RequestStatus",
+    "RequestStatusService",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +70,19 @@ class RequestState:
 
 
 @dataclass(frozen=True, slots=True)
+class Holding:
+    """How much of a title, or of one part of it, is there to watch or hear."""
+
+    status: Literal["available", "partly_available"]
+    #: Available, and listed items are still to come.
+    so_far: bool
+    #: Items with a whole file.
+    files: int
+    #: All listed items that can be requested.
+    items: int
+
+
+@dataclass(frozen=True, slots=True)
 class RequestCalendarEntry:
     request: TitleRequest
     on: date
@@ -88,6 +108,30 @@ class _Title:
     held: Availability | None
 
 
+@dataclass(frozen=True, slots=True)
+class _Count:
+    """What of some items is there, and what should be and is not."""
+
+    files: int
+    released: tuple[str, ...]
+    missing: tuple[str, ...]
+
+    @property
+    def available(self) -> bool:
+        """The one rule for requests and holdings."""
+
+        return bool(self.files) and not self.missing
+
+
+def _count(title: _Title, items: tuple[str, ...], whole: frozenset[str]) -> _Count:
+    released = () if title.held else tuple(k for k in items if k not in title.unreleased)
+    return _Count(
+        sum(1 for key in items if key in whole),
+        released,
+        tuple(key for key in released if key not in whole),
+    )
+
+
 class _Unreadable(Exception):
     """The title failed to load earlier in this call."""
 
@@ -109,6 +153,8 @@ class _Reading:
     stuck: Collection[tuple[LibraryTarget, str]]
     downloading: Collection[tuple[LibraryTarget, str]]
     searching: Collection[tuple[LibraryTarget, str]]
+    #: The module to read a title from.
+    load: Callable[[LibraryTarget], object]
     #: None: the title cannot be read.
     titles: dict[LibraryTarget, _Title | None] = field(
         default_factory=dict[LibraryTarget, "_Title | None"]
@@ -174,9 +220,40 @@ class RequestStatusService:
         entries.sort(key=lambda entry: (entry.on, entry.request.title.casefold(), entry.request.id))
         return tuple(entries)
 
+    def holdings(
+        self, asked: Mapping[LibraryTarget, Collection[str | None]]
+    ) -> Mapping[tuple[LibraryTarget, str | None], Holding]:
+        """How much of each title and part is there; part None is the whole title.
+
+        Left out: what has no whole file, and a title that cannot be read or is
+        not held.
+        """
+
+        if not asked:
+            return {}
+        # Whole libraries, which are kept between calls: loading each title
+        # alone would read the database once for every one of them.
+        whole_library = cache(self._media_types.module_for)
+        reading = self._reading(lambda target: whole_library(target.owner))
+        answer: dict[tuple[LibraryTarget, str | None], Holding] = {}
+        for target, parts in asked.items():
+            try:
+                for part in parts:
+                    if (holding := self._holding(target, part, reading)) is not None:
+                        answer[target, part] = holding
+            except _Unreadable:
+                continue
+            except SQLAlchemyError:
+                raise
+            except Exception:  # noqa: BLE001 -- one title must not fail the others
+                self._report(target, reading)
+        return answer
+
     # -- reading -------------------------------------------------------------
 
-    def _reading(self) -> _Reading:
+    def _reading(self, load: Callable[[LibraryTarget], object] | None = None) -> _Reading:
+        """``load`` gives the module of a title; each title's own unless given."""
+
         now = self._clock()
         summaries = self._metadata.summaries()
         live = self._live()
@@ -191,6 +268,7 @@ class RequestStatusService:
             stuck=unresolved_items(self._journal) | live_items(partly_imported),
             downloading=live_items(live),
             searching={(one.target, key) for one in self._searches() for key in one.item_keys},
+            load=load or (lambda target: self._media_types.module_for(target.owner, target.key)),
         )
 
     def _shown(self, requests: Sequence[TitleRequest]) -> tuple[TitleRequest, ...]:
@@ -215,9 +293,7 @@ class RequestStatusService:
                 raise _Unreadable
             module = title.module
         else:
-            module = requestable_module(
-                self._media_types.module_for(target.owner, target.key), target.owner
-            )
+            module = requestable_module(reading.load(target), target.owner)
         try:
             items = module.requested_items(target, part)
         except LookupError:
@@ -240,6 +316,28 @@ class RequestStatusService:
         if target not in self._reported:
             self._reported.add(target)
             logger.exception("requested %s/%s cannot be read", target.owner, target.key)
+
+    def _holding(
+        self, target: LibraryTarget, part: str | None, reading: _Reading
+    ) -> Holding | None:
+        if (found := self._part(target, part, reading)) is None:
+            return None
+        title, items = found
+        if part is None:
+            # A divided title has no items of its own: they are its parts'.
+            groups = dict.fromkeys(
+                entry.group.key for entry in title.presented if entry.group is not None
+            )
+            of_groups = (
+                key for group in groups for key in title.module.requested_items(target, group)
+            )
+            items = tuple(dict.fromkeys((*items, *of_groups)))
+        count = _count(title, items, reading.whole(target))
+        if not count.files:
+            return None
+        if not count.available:
+            return Holding("partly_available", False, count.files, len(items))
+        return Holding("available", count.files < len(items), count.files, len(items))
 
     # -- the status ----------------------------------------------------------
 
@@ -271,15 +369,14 @@ class RequestStatusService:
         """The first status of the design's table that applies."""
 
         whole = reading.whole(target)
-        files = sum(1 for key in items if key in whole)
-        released = () if title.held else tuple(k for k in items if k not in title.unreleased)
-        missing = tuple(key for key in released if key not in whole)
+        count = _count(title, items, whole)
+        files, released, missing = count.files, count.released, count.missing
 
         def state(status: RequestStatus, expected: date | None = None) -> RequestState:
             so_far = status == "available" and files < len(items)
             return RequestState(status, so_far, files, len(items), expected)
 
-        if files and not missing:
+        if count.available:
             return state("available")
         # What is on its way counts before the release too: it may be grabbed by hand.
         keys = {(target, key) for key in items if key not in whole}

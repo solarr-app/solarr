@@ -26,6 +26,7 @@ from solarr_plugin_api import (
 from .request_host import (
     HEADERS,
     IMAGE,
+    OLD,
     POSTER,
     SOURCE,
     Host,
@@ -224,6 +225,8 @@ def test_request_answers_hold_no_library_facts(host: Host) -> None:
     assert _ask(host, other, film).status_code == 200
     _, token = host.person()
 
+    assert _ask(host, token, film).status_code == 200
+    host.has_file(target, "Film 78")
     asked = _ask(host, token, film)
     assert asked.status_code == 200, asked.text
     answers = [asked.json()] + [
@@ -237,6 +240,8 @@ def test_request_answers_hold_no_library_facts(host: Host) -> None:
         )
     ]
 
+    complete = {"status": "available", "so_far": False, "files": 1, "items": 1}
+    assert (answers[1][0]["holding"], answers[2]["holding"]) == (complete, complete)
     assert not _names(answers) & _LIBRARY_FIELDS
     for marker in ("zz-private", "zz-other-person", target.key):
         assert marker not in repr(answers)
@@ -264,8 +269,6 @@ def test_unrequested_titles_answer_the_same_bytes(
             _, token = host.person()
             seen: list[object] = []
             for path in (
-                "/api/v1/requests/search?kind=movie&term=film",
-                TITLE,
                 f"{TITLE}/poster",
                 WINDOW,
                 "/api/v1/requests/mine",
@@ -305,6 +308,31 @@ def test_a_type_that_is_not_set_up_is_named(host: Host, result: MetadataResult, 
 
     assert _refused(host, token, result, *parts) == _refusal(
         "not_set_up", f"{word} requests are not set up yet. Ask your admin."
+    )
+
+
+def test_what_is_available_is_marked_and_not_requested(host: Host) -> None:
+    show = a_show({1: (OLD, OLD), 2: (OLD, OLD)})
+    target = host.add(show)
+    for label in ("S01E01", "S01E02", "S02E01"):
+        host.has_file(target, label)
+    season = host.seasons(show)
+    _, token = host.person()
+
+    title = _get(host, token, "/api/v1/requests/titles/series/tvdb/900")
+
+    assert title["holding"] == {
+        "status": "partly_available",
+        "so_far": False,
+        "files": 3,
+        "items": 4,
+    }
+    assert [part["holding"]["status"] for part in title["parts"]] == [
+        "available",
+        "partly_available",
+    ]
+    assert _refused(host, token, show, season[1]) == _refusal(
+        "already_available", "This is already available."
     )
 
 
