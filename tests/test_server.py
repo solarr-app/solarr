@@ -116,8 +116,8 @@ def test_real_server_owns_database_and_stateful_cli_uses_authenticated_http(
             second = executor.submit(add, "two")
             concurrent = (first.result(), second.result())
 
-        failed = add("one")
-        later = add("three")
+        failed = _cli(environment, "movie", "add", "one", "--title", "Movie one")
+        later = _cli(environment, "movie", "add", "three", "--title", "Movie three")
         listed = _cli(environment, "movie", "list")
         series = _cli(
             environment,
