@@ -107,7 +107,8 @@ class Release:
     the release apart from its name, as it spells them: ``author`` may name
     several people separated by commas, and ``languages`` holds one name or
     code per entry. Blank or empty when it states none (additive, contract
-    version 1).
+    version 1). ``lead_narrator`` is a separately credited primary reader,
+    or blank when the indexer supplies no such credit.
     """
 
     title: str
@@ -122,6 +123,7 @@ class Release:
     author: str = field(default="", kw_only=True)
     book_title: str = field(default="", kw_only=True)
     languages: tuple[str, ...] = field(default=(), kw_only=True)
+    lead_narrator: str = field(default="", kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.title, "release title")
@@ -145,6 +147,7 @@ class Release:
             raise TypeError("release languages must be a tuple of strings")
         object.__setattr__(self, "author", self.author.strip())
         object.__setattr__(self, "book_title", self.book_title.strip())
+        object.__setattr__(self, "lead_narrator", self.lead_narrator.strip())
         stripped = (language.strip() for language in self.languages)
         object.__setattr__(self, "languages", tuple(dict.fromkeys(filter(None, stripped))))
 

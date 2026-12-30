@@ -39,6 +39,7 @@ class Stated:
     author: str = ""
     title: str = ""
     languages: tuple[Language, ...] = ()
+    lead_narrator: str = ""
 
 
 @dataclass(frozen=True, slots=True)

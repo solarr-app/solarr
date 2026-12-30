@@ -911,9 +911,16 @@ def test_newznab_reads_what_the_indexer_states_beside_the_name() -> None:
         '<torznab:attr name="language" value="English"/>'
         '<torznab:attr name="language" value="German"/>'
         '<torznab:attr name="author" value="Frank Herbert, Brian Herbert"/>'
-        '<torznab:attr name="booktitle" value=" Dune "/>',
+        '<torznab:attr name="booktitle" value=" Dune "/>'
+        "<description><![CDATA[<p><strong>A new recording of <em>Dune</em>! "
+        "Read by Dylan Reilly Fitzpatrick, with Imani Jade Powers reading the epigraphs."
+        "</strong></p>]]></description>",
     )
-    element = item(2, "<language>English, French</language>")
+    element = item(
+        2,
+        "<language>English, French</language>"
+        "<category>3030</category><description>A book you should read by the sea.</description>",
+    )
     split = item(
         4,
         '<torznab:attr name="author" value=""/>'
@@ -937,6 +944,7 @@ def test_newznab_reads_what_the_indexer_states_beside_the_name() -> None:
         adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="torrent")
         releases = adapter.recent(FeedRequest((3030,)), 5.0)
 
+    assert [r.lead_narrator for r in releases] == ["Dylan Reilly Fitzpatrick", "", "", ""]
     assert [(r.author, r.book_title, r.languages) for r in releases] == [
         ("Frank Herbert, Brian Herbert", "Dune", ("English", "German")),
         ("", "", ("English", "French")),

@@ -86,6 +86,10 @@ matches before "CD" outside a bracket: that is "Station 11" on disc.
   contradicts. The release needs a person when the stated author is not one of
   the book's, when the stated title is another or says more than the book's, and
   when name and indexer state different languages, whichever of them is right.
+  An explicit lead narrator credit in an audiobook indexer's description can
+  distinguish recordings with identical names when it conflicts with the
+  known narrators of the other recording. A search term, posting date or a
+  narrator mentioned without a credit does not identify a recording.
   These values are not stored with a grab, so nothing after it relies on them.
 
 ### What counts as a whole book

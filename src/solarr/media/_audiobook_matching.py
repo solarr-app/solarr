@@ -479,6 +479,9 @@ class BookIndex:
         readers = [stated for stated in name.narrators if not only_states_a_production(stated)]
         if readers and book.narrators and not self._narrator_shared(indexed, name):
             return f"it is read by {', '.join(readers)}"
+        lead = name.stated.lead_narrator
+        if lead and indexed.narrator_words and name_words(lead) not in indexed.narrator_words:
+            return f"the indexer credits {lead} as narrator"
         # As above, a recording with no narrator on record is contradicted by none.
         named = self._named_recordings(key, name) if book.narrators else {}
         if named and key not in named:
