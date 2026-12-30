@@ -110,7 +110,9 @@ function toastHost(): HTMLElement {
   if (existing !== null) return existing
   const host = document.createElement('div')
   host.id = TOAST_HOST_ID
-  host.className = 'fixed inset-x-4 bottom-4 z-30 grid gap-2 sm:left-auto sm:w-full sm:max-w-sm'
+  // Above a page's own controls at the foot of the screen, where it has any.
+  host.className =
+    'fixed inset-x-4 bottom-[calc(1rem+var(--page-dock-h,0px))] z-30 grid gap-2 sm:left-auto sm:w-full sm:max-w-sm'
   document.body.append(host)
   return host
 }

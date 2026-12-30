@@ -116,7 +116,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const page = useRef<HTMLDivElement>(null)
   const searchForm = useRef<HTMLFormElement>(null)
   const { hold } = useHeldPlace()
-  usePhoneScrollRoom(isNarrow)
 
   // What is inspected belongs to the list it was picked from.
   const list = [view.kind, view.feed, view.query].join('\n')
@@ -124,12 +123,19 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     candidate: RequestCandidate
     list: string
   }> | null>(null)
-  const inspected = picked?.list === list ? picked.candidate : null
+  if (
+    picked !== null &&
+    (picked.list !== list || (view.hideAvailable && isAvailable(picked.candidate)))
+  ) {
+    setPicked(null)
+  }
+  const inspected = picked?.candidate ?? null
   const [trailer, setTrailer] = useState<string | null>(null)
 
   const current = allowed.find((entry) => entry.kind === view.kind)
   const canBrowse = current?.setUp ?? allowed.some((entry) => entry.setUp)
   const isSearching = view.query !== ''
+  useDockRoom(isNarrow && canBrowse)
 
   const choice: CandidateChoice = {
     onSelect: (candidate) => {
@@ -439,15 +445,18 @@ function useHeldPlace(): { hold: (element: Element | null) => void } {
 
 /**
  * Keeps what takes the keyboard focus clear of the feed tabs above and the dock
- * below: the document scrolls on a phone, and both lie over it.
+ * below, and toasts above that dock: the document scrolls on a phone, and both
+ * lie over it.
  */
-function usePhoneScrollRoom(isNarrow: boolean) {
+function useDockRoom(hasDock: boolean) {
   useEffect(() => {
-    if (!isNarrow) return
+    if (!hasDock) return
     const root = document.documentElement.style
     root.setProperty('scroll-padding-block', '7rem 6rem')
+    root.setProperty('--page-dock-h', 'calc(3.5rem + max(0.75rem, env(safe-area-inset-bottom)))')
     return () => {
+      root.removeProperty('--page-dock-h')
       root.removeProperty('scroll-padding-block')
     }
-  }, [isNarrow])
+  }, [hasDock])
 }

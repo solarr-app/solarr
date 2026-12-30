@@ -735,6 +735,11 @@ msgstr "{kind} could not be searched"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.quota.unlimited"
+msgstr "{kind} no limit"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.kindNotAllowed"
 msgstr "{kind} requests are not enabled for your account."
 

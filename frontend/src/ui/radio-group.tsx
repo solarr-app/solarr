@@ -39,6 +39,8 @@ const radioClass = [
   'data-hovered:text-fg',
   'data-selected:bg-surface-raised data-selected:text-fg data-selected:shadow-raised',
   'data-selected:ring-1 data-selected:ring-border-control',
+  // High contrast has one surface colour, so there the choice is filled.
+  '[[data-theme=high-contrast]_&]:data-selected:bg-accent [[data-theme=high-contrast]_&]:data-selected:text-fg-on-accent',
   'data-disabled:opacity-55',
   // Read-only while a write is out, it is not faded: a muted option at 75%
   // falls below text contrast; the control that started the write

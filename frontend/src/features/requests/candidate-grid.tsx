@@ -5,8 +5,10 @@ import { candidateKey } from './use-discovery-feed'
 /** Two columns on a phone; beyond it as many as fit the room beside the inspector. */
 export const posterGridClass = [
   'grid list-none grid-cols-2 gap-x-3 gap-y-5 p-0',
+  // Three beside the inspector on a small desktop.
+  'sm:grid-cols-3',
   // A little over the smallest card, which cannot hold a year, a media type and a rating.
-  'sm:grid-cols-[repeat(auto-fill,minmax(calc(var(--spacing-poster-card-sm)+1rem),1fr))] sm:gap-x-4',
+  '@xl:grid-cols-[repeat(auto-fill,minmax(calc(var(--spacing-poster-card-sm)+1rem),1fr))] @xl:gap-x-4',
   '@5xl:grid-cols-[repeat(auto-fill,minmax(var(--spacing-poster-card-md),1fr))]',
 ].join(' ')
 

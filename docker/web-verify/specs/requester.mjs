@@ -218,6 +218,22 @@ export function requests(page, outDirectory) {
     await card(feed, 'Night Ferry').getByText('Downloading', { exact: true }).waitFor()
     await page.getByTestId('requests-quota').getByText(/movies left this week/).waitFor()
     await shot('start')
+    if (phone) {
+      // Swiped in from far down the open feed, the next one starts under the tabs.
+      const gap = await page.getByTestId('feed-pager').evaluate((pager) => new Promise((resolve) => {
+        window.scrollTo(0, 700)
+        pager.style.scrollSnapType = 'none'
+        pager.addEventListener('scroll', () => {
+          const first = pager.children[1].querySelector('[data-testid="discovery-grid"]')
+          const tabs = document.querySelector('[role="tablist"]')
+          resolve({ gap: first.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom, scrolled: window.scrollY })
+          pager.style.scrollSnapType = ''
+        }, { once: true })
+        pager.scrollLeft = pager.clientWidth * 0.4
+      }))
+      if (gap.scrolled < 300 || gap.gap < 0 || gap.gap > 40) fail(`a swiped-in feed does not start under the tabs: ${JSON.stringify(gap)}`)
+      await go('/requests')
+    }
     await press(main.getByRole(phone ? 'tab' : 'radio', { name: 'Trending', exact: true }), 'ArrowRight')
     await page.waitForURL((url) => url.searchParams.get('feed') === 'popular')
     await press(main.getByRole(phone ? 'tab' : 'radio', { name: 'Popular', exact: true }), 'ArrowRight')

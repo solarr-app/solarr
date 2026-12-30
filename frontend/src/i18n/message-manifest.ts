@@ -7914,6 +7914,10 @@ export const messageDescriptors = {
     id: 'requests.quota.kind',
     message: '{kind} {left}/{limit}',
   }),
+  'requests.quota.unlimited': defineMessage({
+    id: 'requests.quota.unlimited',
+    message: '{kind} no limit',
+  }),
   'requests.quota.week': defineMessage({
     id: 'requests.quota.week',
     message: 'left',

@@ -141,6 +141,14 @@ test('offers allowed media types only, with what is left of each, or of the one 
   await waitFor(() => expect(address()).toBe('?kind=series'))
 })
 
+test('a media type without a limit is still in the summary of all', async () => {
+  stubHost({ remaining: () => [movies, audiobooks] })
+  open()
+  const quota = await screen.findByTestId('requests-quota')
+  expect(quota).toHaveTextContent('Movies 3/5 left')
+  expect(quota).toHaveTextContent('Audiobooks no limit')
+})
+
 test('a single allowed media type needs no switch, and no limit is said in words', async () => {
   const host = stubHost({ remaining: () => [audiobooks] })
   open()
@@ -462,6 +470,32 @@ test('a card opens the inspector, and Escape closes it back onto the card', asyn
   await waitFor(() =>
     expect(screen.queryByRole('complementary', { name: 'Arrival' })).not.toBeInTheDocument(),
   )
+})
+
+test('hiding the title being inspected closes the inspector for good', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  stubHost({
+    discover: () =>
+      feedPage([candidate('Whole', { holding: held('available') }), candidate('New')]),
+  })
+  open()
+  const inspect = async (name: string) => {
+    await userEvent.click(within(await grid()).getByRole('button', { name: new RegExp(name) }))
+    return screen.findByRole('complementary', { name })
+  }
+  const drawer = await inspect('Whole')
+  const hide = screen.getByRole('checkbox', { name: 'Hide available' })
+  await userEvent.click(hide)
+  await waitFor(() => expect(drawer).not.toBeInTheDocument())
+  await userEvent.click(hide)
+  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Whole', 'New']))
+  expect(screen.queryByRole('complementary', { name: 'Whole' })).not.toBeInTheDocument()
+
+  // A title that stays listed stays open.
+  await inspect('New')
+  await userEvent.click(hide)
+  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['New']))
+  expect(screen.getByRole('complementary', { name: 'New' })).toBeInTheDocument()
 })
 
 test('below the wide layout a card opens a sheet', async () => {

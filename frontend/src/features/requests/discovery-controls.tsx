@@ -136,22 +136,30 @@ export function WeeklyQuota({
       </p>
     )
   }
+  const unlimited = listed
+    .filter((entry) => !limited.includes(entry))
+    .map((entry) => t('requests.quota.unlimited', { kind: requestKindSwitchLabel(t, entry.kind) }))
   return (
     <div className={textClass} data-testid="requests-quota">
-      <span className="sr-only">{limited.map((entry) => remainingLabel(t, entry)).join('. ')}</span>
-      <div aria-hidden="true" className="flex flex-wrap items-baseline gap-x-1.5">
+      <span className="sr-only">
+        {[...limited.map((entry) => remainingLabel(t, entry)), ...unlimited].join('. ')}
+      </span>
+      <div aria-hidden="true">
         <FactLine className="text-fg-muted">
-          {limited.map((entry) => (
+          {limited.map((entry, index) => (
             <Fact key={entry.kind}>
               {t('requests.quota.kind', {
                 kind: requestKindSwitchLabel(t, entry.kind),
                 left: entry.left ?? 0,
                 limit: entry.weeklyLimit ?? 0,
               })}
+              {index === limited.length - 1 ? ` ${t('requests.quota.week')}` : null}
             </Fact>
           ))}
+          {unlimited.map((words) => (
+            <Fact key={words}>{words}</Fact>
+          ))}
         </FactLine>
-        <span>{t('requests.quota.week')}</span>
       </div>
     </div>
   )

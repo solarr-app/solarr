@@ -243,16 +243,15 @@ export function MobileFeedPager({
           return (
             <div
               aria-labelledby={`${id}-${feed}-tab`}
-              className={[
-                'w-full shrink-0 snap-start snap-always px-3 pt-4 pb-1 sm:px-4',
-                isOpen ? '' : `h-0 translate-y-[var(${offsetProperty},0px)]`,
-              ]
-                .join(' ')
-                .trimEnd()}
+              className={`w-full shrink-0 snap-start snap-always px-3 pt-4 pb-1 sm:px-4 ${isOpen ? '' : 'h-0'}`.trimEnd()}
               id={`${id}-${feed}`}
               inert={!isOpen}
               key={feed}
               role="tabpanel"
+              // A swiped-in feed starts under the tabs, however far down the open one is.
+              {...(isOpen
+                ? {}
+                : { style: { transform: `translateY(var(${offsetProperty}, 0px))` } })}
             >
               {renderPane(feed, Math.abs(index - activeIndex) <= 1)}
             </div>
