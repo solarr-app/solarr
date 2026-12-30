@@ -33,6 +33,17 @@ export const stack = {
   tvdbKey: process.env.FIXTURE_TVDB_API_KEY ?? 'fixture-tvdb-key',
 }
 
+/** The native API with the host's key, which a check's admin work goes through. */
+export async function admin(method, path, body) {
+  const answer = await fetch(`${stack.solarr}/api/v1${path}`, {
+    method,
+    headers: { 'X-Api-Key': stack.solarrKey, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!answer.ok) throw new Error(`native ${method} ${path} answered ${answer.status}: ${await answer.text()}`)
+  return answer.status === 204 ? null : answer.json()
+}
+
 export class JourneyError extends Error {}
 
 function expect(condition, message) {
@@ -142,8 +153,8 @@ export async function signIn(page) {
   } while (Date.now() < deadline)
   if (!(await submit.isEnabled())) throw new Error('login form did not hydrate within 10000ms')
   await submit.click()
-  // The root address opens the library, the home.
-  await page.waitForURL(/\/library(?:[?#]|$)/, { timeout: LONG })
+  // The root address opens the home: the library, or a Requester's requests.
+  await page.waitForURL(/\/(library|requests)(?:[?#]|$)/, { timeout: LONG })
   return { landed: page.url() }
 }
 

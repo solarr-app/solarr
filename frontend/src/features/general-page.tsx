@@ -1,17 +1,29 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import { apiKeyQuery, useRegenerateApiKey, type ApiKey } from '../api/api-key'
-import { useSwitchMediaKind } from '../api/mutations'
-import { allMediaKindsQuery } from '../api/queries'
-import type { MediaKindRow } from '../api/reads'
+import { useSwitchMediaKind, useSwitchRequests, useUpdateRequestDefaults } from '../api/mutations'
+import {
+  allMediaKindsQuery,
+  mediaKindsQuery,
+  qualityProfilesQuery,
+  requestDefaultsQuery,
+  requestsEnabledQuery,
+  rootFoldersQuery,
+} from '../api/queries'
+import type {
+  MediaKindRow,
+  QualityProfileRow,
+  RequestDefaultsRow,
+  RootFolderRow,
+} from '../api/reads'
 import { optionalKindHint, optionalKindLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, ConfirmAction, Icon, Panel, Toast } from '../ui'
+import { Button, Checkbox, ConfirmAction, Icon, Panel, Select, Toast } from '../ui'
 import { ReadState } from './read-state'
+import { requestKindSwitchLabel } from './requests/request-status'
 import { RoleRefusal } from './role-refusal'
-import { useSavedDraft } from './saved-draft'
 import { WriteState } from './write-state'
 
 /** As long as a generated key, so the mask says nothing about a custom one. */
@@ -28,10 +40,12 @@ export function GeneralPage() {
   const t = useTranslate()
   const canManage = usePermission('settings.manage')
   const query = useQuery({ ...apiKeyQuery(), enabled: canManage })
+  const requestsEnabled = useQuery({ ...requestsEnabledQuery(), enabled: canManage })
   if (!canManage) return <RoleRefusal title={t('settings.section.general')} />
   return (
     <div className="grid gap-4">
-      <OptionalKinds />
+      <OptionalFeatures requestsEnabled={requestsEnabled} />
+      {requestsEnabled.data === true ? <RequestDefaultsPanel /> : null}
       <Panel description={t('apiKey.description')} title={t('apiKey.title')}>
         <ReadState
           data={query.data}
@@ -47,67 +61,421 @@ export function GeneralPage() {
   )
 }
 
-/** One switch for each kind that can be off; nothing on a host with none. */
-function OptionalKinds() {
+type FeatureOption = {
+  id: string
+  label: string
+  hint: string
+  enabled: boolean
+  save: (enabled: boolean) => Promise<unknown>
+}
+
+/** One panel for optional features that can be switched on or off. */
+function OptionalFeatures({
+  requestsEnabled,
+}: Readonly<{ requestsEnabled: UseQueryResult<boolean> }>) {
   const t = useTranslate()
-  const query = useQuery(allMediaKindsQuery())
-  const optional = query.data?.filter((kind) => kind.optional)
-  if (optional?.length === 0) return null
+  const kindsQuery = useQuery(allMediaKindsQuery())
+  const switchKind = useSwitchMediaKind()
+  const switchRequests = useSwitchRequests()
+  const error = kindsQuery.error ?? requestsEnabled.error
+  const isPending = kindsQuery.isPending || requestsEnabled.isPending
+  const options: readonly FeatureOption[] | undefined =
+    kindsQuery.data !== undefined && requestsEnabled.data !== undefined
+      ? [
+          ...kindsQuery.data
+            .filter((kind) => kind.optional)
+            .map((kind) => ({
+              enabled: kind.enabled,
+              hint: optionalKindHint(t, kind.id),
+              id: `kind:${kind.id}`,
+              label: optionalKindLabel(t, kind.id),
+              save: (enabled: boolean) => switchKind.mutateAsync({ enabled, owner: kind.id }),
+            })),
+          {
+            enabled: requestsEnabled.data,
+            hint: t('requests.beta.hint'),
+            id: 'requests',
+            label: t('requests.beta.label'),
+            save: (enabled: boolean) => switchRequests.mutateAsync(enabled),
+          },
+        ]
+      : undefined
   return (
     <Panel title={t('settings.section.general')} titleHidden>
       <ReadState
-        data={optional}
-        error={query.error}
-        isPending={query.isPending}
-        onRetry={() => void query.refetch()}
+        data={options}
+        error={error}
+        isPending={isPending}
+        onRetry={() => {
+          void kindsQuery.refetch()
+          void requestsEnabled.refetch()
+        }}
         subject={t('mediaKind.pending')}
       >
-        {(kinds) => kinds.map((kind) => <KindSwitch key={kind.id} kind={kind} />)}
+        {(loaded) => <FeatureSwitchesForm options={loaded} />}
       </ReadState>
     </Panel>
   )
 }
 
-function KindSwitch({ kind }: Readonly<{ kind: MediaKindRow }>) {
-  const t = useTranslate()
-  const save = useSwitchMediaKind()
+function FeatureSwitch({
+  hint,
+  isDisabled,
+  isSelected,
+  label,
+  onChange,
+}: Readonly<{
+  hint: string
+  isDisabled: boolean
+  isSelected: boolean
+  label: string
+  onChange: (enabled: boolean) => void
+}>) {
   const described = useId()
-  const [enabled, setEnabled] = useSavedDraft(kind.enabled)
-  const changed = enabled !== kind.enabled
+  return (
+    <div className="grid gap-1">
+      <Checkbox
+        aria-describedby={described}
+        isDisabled={isDisabled}
+        isSelected={isSelected}
+        label={label}
+        onChange={onChange}
+      />
+      <p className="text-body-sm text-fg-muted" id={described}>
+        {hint}
+      </p>
+    </div>
+  )
+}
+
+function FeatureSwitchesForm({ options }: Readonly<{ options: readonly FeatureOption[] }>) {
+  const t = useTranslate()
+  const [drafts, setDrafts] = useState<Readonly<Record<string, boolean>>>({})
+  const [isPending, setIsPending] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
+  const [isSuccess, setIsSuccess] = useState(false)
+
+  const changed = options.filter((option) => {
+    const draft = drafts[option.id]
+    return draft !== undefined && draft !== option.enabled
+  })
+  const hasChanges = changed.length > 0
+
+  const toggle = (id: string, saved: boolean, next: boolean) => {
+    setError(null)
+    setIsSuccess(false)
+    setDrafts((current) => {
+      if (next === saved) {
+        const { [id]: _, ...rest } = current
+        return rest
+      }
+      return { ...current, [id]: next }
+    })
+  }
+
   return (
     <form
       className="grid max-w-md gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (save.isPending || !changed) return
-        save.mutate({ enabled, owner: kind.id })
+        if (isPending || !hasChanges) return
+        setIsPending(true)
+        setError(null)
+        setIsSuccess(false)
+        void (async () => {
+          try {
+            for (const option of changed) {
+              const next = drafts[option.id]
+              if (next === undefined) continue
+              await option.save(next)
+              setDrafts((current) => {
+                const { [option.id]: _, ...rest } = current
+                return rest
+              })
+            }
+            setIsSuccess(true)
+          } catch (caught) {
+            setError(caught instanceof Error ? caught : new Error(String(caught)))
+          } finally {
+            setIsPending(false)
+          }
+        })()
       }}
     >
-      <div className="grid gap-1">
-        <Checkbox
-          aria-describedby={described}
-          isDisabled={save.isPending}
-          isSelected={enabled}
-          label={optionalKindLabel(t, kind.id)}
-          onChange={setEnabled}
-        />
-        <p className="text-body-sm text-fg-muted" id={described}>
-          {optionalKindHint(t, kind.id)}
-        </p>
+      <div className="grid gap-4">
+        {options.map((option) => (
+          <FeatureSwitch
+            hint={option.hint}
+            isDisabled={isPending}
+            isSelected={drafts[option.id] ?? option.enabled}
+            key={option.id}
+            label={option.label}
+            onChange={(next) => toggle(option.id, option.enabled, next)}
+          />
+        ))}
       </div>
       <WriteState
-        error={save.error}
-        failedTitle={t('mediaKind.save.failed')}
+        error={error}
         errorInPlace
+        failedTitle={t('mediaKind.save.failed')}
         floating
-        isPending={save.isPending}
-        onDismiss={() => save.reset()}
-        outcome={save.isSuccess ? t('mediaKind.saved') : null}
+        isPending={isPending}
+        onDismiss={() => {
+          setError(null)
+          setIsSuccess(false)
+        }}
+        outcome={isSuccess ? t('mediaKind.saved') : null}
         subject={t('mediaKind.save.subject')}
       />
       <div className="flex">
-        <Button isDisabled={!changed} isPending={save.isPending} type="submit" variant="primary">
+        <Button isDisabled={!hasChanges} isPending={isPending} type="submit" variant="primary">
           {t('mediaKind.save')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+const UNSET = ''
+
+function RequestDefaultsPanel() {
+  const t = useTranslate()
+  const defaults = useQuery(requestDefaultsQuery())
+  const folders = useQuery(rootFoldersQuery())
+  const profiles = useQuery(qualityProfilesQuery())
+  const kinds = useQuery(mediaKindsQuery())
+  const error = defaults.error ?? folders.error ?? profiles.error ?? kinds.error
+  const isPending = defaults.isPending || folders.isPending || profiles.isPending || kinds.isPending
+  const data =
+    defaults.data !== undefined &&
+    folders.data !== undefined &&
+    profiles.data !== undefined &&
+    kinds.data !== undefined
+      ? {
+          defaults: defaults.data,
+          folders: folders.data,
+          kinds: kinds.data,
+          profiles: profiles.data,
+        }
+      : undefined
+  return (
+    <div className="scroll-mt-20" id="requests">
+      <Panel description={t('requests.defaults.description')} title={t('requests.defaults.title')}>
+        <ReadState
+          data={data}
+          error={error}
+          isPending={isPending}
+          onRetry={() => {
+            void defaults.refetch()
+            void folders.refetch()
+            void profiles.refetch()
+            void kinds.refetch()
+          }}
+          pending="rows"
+          subject={t('requests.defaults.pending')}
+        >
+          {(loaded) => (
+            <RequestDefaultsForm
+              defaults={loaded.defaults}
+              folders={loaded.folders}
+              kinds={loaded.kinds}
+              profiles={loaded.profiles}
+            />
+          )}
+        </ReadState>
+      </Panel>
+    </div>
+  )
+}
+
+type DefaultDraft = { folder: string; profile: string }
+
+/** The words of each variant the host may name. */
+const VARIANT_WORDS = {
+  anime: {
+    folder: 'requests.variant.anime.rootFolder.label',
+    name: 'requests.variant.anime.name',
+    profile: 'requests.variant.anime.profile.label',
+    title: 'requests.variant.anime.title',
+  },
+} as const
+
+type VariantName = keyof typeof VARIANT_WORDS
+
+function isVariantName(name: string): name is VariantName {
+  return Object.hasOwn(VARIANT_WORDS, name)
+}
+
+function RequestDefaultsForm({
+  defaults,
+  folders,
+  kinds,
+  profiles,
+}: Readonly<{
+  defaults: readonly RequestDefaultsRow[]
+  folders: readonly RootFolderRow[]
+  kinds: readonly MediaKindRow[]
+  profiles: readonly QualityProfileRow[]
+}>) {
+  const t = useTranslate()
+  const [drafts, setDrafts] = useState<Readonly<Record<string, DefaultDraft>>>({})
+  // A pair saved is the host's again; one that failed stays as typed.
+  const save = useUpdateRequestDefaults((input) => {
+    const draftKey = input.variant === undefined ? input.kind : `${input.kind}.${input.variant}`
+    setDrafts((current) => {
+      const { [draftKey]: _, ...rest } = current
+      return rest
+    })
+  })
+
+  const folderPaths = new Set(folders.map((folder) => folder.path))
+  const domainByKind = new Map(kinds.map((kind) => [kind.presentationKind, kind.qualityDomain]))
+  const folderChoices = folders.map((folder) => ({
+    id: folder.path,
+    label: folder.name ? `${folder.name} (${folder.path})` : folder.path,
+  }))
+
+  const rows = defaults.map((entry) => {
+    const domain = domainByKind.get(entry.kind)
+    const domainProfiles =
+      domain === undefined ? [] : profiles.filter((profile) => profile.domain === domain)
+    const profileKeys = new Set(domainProfiles.map((profile) => profile.key))
+    const kindName = requestKindSwitchLabel(t, entry.kind)
+    // One pair of choices: the media type's own, or a variant's.
+    const pair = (
+      stored: Readonly<{ rootFolderKey: string | null; profileKey: string | null }>,
+      emptyLabel: string,
+      variant?: VariantName,
+    ) => {
+      const draftKey = variant === undefined ? entry.kind : `${entry.kind}.${variant}`
+      // A folder or profile deleted later reads as unset.
+      const baseline: DefaultDraft = {
+        folder:
+          stored.rootFolderKey !== null && folderPaths.has(stored.rootFolderKey)
+            ? stored.rootFolderKey
+            : UNSET,
+        profile:
+          stored.profileKey !== null && profileKeys.has(stored.profileKey)
+            ? stored.profileKey
+            : UNSET,
+      }
+      const current = drafts[draftKey] ?? baseline
+      const empty = { id: UNSET, label: emptyLabel }
+      return {
+        changed: current.folder !== baseline.folder || current.profile !== baseline.profile,
+        current,
+        draftKey,
+        folderOptions: [empty, ...folderChoices],
+        kind: entry.kind,
+        name: variant === undefined ? kindName : t(VARIANT_WORDS[variant].name),
+        profileOptions: [
+          empty,
+          ...domainProfiles.map((profile) => ({ id: profile.key, label: profile.name })),
+        ],
+        variant,
+      }
+    }
+    return {
+      kindName,
+      own: pair(entry, t('requests.defaults.unset')),
+      variants: entry.variants.flatMap((stored) =>
+        isVariantName(stored.variant)
+          ? [
+              {
+                ...pair(stored, t('requests.defaults.sameAs', { kind: kindName }), stored.variant),
+                words: VARIANT_WORDS[stored.variant],
+              },
+            ]
+          : [],
+      ),
+    }
+  })
+
+  const changedPairs = rows
+    .flatMap((row) => [row.own, ...row.variants])
+    .filter((pair) => pair.changed)
+  const hasChanges = changedPairs.length > 0
+
+  const failed = save.error?.failed
+  const failedName = changedPairs.find(
+    (pair) => pair.kind === failed?.kind && pair.variant === failed.variant,
+  )?.name
+
+  const setDraft = (draftKey: string, next: DefaultDraft) => {
+    save.reset()
+    setDrafts((current) => ({ ...current, [draftKey]: next }))
+  }
+
+  const selects = (
+    pair: (typeof rows)[number]['own'],
+    folderLabel: string,
+    profileLabel: string,
+  ) => (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Select
+        isDisabled={save.isPending}
+        label={folderLabel}
+        onChange={(folder) => setDraft(pair.draftKey, { ...pair.current, folder })}
+        options={pair.folderOptions}
+        value={pair.current.folder}
+      />
+      <Select
+        isDisabled={save.isPending}
+        label={profileLabel}
+        onChange={(profile) => setDraft(pair.draftKey, { ...pair.current, profile })}
+        options={pair.profileOptions}
+        value={pair.current.profile}
+      />
+    </div>
+  )
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (save.isPending || !hasChanges) return
+        save.mutate(
+          changedPairs.map((pair) => ({
+            kind: pair.kind,
+            profileKey: pair.current.profile === UNSET ? null : pair.current.profile,
+            rootFolderKey: pair.current.folder === UNSET ? null : pair.current.folder,
+            variant: pair.variant,
+          })),
+        )
+      }}
+    >
+      <div className="grid gap-4">
+        {rows.map((row) => (
+          <fieldset className="grid gap-2 border-0 p-0" key={row.own.kind}>
+            <legend className="mb-2 text-label font-medium text-fg">{row.kindName}</legend>
+            {selects(
+              row.own,
+              t('requests.defaults.rootFolder.label', { kind: row.kindName }),
+              t('requests.defaults.profile.label', { kind: row.kindName }),
+            )}
+            {row.variants.map((pair) => (
+              <fieldset className="mt-1 grid gap-2 border-0 p-0" key={pair.draftKey}>
+                <legend className="mb-2 text-label text-fg-secondary">{t(pair.words.title)}</legend>
+                {selects(pair, t(pair.words.folder), t(pair.words.profile))}
+              </fieldset>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <WriteState
+        error={save.error}
+        errorInPlace
+        failedTitle={t('requests.defaults.save.failed', { kind: failedName ?? '' })}
+        floating
+        isPending={save.isPending}
+        onDismiss={() => save.reset()}
+        outcome={save.isSuccess ? t('requests.defaults.saved') : null}
+        subject={t('requests.defaults.save.subject')}
+      />
+      <div className="flex">
+        <Button isDisabled={!hasChanges} isPending={save.isPending} type="submit" variant="primary">
+          {t('requests.defaults.save')}
         </Button>
       </div>
     </form>

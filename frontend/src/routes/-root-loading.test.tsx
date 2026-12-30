@@ -99,6 +99,8 @@ test('an accepted session shows the page, not the splash', () => {
       permissions: ['library.read'],
       principal: 'user',
       setupRequired: false,
+      showsRequests: false,
+      requestsEnabled: false,
       user: { id: 3, role: 'viewer', username: 'viewer' },
       preferences: { libraryLayout: null },
     },

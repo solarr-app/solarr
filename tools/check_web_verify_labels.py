@@ -51,6 +51,17 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "Audible",
         "Audiobook categories",
         "Audiobookshelf",
+        # The Requester checks' made-up household and titles.
+        "alex",
+        "Ellis Marlowe",
+        "Harbour at Dawn",
+        "Harbour Lights",
+        "jamie",
+        "morgan",
+        "Morning Coast",
+        "robin",
+        "sam",
+        "Tidewater",
         # The folder a recording is filed in names who read it.
         "{Scott Brick}",
         "Blade Runner",
@@ -117,6 +128,11 @@ UNCHECKED: frozenset[str] = frozenset(
         "Queue title 1 — ",
         "Remove Queue title 1 — Episode 1",
         r"Verify Import Movie \(2001\)",
+        # The Requester checks' own titles, and addresses they match.
+        "^Glass Meridian",
+        "^The Lighthouse Keeper",
+        r"/api/v1/requests/(search\\?.*term=${UNAVAILABLE_TERM}|titles/movie/tmdb/${UNAVAILABLE_ID})",
+        r"^\/api\/v1\/(session|requests)(\/|$)",
         # Host error text.
         "already has a file at",
         # Several messages in one name: a state label before its title, the

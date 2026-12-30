@@ -33,3 +33,12 @@ export function candidatePosterUrl(namespace: string, id: string): string {
     url: '/api/v1/metadata/{namespace}/{identifier}/poster',
   })
 }
+
+/** The cover art for one requestable title, served under the Requester's own area. */
+export function requestablePosterUrl(kind: string, namespace: string, value: string): string {
+  return client.buildUrl({
+    baseUrl: hostBaseUrl(),
+    path: { kind, namespace, value },
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/poster',
+  })
+}

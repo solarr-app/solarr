@@ -199,6 +199,12 @@ def _allowed(value: object) -> str:
     )
 
 
+def _not_in_use(user: dict[str, object]) -> str:
+    """Allowances a former requester keeps are not what it may ask for now."""
+
+    return "" if user.get("role") == "requester" else "kept, not in use: "
+
+
 _USER_COLUMNS = Columns(
     (
         Column("ID", "id"),
@@ -206,9 +212,54 @@ _USER_COLUMNS = Columns(
         Column("ROLE", "role"),
         Column("CREATED_AT", "created_at"),
         Column("UPDATED_AT", "updated_at"),
-        Column("REQUESTS", "requests", _allowed),
+        Column("REQUESTS", "requests", _allowed, note=_not_in_use),
     )
 )
+
+
+def _new_requester(value: object) -> str:
+    entry = cast(dict[str, object], value)
+    return str(entry.get("weekly_limit") or "unlimited") if entry.get("allowed") else "off"
+
+
+_DEFAULTS_COLUMNS = Columns(
+    (
+        Column("KIND", "kind"),
+        Column("VARIANT", "variant"),
+        Column("ROOT_FOLDER_KEY", "root_folder_key"),
+        Column("PROFILE_KEY", "profile_key"),
+        Column("SET_UP", "set_up"),
+        Column("NEW_REQUESTER", "new_requester", _new_requester),
+    )
+)
+
+
+def _defaults_rows(listed: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Each media kind, and below it a row for each of its variants."""
+
+    rows: list[dict[str, object]] = []
+    for entry in listed:
+        rows.append(entry)
+        for one in cast(list[dict[str, object]], entry.get("variants")):
+            own = f"same as {entry.get('kind')}"
+            rows.append(
+                {
+                    "kind": entry.get("kind"),
+                    "variant": one.get("variant"),
+                    "root_folder_key": one.get("root_folder_key") or own,
+                    "profile_key": one.get("profile_key") or own,
+                }
+            )
+    return rows
+
+
+def command_text(arguments: argparse.Namespace, result: object) -> str:
+    """The answer as ``--output text`` prints it."""
+
+    if (argument(arguments, "kind"), argument(arguments, "action")) == ("request", "defaults"):
+        rows = _defaults_rows(cast(list[dict[str, object]], result))
+        return as_text(rows, _DEFAULTS_COLUMNS)
+    return as_text(result, command_columns(arguments))
 
 
 def command_columns(arguments: argparse.Namespace) -> Columns | None:
@@ -635,12 +686,41 @@ def _request_defaults_over_http(arguments: argparse.Namespace, server: str, api_
     kind = optional_string(arguments, "request_kind")
     folder = optional_string(arguments, "root_folder")
     profile = optional_string(arguments, "profile")
-    if kind is None and folder is None and profile is None:
-        return http_json(server, api_key, "GET", path)
-    if kind is None or folder is None or profile is None:
-        raise CliUsageError("to set defaults, give KIND, --root-folder and --profile")
-    body = RequestDefaultsBody(kind=kind, root_folder_key=folder, profile_key=profile)
+    variant = optional_string(arguments, "variant")
+    clear = argument(arguments, "clear") is True
+    if variant is not None:
+        if kind is None:
+            raise CliUsageError("to set a variant's defaults, give KIND")
+        if clear == (folder is not None or profile is not None):
+            raise CliUsageError("give --root-folder or --profile, or --clear alone")
+        if not clear and (folder is None or profile is None):
+            saved = _saved_variant(http_json(server, api_key, "GET", path), kind, variant)
+            folder = folder or saved.get("root_folder_key")
+            profile = profile or saved.get("profile_key")
+        body = RequestDefaultsBody(
+            kind=kind, variant=variant, root_folder_key=folder, profile_key=profile
+        )
+    else:
+        if clear:
+            raise CliUsageError("--clear goes with --variant")
+        if kind is None and folder is None and profile is None:
+            return http_json(server, api_key, "GET", path)
+        if kind is None or folder is None or profile is None:
+            raise CliUsageError("to set defaults, give KIND, --root-folder and --profile")
+        body = RequestDefaultsBody(kind=kind, root_folder_key=folder, profile_key=profile)
     return http_json(server, api_key, "PUT", path, body.to_dict())
+
+
+def _saved_variant(listed: object, kind: str, variant: str) -> dict[str, str | None]:
+    """The stored pair of one variant. Refused when it is not listed, since a
+    write would then clear the choice left out."""
+
+    for entry in cast(list[dict[str, object]], listed):
+        if entry.get("kind") == kind:
+            for one in cast(list[dict[str, str | None]], entry.get("variants")):
+                if one.get("variant") == variant:
+                    return one
+    raise LookupError(f"no {variant!r} variant of {kind!r} is listed")
 
 
 def _allowance_bodies(arguments: argparse.Namespace) -> list[RequestAllowanceBody]:

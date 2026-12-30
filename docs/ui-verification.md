@@ -14,8 +14,9 @@ uv run python tools/ui_verify.py --route /queue --check queue-selection --viewpo
 The command builds the SPA through the existing Vite+ task cache, then serves a
 private copy from a fresh native Python host on an ephemeral loopback port.
 Each invocation seeds 20 synthetic movie/series targets plus a 160-episode
-series. It configures no indexers, metadata providers or download clients and
-accepts no existing server URL or database. It does not use the local staging
+series. It configures no indexers, metadata providers or download clients (some
+checks add their own stubs on loopback) and accepts no existing server URL or
+database. It does not use the local staging
 deployment or Docker qualification runtime.
 
 This checks the working-tree application and built SPA, not an installed wheel
@@ -26,6 +27,16 @@ or container image. Complete distribution qualification remains a separate gate.
 Use `--route` and `--check` repeatedly to select scope; `--help` lists the
 available browser and viewport choices. Defaults cover `/library` and the
 seeded `/library/tv/bounded-series` with titles, accessibility, layout and keyboard.
+With `--role requester` they cover `/requests` with titles, accessibility and layout.
+
+The `requests`, `request-*`, `requester-*` checks share one made-up household
+(`specs/requester-fixture.mjs`): it turns Requests (beta) on through Settings → General by
+keyboard, then seeds accounts, requests in every state and stubbed
+TMDB, TVmaze, Audible, Newznab and SABnzbd on loopback. The host fetches cover art
+over HTTPS only, so the command makes a throwaway certificate with `openssl` and the
+host trusts it for that run. Each check signs in as the person it needs, whatever
+`--role` says, and fails on an unexpected browser error, sideways scroll or serious
+axe finding in any state it pictures.
 
 | Check | What it proves |
 | --- | --- |
@@ -46,7 +57,14 @@ seeded `/library/tv/bounded-series` with titles, accessibility, layout and keybo
 | `queue-selection` | A long Downloads queue keeps selection actions reachable without overflow; the idle toolbar takes no room and the actions stick only from 640px up; keyboard selection, clear, confirmation cancellation and partial-failure reporting work |
 | `file-organization` | Real managed files are grouped by physical path, previewed and selected by keyboard; apply preserves an unselected file and external hardlink, refuses a new collision, retains partial results after reload, and retries with unchanged bytes/record identities |
 | `cleanup-review` | A local fake Jellyfin exercises connection setup/test, all-account activity scans, movie/series/anime review, exclusions after reload, and failed-scan recovery; outbound calls are read-only and managed bytes/records remain unchanged |
-| `role-access` | The signed-in session's permissions match `--role`; Settings offers the Users section and Tags offers Add a tag only for Admin |
+| `role-access` | The signed-in session's permissions match `--role`; Settings offers the Users section and Tags offers Add a tag only for Admin; a Requester finds Library and Settings not there |
+| `requests` | A Requester's menu has Requests and Calendar only; their list shows every status; search by keyboard marks held titles, survives opening a result and a reload, and says when the source is unavailable; Preferences |
+| `request-title` | A film and a season requested by keyboard, with focus on the confirmation; a complete title offers no button; the weekly limit's edge; already available, not set up and source unavailable |
+| `request-calendar` | The Requester's agenda and month (a phone keeps the agenda), with no library filters or search, and neither another person's request nor a held title nobody asked for |
+| `requester-library-link` | Pasted library, settings and add addresses show one "Not found" and send no read beyond the session and request routes |
+| `requester-form` | Adding a Requester, each role's summary, making a Viewer one (their session ends), editing limits, with focus kept |
+| `requests-admin` | The admin's menu entry, everyone's requests with no buttons and no link for a removed title, and the request defaults with the anime pair |
+| `requests-off` | With Requests (beta) switched off, an admin sees only the switch (no Requests panel, menu entry, `/requests` page, Requester picker option or Edit requests), and an existing Requester sees only "Requests are switched off. Ask your admin." without polling any request route, while still reaching Preferences |
 | `health-grouping` | With a fixture health read (three failing indexers, one failing download client), System status shows one "3 indexers failing" row beside the lone client's own row; Enter opens its Details to each indexer's message without document overflow |
 | `loading-language` | With reads held back, client navigation draws the thin top route bar and a poster, table-row or title-header skeleton announced as a status; reduced motion keeps the skeleton still with no bar; an immediate read flashes no loader; a reload with the session held back shows the logo splash |
 | `remembered-views` | Switching the Library layout and the calendar view remembers each on the signed-in account; a bare link opens on it after reload; a link naming a layout wins and saves nothing; neither page overflows (ADR-0068) |
@@ -67,7 +85,7 @@ The fresh host has no account, so the command creates an admin named
 `ui-verify` with a random password through the API key and hands both to the
 browser as `SOLARR_USERNAME`/`SOLARR_PASSWORD`; the browser signs in with them
 on the username and password form, never with the key (ADR-0054). With
-`--role editor|viewer` it also creates `ui-verify-<role>` and the browser
+`--role editor|viewer|requester` it also creates `ui-verify-<role>` and the browser
 signs in as that account; the admin still exists for the first-account
 bootstrap. Checks that mutate settings (for example `tags`) fail by design
 under a non-admin `--role`. The Docker

@@ -7,19 +7,25 @@ import type { MessageKey } from './i18n/catalog'
 import { routeTree } from './routeTree.gen'
 import { deploymentBasePath } from './api/deployment'
 import { createQueryClient } from './api/query-client'
-import { sessionKey, type Session } from './api/queries'
+import { sessionKey, type Permission, type Session } from './api/queries'
+import { closeToRequesters, landingFor } from './routing/requester-access'
 import { scrollRestorationKey } from './routing/library-return'
 import { pageScrollSelector } from './shell/app-shell'
 
 export type RouterContext = {
   queryClient: QueryClient
+  /** Where signing in leads this reader; see `landingFor`. */
+  landing: (session: Session, target: string) => string
 }
 
 export function getRouter() {
   const queryClient = createQueryClient()
   const router = createRouter({
     basepath: deploymentBasePath(),
-    context: { queryClient },
+    context: {
+      landing: (session: Session, target: string): string => landingFor(router, session, target),
+      queryClient,
+    },
     defaultNotFoundComponent: NotFoundPage,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
@@ -36,6 +42,7 @@ export function getRouter() {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   })
+  closeToRequesters(router)
   return router
 }
 
@@ -54,5 +61,11 @@ declare module '@tanstack/react-router' {
     titleKey?: MessageKey
     /** Where the top bar leads back to from this page. */
     back?: 'library'
+    /** A Requester may open this page; every other page is closed to them. */
+    requester?: true
+    /** Not yet a page for anyone else. */
+    requesterOnly?: true
+    /** A non-Requester needs this permission to open this page. */
+    permission?: Permission
   }
 }

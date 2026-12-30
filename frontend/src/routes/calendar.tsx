@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { calendarQuery, sessionKey, type Session } from '../api/queries'
+import { calendarQuery, isRequester, sessionKey, type Session } from '../api/queries'
 import { detectLocale, formattingLocale } from '../i18n/locales'
 import { calendarFrameOf, resolveCalendar, type CalendarLink } from '../routing/remembered'
 import {
@@ -55,7 +55,10 @@ export const Route = createFileRoute('/calendar')({
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {
     // The view the page will draw, from the session the root gate has read.
-    const preferences = context.queryClient.getQueryData<Session>(sessionKey)?.preferences
+    const session = context.queryClient.getQueryData<Session>(sessionKey)
+    // A Requester's calendar is of their requests, not of the library.
+    if (session !== undefined && isRequester(session)) return
+    const preferences = session?.preferences
     const frame = calendarFrameOf(preferences, calendarLocale())
     const search = resolveCalendar(deps, preferences?.pages?.calendar, frame.firstDay)
     void context.queryClient.prefetchQuery(
@@ -66,5 +69,5 @@ export const Route = createFileRoute('/calendar')({
       }),
     )
   },
-  staticData: { titleKey: 'page.calendar.title' },
+  staticData: { requester: true, titleKey: 'page.calendar.title' },
 })

@@ -83,6 +83,7 @@ from solarr.quality.definitions import (
     QualityRegistry,
 )
 from solarr.queue import ImportUnfinishedError
+from solarr.requests.settings import requests_saved_on
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
@@ -638,6 +639,7 @@ def _offline_accounts(engine: Engine) -> AccountService:
                 for owner, pair in REQUEST_DEFAULTS.items()
                 if owner not in OPTIONAL_OWNERS or saved_on(settings, owner)
             ),
+            enabled=lambda: requests_saved_on(settings),
         ),
     )
 
@@ -655,7 +657,7 @@ def _user_payload(accounts: AccountService, account: Account) -> dict[str, objec
         "created_at": when(account.created_at),
         "updated_at": when(account.updated_at),
         "requests": None
-        if (kept := accounts.request_allowances(account)) is None
+        if (kept := accounts.kept_allowances(account)) is None
         else [asdict(entry) for entry in kept],
     }
 

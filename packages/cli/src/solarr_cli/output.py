@@ -56,13 +56,16 @@ class Column:
     header: str
     field: str
     show: Callable[[object], str] | None = None
+    #: Said before the value, for what the rest of the row changes about it.
+    note: Callable[[_Row], str] | None = None
 
     def cell(self, row: _Row) -> str:
         value: object = row
         for name in self.field.split("."):
             value = cast(_Row, value).get(name) if isinstance(value, dict) else None
         if self.show is not None and value is not None:
-            return _printable(self.show(value))
+            said = "" if self.note is None else self.note(row)
+            return _printable(said + self.show(value))
         return _cell(value)
 
 

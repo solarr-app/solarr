@@ -29,7 +29,11 @@ function stubHost(answers: Readonly<Record<string, Answer>>): Request[] {
     'fetch',
     vi.fn((request: Request) => {
       requests.push(request.clone())
-      const answer = answers[`${request.method} ${new URL(request.url).pathname}`]
+      const key = `${request.method} ${new URL(request.url).pathname}`
+      const answer = answers[key]
+      if (answer === undefined && key === 'GET /api/v1/requests/enabled') {
+        return Promise.resolve(Response.json({ enabled: true }))
+      }
       if (answer === undefined) return Promise.resolve(Response.json({}, { status: 404 }))
       return Promise.resolve(answer(request))
     }),
@@ -220,8 +224,8 @@ test('each optional kind has a switch, saved on request', async () => {
   const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
   expect(audiobooks).not.toBeChecked()
   expect(audiobooks).toHaveAccessibleDescription(HINT)
-  // Only what can be switched off has a switch.
-  expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  // Only what can be switched off has a switch: Audiobooks (beta) and Requests (beta).
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   const save = screen.getByRole('button', { name: 'Save' })
   expect(save).toBeDisabled()
   await expectNoAccessibilityViolations(container)
@@ -244,8 +248,11 @@ test('each optional kind has a switch, saved on request', async () => {
 
 test('a refused switch says so and keeps the choice', async () => {
   stubHost({
-    'GET /api/v1/settings/api-key': apiKey,
     'GET /api/v1/media-kinds': () => Response.json(mediaKinds),
+    'GET /api/v1/quality-profiles': () => Response.json([]),
+    'GET /api/v1/requests/defaults': () => Response.json([]),
+    'GET /api/v1/root-folders': () => Response.json([]),
+    'GET /api/v1/settings/api-key': apiKey,
     'PUT /api/v1/media-kinds/audiobook': () =>
       Response.json({ detail: 'the host said no' }, { status: 500 }),
   })
@@ -279,4 +286,423 @@ test('a role without settings.manage is offered no switch', async () => {
   expect(await screen.findByText("Your role can't do this")).toBeInTheDocument()
   expect(screen.queryByRole('checkbox')).toBeNull()
   expect(requests).toHaveLength(0)
+})
+
+const rootFolders = [
+  { id: 1, name: 'Movies', path: '/media/movies' },
+  { id: 2, name: 'TV', path: '/media/tv' },
+  { id: 3, name: 'Books', path: '/media/books' },
+]
+
+const qualityProfiles = [
+  {
+    cutoff: 'bluray-1080p',
+    cutoff_format_score: 0,
+    domain: 'video',
+    format_scores: {},
+    groups: [['bluray-1080p']],
+    key: 'hd-1080p',
+    language: null,
+    min_format_score: 0,
+    min_upgrade_format_score: 1,
+    name: 'HD-1080p',
+    upgrade_allowed: true,
+  },
+  {
+    cutoff: 'm4b',
+    cutoff_format_score: 0,
+    domain: 'audiobook',
+    format_scores: {},
+    groups: [['m4b']],
+    key: 'audiobook-hq',
+    language: null,
+    min_format_score: 0,
+    min_upgrade_format_score: 1,
+    name: 'Audiobook HQ',
+    upgrade_allowed: true,
+  },
+]
+
+test('Requests defaults show folder and domain-filtered profile per enabled type, unset at first, and save', async () => {
+  let savedDefaults: {
+    kind: string
+    profile_key: string | null
+    root_folder_key: string | null
+    set_up: boolean
+    new_requester: { allowed: boolean; weekly_limit: number }
+    variants: never[]
+  }[] = [
+    {
+      kind: 'movie',
+      new_requester: { allowed: true, weekly_limit: 5 },
+      variants: [],
+      profile_key: null,
+      root_folder_key: null,
+      set_up: false,
+    },
+    {
+      kind: 'series',
+      new_requester: { allowed: true, weekly_limit: 5 },
+      variants: [],
+      profile_key: null,
+      root_folder_key: null,
+      set_up: false,
+    },
+    {
+      kind: 'audiobook',
+      new_requester: { allowed: true, weekly_limit: 5 },
+      variants: [],
+      profile_key: null,
+      root_folder_key: null,
+      set_up: false,
+    },
+  ]
+  const requests = stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKinds),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json(savedDefaults),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const body = (await request.json()) as {
+        kind: string
+        profile_key: string | null
+        root_folder_key: string | null
+      }
+      savedDefaults = savedDefaults.map((entry) =>
+        entry.kind === body.kind
+          ? {
+              ...entry,
+              ...body,
+              set_up: body.profile_key !== null && body.root_folder_key !== null,
+            }
+          : entry,
+      )
+      return Response.json(savedDefaults)
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderGeneral()
+
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  const movieFolder = await within(region).findByRole('button', {
+    name: /Root folder for Movies/i,
+  })
+  const movieProfile = within(region).getByRole('button', { name: /Quality profile for Movies/i })
+  const bookProfile = within(region).getByRole('button', {
+    name: /Quality profile for Audiobooks/i,
+  })
+  expect(movieFolder).toHaveTextContent('Not set')
+  expect(movieProfile).toHaveTextContent('Not set')
+  expect(bookProfile).toHaveTextContent('Not set')
+
+  // Video profiles only for Movies; audiobook profile is not offered there.
+  await user.click(movieProfile)
+  expect(await screen.findByRole('option', { name: 'HD-1080p' })).toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'Audiobook HQ' })).toBeNull()
+  await user.click(screen.getByRole('option', { name: 'HD-1080p' }))
+
+  // Audiobook profiles only for Audiobooks; video profile is not offered there.
+  await user.click(bookProfile)
+  expect(await screen.findByRole('option', { name: 'Audiobook HQ' })).toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'HD-1080p' })).toBeNull()
+  await user.keyboard('{Escape}')
+
+  await user.click(movieFolder)
+  await user.click(await screen.findByRole('option', { name: /\/media\/movies/ }))
+
+  await user.click(within(region).getByRole('button', { name: 'Save request defaults' }))
+  expect(await screen.findByText('Request defaults saved.')).toBeInTheDocument()
+
+  const writes = requests.filter(
+    (request) =>
+      request.method === 'PUT' && new URL(request.url).pathname === '/api/v1/requests/defaults',
+  )
+  expect(writes).toHaveLength(1)
+  expect(await writes[0]?.json()).toEqual({
+    kind: 'movie',
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/movies',
+  })
+  await expectNoAccessibilityViolations(container)
+})
+
+test('Requests defaults treat a deleted folder or profile as unset and omit disabled media types', async () => {
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () =>
+      Response.json([
+        {
+          kind: 'movie',
+          new_requester: { allowed: true, weekly_limit: 5 },
+          variants: [],
+          profile_key: 'deleted-profile',
+          root_folder_key: '/deleted/folder',
+          set_up: false,
+        },
+        {
+          kind: 'series',
+          new_requester: { allowed: true, weekly_limit: 3 },
+          variants: [],
+          profile_key: 'hd-1080p',
+          root_folder_key: '/media/tv',
+          set_up: true,
+        },
+      ]),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+  })
+  renderGeneral()
+
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  expect(
+    await within(region).findByRole('button', { name: /Root folder for Movies/i }),
+  ).toHaveTextContent('Not set')
+  expect(
+    within(region).getByRole('button', { name: /Quality profile for Movies/i }),
+  ).toHaveTextContent('Not set')
+  expect(within(region).getByRole('button', { name: /Root folder for TV/i })).toHaveTextContent(
+    '/media/tv',
+  )
+  expect(within(region).getByRole('button', { name: /Quality profile for TV/i })).toHaveTextContent(
+    'HD-1080p',
+  )
+  expect(within(region).queryByRole('button', { name: /Root folder for Audiobooks/i })).toBeNull()
+})
+
+test('when a later media type fails to save, the message names it and keeps its choice', async () => {
+  const entry = (kind: string) => ({
+    kind,
+    new_requester: { allowed: true, weekly_limit: 5 },
+    variants: [],
+    profile_key: null as string | null,
+    root_folder_key: null as string | null,
+    set_up: false,
+  })
+  let saved = [entry('movie'), entry('series')]
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json(saved),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const body = (await request.json()) as { kind: string; root_folder_key: string | null }
+      if (body.kind === 'series') {
+        return Response.json({ detail: 'the host said no' }, { status: 500 })
+      }
+      saved = saved.map((one) => (one.kind === body.kind ? { ...one, ...body } : one))
+      return Response.json(saved)
+    },
+  })
+  const user = userEvent.setup()
+  renderGeneral()
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  for (const kind of ['Movies', 'TV']) {
+    await user.click(
+      await within(region).findByRole('button', { name: new RegExp(`Root folder for ${kind}`) }),
+    )
+    await user.click(await screen.findByRole('option', { name: /\/media\/tv/ }))
+  }
+  await user.click(within(region).getByRole('button', { name: 'Save request defaults' }))
+
+  expect(await screen.findByText('Request defaults not saved for TV')).toBeInTheDocument()
+  expect(screen.queryByText('Request defaults saved.')).not.toBeInTheDocument()
+  for (const kind of ['Movies', 'TV']) {
+    expect(
+      within(region).getByRole('button', { name: new RegExp(`Root folder for ${kind}`) }),
+    ).toHaveTextContent('/media/tv')
+  }
+})
+
+test('anime has a pair of its own under TV that saves, clears and falls back to TV', async () => {
+  const entry = {
+    kind: 'series',
+    new_requester: { allowed: true, weekly_limit: 3 },
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/tv',
+    set_up: true,
+  }
+  // The stored folder was deleted since.
+  let anime = {
+    profile_key: 'hd-1080p' as string | null,
+    root_folder_key: '/deleted/folder' as string | null,
+    variant: 'anime',
+  }
+  const requests = stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json([{ ...entry, variants: [anime] }]),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const { kind: _, ...saved } = (await request.json()) as typeof anime & { kind: string }
+      anime = saved
+      return Response.json([{ ...entry, variants: [anime] }])
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderGeneral()
+
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  const group = await within(region).findByRole('group', { name: 'Anime (optional)' })
+  const folder = within(group).getByRole('button', { name: /Root folder for anime/ })
+  const profile = within(group).getByRole('button', { name: /Quality profile for anime/ })
+  expect(folder).toHaveTextContent('Same as TV')
+  expect(profile).toHaveTextContent('HD-1080p')
+  await expectNoAccessibilityViolations(container)
+
+  const save = within(region).getByRole('button', { name: 'Save request defaults' })
+  const writes = () => requests.filter((request) => request.method === 'PUT')
+  await user.click(folder)
+  await user.click(await screen.findByRole('option', { name: /\/media\/movies/ }))
+  await user.click(save)
+  expect(await screen.findByText('Request defaults saved.')).toBeInTheDocument()
+  expect(await writes()[0]?.json()).toEqual({
+    kind: 'series',
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/movies',
+    variant: 'anime',
+  })
+
+  await user.click(folder)
+  await user.click(await screen.findByRole('option', { name: 'Same as TV' }))
+  await user.click(profile)
+  await user.click(await screen.findByRole('option', { name: 'Same as TV' }))
+  await user.click(save)
+  await waitFor(() => expect(writes()).toHaveLength(2))
+  expect(await writes()[1]?.json()).toEqual({
+    kind: 'series',
+    profile_key: null,
+    root_folder_key: null,
+    variant: 'anime',
+  })
+  expect(folder).toHaveTextContent('Same as TV')
+  expect(profile).toHaveTextContent('Same as TV')
+})
+
+test('when TV saves and anime fails, the anime choice stays and the message names it', async () => {
+  const unset = { profile_key: null, root_folder_key: null }
+  let series = {
+    kind: 'series',
+    new_requester: { allowed: true, weekly_limit: 3 },
+    set_up: false,
+    variants: [{ ...unset, variant: 'anime' }],
+    ...(unset as { profile_key: string | null; root_folder_key: string | null }),
+  }
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json([series]),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const body = (await request.json()) as { root_folder_key: string | null; variant?: string }
+      if (body.variant === 'anime') {
+        return Response.json({ detail: 'the host said no' }, { status: 500 })
+      }
+      series = { ...series, root_folder_key: body.root_folder_key }
+      return Response.json([series])
+    },
+  })
+  const user = userEvent.setup()
+  renderGeneral()
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  const folders = [/Root folder for TV/, /Root folder for anime/] as const
+  for (const [index, name] of folders.entries()) {
+    await user.click(await within(region).findByRole('button', { name }))
+    await user.click(
+      await screen.findByRole('option', { name: index === 0 ? /media\/tv/ : /media\/movies/ }),
+    )
+  }
+  await user.click(within(region).getByRole('button', { name: 'Save request defaults' }))
+
+  expect(await screen.findByText('Request defaults not saved for anime')).toBeInTheDocument()
+  expect(screen.queryByText('Request defaults saved.')).not.toBeInTheDocument()
+  expect(within(region).getByRole('button', { name: folders[0] })).toHaveTextContent('/media/tv')
+  expect(within(region).getByRole('button', { name: folders[1] })).toHaveTextContent(
+    '/media/movies',
+  )
+})
+
+const REQUESTS_HINT =
+  'Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing.'
+
+test('requests switch sits below Audiobooks (beta) and toggles the Requests panel without a reload', async () => {
+  let enabled = false
+  const requests = stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () =>
+      Response.json([
+        {
+          kind: 'movie',
+          new_requester: { allowed: true, weekly_limit: 5 },
+          profile_key: null,
+          root_folder_key: null,
+          set_up: false,
+          variants: [],
+        },
+      ]),
+    'GET /api/v1/requests/enabled': () => Response.json({ enabled }),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/session': () =>
+      Response.json({
+        authenticated: true,
+        permissions: [
+          'library.manage',
+          'library.read',
+          'requests.view',
+          'settings.manage',
+          'users.manage',
+        ],
+        preferences: null,
+        principal: 'user',
+        requests_enabled: enabled,
+        setup_required: false,
+        shows_requests: false,
+        user: { id: 1, role: 'admin', username: 'admin' },
+      }),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/enabled': async (request) => {
+      const body = (await request.json()) as { enabled: boolean }
+      enabled = body.enabled
+      return Response.json({ enabled })
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderGeneral()
+
+  const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
+  const toggle = await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  expect(audiobooks.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(toggle).not.toBeChecked()
+  expect(toggle).toHaveAccessibleDescription(REQUESTS_HINT)
+  expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument()
+  expect(
+    requests.filter((request) => new URL(request.url).pathname === '/api/v1/requests/defaults'),
+  ).toHaveLength(0)
+  await expectNoAccessibilityViolations(container)
+
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByText('Setting saved.')).toBeInTheDocument()
+  expect(toggle).toBeChecked()
+  // The Requests defaults panel appears without a reload.
+  expect(await screen.findByRole('region', { name: 'Requests' })).toBeInTheDocument()
+  const writes = requests.filter(
+    (request) =>
+      request.method === 'PUT' && new URL(request.url).pathname === '/api/v1/requests/enabled',
+  )
+  expect(writes).toHaveLength(1)
+  expect(await writes[0]?.json()).toEqual({ enabled: true })
+
+  // Switching back off hides the panel again.
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument(),
+  )
 })

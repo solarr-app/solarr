@@ -2080,6 +2080,21 @@ def test_cli_quality_profile_audiobook_domain_round_trip(host: Host) -> None:
 def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
     root = host.api.get("/api/v1/root-folders").json()[0]["path"]
 
+    # Requests start off: listing, defaults and adding a Requester say so plainly.
+    for command in (("request", "list"), ("request", "defaults")):
+        off = host.cli(*command)
+        assert off.returncode == 1, (command, off.stdout, off.stderr)
+        assert "Requests are switched off." in off.stderr, (command, off.stderr)
+
+    host.json("user", "add", "ada", "--role", "admin", "--password-stdin", stdin="correct horse\n")
+    off_user = host.cli(
+        "user", "add", "sam", "--role", "requester", "--password-stdin", stdin="correct horse\n"
+    )
+    assert off_user.returncode == 1
+    assert "Requests are switched off." in off_user.stderr
+
+    assert host.json("request", "enable") == {"enabled": True}
+
     refused = host.cli(
         "user",
         "add",
@@ -2092,9 +2107,8 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         stdin="correct horse\n",
     )
     assert refused.returncode == 1
-    assert [user["username"] for user in host.json("user", "list")] == []
+    assert [user["username"] for user in host.json("user", "list")] == ["ada"]
 
-    host.json("user", "add", "ada", "--role", "admin", "--password-stdin", stdin="correct horse\n")
     added = host.json(
         "user",
         "add",
@@ -2139,6 +2153,54 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         "root_folder_key": root,
         "profile_key": "hd",
         "set_up": True,
+        "new_requester": {"allowed": True, "weekly_limit": 5},
+        "variants": [],
     }
     assert host.json("request", "defaults") == saved
+
+    def anime(*arguments: str) -> object:
+        listed = host.json("request", "defaults", *arguments)
+        return next(entry for entry in listed if entry["kind"] == "series")["variants"]
+
+    def of_anime(folder: str | None, profile: str | None) -> list[dict[str, str | None]]:
+        return [{"variant": "anime", "root_folder_key": folder, "profile_key": profile}]
+
+    def text() -> list[list[str]]:
+        answer = host.cli("request", "defaults", "--output", "text")
+        assert answer.returncode == 0, answer.stderr
+        return [line.split() for line in answer.stdout.splitlines()]
+
+    one = anime("series", "--variant", "anime", "--profile", "hd")
+    assert one == of_anime(None, "hd")
+    same = ["same", "as", "series"]
+    assert text() == [
+        ["KIND", "VARIANT", "ROOT_FOLDER_KEY", "PROFILE_KEY", "SET_UP", "NEW_REQUESTER"],
+        ["movie", "-", root, "hd", "yes", "5"],
+        ["series", "-", "-", "-", "no", "3"],
+        ["series", "anime", *same, "hd", "-", "-"],
+    ]
+    # A choice left out keeps what is stored.
+    both = of_anime(root, "hd")
+    assert anime("series", "--variant", "anime", "--root-folder", root) == both
+    assert anime() == both
+
+    for refused in (
+        ("series", "--variant", "anime"),
+        ("series", "--variant", "anime", "--clear", "--profile", "hd"),
+        ("series", "--clear"),
+        ("--variant", "anime", "--clear"),
+        ("movie", "--variant", "anime", "--profile", "hd"),
+        ("movie", "--variant", "anime", "--clear"),
+    ):
+        assert host.cli("request", "defaults", *refused).returncode == 1, refused
+    assert anime() == both
+
+    assert anime("series", "--variant", "anime", "--clear") == of_anime(None, None)
+    assert text()[-1] == ["series", "anime", *same, *same, "-", "-"]
     assert host.json("request", "list") == []
+
+    assert host.json("request", "disable") == {"enabled": False}
+    for command in (("request", "list"), ("request", "defaults")):
+        off = host.cli(*command)
+        assert off.returncode == 1
+        assert "Requests are switched off." in off.stderr

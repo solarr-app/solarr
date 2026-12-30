@@ -1,0 +1,627 @@
+import { RouterProvider } from '@tanstack/react-router'
+import { hydrate } from '@tanstack/react-router/ssr/client'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
+
+import { sessionKey, type Permission, type Role } from '../api/queries'
+import { wideLayoutQuery } from '../design/use-media-query'
+import { getRouter } from '../router'
+import { librarySearchDefaults } from '../routing/state'
+import { setMedia } from '../test/media'
+
+/**
+ * A Requester is offered, loads and renders nothing but their own pages. These
+ * run the application's own router and root over a stubbed host.
+ */
+
+type Account = {
+  id: number
+  role: Role
+  permissions: readonly Permission[]
+  showsRequests?: boolean
+  requestsEnabled?: boolean
+}
+
+const requester: Account = { id: 3, permissions: ['requests.own'], role: 'requester' }
+const viewer: Account = { id: 2, permissions: ['library.read'], role: 'viewer' }
+const admin: Account = {
+  id: 1,
+  permissions: [
+    'library.manage',
+    'library.read',
+    'requests.view',
+    'settings.manage',
+    'users.manage',
+  ],
+  role: 'admin',
+}
+
+const marked = ['/', '/calendar', '/preferences', '/requests/', '/requests/$kind/$namespace/$value']
+
+function sessionBody({
+  id,
+  permissions,
+  requestsEnabled = true,
+  role,
+  showsRequests = false,
+}: Account) {
+  return {
+    authenticated: true,
+    permissions,
+    preferences: {
+      library: {
+        default_layout: null,
+        views: {
+          list: { facts: null },
+          poster: { facts: null, size: null },
+          table: { columns: null },
+        },
+      },
+      notices: { muted: [] },
+      shell: { start_page: 'queue' },
+      version: 1,
+    },
+    principal: 'user',
+    requests_enabled: requestsEnabled,
+    setup_required: false,
+    shows_requests: showsRequests,
+    user: { id, role, username: `account-${id}` },
+  }
+}
+
+/** A host that answers the session, and records every address it is asked. */
+function host(account: Account) {
+  const asked: string[] = []
+  const state = {
+    account,
+    asked,
+    answer: (_path: string): Response | Promise<Response> => Response.json([]),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      asked.push(pathname)
+      if (pathname === '/api/v1/session') {
+        return Promise.resolve(Response.json(sessionBody(state.account)))
+      }
+      return Promise.resolve(state.answer(pathname))
+    }),
+  )
+  return state
+}
+
+const beyondSession = (asked: readonly string[]) =>
+  asked.filter((path) => path !== '/api/v1/session')
+
+const outsideRequesterArea = (asked: readonly string[]) =>
+  asked.filter((path) => path !== '/api/v1/session' && !path.startsWith('/api/v1/requests/'))
+
+function open(path: string) {
+  window.history.replaceState({}, '', path)
+  const router = getRouter()
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+const queryClientOf = (router: ReturnType<typeof getRouter>) => router.options.context.queryClient
+
+const notFound = () => screen.findByRole('heading', { level: 1, name: 'Not found' })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.replaceState({}, '', '/')
+  delete (window as { $_TSR?: unknown }).$_TSR
+})
+
+test('every route is closed unless marked', async () => {
+  const state = host(requester)
+  const router = open('/requests')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  const routes = Object.values(router.routesById)
+  expect(
+    routes
+      .filter((route) => route.options.staticData?.requester === true)
+      .map((route) => route.fullPath)
+      .sort((a, b) => a.localeCompare(b)),
+  ).toEqual(marked)
+
+  const closed = routes.filter(
+    (route) =>
+      !route.isRoot &&
+      route.fullPath !== '/login' &&
+      !marked.includes(route.fullPath) &&
+      // A pathless layout has no address of its own.
+      !route.id.endsWith('/_activity'),
+  )
+  expect(closed.length).toBeGreaterThan(20)
+  for (const route of closed) {
+    const before = state.asked.length
+    await act(() => router.navigate({ href: route.fullPath.replace(/\$\w+/g, 'x') }))
+    await notFound()
+    // Its chunk was not fetched either.
+    expect({ lazy: (route as { _lazy?: unknown })._lazy, path: route.fullPath }).toEqual({
+      lazy: undefined,
+      path: route.fullPath,
+    })
+    expect(beyondSession(state.asked.slice(before))).toEqual([])
+  }
+  expect(outsideRequesterArea(state.asked)).toEqual([])
+})
+
+test('a library link shows the ordinary not-found page, for a held title and an unknown one', async () => {
+  const state = host(requester)
+  const router = open('/library/movie/held')
+  await notFound()
+  const main = () => screen.getByRole('main').innerHTML
+  const held = main()
+
+  await act(() => router.navigate({ href: '/library/movie/unknown' }))
+  await notFound()
+  expect(main()).toBe(held)
+  await act(() => router.navigate({ href: '/no/such/page' }))
+  await notFound()
+  expect(main()).toBe(held)
+
+  expect(screen.queryByRole('link', { name: 'Library' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute(
+    'href',
+    '/requests',
+  )
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('a pasted link, hydrated over the prerendered shell, loads nothing either', async () => {
+  const state = host(requester)
+  window.history.replaceState({}, '', '/library/movie/held')
+  const router = getRouter()
+  // As the SPA shell leaves it: the root alone is already loaded, so its own
+  // gate does not run for this first load.
+  const [root] = router.matchRoutes('/')
+  if (root === undefined) throw new Error('no root match')
+  Object.assign(window, {
+    $_TSR: {
+      buffer: [],
+      h: () => undefined,
+      router: {
+        manifest: { routes: {} },
+        matches: [{ i: root.id.replaceAll('/', '#'), s: 'success', ssr: true, u: Date.now() }],
+      },
+    },
+  })
+  await act(() => hydrate(router))
+  render(<RouterProvider router={router} />)
+
+  await notFound()
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('preloading a link reads nothing', async () => {
+  const state = host(requester)
+  const router = open('/requests')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  const before = state.asked.length
+
+  await act(async () => {
+    await router.preloadRoute({
+      params: { key: 'held', owner: 'movie' },
+      search: librarySearchDefaults,
+      to: '/library/$owner/$key',
+    })
+    await router.preloadRoute({ to: '/settings/users' })
+  })
+  expect(beyondSession(state.asked.slice(before))).toEqual([])
+})
+
+test('the menu holds Requests and Calendar only, and the start page opens Requests', async () => {
+  const state = host(requester)
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  expect(router.state.location.pathname).toBe('/requests')
+
+  const menu = screen.getByRole('navigation', { name: 'Sections' })
+  expect(
+    within(menu)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['Requests', 'Calendar'])
+  for (const brand of screen.getAllByRole('link', { name: 'Solarr' })) {
+    expect(brand).toHaveAttribute('href', '/requests')
+  }
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  await userEvent.keyboard('{Control>}k{/Control}/')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  // Requester calendar reads only its own dates, never the library calendar.
+  await act(() => router.navigate({ href: '/calendar' }))
+  await screen.findByRole('heading', { level: 1, name: 'Calendar' })
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  // Neither change feed, library calendar nor activity notices.
+  expect(outsideRequesterArea(state.asked)).toEqual([])
+})
+
+test('quick search and its shortcuts are absent while the session is still pending', async () => {
+  const asked: string[] = []
+  let answerSession = (_response: Response) => {}
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      asked.push(pathname)
+      if (pathname === '/api/v1/session') {
+        return new Promise<Response>((resolve) => {
+          answerSession = resolve
+        })
+      }
+      return Promise.resolve(Response.json([]))
+    }),
+  )
+  setMedia({ [wideLayoutQuery]: true })
+  window.history.replaceState({}, '', '/requests')
+  const router = getRouter()
+  const [root] = router.matchRoutes('/')
+  if (root === undefined) throw new Error('no root match')
+  Object.assign(window, {
+    $_TSR: {
+      buffer: [],
+      h: () => undefined,
+      router: {
+        manifest: { routes: {} },
+        matches: [{ i: root.id.replaceAll('/', '#'), s: 'success', ssr: true, u: Date.now() }],
+      },
+    },
+  })
+  await act(() => hydrate(router))
+  render(<RouterProvider router={router} />)
+
+  await screen.findByRole('banner')
+  await waitFor(() => expect(asked).toContain('/api/v1/session'))
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  await userEvent.keyboard('{Control>}k{/Control}{Meta>}k{/Meta}/')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(beyondSession(asked)).toEqual([])
+
+  answerSession(Response.json(sessionBody(requester)))
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  expect(outsideRequesterArea(asked)).toEqual([])
+})
+
+test('Preferences shows password, date and appearance, without start page and notices', async () => {
+  host(requester)
+  open('/preferences')
+  await screen.findByRole('group', { name: 'Dates and times' })
+
+  const appearance = screen.getByRole('region', { name: 'Appearance' })
+  expect(within(appearance).getByRole('button', { name: /Theme/ })).toBeInTheDocument()
+  expect(within(appearance).getByRole('radio', { name: 'Compact' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /First day of the week/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Notices' })).not.toBeInTheDocument()
+  // Nor does it speak of library pages a Requester lacks.
+  expect(screen.queryByText(/filters you last chose/)).not.toBeInTheDocument()
+})
+
+test('the request pages are not found for anyone else', async () => {
+  host(viewer)
+  const router = open('/requests')
+  await notFound()
+  await act(() => router.navigate({ href: '/requests/movie/tmdb/1' }))
+  await notFound()
+})
+
+test('another identity drops every read and closes the page it may not open', async () => {
+  const state = host(admin)
+  const router = open('/preferences')
+  await screen.findByRole('button', { name: /Start page/ })
+  const queryClient = queryClientOf(router)
+  queryClient.setQueryData(['users'], ['held'])
+
+  // A change of preferences alone keeps what was read.
+  act(() => {
+    queryClient.setQueryData(sessionKey, (session: object) => ({
+      ...session,
+      preferences: null,
+    }))
+  })
+  expect(queryClient.getQueryData(['users'])).toEqual(['held'])
+
+  // An answer still in flight under the old account.
+  let answer = (_response: Response) => {}
+  state.answer = () =>
+    new Promise<Response>((resolve) => {
+      answer = resolve
+    })
+  const late = queryClient.prefetchQuery({
+    queryFn: () =>
+      fetch(new Request(`${window.location.origin}/api/v1/tags`)).then((r) => r.json()),
+    queryKey: ['tags'],
+  })
+
+  state.account = requester
+  await act(() => queryClient.refetchQueries({ queryKey: sessionKey }))
+  expect(queryClient.getQueryData(['users'])).toBeUndefined()
+  answer(Response.json(['old account']))
+  await act(() => late)
+  expect(queryClient.getQueryData(['tags'])).toBeUndefined()
+
+  await act(() => router.navigate({ href: '/settings/users' }))
+  await notFound()
+  state.answer = () => Response.json([])
+  state.account = admin
+  await act(() => queryClient.refetchQueries({ queryKey: sessionKey }))
+  await screen.findByRole('heading', { name: 'Users' })
+})
+
+test('a page open under another account turns into not found', async () => {
+  const state = host(admin)
+  const router = open('/settings/users')
+  await screen.findByRole('heading', { name: 'Users' })
+  const before = state.asked.length
+
+  state.account = requester
+  await act(() => queryClientOf(router).refetchQueries({ queryKey: sessionKey }))
+  await notFound()
+  expect(beyondSession(state.asked.slice(before))).toEqual([])
+})
+
+test('a sign-in in another tab makes this one ask who it is', async () => {
+  const state = host(admin)
+  const router = open('/preferences')
+  await screen.findByRole('button', { name: /Start page/ })
+  queryClientOf(router).setQueryData(['users'], ['held'])
+
+  state.account = requester
+  const other = new BroadcastChannel('solarr-session')
+  other.postMessage('changed')
+
+  await waitFor(() => expect(queryClientOf(router).getQueryData(['users'])).toBeUndefined())
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument(),
+  )
+  other.close()
+})
+
+test('the menu offers Requests when the session says so, without reading the lists', async () => {
+  const state = host(admin)
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/preferences')
+  const start = await screen.findByRole('button', { name: /Start page/ })
+  const menu = () => screen.getByRole('navigation', { name: 'Sections' })
+  expect(within(menu()).queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
+
+  state.account = { ...admin, showsRequests: true }
+  await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+  expect(await within(menu()).findByRole('link', { name: 'Requests' })).toBeInTheDocument()
+  // The same reader: the page was neither emptied nor mounted again.
+  expect(screen.getByRole('button', { name: /Start page/ })).toBe(start)
+  expect(
+    state.asked.filter((path) => path === '/api/v1/requests' || path === '/api/v1/users'),
+  ).toEqual([])
+})
+
+test('/requests shows an admin everyone’s requests', async () => {
+  const state = host({ ...admin, showsRequests: true })
+  state.answer = (path) =>
+    Response.json(
+      path === '/api/v1/requests'
+        ? [
+            {
+              expected: null,
+              files: 1,
+              id: 10,
+              items: 1,
+              key: 'dune',
+              kind: 'movie',
+              namespace: 'tmdb',
+              owner: 'movie',
+              part: null,
+              part_label: null,
+              requested_at: '2026-12-27T10:00:00Z',
+              so_far: false,
+              status: 'available',
+              title: 'Dune',
+              username: 'mia',
+              value: '438631',
+              year: 2021,
+            },
+          ]
+        : [],
+    )
+  open('/requests')
+  expect(await screen.findByTestId('all-requests-list')).toHaveTextContent('Dune (2021)')
+})
+
+test('a viewer has no /requests page', async () => {
+  const state = host(viewer)
+  open('/requests')
+  await notFound()
+  expect(state.asked).not.toContain('/api/v1/requests')
+})
+
+const signedOut = {
+  authenticated: false,
+  permissions: [],
+  preferences: null,
+  principal: null,
+  requests_enabled: false,
+  setup_required: false,
+  shows_requests: false,
+  user: null,
+}
+
+/** Signs in at `/login?redirect=…` to the given account and says where that lands. */
+async function signInTo(account: Account, redirect: string) {
+  let signedIn = false
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname !== '/api/v1/session') return Promise.resolve(Response.json([]))
+      if (request.method === 'POST') signedIn = true
+      return Promise.resolve(Response.json(signedIn ? sessionBody(account) : signedOut))
+    }),
+  )
+  const router = open(`/login?redirect=${encodeURIComponent(redirect)}`)
+  await userEvent.type(await screen.findByLabelText(/Username/), 'kid')
+  await userEvent.type(screen.getByLabelText(/Password/), 'password')
+  await userEvent.click(screen.getByRole('button', { name: /Sign in/ }))
+  await waitFor(() => expect(router.state.location.pathname).not.toBe('/login'))
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  return router.state.location.pathname
+}
+
+test.each([
+  // A viewer made a Requester is not sent back to a page now closed.
+  [requester, '/library', '/requests'],
+  [requester, '/library/movie/held?view=table', '/requests'],
+  [requester, '/settings/users', '/requests'],
+  [requester, '/requests/movie/tmdb/1', '/requests/movie/tmdb/1'],
+  [requester, '/calendar', '/calendar'],
+  [admin, '/settings/users', '/settings/users'],
+])('signing in as %o to %s ends on %s', async (account, target, landing) => {
+  expect(await signInTo(account, target)).toBe(landing)
+})
+
+test.each([
+  [requester, '/library', '/requests'],
+  [requester, '/calendar', '/calendar'],
+  [viewer, '/settings/users', '/settings/users'],
+])('%o already signed in, sent to login with %s, lands on %s', async (account, target, landing) => {
+  host(account)
+  const router = open(`/login?redirect=${encodeURIComponent(target)}`)
+  await waitFor(() => expect(router.state.location.pathname).toBe(landing))
+})
+
+test.each([
+  [requester, '/requests'],
+  // Its start page, as before.
+  [viewer, '/queue'],
+])('with the host down, / waits, then sends %o to %s', async (account, landing) => {
+  let down = true
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      if (down) return Promise.reject(new TypeError('Failed to fetch'))
+      const { pathname } = new URL(request.url)
+      return Promise.resolve(
+        Response.json(pathname === '/api/v1/session' ? sessionBody(account) : []),
+      )
+    }),
+  )
+  const router = open('/')
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  expect(router.state.location.pathname).toBe('/')
+
+  down = false
+  await userEvent.click(retry)
+  await waitFor(() => expect(router.state.location.pathname).toBe(landing))
+})
+
+test('the way back from a result shows the search it came from', async () => {
+  const state = host(requester)
+  const dune = {
+    abridged: null,
+    authors: [],
+    has_poster: false,
+    holding: null,
+    kind: 'movie',
+    namespace: 'tmdb',
+    narrators: [],
+    original_title: 'Dune',
+    overview: '',
+    title: 'Dune',
+    value: '1',
+    year: 2021,
+  }
+  state.answer = (path) => {
+    if (path === '/api/v1/requests/remaining') {
+      return Response.json([{ kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }])
+    }
+    if (path === '/api/v1/requests/search') return Response.json([dune])
+    if (path.startsWith('/api/v1/requests/titles/')) return new Response(null, { status: 404 })
+    return Response.json([])
+  }
+  const router = open('/requests?kind=movie&query=dune')
+  await userEvent.click(await screen.findByRole('link', { name: 'Dune (2021)' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Back to requests' }))
+
+  expect(await screen.findByRole('link', { name: 'Dune (2021)' })).toBeInTheDocument()
+  expect(router.state.location.search).toEqual({ kind: 'movie', query: 'dune' })
+})
+
+test('while requests are off, an admin finds /requests not found and turning them on reveals it without a reload', async () => {
+  const state = host({ ...admin, requestsEnabled: false, showsRequests: false })
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/requests')
+  await notFound()
+  expect(state.asked).not.toContain('/api/v1/requests')
+  const menu = () => screen.getByRole('navigation', { name: 'Sections' })
+  expect(within(menu()).queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
+
+  state.account = { ...admin, requestsEnabled: true, showsRequests: true }
+  await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Requests' })).toBeInTheDocument()
+  expect(await within(menu()).findByRole('link', { name: 'Requests' })).toBeInTheDocument()
+})
+
+test.each(['/', '/calendar', '/library/movie/dune'])(
+  'while requests are off, a Requester at %s sees only the off page and polls no request route',
+  async (path) => {
+    const state = host({ ...requester, requestsEnabled: false })
+    setMedia({ [wideLayoutQuery]: true })
+    const router = open(path)
+
+    expect(
+      await screen.findByText('Requests are switched off. Ask your admin.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Not found' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Calendar' })).not.toBeInTheDocument()
+    expect(beyondSession(state.asked)).toEqual([])
+
+    // Switching requests back on makes their pages appear without a reload.
+    state.account = { ...requester, requestsEnabled: true }
+    await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Requests are switched off. Ask your admin.'),
+      ).not.toBeInTheDocument(),
+    )
+    if (path === '/library/movie/dune') {
+      await notFound()
+    } else if (path === '/calendar') {
+      expect(await screen.findByRole('heading', { level: 1, name: 'Calendar' })).toBeInTheDocument()
+    } else {
+      await waitFor(() => expect(router.state.location.pathname).toBe('/requests'))
+      expect(await screen.findByRole('heading', { level: 1, name: 'Requests' })).toBeInTheDocument()
+    }
+  },
+)
+
+test('while requests are off, a Requester can still open Preferences', async () => {
+  const state = host({ ...requester, requestsEnabled: false })
+  open('/preferences')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Preferences' })).toBeInTheDocument()
+  expect(screen.queryByText('Requests are switched off. Ask your admin.')).not.toBeInTheDocument()
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('a Requester tab whose poll is refused with requests_off switches to the off page', async () => {
+  const state = host({ ...requester, requestsEnabled: true })
+  const router = open('/requests')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+
+  state.account = { ...requester, requestsEnabled: false }
+  state.answer = () =>
+    Response.json(
+      { detail: { code: 'requests_off', message: 'Requests are switched off.' } },
+      { status: 403 },
+    )
+  await act(() => queryClientOf(router).refetchQueries({ queryKey: ['requests', 'mine'] }))
+
+  expect(await screen.findByText('Requests are switched off. Ask your admin.')).toBeInTheDocument()
+})

@@ -1,28 +1,32 @@
 # Requester role: design
 
-Status: approved 2026-12-29. Issue: [#106](https://github.com/solarr-app/solarr/issues/106).
+Status: approved 2026-12-29; amended 2026-12-30: search and title pages say what is available,
+as Seerr does, instead of hiding it, and the feature sits behind a beta switch that starts off.
+Issue: [#106](https://github.com/solarr-app/solarr/issues/106).
 
 ## Intent
 
 A household member signs in, asks for a movie, a series or an audiobook, and follows what
 became of it. Today that takes the admin, or a separate request app with its own metadata
 and its own copy of the library's state. The admin wants neither another service to run nor
-anybody seeing titles they keep private.
+anybody browsing their library.
 
 **Goals**
 
 - Requesting is direct: what is asked for is added and searched for at once.
-- A Requester is shown nothing about the library beyond their own requests, and can change
-  nothing but by requesting. How long an answer takes is not guarded.
+- Of the library, a Requester is shown their own requests and, for a title they look up,
+  whether it is available. They can change nothing but by requesting.
 - The admin decides, per person, which media types may be requested and how many a week,
   and sees plainly what the role shows and hides.
 
 **Not in this work, each a possible follow-up:** approval before a search, signing in with
-Jellyfin, "Already available" in search, trending pages, a message when something is ready,
+Jellyfin ([#126](https://github.com/solarr-app/solarr/issues/126)), "Available" by what the person
+may open in the media server, private root folders, trending pages, a message when something is ready,
 cancelling a request, a folder or quality profile per person.
 
-**It has failed if** a Requester is shown, other than by requesting it, that the library holds
-a title; or if a request starts downloads for seasons, episodes or editions nobody asked for.
+**It has failed if** a Requester can list what the library holds, or is shown a file, a folder or
+another person's request; or if a request starts downloads for seasons, episodes or editions
+nobody asked for.
 
 ## What a Requester sees
 
@@ -40,18 +44,37 @@ The menu has **Requests** (the start page) and **Calendar**.
 | Area | Shown | Not shown |
 | --- | --- | --- |
 | Requests | Their own requests and each one's status | Other people's requests or names |
-| Search | Titles of the media types they may request | Whether you have a title; quality and folder choices |
-| A title | Poster, year, description, genres, length, rating; author and narrator; seasons; the status of what they requested | Files, sizes, paths, releases, history, tags, monitoring, profile |
+| Search | Titles of the media types they may request, and which are available | A held title without files; quality and folder choices |
+| A title | Poster, year, description, genres, length, rating; author and narrator; seasons; which are available; the status of what they requested | Files, sizes, paths, releases, history, tags, monitoring, profile |
 | Calendar | Dates of what they requested, audiobooks included, and whether each is available | Anything else; search buttons |
 | Account | Their password, date and appearance choices | Library, Wanted, Add, Import, Activity, Cleanup, Settings, System; the quick-search box (⌘K), start page and notice choices |
 
 Solarr stores no cast, so a title names none.
 
 **One title page for every title.** It is reached by the metadata source's own id, never by
-a library address, and is built from metadata alone plus the reader's own requests. It
-therefore looks the same whether or not the library holds the title. A library address opened
+a library address, and is built from metadata, what is available of it, and the reader's own
+requests. A library address opened
 by a Requester, such as a pasted link, shows the ordinary "not found" page, the same for a
 title that exists and one that does not.
+
+### What is already there
+
+Search marks a title, and its page marks the title and each season:
+
+| Mark | When |
+| --- | --- |
+| Available | It has a whole file, and nothing released is missing one. "Available so far" while listed episodes are still to come |
+| Partly available | Some released items have a file; a season shows "6 of 10 episodes" |
+| none | Not held, held without a whole file, or it cannot be told which held title is meant |
+
+A title held without files is not marked: it can be requested like any other, and that joins
+what is already under way. Specials count for neither mark. For a movie or audiobook the
+default edition decides, and a search result that names another edition is not marked.
+
+What is complete cannot be requested: there is nothing to add, so no button or box is offered.
+A season that is available so far can be, for the episodes still to come. The title's page adds
+"Can't find it? Ask your admin." under Available, since Solarr does not know who may open which
+folder in the media server.
 
 ### Status
 
@@ -105,6 +128,8 @@ A failed download is no hold, since Solarr looks for another release.
   mixed request, the seasons already requested are taken out first, before counting, monitoring
   and searching, so repeating one the admin has since stopped does not start it again. After a
   title was removed it can be requested again, as a new request.
+- Asking for something complete, from a page that has gone stale, answers "This is already
+  available." and records and counts nothing. This comes before the limit is looked at.
 - If a request cannot be carried out, nothing is recorded or counted.
 
 **Is it the same title?** Sources name one title by different ids, so a request is matched on
@@ -128,13 +153,11 @@ The Requester reads "This could not be requested. Ask your admin.", and the log 
 Each movie, audiobook and TV season counts as one against its own media type, over the last
 seven days. What the person already requested is left out before counting. Removing a title
 gives nothing back. Asking for more seasons than are left is refused as a whole, with the number
-left. A title the library already holds counts too: that bounds how fast anyone could test for
-private titles by requesting them.
+left. A held title of which something is missing counts like any other. A refused request does not.
 
-Known and accepted: a request for a title in a private folder answers **Available** although
-the person cannot open it in Jellyfin. Linking Jellyfin accounts would settle that later. A refused
-request is not counted, and one reason for refusing is a similar title in the library. The
-message is the same for every reason, a failing metadata source included, so it proves nothing.
+Known and accepted: a title in a folder that not everyone may open in the media server reads
+**Available** to all, and a further season of a series kept there goes there too. Seerr has the
+same gap. Linking Jellyfin accounts (#126) is what a later answer per person would build on.
 
 ## What the admin sees
 
@@ -147,8 +170,9 @@ message is the same for every reason, a failing metadata source included, so it 
     [x] TV                 [ 3 ] seasons a week  [ ] No limit
     [ ] Audiobooks         [ 5 ] a week     [ ] No limit
 
-    They can see     their own requests, those titles' pages and dates
-    They can't see   the rest of your library, folders, files, downloads,
+    They can see     their own requests and dates, and whether a title
+                     they look up is available
+    They can't see   your library as a list, folders, files, downloads,
                      settings or other people's requests
 
 The values above are the defaults of a new Requester. A media type switched on later is not
@@ -160,6 +184,12 @@ type. Both start unset, and until both are set nobody can request that type: the
 reads "Movie requests are not set up yet. Ask your admin.", and the Users page links the admin
 to the setting. A folder or profile deleted later counts as unset.
 
+TV has a second, optional pair for **anime**, since many keep it in a folder of its own. Left
+empty, each of the two is the same as for TV. Solarr takes a series for anime when its source lists
+the genre "Anime", or "Animation" with Japanese as the original language. This decides only where
+a new series is added: one already held stays where it is. Requesters see nothing of it, and anime
+counts as TV. How anime is numbered and searched is [#140](https://github.com/solarr-app/solarr/issues/140).
+
 **Requests**, a page for admins, lists everyone's requests with person, title, status and date,
 newest first, each linking to the title. It appears in the menu once an account is a Requester
 or a request exists. It is read-only; the title's own page does the rest.
@@ -169,6 +199,17 @@ Editors and Viewers are unchanged. Titles they or admins add are not requests.
 **When something goes away:** removing a title leaves the request in the list as "Removed", for
 good: adding the title again later does not revive it. Removing an account removes its requests;
 the titles stay. Changing a Requester to another role keeps their requests and settings, unused.
+
+### Beta switch
+
+Requests start switched off (`requests.enabled`) on both new and upgraded hosts until an admin
+turns **Requests (beta)** on under Settings → General (or runs `solarr request enable`). While
+off, the role pickers omit Requester, the Requests panel and menu entry are hidden, every
+`/api/v1/requests` route other than `GET`/`PUT /api/v1/requests/enabled` refuses with 403
+(`requests_off`) after its permission check, and no account can be made a Requester. Turning it
+off deletes nothing: existing titles keep monitoring and downloading, and an existing Requester
+keeps their account, limits, requests and session while seeing only "Requests are switched off.
+Ask your admin." at every address but Preferences.
 Making someone a Requester ends all their sessions. Taking a media type away from someone stops
 new requests; what they already requested stays in their list, with its page, poster and dates.
 While a media type is switched off for the whole host, its requests are hidden.
@@ -181,8 +222,8 @@ hidden until someone includes it, and the list is short enough to test completel
 pages of its own, which reuse the poster, search-result and calendar components.
 
 **B. Filter the existing pages.** Fewer pages, but the Viewer role reaches over 80 server calls.
-Each, and every later one, would need blocking or filtering, and one missed reveals a private
-title. The current metadata search, for example, answers which results the library holds.
+Each, and every later one, would need blocking or filtering, and one missed shows files, folders
+or other people's activity.
 
 A third way, marking titles with a tag per person as some request apps do, was dropped: tags
 hold neither dates nor limits, and everybody who reads the library would see them.
@@ -209,10 +250,13 @@ title.
 Their responses are models of their own, never the library's with fields blanked. Media types
 and limits per person travel with the existing user routes (`users.manage`).
 
+The Requester's search looks results up in the library as the library's own search does, by the
+result's id: to mark them, and to choose between two sources that list the same title. It answers
+the mark alone, never the title's address. The title's page matches on every id its source gives,
+as a request does.
+
 These existing behaviours would leak, and must not be reused as they are:
 
-- Discovery search looks results up in the library, to mark them and also to choose between
-  two sources that list the same title. The Requester's search does neither.
 - The reason a media type could not be searched may name the host's configuration, and an error
   from adding can state a path. A Requester gets fixed sentences, and the log keeps the reason.
 - The candidate poster lookup tries every media type and answers from what others searched.
@@ -274,9 +318,10 @@ read and set the defaults.
 - The route table test pins every route's permission. A second test signs in as a Requester
   and calls **every** native route, expecting a refusal for all but the few listed. A new route
   fails it until someone decides.
-- Search, title, poster and calendar answers about titles the person did not request are compared
-  byte for byte between a library that holds them and one that does not. The poster test also
-  asserts that the library's cache is not read.
+- What is available: each kind, complete, partly, so far, without files, incomplete, a second
+  edition, specials only, an ambiguous title; asking for something complete at the limit. The
+  answers name no owner, key, folder, profile or person, and the library's artwork cache is not
+  read. Poster and calendar answers do not depend on the library.
 - Requests: each kind; a held, missing, unmonitored, incomplete and wholly unmonitored title;
   the id of a second edition; a movie without a default edition; a season the library does not
   list yet; a repeat of a stopped season together with a new one; a held title under another

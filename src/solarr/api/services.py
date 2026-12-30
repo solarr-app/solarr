@@ -45,6 +45,7 @@ from solarr.events import (
     ImportCompleted,
     ItemFileChanged,
     MediaKindSwitched,
+    RequestsSwitched,
 )
 from solarr.files.records import paths_of
 from solarr.files.subtitle_files import ExtraFileSettings
@@ -133,7 +134,7 @@ from solarr.requests.browsing import (
 )
 from solarr.requests.identity import HeldTitleFinder
 from solarr.requests.service import RequestService
-from solarr.requests.settings import RequestDefaultSettings
+from solarr.requests.settings import RequestDefaultSettings, RequestSwitch
 from solarr.requests.status import RequestStatusService
 from solarr.storage.accounts import AccountStore
 from solarr.storage.acquisitions import AcquisitionStore
@@ -308,6 +309,7 @@ def _build_media_types(
                 feed_categories=(5000,),
                 metadata_kind=REQUEST_DEFAULTS["tv"][0],
                 requestable=TvModule("tv", ()),
+                request_variants=("anime",),
                 request_default=REQUEST_DEFAULTS["tv"][1],
                 request_word="TV",
                 build_module=lambda key=None: library.module(
@@ -923,15 +925,27 @@ def build_services(
         require_enabled=media_types.require_enabled,
     )
     request_store = RequestStore(engine)
+    request_switch = RequestSwitch(
+        HostSettingsStore(engine),
+        writes,
+        lambda: events.publish(RequestsSwitched()),
+    )
     accounts = AccountService(
         AccountStore(engine),
         writes,
         requests=RequestPolicy(
-            request_store, media_types.request_limits(), media_types.request_defaults
+            request_store,
+            media_types.request_limits(),
+            media_types.request_defaults,
+            enabled=request_switch.enabled,
         ),
     )
     # What requesters looked up, apart from what the library asked.
     browsed = AnswerCache(lifetime=BROWSED_LIFETIME, size=BROWSED_HELD)
+
+    def being_removed() -> set[LibraryTarget]:
+        return {*removal.removing(), *removal_runner.waiting()}
+
     title_requests = RequestService(
         accounts,
         request_store,
@@ -940,6 +954,7 @@ def build_services(
             root_folders,
             profiles,
             {kind.metadata_kind.value: kind.quality_domain for kind in media_types.descriptors},
+            {kind.metadata_kind.value: kind.request_variants for kind in media_types.descriptors},
         ),
         media_types,
         discovery,
@@ -950,8 +965,19 @@ def build_services(
         search_operations,
         availability,
         acquisitions.live,
-        lambda: {*removal.removing(), *removal_runner.waiting()},
+        being_removed,
         answers=browsed,
+        enabled=request_switch.enabled,
+    )
+    request_status = RequestStatusService(
+        request_store,
+        media_types,
+        details,
+        files,
+        target_metadata,
+        import_journal,
+        acquisitions.live,
+        search_operations.list_active,
     )
     request_browser = RequestBrowser(
         accounts,
@@ -965,16 +991,9 @@ def build_services(
             fetch=options.artwork_fetch,
             max_bytes=BROWSED_ARTWORK_BYTES,
         ),
-    )
-    request_status = RequestStatusService(
-        request_store,
-        media_types,
-        details,
-        files,
-        target_metadata,
-        import_journal,
-        acquisitions.live,
-        search_operations.list_active,
+        discovery,
+        request_status,
+        being_removed,
     )
     return Runtime(
         library,
@@ -1067,6 +1086,7 @@ def build_services(
         cleanup=cleanup,
         accounts=accounts,
         requests=request_store,
+        request_switch=request_switch,
         title_requests=title_requests,
         request_status=request_status,
         request_browser=request_browser,

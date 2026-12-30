@@ -29,6 +29,20 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 OUTPUT_ROOT = REPOSITORY / ".omc" / "ui-verify"
 DEFAULT_ROUTES = ("/library", "/library/tv/bounded-series")
 DEFAULT_CHECKS = ("titles", "accessibility", "layout", "keyboard")
+#: A Requester has no library page and no root-folder form (the keyboard check).
+REQUESTER_ROUTES = ("/requests",)
+REQUESTER_CHECKS = ("titles", "accessibility", "layout")
+#: Checks that run against the made-up household of requester-fixture.mjs, whose
+#: stubbed image host the verified host must trust.
+HOUSEHOLD_CHECKS = (
+    "requests",
+    "request-title",
+    "request-calendar",
+    "requester-library-link",
+    "requester-form",
+    "requests-admin",
+    "requests-off",
+)
 CHECKS = (
     "titles",
     "identifiers",
@@ -65,8 +79,9 @@ CHECKS = (
     "name-refusal",
     "library-options",
     "background-activity",
+    *HOUSEHOLD_CHECKS,
 )
-ROLES = ("admin", "editor", "viewer")
+ROLES = ("admin", "editor", "viewer", "requester")
 BROWSERS = ("chromium", "firefox", "webkit")
 VIEWPORTS = ("desktop", "phone390x844", "phone320x568")
 SECRET_PREFIXES = ("SOLARR_", "WEB_VERIFY_", "FIXTURE_", "QBITTORRENT_")
@@ -74,6 +89,8 @@ SECRET_PREFIXES = ("SOLARR_", "WEB_VERIFY_", "FIXTURE_", "QBITTORRENT_")
 STARTUP_TIMEOUT_SECONDS = 60.0
 COMMAND_TIMEOUT_SECONDS = 600.0
 STEP_TIMEOUT_MILLISECONDS = 60_000
+#: A household check seeds titles, files and requests before its first page.
+HOUSEHOLD_STEP_TIMEOUT_MILLISECONDS = 240_000
 BLOCKED_SIGNALS = {signal.SIGINT, signal.SIGTERM}
 CHILD_EXEC = (
     "import os, signal, sys; "
@@ -277,11 +294,13 @@ def _account_name(role: str) -> str:
     return VERIFY_USERNAME if role == "admin" else f"{VERIFY_USERNAME}-{role}"
 
 
-def _json_request(url: str, body: object, headers: Mapping[str, str]) -> tuple[int, str]:
+def _json_request(
+    url: str, body: object, headers: Mapping[str, str], *, method: str = "POST"
+) -> tuple[int, str]:
     request = Request(
         url,
         data=json.dumps(body).encode(),
-        method="POST",
+        method=method,
         headers={"Content-Type": "application/json", **headers},
     )
     try:
@@ -294,6 +313,15 @@ def _json_request(url: str, body: object, headers: Mapping[str, str]) -> tuple[i
 def _create_account(url: str, api_key: str, role: str) -> tuple[str, str]:
     """Create a fixture account of ``role``, prove it signs in; answer its credentials."""
 
+    if role == "requester":
+        enabled, _ = _json_request(
+            f"{url}/api/v1/requests/enabled",
+            {"enabled": True},
+            {"X-Api-Key": api_key},
+            method="PUT",
+        )
+        if enabled != 200:
+            raise VerifyError(f"could not switch requests on (HTTP {enabled})")
     username = _account_name(role)
     password = secrets.token_urlsafe(24)
     created, _ = _json_request(
@@ -309,6 +337,44 @@ def _create_account(url: str, api_key: str, role: str) -> tuple[str, str]:
     if signed_in != 200 or "solarr_session=" not in cookie:
         raise VerifyError(f"the {role} verification account could not sign in (HTTP {signed_in})")
     return username, password
+
+
+def _make_certificate(
+    workspace: Path,
+    manifest: dict[str, Any],
+    manifest_path: Path,
+    output: Path,
+    env: dict[str, str],
+) -> tuple[Path, Path]:
+    """One throwaway certificate: the host fetches cover art over HTTPS only."""
+    certificate, key = workspace / "stub.crt", workspace / "stub.key"
+    _record_command(
+        manifest,
+        manifest_path,
+        "stub-certificate",
+        (
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "2",
+            "-keyout",
+            str(key),
+            "-out",
+            str(certificate),
+            "-subj",
+            "/CN=solarr-ui-verify",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+        ),
+        environment=env,
+        output=output,
+        timeout=60,
+    )
+    return certificate, key
 
 
 def _tree_sha256(root: Path) -> str:
@@ -506,6 +572,20 @@ def _verify_isolated(
 ) -> int | None:
     library = workspace / "library"
     (library / "keyboard-only").mkdir(parents=True)
+    household = not set(checks).isdisjoint(HOUSEHOLD_CHECKS)
+    host_environment = dict(environment)
+    stub_environment: dict[str, str] = {}
+    if household:
+        certificate, certificate_key = _make_certificate(
+            workspace, manifest, manifest_path, output, host_environment
+        )
+        # The host trusts the stubbed image host. The certificate replaces the
+        # default certificate file, so this run does not trust what that file lists.
+        host_environment["SSL_CERT_FILE"] = str(certificate)
+        stub_environment = {
+            "WEB_VERIFY_TLS_CERT": str(certificate),
+            "WEB_VERIFY_TLS_KEY": str(certificate_key),
+        }
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
     api_key = secrets.token_urlsafe(32)
@@ -520,7 +600,7 @@ def _verify_isolated(
             library,
             api_key,
             port,
-            environment,
+            host_environment,
             output,
             previous_mask,
         )
@@ -576,9 +656,12 @@ def _verify_isolated(
                     ).resolve()
                 ),
                 "WEB_VERIFY_ROUTES": json.dumps(routes),
-                "WEB_VERIFY_STEP_DEADLINE_MS": str(STEP_TIMEOUT_MILLISECONDS),
+                "WEB_VERIFY_STEP_DEADLINE_MS": str(
+                    HOUSEHOLD_STEP_TIMEOUT_MILLISECONDS if household else STEP_TIMEOUT_MILLISECONDS
+                ),
                 "WEB_VERIFY_TRACE": str(output / "trace.zip"),
                 "WEB_VERIFY_VIEWPORT": viewport,
+                **stub_environment,
             }
         )
         _record_command(
@@ -622,8 +705,9 @@ def _verify_isolated(
 def run(arguments: argparse.Namespace) -> tuple[int, Path]:
     output = _new_output_directory()
     manifest_path = output / "manifest.json"
-    routes = _deduplicate(arguments.route or DEFAULT_ROUTES)
-    checks = _deduplicate(arguments.check or DEFAULT_CHECKS)
+    requester = arguments.role == "requester"
+    routes = _deduplicate(arguments.route or (REQUESTER_ROUTES if requester else DEFAULT_ROUTES))
+    checks = _deduplicate(arguments.check or (REQUESTER_CHECKS if requester else DEFAULT_CHECKS))
     manifest: dict[str, Any] = {
         "browser": arguments.browser,
         "checks": checks,

@@ -422,6 +422,9 @@ export const messageDescriptors = {
   'nav.history': defineMessage({ id: 'nav.history', message: 'History' }),
   'nav.library': defineMessage({ id: 'nav.library', message: 'Library' }),
   'nav.queue': defineMessage({ id: 'nav.queue', message: 'Downloads' }),
+  'nav.requests': defineMessage({ id: 'nav.requests', message: 'Requests' }),
+  'page.requests.title': defineMessage({ id: 'page.requests.title', message: 'Requests' }),
+  'page.request.title': defineMessage({ id: 'page.request.title', message: 'Request' }),
   'nav.settings': defineMessage({ id: 'nav.settings', message: 'Settings' }),
   'page.componentStates.actions': defineMessage({
     id: 'page.componentStates.actions',
@@ -6881,22 +6884,6 @@ export const messageDescriptors = {
     id: 'role.requester',
     message: 'Requester',
   }),
-  'role.admin.description': defineMessage({
-    id: 'role.admin.description',
-    message: 'Everything, including settings and accounts.',
-  }),
-  'role.editor.description': defineMessage({
-    id: 'role.editor.description',
-    message: 'Manages the library: adds, searches, grabs, imports and removes titles.',
-  }),
-  'role.viewer.description': defineMessage({
-    id: 'role.viewer.description',
-    message: 'Reads the library, queue and history without changing them.',
-  }),
-  'role.requester.description': defineMessage({
-    id: 'role.requester.description',
-    message: 'Requests movies, TV seasons and audiobooks, and follows only those requests.',
-  }),
   'login.admin.title': defineMessage({
     id: 'login.admin.title',
     message: 'Create administrator',
@@ -7149,6 +7136,10 @@ export const messageDescriptors = {
   'page.preferences.title': defineMessage({
     id: 'page.preferences.title',
     message: 'Preferences',
+  }),
+  'interface.description.requester': defineMessage({
+    id: 'interface.description.requester',
+    message: 'Saved to your account, so these follow you to every browser you sign in from.',
   }),
   'interface.description': defineMessage({
     id: 'interface.description',
@@ -7591,6 +7582,507 @@ export const messageDescriptors = {
     id: 'target.aliases.shared',
     message:
       'Also a title of {series}, so a season pack named only by this title is matched to none of them. Such packs match here once no other series uses the title.',
+  }),
+
+  // Requester pages
+  'requests.kind.switch.movie': defineMessage({
+    id: 'requests.kind.switch.movie',
+    message: 'Movies',
+  }),
+  'requests.kind.switch.series': defineMessage({
+    id: 'requests.kind.switch.series',
+    message: 'TV',
+  }),
+  'requests.kind.switch.audiobook': defineMessage({
+    id: 'requests.kind.switch.audiobook',
+    message: 'Audiobooks',
+  }),
+  'requests.kind.word.movie': defineMessage({
+    id: 'requests.kind.word.movie',
+    message: 'Movie',
+  }),
+  'requests.kind.word.series': defineMessage({
+    id: 'requests.kind.word.series',
+    message: 'TV',
+  }),
+  'requests.kind.word.audiobook': defineMessage({
+    id: 'requests.kind.word.audiobook',
+    message: 'Audiobook',
+  }),
+  'requests.kind.label': defineMessage({
+    id: 'requests.kind.label',
+    message: 'Media type',
+  }),
+  'requests.notSetUp': defineMessage({
+    id: 'requests.notSetUp',
+    message: '{kind} requests are not set up yet. Ask your admin.',
+  }),
+  'requests.noneAllowed': defineMessage({
+    id: 'requests.noneAllowed',
+    message: 'Your admin has not switched on any requests for you.',
+  }),
+  'requests.kindNotAllowed': defineMessage({
+    id: 'requests.kindNotAllowed',
+    message: '{kind} requests are not enabled for your account.',
+  }),
+  'requests.search.label': defineMessage({
+    id: 'requests.search.label',
+    message: 'Search',
+  }),
+  'requests.search.placeholder': defineMessage({
+    id: 'requests.search.placeholder',
+    message: 'Search for a title…',
+  }),
+  'requests.search.submit': defineMessage({
+    id: 'requests.search.submit',
+    message: 'Search',
+  }),
+  'requests.search.pending': defineMessage({
+    id: 'requests.search.pending',
+    message: 'search results',
+  }),
+  'requests.search.empty': defineMessage({
+    id: 'requests.search.empty',
+    message: 'No titles matched “{term}”.',
+  }),
+  'requests.search.back': defineMessage({
+    id: 'requests.search.back',
+    message: 'Back to my requests',
+  }),
+  'requests.search.count': defineMessage({
+    id: 'requests.search.count',
+    message: '{count, plural, one {# result} other {# results}}',
+  }),
+  'requests.remaining.movie': defineMessage({
+    id: 'requests.remaining.movie',
+    message: '{left} of {limit} {limit, plural, one {movie} other {movies}} left this week',
+  }),
+  'requests.remaining.series': defineMessage({
+    id: 'requests.remaining.series',
+    message: '{left} of {limit} {limit, plural, one {season} other {seasons}} left this week',
+  }),
+  'requests.remaining.audiobook': defineMessage({
+    id: 'requests.remaining.audiobook',
+    message: '{left} of {limit} {limit, plural, one {audiobook} other {audiobooks}} left this week',
+  }),
+  'requests.remaining.other': defineMessage({
+    id: 'requests.remaining.other',
+    message: '{left} of {limit} {limit, plural, one {request} other {requests}} left this week',
+  }),
+  'requests.remaining.unlimited': defineMessage({
+    id: 'requests.remaining.unlimited',
+    message: 'No weekly limit',
+  }),
+  'requests.list.title': defineMessage({
+    id: 'requests.list.title',
+    message: 'My requests',
+  }),
+  'requests.list.pending': defineMessage({
+    id: 'requests.list.pending',
+    message: 'your requests',
+  }),
+  'requests.list.empty': defineMessage({
+    id: 'requests.list.empty',
+    message: 'You have not requested anything yet.',
+  }),
+  'requests.list.caption': defineMessage({
+    id: 'requests.list.caption',
+    message: 'Your requested titles and their current status',
+  }),
+  'requests.list.column.title': defineMessage({
+    id: 'requests.list.column.title',
+    message: 'Title',
+  }),
+  'requests.list.column.kind': defineMessage({
+    id: 'requests.list.column.kind',
+    message: 'Type',
+  }),
+  'requests.list.column.status': defineMessage({
+    id: 'requests.list.column.status',
+    message: 'Status',
+  }),
+  'requests.list.column.requested': defineMessage({
+    id: 'requests.list.column.requested',
+    message: 'Requested',
+  }),
+  'requests.status.available': defineMessage({
+    id: 'requests.status.available',
+    message: 'Available',
+  }),
+  'requests.status.availableSoFar': defineMessage({
+    id: 'requests.status.availableSoFar',
+    message: 'Available so far',
+  }),
+  'requests.status.onHold': defineMessage({
+    id: 'requests.status.onHold',
+    message: 'On hold · Ask your admin.',
+  }),
+  'requests.status.downloading': defineMessage({
+    id: 'requests.status.downloading',
+    message: 'Downloading',
+  }),
+  'requests.status.searching': defineMessage({
+    id: 'requests.status.searching',
+    message: 'Searching',
+  }),
+  'requests.status.partlyAvailable': defineMessage({
+    id: 'requests.status.partlyAvailable',
+    message: 'Partly available',
+  }),
+  'requests.status.notOutYet': defineMessage({
+    id: 'requests.status.notOutYet',
+    message: 'Not out yet',
+  }),
+  'requests.status.notOutYetDated': defineMessage({
+    id: 'requests.status.notOutYetDated',
+    message: 'Not out yet · {date}',
+  }),
+  'requests.status.notFoundYet': defineMessage({
+    id: 'requests.status.notFoundYet',
+    message: 'Not found yet',
+  }),
+  'requests.status.removed': defineMessage({
+    id: 'requests.status.removed',
+    message: 'Removed',
+  }),
+  'requests.status.episodes': defineMessage({
+    id: 'requests.status.episodes',
+    message: '{files} of {items} {items, plural, one {episode} other {episodes}}',
+  }),
+  'requests.available.cantFind': defineMessage({
+    id: 'requests.available.cantFind',
+    message: "Can't find it? Ask your admin.",
+  }),
+  'requests.title.back': defineMessage({
+    id: 'requests.title.back',
+    message: 'Back to requests',
+  }),
+  'requests.title.pending': defineMessage({
+    id: 'requests.title.pending',
+    message: 'title details',
+  }),
+  'requests.title.notFound': defineMessage({
+    id: 'requests.title.notFound',
+    message: 'This title could not be found.',
+  }),
+  'requests.title.seasons': defineMessage({
+    id: 'requests.title.seasons',
+    message: 'Seasons',
+  }),
+  'requests.title.request.movie': defineMessage({
+    id: 'requests.title.request.movie',
+    message: 'Request movie',
+  }),
+  'requests.title.request.audiobook': defineMessage({
+    id: 'requests.title.request.audiobook',
+    message: 'Request audiobook',
+  }),
+  'requests.title.request.other': defineMessage({
+    id: 'requests.title.request.other',
+    message: 'Request',
+  }),
+  'requests.title.request.seasons.none': defineMessage({
+    id: 'requests.title.request.seasons.none',
+    message: 'Request seasons',
+  }),
+  'requests.title.request.seasons.count': defineMessage({
+    id: 'requests.title.request.seasons.count',
+    message: '{count, plural, one {Request # season} other {Request # seasons}}',
+  }),
+  'requests.title.overLimit': defineMessage({
+    id: 'requests.title.overLimit',
+    message: 'You only have {left, plural, one {# season} other {# seasons}} left this week.',
+  }),
+  'requests.title.noneLeft': defineMessage({
+    id: 'requests.title.noneLeft',
+    message: 'You have no requests left this week.',
+  }),
+  'requests.title.requested.whole': defineMessage({
+    id: 'requests.title.requested.whole',
+    message: 'Requested {title}.',
+  }),
+  'requests.title.requested.seasons': defineMessage({
+    id: 'requests.title.requested.seasons',
+    message:
+      '{count, plural, one {Requested # season of {title}.} other {Requested # seasons of {title}.}}',
+  }),
+  'requests.refusal.title': defineMessage({
+    id: 'requests.refusal.title',
+    message: 'Not requested',
+  }),
+  'requests.refusal.generic': defineMessage({
+    id: 'requests.refusal.generic',
+    message: 'This could not be requested. Ask your admin.',
+  }),
+  'requests.refusal.alreadyAvailable': defineMessage({
+    id: 'requests.refusal.alreadyAvailable',
+    message: 'This is already available.',
+  }),
+  'requests.refusal.alreadyAvailableSeveral': defineMessage({
+    id: 'requests.refusal.alreadyAvailableSeveral',
+    message: 'This is already available. Nothing was requested.',
+  }),
+  'requests.refusal.limitReached': defineMessage({
+    id: 'requests.refusal.limitReached',
+    message: 'This is over your weekly limit.',
+  }),
+  'requests.refusal.limitReachedWithLeft': defineMessage({
+    id: 'requests.refusal.limitReachedWithLeft',
+    message: 'This is over your weekly limit — {left} left this week.',
+  }),
+  'requests.refusal.limitReachedNoneLeft': defineMessage({
+    id: 'requests.refusal.limitReachedNoneLeft',
+    message: 'This is over your weekly limit — none left this week.',
+  }),
+  'requests.sourceUnavailable': defineMessage({
+    id: 'requests.sourceUnavailable',
+    message: 'The metadata source is unavailable right now. Try again later.',
+  }),
+  'requests.calendar.notAvailable': defineMessage({
+    id: 'requests.calendar.notAvailable',
+    message: 'Not available yet',
+  }),
+  'requests.calendar.legend.available': defineMessage({
+    id: 'requests.calendar.legend.available',
+    message: 'Ready to watch or listen.',
+  }),
+  'requests.calendar.legend.upcoming': defineMessage({
+    id: 'requests.calendar.legend.upcoming',
+    message: 'Coming up on a future date.',
+  }),
+  'requests.calendar.legend.notAvailable': defineMessage({
+    id: 'requests.calendar.legend.notAvailable',
+    message: 'Released, not available yet.',
+  }),
+  'requests.calendar.empty': defineMessage({
+    id: 'requests.calendar.empty',
+    message: 'No dates for your requests in this window.',
+  }),
+  'role.summary.canSee': defineMessage({
+    id: 'role.summary.canSee',
+    message: 'They can see',
+  }),
+  'role.summary.cantSee': defineMessage({
+    id: 'role.summary.cantSee',
+    message: "They can't see",
+  }),
+  'role.admin.canSee': defineMessage({
+    id: 'role.admin.canSee',
+    message: "everything, including settings, accounts and everyone's requests",
+  }),
+  'role.editor.canSee': defineMessage({
+    id: 'role.editor.canSee',
+    message:
+      'the library, wanted list, calendar, downloads, history, blocklist and system status, and can add, search, import and edit titles',
+  }),
+  'role.editor.cantSee': defineMessage({
+    id: 'role.editor.cantSee',
+    message: "settings, accounts or other people's requests",
+  }),
+  'role.viewer.canSee': defineMessage({
+    id: 'role.viewer.canSee',
+    message: 'the library, wanted list, calendar, downloads, history, blocklist and system status',
+  }),
+  'role.viewer.cantSee': defineMessage({
+    id: 'role.viewer.cantSee',
+    message:
+      "settings, accounts, other people's requests, or any button that adds, edits or removes titles",
+  }),
+  'role.requester.canSee': defineMessage({
+    id: 'role.requester.canSee',
+    message: 'their own requests and dates, and whether a title they look up is available',
+  }),
+  'role.requester.cantSee': defineMessage({
+    id: 'role.requester.cantSee',
+    message:
+      "your library as a list, folders, files, downloads, settings or other people's requests",
+  }),
+  'users.requests.column.canRequest': defineMessage({
+    id: 'users.requests.column.canRequest',
+    message: 'Can request',
+  }),
+  'users.requests.column.limit': defineMessage({
+    id: 'users.requests.column.limit',
+    message: 'Limit',
+  }),
+  'users.requests.noLimit': defineMessage({
+    id: 'users.requests.noLimit',
+    message: 'No limit',
+  }),
+  'users.requests.noLimit.label': defineMessage({
+    id: 'users.requests.noLimit.label',
+    message: 'No limit for {kind}',
+  }),
+  'users.requests.limit.label': defineMessage({
+    id: 'users.requests.limit.label',
+    message: 'Weekly limit for {kind}',
+  }),
+  'users.requests.limit.seasonsLabel': defineMessage({
+    id: 'users.requests.limit.seasonsLabel',
+    message: 'Seasons a week for {kind}',
+  }),
+  'users.requests.limit.invalid': defineMessage({
+    id: 'users.requests.limit.invalid',
+    message: 'Enter a whole number from 1 to {max}, or tick No limit.',
+  }),
+  'users.requests.pending': defineMessage({
+    id: 'users.requests.pending',
+    message: 'Media types a Requester can be given',
+  }),
+  'users.requests.unit.perWeek': defineMessage({
+    id: 'users.requests.unit.perWeek',
+    message: 'a week',
+  }),
+  'users.requests.unit.seasonsPerWeek': defineMessage({
+    id: 'users.requests.unit.seasonsPerWeek',
+    message: '{count, plural, one {season a week} other {seasons a week}}',
+  }),
+  'users.requests.setupNeeded': defineMessage({
+    id: 'users.requests.setupNeeded',
+    message: 'Not set up yet: {kinds}. Choose a folder and profile in',
+  }),
+  'users.requests.setupLink': defineMessage({
+    id: 'users.requests.setupLink',
+    message: 'Settings → General → Requests',
+  }),
+  'users.requests.edit': defineMessage({
+    id: 'users.requests.edit',
+    message: 'Edit requests',
+  }),
+  'users.requests.editTitle': defineMessage({
+    id: 'users.requests.editTitle',
+    message: 'Request limits for {username}',
+  }),
+  'users.requests.editSubmit': defineMessage({
+    id: 'users.requests.editSubmit',
+    message: 'Save',
+  }),
+  'users.requests.makeTitle': defineMessage({
+    id: 'users.requests.makeTitle',
+    message: 'Make {username} a Requester',
+  }),
+  'users.requests.makeSubmit': defineMessage({
+    id: 'users.requests.makeSubmit',
+    message: 'Make Requester',
+  }),
+  'users.requests.signsOut': defineMessage({
+    id: 'users.requests.signsOut',
+    message: 'Changing {username} to Requester signs them out of every session.',
+  }),
+  'users.requests.makeSelfTitle': defineMessage({
+    id: 'users.requests.makeSelfTitle',
+    message: 'Make yourself a Requester',
+  }),
+  'users.requests.signsSelfOut': defineMessage({
+    id: 'users.requests.signsSelfOut',
+    message:
+      'This signs you out. Signed in again, you can only request titles and follow your requests.',
+  }),
+  'users.requests.failed': defineMessage({
+    id: 'users.requests.failed',
+    message: 'Request limits not saved for {username}',
+  }),
+  'users.requests.subject': defineMessage({
+    id: 'users.requests.subject',
+    message: 'the request limits',
+  }),
+  'users.requests.saved': defineMessage({
+    id: 'users.requests.saved',
+    message: 'Saved request limits for {username}.',
+  }),
+  'requests.beta.label': defineMessage({
+    id: 'requests.beta.label',
+    message: 'Requests (beta)',
+  }),
+  'requests.beta.hint': defineMessage({
+    id: 'requests.beta.hint',
+    message:
+      'Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing.',
+  }),
+  'requests.off': defineMessage({
+    id: 'requests.off',
+    message: 'Requests are switched off. Ask your admin.',
+  }),
+  'requests.defaults.title': defineMessage({
+    id: 'requests.defaults.title',
+    message: 'Requests',
+  }),
+  'requests.defaults.description': defineMessage({
+    id: 'requests.defaults.description',
+    message:
+      'Where requested titles are filed and which quality profile they get. Both must be set before anyone can request a media type.',
+  }),
+  'requests.defaults.pending': defineMessage({
+    id: 'requests.defaults.pending',
+    message: 'Request defaults',
+  }),
+  'requests.defaults.unset': defineMessage({
+    id: 'requests.defaults.unset',
+    message: 'Not set',
+  }),
+  'requests.defaults.sameAs': defineMessage({
+    id: 'requests.defaults.sameAs',
+    message: 'Same as {kind}',
+  }),
+  'requests.variant.anime.name': defineMessage({
+    id: 'requests.variant.anime.name',
+    message: 'anime',
+  }),
+  'requests.variant.anime.title': defineMessage({
+    id: 'requests.variant.anime.title',
+    message: 'Anime (optional)',
+  }),
+  'requests.variant.anime.rootFolder.label': defineMessage({
+    id: 'requests.variant.anime.rootFolder.label',
+    message: 'Root folder for anime',
+  }),
+  'requests.variant.anime.profile.label': defineMessage({
+    id: 'requests.variant.anime.profile.label',
+    message: 'Quality profile for anime',
+  }),
+  'requests.defaults.rootFolder.label': defineMessage({
+    id: 'requests.defaults.rootFolder.label',
+    message: 'Root folder for {kind}',
+  }),
+  'requests.defaults.profile.label': defineMessage({
+    id: 'requests.defaults.profile.label',
+    message: 'Quality profile for {kind}',
+  }),
+  'requests.defaults.save': defineMessage({
+    id: 'requests.defaults.save',
+    message: 'Save request defaults',
+  }),
+  'requests.defaults.saved': defineMessage({
+    id: 'requests.defaults.saved',
+    message: 'Request defaults saved.',
+  }),
+  'requests.defaults.save.failed': defineMessage({
+    id: 'requests.defaults.save.failed',
+    message: 'Request defaults not saved for {kind}',
+  }),
+  'requests.defaults.save.subject': defineMessage({
+    id: 'requests.defaults.save.subject',
+    message: 'Request defaults',
+  }),
+  'requests.all.title': defineMessage({
+    id: 'requests.all.title',
+    message: 'Requests',
+  }),
+  'requests.all.pending': defineMessage({
+    id: 'requests.all.pending',
+    message: 'Requests',
+  }),
+  'requests.all.caption': defineMessage({
+    id: 'requests.all.caption',
+    message: "Everyone's requests",
+  }),
+  'requests.all.empty': defineMessage({
+    id: 'requests.all.empty',
+    message: 'No requests yet.',
+  }),
+  'requests.all.column.person': defineMessage({
+    id: 'requests.all.column.person',
+    message: 'Person',
   }),
 } as const
 

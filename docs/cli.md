@@ -352,12 +352,14 @@ instead of prompting; a password is never a command-line argument.
 
 ### Requests
 
+Requests are a beta and start switched off (`solarr request enable` / `solarr request disable`).
 What a requester may ask for is given as `KIND=LIMIT`: `KIND` is `movie`,
 `series` or `audiobook`, `LIMIT` how many a week, `unlimited` or `off`. A kind
 left out gets its default when the account is added, and keeps its allowance
 when it is changed. `off` keeps the limit for when the kind is allowed again.
 
 ```bash
+solarr request enable                     # turn requests on (disable turns them off)
 solarr user add sam --role requester --request movie=2 --request series=off
 solarr user set-requests sam series=4
 solarr request list                       # who asked for what, and its status

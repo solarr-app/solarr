@@ -18,6 +18,16 @@ import { audiobooks } from './audiobooks.mjs'
 import { fileOrganization } from './file-organization.mjs'
 import { identifiers } from './identifiers.mjs'
 import { cleanupReview } from './cleanup-review.mjs'
+import {
+  requestCalendar,
+  requesterForm,
+  requesterLibraryLink,
+  requests,
+  requestsAdmin,
+  requestsOff,
+  requestTitle,
+} from './requester.mjs'
+import { UNAVAILABLE_READ } from './requester-fixture.mjs'
 import { stack } from './journeys.mjs'
 import { transportRecovery } from './transport.mjs'
 import {
@@ -2277,12 +2287,24 @@ async function roleAccess(page) {
     admin: ['library.manage', 'library.read', 'settings.manage', 'users.manage'],
     editor: ['library.manage', 'library.read'],
     viewer: ['library.read'],
+    requester: [],
   }[role]
   if (expected === undefined) throw new Error(`unknown role ${role}`)
   for (const permission of ['users.manage', 'settings.manage', 'library.manage', 'library.read']) {
     if (session.permissions.includes(permission) !== expected.includes(permission)) {
       throw new Error(`${role} session ${expected.includes(permission) ? 'lacks' : 'has'} ${permission}`)
     }
+  }
+  if (session.permissions.includes('requests.own') !== (role === 'requester')) {
+    throw new Error(`${role} session holds ${session.permissions.join(', ')}`)
+  }
+  if (role === 'requester') {
+    // The library's pages, settings among them, are not there for a Requester.
+    for (const path of ['/settings', '/settings/tags', '/library']) {
+      await open(page, `${stack.solarr}${path}`)
+      await page.getByRole('heading', { level: 1, name: 'Not found', exact: true }).waitFor()
+    }
+    return { role, permissions: session.permissions, usersSection: false, addTag: false }
   }
   await open(page, `${stack.solarr}/settings`)
   const usersLink = page.getByRole('link', { name: /^Users / })
@@ -3744,6 +3766,13 @@ async function runSmoke(page) {
     'file-organization': () => fileOrganization(page, outDirectory),
     audiobooks: () => audiobooks(page, outDirectory),
     'cleanup-review': () => cleanupReview(page, outDirectory),
+    requests: () => requests(page, outDirectory),
+    'request-title': () => requestTitle(page, outDirectory),
+    'request-calendar': () => requestCalendar(page, outDirectory),
+    'requester-library-link': () => requesterLibraryLink(page, outDirectory),
+    'requester-form': () => requesterForm(page, outDirectory),
+    'requests-admin': () => requestsAdmin(page, outDirectory),
+    'requests-off': () => requestsOff(page, outDirectory),
     keyboard: () => {
       if (!process.env.WEB_VERIFY_LIBRARY) throw new Error('smoke keyboard needs WEB_VERIFY_LIBRARY')
       return keyboard(page, `${process.env.WEB_VERIFY_LIBRARY}/keyboard-only`)
@@ -3883,6 +3912,8 @@ page.on('pageerror', (error) => {
 // failure rather than console noise nobody reads.
 const serverErrors = []
 page.on('response', (response) => {
+  // The requester checks fail a stubbed source on purpose.
+  if (response.status() === 503 && UNAVAILABLE_READ.test(response.url())) return
   if (response.status() >= 500) serverErrors.push({ status: response.status(), url: response.url() })
 })
 

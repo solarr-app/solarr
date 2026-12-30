@@ -116,8 +116,16 @@ test('a media kind switching asks again for every read that depends on kinds', (
     ['blocklist'],
     ['naming'],
     ['metadata-search'],
+    ['requests'],
     ['quality-profiles'],
     ['providers', 'metadata-provider'],
+  ])
+})
+
+test('requests switching asks again for the switch and the session', () => {
+  expect(changeQueryKeys({ key: null, owner: null, scope: 'requests', seq: 2 })).toEqual([
+    ['requests', 'enabled'],
+    ['session'],
   ])
 })
 

@@ -12,6 +12,7 @@ export type SectionRoute =
   | '/import'
   | '/library'
   | '/queue'
+  | '/requests'
   | '/settings'
   | '/system'
   | '/unused-downloads'
@@ -33,6 +34,8 @@ export type NavigationSection = {
 
 export type NavigationOptions = {
   includeComponentStates?: boolean
+  /** Include the admin Requests section once a Requester or a request exists. */
+  includeRequests?: boolean
 }
 
 /**
@@ -61,6 +64,16 @@ export function navigationSections(options: NavigationOptions = {}): readonly Na
       to: '/queue',
     },
     { id: 'cleanup', labelKey: 'nav.cleanup', to: '/cleanup' },
+    ...(options.includeRequests
+      ? [
+          {
+            id: 'requests',
+            labelKey: 'nav.requests',
+            permission: 'requests.view',
+            to: '/requests',
+          } satisfies NavigationSection,
+        ]
+      : []),
     { id: 'settings', labelKey: 'nav.settings', permission: 'settings.manage', to: '/settings' },
     { id: 'system', labelKey: 'nav.system', to: '/system' },
   ]
@@ -75,9 +88,17 @@ export function navigationSections(options: NavigationOptions = {}): readonly Na
 }
 
 /** Development builds also show the component gallery; a release does not. */
-export function defaultNavigationSections(): readonly NavigationSection[] {
-  return navigationSections({ includeComponentStates: import.meta.env.DEV })
+export function defaultNavigationSections(
+  options: Omit<NavigationOptions, 'includeComponentStates'> = {},
+): readonly NavigationSection[] {
+  return navigationSections({ ...options, includeComponentStates: import.meta.env.DEV })
 }
+
+/** All a Requester is offered; their own pages, not the operator's loop. */
+const requesterSections: readonly NavigationSection[] = [
+  { id: 'requests', labelKey: 'nav.requests', to: '/requests' },
+  { id: 'calendar', labelKey: 'nav.calendar', to: '/calendar' },
+]
 
 /**
  * The sections a role can use (ADR-0054).
@@ -89,7 +110,11 @@ export function defaultNavigationSections(): readonly NavigationSection[] {
 export function permittedSections(
   sections: readonly NavigationSection[],
   permissions: readonly Permission[],
+  options: { requestsEnabled?: boolean } = {},
 ): readonly NavigationSection[] {
+  if (permissions.includes('requests.own')) {
+    return options.requestsEnabled === false ? [] : requesterSections
+  }
   return sections.filter(
     (section) => section.permission === undefined || permissions.includes(section.permission),
   )

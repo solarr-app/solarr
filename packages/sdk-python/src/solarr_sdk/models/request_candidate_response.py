@@ -8,6 +8,10 @@ from attrs import field as _attrs_field
 
 from ..types import UNSET, Unset
 
+if TYPE_CHECKING:
+    from ..models.request_holding_response import RequestHoldingResponse
+
+
 T = TypeVar("T", bound="RequestCandidateResponse")
 
 
@@ -18,6 +22,7 @@ class RequestCandidateResponse:
         abridged (bool | None):
         authors (list[str]):
         has_poster (bool):
+        holding (None | RequestHoldingResponse):
         kind (str):
         namespace (str):
         narrators (list[str]):
@@ -31,6 +36,7 @@ class RequestCandidateResponse:
     abridged: bool | None
     authors: list[str]
     has_poster: bool
+    holding: None | RequestHoldingResponse
     kind: str
     namespace: str
     narrators: list[str]
@@ -42,12 +48,20 @@ class RequestCandidateResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
+
         abridged: bool | None
         abridged = self.abridged
 
         authors = self.authors
 
         has_poster = self.has_poster
+
+        holding: dict[str, Any] | None
+        if isinstance(self.holding, RequestHoldingResponse):
+            holding = self.holding.to_dict()
+        else:
+            holding = self.holding
 
         kind = self.kind
 
@@ -73,6 +87,7 @@ class RequestCandidateResponse:
                 "abridged": abridged,
                 "authors": authors,
                 "has_poster": has_poster,
+                "holding": holding,
                 "kind": kind,
                 "namespace": namespace,
                 "narrators": narrators,
@@ -88,6 +103,8 @@ class RequestCandidateResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
+
         d = dict(src_dict)
 
         def _parse_abridged(data: object) -> bool | None:
@@ -100,6 +117,21 @@ class RequestCandidateResponse:
         authors = cast(list[str], d.pop("authors"))
 
         has_poster = d.pop("has_poster")
+
+        def _parse_holding(data: object) -> None | RequestHoldingResponse:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                holding_type_0 = RequestHoldingResponse.from_dict(data)
+
+                return holding_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | RequestHoldingResponse, data)
+
+        holding = _parse_holding(d.pop("holding"))
 
         kind = d.pop("kind")
 
@@ -126,6 +158,7 @@ class RequestCandidateResponse:
             abridged=abridged,
             authors=authors,
             has_poster=has_poster,
+            holding=holding,
             kind=kind,
             namespace=namespace,
             narrators=narrators,

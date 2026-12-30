@@ -12,8 +12,9 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 
 import { hostBaseUrl } from './deployment'
-import { installHostErrors, retryTransient } from './host-error'
+import { codedRefusal, installHostErrors, retryTransient } from './host-error'
 import { changeQueryKeys } from './live'
+import { requestsEnabledKey } from './queries'
 
 import { recordSubmittedSearch } from './submitted-searches'
 import { providerOperations, type ProviderKind } from './providers'
@@ -28,10 +29,12 @@ import {
   toFormatTest,
   toInstanceTest,
   toMediaKind,
+  toOwnRequest,
   toPluginInstance,
   toQualityProfile,
   toQueueRow,
   toRemovedAcquisition,
+  toRequestDefaults,
   toRootFolder,
   toSearchOperation,
   toTargetDetail,
@@ -48,6 +51,7 @@ import {
   type InstanceTestResult,
   type MediaKindRow,
   type MetadataCandidate,
+  type OwnRequest,
   type PluginInstanceRow,
   type QualityProfileRow,
   type QueueRow,
@@ -86,6 +90,7 @@ import {
   previewManualImport,
   previewFileOrganization,
   refreshTarget,
+  requestTitle,
   runManualImport,
   retryAcquisition,
   retryFileOrganization,
@@ -103,6 +108,8 @@ import {
   unblockReleases,
   updateCustomFormat,
   updateQualityProfile,
+  updateRequestDefaults,
+  updateRequestsEnabled,
   createTag,
   updateQualitySizes,
   removeTag,
@@ -1972,6 +1979,120 @@ export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, Med
       const notice = { key: null, owner: null, scope: 'media-kinds', seq: 0 }
       for (const queryKey of changeQueryKeys(notice))
         void queryClient.invalidateQueries({ queryKey })
+    },
+    retry: false,
+  })
+}
+
+/**
+ * Switch requests on or off for this host.
+ *
+ * Invalidates the same keys the change-feed notice names, so the current tab
+ * updates immediately even when the feed is down.
+ */
+export function useSwitchRequests(): UseMutationResult<boolean, Error, boolean> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (enabled: boolean): Promise<boolean> =>
+      (await updateRequestsEnabled({ ...writing(), body: { enabled } })).data.enabled,
+    onSuccess: (saved) => {
+      queryClient.setQueryData<boolean>(requestsEnabledKey, saved)
+      if (!saved) {
+        queryClient.removeQueries({
+          predicate: (query) => query.queryKey[0] === 'requests' && query.queryKey[1] !== 'enabled',
+        })
+      }
+      const notice = { key: null, owner: null, scope: 'requests', seq: 0 }
+      for (const queryKey of changeQueryKeys(notice))
+        void queryClient.invalidateQueries({ queryKey })
+    },
+    retry: false,
+  })
+}
+
+export type TitleRequestInput = {
+  kind: string
+  namespace: string
+  value: string
+  parts: readonly string[]
+}
+
+/**
+ * Ask for a movie, audiobook or one or more TV seasons as a Requester.
+ *
+ * On `already_available` (a stale page), the title read is invalidated so the
+ * page refreshes to show what is already there.
+ */
+export function useRequestTitle(): UseMutationResult<
+  readonly OwnRequest[],
+  Error,
+  TitleRequestInput
+> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: TitleRequestInput): Promise<readonly OwnRequest[]> =>
+      (
+        await requestTitle({
+          ...writing(),
+          body: {
+            kind: input.kind,
+            namespace: input.namespace,
+            parts: [...input.parts],
+            value: input.value,
+          },
+        })
+      ).data.map(toOwnRequest),
+    onError: (error) => {
+      if (codedRefusal(error, 'already_available') !== null) {
+        void queryClient.invalidateQueries({ queryKey: ['requests'] })
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['requests'] })
+    },
+    retry: false,
+  })
+}
+
+export type RequestDefaultsInput = {
+  kind: string
+  /** Set for the pair of one variant of the media type. */
+  variant?: string | undefined
+  rootFolderKey: string | null
+  profileKey: string | null
+}
+
+/** A save of request defaults that failed, and the pair it failed on. */
+export type RequestDefaultsError = Error & { failed: RequestDefaultsInput }
+
+/**
+ * Save the root folder and quality profile of each changed pair, one after the
+ * other. The first failure ends it; `onSaved` has heard of the pairs before it.
+ */
+export function useUpdateRequestDefaults(
+  onSaved: (input: RequestDefaultsInput) => void,
+): UseMutationResult<void, RequestDefaultsError, readonly RequestDefaultsInput[]> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (inputs: readonly RequestDefaultsInput[]): Promise<void> => {
+      for (const input of inputs) {
+        try {
+          const answer = await updateRequestDefaults({
+            ...writing(),
+            body: {
+              kind: input.kind,
+              profile_key: input.profileKey,
+              root_folder_key: input.rootFolderKey,
+              ...(input.variant === undefined ? {} : { variant: input.variant }),
+            },
+          })
+          queryClient.setQueryData(['requests', 'defaults'], answer.data.map(toRequestDefaults))
+        } catch (error) {
+          // The same error object, so that a refused session is still noticed.
+          throw Object.assign(error as Error, { failed: input })
+        }
+        onSaved(input)
+      }
     },
     retry: false,
   })

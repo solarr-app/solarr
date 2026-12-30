@@ -1,10 +1,16 @@
 import { useInterfacePreferences, useSavePreferences } from '../api/preferences'
-import type { InterfacePreferences, MutableNotice, StartPage, Weekday } from '../api/queries'
+import {
+  type InterfacePreferences,
+  type MutableNotice,
+  type StartPage,
+  type Weekday,
+} from '../api/queries'
 import type { MessageKey } from '../i18n/catalog'
 import { useI18n, useTranslate } from '../i18n/i18n-context'
 import { formattingLocale } from '../i18n/locales'
 import { firstWeekday } from '../routing/search'
 import { noDateDisplay, type DateDisplay } from '../i18n/dates'
+import { usePermission } from '../shell/permissions'
 import { Checkbox, EmptyState, Panel, Select } from '../ui'
 import { WriteState } from './write-state'
 
@@ -30,20 +36,26 @@ const noticeKeys: Readonly<Record<MutableNotice, MessageKey>> = {
  * may change its own. How each page is arranged is not chosen here: pages
  * remember what the reader last chose on them (ADR-0068). Theme and density sit beside these on Preferences but
  * stay per browser; the sidebar fold is the sidebar's own.
+ *
+ * A Requester has one start page and no activity notices, so neither is asked.
  */
 export function InterfacePage() {
   const t = useTranslate()
   const preferences = useInterfacePreferences()
+  const requester = usePermission('requests.own')
   return (
-    <Panel description={t('interface.description')} title={t('interface.title')}>
+    <Panel
+      description={t(requester ? 'interface.description.requester' : 'interface.description')}
+      title={t('interface.title')}
+    >
       {preferences === null ? (
         <EmptyState description={t('interface.noAccount')} title={t('interface.title')} />
       ) : (
         <div className="grid gap-6">
-          <StartPageChoice preferences={preferences} />
+          {requester ? null : <StartPageChoice preferences={preferences} />}
           <FirstDayChoice preferences={preferences} />
           <DateChoices preferences={preferences} />
-          <NoticeChoices preferences={preferences} />
+          {requester ? null : <NoticeChoices preferences={preferences} />}
         </div>
       )}
     </Panel>

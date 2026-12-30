@@ -17,6 +17,7 @@ import { AppShell, SignInFrame } from './app-shell'
 import { PageActions, usePageTabTitle } from './page-title'
 import { navigationSections, permittedSections } from './navigation'
 import { sidebarStorageKey } from './sidebar-preference'
+import { sectionIcons } from './nav'
 
 beforeAll(() => loadCatalog('en-XA'))
 
@@ -1174,6 +1175,24 @@ test('an editor is offered adding and importing but not settings', () => {
   expect(permittedSections(fullModel, sessionFor('admin').permissions)).toEqual(fullModel)
 })
 
+test('Requests appears in operator navigation only when enabled and requests.view is held', () => {
+  const withRequests = navigationSections({ includeRequests: true })
+  expect(
+    permittedSections(withRequests, sessionFor('admin').permissions).map((section) => section.id),
+  ).toContain('requests')
+  expect(
+    permittedSections(withRequests, sessionFor('editor').permissions).map((section) => section.id),
+  ).not.toContain('requests')
+  expect(
+    permittedSections(withRequests, sessionFor('viewer').permissions).map((section) => section.id),
+  ).not.toContain('requests')
+  expect(
+    permittedSections(navigationSections(), sessionFor('admin').permissions).map(
+      (section) => section.id,
+    ),
+  ).not.toContain('requests')
+})
+
 function TabTitle() {
   return <output data-testid="tab-title">{usePageTabTitle()}</output>
 }
@@ -1191,4 +1210,9 @@ test('the palette tells two recordings of a book apart by who reads them', async
 
   expect(await screen.findByRole('option', { name: /Read by Scott Brick/ })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: /Read by Simon Vance/ })).toBeInTheDocument()
+})
+
+test('no two menu entries share an icon', () => {
+  const icons = Object.values(sectionIcons).filter((name) => name !== 'settings')
+  expect(new Set(icons).size).toBe(icons.length)
 })

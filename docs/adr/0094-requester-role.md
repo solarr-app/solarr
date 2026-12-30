@@ -10,8 +10,8 @@
 ## Context
 
 A household member should be able to ask for a title and follow what became of
-it, without another request application and without seeing titles the admin
-keeps private.
+it, without another request application and without being able to browse the
+library.
 
 ## Decision
 
@@ -23,10 +23,13 @@ keeps private.
   needs a signed-in account. `requests.view` lists everyone's requests.
 - **One write.** The source is asked first, with no lock held. Permission,
   limit, the title, its monitoring and the rows then change in one host write.
-  Media type, defaults and limit are decided before the library is looked at.
-  Whatever the held title itself rules out, such as one that is ambiguous,
-  numbered differently or being removed, is refused after that look, uncounted.
-  Accepted: the answer is the same for all of them.
+  What is complete is refused as already available before the limit is looked
+  at. Whatever else the held title rules out, such as one that is ambiguous,
+  numbered differently or being removed, is refused uncounted, with the same
+  answer for all of them.
+- **The admin chooses where titles go**, one root folder and quality profile per
+  media type. A variant its module names, anime of TV, may have a pair of its
+  own; it decides only where a new title is added.
 - **Plain columns.** A request keeps the title's owner and key, not a foreign
   key to its row, which every refresh replaces. It also keeps the source ids,
   title and year, so a removed title can still be named.
@@ -34,21 +37,32 @@ keeps private.
   never do. A refusal gives a code and a fixed sentence, the log the reason.
 - **Statuses are not stored.** They are read from library, download and import
   state each time.
-- **Apart from the library.** Search, title and poster answers come from the
-  sources alone, so they never say what is held. They are cached apart from the
-  library's, the posters within 256 MB, so requesters cannot fill its caches.
-  How long an answer takes is not guarded: whoever measures it may learn
-  something, which a household can live with.
+- **Available is shown, the library is not.** Search and title pages say whether
+  a title or season has its files, as Seerr does: hiding it made people spend
+  requests on what was already there, and requesting a title told them anyway.
+  They never answer an address, folder, profile or person, nor list what is held.
+- **Apart from the library's caches.** What requesters look up is cached apart,
+  the posters within 256 MB, so they cannot fill the library's caches.
+- **Beta behind a host switch.** `requests.enabled` starts off on new and
+  upgraded hosts alike. While off, every `/api/v1/requests` route except
+  `GET`/`PUT /api/v1/requests/enabled` refuses with 403 (`requests_off`) after
+  its permission check, no account can be made a Requester, and existing
+  Requesters keep their data and session while seeing only that requests are
+  switched off.
 
 ## Alternatives considered
 
 - **Filtering the existing pages** for this role. Over 80 routes, and each later
-  one, would need filtering, and one missed reveals a private title.
+  one, would need filtering, and one missed shows files, folders or activity.
+- **A private switch per root folder**, to keep "available" to folders everybody
+  may open. Not built: the admin already chooses where requested titles go, so it
+  concerns only titles held elsewhere before. Wait for someone who needs it.
 - **A tag per person.** Tags hold no dates or limits, and everybody who reads
   the library sees them.
 
 ## Consequences
 
 - The role has pages and models of its own to keep.
-- A request for a title in a private folder answers "available".
+- A title in a folder that not everybody may open in the media server reads
+  "available" to all. Linked media server accounts could answer per person later.
 - The Sonarr and Radarr compatible APIs are unchanged.

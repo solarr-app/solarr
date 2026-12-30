@@ -292,18 +292,20 @@ export function AppShell({
         >
           {isWide ? null : (
             <>
-              <Drawer
-                closeLabel={t('shell.closeNavigation')}
-                label={t('shell.primaryNavigation')}
-                triggerLabel={t('shell.openNavigation')}
-              >
-                {(close) => (
-                  <div className="grid gap-6 p-4">
-                    <Brand onNavigate={close} />
-                    <Nav onNavigate={close} sections={model} />
-                  </div>
-                )}
-              </Drawer>
+              {model.length === 0 ? null : (
+                <Drawer
+                  closeLabel={t('shell.closeNavigation')}
+                  label={t('shell.primaryNavigation')}
+                  triggerLabel={t('shell.openNavigation')}
+                >
+                  {(close) => (
+                    <div className="grid gap-6 p-4">
+                      <Brand onNavigate={close} />
+                      <Nav onNavigate={close} sections={model} />
+                    </div>
+                  )}
+                </Drawer>
+              )}
               <Brand mark />
             </>
           )}

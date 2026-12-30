@@ -32,6 +32,7 @@ export const sectionIcons: Record<string, IconName> = {
   'component-states': 'settings',
   import: 'folder',
   library: 'library',
+  requests: 'bookmark',
   settings: 'settings',
   system: 'server',
   wanted: 'wanted',
@@ -63,6 +64,7 @@ function covering(section: NavigationSection, pathname: string): boolean {
 export function Nav({ collapsed = false, onNavigate, sections }: NavProps) {
   const t = useTranslate()
   const pathname = useLocation({ select: (location) => location.pathname })
+  if (sections.length === 0) return null
   return (
     <nav aria-label={t('shell.primaryNavigation')} className="min-w-0">
       <ul className="grid list-none gap-0.5 p-0">

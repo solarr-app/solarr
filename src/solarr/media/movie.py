@@ -317,6 +317,9 @@ class MovieModule(VideoContentClassifier):
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         return None
 
+    def request_variant(self, metadata: MetadataResult) -> str | None:
+        return None
+
     def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
         default = self._default_key(target)
         return () if part is not None or default is None else (default,)

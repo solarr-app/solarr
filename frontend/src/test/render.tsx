@@ -59,6 +59,8 @@ export function sessionFor(role: Role, username = role === 'admin' ? 'admin' : r
     setupRequired: false,
     user: { id: role === 'admin' ? 1 : role === 'editor' ? 2 : 3, role, username },
     preferences: { libraryLayout: null },
+    showsRequests: false,
+    requestsEnabled: true,
   }
 }
 
@@ -125,6 +127,8 @@ export function renderApp(ui: ReactNode, options: RenderOptions = {}): RenderRes
     '/login',
     '/preferences',
     '/queue',
+    '/requests',
+    '/requests/$kind/$namespace/$value',
     '/settings',
     '/settings/connect',
     '/settings/download-clients',

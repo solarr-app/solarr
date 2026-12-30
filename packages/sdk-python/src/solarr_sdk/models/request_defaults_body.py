@@ -13,17 +13,20 @@ T = TypeVar("T", bound="RequestDefaultsBody")
 
 @_attrs_define
 class RequestDefaultsBody:
-    """Both choices of one media type; null clears the one it names.
+    """Both choices of one media type, or of one variant of it; null clears the
+    one it names.
 
-    Attributes:
-        kind (str):
-        profile_key (None | str):
-        root_folder_key (None | str):
+        Attributes:
+            kind (str):
+            profile_key (None | str):
+            root_folder_key (None | str):
+            variant (None | str | Unset):
     """
 
     kind: str
     profile_key: None | str
     root_folder_key: None | str
+    variant: None | str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         kind = self.kind
@@ -34,6 +37,12 @@ class RequestDefaultsBody:
         root_folder_key: None | str
         root_folder_key = self.root_folder_key
 
+        variant: None | str | Unset
+        if isinstance(self.variant, Unset):
+            variant = UNSET
+        else:
+            variant = self.variant
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -43,6 +52,8 @@ class RequestDefaultsBody:
                 "root_folder_key": root_folder_key,
             }
         )
+        if variant is not UNSET:
+            field_dict["variant"] = variant
 
         return field_dict
 
@@ -65,10 +76,20 @@ class RequestDefaultsBody:
 
         root_folder_key = _parse_root_folder_key(d.pop("root_folder_key"))
 
+        def _parse_variant(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        variant = _parse_variant(d.pop("variant", UNSET))
+
         request_defaults_body = cls(
             kind=kind,
             profile_key=profile_key,
             root_folder_key=root_folder_key,
+            variant=variant,
         )
 
         return request_defaults_body

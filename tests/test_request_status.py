@@ -21,7 +21,7 @@ from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
 from solarr.media.movie import MovieModule
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
-from solarr.requests.status import RequestState, RequestStatus, RequestStatusService
+from solarr.requests.status import Holding, RequestState, RequestStatus, RequestStatusService
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.import_journal import ImportJournalStore, JournalPart
 from solarr.storage.metadata import TargetMetadataStore
@@ -519,3 +519,104 @@ def test_a_shared_read_that_fails_fails_the_call(
     with pytest.raises(ValueError, match="unreadable"):
         _service(host).of([film])
     assert not [record for record in caplog.records if record.name == "solarr.requests.status"]
+
+
+@dataclass(frozen=True)
+class _Held:
+    result: Callable[[], MetadataResult]
+    files: tuple[str, ...]
+    #: The season asked about beside the whole title, by number.
+    season: int | None = None
+    #: None: no mark at all.
+    expected: Holding | None = None
+    incomplete: bool = False
+
+
+_HELD = {
+    "film": _Held(a_film, ("Film 78",), expected=Holding("available", False, 1, 1)),
+    "film, no file": _Held(a_film, ()),
+    "film, file before its release": _Held(
+        lambda: a_film(digital_release=FUTURE),
+        ("Film 78",),
+        expected=Holding("available", False, 1, 1),
+    ),
+    "book": _Held(a_book, ("The Book",), expected=Holding("available", False, 1, 1)),
+    "book, incomplete": _Held(a_book, ("The Book",), incomplete=True),
+    "season": _Held(
+        lambda: a_show({1: (OLD, OLD)}),
+        ("S01E01", "S01E02"),
+        1,
+        Holding("available", False, 2, 2),
+    ),
+    "season, one of several missing": _Held(
+        lambda: a_show({1: (OLD, OLD, OLD)}),
+        ("S01E01", "S01E02"),
+        1,
+        Holding("partly_available", False, 2, 3),
+    ),
+    "season, so far": _Held(
+        lambda: a_show(_AIRING), ("S01E01",), 1, Holding("available", True, 1, 2)
+    ),
+    "season, only specials": _Held(lambda: a_show({0: (OLD,), 1: (OLD,)}), ("S00E01",), 1),
+}
+
+
+@pytest.mark.parametrize("name", _HELD)
+def test_holdings_follow_the_same_rule_as_requests(host: Host, name: str) -> None:
+    case = _HELD[name]
+    result = case.result()
+    target = host.add(result)
+    for label in case.files:
+        host.has_file(target, label, incomplete=case.incomplete)
+    parts: tuple[str | None, ...] = (None,)
+    if case.season is not None:
+        parts = (None, host.seasons(result)[case.season])
+
+    holdings = _service(host).holdings({target: parts})
+
+    expected = {} if case.expected is None else {(target, part): case.expected for part in parts}
+    assert holdings == expected
+
+
+def test_a_whole_series_is_marked_over_all_its_seasons(host: Host) -> None:
+    show = a_show()
+    target = host.add(show)
+    season = host.seasons(show)
+    parts = (None, season[1], season[2], season[3])
+    host.has_file(target, "S00E01")
+    host.has_file(target, "S01E01")
+    host.has_file(target, "S01E02")
+
+    assert _service(host).holdings({target: parts}) == {
+        (target, None): Holding("partly_available", False, 2, 5),
+        (target, season[1]): Holding("available", False, 2, 2),
+    }
+
+    host.has_file(target, "S02E01")
+    host.has_file(target, "S02E02")
+
+    assert _service(host).holdings({target: parts}) == {
+        (target, None): Holding("available", True, 4, 5),
+        (target, season[1]): Holding("available", False, 2, 2),
+        (target, season[2]): Holding("available", False, 2, 2),
+    }
+
+
+def test_a_title_that_cannot_be_marked_is_left_out(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    film = host.add(a_film())
+    host.has_file(film, "Film 78")
+    book = host.add(a_book())
+    host.has_file(book, "The Book")
+    gone = LibraryTarget("movie", "no-such-title")
+
+    def broken(*args: object) -> None:
+        raise ValueError("unreadable")
+
+    monkeypatch.setattr(MovieModule, "requested_items", broken)
+
+    holdings = _service(host).holdings({film: (None,), book: (None,), gone: (None,)})
+
+    assert set(holdings) == {(book, None)}
+    assert _service(host).holdings({}) == {}

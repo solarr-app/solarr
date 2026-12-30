@@ -226,6 +226,7 @@ from .naming_preview_response_values import NamingPreviewResponseValues
 from .naming_scheme_response import NamingSchemeResponse
 from .naming_settings_response import NamingSettingsResponse
 from .naming_token_response import NamingTokenResponse
+from .new_requester_response import NewRequesterResponse
 from .notice_preferences_patch import NoticePreferencesPatch
 from .notice_preferences_patch_muted_type_0_item import (
     NoticePreferencesPatchMutedType0Item,
@@ -299,8 +300,13 @@ from .request_candidate_response import RequestCandidateResponse
 from .request_date_response import RequestDateResponse
 from .request_defaults_body import RequestDefaultsBody
 from .request_defaults_response import RequestDefaultsResponse
+from .request_holding_response import RequestHoldingResponse
+from .request_holding_response_status import RequestHoldingResponseStatus
+from .request_variant_defaults_response import RequestVariantDefaultsResponse
 from .requestable_part_response import RequestablePartResponse
 from .requestable_title_response import RequestableTitleResponse
+from .requests_enabled_body import RequestsEnabledBody
+from .requests_enabled_response import RequestsEnabledResponse
 from .resolution_response import ResolutionResponse
 from .resolve_body import ResolveBody
 from .resolved_claim_response import ResolvedClaimResponse
@@ -614,6 +620,7 @@ __all__ = (
     "NamingSchemeResponse",
     "NamingSettingsResponse",
     "NamingTokenResponse",
+    "NewRequesterResponse",
     "NoticePreferencesPatch",
     "NoticePreferencesPatchMutedType0Item",
     "NoticePreferencesResponse",
@@ -683,6 +690,11 @@ __all__ = (
     "RequestDateResponse",
     "RequestDefaultsBody",
     "RequestDefaultsResponse",
+    "RequestHoldingResponse",
+    "RequestHoldingResponseStatus",
+    "RequestsEnabledBody",
+    "RequestsEnabledResponse",
+    "RequestVariantDefaultsResponse",
     "ResolutionResponse",
     "ResolveBody",
     "ResolvedClaimResponse",

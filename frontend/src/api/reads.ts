@@ -29,10 +29,19 @@ import type {
   ItemGroupResponse,
   ItemRowResponse,
   LibraryRowResponse,
+  ListedRequestResponse,
   MediaKindResponse,
   MetadataAlternateTitleResponse,
   MetadataIdentifierResponse,
   MetadataRatingResponse,
+  OwnRequestResponse,
+  RemainingRequestsResponse,
+  RequestCandidateResponse,
+  RequestDateResponse,
+  RequestDefaultsResponse,
+  RequestHoldingResponse,
+  RequestablePartResponse,
+  RequestableTitleResponse,
   TargetMetadataResponse,
   WantedRowResponse,
   WantedTitleResponse,
@@ -1470,5 +1479,249 @@ export function toPage<TRow, TOut>(
     pageSize: page.page_size,
     pages: page.pages,
     total: page.total,
+  }
+}
+
+export type RequestStatus = OwnRequestResponse['status']
+
+/** How much of a requestable title or season is already in the library. */
+export type RequestHolding = {
+  status: RequestHoldingResponse['status']
+  soFar: boolean
+  files: number
+  items: number
+}
+
+/** One title or season requested by the signed-in Requester. */
+export type OwnRequest = {
+  id: number
+  kind: MediaKind
+  namespace: string
+  value: string
+  title: string
+  year: number | null
+  part: string | null
+  partLabel: string | null
+  requestedAt: string
+  status: RequestStatus
+  soFar: boolean
+  files: number
+  items: number
+  expected: string | null
+}
+
+/** One search result on the Requester's Requests page. */
+export type RequestCandidate = {
+  kind: MediaKind
+  namespace: string
+  value: string
+  title: string
+  year: number | null
+  originalTitle: string
+  overview: string
+  authors: readonly string[]
+  narrators: readonly string[]
+  abridged: boolean | null
+  hasPoster: boolean
+  holding: RequestHolding | null
+}
+
+/** One requestable part (e.g. a TV season) on a Requester's title page. */
+export type RequestablePart = {
+  key: string
+  kind: string
+  number: number | null
+  label: string
+  holding: RequestHolding | null
+}
+
+/** A title as a Requester sees it, built from metadata, availability and own requests. */
+export type RequestableTitle = {
+  kind: MediaKind
+  namespace: string
+  value: string
+  title: string
+  year: number | null
+  overview: string
+  genres: readonly string[]
+  runtimeMinutes: number | null
+  rating: number | null
+  authors: readonly string[]
+  narrators: readonly string[]
+  hasPoster: boolean
+  parts: readonly RequestablePart[] | null
+  requests: readonly OwnRequest[]
+  holding: RequestHolding | null
+}
+
+/** How many requests remain this week for one allowed media type. */
+export type RemainingRequests = {
+  kind: MediaKind
+  setUp: boolean
+  weeklyLimit: number | null
+  left: number | null
+}
+
+/** One dated entry on the Requester's calendar. */
+export type RequestDate = {
+  kind: MediaKind
+  namespace: string
+  value: string
+  title: string
+  year: number | null
+  part: string | null
+  partLabel: string | null
+  date: string
+  label: string | null
+  available: boolean
+}
+
+/** One request as an administrator sees it, with requester and library target. */
+export type ListedRequest = OwnRequest & {
+  username: string
+  owner: string | null
+  key: string | null
+}
+
+/** Host-wide root folder and quality profile defaults for one requestable media type. */
+export type RequestDefaultsRow = {
+  kind: MediaKind
+  rootFolderKey: string | null
+  profileKey: string | null
+  setUp: boolean
+  /** What a new Requester starts with for this media type. */
+  newRequester: { allowed: boolean; weeklyLimit: number | null }
+  /** Pairs of their own for some sorts of title; null takes the media type's. */
+  variants: readonly {
+    variant: string
+    rootFolderKey: string | null
+    profileKey: string | null
+  }[]
+}
+
+export function toRequestHolding(holding: RequestHoldingResponse | null): RequestHolding | null {
+  if (holding === null) return null
+  return {
+    files: holding.files,
+    items: holding.items,
+    soFar: holding.so_far,
+    status: holding.status,
+  }
+}
+
+export function toOwnRequest(row: OwnRequestResponse): OwnRequest {
+  return {
+    expected: row.expected,
+    files: row.files,
+    id: row.id,
+    items: row.items,
+    kind: row.kind,
+    namespace: row.namespace,
+    part: row.part,
+    partLabel: row.part_label,
+    requestedAt: row.requested_at,
+    soFar: row.so_far,
+    status: row.status,
+    title: row.title,
+    value: row.value,
+    year: row.year,
+  }
+}
+
+export function toRequestCandidate(row: RequestCandidateResponse): RequestCandidate {
+  return {
+    abridged: row.abridged,
+    authors: row.authors,
+    hasPoster: row.has_poster,
+    holding: toRequestHolding(row.holding),
+    kind: row.kind,
+    namespace: row.namespace,
+    narrators: row.narrators,
+    originalTitle: row.original_title,
+    overview: row.overview,
+    title: row.title,
+    value: row.value,
+    year: row.year,
+  }
+}
+
+export function toRequestablePart(row: RequestablePartResponse): RequestablePart {
+  return {
+    holding: toRequestHolding(row.holding),
+    key: row.key,
+    kind: row.kind,
+    label: row.label,
+    number: row.number,
+  }
+}
+
+export function toRequestableTitle(row: RequestableTitleResponse): RequestableTitle {
+  return {
+    authors: row.authors,
+    genres: row.genres,
+    hasPoster: row.has_poster,
+    holding: toRequestHolding(row.holding),
+    kind: row.kind,
+    namespace: row.namespace,
+    narrators: row.narrators,
+    overview: row.overview,
+    parts: row.parts === null ? null : row.parts.map(toRequestablePart),
+    rating: row.rating,
+    requests: row.requests.map(toOwnRequest),
+    runtimeMinutes: row.runtime_minutes,
+    title: row.title,
+    value: row.value,
+    year: row.year,
+  }
+}
+
+export function toRemainingRequests(row: RemainingRequestsResponse): RemainingRequests {
+  return {
+    kind: row.kind,
+    left: row.left,
+    setUp: row.set_up,
+    weeklyLimit: row.weekly_limit,
+  }
+}
+
+export function toRequestDate(row: RequestDateResponse): RequestDate {
+  return {
+    available: row.available,
+    date: row.date,
+    kind: row.kind,
+    label: row.label,
+    namespace: row.namespace,
+    part: row.part,
+    partLabel: row.part_label,
+    title: row.title,
+    value: row.value,
+    year: row.year,
+  }
+}
+
+export function toListedRequest(row: ListedRequestResponse): ListedRequest {
+  return {
+    ...toOwnRequest(row),
+    key: row.key,
+    owner: row.owner,
+    username: row.username,
+  }
+}
+
+export function toRequestDefaults(row: RequestDefaultsResponse): RequestDefaultsRow {
+  return {
+    kind: row.kind,
+    newRequester: {
+      allowed: row.new_requester.allowed,
+      weeklyLimit: row.new_requester.weekly_limit,
+    },
+    profileKey: row.profile_key,
+    rootFolderKey: row.root_folder_key,
+    setUp: row.set_up,
+    variants: row.variants.map((one) => ({
+      profileKey: one.profile_key,
+      rootFolderKey: one.root_folder_key,
+      variant: one.variant,
+    })),
   }
 }

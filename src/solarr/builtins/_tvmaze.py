@@ -144,7 +144,7 @@ class TvmazeMetadataProvider:
             # catalog and survives that, so it leads.
             runtime_minutes=integer_value(show.get("averageRuntime"))
             or integer_value(show.get("runtime")),
-            genres=string_tuple(show.get("genres")),
+            genres=_genres(show),
             status=text_value(show.get("status")),
             network=_channel(show),
             original_country=country,
@@ -177,6 +177,16 @@ class TvmazeMetadataProvider:
         if found is None:
             return None
         return self._get(f"shows/{found}?{_EMBED}")
+
+
+def _genres(show: JsonObject) -> tuple[str, ...]:
+    """The show's genres. TVmaze states "Animation" as its type instead."""
+
+    genres = string_tuple(show.get("genres"))
+    animated = text_value(show.get("type")).casefold() == "animation"
+    if animated and not any(genre.casefold() == "animation" for genre in genres):
+        return (*genres, "Animation")
+    return genres
 
 
 def _identifiers(identifier: int, externals: object) -> tuple[MetadataIdentifier, ...]:

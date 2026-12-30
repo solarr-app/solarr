@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { targetPosterUrl } from '../api/artwork'
 import { useStartSearchOperation } from '../api/mutations'
@@ -125,75 +125,18 @@ const stateHintKey: Readonly<Record<CalendarState, MessageKey>> = {
 export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPageProps) {
   const search = useShownSearch(asked)
   const t = useTranslate()
-  const { formatDateTime } = useI18n()
-  const window = calendarWindowOf(search.view, search.anchor, {
-    agendaDays: search.days,
+  const { arrangement, controls, described, narrowNote, today, window } = useCalendarWindow(
+    search,
     firstDay,
-  })
+    onSearch,
+  )
   const query = useQuery(
     calendarQuery({ ...window, kind: search.kind, monitored: search.monitored }),
   )
-  // A grid the reader's screen cannot hold falls back to the list of the same
-  // window rather than to a narrower lie about the same seven columns.
-  const roomForGrid = useMediaQuery(calendarGridQuery)
-  const arrangement: CalendarView = search.view === 'agenda' || roomForGrid ? search.view : 'agenda'
-  const today = localIsoDate(new Date())
-
-  const move = (steps: number) => {
-    onSearch({ anchor: shiftCalendarAnchor(search.view, search.anchor, steps, search.days) })
-  }
-
-  const described = (start: string, end: string) =>
-    t('calendar.window', {
-      end: formatDateTime(new Date(`${end}T00:00:00`), { dateStyle: 'medium' }),
-      start: formatDateTime(new Date(`${start}T00:00:00`), { dateStyle: 'medium' }),
-    })
 
   return (
     <Panel description={described(window.start, window.end)} title={t('calendar.title')}>
-      <FilterBar
-        view={
-          <>
-            <div
-              aria-label={t('calendar.moveWindow')}
-              className="flex items-center gap-1"
-              role="group"
-            >
-              <Button onPress={() => move(-1)} variant="secondary">
-                {t('calendar.previousWindow')}
-              </Button>
-              <Button onPress={() => onSearch({ anchor: today })} variant="secondary">
-                {t('calendar.today')}
-              </Button>
-              <Button onPress={() => move(1)} variant="secondary">
-                {t('calendar.nextWindow')}
-              </Button>
-            </div>
-            <RadioGroup
-              label={t('calendar.view')}
-              labelHidden
-              onChange={(view: CalendarView) => onSearch({ view })}
-              options={calendarViews.map((view) => ({
-                label: t(`calendar.view.${view}`),
-                value: view,
-              }))}
-              value={search.view}
-            />
-            {search.view === 'agenda' ? (
-              <Select
-                label={t('calendar.agendaDays')}
-                labelHidden
-                onChange={(days) => onSearch({ days: Number(days) as AgendaDays })}
-                options={agendaLengths.map((days) => ({
-                  id: String(days),
-                  label: t('calendar.agendaDays.option', { count: days }),
-                }))}
-                value={String(search.days)}
-              />
-            ) : null}
-          </>
-        }
-      >
+      <FilterBar view={controls}>
         <KindFilter onChange={(kind) => onSearch({ kind })} value={search.kind} />
         <MonitoredFilter
           onChange={(monitored) => onSearch({ monitored })}
@@ -202,10 +145,14 @@ export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPage
       </FilterBar>
       {/* With the grid, not below it: a legend a reader has to scroll past the
           thing it explains to reach is the specific upstream failure. */}
-      <Legend />
-      {arrangement === search.view ? null : (
-        <p className="text-body-sm text-fg-muted">{t('calendar.grid.narrow')}</p>
-      )}
+      <CalendarLegend
+        items={calendarStates.map((state) => ({
+          hint: t(stateHintKey[state]),
+          label: t(stateLabelKey[state]),
+          tone: stateTone[state],
+        }))}
+      />
+      {narrowNote}
       <ReadState
         data={query.data}
         error={query.error}
@@ -227,17 +174,68 @@ export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPage
   )
 }
 
-/** Every condition the grid can show, stated once, above the grid. */
-function Legend() {
+/**
+ * What both calendars make of the search: the days asked for, how they can be
+ * arranged on this screen, and the controls that move through them.
+ */
+export function useCalendarWindow(
+  search: CalendarSearch,
+  firstDay: number,
+  onSearch: CalendarPageProps['onSearch'],
+) {
+  const t = useTranslate()
+  const { formatDateTime } = useI18n()
+  const window = calendarWindowOf(search.view, search.anchor, {
+    agendaDays: search.days,
+    firstDay,
+  })
+  // A grid the reader's screen cannot hold falls back to the list of the same
+  // window rather than to a narrower lie about the same seven columns.
+  const roomForGrid = useMediaQuery(calendarGridQuery)
+  const arrangement: CalendarView = search.view === 'agenda' || roomForGrid ? search.view : 'agenda'
+  const today = localIsoDate(new Date())
+
+  const move = (steps: number) => {
+    onSearch({ anchor: shiftCalendarAnchor(search.view, search.anchor, steps, search.days) })
+  }
+
+  const described = (start: string, end: string) =>
+    t('calendar.window', {
+      end: formatDateTime(new Date(`${end}T00:00:00`), { dateStyle: 'medium' }),
+      start: formatDateTime(new Date(`${start}T00:00:00`), { dateStyle: 'medium' }),
+    })
+
+  const controls = (
+    <CalendarWindowControls
+      days={search.days}
+      onDays={(days) => onSearch({ days })}
+      onMove={move}
+      onToday={() => onSearch({ anchor: today })}
+      onView={(view) => onSearch({ view })}
+      view={search.view}
+    />
+  )
+  const narrowNote =
+    arrangement === search.view ? null : (
+      <p className="text-body-sm text-fg-muted">{t('calendar.grid.narrow')}</p>
+    )
+
+  return { arrangement, controls, described, narrowNote, today, window }
+}
+
+/** Every condition a calendar can show, stated once, above the grid. */
+export function CalendarLegend({
+  items,
+}: Readonly<{ items: readonly { hint: string; label: string; tone: StatusTone }[] }>) {
   const t = useTranslate()
   return (
     <div aria-label={t('calendar.legend')} className="grid gap-1.5" role="group">
       <p className="text-label text-fg-secondary">{t('calendar.legend')}</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
-        {calendarStates.map((state) => (
-          <li className="flex items-center gap-2" key={state}>
-            <StatusLabel tone={stateTone[state]}>{t(stateLabelKey[state])}</StatusLabel>
-            <span className="text-body-sm text-fg-muted">{t(stateHintKey[state])}</span>
+        {items.map((item) => (
+          <li className="flex items-center gap-2" key={item.label}>
+            <StatusLabel tone={item.tone}>{item.label}</StatusLabel>
+            <span className="text-body-sm text-fg-muted">{item.hint}</span>
           </li>
         ))}
       </ul>
@@ -357,24 +355,95 @@ function Agenda({ answer, described }: Readonly<Omit<EntriesProps, 'today' | 'vi
   )
 }
 
+/** Previous/Today/Next, view switch and agenda-length controls. */
+function CalendarWindowControls({
+  days,
+  onDays,
+  onMove,
+  onToday,
+  onView,
+  view,
+}: Readonly<{
+  days: AgendaDays
+  onDays: (days: AgendaDays) => void
+  onMove: (steps: number) => void
+  onToday: () => void
+  onView: (view: CalendarView) => void
+  view: CalendarView
+}>) {
+  const t = useTranslate()
+  return (
+    <>
+      <div aria-label={t('calendar.moveWindow')} className="flex items-center gap-1" role="group">
+        <Button onPress={() => onMove(-1)} variant="secondary">
+          {t('calendar.previousWindow')}
+        </Button>
+        <Button onPress={onToday} variant="secondary">
+          {t('calendar.today')}
+        </Button>
+        <Button onPress={() => onMove(1)} variant="secondary">
+          {t('calendar.nextWindow')}
+        </Button>
+      </div>
+      <RadioGroup
+        label={t('calendar.view')}
+        labelHidden
+        onChange={onView}
+        options={calendarViews.map((option) => ({
+          label: t(`calendar.view.${option}`),
+          value: option,
+        }))}
+        value={view}
+      />
+      {view === 'agenda' ? (
+        <Select
+          label={t('calendar.agendaDays')}
+          labelHidden
+          onChange={(next) => onDays(Number(next) as AgendaDays)}
+          options={agendaLengths.map((option) => ({
+            id: String(option),
+            label: t('calendar.agendaDays.option', { count: option }),
+          }))}
+          value={String(days)}
+        />
+      ) : null}
+    </>
+  )
+}
+
 /** One row of the grid: the seven days of one week, in the locale's order. */
 type GridWeek = { key: string; days: readonly string[] }
 
 /**
  * The window as a real table, one column per weekday.
  *
- * The window the host answered is already whole weeks (`calendarWindowOf`
- * aligns it to the reader's first weekday), so the grid is that window cut into
- * sevens and never re-derives the week itself. Weekday headers are the first
- * week's own days put through `Intl`, which is what makes the header row say
- * "Sun" or "lun" without a hardcoded list of names anywhere.
+ * Generic over the entry shape so both the library calendar and the Requester's
+ * calendar share the same grid geometry, day cells and overflow disclosure.
  */
-function Grid({ answer, described, today, view }: Readonly<EntriesProps>) {
+export function CalendarGridTable<TEntry extends { date: string }>({
+  described,
+  end,
+  entries,
+  eventKey,
+  renderEvent,
+  start,
+  today,
+  view,
+}: Readonly<{
+  described: string
+  end: string
+  entries: readonly TEntry[]
+  eventKey: (entry: TEntry) => string
+  renderEvent: (entry: TEntry) => ReactNode
+  start: string
+  today: string
+  view: CalendarView
+}>) {
   const t = useTranslate()
   const { formatDateTime } = useI18n()
-  const days = daysInWindow(answer.start, answer.end)
-  const dated = new Map<string, CalendarRow[]>()
-  for (const row of answer.entries) {
+  const days = daysInWindow(start, end)
+  const dated = new Map<string, TEntry[]>()
+  for (const row of entries) {
     const day = dated.get(row.date)
     if (day === undefined) dated.set(row.date, [row])
     else day.push(row)
@@ -385,8 +454,6 @@ function Grid({ answer, described, today, view }: Readonly<EntriesProps>) {
     weeks.push({ days: week, key: week[0] ?? String(index) })
   }
   const heading = weeks[0]?.days ?? []
-  // Only a month grid reaches into its neighbours; a week grid is one month's
-  // days as often as it is two, and dimming half of it would say nothing.
   const month = view === 'month' ? monthOf(days) : ''
   const columns: readonly Column<GridWeek>[] = heading.map((day, index) => ({
     cell: (week: GridWeek) => {
@@ -396,7 +463,9 @@ function Grid({ answer, described, today, view }: Readonly<EntriesProps>) {
         <DayCell
           budget={cellBudget[view]}
           date={date}
+          eventKey={eventKey}
           month={month}
+          renderEvent={renderEvent}
           rows={dated.get(date) ?? []}
           today={today}
         />
@@ -413,6 +482,21 @@ function Grid({ answer, described, today, view }: Readonly<EntriesProps>) {
       equalColumns
       rowKey={(week) => week.key}
       rows={weeks}
+    />
+  )
+}
+
+function Grid({ answer, described, today, view }: Readonly<EntriesProps>) {
+  return (
+    <CalendarGridTable
+      described={described}
+      end={answer.end}
+      entries={answer.entries}
+      eventKey={(row) => `${row.target}/${row.label}`}
+      renderEvent={(row) => <Event row={row} />}
+      start={answer.start}
+      today={today}
+      view={view}
     />
   )
 }
@@ -441,12 +525,14 @@ function monthOf(days: readonly string[]): string {
   return best
 }
 
-type DayCellProps = {
+type DayCellProps<TEntry> = {
   date: string
   month: string
-  rows: readonly CalendarRow[]
+  rows: readonly TEntry[]
   today: string
   budget: number
+  eventKey: (entry: TEntry) => string
+  renderEvent: (entry: TEntry) => ReactNode
 }
 
 /**
@@ -458,7 +544,15 @@ type DayCellProps = {
  * rule the target page applies to its sections — including that the collapsed
  * events are absent from the document until someone opens them.
  */
-function DayCell({ budget, date, month, rows, today }: Readonly<DayCellProps>) {
+function DayCell<TEntry>({
+  budget,
+  date,
+  eventKey,
+  month,
+  renderEvent,
+  rows,
+  today,
+}: Readonly<DayCellProps<TEntry>>) {
   const t = useTranslate()
   const { formatDateTime } = useI18n()
   const shown = rows.slice(0, budget)
@@ -478,11 +572,10 @@ function DayCell({ budget, date, month, rows, today }: Readonly<DayCellProps>) {
         <span
           className={[
             'text-label',
-            isToday ? 'font-semibold text-accent' : 'text-fg-muted',
-            outside ? 'opacity-60' : '',
-          ]
-            .join(' ')
-            .trimEnd()}
+            // A day of a neighbouring month is quieter, not faded: faded text
+            // falls below text contrast.
+            isToday ? 'font-semibold text-accent' : outside ? 'text-fg-muted' : 'text-fg-secondary',
+          ].join(' ')}
         >
           {formatDateTime(new Date(`${date}T00:00:00`), { day: 'numeric', month: 'short' })}
         </span>
@@ -495,7 +588,7 @@ function DayCell({ budget, date, month, rows, today }: Readonly<DayCellProps>) {
         </span>
       </p>
       {shown.map((row) => (
-        <Event key={`${row.target}/${row.label}`} row={row} />
+        <div key={eventKey(row)}>{renderEvent(row)}</div>
       ))}
       {rest.length === 0 ? null : (
         <Disclosure
@@ -504,7 +597,7 @@ function DayCell({ budget, date, month, rows, today }: Readonly<DayCellProps>) {
         >
           <div className="grid gap-1.5">
             {rest.map((row) => (
-              <Event key={`${row.target}/${row.label}`} row={row} />
+              <div key={eventKey(row)}>{renderEvent(row)}</div>
             ))}
           </div>
         </Disclosure>

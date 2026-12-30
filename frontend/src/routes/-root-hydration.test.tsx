@@ -19,6 +19,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useMatches: () => [],
 }))
 vi.mock('../api/live', () => ({ useChangeFeed: () => undefined }))
+// Watches the query client's session, which this document-only render has none of.
+vi.mock('../api/session-sync', () => ({ useSessionSync: () => 0 }))
 // Loaders read router and query state, which this document-only render lacks.
 vi.mock('../shell/loading', () => ({ RouteProgress: () => null, SessionSplash: () => null }))
 vi.mock('../shell/session-gate', () => ({
@@ -30,6 +32,8 @@ vi.mock('../shell/session-gate', () => ({
       permissions: ['library.read'],
       principal: 'user',
       setupRequired: false,
+      showsRequests: false,
+      requestsEnabled: false,
       user: { id: 3, role: 'viewer', username: 'viewer' },
     },
   }),

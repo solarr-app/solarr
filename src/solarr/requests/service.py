@@ -3,12 +3,13 @@
 A request changes the library on behalf of someone who may not see it. The
 source is asked first, with no lock held. Permission, limit, the title itself,
 its monitoring and the recorded rows then change in one host write, so that all
-of it happens or none. Inside it, whatever needs nothing of the library beyond
-the person's own requests is decided before the library is first looked at:
-permission and media type, the parts by the source's list, the parts
-already requested, allowance, defaults and limit; only then the held title and
-what stands against it. Every refusal about a title reads the same to the
-person, and its reason goes to the log.
+of it happens or none. Inside it the order is: permission and media type, the
+parts by the source's list, the parts already requested, allowance and
+defaults; then the held title and whether what is asked is there already, which
+a person at their limit learns too; then the limit, and only after it why the
+title cannot be requested. A refusal for what is already there says so; every
+other one about a title reads the same to the person. Each reason goes to the
+log.
 """
 
 from __future__ import annotations
@@ -45,7 +46,14 @@ __all__ = ["RefusalCode", "Remaining", "RequestRefused", "RequestService"]
 
 logger = logging.getLogger(__name__)
 
-RefusalCode = Literal["not_requestable", "not_set_up", "kind_not_allowed", "limit_reached"]
+RefusalCode = Literal[
+    "not_requestable",
+    "not_set_up",
+    "kind_not_allowed",
+    "limit_reached",
+    "already_available",
+    "requests_off",
+]
 
 #: How long a request counts against its limit.
 LIMIT_WINDOW = timedelta(days=7)
@@ -87,6 +95,8 @@ class _Outcome:
     rows: tuple[TitleRequest, ...]
     #: The title and the items of each newly requested part; None when nothing was new.
     added: tuple[LibraryTarget, Mapping[str | None, tuple[str, ...]]] | None = None
+    #: The root folder of a title the request added; None for one already held.
+    folder: str | None = None
 
 
 class RequestService:
@@ -107,6 +117,7 @@ class RequestService:
         being_removed: Callable[[], Collection[LibraryTarget]],
         *,
         answers: AnswerCache,
+        enabled: Callable[[], bool] = lambda: True,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._accounts = accounts
@@ -125,6 +136,7 @@ class RequestService:
         self._being_removed = being_removed
         #: Lookups for requesters, apart from what the library asked.
         self._answers = answers
+        self._enabled = enabled
         self._clock = clock
 
     def request(
@@ -146,6 +158,8 @@ class RequestService:
         try:
             account = self._requester(token)
             who = account.username
+            if not self._enabled():
+                raise RequestRefused("requests_off", "requests are switched off")
             title = self._resolve(account, kind, identifier)
             # Decoded now, not under the write lock.
             self._held.warm()
@@ -165,7 +179,7 @@ class RequestService:
         if outcome.added is not None:
             target, items = outcome.added
             logger.info(
-                "%s requested %s %r (%s)%s, %s/%s",
+                "%s requested %s %r (%s)%s, %s/%s%s",
                 who,
                 kind,
                 title.metadata.title,
@@ -173,6 +187,7 @@ class RequestService:
                 "".join(f", {part}" for part in items if part is not None),
                 target.owner,
                 target.key,
+                "" if outcome.folder is None else f", added to {outcome.folder}",
             )
             self._search(target, items)
         return outcome.rows
@@ -262,6 +277,8 @@ class RequestService:
     ) -> _Outcome:
         # Read again: the source may have taken long enough for the admin to act.
         account = self._requester(token)
+        if not self._enabled():
+            raise RequestRefused("requests_off", "requests are switched off")
         kind = title.kind
         self.media_type(kind)
         metadata = title.metadata
@@ -285,16 +302,7 @@ class RequestService:
             raise RequestRefused(
                 "not_set_up", f"the defaults for requested {kind} titles are unset"
             )
-        left = self._left(account.id, allowance)
-        if left is not None and len(new) > left:
-            raise RequestRefused(
-                "limit_reached",
-                f"{len(new)} asked for with {left} of {allowance.weekly_limit} left",
-                left=left,
-            )
-
-        # From here on the answer may depend on what the library holds.
-        target, doubt = self._find(title.owner, metadata)
+        target, doubt = self.find_held(title.owner, metadata)
         for request in previous.values():
             linked = request.target
             if doubt is None and linked is not None and linked != target:
@@ -307,15 +315,32 @@ class RequestService:
             if not new:
                 return _Outcome(tuple(previous[part] for part in wanted))
             if doubt is None:
-                doubt = self._module(title.owner, target.key).request_refusal(
+                doubt = self.module(title.owner, target.key).request_refusal(
                     target, metadata, tuple(part for part in new if part is not None)
                 )
+            if doubt is None and self._any_complete(target, new):
+                raise RequestRefused(
+                    "already_available",
+                    f"{target.owner}/{target.key} has every file of {list(new)}",
+                )
+        left = self._left(account.id, allowance)
+        if left is not None and len(new) > left:
+            raise RequestRefused(
+                "limit_reached",
+                f"{len(new)} asked for with {left} of {allowance.weekly_limit} left",
+                left=left,
+            )
         if doubt is not None:
             name = "" if target is None else f"{target.owner}/{target.key}: "
             raise RequestRefused("not_requestable", name + doubt)
 
+        folder = None
         if target is None:
-            target, items = self._add(title, defaults, new)
+            # A variant's pair decides only where a new title goes.
+            variant = self._requestable(title.owner).request_variant(metadata)
+            placed = self.defaults.get(kind, variant) or defaults
+            folder = placed.root_folder_key
+            target, items = self._add(title, placed, new)
         else:
             items = self._monitor(target, new)
         now = self._clock()
@@ -337,9 +362,9 @@ class RequestService:
             ]
         ):
             previous[request.part] = request
-        return _Outcome(tuple(previous[part] for part in wanted), (target, items))
+        return _Outcome(tuple(previous[part] for part in wanted), (target, items), folder)
 
-    def _find(
+    def find_held(
         self, owner: str, metadata: MetadataResult
     ) -> tuple[LibraryTarget | None, str | None]:
         """The held title asked for, None for one not held, and why it cannot be
@@ -361,8 +386,7 @@ class RequestService:
     ) -> Mapping[str | None, str]:
         """The label of each part, after refusing parts the title does not have."""
 
-        requestable = self._media_types.get(owner).requestable
-        groups = requestable_module(requestable, owner).request_parts(metadata)
+        groups = self._requestable(owner).request_parts(metadata)
         labels: dict[str | None, str] = {group.key: group.label for group in groups or ()}
         known = {None} if groups is None else set(labels)
         if unknown := [part for part in parts if part not in known]:
@@ -373,6 +397,16 @@ class RequestService:
                 else f"the title has no part {', '.join(map(str, unknown))}",
             )
         return labels
+
+    def _any_complete(self, target: LibraryTarget, parts: tuple[str | None, ...]) -> bool:
+        """Whether every item of one of these has a whole file."""
+
+        module = self.module(target.owner, target.key)
+        whole = whole_files(self._files.list(target))
+        return any(
+            items and whole.issuperset(items)
+            for items in (module.requested_items(target, part) for part in parts)
+        )
 
     def _add(
         self, title: ResolvedTitle, defaults: RequestDefaults, parts: tuple[str | None, ...]
@@ -430,7 +464,12 @@ class RequestService:
         self._details.set_monitor_new_items(target, False)
         return items
 
-    def _module(self, owner: str, key: str) -> RequestableModule:
+    def _requestable(self, owner: str) -> RequestableModule:
+        """What of a title of the owner can be told from its metadata alone."""
+
+        return requestable_module(self._media_types.get(owner).requestable, owner)
+
+    def module(self, owner: str, key: str) -> RequestableModule:
         """The owner's module holding the one title under ``key``, or none."""
 
         return requestable_module(self._media_types.module_for(owner, key), owner)
@@ -438,7 +477,7 @@ class RequestService:
     def _items(
         self, target: LibraryTarget, parts: tuple[str | None, ...]
     ) -> Mapping[str | None, tuple[str, ...]]:
-        module = self._module(target.owner, target.key)
+        module = self.module(target.owner, target.key)
         items = {part: module.requested_items(target, part) for part in parts}
         if not all(items.values()):
             raise RequestRefused(

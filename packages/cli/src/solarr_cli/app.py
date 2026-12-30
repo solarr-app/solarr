@@ -11,9 +11,9 @@ from typing import cast
 from solarr_cli.arguments import argument
 from solarr_cli.errors import CliUsageError
 from solarr_cli.hosting import Host
-from solarr_cli.output import as_text, print_result
+from solarr_cli.output import print_result
 from solarr_cli.parser import build_parser
-from solarr_cli.server import PlainText, command_columns, command_failure, execute_server
+from solarr_cli.server import PlainText, command_failure, command_text, execute_server
 
 
 def _installed_host() -> Host | None:
@@ -58,7 +58,7 @@ def _run(argv: list[str] | None, host: Host | None) -> int:
         if sys.stdout is not None:
             sys.stdout.buffer.write(result)
         return 0
-    print_result(arguments, result, lambda: as_text(result, command_columns(arguments)))
+    print_result(arguments, result, lambda: command_text(arguments, result))
     failure = local.failure if local is not None else command_failure(arguments, result)
     if failure is not None:
         print(f"error: {failure}", file=sys.stderr)

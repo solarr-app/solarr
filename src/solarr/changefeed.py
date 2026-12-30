@@ -45,6 +45,7 @@ from solarr.events import (
     ImportCompleted,
     ItemFileChanged,
     MediaKindSwitched,
+    RequestsSwitched,
     SearchOperationChanged,
     TargetAdded,
     TargetMonitoringChanged,
@@ -87,6 +88,8 @@ class ChangeScope(StrEnum):
     ACTIVITY = "activity"
     #: An optional kind was switched: the kinds, and the lists they narrow.
     MEDIA_KINDS = "media-kinds"
+    #: Requests were switched on or off: the session and request reads follow.
+    REQUESTS = "requests"
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,6 +308,9 @@ def publish_changes(events: EventBus, feed: ChangeFeed) -> tuple[EventSubscripti
         # Which reads leave out an off kind is the client's to know.
         feed.publish((ChangeScope.MEDIA_KINDS,))
 
+    def requests_switched(_event: RequestsSwitched) -> None:
+        feed.publish((ChangeScope.REQUESTS,))
+
     def announce[EventT: DomainEvent](
         event_type: type[EventT],
         scopes: tuple[ChangeScope, ...],
@@ -317,6 +323,7 @@ def publish_changes(events: EventBus, feed: ChangeFeed) -> tuple[EventSubscripti
 
     return (
         events.subscribe(MediaKindSwitched, switched),
+        events.subscribe(RequestsSwitched, requests_switched),
         announce(TargetAdded, _TARGET_SHAPE, lambda event: event.record.target),
         announce(TargetRemoved, _TARGET_SHAPE, lambda event: event.target),
         announce(TargetMonitoringChanged, _TARGET_SHAPE, lambda event: event.target),

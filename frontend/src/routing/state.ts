@@ -148,6 +148,19 @@ export type AddSearch = {
 
 export const addSearchDefaults: AddSearch = { kind: undefined, query: undefined }
 
+/** A Requester's search on `/requests`; everyone's requests take none of it. */
+export type RequestsSearch = {
+  kind?: string | undefined
+  query?: string | undefined
+}
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** The search a title was opened from, for its way back. */
+    requests?: RequestsSearch
+  }
+}
+
 export type AcquisitionSearch = {
   state: string | undefined
   target: string | undefined

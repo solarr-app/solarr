@@ -213,6 +213,9 @@ def _require_requester(role: str) -> None:
         raise ValueError("requests can only be set for a requester")
 
 
+_REQUESTS_OFF = "Requests are switched off."
+
+
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -371,6 +374,8 @@ class RequestPolicy:
     limits: Mapping[str, int | None]
     #: A new requester's allowances: one for each media type that is on now.
     defaults: Callable[[], Sequence[RequestAllowance]]
+    #: Whether requests are switched on for this host.
+    enabled: Callable[[], bool] = lambda: True
 
 
 class AccountService:
@@ -407,8 +412,22 @@ class AccountService:
         A media type with nothing stored is not allowed. None for another role.
         """
 
-        if account.role != "requester":
+        return self._by_media_type(account) if account.role == "requester" else None
+
+    def kept_allowances(self, account: Account) -> tuple[RequestAllowance, ...] | None:
+        """What an account is answered to keep, in use or not.
+
+        A requester's allowances, or what a former requester chose, which counts
+        again once it is one again. None for an account that keeps none.
+        """
+
+        if account.role != "requester" and (
+            self._requests is None or not self._requests.store.allowances(account.id)
+        ):
             return None
+        return self._by_media_type(account)
+
+    def _by_media_type(self, account: Account) -> tuple[RequestAllowance, ...]:
         if self._requests is None:
             return ()
         held = {entry.kind: entry for entry in self._requests.store.allowances(account.id)}
@@ -423,6 +442,9 @@ class AccountService:
             return None
         found = self._store.credentials(key)
         return None if found is None else found[0]
+
+    def _requests_enabled(self) -> bool:
+        return self._requests is None or self._requests.enabled()
 
     def create(
         self,
@@ -443,12 +465,16 @@ class AccountService:
         name, key = normalize_username(username)
         chosen = _role(role)
         validate_password(password)
+        if (chosen == "requester" or requests is not None) and not self._requests_enabled():
+            raise ValueError(_REQUESTS_OFF)
         if requests is not None:
             self._check_allowances(requests)
             _require_requester(chosen)
         encoded = hash_password(password)
 
         def add() -> Account:
+            if (chosen == "requester" or requests is not None) and not self._requests_enabled():
+                raise ValueError(_REQUESTS_OFF)
             empty = self._store.count() == 0
             if first_only and not empty:
                 raise PermissionError("this host already has an account")
@@ -498,6 +524,8 @@ class AccountService:
         """
 
         chosen = None if role is None else _role(role)
+        if requests is not None and not self._requests_enabled():
+            raise ValueError(_REQUESTS_OFF)
         if requests is not None:
             self._check_allowances(requests)
         encoded = None
@@ -507,6 +535,10 @@ class AccountService:
 
         def change() -> Account:
             current = self._store.get(user_id)
+            if (
+                requests is not None or (chosen == "requester" and current.role != "requester")
+            ) and not self._requests_enabled():
+                raise ValueError(_REQUESTS_OFF)
             if (
                 chosen is not None
                 and current.role == "admin"

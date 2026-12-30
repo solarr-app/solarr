@@ -13,7 +13,9 @@ import {
   toCustomFormat,
   toHistoryRow,
   toLibraryRow,
+  toListedRequest,
   toMediaKind,
+  toOwnRequest,
   toPage,
   toPluginInstance,
   toPluginManifest,
@@ -21,6 +23,11 @@ import {
   toQualityProfile,
   toQueueRow,
   toReleaseCandidates,
+  toRemainingRequests,
+  toRequestCandidate,
+  toRequestDate,
+  toRequestDefaults,
+  toRequestableTitle,
   toRootFolder,
   toSearchAnswer,
   toSearchOperation,
@@ -36,7 +43,9 @@ import {
   type CustomFormatRow,
   type HistoryRow,
   type LibraryRow,
+  type ListedRequest,
   type MediaKindRow,
+  type OwnRequest,
   type PageEnvelope,
   type PluginInstanceRow,
   type PluginManifestRow,
@@ -44,6 +53,11 @@ import {
   type QualityProfileRow,
   type QueueRow,
   type ReleaseCandidateRow,
+  type RemainingRequests,
+  type RequestCandidate,
+  type RequestDate,
+  type RequestDefaultsRow,
+  type RequestableTitle,
   type RootFolderRow,
   type SearchAnswer,
   type SearchOperation,
@@ -62,6 +76,9 @@ import {
   createSession as createSessionRequest,
   listCustomFormats,
   listMediaKinds,
+  listMyRequestDates,
+  listMyRequests,
+  listRequests,
   listPlugins,
   listQualityDefinitions,
   getSession,
@@ -75,6 +92,10 @@ import {
   readHistory,
   readLibrary,
   readLibraryFields,
+  readRemainingRequests,
+  readRequestDefaults,
+  readRequestsEnabled,
+  readRequestableTitle,
   listReleaseCandidates,
   listSearchOperations,
   readQueue,
@@ -84,6 +105,7 @@ import {
   readWanted,
   readWantedTitles,
   searchMetadata,
+  searchRequestable,
 } from './generated/sdk.gen'
 import type {
   FileOrganizationOperationResponse,
@@ -404,6 +426,10 @@ export type Session = {
    * reader's saved defaults; `null` for anyone who is not an account.
    */
   preferences: InterfacePreferences | null
+  /** There is a list of everyone's requests to offer this reader. */
+  showsRequests: boolean
+  /** Whether requests are switched on for this host; false when signed out. */
+  requestsEnabled: boolean
 }
 
 export function toSession(body: SessionResponse): Session {
@@ -416,6 +442,8 @@ export function toSession(body: SessionResponse): Session {
     setupRequired: body.setup_required,
     user: body.user === null ? null : { ...body.user },
     preferences: saved === null || saved === undefined ? null : toPreferences(saved),
+    showsRequests: body.shows_requests,
+    requestsEnabled: body.requests_enabled,
   }
 }
 
@@ -427,6 +455,8 @@ export const signedOut: Session = {
   setupRequired: false,
   user: null,
   preferences: null,
+  showsRequests: false,
+  requestsEnabled: false,
 }
 
 /**
@@ -460,6 +490,26 @@ export const sessionQuery = () =>
 /** Signed in as a person or by key. */
 export function isSignedIn(session: Session): boolean {
   return session.authenticated
+}
+
+/**
+ * A Requester: the household account that only searches, asks for titles and
+ * follows its own requests. The host refuses it everything else.
+ */
+export function isRequester(session: Session): boolean {
+  return session.permissions.includes('requests.own')
+}
+
+/**
+ * Whose reads these are: the account and what it may do. Preferences are not
+ * part of it. A key session and a host without accounts have one too.
+ */
+export function sessionIdentity(session: Session): string {
+  return JSON.stringify([
+    session.principal,
+    session.user?.id ?? null,
+    [...session.permissions].sort(),
+  ])
 }
 
 /** Which of what is wanted: upstream's Missing and Cutoff Unmet pages, or both. */
@@ -1132,4 +1182,92 @@ export const directoriesQuery = (path: string | undefined) =>
     retry: false,
     staleTime: 0,
     gcTime: 0,
+  })
+
+/** Requesters poll their own pages every 15 seconds while the tab is visible. */
+export const REQUESTER_POLL_MS = 15_000
+
+/** Read again on each visit, and every so often while it is shown. */
+const polled = { refetchInterval: REQUESTER_POLL_MS, staleTime: 0 } as const
+
+/** The signed-in Requester's own requests, polled while visible. */
+export const myRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'mine'] as const,
+    queryFn: async (): Promise<readonly OwnRequest[]> =>
+      (await listMyRequests(reading())).data.map(toOwnRequest),
+    ...polled,
+  })
+
+/** Which media types the signed-in Requester may request, and how many are left. */
+export const remainingRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'remaining'] as const,
+    queryFn: async (): Promise<readonly RemainingRequests[]> =>
+      (await readRemainingRequests(reading())).data.map(toRemainingRequests),
+    ...polled,
+  })
+
+/** Metadata search for one allowed media type under the Requester's own area. */
+export const searchRequestableQuery = (kind: string, term: string) =>
+  queryOptions({
+    queryKey: ['requests', 'search', kind, term] as const,
+    queryFn: async (): Promise<readonly RequestCandidate[]> =>
+      (await searchRequestable({ ...reading(), query: { kind, term } })).data.map(
+        toRequestCandidate,
+      ),
+    meta: { routeProgress: false },
+    retry: false,
+    staleTime: 60_000,
+  })
+
+/** One title as a Requester sees it, polled while visible. */
+export const requestableTitleQuery = (kind: string, namespace: string, value: string) =>
+  queryOptions({
+    queryKey: ['requests', 'title', kind, namespace, value] as const,
+    queryFn: async (): Promise<RequestableTitle> =>
+      toRequestableTitle(
+        (await readRequestableTitle({ ...reading(), path: { kind, namespace, value } })).data,
+      ),
+    retry: false,
+    ...polled,
+  })
+
+/** The dates of the signed-in Requester's requests inside an inclusive window. */
+export const myRequestDatesQuery = (start: string, end: string) =>
+  queryOptions({
+    queryKey: ['requests', 'calendar', start, end] as const,
+    queryFn: async (): Promise<readonly RequestDate[]> =>
+      (await listMyRequestDates({ ...reading(), query: { end, start } })).data.map(toRequestDate),
+    ...polled,
+  })
+
+/** Everyone's requests, newest first, for an administrator (`requests.view`). */
+export const allRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'all'] as const,
+    queryFn: async (): Promise<readonly ListedRequest[]> =>
+      (await listRequests(reading())).data.map(toListedRequest),
+    // Statuses move on their own, and no change notice names them.
+    refetchInterval: 30_000,
+    staleTime: 0,
+  })
+
+/** Host-wide root folder and quality profile defaults per enabled media type (`settings.manage`). */
+export const requestDefaultsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'defaults'] as const,
+    queryFn: async (): Promise<readonly RequestDefaultsRow[]> =>
+      (await readRequestDefaults(reading())).data.map(toRequestDefaults),
+    staleTime: 0,
+  })
+
+export const requestsEnabledKey = ['requests', 'enabled'] as const
+
+/** Whether requests are switched on for this host (`settings.manage`). */
+export const requestsEnabledQuery = () =>
+  queryOptions({
+    queryKey: requestsEnabledKey,
+    queryFn: async (): Promise<boolean> => (await readRequestsEnabled(reading())).data.enabled,
+    staleTime: Infinity,
   })

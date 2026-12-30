@@ -116,6 +116,14 @@ async function audit(page) {
   })
 }
 
+/** How many pixels the document, or the column that scrolls in its place, is too wide by. */
+export async function overflowWidth(page) {
+  return page.evaluate(() => Math.max(
+    document.documentElement.scrollWidth - innerWidth,
+    ...[...document.querySelectorAll('main, [role="dialog"]')].map((node) => node.scrollWidth - node.clientWidth),
+  ))
+}
+
 /** Serious or critical axe findings on the page as it stands, mid-journey. */
 export async function fatalFindings(page) {
   return (await audit(page)).filter((violation) => FATAL.has(violation.impact ?? ''))

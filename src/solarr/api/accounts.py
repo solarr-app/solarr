@@ -459,6 +459,11 @@ class SessionResponse(BaseModel):
     user: SessionUserResponse | None
     permissions: list[Permission]
     preferences: InterfacePreferencesResponse | None
+    #: For ``requests.view``: an account is a requester or a request exists, so
+    #: there is a list of requests to offer. False for everybody else.
+    shows_requests: bool
+    #: Whether requests are switched on for this host; false when signed out.
+    requests_enabled: bool
 
 
 class PasswordChangeBody(BaseModel):
@@ -509,7 +514,8 @@ class UserResponse(BaseModel):
     role: Role
     created_at: datetime
     updated_at: datetime
-    #: A requester's allowances for the media types that are on; null otherwise.
+    #: The allowances for the media types that are on: a requester's, or what a
+    #: former requester kept, which is not in use. Null if it never was one.
     requests: list[RequestAllowanceResponse] | None
 
 
@@ -565,6 +571,7 @@ def build_router() -> APIRouter:
 
     def session_payload(host: Runtime, principal: Principal | None) -> SessionResponse:
         account = None if principal is None else principal.account
+        requests_on = host.request_switch.enabled()
         return SessionResponse(
             authenticated=principal is not None,
             setup_required=host.accounts.setup_required(),
@@ -582,6 +589,13 @@ def build_router() -> APIRouter:
                 if principal is None or account is None
                 else preferences_payload(host.preferences.get(account.id), principal)
             ),
+            shows_requests=(
+                requests_on
+                and principal is not None
+                and principal.allows("requests.view")
+                and host.requests.anything_to_show()
+            ),
+            requests_enabled=principal is not None and requests_on,
         )
 
     def preferences_payload(
@@ -820,7 +834,7 @@ def build_router() -> APIRouter:
         return preferences_payload(saved, principal)
 
     def user_payload(host: Runtime, account: Account) -> UserResponse:
-        allowances = host.accounts.request_allowances(account)
+        allowances = host.accounts.kept_allowances(account)
         return UserResponse(
             id=account.id,
             username=account.username,

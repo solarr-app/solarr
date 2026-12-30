@@ -10,15 +10,22 @@ export type ReadStateProps<TData> = {
   isPending: boolean
   error: unknown
   data: TData | undefined
-  onRetry: () => void
+  /** Left out where asking again cannot help. */
+  onRetry?: (() => void) | undefined
+  /**
+   * The sentence for a failure, where the host's own words are not for this
+   * reader. Undefined says only that it did not load.
+   */
+  describe?: ((error: unknown) => string | undefined) | undefined
   /** What a person can do about a failure besides retrying, beside the retry. */
   action?: ReactNode
   /**
    * Shape the pending state takes: the content it stands in for (rows of a
    * list or table, a poster grid, a title's header), or the one-line pending
-   * pattern for anything without a shape of its own.
+   * pattern for anything without a shape of its own, or nothing where a
+   * neighbouring read already stands for the wait.
    */
-  pending?: SkeletonShape | 'state'
+  pending?: SkeletonShape | 'state' | 'none'
   children: (data: TData) => ReactNode
 }
 
@@ -39,6 +46,7 @@ export function ReadState<TData>({
   action,
   children,
   data,
+  describe,
   error,
   isPending,
   onRetry,
@@ -51,12 +59,15 @@ export function ReadState<TData>({
     error === null || error === undefined ? null : (
       <ErrorState
         action={action}
-        description={failure(error, t('state.error.title'))}
-        onRetry={onRetry}
+        description={
+          describe === undefined ? failure(error, t('state.error.title')) : describe(error)
+        }
+        {...(onRetry === undefined ? {} : { onRetry })}
       />
     )
   if (refusal !== null && data === undefined) return refusal
   if (isPending || data === undefined) {
+    if (pending === 'none') return null
     return pending === 'state' ? (
       <PendingState subject={subject} />
     ) : (

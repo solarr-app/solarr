@@ -26,6 +26,7 @@ from solarr_plugin_api import (
 from .request_host import (
     HEADERS,
     IMAGE,
+    OLD,
     POSTER,
     SOURCE,
     Host,
@@ -224,6 +225,8 @@ def test_request_answers_hold_no_library_facts(host: Host) -> None:
     assert _ask(host, other, film).status_code == 200
     _, token = host.person()
 
+    assert _ask(host, token, film).status_code == 200
+    host.has_file(target, "Film 78")
     asked = _ask(host, token, film)
     assert asked.status_code == 200, asked.text
     answers = [asked.json()] + [
@@ -237,6 +240,8 @@ def test_request_answers_hold_no_library_facts(host: Host) -> None:
         )
     ]
 
+    complete = {"status": "available", "so_far": False, "files": 1, "items": 1}
+    assert (answers[1][0]["holding"], answers[2]["holding"]) == (complete, complete)
     assert not _names(answers) & _LIBRARY_FIELDS
     for marker in ("zz-private", "zz-other-person", target.key):
         assert marker not in repr(answers)
@@ -264,8 +269,6 @@ def test_unrequested_titles_answer_the_same_bytes(
             _, token = host.person()
             seen: list[object] = []
             for path in (
-                "/api/v1/requests/search?kind=movie&term=film",
-                TITLE,
                 f"{TITLE}/poster",
                 WINDOW,
                 "/api/v1/requests/mine",
@@ -305,6 +308,31 @@ def test_a_type_that_is_not_set_up_is_named(host: Host, result: MetadataResult, 
 
     assert _refused(host, token, result, *parts) == _refusal(
         "not_set_up", f"{word} requests are not set up yet. Ask your admin."
+    )
+
+
+def test_what_is_available_is_marked_and_not_requested(host: Host) -> None:
+    show = a_show({1: (OLD, OLD), 2: (OLD, OLD)})
+    target = host.add(show)
+    for label in ("S01E01", "S01E02", "S02E01"):
+        host.has_file(target, label)
+    season = host.seasons(show)
+    _, token = host.person()
+
+    title = _get(host, token, "/api/v1/requests/titles/series/tvdb/900")
+
+    assert title["holding"] == {
+        "status": "partly_available",
+        "so_far": False,
+        "files": 3,
+        "items": 4,
+    }
+    assert [part["holding"]["status"] for part in title["parts"]] == [
+        "available",
+        "partly_available",
+    ]
+    assert _refused(host, token, show, season[1]) == _refusal(
+        "already_available", "This is already available."
     )
 
 
@@ -418,6 +446,38 @@ def _defaults(host: Host) -> dict[str, dict[str, Any]]:
     return {entry["kind"]: entry for entry in answer.json()}
 
 
+def test_the_session_says_when_there_are_requests_to_show(host: Host) -> None:
+    """The menu's Requests entry: for ``requests.view``, once there is something."""
+
+    def shows(headers: dict[str, str]) -> bool:
+        answer = host.client.get("/api/v1/session", headers=headers)
+        assert answer.status_code == 200, answer.text
+        return answer.json()["shows_requests"]
+
+    assert shows(HEADERS) is False
+    user, token = host.person()
+    # An account that is a requester, with nothing asked for yet.
+    assert shows(HEADERS) is True
+    assert shows(_as(token)) is False
+
+    assert _ask(host, token, a_film()).status_code == 200
+    host.runtime.accounts.update(user, role="viewer")
+    # No requester is left, but what was asked for is still listed.
+    assert shows(HEADERS) is True
+    assert shows(_as(host.runtime.accounts.open_session(user))) is False
+
+    host.runtime.accounts.remove(user)
+    assert shows(HEADERS) is False
+
+
+def test_the_defaults_say_what_a_new_requester_starts_with(host: Host) -> None:
+    assert {kind: entry["new_requester"] for kind, entry in _defaults(host).items()} == {
+        "movie": {"allowed": True, "weekly_limit": 5},
+        "series": {"allowed": True, "weekly_limit": 3},
+        "audiobook": {"allowed": False, "weekly_limit": 5},
+    }
+
+
 def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
     def put(kind: str, folder: str | None, profile: str | None) -> int:
         body = {"kind": kind, "root_folder_key": folder, "profile_key": profile}
@@ -429,6 +489,8 @@ def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
         "root_folder_key": None,
         "profile_key": None,
         "set_up": False,
+        "new_requester": {"allowed": True, "weekly_limit": 5},
+        "variants": [],
     }
     assert put("movie", "/library", "web") == 200
     assert _defaults(host)["movie"]["set_up"] is True
@@ -442,6 +504,35 @@ def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
     ):
         assert put(*refused) == 422, refused
     assert _defaults(host)["movie"]["profile_key"] == "web"
+
+
+def test_the_admin_sets_a_variant_apart_from_its_type(host: Host) -> None:
+    def put(kind: str, variant: str, folder: str | None, profile: str | None) -> int:
+        body = {
+            "kind": kind,
+            "variant": variant,
+            "root_folder_key": folder,
+            "profile_key": profile,
+        }
+        return host.client.put("/api/v1/requests/defaults", headers=HEADERS, json=body).status_code
+
+    unset = {"variant": "anime", "root_folder_key": None, "profile_key": None}
+    before = _defaults(host)["series"]
+    assert before["variants"] == [unset]
+
+    assert put("series", "anime", "/library", None) == 200
+    after = _defaults(host)["series"]
+    assert after == before | {"variants": [unset | {"root_folder_key": "/library"}]}
+
+    assert put("series", "anime", None, None) == 200
+    assert _defaults(host)["series"] == before
+    for refused in (
+        ("series", "cartoon", None, None),
+        ("movie", "anime", None, None),
+        ("series", "anime", "/nowhere", None),
+        ("series", "anime", None, host.profile(MetadataKind.AUDIOBOOK)),
+    ):
+        assert put(*refused) == 422, refused
 
 
 def test_a_removed_title_stays_listed_without_a_link(host: Host) -> None:

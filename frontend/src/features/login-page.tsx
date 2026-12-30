@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { forgetReads, useCreateUser } from '../api/accounts'
 import { HostError, hostMessage } from '../api/host-error'
 import { createSession, isSignedIn, sessionKey, sessionQuery, type Session } from '../api/queries'
+import { announceSignIn } from '../api/session-sync'
 import type { MessageKey } from '../i18n/catalog'
 import { useTranslate, type Translate } from '../i18n/i18n-context'
 import { UnreachableHost } from '../shell/session-gate'
@@ -114,7 +115,10 @@ function PasswordSignIn({
       if ((session.user?.id ?? null) !== previous) forgetReads(queryClient)
       queryClient.setQueryData(sessionKey, session)
       setPassword('')
-      if (isSignedIn(session)) onAuthenticated()
+      if (isSignedIn(session)) {
+        announceSignIn()
+        onAuthenticated()
+      }
     },
   })
 
@@ -240,7 +244,10 @@ function CreateAdministrator({
                 // The host signed this browser in as the new admin; read the
                 // session back rather than assume what it became.
                 const session = await queryClient.fetchQuery({ ...sessionQuery(), staleTime: 0 })
-                if (isSignedIn(session)) onAuthenticated()
+                if (isSignedIn(session)) {
+                  announceSignIn()
+                  onAuthenticated()
+                }
               },
             },
           )

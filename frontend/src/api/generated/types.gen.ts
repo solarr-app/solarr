@@ -4359,6 +4359,22 @@ export type NamingTokenResponse = {
 };
 
 /**
+ * NewRequesterResponse
+ *
+ * What an account that becomes a requester may ask for of one media type.
+ */
+export type NewRequesterResponse = {
+    /**
+     * Allowed
+     */
+    allowed: boolean;
+    /**
+     * Weekly Limit
+     */
+    weekly_limit: number | null;
+};
+
+/**
  * NoticePreferencesPatch
  */
 export type NoticePreferencesPatch = {
@@ -5787,6 +5803,7 @@ export type RequestCandidateResponse = {
      * Has Poster
      */
     has_poster: boolean;
+    holding: RequestHoldingResponse | null;
     /**
      * Kind
      */
@@ -5870,7 +5887,8 @@ export type RequestDateResponse = {
 /**
  * RequestDefaultsBody
  *
- * Both choices of one media type; null clears the one it names.
+ * Both choices of one media type, or of one variant of it; null clears the
+ * one it names.
  */
 export type RequestDefaultsBody = {
     /**
@@ -5885,18 +5903,24 @@ export type RequestDefaultsBody = {
      * Root Folder Key
      */
     root_folder_key: string | null;
+    /**
+     * Variant
+     */
+    variant?: string | null;
 };
 
 /**
  * RequestDefaultsResponse
  *
- * What titles requested of one media type are added with.
+ * What titles requested of one media type are added with, and what a new
+ * requester starts with.
  */
 export type RequestDefaultsResponse = {
     /**
      * Kind
      */
     kind: string;
+    new_requester: NewRequesterResponse;
     /**
      * Profile Key
      */
@@ -5909,12 +5933,62 @@ export type RequestDefaultsResponse = {
      * Set Up
      */
     set_up: boolean;
+    /**
+     * Variants
+     */
+    variants: Array<RequestVariantDefaultsResponse>;
+};
+
+/**
+ * RequestHoldingResponse
+ *
+ * How much of a title, or of one part of it, is already there.
+ */
+export type RequestHoldingResponse = {
+    /**
+     * Files
+     */
+    files: number;
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * So Far
+     */
+    so_far: boolean;
+    /**
+     * Status
+     */
+    status: 'available' | 'partly_available';
+};
+
+/**
+ * RequestVariantDefaultsResponse
+ *
+ * The folder and profile of one variant of a media type, as saved; null
+ * takes the type's own.
+ */
+export type RequestVariantDefaultsResponse = {
+    /**
+     * Profile Key
+     */
+    profile_key: string | null;
+    /**
+     * Root Folder Key
+     */
+    root_folder_key: string | null;
+    /**
+     * Variant
+     */
+    variant: string;
 };
 
 /**
  * RequestablePartResponse
  */
 export type RequestablePartResponse = {
+    holding: RequestHoldingResponse | null;
     /**
      * Key
      */
@@ -5949,6 +6023,7 @@ export type RequestableTitleResponse = {
      * Has Poster
      */
     has_poster: boolean;
+    holding: RequestHoldingResponse | null;
     /**
      * Kind
      */
@@ -5993,6 +6068,28 @@ export type RequestableTitleResponse = {
      * Year
      */
     year: number | null;
+};
+
+/**
+ * RequestsEnabledBody
+ *
+ * Whether requests are switched on for this host.
+ */
+export type RequestsEnabledBody = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
+ * RequestsEnabledResponse
+ */
+export type RequestsEnabledResponse = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
 };
 
 /**
@@ -6779,9 +6876,17 @@ export type SessionResponse = {
      */
     principal: 'user' | 'api_key' | null;
     /**
+     * Requests Enabled
+     */
+    requests_enabled: boolean;
+    /**
      * Setup Required
      */
     setup_required: boolean;
+    /**
+     * Shows Requests
+     */
+    shows_requests: boolean;
     user: SessionUserResponse | null;
 };
 
@@ -13856,6 +13961,72 @@ export type UpdateRequestDefaultsResponses = {
 };
 
 export type UpdateRequestDefaultsResponse = UpdateRequestDefaultsResponses[keyof UpdateRequestDefaultsResponses];
+
+export type ReadRequestsEnabledData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/enabled';
+};
+
+export type ReadRequestsEnabledErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ReadRequestsEnabledError = ReadRequestsEnabledErrors[keyof ReadRequestsEnabledErrors];
+
+export type ReadRequestsEnabledResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestsEnabledResponse;
+};
+
+export type ReadRequestsEnabledResponse = ReadRequestsEnabledResponses[keyof ReadRequestsEnabledResponses];
+
+export type UpdateRequestsEnabledData = {
+    body: RequestsEnabledBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/enabled';
+};
+
+export type UpdateRequestsEnabledErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateRequestsEnabledError = UpdateRequestsEnabledErrors[keyof UpdateRequestsEnabledErrors];
+
+export type UpdateRequestsEnabledResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestsEnabledResponse;
+};
+
+export type UpdateRequestsEnabledResponse = UpdateRequestsEnabledResponses[keyof UpdateRequestsEnabledResponses];
 
 export type ListMyRequestsData = {
     body?: never;

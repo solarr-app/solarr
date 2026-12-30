@@ -8,6 +8,10 @@ from attrs import field as _attrs_field
 
 from ..types import UNSET, Unset
 
+if TYPE_CHECKING:
+    from ..models.request_holding_response import RequestHoldingResponse
+
+
 T = TypeVar("T", bound="RequestablePartResponse")
 
 
@@ -15,12 +19,14 @@ T = TypeVar("T", bound="RequestablePartResponse")
 class RequestablePartResponse:
     """
     Attributes:
+        holding (None | RequestHoldingResponse):
         key (str):
         kind (str):
         label (str):
         number (int | None):
     """
 
+    holding: None | RequestHoldingResponse
     key: str
     kind: str
     label: str
@@ -28,6 +34,14 @@ class RequestablePartResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
+
+        holding: dict[str, Any] | None
+        if isinstance(self.holding, RequestHoldingResponse):
+            holding = self.holding.to_dict()
+        else:
+            holding = self.holding
+
         key = self.key
 
         kind = self.kind
@@ -41,6 +55,7 @@ class RequestablePartResponse:
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "holding": holding,
                 "key": key,
                 "kind": kind,
                 "label": label,
@@ -52,7 +67,25 @@ class RequestablePartResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
+
         d = dict(src_dict)
+
+        def _parse_holding(data: object) -> None | RequestHoldingResponse:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                holding_type_0 = RequestHoldingResponse.from_dict(data)
+
+                return holding_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | RequestHoldingResponse, data)
+
+        holding = _parse_holding(d.pop("holding"))
+
         key = d.pop("key")
 
         kind = d.pop("kind")
@@ -67,6 +100,7 @@ class RequestablePartResponse:
         number = _parse_number(d.pop("number"))
 
         requestable_part_response = cls(
+            holding=holding,
             key=key,
             kind=kind,
             label=label,

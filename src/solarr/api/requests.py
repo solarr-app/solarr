@@ -2,17 +2,21 @@
 
 A requester may not see the library, so these answers have models of their own
 and none of them is the library's with fields blanked. Titles are named by the
-ids of their sources, never by owner and key, and a refusal is its code and a
-fixed sentence: the reason is in the log (issue #106).
+ids of their sources, never by owner and key; of a title they did not ask for
+only its availability is told; and a refusal is its code and a fixed sentence:
+the reason is in the log (issue #106).
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
-from typing import Annotated, Any
+import inspect
+from collections.abc import Callable, Mapping, Sequence
+from functools import wraps
+from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
 
@@ -29,11 +33,11 @@ from solarr.library.artwork import poster_url_of
 from solarr.library.readmodel import first_rating
 from solarr.media import ItemGroup
 from solarr.media.presentation import credits_for_role
-from solarr.requests.browsing import SourceUnavailable
+from solarr.requests.browsing import FoundTitle, SourceUnavailable
 from solarr.requests.service import RefusalCode, RequestRefused
-from solarr.requests.status import RequestState, RequestStatus
+from solarr.requests.status import Holding, RequestState, RequestStatus
 from solarr.storage.requests import TitleRequest
-from solarr_plugin_api import MetadataCandidate, MetadataIdentifier
+from solarr_plugin_api import MetadataIdentifier
 
 #: Bounds on what a requester sends: all of it can reach a source or the log.
 MAX_KIND_LENGTH = 32
@@ -45,6 +49,8 @@ MAX_PARTS = 100
 
 #: The one sentence for whatever a requester may not learn more about.
 _REFUSED = "This could not be requested. Ask your admin."
+_REQUESTS_OFF = "Requests are switched off."
+_SWITCH_PATH = "/api/v1/requests/enabled"
 
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
 _Namespace = Annotated[str, Path(max_length=MAX_NAMESPACE_LENGTH)]
@@ -102,6 +108,16 @@ class ListedRequestResponse(OwnRequestResponse):
     key: str | None
 
 
+class RequestHoldingResponse(BaseModel):
+    """How much of a title, or of one part of it, is already there."""
+
+    status: Literal["available", "partly_available"]
+    #: Available, and listed items are still to come.
+    so_far: bool
+    files: int
+    items: int
+
+
 class RequestCandidateResponse(BaseModel):
     kind: str
     namespace: str
@@ -115,6 +131,8 @@ class RequestCandidateResponse(BaseModel):
     abridged: bool | None
     #: The poster route serves it; a source's address is not sent (ADR-0038).
     has_poster: bool
+    #: Null: no mark.
+    holding: RequestHoldingResponse | None
 
 
 class RequestablePartResponse(BaseModel):
@@ -122,6 +140,7 @@ class RequestablePartResponse(BaseModel):
     kind: str
     number: int | None
     label: str
+    holding: RequestHoldingResponse | None
 
 
 class RequestableTitleResponse(BaseModel):
@@ -141,6 +160,8 @@ class RequestableTitleResponse(BaseModel):
     parts: list[RequestablePartResponse] | None
     #: The reader's own.
     requests: list[OwnRequestResponse]
+    #: Null: no mark.
+    holding: RequestHoldingResponse | None
 
 
 class RemainingRequestsResponse(BaseModel):
@@ -165,24 +186,58 @@ class RequestDateResponse(BaseModel):
     available: bool
 
 
+class NewRequesterResponse(BaseModel):
+    """What an account that becomes a requester may ask for of one media type."""
+
+    allowed: bool
+    #: Null is no limit.
+    weekly_limit: int | None
+
+
+class RequestVariantDefaultsResponse(BaseModel):
+    """The folder and profile of one variant of a media type, as saved; null
+    takes the type's own."""
+
+    variant: str
+    root_folder_key: str | None
+    profile_key: str | None
+
+
 class RequestDefaultsResponse(BaseModel):
-    """What titles requested of one media type are added with."""
+    """What titles requested of one media type are added with, and what a new
+    requester starts with."""
 
     kind: str
     #: As saved, whether or not they still exist.
     root_folder_key: str | None
     profile_key: str | None
     set_up: bool
+    new_requester: NewRequesterResponse
+    variants: list[RequestVariantDefaultsResponse]
 
 
 class RequestDefaultsBody(BaseModel):
-    """Both choices of one media type; null clears the one it names."""
+    """Both choices of one media type, or of one variant of it; null clears the
+    one it names."""
 
     model_config = ConfigDict(extra="forbid")
 
     kind: str
     root_folder_key: str | None
     profile_key: str | None
+    variant: str | None = None
+
+
+class RequestsEnabledBody(BaseModel):
+    """Whether requests are switched on for this host."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
+class RequestsEnabledResponse(BaseModel):
+    enabled: bool
 
 
 def _user_id(principal: RequestsOwn) -> int:
@@ -206,12 +261,63 @@ def _unavailable() -> HTTPException:
     return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, {"code": "source_unavailable"})
 
 
+def _requests_off() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, {"code": "requests_off", "message": _REQUESTS_OFF}
+    )
+
+
+def _require_requests_enabled(host: RuntimeDep) -> None:
+    if not host.request_switch.enabled():
+        raise _requests_off()
+
+
+def _when_requests_enabled(endpoint: Callable[..., Any]) -> Callable[..., Any]:
+    """Run the enabled check after the route's permission check, before body/query parsing."""
+
+    signature = inspect.signature(endpoint)
+    guard = inspect.Parameter(
+        "_requests_enabled",
+        inspect.Parameter.KEYWORD_ONLY,
+        default=Depends(_require_requests_enabled),
+    )
+    new_signature = signature.replace(parameters=[*signature.parameters.values(), guard])
+    if inspect.iscoroutinefunction(endpoint):
+
+        @wraps(endpoint)
+        async def wrapped(*args: Any, _requests_enabled: None = None, **kwargs: Any) -> Any:
+            del _requests_enabled
+            return await endpoint(*args, **kwargs)
+
+    else:
+
+        @wraps(endpoint)
+        def wrapped(*args: Any, _requests_enabled: None = None, **kwargs: Any) -> Any:
+            del _requests_enabled
+            return endpoint(*args, **kwargs)
+
+    cast(Any, wrapped).__signature__ = new_signature
+    return wrapped
+
+
+class _RequestsRoute(APIRoute):
+    """Refuses every request route but the switch itself while requests are off."""
+
+    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
+        if path != _SWITCH_PATH:
+            endpoint = _when_requests_enabled(endpoint)
+        super().__init__(path, endpoint, **kwargs)
+
+
 def _refusal(host: Runtime, kind: str, refusal: RequestRefused) -> HTTPException:
+    if refusal.code == "requests_off":
+        return _requests_off()
     messages: Mapping[RefusalCode, str] = {
         "not_requestable": _REFUSED,
         "kind_not_allowed": _REFUSED,
         "limit_reached": "This is over your weekly limit.",
         "not_set_up": "{} requests are not set up yet. Ask your admin.",
+        "already_available": "This is already available.",
     }
     message = messages[refusal.code]
     if refusal.code == "not_set_up":
@@ -261,7 +367,16 @@ def _own(host: Runtime, requests: Sequence[TitleRequest]) -> list[OwnRequestResp
     ]
 
 
-def _candidate(found: MetadataCandidate) -> RequestCandidateResponse:
+def _holding(holding: Holding | None) -> RequestHoldingResponse | None:
+    if holding is None:
+        return None
+    return RequestHoldingResponse(
+        status=holding.status, so_far=holding.so_far, files=holding.files, items=holding.items
+    )
+
+
+def _candidate(result: FoundTitle) -> RequestCandidateResponse:
+    found = result.candidate
     return RequestCandidateResponse(
         kind=found.kind.value,
         namespace=found.identifier.namespace,
@@ -274,12 +389,17 @@ def _candidate(found: MetadataCandidate) -> RequestCandidateResponse:
         narrators=list(found.narrators),
         abridged=found.abridged,
         has_poster=bool(found.poster_url),
+        holding=_holding(result.holding),
     )
 
 
-def _part(group: ItemGroup) -> RequestablePartResponse:
+def _part(group: ItemGroup, holding: Holding | None) -> RequestablePartResponse:
     return RequestablePartResponse(
-        key=group.key, kind=group.kind, number=group.number, label=group.label
+        key=group.key,
+        kind=group.kind,
+        number=group.number,
+        label=group.label,
+        holding=_holding(holding),
     )
 
 
@@ -298,13 +418,38 @@ def _defaults(host: Runtime) -> list[RequestDefaultsResponse]:
                 root_folder_key=folder,
                 profile_key=profile,
                 set_up=settings.get(kind) is not None,
+                new_requester=NewRequesterResponse(
+                    allowed=descriptor.request_default.allowed,
+                    weekly_limit=descriptor.request_default.weekly_limit,
+                ),
+                variants=[
+                    RequestVariantDefaultsResponse(
+                        variant=variant, root_folder_key=own_folder, profile_key=own_profile
+                    )
+                    for variant, (own_folder, own_profile) in settings.variants(kind).items()
+                ],
             )
         )
     return answer
 
 
 def build_router() -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(route_class=_RequestsRoute)
+
+    @router.get(_SWITCH_PATH, operation_id="readRequestsEnabled")
+    def read_requests_enabled(_auth: SettingsManage, host: RuntimeDep) -> RequestsEnabledResponse:
+        """Whether requests are switched on for this host."""
+
+        return RequestsEnabledResponse(enabled=host.request_switch.enabled())
+
+    @router.put(_SWITCH_PATH, operation_id="updateRequestsEnabled")
+    def update_requests_enabled(
+        body: RequestsEnabledBody, _auth: SettingsManage, host: RuntimeDep
+    ) -> RequestsEnabledResponse:
+        """Switch requests on or off; turning them off hides them and deletes nothing."""
+
+        host.request_switch.set_enabled(body.enabled)
+        return RequestsEnabledResponse(enabled=host.request_switch.enabled())
 
     @router.get("/api/v1/requests/search", operation_id="searchRequestable")
     def search_requestable(
@@ -355,8 +500,11 @@ def build_router() -> APIRouter:
             authors=list(credits_for_role(metadata, "author")),
             narrators=list(credits_for_role(metadata, "narrator")),
             has_poster=bool(poster_url_of(metadata)),
-            parts=None if title.parts is None else [_part(group) for group in title.parts],
+            parts=None
+            if title.parts is None
+            else [_part(group, title.part_holdings.get(group.key)) for group in title.parts],
             requests=_own(host, title.requests),
+            holding=_holding(title.holding),
         )
 
     @router.get(
@@ -465,10 +613,11 @@ def build_router() -> APIRouter:
                     body.kind,
                     root_folder_key=body.root_folder_key,
                     profile_key=body.profile_key,
+                    variant=body.variant,
                 )
             )
         except (LookupError, ValueError) as error:
-            # An unknown media type, folder or profile is a mistake in the body.
+            # An unknown media type, variant, folder or profile is a mistake in the body.
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
         return _defaults(host)
 

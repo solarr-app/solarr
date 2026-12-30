@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 
-import { isSignedIn, sessionQuery } from '../api/queries'
+import { isSignedIn, sessionKey, sessionQuery, type Session } from '../api/queries'
 import { LoginPage } from '../features/login-page'
 import { optionalText } from '../routing/search'
 
@@ -15,14 +15,16 @@ export const Route = createFileRoute('/login')({
   }),
   // A reader who already holds a session has nothing to do here.
   beforeLoad: async ({ context, search }) => {
-    let signedIn: boolean
+    let session: Session
     try {
-      signedIn = isSignedIn(await context.queryClient.ensureQueryData(sessionQuery()))
+      session = await context.queryClient.ensureQueryData(sessionQuery())
     } catch {
       // Unanswered rather than refused: the page states that and offers a retry.
       return
     }
-    if (signedIn) throw redirect({ href: safeRedirect(search.redirect) })
+    if (isSignedIn(session)) {
+      throw redirect({ href: context.landing(session, safeRedirect(search.redirect)) })
+    }
   },
   component: LoginRoute,
   staticData: { titleKey: 'page.login.title' },
@@ -45,10 +47,14 @@ function safeRedirect(target: string | undefined): string {
 function LoginRoute() {
   const search = Route.useSearch()
   const navigate = useNavigate()
+  const { landing, queryClient } = Route.useRouteContext()
   return (
     <LoginPage
       onAuthenticated={() => {
-        void navigate({ href: safeRedirect(search.redirect) })
+        const target = safeRedirect(search.redirect)
+        // The page stored the session before saying it is authenticated.
+        const session = queryClient.getQueryData<Session>(sessionKey)
+        void navigate({ href: session === undefined ? target : landing(session, target) })
       }}
     />
   )
