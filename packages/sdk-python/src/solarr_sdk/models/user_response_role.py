@@ -1,10 +1,11 @@
 from typing import Literal
 
-UserResponseRole = Literal["admin", "editor", "viewer"]
+UserResponseRole = Literal["admin", "editor", "requester", "viewer"]
 
 USER_RESPONSE_ROLE_VALUES: set[UserResponseRole] = {
     "admin",
     "editor",
+    "requester",
     "viewer",
 }
 

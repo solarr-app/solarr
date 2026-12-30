@@ -1206,6 +1206,55 @@ class UserSessionRow(Base):
     last_used_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class RequestRow(Base):
+    """One title, or one part of it, that a person asked for (issue #106).
+
+    ``owner`` and ``target_key`` name the title without referencing its row: a
+    metadata refresh deletes and reinserts that. Removing the title clears them.
+    """
+
+    __tablename__ = "requests"
+    __table_args__ = (
+        Index(
+            "ix_requests_title",
+            "user_id",
+            "owner",
+            "target_key",
+            "part",
+            unique=True,
+            sqlite_where=text("target_key IS NOT NULL"),
+        ),
+        Index("ix_requests_counted", "user_id", "kind", "requested_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    owner: Mapped[str | None] = mapped_column(String)
+    target_key: Mapped[str | None] = mapped_column(String)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    #: ``[namespace, value]`` pairs, the requested one first.
+    identifiers_json: Mapped[str] = mapped_column("identifiers", Text, nullable=False)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    year: Mapped[int | None] = mapped_column(Integer)
+    #: An item group key; "" for a title that is not divided.
+    part: Mapped[str] = mapped_column(String, nullable=False, server_default=text("''"))
+    part_label: Mapped[str | None] = mapped_column(String)
+    requested_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class RequestAllowanceRow(Base):
+    """Whether one requester may ask for one media type, and how often."""
+
+    __tablename__ = "request_allowances"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String, primary_key=True)
+    allowed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    weekly_limit: Mapped[int | None] = mapped_column(Integer)
+
+
 class HostSettingRow(Base):
     """One saved host-wide setting (ADR-0049).
 

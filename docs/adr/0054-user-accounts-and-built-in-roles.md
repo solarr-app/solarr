@@ -10,6 +10,9 @@
   created with a one-time setup code from the host's log, and the browser no longer signs in with the
   key. The **Bootstrap** section and the API-key parts of **Session read** below
   are historical.
+- Amended by [ADR-0094](0094-requester-role.md) (2026-12-29): a fourth role,
+  `requester`, holds only `requests.own`; `requests.view` belongs to Admin and
+  the API key; `requests.own` is the one permission Admin and the API key lack.
 
 ## Problem
 

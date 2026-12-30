@@ -1,12 +1,19 @@
 from typing import Literal
 
 SessionResponsePermissionsItem = Literal[
-    "library.manage", "library.read", "settings.manage", "users.manage"
+    "library.manage",
+    "library.read",
+    "requests.own",
+    "requests.view",
+    "settings.manage",
+    "users.manage",
 ]
 
 SESSION_RESPONSE_PERMISSIONS_ITEM_VALUES: set[SessionResponsePermissionsItem] = {
     "library.manage",
     "library.read",
+    "requests.own",
+    "requests.view",
     "settings.manage",
     "users.manage",
 }

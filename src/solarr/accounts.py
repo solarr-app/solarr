@@ -14,9 +14,10 @@ import hmac
 import secrets
 import unicodedata
 from collections import OrderedDict, deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from functools import cache
 from threading import BoundedSemaphore, Lock
 from time import monotonic
@@ -25,20 +26,25 @@ from typing import Literal, Protocol, get_args
 from solarr.host import WriteCoordinator
 
 __all__ = [
-    "ALL_PERMISSIONS",
+    "ADMIN_PERMISSIONS",
     "ROLES",
     "ROLE_PERMISSIONS",
     "Account",
     "AccountPersistence",
     "AccountService",
+    "AllowanceChoice",
+    "AllowancePersistence",
     "InitialAdmin",
     "LastAdminError",
     "LoginAttempt",
     "LoginThrottle",
     "Permission",
     "Principal",
+    "RequestAllowance",
+    "RequestPolicy",
     "Role",
     "StoredSession",
+    "Unstated",
     "generate_setup_code",
     "hash_password",
     "normalize_username",
@@ -48,22 +54,34 @@ __all__ = [
     "verify_password",
 ]
 
-Permission = Literal["library.read", "library.manage", "settings.manage", "users.manage"]
-Role = Literal["admin", "editor", "viewer"]
+Permission = Literal[
+    "library.read",
+    "library.manage",
+    "settings.manage",
+    "users.manage",
+    "requests.own",
+    "requests.view",
+]
+Role = Literal["admin", "editor", "viewer", "requester"]
 
 ROLES: tuple[Role, ...] = get_args(Role)
-ALL_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission))
+#: What an administrator and the API key hold: everything but asking for titles
+#: as oneself, which is the Requester's alone.
+ADMIN_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission)) - {"requests.own"}
 
 #: The one place a role becomes permissions.
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     "viewer": frozenset({"library.read"}),
     "editor": frozenset({"library.read", "library.manage"}),
-    "admin": ALL_PERMISSIONS,
+    "admin": ADMIN_PERMISSIONS,
+    "requester": frozenset({"requests.own"}),
 }
 
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 1024
 USERNAME_MAX_LENGTH = 64
+#: The most a weekly limit can be and still be stored.
+MAX_WEEKLY_LIMIT = 2**31 - 1
 
 #: A session nobody has used for this long is gone (ADR-0054 Sessions).
 SESSION_IDLE_LIFETIME = timedelta(days=30)
@@ -190,6 +208,11 @@ def _role(value: str) -> Role:
     return value
 
 
+def _require_requester(role: str) -> None:
+    if role != "requester":
+        raise ValueError("requests can only be set for a requester")
+
+
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -201,6 +224,35 @@ class Account:
     role: Role
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RequestAllowance:
+    """Whether a requester may ask for one media type, and how often."""
+
+    #: The media type's ``MetadataKind`` value.
+    kind: str
+    allowed: bool
+    #: Requests in a rolling seven days; None is no limit.
+    weekly_limit: int | None
+
+
+class Unstated(Enum):
+    """What nobody said, where None means something of its own."""
+
+    LIMIT = "limit"
+
+
+@dataclass(frozen=True, slots=True)
+class AllowanceChoice:
+    """An allowance as someone states it. A limit left out keeps the stored one,
+    or else is the media type's default, so switching a type off and on again
+    never lifts its limit."""
+
+    kind: str
+    allowed: bool
+    #: None is no limit.
+    weekly_limit: int | None | Unstated = Unstated.LIMIT
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,7 +301,7 @@ class Principal:
     """Who a request is, and what it may do.
 
     ``user`` is a signed-in account and ``api_key`` a caller presenting the
-    host's key (every permission). A host with no account yet has no
+    host's key (an administrator's permissions). A host with no account yet has no
     principal for its first visitor at all: creating the first administrator
     takes the one-time setup code from the host's log instead (ADR-0066).
     """
@@ -302,6 +354,25 @@ class AccountPersistence(Protocol):
     def remove_idle_sessions(self, before: datetime) -> None: ...
 
 
+class AllowancePersistence(Protocol):
+    def allowances(self, user_id: int) -> tuple[RequestAllowance, ...]: ...
+
+    def set_allowances(self, user_id: int, allowances: Sequence[RequestAllowance]) -> None:
+        """Store these media types' allowances; the others keep theirs."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class RequestPolicy:
+    """What accounts need to keep each requester's allowances."""
+
+    store: AllowancePersistence
+    #: Every media type an allowance can name, with its default weekly limit.
+    limits: Mapping[str, int | None]
+    #: A new requester's allowances: one for each media type that is on now.
+    defaults: Callable[[], Sequence[RequestAllowance]]
+
+
 class AccountService:
     """Accounts and sessions; every write goes through the host's coordinator."""
 
@@ -310,10 +381,14 @@ class AccountService:
         store: AccountPersistence,
         writes: WriteCoordinator,
         clock: Callable[[], datetime] = _now,
+        requests: RequestPolicy | None = None,
     ) -> None:
+        """Without ``requests`` no allowances are kept: a requester may ask for nothing."""
+
         self._store = store
         self._writes = writes
         self._clock = clock
+        self._requests = requests
 
     # --- accounts -----------------------------------------------------------
 
@@ -326,6 +401,22 @@ class AccountService:
     def get(self, user_id: int) -> Account:
         return self._store.get(user_id)
 
+    def request_allowances(self, account: Account) -> tuple[RequestAllowance, ...] | None:
+        """What a requester may ask for, one entry per media type that is on.
+
+        A media type with nothing stored is not allowed. None for another role.
+        """
+
+        if account.role != "requester":
+            return None
+        if self._requests is None:
+            return ()
+        held = {entry.kind: entry for entry in self._requests.store.allowances(account.id)}
+        return tuple(
+            held.get(default.kind) or RequestAllowance(default.kind, False, default.weekly_limit)
+            for default in self._requests.defaults()
+        )
+
     def find(self, username: str) -> Account | None:
         key = username_key(username)
         if key is None:
@@ -334,7 +425,13 @@ class AccountService:
         return None if found is None else found[0]
 
     def create(
-        self, username: str, password: str, role: str, *, first_only: bool = False
+        self,
+        username: str,
+        password: str,
+        role: str,
+        *,
+        first_only: bool = False,
+        requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
     ) -> Account:
         """Add one account; the host's first account must be an administrator.
 
@@ -346,6 +443,9 @@ class AccountService:
         name, key = normalize_username(username)
         chosen = _role(role)
         validate_password(password)
+        if requests is not None:
+            self._check_allowances(requests)
+            _require_requester(chosen)
         encoded = hash_password(password)
 
         def add() -> Account:
@@ -356,7 +456,10 @@ class AccountService:
                 raise ValueError("the first account must be an admin")
             if self._store.credentials(key) is not None:
                 raise FileExistsError("an account with this username already exists")
-            return self._store.add(name, key, encoded, chosen, self._clock())
+            account = self._store.add(name, key, encoded, chosen, self._clock())
+            if chosen == "requester":
+                self._keep_allowances(account.id, requests, becoming=True)
+            return account
 
         return self._writes.run(add)
 
@@ -381,14 +484,22 @@ class AccountService:
         role: str | None = None,
         password: str | None = None,
         keeping: str | None = None,
+        requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
     ) -> Account:
         """Change a role and/or password and sign that account out elsewhere.
 
+        ``requests`` changes a requester's allowances for the media types it
+        names; alone, it signs nobody out.
+
         ``keeping`` is the caller's own session token when it is this account
-        changing itself, so the person making the change stays signed in.
+        changing itself, so the person making the change stays signed in. An
+        account becoming a requester keeps no session, that one included: a
+        page open on the library must not live on.
         """
 
         chosen = None if role is None else _role(role)
+        if requests is not None:
+            self._check_allowances(requests)
         encoded = None
         if password is not None:
             validate_password(password)
@@ -403,17 +514,67 @@ class AccountService:
                 and self._store.count_role("admin") <= 1
             ):
                 raise LastAdminError("the last admin cannot be demoted")
-            if chosen is None and encoded is None:
+            after = chosen or current.role
+            if requests is not None:
+                _require_requester(after)
+            if chosen is None and encoded is None and requests is None:
                 return current
-            # Both writes are one transaction: a failure leaves the
+            # These writes are one transaction: a failure leaves the
             # password and its sessions as they were, never the old sessions
             # open beside a new password.
-            self._store.remove_sessions(user_id, keeping=self._own(keeping, user_id))
+            narrowed = chosen == "requester" and current.role != "requester"
+            if chosen is not None or encoded is not None:
+                kept = None if narrowed else self._own(keeping, user_id)
+                self._store.remove_sessions(user_id, keeping=kept)
+            if after == "requester":
+                self._keep_allowances(user_id, requests, becoming=narrowed)
             return self._store.update(
                 user_id, role=chosen, password_hash=encoded, now=self._clock()
             )
 
         return self._writes.run(change)
+
+    def _check_allowances(self, allowances: Sequence[RequestAllowance | AllowanceChoice]) -> None:
+        kinds = {} if self._requests is None else self._requests.limits
+        named: set[str] = set()
+        for entry in allowances:
+            if entry.kind not in kinds:
+                raise ValueError(f"unknown media type: {entry.kind!r}")
+            if entry.kind in named:
+                raise ValueError("a media type may be listed once")
+            limit = entry.weekly_limit
+            if isinstance(limit, int) and not 1 <= limit <= MAX_WEEKLY_LIMIT:
+                raise ValueError(f"a weekly limit is 1 to {MAX_WEEKLY_LIMIT}, or null for no limit")
+            named.add(entry.kind)
+
+    def _keep_allowances(
+        self,
+        user_id: int,
+        given: Sequence[RequestAllowance | AllowanceChoice] | None,
+        *,
+        becoming: bool,
+    ) -> None:
+        """Store what was chosen, inside the write that stores the account.
+
+        An account becoming a requester with nothing stored starts from the
+        defaults; one that has allowances from before keeps them.
+        """
+
+        policy = self._requests
+        if policy is None:
+            return
+        stored = {entry.kind: entry for entry in policy.store.allowances(user_id)}
+        chosen: dict[str, RequestAllowance] = {}
+        if becoming and not stored:
+            chosen = {entry.kind: entry for entry in policy.defaults()}
+        for entry in given or ():
+            limit = entry.weekly_limit
+            if isinstance(limit, Unstated):
+                held = stored.get(entry.kind)
+                limit = policy.limits[entry.kind] if held is None else held.weekly_limit
+            chosen[entry.kind] = RequestAllowance(entry.kind, entry.allowed, limit)
+        if chosen:
+            policy.store.set_allowances(user_id, tuple(chosen.values()))
 
     def remove(self, user_id: int) -> None:
         def drop() -> None:

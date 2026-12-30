@@ -44,9 +44,10 @@ export type RenderOptions = {
 }
 
 const rolePermissions: Readonly<Record<Role, readonly Permission[]>> = {
-  admin: ['library.manage', 'library.read', 'settings.manage', 'users.manage'],
+  admin: ['library.manage', 'library.read', 'requests.view', 'settings.manage', 'users.manage'],
   editor: ['library.manage', 'library.read'],
   viewer: ['library.read'],
+  requester: ['requests.own'],
 }
 
 /** A signed-in account's session, with the permissions its role carries (ADR-0054). */

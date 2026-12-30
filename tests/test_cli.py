@@ -12,12 +12,14 @@ from email.message import Message
 from pathlib import Path
 from threading import Event
 from time import monotonic
-from typing import cast
+from typing import Any, cast
 from urllib.error import HTTPError
 from urllib.request import Request
 
 import pytest
+from fastapi.testclient import TestClient
 
+from solarr.api import create_app
 from solarr.media import ClaimCoordinator
 from solarr.storage import LibraryStore
 from solarr_cli import CliUsageError, server
@@ -1428,3 +1430,68 @@ def test_a_domain_default_profile_key_is_refused_for_another_domain(tmp_path: Pa
 
     assert refused.returncode == 1
     assert "quality profile key 'default' is reserved" in refused.stderr
+
+
+def test_an_offline_requester_is_stored_as_the_host_stores_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from solarr import cli
+
+    database = tmp_path / "library.db"
+
+    def offline(*arguments: str) -> tuple[int, Any]:
+        monkeypatch.setattr(sys, "stdin", io.StringIO("correct horse\n"))
+        status = cli.main(["--database", str(database), "--output", "json", *arguments])
+        out = capsys.readouterr().out
+        return status, json.loads(out) if status == 0 else None
+
+    def add(name: str, role: str, *more: str) -> tuple[int, Any]:
+        return offline("user", "add", name, "--role", role, "--password-stdin", *more)
+
+    assert add("ada", "admin")[0] == 0
+    assert add("eve", "viewer", "--request", "movie=1")[0] == 1
+    status, sam = add("sam", "requester")
+    assert status == 0
+    _, kim = add("kim", "viewer")
+    status, kim = offline("user", "set-role", "kim", "requester")
+    assert status == 0
+    _, lee = add("lee", "requester", "--request", "movie=off", "--request", "series=unlimited")
+
+    defaults = [
+        {"kind": "movie", "allowed": True, "weekly_limit": 5},
+        {"kind": "series", "allowed": True, "weekly_limit": 3},
+    ]
+    assert sam["requests"] == kim["requests"] == defaults
+    assert lee["requests"] == [
+        {"kind": "movie", "allowed": False, "weekly_limit": 5},
+        {"kind": "series", "allowed": True, "weekly_limit": None},
+    ]
+    _, listed = offline("user", "list")
+    assert [user["username"] for user in listed] == ["ada", "kim", "lee", "sam"]
+    with TestClient(create_app(database, "key")) as client:
+        served = client.get("/api/v1/users", headers={"X-Api-Key": "key"}).json()
+        # Stored, not filled in on read: switching audiobooks on lists it as off.
+        client.put(
+            "/api/v1/media-kinds/audiobook", headers={"X-Api-Key": "key"}, json={"enabled": True}
+        ).raise_for_status()
+    assert served == listed
+
+    status, changed = offline("user", "set-requests", "sam", "movie=off", "audiobook=2")
+    assert status == 0
+    assert changed["requests"][0] == {"kind": "movie", "allowed": False, "weekly_limit": 5}
+    assert changed["requests"][2] == {"kind": "audiobook", "allowed": True, "weekly_limit": 2}
+
+    status, changed = offline("user", "set-requests", "sam", "audiobook=off")
+    assert changed["requests"][2] == {"kind": "audiobook", "allowed": False, "weekly_limit": 2}
+    for limit in ("0", str(2**31), "1" + "0" * 30):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+        refused = cli.main(
+            ["--database", str(database), "user", "set-requests", "sam", f"movie={limit}"]
+        )
+        said = capsys.readouterr().err
+        assert refused == 1, limit
+        assert "Traceback" not in said
+        if limit != "0":
+            assert "a weekly limit is 1 to 2147483647, or null for no limit" in said
+    for server_only in (("request", "list"), ("request", "defaults")):
+        assert offline(*server_only)[0] == 1

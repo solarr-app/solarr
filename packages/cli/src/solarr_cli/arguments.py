@@ -100,3 +100,29 @@ def read_password(arguments: argparse.Namespace) -> str:
     if getpass.getpass("Repeat password: ") != password:
         raise CliUsageError("passwords do not match")
     return password
+
+
+def allowances(arguments: argparse.Namespace) -> tuple[tuple[str, bool, int | None], ...]:
+    """Each ``KIND=LIMIT`` given, as its kind, whether it may be asked for, and the limit.
+
+    ``off`` states no limit of its own.
+    """
+
+    if argument(arguments, "request") is None:
+        return ()
+    found: list[tuple[str, bool, int | None]] = []
+    for specification in strings(arguments, "request"):
+        kind, separator, limit = specification.partition("=")
+        if limit in ("off", "unlimited"):
+            number = None
+        elif limit.isdecimal() and int(limit) > 0:
+            number = int(limit)
+        else:
+            number = 0
+        if not kind or not separator or number == 0:
+            raise ValueError(
+                f"invalid allowance {specification!r}; expected KIND=LIMIT, where LIMIT is "
+                "1 or more, unlimited or off"
+            )
+        found.append((kind, limit != "off", number))
+    return tuple(found)

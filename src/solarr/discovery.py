@@ -18,14 +18,14 @@ response it never saw.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import PurePosixPath
 from typing import Protocol
 
 from solarr.library import RootFolderService
 from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
-from solarr.metadata import MetadataProviderService, NoMetadataSource
+from solarr.metadata import AnswerCache, MetadataProviderService, NoMetadataSource
 from solarr.plugins import ActivationError
 from solarr_plugin_api import (
     MetadataCandidate,
@@ -41,10 +41,14 @@ from .library_writes import target_key_from_external_ids
 __all__ = [
     "AddedTarget",
     "DiscoveryService",
+    "FolderTaken",
     "HeldTargets",
     "KindBinding",
     "MetadataAdd",
+    "ResolvedTitle",
     "SearchAnswer",
+    "normalized_name",
+    "once_per_title",
 ]
 
 #: The largest number of candidates one search answers with. Discovery exists to
@@ -105,6 +109,10 @@ class KindBinding:
     #: held by another target; keeps collision disambiguation inside the owning
     #: media module.
     disambiguated_folders: Callable[[MetadataResult], Sequence[str]] | None = None
+    #: ``add`` with whatever it would ask the network for already fetched, so
+    #: that it can run inside a write; absent where ``add`` asks for nothing.
+    #: An availability choice replaces the prepared add with its own.
+    prepare: Callable[[MetadataResult], MetadataAdd] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +142,22 @@ class AddedTarget:
     target: LibraryTarget
     kind: str
     created: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedTitle:
+    """A title looked up and ready to be placed without asking the network again."""
+
+    kind: str
+    owner: str
+    provider_key: str
+    metadata: MetadataResult
+    #: Everything it needs from the network is already bound.
+    add: MetadataAdd
+
+
+class FolderTaken(ValueError):
+    """Every folder a new title could be filed under belongs to another one."""
 
 
 class DiscoveryService:
@@ -201,7 +225,7 @@ class DiscoveryService:
                 if isinstance(error, NoMetadataSource):
                     without_source.add(kind.value)
         held = self._held_candidates([hit for answer in per_kind for hit in answer])
-        candidates = _interleaved([_once(answer, held) for answer in per_kind], bounded)
+        candidates = _interleaved([once_per_title(answer, held) for answer in per_kind], bounded)
         return SearchAnswer(
             cleaned,
             candidates,
@@ -251,22 +275,68 @@ class DiscoveryService:
         held = self._held(binding.owner, (identifier,)).get(identifier)
         if held is not None:
             return AddedTarget(held, kind, created=False)
-        add = binding.add
+        add = None
         if availability is not None:
             # Chosen before the lookup, so a refused stage costs no provider call,
             # and committed by the add itself, so no target lands without it.
             stages = binding.availability_adds or {}
             if not stages:
                 raise ValueError(f"a {kind} has no minimum availability")
-            chosen = stages.get(availability)
-            if chosen is None:
+            add = stages.get(availability)
+            if add is None:
                 raise ValueError(f"minimum availability must be one of: {', '.join(stages)}")
-            add = chosen
+        title = self.resolve(kind, identifier)
+        if add is not None:
+            title = replace(title, add=add)
+        item_monitoring = (
+            True if monitor is None else choices[monitor](title.metadata, self._now().date())
+        )
+        return self.place(
+            title,
+            root_folder_key=root_folder_key,
+            profile_key=profile_key,
+            monitored=monitored,
+            item_monitoring=item_monitoring,
+            path=path,
+        )
+
+    def resolve(
+        self, kind: str, identifier: MetadataIdentifier, *, answers: AnswerCache | None = None
+    ) -> ResolvedTitle:
+        """Look a title up and fetch all its add needs; nothing is written.
+
+        ``answers`` is as for ``MetadataProviderService.resolve_with_provider``.
+        """
+
+        binding = self._binding(kind)
+        self._require_enabled(binding.owner)
         provider_key, metadata = self._providers.resolve_with_provider(
-            MetadataLookup(MetadataKind(kind), identifier)
+            MetadataLookup(MetadataKind(kind), identifier), answers=answers
         )
         if metadata is None:
             raise LookupError(f"no {kind} was found for {identifier.namespace}:{identifier.value}")
+        add = binding.add if binding.prepare is None else binding.prepare(metadata)
+        return ResolvedTitle(kind, binding.owner, provider_key, metadata, add)
+
+    def place(
+        self,
+        title: ResolvedTitle,
+        *,
+        root_folder_key: str,
+        profile_key: str,
+        monitored: bool = True,
+        item_monitoring: bool | Mapping[str, bool] = True,
+        path: str | None = None,
+        only_free_folder: bool = False,
+    ) -> AddedTarget:
+        """Commit a resolved title. Asks no network, so it may run inside a write.
+
+        ``only_free_folder`` raises :class:`FolderTaken` rather than file the
+        title under a folder another one already uses.
+        """
+
+        binding = self._binding(title.kind)
+        metadata = title.metadata
         folder = self._root_folders.get(root_folder_key)
         name = (binding.folder or _folder_name)(metadata)
         destination = path or str(PurePosixPath(folder.path) / name)
@@ -280,17 +350,20 @@ class DiscoveryService:
                 destination = str(PurePosixPath(folder.path) / alternate)
                 if not self._path_in_use(destination):
                     break
+        if only_free_folder and self._path_in_use is not None and self._path_in_use(destination):
+            raise FolderTaken(
+                f"no free folder for {title.kind} {metadata.title!r}: "
+                f"{destination!r} belongs to another title"
+            )
         # Resolved before the write, so an add that finds the target already
         # present can name it without depending on the failed write's result.
-        existing = LibraryTarget(binding.owner, target_key_from_external_ids(metadata))
-        refreshed = self._now()
-        item_monitoring = True if monitor is None else choices[monitor](metadata, refreshed.date())
+        existing = LibraryTarget(title.owner, target_key_from_external_ids(metadata))
         try:
-            record = add(
+            record = title.add(
                 metadata,
-                owner=binding.owner,
-                provider_instance_key=provider_key,
-                refreshed=refreshed,
+                owner=title.owner,
+                provider_instance_key=title.provider_key,
+                refreshed=self._now(),
                 root_folder_key=folder.key,
                 profile_key=profile_key,
                 path=destination,
@@ -298,8 +371,8 @@ class DiscoveryService:
                 item_monitoring=item_monitoring,
             )
         except FileExistsError:
-            return AddedTarget(existing, kind, created=False)
-        return AddedTarget(record.target, kind, created=True)
+            return AddedTarget(existing, title.kind, created=False)
+        return AddedTarget(record.target, title.kind, created=True)
 
     def _requested(self, kinds: Sequence[str]) -> tuple[MetadataKind, ...]:
         if not kinds:
@@ -324,7 +397,7 @@ class DiscoveryService:
         return self._kinds[self._kind(name)]
 
 
-def _once(
+def once_per_title(
     candidates: tuple[MetadataCandidate, ...], held: Mapping[MetadataCandidate, LibraryTarget]
 ) -> tuple[MetadataCandidate, ...]:
     """One kind's candidates, each title offered from one source only.
@@ -360,8 +433,14 @@ def _once(
     return tuple(offered)
 
 
+def normalized_name(title: str) -> str:
+    """A title as two sources' spellings of one name compare."""
+
+    return " ".join(title.casefold().split())
+
+
 def _name(title: str, year: int) -> tuple[str, int]:
-    return " ".join(title.casefold().split()), year
+    return normalized_name(title), year
 
 
 def _interleaved(

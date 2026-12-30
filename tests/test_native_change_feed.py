@@ -16,7 +16,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -178,6 +180,103 @@ def test_a_write_reaches_a_reader_holding_the_stream_open(
     sequence = [notice["seq"] for notice in notices[:4]]
     assert sequence == sorted(sequence)
     assert len(set(sequence)) == 4
+
+
+async def _read_after(
+    app: FastAPI,
+    headers: dict[str, str],
+    change: Callable[[], None],
+    publish: Callable[[], None],
+) -> tuple[list[dict[str, Any]], bool]:
+    """What a reader already attached receives after ``change``, and whether it was cut off."""
+
+    disconnected = asyncio.Event()
+    body = bytearray()
+
+    async def receive() -> Message:
+        await disconnected.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.body":
+            body.extend(cast(bytes, message.get("body", b"")))
+
+    task = asyncio.create_task(app(_scope(headers), receive, send))
+    try:
+        async with asyncio.timeout(PATIENCE_SECONDS):
+            while not _notices(body):
+                await asyncio.to_thread(publish)
+                await asyncio.sleep(0.02)
+            # Let what those edits published arrive before counting from here.
+            seen = -1
+            while seen != len(_notices(body)):
+                seen = len(_notices(body))
+                await asyncio.sleep(0.2)
+            await asyncio.to_thread(change)
+            await asyncio.to_thread(publish)
+            while not task.done() and len(_notices(body)) == seen:
+                await asyncio.wait([task], timeout=0.02)
+            ended = task.done()
+    finally:
+        disconnected.set()
+        await asyncio.wait_for(task, PATIENCE_SECONDS)
+    return _notices(body)[seen:], ended
+
+
+@pytest.mark.parametrize(
+    ("change", "delivered"),
+    [
+        ("requester", False),
+        # The role alone, with the session left in place: the permission is
+        # checked, not only that somebody is still signed in.
+        ("requester, session kept", False),
+        ("editor", True),
+    ],
+)
+def test_open_stream_sends_nothing_after_the_session_ends(
+    tmp_path: Path, change: str, delivered: bool
+) -> None:
+    async def run() -> tuple[list[dict[str, Any]], bool]:
+        database = tmp_path / "solarr.db"
+        app = create_app(database, API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            host = _host(app)
+            admin = host.accounts.create("admin", "correct horse", "admin")
+            host.accounts.create("other", "correct horse", "admin")
+            token = host.accounts.open_session(admin.id)
+
+            def apply() -> None:
+                if change == "requester, session kept":
+                    with closing(sqlite3.connect(database)) as connection, connection:
+                        connection.execute(
+                            "UPDATE users SET role = 'requester' WHERE id = ?", (admin.id,)
+                        )
+                else:
+                    host.accounts.update(admin.id, role=change, keeping=token)
+
+            def publish() -> None:
+                host.details.set_monitoring(TARGET, monitored=False)
+
+            return await _read_after(app, {"Cookie": f"solarr_session={token}"}, apply, publish)
+
+    notices, ended = asyncio.run(run())
+
+    assert (bool(notices), ended) == (delivered, not delivered)
+
+
+def test_open_stream_sends_nothing_after_the_key_is_regenerated(tmp_path: Path) -> None:
+    async def run() -> tuple[list[dict[str, Any]], bool]:
+        app = create_app(tmp_path / "solarr.db", frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            host = _host(app)
+            key = app.state.host_key
+
+            def publish() -> None:
+                host.details.set_monitoring(TARGET, monitored=False)
+
+            return await _read_after(app, {"X-Api-Key": key.value}, key.regenerate, publish)
+
+    assert asyncio.run(run()) == ([], True)
 
 
 @pytest.mark.parametrize("frontend", [False, True])

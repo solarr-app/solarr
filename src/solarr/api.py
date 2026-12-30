@@ -17,7 +17,12 @@ from sqlalchemy import Engine, text
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from solarr import __version__
-from solarr.accounts import AccountService, InitialAdmin, generate_setup_code
+from solarr.accounts import (
+    AccountService,
+    InitialAdmin,
+    RequestPolicy,
+    generate_setup_code,
+)
 from solarr.acquisition import AcquisitionService
 from solarr.acquisition_contract import TransferLifecycle
 from solarr.acquisition_import import ImportPlacement
@@ -112,9 +117,12 @@ from solarr.media import (
     MOVIE_NAMING,
     TV_EXTERNAL_KIND,
     TV_NAMING,
+    AudiobookModule,
     EpisodeChoice,
     LibraryTarget,
     MinimumAvailability,
+    MovieModule,
+    TvModule,
 )
 from solarr.media.cleanup import CleanupDescriptor
 from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
@@ -122,11 +130,12 @@ from solarr.media_kinds import MediaKindSettings
 from solarr.media_servers import MediaServerService
 from solarr.media_types import (
     BUILTIN_OWNERS,
+    REQUEST_DEFAULTS,
     HostMediaModule,
     MediaTypeDescriptor,
     MediaTypeRegistry,
 )
-from solarr.metadata import MetadataProviderService
+from solarr.metadata import AnswerCache, MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.naming import NamingService
 from solarr.notifications import NotifierService
@@ -140,6 +149,15 @@ from solarr.queue import ImportUnfinishedError
 from solarr.readmodel import LibraryReadModel
 from solarr.rejection_retention import RejectionRetention
 from solarr.repairs import IncompleteCheck
+from solarr.request_browsing import (
+    BROWSED_ARTWORK_BYTES,
+    BROWSED_HELD,
+    BROWSED_LIFETIME,
+    RequestBrowser,
+)
+from solarr.request_identity import HeldTitleFinder
+from solarr.request_settings import RequestDefaultSettings
+from solarr.request_status import RequestStatusService
 from solarr.reserved_paths import everything_under
 from solarr.routes import (
     accounts,
@@ -158,6 +176,7 @@ from solarr.routes import (
     naming,
     plugin_instances,
     quality,
+    requests,
     resolve,
     root_folders,
     settings,
@@ -201,6 +220,7 @@ from solarr.storage import (
     ProviderStatusStore,
     QualityProfileStore,
     QualitySizeStore,
+    RequestStore,
     RootFolderStore,
     ScheduledTaskStore,
     SearchOperationStore,
@@ -214,6 +234,7 @@ from solarr.storage import (
 from solarr.storage.naming import NamingSettingsStore
 from solarr.storage.preferences import InterfacePreferenceStore
 from solarr.subtitle_files import ExtraFileSettings
+from solarr.title_requests import RequestService
 from solarr.unit_import import unfinished_import
 from solarr.unused_transfers import UnusedTransfers
 from solarr.update_check import UpdateChecker, UpdateCheckSettings, fetch_github_releases
@@ -224,7 +245,6 @@ from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
     METADATA_PROVIDER_KIND,
     NOTIFIER_KIND,
-    MetadataKind,
     MetadataResult,
 )
 
@@ -605,7 +625,10 @@ def create_app(
                         reader=DEFAULT_VIDEO_READER,
                         naming=MOVIE_NAMING,
                         feed_categories=(2000,),
-                        metadata_kind=MetadataKind.MOVIE,
+                        metadata_kind=REQUEST_DEFAULTS["movie"][0],
+                        requestable=MovieModule("movie", ()),
+                        request_default=REQUEST_DEFAULTS["movie"][1],
+                        request_word="Movie",
                         build_module=lambda key=None: library.module(
                             "movie", naming.values("movie"), key=key
                         ),
@@ -632,7 +655,10 @@ def create_app(
                         reader=DEFAULT_VIDEO_READER,
                         naming=TV_NAMING,
                         feed_categories=(5000,),
-                        metadata_kind=MetadataKind.SERIES,
+                        metadata_kind=REQUEST_DEFAULTS["tv"][0],
+                        requestable=TvModule("tv", ()),
+                        request_default=REQUEST_DEFAULTS["tv"][1],
+                        request_word="TV",
                         build_module=lambda key=None: library.module(
                             "tv", naming.values("tv"), key=key
                         ),
@@ -640,6 +666,7 @@ def create_app(
                             "tv",
                             library_writes.add_series,
                             lambda metadata: naming.metadata_folder("tv", metadata),
+                            prepare=library_writes.prepare_series,
                             monitoring_choices={
                                 choice.value: partial(episode_monitoring, choice)
                                 for choice in EpisodeChoice
@@ -656,7 +683,10 @@ def create_app(
                         reader=DEFAULT_AUDIOBOOK_READER,
                         naming=AUDIOBOOK_NAMING,
                         feed_categories=(3030,),
-                        metadata_kind=MetadataKind.AUDIOBOOK,
+                        metadata_kind=REQUEST_DEFAULTS["audiobook"][0],
+                        requestable=AudiobookModule("audiobook", ()),
+                        request_default=REQUEST_DEFAULTS["audiobook"][1],
+                        request_word="Audiobook",
                         build_module=lambda key=None: library.module(
                             "audiobook", naming.values("audiobook"), key=key
                         ),
@@ -1077,6 +1107,63 @@ def create_app(
                 hidden=media_types.disabled_owners,
                 require_enabled=media_types.require_enabled,
             )
+            request_store = RequestStore(engine)
+            accounts = AccountService(
+                AccountStore(engine),
+                writes,
+                requests=RequestPolicy(
+                    request_store, media_types.request_limits(), media_types.request_defaults
+                ),
+            )
+            # What requesters looked up, apart from what the library asked.
+            browsed = AnswerCache(lifetime=BROWSED_LIFETIME, size=BROWSED_HELD)
+            title_requests = RequestService(
+                accounts,
+                request_store,
+                RequestDefaultSettings(
+                    HostSettingsStore(engine),
+                    root_folders,
+                    profiles,
+                    {
+                        kind.metadata_kind.value: kind.quality_domain
+                        for kind in media_types.descriptors
+                    },
+                ),
+                media_types,
+                discovery,
+                HeldTitleFinder(engine, target_metadata),
+                details,
+                files,
+                writes,
+                search_operations,
+                availability,
+                acquisitions.live,
+                lambda: {*removal.removing(), *removal_runner.waiting()},
+                answers=browsed,
+            )
+            request_browser = RequestBrowser(
+                accounts,
+                request_store,
+                title_requests,
+                metadata_providers,
+                browsed,
+                # A cache of its own, kept within a size: anyone may walk ids.
+                ArtworkService(
+                    database.parent / "request-artwork",
+                    fetch=artwork_fetch,
+                    max_bytes=BROWSED_ARTWORK_BYTES,
+                ),
+            )
+            request_status = RequestStatusService(
+                request_store,
+                media_types,
+                details,
+                files,
+                target_metadata,
+                import_journal,
+                acquisitions.live,
+                search_operations.list_active,
+            )
             host_runtime = Runtime(
                 library,
                 root_folders,
@@ -1169,7 +1256,11 @@ def create_app(
                 naming=naming,
                 file_organizations=file_organizations,
                 cleanup=cleanup,
-                accounts=AccountService(AccountStore(engine), writes),
+                accounts=accounts,
+                requests=request_store,
+                title_requests=title_requests,
+                request_status=request_status,
+                request_browser=request_browser,
                 preferences=InterfacePreferenceService(InterfacePreferenceStore(engine), writes),
                 log_settings=log_settings,
                 search_sweep=search_sweep,
@@ -1330,6 +1421,7 @@ def create_app(
     app.include_router(naming.build_router())
     app.include_router(plugin_instances.build_router())
     app.include_router(quality.build_router())
+    app.include_router(requests.build_router())
     app.include_router(resolve.build_router())
     app.include_router(root_folders.build_router())
     app.include_router(settings.build_router(host_key=host_key))

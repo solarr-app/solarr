@@ -29,6 +29,7 @@ from solarr.acquisition import AcquisitionService
 from solarr.artwork import LocalPosterIndex
 from solarr.decision import DecisionPolicy
 from solarr.files import ItemFile, sizes_by_path
+from solarr.item_state import unreleased_items
 from solarr.library import LibraryDetailService
 from solarr.library_search import library_match_rank
 from solarr.media import (
@@ -79,6 +80,7 @@ __all__ = [
     "UnknownSortError",
     "WantedEntry",
     "WantedTitle",
+    "first_rating",
     "paged",
 ]
 
@@ -179,7 +181,7 @@ class LibraryField:
         return self.order is not None
 
 
-def _rating(summary: MetadataResult | None) -> float | None:
+def first_rating(summary: MetadataResult | None) -> float | None:
     """The first rating, unknown when it is a zero nobody voted for.
 
     A provider answers an unrated title (an unreleased movie) with 0 from 0
@@ -471,23 +473,25 @@ def paged[T](values: Sequence[T], page: int, page_size: int) -> Page[T]:
     return Page(tuple(values[start : start + size]), index, size, total)
 
 
-def _unreleased(module: object, target: LibraryTarget, today: date) -> frozenset[str]:
-    """The items not out yet, as the Wanted lists leave them out.
-
-    Asked of the same module answer Wanted uses, so a title never counts as
-    missing what Wanted does not list, or the other way round.
-    """
-
-    if not isinstance(module, WantedScopedModule):
-        return frozenset()
-    return module.wanted_exclusions(target, today).unreleased
-
-
 def _has_poster(result: MetadataResult | None) -> bool:
     """Whether the provider's answer carries artwork this host could serve."""
 
     return result is not None and any(
         image.kind == "poster" and image.remote_url for image in result.images
+    )
+
+
+def release_dates(result: MetadataResult) -> tuple[tuple[str, date], ...]:
+    """The release dates that place a whole title, each by the name the contract gives it."""
+
+    return tuple(
+        (name, when)
+        for name, when in (
+            ("theatrical", result.theatrical_release),
+            ("digital", result.digital_release),
+            ("physical", result.physical_release),
+        )
+        if when is not None
     )
 
 
@@ -513,12 +517,8 @@ def _release_entries(
         return ()
     sole_item_key = presentation.items[0].item.key if len(presentation.items) == 1 else None
     entries: list[CalendarEntry] = []
-    for name, when in (
-        ("theatrical", result.theatrical_release),
-        ("digital", result.digital_release),
-        ("physical", result.physical_release),
-    ):
-        if when is None or not start <= when <= end:
+    for name, when in release_dates(result):
+        if not start <= when <= end:
             continue
         entries.append(
             CalendarEntry(
@@ -782,7 +782,7 @@ class LibraryReadModel:
                 else set[str]()
             )
             if absent:
-                absent -= _unreleased(module, target, today)
+                absent -= unreleased_items(module, target, today)
             if cutoff_unmet_only and (
                 not monitored
                 or not any(
@@ -824,7 +824,7 @@ class LibraryReadModel:
                     origin="" if facts is None else facts.origin,
                     release=None if facts is None else facts.upcoming,
                     aired=None if facts is None else facts.latest,
-                    rating=_rating(summary),
+                    rating=first_rating(summary),
                 )
             )
         return tuple(entries)
@@ -851,7 +851,7 @@ class LibraryReadModel:
         latest = self._latest_acquisitions(target)
         details = self._details.get(target)
         today = self._today()
-        unreleased = _unreleased(module, target, today)
+        unreleased = unreleased_items(module, target, today)
         # One read of the stored document, not two: the poster question is
         # answered from the same value the page shows, rather than by asking
         # the store a second time for the one field it decodes narrowly.

@@ -20,6 +20,7 @@ from typing import Protocol
 from solarr.acquisition_contract import AcquirableModule
 from solarr.availability import AvailabilityGate
 from solarr.diagnostics import SettingValues
+from solarr.item_state import live_items
 from solarr.log_text import counted, strip_urls
 from solarr.media import Availability, LibraryTarget, MediaItem, MediaTypeModule
 from solarr.media.presentation import PresentableModule, unreleased
@@ -335,11 +336,7 @@ class SearchSweep:
         modules = {module.owner: module for module in self._modules()}
         dates = self._dates(tuple(modules.values()))
         verdicts: dict[LibraryTarget, Availability | None] = {}
-        live = {
-            (record.target, item_key)
-            for record in self._acquisitions.live()
-            for item_key in record.item_keys
-        }
+        live = live_items(self._acquisitions.live())
         candidates: list[SweepCandidate] = []
         unaired: set[tuple[LibraryTarget, str]] = set()
         in_flight: set[tuple[LibraryTarget, str]] = set()

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import base64
 import json
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from functools import partial
+from typing import Any
 
-from sqlalchemy import Engine, and_, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, Select, select, tuple_
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from solarr.events import EventBus, TargetAdded, TargetRefreshed
 from solarr.host import WriteCoordinator
@@ -33,6 +35,7 @@ from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_
 from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.scene_numbering import (
     SceneNumberLookup,
+    XemMapping,
     merge_scene_numbers,
     resolve_xem_scene_numbers,
 )
@@ -148,6 +151,77 @@ _ID_COLUMNS = {
     "tmdb": (MovieTargetRow.tmdb_id, TvTargetRow.tmdb_id),
     "tvdb": (TvTargetRow.tvdb_id,),
 }
+
+
+def canonical_identifier(identifier: MetadataIdentifier) -> tuple[str, str]:
+    """The one spelling of an external id, for comparing titles by their ids."""
+
+    if identifier.namespace == "audible":
+        region, asin = parse_audible_identifier(identifier.value)
+        if asin is not None:
+            return identifier.namespace, asin if region is None else f"{region}:{asin}"
+    return identifier.namespace, identifier.value
+
+
+def _column_ids(owner: str, column: InstrumentedAttribute[Any]) -> Select[str, Any]:
+    """Each of an owner's target keys and the id ``column`` states for it."""
+
+    row = column.class_
+    return (
+        select(TargetRow.target_key, column)
+        .join(row, row.target_id == TargetRow.id)
+        .where(TargetRow.owner == owner)
+        .order_by(TargetRow.id)
+    )
+
+
+def _edition_ids(owner: str) -> Select[str, str | None, str | None]:
+    """Each of an owner's editions' Audible ids, a title's default edition first."""
+
+    return (
+        select(
+            TargetRow.target_key,
+            AudiobookEditionRow.audible_region,
+            AudiobookEditionRow.audible_asin,
+        )
+        .join(ItemRow, ItemRow.target_id == TargetRow.id)
+        .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
+        .where(TargetRow.owner == owner)
+        .order_by(TargetRow.id, AudiobookEditionRow.is_default.desc())
+    )
+
+
+def _key_ids(session: Session, owner: str) -> Iterator[tuple[str, frozenset[tuple[str, str]]]]:
+    """Each of an owner's target keys and the ids it was built from."""
+
+    for key in session.scalars(
+        select(TargetRow.target_key).where(TargetRow.owner == owner).order_by(TargetRow.id)
+    ):
+        yield key, _external_ids_of(key)
+
+
+def held_identifiers(session: Session, owner: str) -> dict[LibraryTarget, set[tuple[str, str]]]:
+    """Every id each title of one owner states outside its stored metadata.
+
+    Its columns, the ids its key was built from and each edition's Audible id,
+    each as :func:`canonical_identifier` spells it. A title stating none is
+    listed with none.
+    """
+
+    found: dict[str, set[tuple[str, str]]] = {
+        key: {canonical_identifier(MetadataIdentifier(*one)) for one in ids}
+        for key, ids in _key_ids(session, owner)
+    }
+    for namespace, columns in _ID_COLUMNS.items():
+        for column in columns:
+            stated = _column_ids(owner, column).where(column.is_not(None))
+            for key, value in session.execute(stated):
+                found.setdefault(key, set()).add((namespace, str(value)))
+    editions = _edition_ids(owner).where(AudiobookEditionRow.audible_asin.is_not(None))
+    for key, region, asin in session.execute(editions):
+        value = f"{asin}" if region is None else f"{region}:{asin}"
+        found.setdefault(key, set()).add(canonical_identifier(MetadataIdentifier("audible", value)))
+    return {LibraryTarget(owner, key): ids for key, ids in found.items()}
 
 
 def target_key_from_external_ids(result: MetadataResult) -> str:
@@ -280,37 +354,21 @@ def _audible_held(
     bare_asins = [asin for region, asin in asked if region is None]
     if regional_pairs:
         for key, region, asin in session.execute(
-            select(
-                TargetRow.target_key,
-                AudiobookEditionRow.audible_region,
-                AudiobookEditionRow.audible_asin,
-            )
-            .join(ItemRow, ItemRow.target_id == TargetRow.id)
-            .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
-            .where(
-                TargetRow.owner == owner,
+            _edition_ids(owner).where(
                 tuple_(
                     AudiobookEditionRow.audible_region,
                     AudiobookEditionRow.audible_asin,
-                ).in_(regional_pairs),
+                ).in_(regional_pairs)
             )
-            .order_by(TargetRow.id, AudiobookEditionRow.is_default.desc())
         ):
             for identifier in asked.get((region, asin), ()):
                 found.setdefault(identifier, LibraryTarget(owner, key))
     if bare_asins:
-        for key, asin in session.execute(
-            select(TargetRow.target_key, AudiobookEditionRow.audible_asin)
-            .join(ItemRow, ItemRow.target_id == TargetRow.id)
-            .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
-            .where(
-                and_(
-                    TargetRow.owner == owner,
-                    AudiobookEditionRow.audible_region.is_(None),
-                    AudiobookEditionRow.audible_asin.in_(bare_asins),
-                )
+        for key, _region, asin in session.execute(
+            _edition_ids(owner).where(
+                AudiobookEditionRow.audible_region.is_(None),
+                AudiobookEditionRow.audible_asin.in_(bare_asins),
             )
-            .order_by(TargetRow.id, AudiobookEditionRow.is_default.desc())
         ):
             for identifier in asked.get((None, asin), ()):
                 found.setdefault(identifier, LibraryTarget(owner, key))
@@ -354,12 +412,8 @@ class LibraryWriteService:
                 asked = {one.value: one for one in identifiers if one.namespace == namespace}
                 # One read per column, whatever the number of results.
                 for column in columns if asked else ():
-                    row = column.class_
                     for key, value in session.execute(
-                        select(TargetRow.target_key, column)
-                        .join(row, row.target_id == TargetRow.id)
-                        .where(TargetRow.owner == owner, column.in_(asked))
-                        .order_by(TargetRow.id)
+                        _column_ids(owner, column).where(column.in_(asked))
                     ):
                         identifier = asked.get(str(value))
                         if identifier is not None:
@@ -371,12 +425,7 @@ class LibraryWriteService:
                 if one.namespace not in _ID_COLUMNS and one.namespace != "audible"
             ]
             if unread:
-                for key in session.scalars(
-                    select(TargetRow.target_key)
-                    .where(TargetRow.owner == owner)
-                    .order_by(TargetRow.id)
-                ):
-                    ids = _external_ids_of(key)
+                for key, ids in _key_ids(session, owner):
                     for identifier in unread:
                         if (identifier.namespace, identifier.value) in ids:
                             held.setdefault(identifier, LibraryTarget(owner, key))
@@ -442,7 +491,10 @@ class LibraryWriteService:
         monitored: bool = True,
         item_monitoring: bool | Mapping[str, bool] = True,
         monitor_new_items: bool = True,
+        fetch_mappings: Callable[[int], tuple[XemMapping, ...] | None] | None = None,
     ) -> TvRecord:
+        """Add a series; ``fetch_mappings`` answers for TheXEM in place of asking it."""
+
         validate_metadata_result(result)
         if result.kind is not MetadataKind.SERIES:
             raise ValueError("series add requires series metadata")
@@ -466,12 +518,8 @@ class LibraryWriteService:
             removed_aliases=(),
             scene_numbers=(),
         )
-        if (
-            self._scene_numbers is not None
-            and record.tvdb_id is not None
-            and catalog_numbering(record) == "tvdb"
-        ):
-            xem_mappings = self._scene_numbers.fetch_mappings(record.tvdb_id)
+        if record.tvdb_id is not None and catalog_numbering(record) == "tvdb":
+            xem_mappings = (fetch_mappings or self._fetch_scene_mappings)(record.tvdb_id)
             if xem_mappings:
                 record = replace(
                     record,
@@ -495,6 +543,23 @@ class LibraryWriteService:
         if self._events is not None:
             self._events.publish(TargetAdded(record))
         return record
+
+    def prepare_series(self, result: MetadataResult) -> partial[TvRecord]:
+        """``add_series`` with TheXEM already asked, so the add needs no network."""
+
+        # Only a TVDB-numbered catalog takes scene numbers.
+        tvdb_id = (
+            _numeric_id(_namespace_ids(result), "tvdb")
+            if any(episode.identifier.namespace == "tvdb" for episode in result.episodes)
+            else None
+        )
+        mappings = None if tvdb_id is None else self._fetch_scene_mappings(tvdb_id)
+        return partial(self.add_series, fetch_mappings=lambda _tvdb_id: mappings)
+
+    def _fetch_scene_mappings(self, tvdb_id: int) -> tuple[XemMapping, ...] | None:
+        if self._scene_numbers is None:
+            return None
+        return self._scene_numbers.fetch_mappings(tvdb_id)
 
     def add_audiobook(
         self,

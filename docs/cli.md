@@ -54,6 +54,7 @@ state and then the settled entry.
 | Configuration | `indexer`, `download-client`, `metadata-provider`, `notifier`, `media-server`, `plugin` (the list), `quality-size`, `naming`, `settings` | host only |
 | Configuration | `plugin add`, `installed`, `update`, `rollback`, `remove`, `check` ([managed plugins](#managed-plugins)) | local, where Solarr runs; neither accepted |
 | Configuration | `user` | host or `--database` |
+| Configuration | `request` | host only |
 | Migration | `import` | `--database` only, host stopped |
 | Parsing | `resolve`, `resolve-path` | host or `--database` |
 | Parsing | `parse` | local, neither needed |
@@ -342,10 +343,28 @@ uv run solarr --database solarr.db user create admin --role admin \
 
 `create` is another name for `add`. `solarr user list`, `set-password NAME`,
 `set-role NAME ROLE` and `remove NAME` complete the set. Roles are `admin`
-(everything), `editor` (library changes, searches, imports) and `viewer`
-(read-only). `--password-stdin` reads the password from standard input and
+(everything), `editor` (library changes, searches, imports), `viewer`
+(read-only) and `requester` (asks for titles and sees nothing else of the library). `--password-stdin` reads the password from standard input and
 `--password-file PATH` from a file (one trailing line break is dropped)
 instead of prompting; a password is never a command-line argument.
+
+### Requests
+
+What a requester may ask for is given as `KIND=LIMIT`: `KIND` is `movie`,
+`series` or `audiobook`, `LIMIT` how many a week, `unlimited` or `off`. A kind
+left out gets its default when the account is added, and keeps its allowance
+when it is changed. `off` keeps the limit for when the kind is allowed again.
+
+```bash
+solarr user add sam --role requester --request movie=2 --request series=off
+solarr user set-requests sam series=4
+solarr request list                       # who asked for what, and its status
+solarr request defaults                   # folder and profile per media kind
+solarr request defaults movie --root-folder /media/movies --profile hd
+```
+
+Nobody can request a media kind until both its defaults are set. Titles are
+asked for in the web UI, signed in as the requester; the API key cannot.
 
 ## Managed plugins
 

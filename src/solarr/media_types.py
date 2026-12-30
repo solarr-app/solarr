@@ -7,22 +7,27 @@ cycle back into the pure media-claim package.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from solarr.accounts import RequestAllowance
 from solarr.acquisition_contract import HostMediaModule
 from solarr.discovery import KindBinding
 from solarr.library_writes import RefreshOutcome
-from solarr.media import LibraryTarget, NamingScheme, ReleaseReader
+from solarr.media import LibraryTarget, NamingScheme, ReleaseReader, RequestableModule
 from solarr.media_kinds import MediaKindDisabled
 from solarr_plugin_api import MetadataKind
 
 __all__ = [
     "BUILTIN_OWNERS",
     "OPTIONAL_OWNERS",
+    "REQUEST_DEFAULTS",
     "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
+    "RequestDefault",
+    "allowances_of",
+    "limits_of",
 ]
 
 #: The built-in media owners this host composes. Offline commands that never
@@ -30,6 +35,40 @@ __all__ = [
 BUILTIN_OWNERS: tuple[str, ...] = ("movie", "tv", "audiobook")
 #: Those of them a person switches on, for the same commands.
 OPTIONAL_OWNERS: tuple[str, ...] = ("audiobook",)
+
+
+@dataclass(frozen=True, slots=True)
+class RequestDefault:
+    """A new requester's allowance for one media type."""
+
+    allowed: bool
+    weekly_limit: int | None
+
+
+#: Each built-in's metadata kind and a new requester's allowance for it, which
+#: an offline command stores without composing a host.
+REQUEST_DEFAULTS: Mapping[str, tuple[MetadataKind, RequestDefault]] = {
+    "movie": (MetadataKind.MOVIE, RequestDefault(True, 5)),
+    "tv": (MetadataKind.SERIES, RequestDefault(True, 3)),
+    "audiobook": (MetadataKind.AUDIOBOOK, RequestDefault(False, 5)),
+}
+
+
+def allowances_of(
+    defaults: Iterable[tuple[MetadataKind, RequestDefault]],
+) -> tuple[RequestAllowance, ...]:
+    """A new requester's allowances for these kinds."""
+
+    return tuple(
+        RequestAllowance(kind.value, default.allowed, default.weekly_limit)
+        for kind, default in defaults
+    )
+
+
+def limits_of(defaults: Iterable[tuple[MetadataKind, RequestDefault]]) -> Mapping[str, int | None]:
+    """Each kind an allowance can name, with its default weekly limit."""
+
+    return {entry.kind: entry.weekly_limit for entry in allowances_of(defaults)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +86,10 @@ class MediaTypeDescriptor:
     discovery: KindBinding
     remove_target: Callable[[LibraryTarget], None]
     refresh_target: Callable[..., RefreshOutcome]
+    #: What a new requester may ask for of this kind.
+    request_default: RequestDefault
+    #: What a requester calls requests of this kind, as in "Movie requests".
+    request_word: str
     availability_write: Callable[[LibraryTarget, str], None] | None = None
     acquisition_enabled: bool = True
     #: A person may switch this kind off, and it starts off.
@@ -57,6 +100,9 @@ class MediaTypeDescriptor:
     default_source: str = ""
     #: What a media server calls its titles, known without loading a library.
     external_kind: str = ""
+    #: A module holding no titles, for what of a title can be asked of its
+    #: metadata without reading the library.
+    requestable: RequestableModule | None = None
 
 
 class MediaTypeRegistry:
@@ -141,6 +187,28 @@ class MediaTypeRegistry:
 
     def naming_schemes(self) -> Mapping[str, NamingScheme]:
         return {descriptor.owner: descriptor.naming for descriptor in self._descriptors}
+
+    def request_limits(self) -> Mapping[str, int | None]:
+        """What a request allowance can name, switched-off kinds included."""
+
+        return limits_of((one.metadata_kind, one.request_default) for one in self._descriptors)
+
+    def request_defaults(self) -> tuple[RequestAllowance, ...]:
+        """A new requester's allowances: one for each kind that is on."""
+
+        return allowances_of(
+            (one.metadata_kind, one.request_default)
+            for one in self._descriptors
+            if self.enabled(one.owner)
+        )
+
+    def of_kind(self, kind: str) -> MediaTypeDescriptor:
+        """The media type a ``MetadataKind`` value names; else ``LookupError``."""
+
+        for descriptor in self._descriptors:
+            if descriptor.metadata_kind.value == kind:
+                return descriptor
+        raise LookupError(f"unknown media type: {kind!r}")
 
     def discovery_bindings(self) -> Mapping[MetadataKind, KindBinding]:
         return {descriptor.metadata_kind: descriptor.discovery for descriptor in self._descriptors}

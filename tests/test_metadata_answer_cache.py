@@ -12,7 +12,12 @@ from threading import Event
 import pytest
 
 from solarr.host import WriteCoordinator
-from solarr.metadata import ANSWER_LIFETIME, ANSWERS_HELD, MetadataProviderService
+from solarr.metadata import (
+    ANSWER_LIFETIME,
+    ANSWERS_HELD,
+    AnswerCache,
+    MetadataProviderService,
+)
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins import ActivationError
 from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
@@ -277,3 +282,42 @@ def test_a_source_change_during_an_in_flight_call_does_not_leak_the_old_answer(
     # Subsequent lookup on the new generation hits memory (not a third call).
     assert host.service.resolve_with_provider(SERIES) == new_answer
     assert host.count() == 0
+
+
+def test_a_caller_with_answers_of_its_own_shares_none(host: Host) -> None:
+    mine = AnswerCache(host.clock, lifetime=2 * ANSWER_LIFETIME, size=2)
+
+    host.service.resolve_with_provider(SERIES)
+    host.service.discover(SEARCH)
+    host.count()
+    host.service.resolve_with_provider(SERIES, answers=mine)
+    host.service.discover(SEARCH, answers=mine)
+    assert host.count() == 2
+
+    host.clock.now += 2 * ANSWER_LIFETIME - 1
+    host.service.resolve_with_provider(SERIES, answers=mine)
+    host.service.discover(SEARCH, answers=mine)
+    assert host.count() == 0
+    host.service.resolve_with_provider(SERIES)
+    assert host.count() == 1
+
+
+def test_answers_of_one_media_type_do_not_serve_another(host: Host) -> None:
+    mine = AnswerCache(host.clock, lifetime=ANSWER_LIFETIME, size=4)
+    movie = MetadataLookup(MetadataKind.MOVIE, SERIES.identifier)
+
+    assert host.service.resolve_with_provider(SERIES, answers=mine)[1] is not None
+    assert host.service.resolve_with_provider(movie, answers=mine)[1] is None
+    assert host.count() == 2
+
+
+def test_callers_asking_at_once_share_one_question(host: Host) -> None:
+    mine = AnswerCache(host.clock, lifetime=ANSWER_LIFETIME, size=4)
+
+    with ThreadPoolExecutor(8) as pool:
+        found = list(
+            pool.map(lambda _: host.service.resolve_with_provider(SERIES, answers=mine), range(32))
+        )
+
+    assert len(set(found)) == 1
+    assert host.count() == 1

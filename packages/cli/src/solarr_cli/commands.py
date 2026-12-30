@@ -1764,6 +1764,23 @@ COMMANDS = (
         wait=PLUGIN_WAIT_SECONDS,
         text=True,
     ),
+    HttpCommand(
+        ("request", "list"),
+        "GET",
+        "/api/v1/requests",
+        "what requesters asked for, newest first, and what became of it",
+        columns=Columns(
+            (
+                Column("BY", "username"),
+                Column("TITLE", "title"),
+                Column("YEAR", "year"),
+                Column("PART", "part_label"),
+                Column("KIND", "kind"),
+                Column("STATUS", "status"),
+                Column("REQUESTED", "requested_at", instant),
+            )
+        ),
+    ),
 )
 
 # CLI kind to native collection. The kind is also the plugin-kind query value,
@@ -1787,6 +1804,7 @@ SERVER_ONLY = frozenset(
         "upgrade",
         "plugin",
         "release",
+        "request",
         *INSTANCE_COLLECTIONS,
     }
 )

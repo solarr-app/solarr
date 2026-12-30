@@ -151,6 +151,18 @@ class LibraryRemovalRunner:
         with self._lock:
             return tuple(self._known.values())
 
+    def waiting(self) -> frozenset[LibraryTarget]:
+        """The titles a running or queued removal has yet to finish."""
+
+        with self._lock:
+            return frozenset(
+                title.target
+                for removal in self._known.values()
+                if removal.ended is None
+                for title in removal.titles
+                if title.state in (RemovalTitleState.PENDING, RemovalTitleState.REMOVING)
+            )
+
     def shutdown(self) -> None:
         """Refuse new removals, and stop the running one at its next file."""
 

@@ -1,10 +1,11 @@
 from typing import Literal
 
-UserBodyRole = Literal["admin", "editor", "viewer"]
+UserBodyRole = Literal["admin", "editor", "requester", "viewer"]
 
 USER_BODY_ROLE_VALUES: set[UserBodyRole] = {
     "admin",
     "editor",
+    "requester",
     "viewer",
 }
 

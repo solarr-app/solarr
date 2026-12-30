@@ -2053,3 +2053,70 @@ def test_cli_quality_profile_audiobook_domain_round_trip(host: Host) -> None:
         "bluray-1080p",
     )
     assert mismatched.returncode == 1
+
+
+def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
+    root = host.api.get("/api/v1/root-folders").json()[0]["path"]
+
+    refused = host.cli(
+        "user",
+        "add",
+        "eve",
+        "--role",
+        "viewer",
+        "--password-stdin",
+        "--request",
+        "movie=1",
+        stdin="correct horse\n",
+    )
+    assert refused.returncode == 1
+    assert [user["username"] for user in host.json("user", "list")] == []
+
+    host.json("user", "add", "ada", "--role", "admin", "--password-stdin", stdin="correct horse\n")
+    added = host.json(
+        "user",
+        "add",
+        "sam",
+        "--role",
+        "requester",
+        "--password-stdin",
+        "--request",
+        "movie=2",
+        "--request",
+        "series=off",
+        "--request",
+        "audiobook=unlimited",
+        stdin="correct horse\n",
+    )
+    # Audiobooks are off on this host, so their allowance is kept but not listed.
+    assert added["requests"] == [
+        {"kind": "movie", "allowed": True, "weekly_limit": 2},
+        {"kind": "series", "allowed": False, "weekly_limit": 3},
+    ]
+    changed = host.json("user", "set-requests", "SAM", "series=4", "movie=off")
+    assert changed["requests"] == [
+        # Off keeps the limit, for when the type is ticked again.
+        {"kind": "movie", "allowed": False, "weekly_limit": 2},
+        {"kind": "series", "allowed": True, "weekly_limit": 4},
+    ]
+    table = host.cli("user", "list", "--output", "text")
+    assert "movie off, series 4" in table.stdout, table.stderr
+    for wrong in ("movie", "movie=0", "movie=many", "=3"):
+        assert host.cli("user", "set-requests", "sam", wrong).returncode == 1, wrong
+
+    unset = host.json("request", "defaults")
+    assert [(entry["kind"], entry["set_up"]) for entry in unset] == [
+        ("movie", False),
+        ("series", False),
+    ]
+    half = host.cli("request", "defaults", "movie", "--profile", "hd")
+    assert half.returncode == 1
+    saved = host.json("request", "defaults", "movie", "--root-folder", root, "--profile", "hd")
+    assert saved[0] == {
+        "kind": "movie",
+        "root_folder_key": root,
+        "profile_key": "hd",
+        "set_up": True,
+    }
+    assert host.json("request", "defaults") == saved
+    assert host.json("request", "list") == []

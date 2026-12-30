@@ -22,6 +22,7 @@ from solarr.acquisition_judging import INDEXER_SLOTS, IndexerSlots
 from solarr.availability import AvailabilityGate
 from solarr.decision import feed_since, revision_bar, revision_key
 from solarr.diagnostics import SettingValues
+from solarr.item_state import live_items
 from solarr.log_text import counted, strip_urls
 from solarr.media import (
     Availability,
@@ -490,11 +491,7 @@ class RssSync:
         }
 
     def _live(self) -> set[tuple[LibraryTarget, str]]:
-        return {
-            (record.target, item_key)
-            for record in self._acquisitions.live()
-            for item_key in record.item_keys
-        }
+        return live_items(self._acquisitions.live())
 
 
 def _may_revise(
