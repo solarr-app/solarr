@@ -686,7 +686,20 @@ def test_a_different_title_is_not_found_by_its_number(title: str, name: str) -> 
         ("Station Ten", "Station [10,5 hours] M4B"),
         ("Station One", "Station 1,024 MB M4B"),
         ("Station XI", "Station [11 CD MP3]"),
-        # Written with the same digits, but in a bracket of their own.
+        ("Station Eleven", "Station [11 MP3 CD]"),
+        ("Station Eleven", "Station [11 Unabridged CD]"),
+        ("Station Eleven", "Station [11+ CD MP3]"),
+        ("Station Eleven", "Station [11.25 hrs] M4B"),
+        ("Station Eleven", "Station [11:30 hours] M4B"),
+        ("Station Eleven", "Station [11/12 hours] M4B"),
+        ("Station Five", "Station [5-12 hours] M4B"),
+        ("Nintendo Sixty-Four", "Nintendo [64 VBR MP3]"),
+        ("Nintendo Sixty-Four", "Nintendo [64/128 kbps MP3]"),
+        ("The Jungle Book Two", "The Jungle Book [2 CD MP3]"),
+        ("The Jungle Book 2", "The Jungle Book [2 MB M4B]"),
+        # Written with the same digits, but in a bracket of their own or measured.
+        ("Station 11", "Station 11 MB M4B"),
+        ("Nintendo 64", "Nintendo 64 kbps MP3"),
         ("Station 11", "Station [11 CD MP3]"),
         ("Station 11", "Station [11-12 hours] M4B"),
         ("Nintendo Sixty-Four", "Nintendo [64 kbps] MP3"),
@@ -726,6 +739,12 @@ def test_a_measured_number_does_not_complete_a_title(title: str, name: str) -> N
         ("Room Twenty-One", "Room 21 64 kbps MP3"),
         ("Room Twenty-One", "Room 21 - 64 kbps MP3"),
         ("Room Twenty-One", "Room.21.64.kbps.MP3"),
+        ("Room Twenty-One", "Room 21-64 kbps MP3"),
+        ("Room Twenty-One", "Room 21-350 MB M4B"),
+        ("Room Twenty-One", "Room 21 VBR MP3"),
+        ("Nintendo 64", "Nintendo 64 64 kbps MP3"),
+        ("Slaughterhouse 5", "Slaughterhouse.5.96.MB.MP3"),
+        ("The Jungle Book Two", "The Jungle Book 2 MP3"),
         ("Twenty-Four Hours", "[24 Hours] M4B"),
         ("Twenty-Four Hours", "[24 Hours] [64 kbps MP3]"),
         ("Station Eleven", "Station [11 CD MP3] B002V1OF70"),
@@ -1398,3 +1417,14 @@ def test_a_number_does_not_choose_between_books_of_two_stated_authors() -> None:
     assert _offered(
         _module(one, chosen), "The Chosen 1 [M4B]", key="one", author="Ann Lee, Bob Ray"
     ) == (None, "the library has another book whose title fits the name as well")
+
+
+def test_the_books_asin_also_settles_a_number_in_a_stated_title() -> None:
+    module = _module(_book(title="Station Eleven", asin="B002V1OF70"))
+    name = "Frank Herbert - Station 11 CD MP3"
+
+    assert _offered(module, f"{name} B002V1OF70", title="Station 11 CD MP3") == (None, None)
+    assert _offered(module, "Frank Herbert - Station Eleven MP3", title="Station 11 CD MP3") == (
+        None,
+        "the indexer calls it Station 11 CD MP3",
+    )

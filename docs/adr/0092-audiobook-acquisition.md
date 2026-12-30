@@ -37,7 +37,7 @@ Digits that state a size, a bitrate, a running time or a number of discs do not
 end a title, unless the title holds the whole statement ("24 Hours") or the name
 states the book's own ASIN: "Station [11 CD]" and "Station 11 CD" are not
 "Station Eleven". A title the library itself writes with those digits still
-matches outside a bracket, since "Station 11 CD" is then "Station 11" on disc.
+matches before "CD" outside a bracket: that is "Station 11" on disc.
 
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another
