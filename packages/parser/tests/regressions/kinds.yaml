@@ -26,6 +26,10 @@ cases:
   - postTitle: Fireworks.Series.S01E01.2023.V2.1080p.WEB-DL.H264.AAC-SeeWEB
     tv: {title: Fireworks Series, seasonNumbers: [1], episodeNumbers: [1], absoluteEpisodeNumbers: []}
     movie: {title: Fireworks Series S01E01, year: 2023}
+  # The series' title as context: it chooses a reading, never the kind.
+  - postTitle: Dark.2017.S01E01.WEB-DL.1080p-GRP
+    contextTitle: Dark
+    tv: {title: Dark 2017, seasonNumbers: [1], episodeNumbers: [1]}
   # Anime is TV: absolute numbers are one way to number episodes.
   - postTitle: '[Hatsuyuki] Movie Title - 07 [v2][848x480][23D8F455].avi'
     tv: {title: Movie Title, seasonNumbers: [], episodeNumbers: [], absoluteEpisodeNumbers: [7]}

@@ -9,7 +9,9 @@ that states neither a year nor much else reads as one only under its title's con
 from __future__ import annotations
 
 from . import api
+from ._anchor import candidate_title_keys, context_title_keys
 from ._kinds import MovieRelease, movie_release
+from ._path import split_path
 from .types import ParsedRelease, TitleContext
 
 __all__ = [
@@ -44,7 +46,16 @@ def parse_path_candidates(
 ) -> tuple[MovieRelease, ...]:
     """:func:`parse_candidates` for a file's path, reading its folder too."""
 
-    return _every(api.parse_path_candidates(path, context=context))
+    readings = api.parse_path_candidates(path, context=context)
+    if readings and readings[0].episodes is not None:
+        # Only the first shared reading is ranked, and it is an episode's. Of the
+        # films, one of the context's title comes first, then what the file states.
+        keys = context_title_keys(context)
+        own = api.parse_candidates(split_path(path)[1], context=context)
+        readings = tuple(
+            sorted(readings, key=lambda one: (not candidate_title_keys(one) & keys, one not in own))
+        )
+    return _every(readings)
 
 
 def _every(releases: tuple[ParsedRelease, ...]) -> tuple[MovieRelease, ...]:

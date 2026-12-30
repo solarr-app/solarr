@@ -4,9 +4,9 @@ Anime is TV: a name's absolute numbers are in ``episodes.absolute_numbers``, and
 ``TitleContext.preferred_shape`` says that a series is numbered that way.
 
 Film names often hold numbers that also read as an episode, ``1776.1979.720p`` as
-S17E76. ``parse`` and ``parse_path`` therefore return ``None`` for a name that reads
-best as a film's. The candidate functions return every TV reading, however weak, for
-a caller that checks each against its library.
+S17E76. ``parse`` and ``parse_path`` therefore return ``None`` for a name that, read
+without a context, is best read as a film's. The candidate functions return every TV
+reading, however weak.
 """
 
 from __future__ import annotations
@@ -26,9 +26,14 @@ __all__ = [
 
 
 def parse(name: str, *, context: TitleContext | None = None) -> TvRelease | None:
-    """The TV release ``name`` is; ``None`` when it reads best as a film's or as nothing."""
+    """The TV release ``name`` is; ``None`` when it reads best as a film's or as nothing.
 
-    return _only(api.parse(name, context=context))
+    ``context`` chooses between TV readings and has no part in that decision: it would
+    favor the film reading "Dark" of ``Dark.2017.S01E01`` over the episode, whose
+    title reads "Dark 2017".
+    """
+
+    return _best(api.parse(name), parse_candidates(name, context=context))
 
 
 def parse_candidates(name: str, *, context: TitleContext | None = None) -> tuple[TvRelease, ...]:
@@ -40,7 +45,7 @@ def parse_candidates(name: str, *, context: TitleContext | None = None) -> tuple
 def parse_path(path: str, *, context: TitleContext | None = None) -> TvRelease | None:
     """:func:`parse` for a file's path, reading its folder too."""
 
-    return _only(api.parse_path(path, context=context))
+    return _best(api.parse_path(path), parse_path_candidates(path, context=context))
 
 
 def parse_path_candidates(
@@ -54,14 +59,20 @@ def parse_path_candidates(
 def parse_season_title(name: str) -> TvRelease | None:
     """A whole season that ``name`` states only by that season's own title.
 
-    Any title reads as one, so ask only when nothing else reads the name.
+    Almost any title reads as one, so this is a guess to check against the season
+    titles you know. ``None`` when the name also reads as an episode or a film.
     """
 
-    return _only(api.parse_season_title(name))
-
-
-def _only(release: ParsedRelease | None) -> TvRelease | None:
+    if api.parse_candidates(name):
+        return None
+    release = api.parse_season_title(name)
     return None if release is None else tv_release(release)
+
+
+def _best(neutral: ParsedRelease | None, readings: tuple[TvRelease, ...]) -> TvRelease | None:
+    if neutral is not None and neutral.episodes is None:
+        return None
+    return next(iter(readings), None)
 
 
 def _every(releases: tuple[ParsedRelease, ...]) -> tuple[TvRelease, ...]:

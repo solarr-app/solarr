@@ -39,20 +39,30 @@ for one that weighs both kinds.
 
 ### 2. `tv_parser.parse()` returns nothing for a name that reads best as a film's
 
-`movie_parser.parse()` returns the best film reading, even where an episode ranks
-first. TV does not do the same. Film names often hold numbers that also read as an
-episode: `1776.1979.720p` as S17E76, `Name (2016) {tmdb-43074}` as season 4. A caller
-expecting TV would be handed a wrong episode with no sign of doubt.
+Film names often hold numbers that also read as an episode: `1776.1979.720p` as S17E76,
+`Name (2016) {tmdb-43074}` as season 4. A caller expecting TV would be handed a wrong
+episode with no sign of doubt. In the golden file 20 names read best as a film and also
+have a TV reading, and all 20 of those readings are wrong. They remain in
+`tv_parser.parse_candidates()`.
 
-Upstream's test names bear this out. An episode reading existed behind a film reading
-for one of Sonarr's names, and it was wrong. Of Radarr's names, 32 had their film
-reading behind an episode's. The weak TV readings remain in `parse_candidates()`.
+"Best" is judged without the caller's context. A context favors a reading that states
+its title, and in `Dark.2017.S01E01` only the film reading is titled "Dark"; the episode
+is of "Dark 2017". Judged with a context of each name's own title, 118 of 1,649 episodes
+were lost. The context still chooses between TV readings.
+
+`movie_parser.parse()` does not mirror this. It returns the best film reading even where
+an episode ranks first, since a film's name is the one that misleads. The gain is small:
+32 names from Radarr's tests have their film reading behind an episode's, and about 8 of
+them are clearly films (`Movie Title (2018) Telugu DVDScr X264 AAC 700 MB`). The price is
+that an episode's name often gives a film too, so the kind has to come from the caller.
+For a path, a film the file's name states comes before one its folder states.
 
 ### 3. A name that states neither numbering nor a year
 
 Neither parser guesses. `movie_parser` reads some of these under a context that states
-the title. `tv_parser.parse_season_title()` reads a season named only by its title, and
-is separate because almost any name reads that way.
+the title. `tv_parser.parse_season_title()` reads a season named only by its title. It is
+separate because almost any name reads that way, and returns nothing for a name that
+already reads as an episode or a film.
 
 ### 4. Anime is TV
 
@@ -73,10 +83,10 @@ over the golden names no claim was lost and some wrong ones were added.
 
 ## Alternatives considered
 
-1. **`tv_parser.parse()` returns the best TV reading, as for films.** Rejected for the
-   wrong episodes in Decision 2.
+1. **`tv_parser.parse()` returns the first TV reading, as for films.** One rule for both
+   kinds is easier to state, but it returns the 20 wrong episodes in Decision 2.
 2. **`tv_parser.parse()` and `movie_parser.parse()` both return only a name's best
-   reading.** Rejected: the film parser would then miss the 32 names above.
+   reading.** Rejected: the film parser would then miss the films above.
 3. **A parser for anime.** Rejected in Decision 4: it would miss valid readings or
    repeat the TV grammar.
 4. **Remove or deprecate `parse()`.** Not now: it is released, and matching needs both

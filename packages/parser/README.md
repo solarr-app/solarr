@@ -16,7 +16,7 @@ from the indexer's category or the library item: a name does not reliably tell.
 from solarr_parser import audiobook_parser, movie_parser, tv_parser
 
 episode = tv_parser.parse("Show.Name.S01E02.1080p.WEB-DL.DDP5.1.H.264-GROUP")
-if episode is not None:  # None: no TV release, or one that reads best as a film
+if episode is not None:
     episode.title  # "Show Name"
     episode.episodes.seasons, episode.episodes.numbers  # (1,), (2,)
     episode.quality  # Quality(source, resolution, modifier, revision, ...)
@@ -29,27 +29,43 @@ if film is not None:
     film.tmdb_id, film.imdb_id
 ```
 
-Both also have `parse_candidates` for every reading of their kind, and `parse_path` and
-`parse_path_candidates` for a file's path. Anime is TV: absolute numbers are in
-`episodes.absolute_numbers`. `tv_parser.parse_season_title` reads a whole season named
-only by its own title. For audiobooks see [below](#audiobooks).
+- **`tv_parser.parse` returns `None`** when nothing reads the name as TV, and also when
+  the name reads best as a film's: `1776.1979.720p` could be S17E76, but is not.
+- **`movie_parser.parse` returns a film even if an episode is likelier**, because film
+  names hold misleading numbers. Many episode names read as a film too, so do not use it
+  to find out the kind.
+- **`parse_candidates`** returns every reading of the kind, weak ones included, and
+  **`parse_path`** and **`parse_path_candidates`** read a file's path.
+- **Anime is TV.** Absolute numbers are in `episodes.absolute_numbers`.
+- **`tv_parser.parse_season_title`** guesses a whole season named only by its own title,
+  when nothing else reads the name.
 
-A caller with a library gives one target at a time. The context can add and rank that
-target's readings, but never remove one.
+If you know the title you are looking for, pass it. It helps to choose between readings
+and never removes one:
 
 ```python
 from solarr_parser import TitleContext
 
-for target in library.plausible_series(name):
-    for reading in tv_parser.parse_candidates(name, context=TitleContext(target.title)):
-        ...  # decide whether this target claims the reading
+tv_parser.parse("[Group] 3x3 Eyes - 01 [720p].mkv", context=TitleContext("3x3 Eyes"))
 ```
+
+For audiobooks see [below](#audiobooks).
 
 ## Films and episodes together
 
 `parse()` and `parse_candidates()` read both kinds at once and return `ParsedRelease`,
-whose `episodes` is `None` for a film. Use them when you do not know the kind, or when
-a reading of the other kind should count as evidence, as Solarr's matching does.
+whose `episodes` is `None` for a film. Use them when you do not know the kind, and to
+match names against a library: a reading of the other kind is evidence of which title a
+name means.
+
+```python
+from solarr_parser import TitleContext, parse_candidates
+
+for target in library.plausible_targets(name):
+    for reading in parse_candidates(name, context=TitleContext(target.title)):
+        ...  # decide whether this target claims the reading, weighing the others
+```
+
 Rationale: `docs/adr/0096-parsers-of-one-kind.md` and
 `docs/adr/0001-parser-public-api.md` in the repo.
 
@@ -82,7 +98,7 @@ All types are frozen, slotted dataclasses; `parse()` returns `None` for
 garbage input and never raises on bad data. The package ships `py.typed` and
 is checked with ty.
 
-`parse()` and `parse_path()` are exactly the first candidate from their
+These `parse()` and `parse_path()` are exactly the first candidate from their
 candidate companions, or `None` when the candidate tuple is empty.
 
 A `TitleContext` describes exactly **one** library target — its canonical
