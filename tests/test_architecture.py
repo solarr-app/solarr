@@ -24,7 +24,11 @@ PLUGIN_API_ROOT = Path(solarr_plugin_api.__file__).parent
 PARSER_ROOT = Path(solarr_parser.__file__).parent
 PUBLIC_PARSER_NAMES = frozenset(solarr_parser.__all__)
 # Parsers of one kind, which the root exports as modules (ADR-0095).
-PUBLIC_PARSER_MODULES = {"audiobook_parser": frozenset(solarr_parser.audiobook_parser.__all__)}
+PUBLIC_PARSER_MODULES = {
+    "audiobook_parser": frozenset(solarr_parser.audiobook_parser.__all__),
+    "movie_parser": frozenset(solarr_parser.movie_parser.__all__),
+    "tv_parser": frozenset(solarr_parser.tv_parser.__all__),
+}
 
 # Media-type modules own the TV/movie differences, so they alone may decide on
 # owner values. Every other application source is core and must stay neutral.

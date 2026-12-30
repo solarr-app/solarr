@@ -26,7 +26,7 @@ __all__ = [
     "ASIN_RE",
     "CREDIT_PHRASES",
     "ISBN_TAG_RE",
-    "AudiobookName",
+    "AudiobookRelease",
     "NameWord",
     "StatedRuntime",
     "extract_identifiers",
@@ -199,7 +199,7 @@ class StatedRuntime:
 
 
 @dataclass(frozen=True, slots=True)
-class AudiobookName:
+class AudiobookRelease:
     words: tuple[NameWord, ...]
     formats: tuple[str, ...]  # audio formats in small letters: "m4b", "mp3"
     bitrates: tuple[int, ...]  # in kbit/s
@@ -584,7 +584,7 @@ def _read_runtime(text: str, tokens: list[_Token]) -> StatedRuntime | None:
     return found[0] if len({one.minutes for one in found}) == 1 else None
 
 
-def parse(name: str) -> AudiobookName | None:
+def parse(name: str) -> AudiobookRelease | None:
     """What ``name`` states, or ``None`` for a film's, an episode's or an e-book's."""
 
     text = unicodedata.normalize("NFC", name)
@@ -658,7 +658,7 @@ def parse(name: str) -> AudiobookName | None:
     year = next((int(t.raw) for t in stated if _YEAR_RE.fullmatch(t.raw) and not t.technical), None)
     asin, isbn = extract_identifiers(text)
     words = _name_words(text, tokens)
-    return AudiobookName(
+    return AudiobookRelease(
         words=words,
         formats=tuple(formats),
         bitrates=tuple(dict.fromkeys(bitrates)),

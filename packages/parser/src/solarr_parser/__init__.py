@@ -1,11 +1,12 @@
-"""Release-name parsing for movies and TV — pure functions, corpus-tested.
+"""Release-name parsing — pure functions, corpus-tested.
 
-Every function here is for video names. An audiobook's is read by
-``audiobook_parser.parse``; ``parse()`` rejects many of those and misreads others as
-an episode or a film.
+Use the parser of the kind of name you hold: ``tv_parser``, ``movie_parser`` or
+``audiobook_parser``. The functions beside them read films and episodes together, for
+a caller that does not know which it holds or weighs both; they misread many audiobook
+names.
 """
 
-from . import audiobook_parser
+from . import audiobook_parser, movie_parser, tv_parser
 from .api import (
     is_possible_special_episode,
     is_scene_name,
@@ -63,6 +64,7 @@ __all__ = [
     "audiobook_parser",
     "is_possible_special_episode",
     "is_scene_name",
+    "movie_parser",
     "normalize_episode_title",
     "normalize_imdb_id",
     "normalize_title",
@@ -79,4 +81,5 @@ __all__ = [
     "parse_series_name",
     "parse_subtitle_info",
     "parse_subtitle_language",
+    "tv_parser",
 ]

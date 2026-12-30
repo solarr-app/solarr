@@ -17,7 +17,7 @@ from solarr_parser import (
     ParsedRelease,
     TitleContext,
     normalize_title,
-    parse,
+    tv_parser,
 )
 from solarr_plugin_api import (
     SEARCH_KIND_ANIME,
@@ -478,8 +478,8 @@ _FOLDER_SEASON_RE = re.compile(
 def _folder_seasons(folder: str) -> frozenset[int]:
     """Every season a folder name states, by the parser or by the season word."""
 
-    stated = parse(folder)
-    seasons = set(stated.episodes.seasons) if stated and stated.episodes else set()
+    stated = tv_parser.parse(folder)
+    seasons = set(stated.episodes.seasons) if stated else set()
     seasons.update(int(first or second) for first, second in _FOLDER_SEASON_RE.findall(folder))
     return frozenset(seasons)
 
