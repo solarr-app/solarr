@@ -262,6 +262,32 @@ def test_push_scans_added_lines_and_requires_scanner(checkout: Path, scanner_sta
     assert (checkout / "calls").exists() == (scanner_status == 0)
 
 
+def test_a_full_run_scans_the_commits_after_the_base_it_is_given(checkout: Path) -> None:
+    """How CI covers a push from a clone without the hook."""
+
+    scanner = checkout / "tools/gitleaks.sh"
+    scanner.parent.mkdir()
+    scanner.write_text("#!/bin/sh\ncat > scanned\nexit 3\n")
+    scanner.chmod(0o755)
+    identity = ("-c", "user.name=Test", "-c", "user.email=test@example.org")
+    unsigned = ("-c", "commit.gpgsign=false")
+    for content in ("old content", "new content"):
+        (checkout / "sample").write_text(f"{content}\n")
+        subprocess.run(["git", "add", "sample"], cwd=checkout, check=True)
+        subprocess.run(
+            ["git", *identity, *unsigned, "commit", "-qm", content], cwd=checkout, check=True
+        )
+
+    result = run_hook(checkout, refs="ci HEAD ci HEAD~1\n")
+
+    assert result.returncode == 3
+    assert "FAILED: secret scan" in result.stdout
+    scanned = (checkout / "scanned").read_text()
+    assert "+new content" in scanned
+    assert "+old content" not in scanned
+    assert not (checkout / "calls").exists()
+
+
 def test_push_rejects_unreadable_range(checkout: Path) -> None:
     scanner = checkout / "tools/gitleaks.sh"
     scanner.parent.mkdir()
