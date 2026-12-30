@@ -38,7 +38,8 @@ from solarr.events import (
 )
 from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
-from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.media import LibraryTarget, MediaItem, MovieEdition, MovieRecord
 from solarr.policy.profiles import CustomFormatService, QualityProfileService
 from solarr.quality.definitions import QualityRegistry

@@ -12,12 +12,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 
-import solarr.library.service
+import solarr.library.target_removal
 from solarr.acquisition.upgrades import ItemFileService
 from solarr.api.app import create_app
 from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.host import WriteCoordinator
-from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -184,7 +185,7 @@ def test_removal_finishes_before_a_waiting_import_replaces_the_same_record(
         except Exception as error:  # noqa: BLE001 - captured from worker thread
             errors.append(error)
 
-    monkeypatch.setattr(solarr.library.service.os, "unlink", controlled_unlink)
+    monkeypatch.setattr(solarr.library.target_removal.os, "unlink", controlled_unlink)
     removal_thread = Thread(target=remove)
     replacement_thread = Thread(target=replace_file)
     removal_thread.start()
@@ -347,7 +348,7 @@ def test_bulk_removal_keeps_failed_target_state_and_retries_without_redeleting_s
             raise PermissionError("read-only library mount")
         original_unlink(path, dir_fd=dir_fd)
 
-    monkeypatch.setattr(solarr.library.service.os, "unlink", unlink)
+    monkeypatch.setattr(solarr.library.target_removal.os, "unlink", unlink)
     first = removals.remove_many((MOVIE, SERIES), delete_files=True)
 
     assert [(outcome.target, outcome.removed) for outcome in first] == [
@@ -656,7 +657,7 @@ def _refuse_unlink(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
             raise PermissionError(f"permission denied: {name!r}")
         unlink(path, dir_fd=dir_fd)
 
-    monkeypatch.setattr(solarr.library.service.os, "unlink", refuse)
+    monkeypatch.setattr(solarr.library.target_removal.os, "unlink", refuse)
 
 
 @pytest.mark.parametrize("other", (SERIES, MOVIE), ids=("sibling", "title"))

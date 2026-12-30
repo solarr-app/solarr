@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import base64
-import json
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from functools import partial
-from typing import Any
 
-from sqlalchemy import Engine, Select, select, tuple_
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 
 from solarr.events import EventBus, TargetAdded, TargetRefreshed
 from solarr.host import WriteCoordinator
@@ -29,14 +26,11 @@ from solarr.media import (
     MediaItem,
     MovieEdition,
     MovieRecord,
-    TitleAlias,
     TvRecord,
     credits_for_role,
     distinct_aliases,
 )
-from solarr.media.audiobook import audible_identity, parse_audible_identifier
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, MinimumAvailability
-from solarr.media.tv import SPECIALS_SEASON, EpisodeChoice, chosen_episode, with_episodes
 from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_refusal
 from solarr.quality.definitions import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.storage.database import LibraryStore
@@ -52,19 +46,34 @@ from solarr.storage.metadata import (
     validate_metadata_result,
 )
 from solarr.storage.quality import QualityProfileStore
-from solarr.storage.schema import (
-    AudiobookEditionRow,
-    ItemRow,
-    MovieTargetRow,
-    RootFolderRow,
-    TargetRow,
-    TvTargetRow,
-)
+from solarr.storage.schema import RootFolderRow
 from solarr.transaction import store_session
-from solarr_parser import normalize_title
 from solarr_plugin_api import EpisodeMetadata, MetadataIdentifier, MetadataKind, MetadataResult
 
+from ._writes_identifiers import (
+    DEFAULT_AUDIOBOOK_EDITION_KEY,
+    ID_COLUMNS,
+    audible_held,
+    audiobook_identity_refusal,
+    binding_aliases,
+    canonical_identifier,
+    column_ids,
+    default_audiobook_edition,
+    episode_monitoring,
+    extract_audible_identity,
+    held_identifiers,
+    item_key_from_external_ids,
+    key_ids,
+    namespace_ids,
+    numeric_id,
+    series_title_aliases,
+    target_key_from_external_ids,
+)
+from ._writes_identifiers import item_states as _item_states
+from ._writes_refresh import episode_record, lookup_identifiers, merge_series, without_specials
+
 __all__ = [
+    "DEFAULT_AUDIOBOOK_EDITION_KEY",
     "CatalogFetch",
     "LibraryWriteService",
     "NativeCheck",
@@ -72,7 +81,9 @@ __all__ = [
     "RefreshRefusedError",
     "RefreshUnavailableError",
     "ResultCheck",
+    "canonical_identifier",
     "episode_monitoring",
+    "held_identifiers",
     "item_key_from_external_ids",
     "target_key_from_external_ids",
 ]
@@ -117,264 +128,12 @@ class RefreshOutcome:
     retained: int
 
 
-def _external_key(prefix: str, identifiers: Sequence[MetadataIdentifier]) -> str:
-    """Encode external ids reversibly, so distinct tuples cannot collide.
-
-    Sorting makes provider ordering irrelevant. Canonical JSON preserves every
-    namespace/value boundary, and URL-safe base64 is a one-to-one encoding of
-    those bytes; unlike a truncated digest, the result has no collision case.
-    """
-
-    values = sorted((identifier.namespace, identifier.value) for identifier in identifiers)
-    if not values or len(values) != len(set(values)):
-        raise ValueError("external identifiers must be non-empty and unique")
-    raw = json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode()
-    encoded = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-    return f"{prefix}:v1:{encoded}"
-
-
-def _external_ids_of(key: str) -> frozenset[tuple[str, str]]:
-    """The ids ``_external_key`` built a key from; none for a key of another origin."""
-
-    _, marker, encoded = key.partition(":v1:")
-    if not marker:
-        return frozenset()
-    try:
-        raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
-        return frozenset((str(namespace), str(value)) for namespace, value in json.loads(raw))
-    except (TypeError, ValueError):
-        return frozenset()
-
-
-#: Where a title's record states an external id. An owner holds one kind of
-#: title, so its own rows are the only ones a column can answer for.
-_ID_COLUMNS = {
-    "imdb": (MovieTargetRow.imdb_id, TvTargetRow.imdb_id),
-    "tmdb": (MovieTargetRow.tmdb_id, TvTargetRow.tmdb_id),
-    "tvdb": (TvTargetRow.tvdb_id,),
-}
-
-
-def canonical_identifier(identifier: MetadataIdentifier) -> tuple[str, str]:
-    """The one spelling of an external id, for comparing titles by their ids."""
-
-    if identifier.namespace == "audible":
-        region, asin = parse_audible_identifier(identifier.value)
-        if asin is not None:
-            return identifier.namespace, asin if region is None else f"{region}:{asin}"
-    return identifier.namespace, identifier.value
-
-
-def _column_ids(owner: str, column: InstrumentedAttribute[Any]) -> Select[str, Any]:
-    """Each of an owner's target keys and the id ``column`` states for it."""
-
-    row = column.class_
-    return (
-        select(TargetRow.target_key, column)
-        .join(row, row.target_id == TargetRow.id)
-        .where(TargetRow.owner == owner)
-        .order_by(TargetRow.id)
-    )
-
-
-def _edition_ids(owner: str) -> Select[str, str | None, str | None]:
-    """Each of an owner's editions' Audible ids, a title's default edition first."""
-
-    return (
-        select(
-            TargetRow.target_key,
-            AudiobookEditionRow.audible_region,
-            AudiobookEditionRow.audible_asin,
-        )
-        .join(ItemRow, ItemRow.target_id == TargetRow.id)
-        .join(AudiobookEditionRow, AudiobookEditionRow.item_id == ItemRow.id)
-        .where(TargetRow.owner == owner)
-        .order_by(TargetRow.id, AudiobookEditionRow.is_default.desc())
-    )
-
-
-def _key_ids(session: Session, owner: str) -> Iterator[tuple[str, frozenset[tuple[str, str]]]]:
-    """Each of an owner's target keys and the ids it was built from."""
-
-    for key in session.scalars(
-        select(TargetRow.target_key).where(TargetRow.owner == owner).order_by(TargetRow.id)
-    ):
-        yield key, _external_ids_of(key)
-
-
-def held_identifiers(session: Session, owner: str) -> dict[LibraryTarget, set[tuple[str, str]]]:
-    """Every id each title of one owner states outside its stored metadata.
-
-    Its columns, the ids its key was built from and each edition's Audible id,
-    each as :func:`canonical_identifier` spells it. A title stating none is
-    listed with none.
-    """
-
-    found: dict[str, set[tuple[str, str]]] = {
-        key: {canonical_identifier(MetadataIdentifier(*one)) for one in ids}
-        for key, ids in _key_ids(session, owner)
-    }
-    for namespace, columns in _ID_COLUMNS.items():
-        for column in columns:
-            stated = _column_ids(owner, column).where(column.is_not(None))
-            for key, value in session.execute(stated):
-                found.setdefault(key, set()).add((namespace, str(value)))
-    editions = _edition_ids(owner).where(AudiobookEditionRow.audible_asin.is_not(None))
-    for key, region, asin in session.execute(editions):
-        value = f"{asin}" if region is None else f"{region}:{asin}"
-        found.setdefault(key, set()).add(canonical_identifier(MetadataIdentifier("audible", value)))
-    return {LibraryTarget(owner, key): ids for key, ids in found.items()}
-
-
-def target_key_from_external_ids(result: MetadataResult) -> str:
-    return _external_key(result.kind.value, result.identifiers)
-
-
-def item_key_from_external_ids(identifiers: Sequence[MetadataIdentifier]) -> str:
-    return _external_key("item", identifiers)
-
-
 def _accept_any(_result: MetadataResult) -> str | None:
     return None
 
 
 def _always_native(_result: MetadataResult) -> bool:
     return True
-
-
-def _namespace_ids(result: MetadataResult) -> dict[str, str]:
-    values: dict[str, str] = {}
-    for identifier in result.identifiers:
-        existing = values.setdefault(identifier.namespace.casefold(), identifier.value)
-        if existing != identifier.value:
-            raise ValueError(f"metadata has conflicting {identifier.namespace!r} identifiers")
-    return values
-
-
-def _numeric_id(values: Mapping[str, str], namespace: str) -> int | None:
-    raw = values.get(namespace)
-    if raw is None:
-        return None
-    try:
-        value = int(raw)
-    except ValueError as error:
-        raise ValueError(f"metadata {namespace} identifier must be an integer") from error
-    if value < 1 or str(value) != raw:
-        raise ValueError(f"metadata {namespace} identifier must be a canonical positive integer")
-    return value
-
-
-def _item_states(
-    target: LibraryTarget,
-    item_keys: tuple[str, ...],
-    requested: bool | Mapping[str, bool],
-) -> tuple[ItemMonitoring, ...]:
-    if isinstance(requested, bool):
-        return tuple(ItemMonitoring(target, key, requested) for key in item_keys)
-    if set(requested) != set(item_keys):
-        raise ValueError("item monitoring keys must exactly match the metadata item catalog")
-    return tuple(ItemMonitoring(target, key, requested[key]) for key in item_keys)
-
-
-def episode_monitoring(
-    choice: EpisodeChoice, result: MetadataResult, today: date
-) -> dict[str, bool]:
-    """Each new episode's flag under an add-time choice, by item key."""
-
-    seasons = {episode.season for episode in result.episodes}
-    return {
-        item_key_from_external_ids((episode.identifier,)): chosen_episode(
-            choice,
-            episode.season,
-            episode.number,
-            episode.air_date,
-            seasons=seasons,
-            today=today,
-        )
-        for episode in result.episodes
-    }
-
-
-#: Stable item key for an audiobook target's primary edition slot.
-DEFAULT_AUDIOBOOK_EDITION_KEY = "default"
-
-
-def _binding_aliases(result: MetadataResult) -> tuple[str, ...]:
-    """Return only aliases that add a distinct, indexable binding."""
-
-    return distinct_aliases(result.title, (title.title for title in result.alternate_titles))
-
-
-def _series_title_aliases(result: MetadataResult) -> tuple[TitleAlias, ...]:
-    """Keep distinct provider titles, prioritizing the original-language name."""
-
-    candidates = (result.original_title, *(title.title for title in result.alternate_titles))
-    return tuple(TitleAlias(title) for title in distinct_aliases(result.title, candidates))
-
-
-def _extract_audible_identity(result: MetadataResult) -> tuple[str | None, str | None]:
-    _namespace_ids(result)
-    return audible_identity(result)
-
-
-def _default_audiobook_edition(record: AudiobookRecord) -> AudiobookEdition:
-    return next(edition for edition in record.editions if edition.is_default)
-
-
-def _audiobook_identity_refusal(record: AudiobookRecord, result: MetadataResult) -> str | None:
-    default = _default_audiobook_edition(record)
-    expected_region = default.audible_region.strip().casefold() if default.audible_region else None
-    raw_expected_asin = default.audible_asin if default.audible_asin is not None else record.asin
-    expected_asin = raw_expected_asin.strip().upper() if raw_expected_asin else None
-    if expected_region is None and expected_asin is None:
-        return None
-    got_region, got_asin = _extract_audible_identity(result)
-    if (got_region, got_asin) != (expected_region, expected_asin):
-        return (
-            f"returned audible identity {got_region}:{got_asin} "
-            f"instead of {expected_region}:{expected_asin}"
-        )
-    return None
-
-
-def _audible_held(
-    session: Session,
-    owner: str,
-    identifiers: Collection[MetadataIdentifier],
-) -> dict[MetadataIdentifier, LibraryTarget]:
-    found: dict[MetadataIdentifier, LibraryTarget] = {}
-    asked: dict[tuple[str | None, str], list[MetadataIdentifier]] = {}
-    for identifier in identifiers:
-        if identifier.namespace != "audible":
-            continue
-        region, asin = parse_audible_identifier(identifier.value)
-        if asin is not None:
-            asked.setdefault((region, asin), []).append(identifier)
-    if not asked:
-        return found
-    regional_pairs = [(region, asin) for region, asin in asked if region is not None]
-    bare_asins = [asin for region, asin in asked if region is None]
-    if regional_pairs:
-        for key, region, asin in session.execute(
-            _edition_ids(owner).where(
-                tuple_(
-                    AudiobookEditionRow.audible_region,
-                    AudiobookEditionRow.audible_asin,
-                ).in_(regional_pairs)
-            )
-        ):
-            for identifier in asked.get((region, asin), ()):
-                found.setdefault(identifier, LibraryTarget(owner, key))
-    if bare_asins:
-        for key, _region, asin in session.execute(
-            _edition_ids(owner).where(
-                AudiobookEditionRow.audible_region.is_(None),
-                AudiobookEditionRow.audible_asin.in_(bare_asins),
-            )
-        ):
-            for identifier in asked.get((None, asin), ()):
-                found.setdefault(identifier, LibraryTarget(owner, key))
-    return found
 
 
 class LibraryWriteService:
@@ -410,24 +169,24 @@ class LibraryWriteService:
 
         held: dict[MetadataIdentifier, LibraryTarget] = {}
         with store_session(self._engine) as session:
-            for namespace, columns in _ID_COLUMNS.items():
+            for namespace, columns in ID_COLUMNS.items():
                 asked = {one.value: one for one in identifiers if one.namespace == namespace}
                 # One read per column, whatever the number of results.
                 for column in columns if asked else ():
                     for key, value in session.execute(
-                        _column_ids(owner, column).where(column.in_(asked))
+                        column_ids(owner, column).where(column.in_(asked))
                     ):
                         identifier = asked.get(str(value))
                         if identifier is not None:
                             held.setdefault(identifier, LibraryTarget(owner, key))
-            held.update(_audible_held(session, owner, identifiers))
+            held.update(audible_held(session, owner, identifiers))
             unread = [
                 one
                 for one in identifiers
-                if one.namespace not in _ID_COLUMNS and one.namespace != "audible"
+                if one.namespace not in ID_COLUMNS and one.namespace != "audible"
             ]
             if unread:
-                for key, ids in _key_ids(session, owner):
+                for key, ids in key_ids(session, owner):
                     for identifier in unread:
                         if (identifier.namespace, identifier.value) in ids:
                             held.setdefault(identifier, LibraryTarget(owner, key))
@@ -451,15 +210,15 @@ class LibraryWriteService:
         if result.kind is not MetadataKind.MOVIE:
             raise ValueError("movie add requires movie metadata")
         target = LibraryTarget(owner, target_key_from_external_ids(result))
-        identifiers = _namespace_ids(result)
+        identifiers = namespace_ids(result)
         item_key = item_key_from_external_ids(result.identifiers)
         record = MovieRecord(
             target,
             result.title,
-            _binding_aliases(result),
+            binding_aliases(result),
             result.year,
             (MovieEdition(MediaItem(target, item_key), is_default=True),),
-            tmdb_id=_numeric_id(identifiers, "tmdb"),
+            tmdb_id=numeric_id(identifiers, "tmdb"),
             imdb_id=identifiers.get("imdb"),
             minimum_availability=minimum_availability or DEFAULT_MINIMUM_AVAILABILITY,
         )
@@ -503,15 +262,15 @@ class LibraryWriteService:
         if not result.episodes:
             raise ValueError("series metadata requires a complete non-empty episode catalog")
         target = LibraryTarget(owner, target_key_from_external_ids(result))
-        identifiers = _namespace_ids(result)
+        identifiers = namespace_ids(result)
         episodes = tuple(self._episode(target, episode) for episode in result.episodes)
         record = TvRecord(
             target,
             result.title,
-            _series_title_aliases(result),
+            series_title_aliases(result),
             episodes,
-            tvdb_id=_numeric_id(identifiers, "tvdb"),
-            tmdb_id=_numeric_id(identifiers, "tmdb"),
+            tvdb_id=numeric_id(identifiers, "tvdb"),
+            tmdb_id=numeric_id(identifiers, "tmdb"),
             imdb_id=identifiers.get("imdb"),
             original_country=result.original_country,
             year=result.year,
@@ -551,7 +310,7 @@ class LibraryWriteService:
 
         # Only a TVDB-numbered catalog takes scene numbers.
         tvdb_id = (
-            _numeric_id(_namespace_ids(result), "tvdb")
+            numeric_id(namespace_ids(result), "tvdb")
             if any(episode.identifier.namespace == "tvdb" for episode in result.episodes)
             else None
         )
@@ -582,7 +341,7 @@ class LibraryWriteService:
         target = LibraryTarget(owner, target_key_from_external_ids(result))
         authors = credits_for_role(result, "author")
         narrators = credits_for_role(result, "narrator")
-        audible_region, audible_asin = _extract_audible_identity(result)
+        audible_region, audible_asin = extract_audible_identity(result)
         series = "" if result.collection is None else result.collection.title
         series_position = "" if result.collection is None else result.collection.position
         default_edition = AudiobookEdition(
@@ -600,7 +359,7 @@ class LibraryWriteService:
         record = AudiobookRecord(
             target,
             result.title,
-            _binding_aliases(result),
+            binding_aliases(result),
             result.year,
             (default_edition,),
             author=", ".join(authors),
@@ -646,7 +405,7 @@ class LibraryWriteService:
         stored = self._metadata.get(target)
         provider, result = fetch(
             MetadataKind.MOVIE,
-            _lookup_identifiers(
+            lookup_identifiers(
                 stored.result.identifiers if stored is not None else (),
                 (("tmdb", held.tmdb_id), ("imdb", held.imdb_id)),
             ),
@@ -657,7 +416,7 @@ class LibraryWriteService:
         validate_metadata_result(result)
         if result.kind is not MetadataKind.MOVIE:
             raise ValueError("movie refresh requires movie metadata")
-        identifiers = _namespace_ids(result)
+        identifiers = namespace_ids(result)
         metadata = StoredTargetMetadata(target, result, provider, refreshed)
         changed = False
         title = held.title
@@ -671,10 +430,10 @@ class LibraryWriteService:
                 # The old title stays an alias: releases already posted under
                 # it must still match.
                 aliases=distinct_aliases(
-                    result.title, (*_binding_aliases(result), *record.aliases, record.title)
+                    result.title, (*binding_aliases(result), *record.aliases, record.title)
                 ),
                 year=result.year if result.year is not None else record.year,
-                tmdb_id=_numeric_id(identifiers, "tmdb") or record.tmdb_id,
+                tmdb_id=numeric_id(identifiers, "tmdb") or record.tmdb_id,
                 imdb_id=identifiers.get("imdb") or record.imdb_id,
             )
             changed, title = updated != record, updated.title
@@ -700,7 +459,7 @@ class LibraryWriteService:
         when one is enabled. The provider is asked outside the write
         lock; the record, its flags and
         ``monitorNewItems`` are read again and merged under it, so an edit or
-        import committed meanwhile is not undone. See ``_merge_series``.
+        import committed meanwhile is not undone. See ``merge_series``.
         """
 
         held = self._library.tv_record(target)
@@ -709,7 +468,7 @@ class LibraryWriteService:
         stored = self._metadata.get(target)
         provider, result = fetch(
             MetadataKind.SERIES,
-            _lookup_identifiers(
+            lookup_identifiers(
                 stored.result.identifiers if stored is not None else (),
                 (("tvdb", held.tvdb_id), ("tmdb", held.tmdb_id), ("imdb", held.imdb_id)),
             ),
@@ -725,7 +484,7 @@ class LibraryWriteService:
         # Fetch TheXEM mappings outside the write lock when the catalog uses
         # TVDB numbering (ADR-0080); an outage returns None and leaves held
         # scene numbers untouched.
-        refreshed_tvdb = _numeric_id(_namespace_ids(result), "tvdb") or held.tvdb_id
+        refreshed_tvdb = numeric_id(namespace_ids(result), "tvdb") or held.tvdb_id
         xem_mappings = (
             self._scene_numbers.fetch_mappings(refreshed_tvdb)
             if self._scene_numbers is not None
@@ -737,7 +496,7 @@ class LibraryWriteService:
         # merged nor kept to be matched by season and number later.
         metadata = StoredTargetMetadata(
             target,
-            _without_specials(result) if foreign_listing(held, result) else result,
+            without_specials(result) if foreign_listing(held, result) else result,
             provider,
             refreshed,
         )
@@ -753,9 +512,9 @@ class LibraryWriteService:
                 raise RefreshRefusedError(f"metadata provider {provider} {refusal}")
             foreign = foreign_listing(record, result)
             flags = {state.item_key: state.monitored for state in self._monitoring.list(target)}
-            merged = _merge_series(
+            merged = merge_series(
                 record,
-                _without_specials(result) if foreign else result,
+                without_specials(result) if foreign else result,
                 flags,
                 self._details.monitor_new_items(target),
                 listed_specials=not foreign,
@@ -798,7 +557,7 @@ class LibraryWriteService:
         """
 
         held = self._library.audiobook_record(target)
-        held_default = _default_audiobook_edition(held)
+        held_default = default_audiobook_edition(held)
         stored = self._metadata.get(target)
         primary_asin = held_default.audible_asin or held.asin
         primary_audible = (
@@ -808,12 +567,12 @@ class LibraryWriteService:
         )
         provider, result = fetch(
             MetadataKind.AUDIOBOOK,
-            _lookup_identifiers(
+            lookup_identifiers(
                 stored.result.identifiers if stored is not None else (),
                 (("audible", primary_audible),),
             ),
             None if stored is None else stored.provider_instance_key,
-            lambda answer: _audiobook_identity_refusal(held, answer),
+            lambda answer: audiobook_identity_refusal(held, answer),
             _always_native,
         )
         validate_metadata_result(result)
@@ -826,13 +585,13 @@ class LibraryWriteService:
         def run() -> None:
             nonlocal changed, title
             record = self._library.audiobook_record(target)
-            refusal = _audiobook_identity_refusal(record, result)
+            refusal = audiobook_identity_refusal(record, result)
             if refusal is not None:
                 raise RefreshRefusedError(f"metadata provider {provider} {refusal}")
-            default = _default_audiobook_edition(record)
+            default = default_audiobook_edition(record)
             authors = credits_for_role(result, "author")
             narrators = credits_for_role(result, "narrator")
-            audible_region, audible_asin = _extract_audible_identity(result)
+            audible_region, audible_asin = extract_audible_identity(result)
             updated_default = replace(
                 default,
                 language=result.original_language or default.language,
@@ -853,7 +612,7 @@ class LibraryWriteService:
             updated = replace(
                 record,
                 title=result.title,
-                aliases=_binding_aliases(result),
+                aliases=binding_aliases(result),
                 year=result.year if result.year is not None else record.year,
                 editions=updated_editions,
                 author=", ".join(authors) if authors else record.author,
@@ -897,7 +656,7 @@ class LibraryWriteService:
 
     @staticmethod
     def _episode(target: LibraryTarget, value: EpisodeMetadata) -> EpisodeRecord:
-        return _episode_record(target, value)
+        return episode_record(target, value)
 
     def _commit[RecordT: MovieRecord | TvRecord | AudiobookRecord](
         self,
@@ -942,244 +701,3 @@ class LibraryWriteService:
                 self._metadata._record(session, metadata)
 
         self._writes.run(run)
-
-
-def _lookup_identifiers(
-    stored: Sequence[MetadataIdentifier], held: Sequence[tuple[str, int | str | None]]
-) -> tuple[MetadataIdentifier, ...]:
-    """The identifiers to look a title up by, in the module's preferred order.
-
-    The record's own ids come first, in the order given; identifiers only the
-    stored metadata knows follow. A title imported without metadata is looked
-    up by the ids its record carries.
-    """
-
-    found: list[MetadataIdentifier] = []
-    for namespace, value in held:
-        if value is not None:
-            found.append(MetadataIdentifier(namespace, str(value)))
-    seen = {(identifier.namespace.casefold(), identifier.value) for identifier in found}
-    for identifier in stored:
-        if (identifier.namespace.casefold(), identifier.value) not in seen:
-            found.append(identifier)
-            seen.add((identifier.namespace.casefold(), identifier.value))
-    if not found:
-        raise ValueError("the title carries no external identifier to look it up by")
-    return tuple(found)
-
-
-def _episode_record(target: LibraryTarget, value: EpisodeMetadata) -> EpisodeRecord:
-    return EpisodeRecord(
-        MediaItem(target, item_key_from_external_ids((value.identifier,))),
-        value.season,
-        value.number,
-        (() if value.absolute_number is None else (value.absolute_number,)),
-        air_date=value.air_date,
-        title=value.title,
-    )
-
-
-def _merge_series(
-    record: TvRecord,
-    result: MetadataResult,
-    flags: Mapping[str, bool],
-    monitor_new_items: bool,
-    *,
-    listed_specials: bool = True,
-) -> tuple[TvRecord, tuple[ItemMonitoring, ...], int]:
-    """The refreshed series, its new items' flags and how many items it kept unlisted.
-
-    As upstream's ``RefreshEpisodeService``, every listed episode takes the
-    provider's numbering and air date. It is matched to a held episode first by
-    provider identity, across the whole listing, and only then by season and
-    number among what is still unmatched (a series imported from upstream keys its
-    episodes ``s01e01``); matching identity first keeps a renumbered episode's
-    file with it whatever order the provider lists them in. Season and number
-    mean the same episode only because the caller merges a listing numbered as
-    the catalog is or agrees with it (``listing_refusal``). Unlike upstream, an
-    episode the provider no longer lists is kept, with its file, flag and
-    history, unless the provider's numbering now names another episode at its
-    season and number.
-
-    Absolute numbers must be unique within a season; provider data sometimes
-    repeats them (the importer has met this), so the first listed keeps a
-    number and later holders lose it. A provider that gives an episode no
-    absolute number or air date leaves the held one in place: TVmaze gives no
-    absolute numbers, and clearing them broke anime matching. A
-    listing without specials (``listed_specials`` false) does not count the
-    held specials as unlisted.
-
-    A new episode's flag follows upstream: episode 0 of any season but the first
-    is off (``GetMonitoredStatus``); otherwise its season's flag, which for a
-    season already held is "any of its episodes is monitored" (how the compat
-    season read answers it) and for a new season the series'
-    ``monitorNewItems``, season 0 off (``RefreshSeriesService.UpdateSeasons``).
-    """
-
-    target = record.target
-    listed = [(value, _episode_record(target, value)) for value in result.episodes]
-    by_key = {episode.item.key: episode for episode in record.episodes}
-    matches: dict[int, EpisodeRecord] = {}
-    matched: set[str] = set()
-    for index, (_, fresh) in enumerate(listed):
-        existing = by_key.get(fresh.item.key)
-        if existing is not None and existing.item.key not in matched:
-            matches[index] = existing
-            matched.add(existing.item.key)
-    by_number = {
-        (episode.season, episode.number): episode
-        for episode in record.episodes
-        if episode.item.key not in matched
-    }
-    for index, (value, fresh) in enumerate(listed):
-        if index in matches or fresh.item.key in by_key:
-            continue
-        existing = by_number.get((value.season, value.number))
-        if existing is not None and existing.item.key not in matched:
-            matches[index] = existing
-            matched.add(existing.item.key)
-
-    episodes: list[EpisodeRecord] = []
-    new: list[EpisodeRecord] = []
-    numbers: set[tuple[int, int]] = set()
-    displaced: set[str] = set()
-    for index, (_, fresh) in enumerate(listed):
-        existing = matches.get(index)
-        if (fresh.season, fresh.number) in numbers:
-            # The provider listed one locator twice; the first listing takes
-            # it. A held episode listed second keeps its old place below, like
-            # an unlisted one, rather than losing its catalog entry.
-            if existing is not None:
-                displaced.add(existing.item.key)
-            continue
-        if existing is None:
-            if fresh.item.key in by_key:
-                continue  # its catalog entry already went to another listing
-            episodes.append(fresh)
-            new.append(fresh)
-        else:
-            episodes.append(
-                replace(
-                    existing,
-                    season=fresh.season,
-                    number=fresh.number,
-                    absolute_numbers=fresh.absolute_numbers or existing.absolute_numbers,
-                    air_date=fresh.air_date if fresh.air_date is not None else existing.air_date,
-                    title=fresh.title or existing.title,
-                )
-            )
-        numbers.add((fresh.season, fresh.number))
-    retained = 0
-    for episode in record.episodes:
-        listed_elsewhere = episode.item.key in matched and episode.item.key not in displaced
-        if listed_elsewhere or (episode.season, episode.number) in numbers:
-            continue
-        if listed_specials or episode.season != SPECIALS_SEASON:
-            retained += 1
-        episodes.append(episode)
-    episodes = _unique_absolutes(episodes)
-
-    held_seasons: dict[int, bool] = {}
-    for episode in record.episodes:
-        monitored = flags.get(episode.item.key, True)
-        held_seasons[episode.season] = held_seasons.get(episode.season, False) or monitored
-
-    def season_monitored(season: int) -> bool:
-        if season in held_seasons:
-            return held_seasons[season]
-        return season != 0 and monitor_new_items
-
-    states = tuple(
-        ItemMonitoring(
-            target,
-            episode.item.key,
-            False
-            if episode.number == 0 and episode.season != 1
-            else season_monitored(episode.season),
-        )
-        for episode in new
-    )
-    identifiers = _namespace_ids(result)
-    updated = replace(
-        with_episodes(record, tuple(episodes)),
-        title=result.title,
-        aliases=_refreshed_aliases(record, result),
-        tvdb_id=_numeric_id(identifiers, "tvdb") or record.tvdb_id,
-        tmdb_id=_numeric_id(identifiers, "tmdb") or record.tmdb_id,
-        imdb_id=identifiers.get("imdb") or record.imdb_id,
-        # A provider that does not state a country leaves the held one.
-        original_country=result.original_country or record.original_country,
-        year=result.year if result.year is not None else record.year,
-    )
-    return updated, states, retained
-
-
-def _without_specials(result: MetadataResult) -> MetadataResult:
-    return replace(
-        result,
-        episodes=tuple(episode for episode in result.episodes if episode.season != SPECIALS_SEASON),
-    )
-
-
-def _unique_absolutes(episodes: Sequence[EpisodeRecord]) -> list[EpisodeRecord]:
-    """Drop absolute numbers a season already gave an earlier episode."""
-
-    seen: set[tuple[int, int]] = set()
-    seen_special: set[tuple[int, float]] = set()
-    unique: list[EpisodeRecord] = []
-    for episode in episodes:
-        absolutes = tuple(
-            number for number in episode.absolute_numbers if (episode.season, number) not in seen
-        )
-        specials = tuple(
-            number
-            for number in episode.special_absolute_numbers
-            if (episode.season, number) not in seen_special
-        )
-        seen.update((episode.season, number) for number in absolutes)
-        seen_special.update((episode.season, number) for number in specials)
-        unique.append(
-            episode
-            if absolutes == episode.absolute_numbers
-            and specials == episode.special_absolute_numbers
-            else replace(episode, absolute_numbers=absolutes, special_absolute_numbers=specials)
-        )
-    return unique
-
-
-def _refreshed_aliases(record: TvRecord, result: MetadataResult) -> tuple[TitleAlias, ...]:
-    """Provider aliases first, then the old title and held aliases, one per binding.
-
-    The module binds titles by their normalized form whatever the alias's
-    season, so two spellings that normalize alike (a retitle that only drops a
-    colon) are one binding: keeping both would make the record invalid and
-    every later refresh fail.
-
-    A provider's titles carry no season, so a held alias that names one
-    (entered by a person or imported) keeps it when the provider lists the
-    same title, and one held for several seasons keeps them all. A provider title or old title
-    a person removed in the alias editor is not
-    added back.
-    """
-
-    seen = {normalize_title(result.title)}
-    removed = {normalize_title(alias.title) for alias in record.removed_aliases or ()}
-    scoped: dict[str, list[TitleAlias]] = {}
-    for alias in record.aliases:
-        if alias.season is not None:
-            scoped.setdefault(normalize_title(alias.title), []).append(alias)
-    aliases: list[TitleAlias] = []
-    # The old title stays an alias: releases already posted under it must
-    # still match.
-    offered = tuple(
-        alias
-        for alias in (*_series_title_aliases(result), TitleAlias(record.title))
-        if normalize_title(alias.title) not in removed
-    )
-    for alias in (*offered, *record.aliases):
-        key = normalize_title(alias.title)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        aliases.extend(scoped.get(key, (alias,)))
-    return tuple(aliases)

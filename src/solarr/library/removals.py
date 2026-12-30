@@ -22,7 +22,7 @@ from enum import StrEnum
 from threading import Event, Lock
 from uuid import uuid4
 
-from solarr.library.service import FileRemovalOutcome, TargetRemovalService
+from solarr.library.target_removal import FileRemovalOutcome, TargetRemovalService
 from solarr.log_text import counted, strip_urls
 from solarr.media import LibraryTarget
 from solarr.queue import ImportUnfinishedError

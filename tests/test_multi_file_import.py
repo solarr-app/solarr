@@ -36,7 +36,7 @@ from solarr.files.publication import PlannedPart
 from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.imports import placement as acquisition_import
 from solarr.imports.unit import UnitPlan
-from solarr.library.service import TargetRemovalService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.media import (
     FileFacts,
     ImportLayout,

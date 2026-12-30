@@ -49,7 +49,7 @@ from solarr.files.records import paths_of
 from solarr.library.artwork import Artwork
 from solarr.library.catalog_refresh import RefreshUnavailableError
 from solarr.library.readmodel import DEFAULT_PAGE_SIZE, LIBRARY_FIELDS, UnknownSortError
-from solarr.library.service import TargetRemovalOutcome
+from solarr.library.target_removal import TargetRemovalOutcome
 from solarr.media import LibraryTarget
 from solarr.media_kinds import MediaKindRequired
 from solarr.plugins.registry import ActivationError

@@ -59,12 +59,11 @@ from solarr.library.removals import LibraryRemovalRunner
 from solarr.library.scene_numbering import SceneNumberingSettings
 from solarr.library.service import (
     BulkTargetEditService,
-    FileRemovalOutcome,
     LibraryDetailService,
     RootFolderService,
     TargetMonitoringService,
-    TargetRemovalService,
 )
+from solarr.library.target_removal import FileRemovalOutcome, TargetRemovalService
 from solarr.library.writes import LibraryWriteService
 from solarr.media import LibraryTarget
 from solarr.media_kinds import MediaKindDisabled, MediaKindRequired, MediaKindSettings

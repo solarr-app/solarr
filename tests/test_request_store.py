@@ -16,7 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from solarr.accounts.service import AccountService, RequestAllowance
 from solarr.acquisition.upgrades import ItemFileService
 from solarr.host import WriteCoordinator
-from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.library.writes import LibraryWriteService
 from solarr.media import LibraryTarget
 from solarr.policy.profiles import QualityProfileService
