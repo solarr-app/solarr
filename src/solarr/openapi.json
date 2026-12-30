@@ -7333,6 +7333,32 @@
         "title": "NamingTokenResponse",
         "type": "object"
       },
+      "NewRequesterResponse": {
+        "description": "What an account that becomes a requester may ask for of one media type.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "weekly_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Limit"
+          }
+        },
+        "required": [
+          "allowed",
+          "weekly_limit"
+        ],
+        "title": "NewRequesterResponse",
+        "type": "object"
+      },
       "NoticePreferencesPatch": {
         "additionalProperties": false,
         "properties": {
@@ -9923,11 +9949,14 @@
         "type": "object"
       },
       "RequestDefaultsResponse": {
-        "description": "What titles requested of one media type are added with.",
+        "description": "What titles requested of one media type are added with, and what a new\nrequester starts with.",
         "properties": {
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "new_requester": {
+            "$ref": "#/components/schemas/NewRequesterResponse"
           },
           "profile_key": {
             "anyOf": [
@@ -9960,7 +9989,8 @@
           "kind",
           "root_folder_key",
           "profile_key",
-          "set_up"
+          "set_up",
+          "new_requester"
         ],
         "title": "RequestDefaultsResponse",
         "type": "object"
@@ -11504,6 +11534,10 @@
             "title": "Setup Required",
             "type": "boolean"
           },
+          "shows_requests": {
+            "title": "Shows Requests",
+            "type": "boolean"
+          },
           "user": {
             "anyOf": [
               {
@@ -11521,7 +11555,8 @@
           "principal",
           "user",
           "permissions",
-          "preferences"
+          "preferences",
+          "shows_requests"
         ],
         "title": "SessionResponse",
         "type": "object"

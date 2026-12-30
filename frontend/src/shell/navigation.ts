@@ -34,6 +34,8 @@ export type NavigationSection = {
 
 export type NavigationOptions = {
   includeComponentStates?: boolean
+  /** Include the admin Requests section once a Requester or a request exists. */
+  includeRequests?: boolean
 }
 
 /**
@@ -62,6 +64,16 @@ export function navigationSections(options: NavigationOptions = {}): readonly Na
       to: '/queue',
     },
     { id: 'cleanup', labelKey: 'nav.cleanup', to: '/cleanup' },
+    ...(options.includeRequests
+      ? [
+          {
+            id: 'requests',
+            labelKey: 'nav.requests',
+            permission: 'requests.view',
+            to: '/requests',
+          } satisfies NavigationSection,
+        ]
+      : []),
     { id: 'settings', labelKey: 'nav.settings', permission: 'settings.manage', to: '/settings' },
     { id: 'system', labelKey: 'nav.system', to: '/system' },
   ]
@@ -76,8 +88,10 @@ export function navigationSections(options: NavigationOptions = {}): readonly Na
 }
 
 /** Development builds also show the component gallery; a release does not. */
-export function defaultNavigationSections(): readonly NavigationSection[] {
-  return navigationSections({ includeComponentStates: import.meta.env.DEV })
+export function defaultNavigationSections(
+  options: Omit<NavigationOptions, 'includeComponentStates'> = {},
+): readonly NavigationSection[] {
+  return navigationSections({ ...options, includeComponentStates: import.meta.env.DEV })
 }
 
 /** All a Requester is offered; their own pages, not the operator's loop. */

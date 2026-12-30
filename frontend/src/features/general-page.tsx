@@ -2,14 +2,26 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import { apiKeyQuery, useRegenerateApiKey, type ApiKey } from '../api/api-key'
-import { useSwitchMediaKind } from '../api/mutations'
-import { allMediaKindsQuery } from '../api/queries'
-import type { MediaKindRow } from '../api/reads'
+import { useSwitchMediaKind, useUpdateRequestDefaults } from '../api/mutations'
+import {
+  allMediaKindsQuery,
+  mediaKindsQuery,
+  qualityProfilesQuery,
+  requestDefaultsQuery,
+  rootFoldersQuery,
+} from '../api/queries'
+import type {
+  MediaKindRow,
+  QualityProfileRow,
+  RequestDefaultsRow,
+  RootFolderRow,
+} from '../api/reads'
 import { optionalKindHint, optionalKindLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, ConfirmAction, Icon, Panel, Toast } from '../ui'
+import { Button, Checkbox, ConfirmAction, Icon, Panel, Select, Toast } from '../ui'
 import { ReadState } from './read-state'
+import { requestKindSwitchLabel } from './requests/request-status'
 import { RoleRefusal } from './role-refusal'
 import { useSavedDraft } from './saved-draft'
 import { WriteState } from './write-state'
@@ -32,6 +44,7 @@ export function GeneralPage() {
   return (
     <div className="grid gap-4">
       <OptionalKinds />
+      <RequestDefaultsPanel />
       <Panel description={t('apiKey.description')} title={t('apiKey.title')}>
         <ReadState
           data={query.data}
@@ -108,6 +121,199 @@ function KindSwitch({ kind }: Readonly<{ kind: MediaKindRow }>) {
       <div className="flex">
         <Button isDisabled={!changed} isPending={save.isPending} type="submit" variant="primary">
           {t('mediaKind.save')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+const UNSET = ''
+
+function RequestDefaultsPanel() {
+  const t = useTranslate()
+  const defaults = useQuery(requestDefaultsQuery())
+  const folders = useQuery(rootFoldersQuery())
+  const profiles = useQuery(qualityProfilesQuery())
+  const kinds = useQuery(mediaKindsQuery())
+  const error = defaults.error ?? folders.error ?? profiles.error ?? kinds.error
+  const isPending = defaults.isPending || folders.isPending || profiles.isPending || kinds.isPending
+  const data =
+    defaults.data !== undefined &&
+    folders.data !== undefined &&
+    profiles.data !== undefined &&
+    kinds.data !== undefined
+      ? {
+          defaults: defaults.data,
+          folders: folders.data,
+          kinds: kinds.data,
+          profiles: profiles.data,
+        }
+      : undefined
+  return (
+    <div className="scroll-mt-20" id="requests">
+      <Panel description={t('requests.defaults.description')} title={t('requests.defaults.title')}>
+        <ReadState
+          data={data}
+          error={error}
+          isPending={isPending}
+          onRetry={() => {
+            void defaults.refetch()
+            void folders.refetch()
+            void profiles.refetch()
+            void kinds.refetch()
+          }}
+          pending="rows"
+          subject={t('requests.defaults.pending')}
+        >
+          {(loaded) => (
+            <RequestDefaultsForm
+              defaults={loaded.defaults}
+              folders={loaded.folders}
+              kinds={loaded.kinds}
+              profiles={loaded.profiles}
+            />
+          )}
+        </ReadState>
+      </Panel>
+    </div>
+  )
+}
+
+type DefaultDraft = { folder: string; profile: string }
+
+function RequestDefaultsForm({
+  defaults,
+  folders,
+  kinds,
+  profiles,
+}: Readonly<{
+  defaults: readonly RequestDefaultsRow[]
+  folders: readonly RootFolderRow[]
+  kinds: readonly MediaKindRow[]
+  profiles: readonly QualityProfileRow[]
+}>) {
+  const t = useTranslate()
+  const save = useUpdateRequestDefaults()
+  const [drafts, setDrafts] = useState<Readonly<Record<string, DefaultDraft>>>({})
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<Error | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  const folderPaths = new Set(folders.map((folder) => folder.path))
+  const domainByKind = new Map(kinds.map((kind) => [kind.presentationKind, kind.qualityDomain]))
+  const folderOptions = [
+    { id: UNSET, label: t('requests.defaults.unset') },
+    ...folders.map((folder) => ({
+      id: folder.path,
+      label: folder.name ? `${folder.name} (${folder.path})` : folder.path,
+    })),
+  ]
+
+  const rows = defaults.map((entry) => {
+    const domain = domainByKind.get(entry.kind)
+    const domainProfiles =
+      domain === undefined ? [] : profiles.filter((profile) => profile.domain === domain)
+    const profileKeys = new Set(domainProfiles.map((profile) => profile.key))
+    // A folder or profile deleted later reads as unset.
+    const baseline: DefaultDraft = {
+      folder:
+        entry.rootFolderKey !== null && folderPaths.has(entry.rootFolderKey)
+          ? entry.rootFolderKey
+          : UNSET,
+      profile:
+        entry.profileKey !== null && profileKeys.has(entry.profileKey) ? entry.profileKey : UNSET,
+    }
+    const current = drafts[entry.kind] ?? baseline
+    const changed = current.folder !== baseline.folder || current.profile !== baseline.profile
+    return {
+      baseline,
+      changed,
+      current,
+      kind: entry.kind,
+      profileOptions: [
+        { id: UNSET, label: t('requests.defaults.unset') },
+        ...domainProfiles.map((profile) => ({ id: profile.key, label: profile.name })),
+      ],
+    }
+  })
+
+  const changedRows = rows.filter((row) => row.changed)
+  const hasChanges = changedRows.length > 0
+
+  const setKindDraft = (kind: string, next: DefaultDraft) => {
+    setSaved(false)
+    setSaveError(null)
+    setDrafts((current) => ({ ...current, [kind]: next }))
+  }
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (saving || !hasChanges) return
+        setSaving(true)
+        setSaveError(null)
+        setSaved(false)
+        try {
+          for (const row of changedRows) {
+            await save.mutateAsync({
+              kind: row.kind,
+              profileKey: row.current.profile === UNSET ? null : row.current.profile,
+              rootFolderKey: row.current.folder === UNSET ? null : row.current.folder,
+            })
+            setDrafts((current) => {
+              const { [row.kind]: _, ...rest } = current
+              return rest
+            })
+          }
+          setSaved(true)
+        } catch (error) {
+          setSaveError(error instanceof Error ? error : new Error(String(error)))
+        } finally {
+          setSaving(false)
+        }
+      }}
+    >
+      <div className="grid gap-4">
+        {rows.map((row) => {
+          const kindName = requestKindSwitchLabel(t, row.kind)
+          return (
+            <fieldset className="grid gap-2 border-0 p-0" key={row.kind}>
+              <legend className="text-label font-medium text-fg">{kindName}</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  isDisabled={saving}
+                  label={t('requests.defaults.rootFolder.label', { kind: kindName })}
+                  onChange={(folder) => setKindDraft(row.kind, { ...row.current, folder })}
+                  options={folderOptions}
+                  value={row.current.folder}
+                />
+                <Select
+                  isDisabled={saving}
+                  label={t('requests.defaults.profile.label', { kind: kindName })}
+                  onChange={(profile) => setKindDraft(row.kind, { ...row.current, profile })}
+                  options={row.profileOptions}
+                  value={row.current.profile}
+                />
+              </div>
+            </fieldset>
+          )
+        })}
+      </div>
+      <WriteState
+        error={saveError}
+        errorInPlace
+        failedTitle={t('requests.defaults.save.failed')}
+        floating
+        isPending={saving}
+        onDismiss={() => setSaveError(null)}
+        outcome={saved ? t('requests.defaults.saved') : null}
+        subject={t('requests.defaults.save.subject')}
+      />
+      <div className="flex">
+        <Button isDisabled={!hasChanges} isPending={saving} type="submit" variant="primary">
+          {t('requests.defaults.save')}
         </Button>
       </div>
     </form>

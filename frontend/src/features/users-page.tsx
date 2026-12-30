@@ -1,20 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useId, useRef, useState } from 'react'
 
 import {
   useCreateUser,
   useRemoveUser,
   useUpdateUser,
   usersQuery,
+  type RequestAllowance,
   type UserRow,
 } from '../api/accounts'
 import { explainedRefusal } from '../api/host-error'
-import { sessionQuery, type Role } from '../api/queries'
+import { requestDefaultsQuery, sessionQuery, type Role } from '../api/queries'
+import type { RequestDefaultsRow } from '../api/reads'
 import { useI18n, useTranslate, type I18nValue, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
 import {
   Badge,
   Button,
+  Checkbox,
   type Column,
   ConfirmAction,
   DataTable,
@@ -35,11 +39,209 @@ import {
   type NewPassword,
 } from './password-fields'
 import { ReadState } from './read-state'
+import { requestKindSwitchLabel } from './requests/request-status'
 import { RoleRefusal } from './role-refusal'
 import { WriteState } from './write-state'
 
 /** Least power first, so the choice a person makes by default is the safe one. */
-const roles: readonly Role[] = ['viewer', 'editor', 'admin']
+const roles: readonly Role[] = ['requester', 'viewer', 'editor', 'admin']
+
+type AllowanceDraft = {
+  kind: string
+  allowed: boolean
+  limit: string
+  unlimited: boolean
+}
+
+/** The host's own bound on a weekly limit. */
+const MAX_WEEKLY_LIMIT = 2 ** 31 - 1
+
+/** A saved allowance as the host keeps it, or else what a new Requester starts with. */
+function buildAllowanceDrafts(
+  defaults: readonly RequestDefaultsRow[],
+  existing: readonly RequestAllowance[] | null,
+): readonly AllowanceDraft[] {
+  return defaults.map(({ kind, newRequester }) => {
+    const saved = existing?.find((entry) => entry.kind === kind)
+    // A media type switched on later is not requestable until it is ticked.
+    const from = saved ?? (existing === null ? newRequester : { ...newRequester, allowed: false })
+    return {
+      allowed: from.allowed,
+      kind,
+      limit: String(from.weeklyLimit ?? newRequester.weeklyLimit ?? ''),
+      unlimited: from.weeklyLimit === null,
+    }
+  })
+}
+
+function parseLimit(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  const parsed = Number(trimmed)
+  return parsed >= 1 && parsed <= MAX_WEEKLY_LIMIT ? parsed : null
+}
+
+function areAllowanceDraftsValid(drafts: readonly AllowanceDraft[]): boolean {
+  return drafts.every((entry) => entry.unlimited || parseLimit(entry.limit) !== null)
+}
+
+function toAllowancePayload(drafts: readonly AllowanceDraft[]): RequestAllowance[] {
+  return drafts.map((entry) => ({
+    allowed: entry.allowed,
+    kind: entry.kind,
+    weeklyLimit: entry.unlimited ? null : parseLimit(entry.limit),
+  }))
+}
+
+function RoleSummary({ role }: Readonly<{ role: Role }>) {
+  const t = useTranslate()
+  return (
+    <dl
+      aria-live="polite"
+      className="grid gap-1.5 rounded-sm border border-border/75 bg-surface-sunken/60 px-3 py-2 text-body-sm"
+    >
+      <div className="grid gap-0.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
+        <dt className="font-medium text-fg-secondary">{t('role.summary.canSee')}</dt>
+        <dd className="text-fg">{t(`role.${role}.canSee`)}</dd>
+      </div>
+      {role === 'admin' ? null : (
+        <div className="grid gap-0.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
+          <dt className="font-medium text-fg-secondary">{t('role.summary.cantSee')}</dt>
+          <dd className="text-fg">{t(`role.${role}.cantSee`)}</dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+type RequestDefaultsRead = UseQueryResult<readonly RequestDefaultsRow[]>
+
+/** `drafts` is null until the defaults are read, and nothing can be saved then. */
+function RequesterAllowancesFields({
+  defaults,
+  drafts,
+  isDisabled,
+  onChange,
+  onFollowSetupLink,
+  showProblems,
+}: Readonly<{
+  defaults: RequestDefaultsRead
+  drafts: readonly AllowanceDraft[] | null
+  isDisabled: boolean
+  onChange: (next: readonly AllowanceDraft[]) => void
+  onFollowSetupLink: () => void
+  showProblems: boolean
+}>) {
+  const t = useTranslate()
+  const id = useId()
+  return (
+    <ReadState
+      data={drafts ?? undefined}
+      error={defaults.error}
+      isPending={defaults.isPending}
+      onRetry={() => void defaults.refetch()}
+      subject={t('users.requests.pending')}
+    >
+      {(rows) => {
+        const updateRow = (kind: string, patch: Partial<AllowanceDraft>) => {
+          onChange(rows.map((entry) => (entry.kind === kind ? { ...entry, ...patch } : entry)))
+        }
+        const unset = rows
+          .filter(
+            (entry) =>
+              entry.allowed && defaults.data?.some((one) => one.kind === entry.kind && !one.setUp),
+          )
+          .map((entry) => requestKindSwitchLabel(t, entry.kind))
+        return (
+          <div className="grid gap-3">
+            <div className="grid gap-2">
+              <div
+                aria-hidden="true"
+                className="hidden grid-cols-[minmax(0,1fr)_14rem_6rem] gap-3 text-label text-fg-secondary sm:grid"
+              >
+                <span>{t('users.requests.column.canRequest')}</span>
+                <span>{t('users.requests.column.limit')}</span>
+              </div>
+              {rows.map((entry) => {
+                const kind = requestKindSwitchLabel(t, entry.kind)
+                const seasons = entry.kind === 'series'
+                const invalid = showProblems && !entry.unlimited && parseLimit(entry.limit) === null
+                const problem = `${id}-${entry.kind}`
+                return (
+                  <div
+                    className="grid items-center gap-2 border-b border-border/50 pb-2 last:border-b-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_14rem_6rem] sm:gap-3"
+                    key={entry.kind}
+                  >
+                    <Checkbox
+                      isDisabled={isDisabled}
+                      isSelected={entry.allowed}
+                      label={kind}
+                      onChange={(allowed) => updateRow(entry.kind, { allowed })}
+                    />
+                    <div className="flex items-center gap-2">
+                      <TextField
+                        {...(invalid ? { 'aria-describedby': problem } : {})}
+                        className="w-20 shrink-0"
+                        inputMode="numeric"
+                        isDisabled={isDisabled || entry.unlimited}
+                        isInvalid={invalid}
+                        label={
+                          seasons
+                            ? t('users.requests.limit.seasonsLabel', { kind })
+                            : t('users.requests.limit.label', { kind })
+                        }
+                        labelHidden
+                        onChange={(limit) => updateRow(entry.kind, { limit })}
+                        type="number"
+                        validationBehavior="aria"
+                        value={entry.limit}
+                      />
+                      <span className="text-body-sm text-fg-secondary">
+                        {seasons
+                          ? t('users.requests.unit.seasonsPerWeek', {
+                              count: parseLimit(entry.limit) ?? 0,
+                            })
+                          : t('users.requests.unit.perWeek')}
+                      </span>
+                    </div>
+                    <Checkbox
+                      aria-label={t('users.requests.noLimit.label', { kind })}
+                      isDisabled={isDisabled}
+                      isSelected={entry.unlimited}
+                      label={t('users.requests.noLimit')}
+                      onChange={(unlimited) => updateRow(entry.kind, { unlimited })}
+                    />
+                    {invalid ? (
+                      <p
+                        className="text-body-sm text-status-critical sm:col-span-full"
+                        id={problem}
+                      >
+                        {t('users.requests.limit.invalid', { max: String(MAX_WEEKLY_LIMIT) })}
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+            {unset.length === 0 ? null : (
+              <p className="text-body-sm text-fg-secondary">
+                {t('users.requests.setupNeeded', { kinds: unset.join(', ') })}{' '}
+                <Link
+                  className="text-accent underline"
+                  hash="requests"
+                  onClick={onFollowSetupLink}
+                  to="/settings/general"
+                >
+                  {t('users.requests.setupLink')}
+                </Link>
+              </p>
+            )}
+          </div>
+        )
+      }}
+    </ReadState>
+  )
+}
 
 /**
  * The accounts that may sign in to this host, and their roles (ADR-0054).
@@ -52,10 +254,15 @@ export function UsersPage() {
   const { formatDateTime } = useI18n()
   const canManage = usePermission('users.manage')
   const query = useQuery({ ...usersQuery(), enabled: canManage })
+  const defaults = useQuery({ ...requestDefaultsQuery(), enabled: canManage })
   const session = useQuery(sessionQuery())
   const self = session.data?.user?.id ?? null
   const [adding, setAdding] = useState(false)
   const [resetting, setResetting] = useState<UserRow | null>(null)
+  const [editingRequester, setEditingRequester] = useState<{
+    changingToRequester: boolean
+    user: UserRow
+  } | null>(null)
   const [receipt, setReceipt] = useState<{ id: number; message: string } | null>(null)
   const announce = (message: string) =>
     setReceipt((current) => ({ id: (current?.id ?? 0) + 1, message }))
@@ -90,7 +297,14 @@ export function UsersPage() {
               </p>
               <DataTable
                 caption={t('users.caption')}
-                columns={columns(t, formatDateTime, self, setResetting, announce)}
+                columns={columns(
+                  t,
+                  formatDateTime,
+                  self,
+                  setResetting,
+                  (user, changingToRequester) => setEditingRequester({ changingToRequester, user }),
+                  announce,
+                )}
                 data-testid="users"
                 rowKey={(user) => String(user.id)}
                 rows={users}
@@ -100,10 +314,30 @@ export function UsersPage() {
         </ReadState>
         {adding ? (
           <AddUserDialog
+            defaults={defaults}
             onAdded={(user) => announce(t('users.added', { username: user.username }))}
             onDone={() => setAdding(false)}
           />
         ) : null}
+        {editingRequester === null ? null : (
+          <RequesterSettingsDialog
+            changingToRequester={editingRequester.changingToRequester}
+            defaults={defaults}
+            key={`${editingRequester.user.id}-${String(editingRequester.changingToRequester)}`}
+            onDone={() => setEditingRequester(null)}
+            onSaved={(changed) =>
+              announce(
+                editingRequester.changingToRequester
+                  ? t('users.role.saved', {
+                      role: t(`role.${changed.role}`),
+                      username: changed.username,
+                    })
+                  : t('users.requests.saved', { username: changed.username }),
+              )
+            }
+            user={editingRequester.user}
+          />
+        )}
         {resetting === null ? null : (
           <ResetPasswordDialog
             key={resetting.id}
@@ -125,6 +359,7 @@ function columns(
   formatDateTime: I18nValue['formatDateTime'],
   self: number | null,
   onReset: (user: UserRow) => void,
+  onEditRequester: (user: UserRow, changingToRequester: boolean) => void,
   announce: (message: string) => void,
 ): readonly Column<UserRow>[] {
   return [
@@ -140,7 +375,13 @@ function columns(
       mobilePriority: 'primary',
     },
     {
-      cell: (user) => <RoleControl announce={announce} user={user} />,
+      cell: (user) => (
+        <RoleControl
+          announce={announce}
+          onChooseRequester={() => onEditRequester(user, true)}
+          user={user}
+        />
+      ),
       header: t('users.column.role'),
       id: 'role',
       mobilePriority: 'primary',
@@ -156,6 +397,7 @@ function columns(
       cell: (user) => (
         <UserActions
           isSelf={user.id === self}
+          onEditRequests={() => onEditRequester(user, false)}
           onRemoved={() => announce(t('users.removed', { username: user.username }))}
           onReset={() => onReset(user)}
           user={user}
@@ -172,8 +414,13 @@ function columns(
 /** A role is changed where it is shown, and takes effect at once. */
 function RoleControl({
   announce,
+  onChooseRequester,
   user,
-}: Readonly<{ announce: (message: string) => void; user: UserRow }>) {
+}: Readonly<{
+  announce: (message: string) => void
+  onChooseRequester: () => void
+  user: UserRow
+}>) {
   const t = useTranslate()
   const update = useUpdateUser()
   return (
@@ -186,6 +433,10 @@ function RoleControl({
         labelHidden
         onChange={(role) => {
           if (role === user.role || update.isPending) return
+          if (role === 'requester') {
+            onChooseRequester()
+            return
+          }
           update.mutate(
             { id: user.id, role },
             {
@@ -216,20 +467,38 @@ function RoleControl({
 
 function UserActions({
   isSelf,
+  onEditRequests,
   onRemoved,
   onReset,
   user,
-}: Readonly<{ isSelf: boolean; onRemoved: () => void; onReset: () => void; user: UserRow }>) {
+}: Readonly<{
+  isSelf: boolean
+  onEditRequests: () => void
+  onRemoved: () => void
+  onReset: () => void
+  user: UserRow
+}>) {
   const t = useTranslate()
   const removal = useRemoveUser()
   const [asking, setAsking] = useState(false)
   // Resetting a password is the routine visit here and stays visible;
-  // removing an account sits in the overflow and still asks by name.
+  // editing request allowances (for a Requester) and removing an account sit
+  // in the overflow.
   return (
     <div className="grid gap-2">
       <RowActions
         more={{
           actions: [
+            ...(user.role === 'requester'
+              ? [
+                  {
+                    icon: 'edit' as const,
+                    id: 'requests',
+                    label: t('users.requests.edit'),
+                    onAction: onEditRequests,
+                  },
+                ]
+              : []),
             {
               icon: 'remove',
               id: 'remove',
@@ -280,15 +549,24 @@ function UserActions({
 }
 
 function AddUserDialog({
+  defaults,
   onAdded,
   onDone,
-}: Readonly<{ onAdded: (user: UserRow) => void; onDone: () => void }>) {
+}: Readonly<{
+  defaults: RequestDefaultsRead
+  onAdded: (user: UserRow) => void
+  onDone: () => void
+}>) {
   const t = useTranslate()
   const create = useCreateUser()
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<Role>('viewer')
   const [secret, setSecret] = useState<NewPassword>(emptyNewPassword)
+  const [allowances, setAllowances] = useState<readonly AllowanceDraft[] | null>(null)
   const [submitted, setSubmitted] = useState(false)
+  const currentAllowances =
+    allowances ?? (defaults.data === undefined ? null : buildAllowanceDrafts(defaults.data, null))
+  const awaitingDefaults = role === 'requester' && currentAllowances === null
   return (
     <ModalDialog
       description={t('users.add.description')}
@@ -308,8 +586,16 @@ function AddUserDialog({
           if (create.isPending) return
           setSubmitted(true)
           if (username.trim().length === 0 || !isNewPasswordValid(secret)) return
+          if (awaitingDefaults) return
+          const requests = role === 'requester' ? (currentAllowances ?? []) : null
+          if (requests !== null && !areAllowanceDraftsValid(requests)) return
           create.mutate(
-            { password: secret.password, role, username: username.trim() },
+            {
+              password: secret.password,
+              role,
+              username: username.trim(),
+              ...(requests === null ? {} : { requests: toAllowancePayload(requests) }),
+            },
             {
               onSuccess: (user) => {
                 onAdded(user)
@@ -330,7 +616,7 @@ function AddUserDialog({
           validationBehavior="aria"
           value={username}
         />
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <RadioGroup
             isDisabled={create.isPending}
             label={t('users.role')}
@@ -338,10 +624,18 @@ function AddUserDialog({
             options={roles.map((one) => ({ label: t(`role.${one}`), value: one }))}
             value={role}
           />
-          <p aria-live="polite" className="text-body-sm text-fg-muted">
-            {t(`role.${role}.description`)}
-          </p>
+          <RoleSummary role={role} />
         </div>
+        {role === 'requester' ? (
+          <RequesterAllowancesFields
+            defaults={defaults}
+            drafts={currentAllowances}
+            isDisabled={create.isPending}
+            onChange={setAllowances}
+            onFollowSetupLink={onDone}
+            showProblems={submitted}
+          />
+        ) : null}
         <NewPasswordFields
           confirmLabel={t('login.confirmPassword')}
           isPending={create.isPending}
@@ -361,10 +655,114 @@ function AddUserDialog({
             />
           }
         >
-          <Button isPending={create.isPending} type="submit" variant="primary">
+          <Button
+            isDisabled={awaitingDefaults}
+            isPending={create.isPending}
+            type="submit"
+            variant="primary"
+          >
             {t('users.add')}
           </Button>
           <Button isDisabled={create.isPending} onPress={onDone} variant="ghost">
+            {t('action.cancel')}
+          </Button>
+        </ModalFooter>
+      </form>
+    </ModalDialog>
+  )
+}
+
+function RequesterSettingsDialog({
+  changingToRequester,
+  defaults,
+  onDone,
+  onSaved,
+  user,
+}: Readonly<{
+  changingToRequester: boolean
+  defaults: RequestDefaultsRead
+  onDone: () => void
+  onSaved: (user: UserRow) => void
+  user: UserRow
+}>) {
+  const t = useTranslate()
+  const update = useUpdateUser()
+  const [allowances, setAllowances] = useState<readonly AllowanceDraft[] | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+  const currentAllowances =
+    allowances ??
+    (defaults.data === undefined
+      ? null
+      : buildAllowanceDrafts(defaults.data, changingToRequester ? null : user.requests))
+  return (
+    <ModalDialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onDone()
+      }}
+      title={
+        changingToRequester
+          ? t('users.requests.makeTitle', { username: user.username })
+          : t('users.requests.editTitle', { username: user.username })
+      }
+    >
+      <form
+        className="grid gap-4"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (update.isPending || currentAllowances === null) return
+          setSubmitted(true)
+          if (!areAllowanceDraftsValid(currentAllowances)) return
+          update.mutate(
+            {
+              id: user.id,
+              requests: toAllowancePayload(currentAllowances),
+              ...(changingToRequester ? { role: 'requester' } : {}),
+            },
+            {
+              onSuccess: (changed) => {
+                onSaved(changed)
+                onDone()
+              },
+            },
+          )
+        }}
+      >
+        {changingToRequester ? (
+          <p className="text-body-sm text-status-attention">
+            {t('users.requests.signsOut', { username: user.username })}
+          </p>
+        ) : null}
+        <RequesterAllowancesFields
+          defaults={defaults}
+          drafts={currentAllowances}
+          isDisabled={update.isPending}
+          onChange={setAllowances}
+          onFollowSetupLink={onDone}
+          showProblems={submitted}
+        />
+        <RoleSummary role="requester" />
+        <ModalFooter
+          status={
+            <WriteState
+              error={explainedRefusal(update.error, t('users.lastAdmin'))}
+              failedTitle={t('users.role.failed', { username: user.username })}
+              isPending={update.isPending}
+              onDismiss={() => update.reset()}
+              subject={t('users.role.subject')}
+            />
+          }
+        >
+          <Button
+            isDisabled={currentAllowances === null}
+            isPending={update.isPending}
+            type="submit"
+            variant="primary"
+          >
+            {changingToRequester ? t('users.requests.makeSubmit') : t('users.requests.editSubmit')}
+          </Button>
+          <Button isDisabled={update.isPending} onPress={onDone} variant="ghost">
             {t('action.cancel')}
           </Button>
         </ModalFooter>

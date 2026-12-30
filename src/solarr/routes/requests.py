@@ -181,14 +181,24 @@ class RequestDateResponse(BaseModel):
     available: bool
 
 
+class NewRequesterResponse(BaseModel):
+    """What an account that becomes a requester may ask for of one media type."""
+
+    allowed: bool
+    #: Null is no limit.
+    weekly_limit: int | None
+
+
 class RequestDefaultsResponse(BaseModel):
-    """What titles requested of one media type are added with."""
+    """What titles requested of one media type are added with, and what a new
+    requester starts with."""
 
     kind: str
     #: As saved, whether or not they still exist.
     root_folder_key: str | None
     profile_key: str | None
     set_up: bool
+    new_requester: NewRequesterResponse
 
 
 class RequestDefaultsBody(BaseModel):
@@ -329,6 +339,10 @@ def _defaults(host: Runtime) -> list[RequestDefaultsResponse]:
                 root_folder_key=folder,
                 profile_key=profile,
                 set_up=settings.get(kind) is not None,
+                new_requester=NewRequesterResponse(
+                    allowed=descriptor.request_default.allowed,
+                    weekly_limit=descriptor.request_default.weekly_limit,
+                ),
             )
         )
     return answer

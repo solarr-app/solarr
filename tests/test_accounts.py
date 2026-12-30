@@ -531,6 +531,7 @@ def test_first_run_takes_the_setup_code_and_closes_after(client: TestClient) -> 
         "user": None,
         "permissions": [],
         "preferences": None,
+        "shows_requests": False,
     }
     # Nothing but the first account opens before it exists.
     assert client.get("/api/v1/health").status_code == 401

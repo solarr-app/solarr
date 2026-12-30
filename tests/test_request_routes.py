@@ -446,6 +446,38 @@ def _defaults(host: Host) -> dict[str, dict[str, Any]]:
     return {entry["kind"]: entry for entry in answer.json()}
 
 
+def test_the_session_says_when_there_are_requests_to_show(host: Host) -> None:
+    """The menu's Requests entry: for ``requests.view``, once there is something."""
+
+    def shows(headers: dict[str, str]) -> bool:
+        answer = host.client.get("/api/v1/session", headers=headers)
+        assert answer.status_code == 200, answer.text
+        return answer.json()["shows_requests"]
+
+    assert shows(HEADERS) is False
+    user, token = host.person()
+    # An account that is a requester, with nothing asked for yet.
+    assert shows(HEADERS) is True
+    assert shows(_as(token)) is False
+
+    assert _ask(host, token, a_film()).status_code == 200
+    host.runtime.accounts.update(user, role="viewer")
+    # No requester is left, but what was asked for is still listed.
+    assert shows(HEADERS) is True
+    assert shows(_as(host.runtime.accounts.open_session(user))) is False
+
+    host.runtime.accounts.remove(user)
+    assert shows(HEADERS) is False
+
+
+def test_the_defaults_say_what_a_new_requester_starts_with(host: Host) -> None:
+    assert {kind: entry["new_requester"] for kind, entry in _defaults(host).items()} == {
+        "movie": {"allowed": True, "weekly_limit": 5},
+        "series": {"allowed": True, "weekly_limit": 3},
+        "audiobook": {"allowed": False, "weekly_limit": 5},
+    }
+
+
 def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
     def put(kind: str, folder: str | None, profile: str | None) -> int:
         body = {"kind": kind, "root_folder_key": folder, "profile_key": profile}
@@ -457,6 +489,7 @@ def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
         "root_folder_key": None,
         "profile_key": None,
         "set_up": False,
+        "new_requester": {"allowed": True, "weekly_limit": 5},
     }
     assert put("movie", "/library", "web") == 200
     assert _defaults(host)["movie"]["set_up"] is True

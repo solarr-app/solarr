@@ -40,6 +40,7 @@ class SessionResponse:
             preferences (InterfacePreferencesResponse | None):
             principal (None | SessionResponsePrincipalType0):
             setup_required (bool):
+            shows_requests (bool):
             user (None | SessionUserResponse):
     """
 
@@ -48,6 +49,7 @@ class SessionResponse:
     preferences: InterfacePreferencesResponse | None
     principal: None | SessionResponsePrincipalType0
     setup_required: bool
+    shows_requests: bool
     user: None | SessionUserResponse
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -76,6 +78,8 @@ class SessionResponse:
 
         setup_required = self.setup_required
 
+        shows_requests = self.shows_requests
+
         user: dict[str, Any] | None
         if isinstance(self.user, SessionUserResponse):
             user = self.user.to_dict()
@@ -91,6 +95,7 @@ class SessionResponse:
                 "preferences": preferences,
                 "principal": principal,
                 "setup_required": setup_required,
+                "shows_requests": shows_requests,
                 "user": user,
             }
         )
@@ -146,6 +151,8 @@ class SessionResponse:
 
         setup_required = d.pop("setup_required")
 
+        shows_requests = d.pop("shows_requests")
+
         def _parse_user(data: object) -> None | SessionUserResponse:
             if data is None:
                 return data
@@ -167,6 +174,7 @@ class SessionResponse:
             preferences=preferences,
             principal=principal,
             setup_required=setup_required,
+            shows_requests=shows_requests,
             user=user,
         )
 

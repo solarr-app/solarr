@@ -2117,6 +2117,7 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         "root_folder_key": root,
         "profile_key": "hd",
         "set_up": True,
+        "new_requester": {"allowed": True, "weekly_limit": 5},
     }
     assert host.json("request", "defaults") == saved
     assert host.json("request", "list") == []

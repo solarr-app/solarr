@@ -520,6 +520,11 @@ msgstr "{count, plural, one {Search # title} other {Search # titles}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.unit.seasonsPerWeek"
+msgstr "{count, plural, one {season a week} other {seasons a week}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "organization.selectReady"
 msgstr "{count, plural, one {Select the # file that would move} other {Select all # files that would move}}"
 
@@ -1332,6 +1337,11 @@ msgstr "A title no longer in the library"
 #: src/i18n/message-manifest.ts
 msgid "searchOperation.unlistedTitle"
 msgstr "A title no longer in the library"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.unit.perWeek"
+msgstr "a week"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2515,6 +2525,11 @@ msgstr "Calendar"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.column.canRequest"
+msgstr "Can request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.available.cantFind"
 msgstr "Can't find it? Ask your admin."
 
@@ -2597,6 +2612,11 @@ msgstr "Change the review status or library filter to inspect the rest of this s
 #: src/i18n/message-manifest.ts
 msgid "qualitySizes.state.changed"
 msgstr "Changed"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.signsOut"
+msgstr "Changing {username} to Requester signs them out of every session."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3780,6 +3800,11 @@ msgstr "Edit {name}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.edit"
+msgstr "Edit requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.title"
 msgstr "Edit the selected titles"
 
@@ -3842,6 +3867,11 @@ msgstr "Enter a season number, or leave it empty for all seasons"
 #: src/i18n/message-manifest.ts
 msgid "settings.error.range"
 msgstr "Enter a whole number from {min} to {max}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.limit.invalid"
+msgstr "Enter a whole number from 1 to {max}, or tick No limit."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4005,8 +4035,13 @@ msgstr "Every title with a file still to find, or a better one, and how many."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "role.admin.description"
-msgstr "Everything, including settings and accounts."
+msgid "requests.all.caption"
+msgstr "Everyone's requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.admin.canSee"
+msgstr "everything, including settings, accounts and everyone's requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5195,6 +5230,11 @@ msgstr "Light"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.column.limit"
+msgstr "Limit"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.view.list"
 msgstr "List"
 
@@ -5270,6 +5310,16 @@ msgstr "M4B"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.makeTitle"
+msgstr "Make {username} a Requester"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.makeSubmit"
+msgstr "Make Requester"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.remove.deleteFiles.warning"
 msgstr "Managed library files will be permanently deleted. Download-client data and torrents are not changed."
 
@@ -5277,11 +5327,6 @@ msgstr "Managed library files will be permanently deleted. Download-client data 
 #: src/i18n/message-manifest.ts
 msgid "library.selection.remove.warning"
 msgstr "Managed library files will be permanently deleted. Download-client data and torrents are not changed."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "role.editor.description"
-msgstr "Manages the library: adds, searches, grabs, imports and removes titles."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5377,6 +5422,11 @@ msgstr "Media type"
 #: src/i18n/message-manifest.ts
 msgid "requests.kind.label"
 msgstr "Media type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.pending"
+msgstr "Media types a Requester can be given"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6040,6 +6090,16 @@ msgstr "No limit"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.noLimit"
+msgstr "No limit"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.noLimit.label"
+msgstr "No limit for {kind}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.range.none"
 msgstr "no limits"
 
@@ -6147,6 +6207,11 @@ msgstr "No releases are blocked. Block a bad release from Downloads or History."
 #: src/i18n/message-manifest.ts
 msgid "release.filter.empty"
 msgstr "No releases match the current filter."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.all.empty"
+msgstr "No requests yet."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6322,6 +6387,16 @@ msgstr "Not saved. Try again."
 #: src/i18n/message-manifest.ts
 msgid "formats.test.noScore"
 msgstr "Not scored"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.unset"
+msgstr "Not set"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.setupNeeded"
+msgstr "Not set up yet: {kinds}. Choose a folder and profile in"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6865,6 +6940,11 @@ msgstr "Payload format"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.all.column.person"
+msgstr "Person"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.field.label.pin"
 msgstr "PIN"
 
@@ -7115,6 +7195,11 @@ msgstr "Quality profile"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaults.profile.label"
+msgstr "Quality profile for {kind}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.settings.profiles.title"
 msgstr "Quality profiles"
 
@@ -7252,11 +7337,6 @@ msgstr "Reading transfer…"
 #: src/i18n/message-manifest.ts
 msgid "parse.submitting"
 msgstr "Reading…"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "role.viewer.description"
-msgstr "Reads the library, queue and history without changing them."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7830,6 +7910,31 @@ msgstr "Request audiobook"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaults.pending"
+msgstr "Request defaults"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.save.subject"
+msgstr "Request defaults"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.save.failed"
+msgstr "Request defaults not saved"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.saved"
+msgstr "Request defaults saved."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.editTitle"
+msgstr "Request limits for {username}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.title.request.movie"
 msgstr "Request movie"
 
@@ -7865,8 +7970,18 @@ msgstr "Requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "role.requester.description"
-msgstr "Requests movies, TV seasons and audiobooks, and follows only those requests."
+msgid "requests.defaults.title"
+msgstr "Requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.all.title"
+msgstr "Requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.all.pending"
+msgstr "Requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8050,6 +8165,11 @@ msgstr "Root folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaults.rootFolder.label"
+msgstr "Root folder for {kind}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "rootFolders.title"
 msgstr "Root folders"
 
@@ -8115,6 +8235,11 @@ msgstr "Save"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.editSubmit"
+msgstr "Save"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.save"
 msgstr "Save changes"
 
@@ -8152,6 +8277,11 @@ msgstr "Save naming"
 #: src/i18n/message-manifest.ts
 msgid "profiles.save"
 msgstr "Save profile"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.save"
+msgstr "Save request defaults"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8202,6 +8332,11 @@ msgstr "Save titles"
 #: src/i18n/message-manifest.ts
 msgid "appearance.description"
 msgstr "Saved on this browser only, so each browser you use can look its own way. Changes apply at once."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.saved"
+msgstr "Saved request limits for {username}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8615,6 +8750,11 @@ msgstr "Seasons"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.limit.seasonsLabel"
+msgstr "Seasons a week for {kind}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.field.label.secret"
 msgstr "Secret"
 
@@ -8875,8 +9015,23 @@ msgstr "Settings"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.setupLink"
+msgstr "Settings → General → Requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "settings.groupNavigation"
 msgstr "Settings groups"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.editor.cantSee"
+msgstr "settings, accounts or other people's requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.viewer.cantSee"
+msgstr "settings, accounts, other people's requests, or any button that adds, edits or removes titles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10000,6 +10155,16 @@ msgstr "The library could not be searched."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "role.viewer.canSee"
+msgstr "the library, wanted list, calendar, downloads, history, blocklist and system status"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.editor.canSee"
+msgstr "the library, wanted list, calendar, downloads, history, blocklist and system status, and can add, search, import and edit titles"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.reset.failed"
 msgstr "The limit was not reset"
 
@@ -10555,6 +10720,11 @@ msgstr "Their names do not match this title, so they cannot be grabbed."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "role.requester.canSee"
+msgstr "their own requests and dates, and whether a title they look up is available"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "appearance.theme"
 msgstr "Theme"
 
@@ -10582,6 +10752,16 @@ msgstr "TheXEM (estimated)"
 #: src/i18n/message-manifest.ts
 msgid "users.remove.consequence"
 msgstr "They are signed out at once and can no longer sign in. What they changed in the library stays."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.summary.canSee"
+msgstr "They can see"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.summary.cantSee"
+msgstr "They can't see"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -11400,6 +11580,11 @@ msgstr "Week"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.limit.label"
+msgstr "Weekly limit for {kind}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.items.label"
 msgstr "What {title} wants"
 
@@ -11520,6 +11705,11 @@ msgstr "Where releases are searched for, such as Newznab and Torznab indexers, a
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaults.description"
+msgstr "Where requested titles are filed and which quality profile they get. Both must be set before anyone can request a media type."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "interface.startPage.description"
 msgstr "Where Solarr opens after you sign in, and where the logo leads."
 
@@ -11632,6 +11822,11 @@ msgstr "You only have {left, plural, one {# season} other {# seasons}} left this
 #: src/i18n/message-manifest.ts
 msgid "requests.noneAllowed"
 msgstr "Your admin has not switched on any requests for you."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "role.requester.cantSee"
+msgstr "your library as a list, folders, files, downloads, settings or other people's requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

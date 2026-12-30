@@ -1174,6 +1174,24 @@ test('an editor is offered adding and importing but not settings', () => {
   expect(permittedSections(fullModel, sessionFor('admin').permissions)).toEqual(fullModel)
 })
 
+test('Requests appears in operator navigation only when enabled and requests.view is held', () => {
+  const withRequests = navigationSections({ includeRequests: true })
+  expect(
+    permittedSections(withRequests, sessionFor('admin').permissions).map((section) => section.id),
+  ).toContain('requests')
+  expect(
+    permittedSections(withRequests, sessionFor('editor').permissions).map((section) => section.id),
+  ).not.toContain('requests')
+  expect(
+    permittedSections(withRequests, sessionFor('viewer').permissions).map((section) => section.id),
+  ).not.toContain('requests')
+  expect(
+    permittedSections(navigationSections(), sessionFor('admin').permissions).map(
+      (section) => section.id,
+    ),
+  ).not.toContain('requests')
+})
+
 function TabTitle() {
   return <output data-testid="tab-title">{usePageTabTitle()}</output>
 }

@@ -24,9 +24,12 @@ export function isClosedTo(session: Session, matches: Matched): boolean {
   ) {
     return false
   }
-  return isRequester(session)
-    ? page.staticData.requester !== true
-    : page.staticData.requesterOnly === true
+  if (isRequester(session)) return page.staticData.requester !== true
+  if (page.staticData.requesterOnly === true) return true
+  return (
+    page.staticData.permission !== undefined &&
+    !session.permissions.includes(page.staticData.permission)
+  )
 }
 
 /** What the check reads of a `beforeLoad`'s argument. */

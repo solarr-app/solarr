@@ -32,6 +32,7 @@ vi.mock('../shell/session-gate', () => ({
       permissions: ['library.read'],
       principal: 'user',
       setupRequired: false,
+      showsRequests: false,
       user: { id: 3, role: 'viewer', username: 'viewer' },
     },
   }),

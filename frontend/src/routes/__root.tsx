@@ -229,7 +229,12 @@ function Shell() {
         title={closed ? t('page.notFound.title') : title}
         {...(signedIn === null
           ? {}
-          : { sections: permittedSections(defaultNavigationSections(), signedIn.permissions) })}
+          : {
+              sections: permittedSections(
+                defaultNavigationSections({ includeRequests: signedIn.showsRequests }),
+                signedIn.permissions,
+              ),
+            })}
       >
         {resolving ? <SessionSplash /> : null}
         <div

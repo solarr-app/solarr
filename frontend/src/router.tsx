@@ -7,7 +7,7 @@ import type { MessageKey } from './i18n/catalog'
 import { routeTree } from './routeTree.gen'
 import { deploymentBasePath } from './api/deployment'
 import { createQueryClient } from './api/query-client'
-import { sessionKey, type Session } from './api/queries'
+import { sessionKey, type Permission, type Session } from './api/queries'
 import { closeToRequesters } from './routing/requester-access'
 import { scrollRestorationKey } from './routing/library-return'
 import { pageScrollSelector } from './shell/app-shell'
@@ -60,5 +60,7 @@ declare module '@tanstack/react-router' {
     requester?: true
     /** Not yet a page for anyone else. */
     requesterOnly?: true
+    /** A non-Requester needs this permission to open this page. */
+    permission?: Permission
   }
 }

@@ -459,6 +459,9 @@ class SessionResponse(BaseModel):
     user: SessionUserResponse | None
     permissions: list[Permission]
     preferences: InterfacePreferencesResponse | None
+    #: For ``requests.view``: an account is a requester or a request exists, so
+    #: there is a list of requests to offer. False for everybody else.
+    shows_requests: bool
 
 
 class PasswordChangeBody(BaseModel):
@@ -581,6 +584,11 @@ def build_router() -> APIRouter:
                 None
                 if principal is None or account is None
                 else preferences_payload(host.preferences.get(account.id), principal)
+            ),
+            shows_requests=(
+                principal is not None
+                and principal.allows("requests.view")
+                and host.requests.anything_to_show()
             ),
         )
 

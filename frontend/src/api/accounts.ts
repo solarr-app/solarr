@@ -34,15 +34,43 @@ function calling() {
   }
 }
 
+export type RequestAllowance = {
+  kind: string
+  allowed: boolean
+  weeklyLimit: number | null
+}
+
 export type UserRow = {
   id: number
   username: string
   role: Role
   created: string
+  requests: readonly RequestAllowance[] | null
 }
 
 function toUser(body: UserResponse): UserRow {
-  return { created: body.created_at, id: body.id, role: body.role, username: body.username }
+  return {
+    created: body.created_at,
+    id: body.id,
+    requests:
+      body.requests === null || body.requests === undefined
+        ? null
+        : body.requests.map((entry) => ({
+            allowed: entry.allowed,
+            kind: entry.kind,
+            weeklyLimit: entry.weekly_limit,
+          })),
+    role: body.role,
+    username: body.username,
+  }
+}
+
+function toAllowanceBody(allowances: readonly RequestAllowance[]) {
+  return allowances.map((entry) => ({
+    allowed: entry.allowed,
+    kind: entry.kind,
+    weekly_limit: entry.weeklyLimit,
+  }))
 }
 
 const usersKey = ['users'] as const
@@ -55,34 +83,65 @@ export const usersQuery = () =>
   })
 
 /** `setupCode` is the one-time code from the host's log, for the first admin only. */
-export type NewUser = { username: string; password: string; role: Role; setupCode?: string }
+export type NewUser = {
+  username: string
+  password: string
+  role: Role
+  setupCode?: string
+  requests?: readonly RequestAllowance[]
+}
 
 /** Add an account; by an administrator, or with the setup code for the first admin. */
 export function useCreateUser(): UseMutationResult<UserRow, Error, NewUser> {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ setupCode, ...input }) =>
+    mutationFn: async ({ requests, setupCode, ...input }) =>
       toUser(
         (
           await createUser({
             ...calling(),
-            body: setupCode === undefined ? input : { ...input, setup_code: setupCode },
+            body: {
+              ...input,
+              ...(setupCode === undefined ? {} : { setup_code: setupCode }),
+              ...(requests === undefined ? {} : { requests: toAllowanceBody(requests) }),
+            },
           })
         ).data,
       ),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: usersKey }),
+    onSuccess: (_user, { setupCode }) => {
+      void queryClient.invalidateQueries({ queryKey: usersKey })
+      // The session says whether the menu offers Requests. The first admin's
+      // page reads the session itself, once signed in.
+      if (setupCode === undefined) void queryClient.invalidateQueries({ queryKey: sessionKey })
+    },
     retry: false,
   })
 }
 
-export type UserChange = { id: number; role?: Role; password?: string }
+export type UserChange = {
+  id: number
+  role?: Role
+  password?: string
+  requests?: readonly RequestAllowance[]
+}
 
-/** Change one account's role or set its password; its other sessions end. */
+/** Change one account's role, password or request allowances; its other sessions end. */
 export function useUpdateUser(): UseMutationResult<UserRow, Error, UserChange> {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, ...change }) =>
-      toUser((await updateUser({ ...calling(), body: change, path: { user_id: id } })).data),
+    mutationFn: async ({ id, requests, ...change }) =>
+      toUser(
+        (
+          await updateUser({
+            ...calling(),
+            body: {
+              ...change,
+              ...(requests === undefined ? {} : { requests: toAllowanceBody(requests) }),
+            },
+            path: { user_id: id },
+          })
+        ).data,
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: usersKey })
       // Demoting oneself changes what this page may offer.
@@ -104,11 +163,11 @@ export function useRemoveUser(): UseMutationResult<number, Error, UserRemoval> {
     onSuccess: (_id, { isSelf }) => {
       // Removing one's own account ends this session with it. Reading the list
       // again would only earn a 401 to flash on screen; the session read is
-      // what signs this browser out.
-      if (isSelf) {
-        void queryClient.invalidateQueries({ queryKey: sessionKey })
-        announceSignIn()
-      } else void queryClient.invalidateQueries({ queryKey: usersKey })
+      // what signs this browser out. Any removal can change what the session
+      // says about requests.
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
+      if (isSelf) announceSignIn()
+      else void queryClient.invalidateQueries({ queryKey: usersKey })
     },
     retry: false,
   })

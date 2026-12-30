@@ -4350,6 +4350,22 @@ export type NamingTokenResponse = {
 };
 
 /**
+ * NewRequesterResponse
+ *
+ * What an account that becomes a requester may ask for of one media type.
+ */
+export type NewRequesterResponse = {
+    /**
+     * Allowed
+     */
+    allowed: boolean;
+    /**
+     * Weekly Limit
+     */
+    weekly_limit: number | null;
+};
+
+/**
  * NoticePreferencesPatch
  */
 export type NoticePreferencesPatch = {
@@ -5870,13 +5886,15 @@ export type RequestDefaultsBody = {
 /**
  * RequestDefaultsResponse
  *
- * What titles requested of one media type are added with.
+ * What titles requested of one media type are added with, and what a new
+ * requester starts with.
  */
 export type RequestDefaultsResponse = {
     /**
      * Kind
      */
     kind: string;
+    new_requester: NewRequesterResponse;
     /**
      * Profile Key
      */
@@ -6788,6 +6806,10 @@ export type SessionResponse = {
      * Setup Required
      */
     setup_required: boolean;
+    /**
+     * Shows Requests
+     */
+    shows_requests: boolean;
     user: SessionUserResponse | null;
 };
 

@@ -33,6 +33,7 @@ import {
   toQualityProfile,
   toQueueRow,
   toRemovedAcquisition,
+  toRequestDefaults,
   toRootFolder,
   toSearchOperation,
   toTargetDetail,
@@ -55,6 +56,7 @@ import {
   type QueueRow,
   type ReleaseCandidateRow,
   type RemovedAcquisition,
+  type RequestDefaultsRow,
   type RootFolderRow,
   type FileRemovalResult,
   type SearchOperation,
@@ -105,6 +107,7 @@ import {
   unblockReleases,
   updateCustomFormat,
   updateQualityProfile,
+  updateRequestDefaults,
   createTag,
   updateQualitySizes,
   removeTag,
@@ -1999,6 +2002,38 @@ export function useRequestTitle(): UseMutationResult<
       void queryClient.invalidateQueries({ queryKey: ['requests', 'mine'] })
       void queryClient.invalidateQueries({ queryKey: ['requests', 'remaining'] })
       void queryClient.invalidateQueries({ queryKey: ['requests', 'calendar'] })
+    },
+    retry: false,
+  })
+}
+
+export type RequestDefaultsInput = {
+  kind: string
+  rootFolderKey: string | null
+  profileKey: string | null
+}
+
+/** Save the root folder and quality profile defaults for one requestable media type. */
+export function useUpdateRequestDefaults(): UseMutationResult<
+  readonly RequestDefaultsRow[],
+  Error,
+  RequestDefaultsInput
+> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: RequestDefaultsInput): Promise<readonly RequestDefaultsRow[]> =>
+      (
+        await updateRequestDefaults({
+          ...writing(),
+          body: {
+            kind: input.kind,
+            profile_key: input.profileKey,
+            root_folder_key: input.rootFolderKey,
+          },
+        })
+      ).data.map(toRequestDefaults),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(['requests', 'defaults'], saved)
     },
     retry: false,
   })

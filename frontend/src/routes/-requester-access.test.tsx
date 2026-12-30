@@ -15,19 +15,30 @@ import { setMedia } from '../test/media'
  * run the application's own router and root over a stubbed host.
  */
 
-type Account = { id: number; role: Role; permissions: readonly Permission[] }
+type Account = {
+  id: number
+  role: Role
+  permissions: readonly Permission[]
+  showsRequests?: boolean
+}
 
 const requester: Account = { id: 3, permissions: ['requests.own'], role: 'requester' }
 const viewer: Account = { id: 2, permissions: ['library.read'], role: 'viewer' }
 const admin: Account = {
   id: 1,
-  permissions: ['library.manage', 'library.read', 'settings.manage', 'users.manage'],
+  permissions: [
+    'library.manage',
+    'library.read',
+    'requests.view',
+    'settings.manage',
+    'users.manage',
+  ],
   role: 'admin',
 }
 
 const marked = ['/', '/calendar', '/preferences', '/requests/', '/requests/$kind/$namespace/$value']
 
-function sessionBody({ id, permissions, role }: Account) {
+function sessionBody({ id, permissions, role, showsRequests = false }: Account) {
   return {
     authenticated: true,
     permissions,
@@ -46,6 +57,7 @@ function sessionBody({ id, permissions, role }: Account) {
     },
     principal: 'user',
     setup_required: false,
+    shows_requests: showsRequests,
     user: { id, role, username: `account-${id}` },
   }
 }
@@ -361,4 +373,61 @@ test('a sign-in in another tab makes this one ask who it is', async () => {
     expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument(),
   )
   other.close()
+})
+
+test('the menu offers Requests when the session says so, without reading the lists', async () => {
+  const state = host(admin)
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/preferences')
+  const start = await screen.findByRole('button', { name: /Start page/ })
+  const menu = () => screen.getByRole('navigation', { name: 'Sections' })
+  expect(within(menu()).queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
+
+  state.account = { ...admin, showsRequests: true }
+  await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+  expect(await within(menu()).findByRole('link', { name: 'Requests' })).toBeInTheDocument()
+  // The same reader: the page was neither emptied nor mounted again.
+  expect(screen.getByRole('button', { name: /Start page/ })).toBe(start)
+  expect(
+    state.asked.filter((path) => path === '/api/v1/requests' || path === '/api/v1/users'),
+  ).toEqual([])
+})
+
+test('/requests shows an admin everyone’s requests', async () => {
+  const state = host({ ...admin, showsRequests: true })
+  state.answer = (path) =>
+    Response.json(
+      path === '/api/v1/requests'
+        ? [
+            {
+              expected: null,
+              files: 1,
+              id: 10,
+              items: 1,
+              key: 'dune',
+              kind: 'movie',
+              namespace: 'tmdb',
+              owner: 'movie',
+              part: null,
+              part_label: null,
+              requested_at: '2026-12-27T10:00:00Z',
+              so_far: false,
+              status: 'available',
+              title: 'Dune',
+              username: 'mia',
+              value: '438631',
+              year: 2021,
+            },
+          ]
+        : [],
+    )
+  open('/requests')
+  expect(await screen.findByTestId('all-requests-list')).toHaveTextContent('Dune (2021)')
+})
+
+test('a viewer has no /requests page', async () => {
+  const state = host(viewer)
+  open('/requests')
+  await notFound()
+  expect(state.asked).not.toContain('/api/v1/requests')
 })

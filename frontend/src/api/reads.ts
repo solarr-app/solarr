@@ -29,6 +29,7 @@ import type {
   ItemGroupResponse,
   ItemRowResponse,
   LibraryRowResponse,
+  ListedRequestResponse,
   MediaKindResponse,
   MetadataAlternateTitleResponse,
   MetadataIdentifierResponse,
@@ -37,6 +38,7 @@ import type {
   RemainingRequestsResponse,
   RequestCandidateResponse,
   RequestDateResponse,
+  RequestDefaultsResponse,
   RequestHoldingResponse,
   RequestablePartResponse,
   RequestableTitleResponse,
@@ -1562,6 +1564,23 @@ export type RequestDate = {
   available: boolean
 }
 
+/** One request as an administrator sees it, with requester and library target. */
+export type ListedRequest = OwnRequest & {
+  username: string
+  owner: string | null
+  key: string | null
+}
+
+/** Host-wide root folder and quality profile defaults for one requestable media type. */
+export type RequestDefaultsRow = {
+  kind: MediaKind
+  rootFolderKey: string | null
+  profileKey: string | null
+  setUp: boolean
+  /** What a new Requester starts with for this media type. */
+  newRequester: { allowed: boolean; weeklyLimit: number | null }
+}
+
 export function toRequestHolding(holding: RequestHoldingResponse | null): RequestHolding | null {
   if (holding === null) return null
   return {
@@ -1659,5 +1678,27 @@ export function toRequestDate(row: RequestDateResponse): RequestDate {
     title: row.title,
     value: row.value,
     year: row.year,
+  }
+}
+
+export function toListedRequest(row: ListedRequestResponse): ListedRequest {
+  return {
+    ...toOwnRequest(row),
+    key: row.key,
+    owner: row.owner,
+    username: row.username,
+  }
+}
+
+export function toRequestDefaults(row: RequestDefaultsResponse): RequestDefaultsRow {
+  return {
+    kind: row.kind,
+    newRequester: {
+      allowed: row.new_requester.allowed,
+      weeklyLimit: row.new_requester.weekly_limit,
+    },
+    profileKey: row.profile_key,
+    rootFolderKey: row.root_folder_key,
+    setUp: row.set_up,
   }
 }

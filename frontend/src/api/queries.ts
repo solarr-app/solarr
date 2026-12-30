@@ -13,6 +13,7 @@ import {
   toCustomFormat,
   toHistoryRow,
   toLibraryRow,
+  toListedRequest,
   toMediaKind,
   toOwnRequest,
   toPage,
@@ -25,6 +26,7 @@ import {
   toRemainingRequests,
   toRequestCandidate,
   toRequestDate,
+  toRequestDefaults,
   toRequestableTitle,
   toRootFolder,
   toSearchAnswer,
@@ -41,6 +43,7 @@ import {
   type CustomFormatRow,
   type HistoryRow,
   type LibraryRow,
+  type ListedRequest,
   type MediaKindRow,
   type OwnRequest,
   type PageEnvelope,
@@ -53,6 +56,7 @@ import {
   type RemainingRequests,
   type RequestCandidate,
   type RequestDate,
+  type RequestDefaultsRow,
   type RequestableTitle,
   type RootFolderRow,
   type SearchAnswer,
@@ -74,6 +78,7 @@ import {
   listMediaKinds,
   listMyRequestDates,
   listMyRequests,
+  listRequests,
   listPlugins,
   listQualityDefinitions,
   getSession,
@@ -88,6 +93,7 @@ import {
   readLibrary,
   readLibraryFields,
   readRemainingRequests,
+  readRequestDefaults,
   readRequestableTitle,
   listReleaseCandidates,
   listSearchOperations,
@@ -417,6 +423,8 @@ export type Session = {
    * reader's saved defaults; `null` for anyone who is not an account.
    */
   preferences: InterfacePreferences | null
+  /** There is a list of everyone's requests to offer this reader. */
+  showsRequests: boolean
 }
 
 export function toSession(body: SessionResponse): Session {
@@ -429,6 +437,7 @@ export function toSession(body: SessionResponse): Session {
     setupRequired: body.setup_required,
     user: body.user === null ? null : { ...body.user },
     preferences: saved === null || saved === undefined ? null : toPreferences(saved),
+    showsRequests: body.shows_requests,
   }
 }
 
@@ -440,6 +449,7 @@ export const signedOut: Session = {
   setupRequired: false,
   user: null,
   preferences: null,
+  showsRequests: false,
 }
 
 /**
@@ -1226,5 +1236,23 @@ export const myRequestDatesQuery = (start: string, end: string) =>
       (await listMyRequestDates({ ...reading(), query: { end, start } })).data.map(toRequestDate),
     refetchInterval: REQUESTER_POLL_MS,
     refetchIntervalInBackground: false,
+    staleTime: 0,
+  })
+
+/** Everyone's requests, newest first, for an administrator (`requests.view`). */
+export const allRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'all'] as const,
+    queryFn: async (): Promise<readonly ListedRequest[]> =>
+      (await listRequests(reading())).data.map(toListedRequest),
+    staleTime: 0,
+  })
+
+/** Host-wide root folder and quality profile defaults per enabled media type (`settings.manage`). */
+export const requestDefaultsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'defaults'] as const,
+    queryFn: async (): Promise<readonly RequestDefaultsRow[]> =>
+      (await readRequestDefaults(reading())).data.map(toRequestDefaults),
     staleTime: 0,
   })

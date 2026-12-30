@@ -7,7 +7,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, or_, select
 
 from solarr.accounts import RequestAllowance
 from solarr.media import LibraryTarget
@@ -152,11 +152,18 @@ class RequestStore:
         with store_session(self._engine) as session:
             return session.scalar(statement) or 0
 
-    def any(self) -> bool:
-        """Whether anything was ever requested and is still recorded."""
+    def anything_to_show(self) -> bool:
+        """Whether an account is a requester or a request is recorded, which is
+        when an admin is offered the list of requests."""
 
+        statement = select(
+            or_(
+                select(RequestRow.id).exists(),
+                select(UserRow.id).where(UserRow.role == "requester").exists(),
+            )
+        )
         with store_session(self._engine) as session:
-            return session.scalar(select(RequestRow.id).limit(1)) is not None
+            return bool(session.scalar(statement))
 
     def allowances(self, user_id: int) -> tuple[RequestAllowance, ...]:
         statement = (

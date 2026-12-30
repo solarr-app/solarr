@@ -99,6 +99,7 @@ const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
     ['blocklist'],
     ['naming'],
     ['metadata-search'],
+    ['requests'],
     // Switching on can add a quality profile, and the first time a metadata source.
     ['quality-profiles'],
     ['providers', 'metadata-provider'],

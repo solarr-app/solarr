@@ -226,6 +226,7 @@ from .naming_preview_response_values import NamingPreviewResponseValues
 from .naming_scheme_response import NamingSchemeResponse
 from .naming_settings_response import NamingSettingsResponse
 from .naming_token_response import NamingTokenResponse
+from .new_requester_response import NewRequesterResponse
 from .notice_preferences_patch import NoticePreferencesPatch
 from .notice_preferences_patch_muted_type_0_item import (
     NoticePreferencesPatchMutedType0Item,
@@ -614,6 +615,7 @@ __all__ = (
     "NamingSchemeResponse",
     "NamingSettingsResponse",
     "NamingTokenResponse",
+    "NewRequesterResponse",
     "NoticePreferencesPatch",
     "NoticePreferencesPatchMutedType0Item",
     "NoticePreferencesResponse",

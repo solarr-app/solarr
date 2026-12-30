@@ -136,7 +136,6 @@ def _request(user: int, target: LibraryTarget | None, **changes: object) -> NewR
 
 def test_requests_read_back_newest_first_with_who_asked(host: Host) -> None:
     other = host.accounts.create("grace", "correct horse", "requester").id
-    assert not host.requests.any()
 
     first, season = host.requests.record(
         (
@@ -154,7 +153,7 @@ def test_requests_read_back_newest_first_with_who_asked(host: Host) -> None:
     )
     (theirs,) = host.requests.record((_request(other, LibraryTarget("movie", "film")),))
 
-    assert host.requests.any()
+    assert host.requests.anything_to_show()
     assert host.requests.of_user(host.user) == (season, first)
     assert first.target == LibraryTarget("movie", "film")
     assert first.identifiers[0] == MetadataIdentifier("tmdb", "78")
@@ -253,7 +252,7 @@ def test_removing_the_account_removes_its_requests(host: Host) -> None:
 
     host.accounts.remove(host.user)
 
-    assert not host.requests.any()
+    assert not host.requests.anything_to_show()
     assert host.requests.allowances(host.user) == ()
 
 
