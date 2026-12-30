@@ -1,6 +1,6 @@
 # ADR-0096: one package per subject, in layers
 
-- Status: accepted; not yet implemented ([#130](https://github.com/solarr-app/solarr/issues/130))
+- Status: accepted; the checks are in place, the modules move next ([#130](https://github.com/solarr-app/solarr/issues/130))
 - Date: 2026-12-30
 - Scope: the modules in `src/solarr/` and which of them may import which
 - Builds on: [ADR-0018](0018-server-plugin-host-before-prowlarr-sync.md) (modular
@@ -56,10 +56,11 @@ Three things stand outside the layers:
 - **The top level** keeps the entry points (`cli.py`, `server.py`, `tracer.py`),
   which may import anything, and what several layers share: `host/`,
   `transaction.py`, `events.py`, `changefeed.py`, `queue.py`, `media_kinds.py`,
-  `managed_paths.py`, `reserved_paths.py`, `log_text.py`, `bounded_fetch.py` and the
-  version (`solarr/__init__.py`, generated `_version.py`). Shared modules import only
-  each other and `media/`. The three that import `media/` (`events`, `changefeed`,
-  `queue`) are not for layers 1 and 2.
+  `managed_paths.py`, `reserved_paths.py`, `log_text.py`, `bounded_fetch.py`,
+  `timestamps.py` and the version (`solarr/__init__.py`, generated `_version.py`).
+  Of these, `events`, `changefeed` and `queue` import `media/`, so layers 1 and 2 and
+  the other shared modules do not import those three. The others import only each
+  other.
 
 `compat/vocabulary.py` stays a leaf that any package but `builtins/`
 may import, `storage/` included. An import inside a
@@ -176,8 +177,8 @@ most of `media/`, `storage/` and `plugins/`.
 
 The layer check starts with the placement table below, so a module that has not moved
 is judged by the package it will be in. Moves can then happen in any order, and each
-removes its rows. The one import against the layers today, `diagnostics` reading
-`format_instant` from `native`, is fixed first.
+removes its rows. The one import against the layers, `diagnostics` reading
+`format_instant` from `native`, is fixed with the check.
 
 An exception is not added to a list: the module moves, or this ADR changes. That
 `storage/` imports no service is left to review, because a name does not say what is
@@ -198,7 +199,7 @@ That graph then has one import against the layers, the last row here:
 | `media_analysis` | `library/` | it schedules the reading of files and stores the result; `media_info` does the reading |
 | `media_types` | `library/` | it binds library writes and discovery, so it cannot be in `media/` |
 | `import_notifications` | `api/`, as `notifications.py` | it calls `compat/`, which only the outermost layer may do |
-| `format_instant` in `native` | a shared module | `diagnostics` uses it, and must not import the API |
+| `format_instant`, once in `native` | `timestamps.py`, shared | `diagnostics` uses it, and must not import the API |
 
 ### Every module that moves
 

@@ -12,6 +12,10 @@ Sonarr/Radarr compatibility transports call shared application modules.
 Transports do not call each other through loopback HTTP. FastAPI, Starlette,
 CLI and ORM values stop at their owning adapters (ADR-0018).
 
+The application's modules are moving into one package per subject, in layers that
+import only downwards. [ADR-0096](adr/0096-application-package-layout.md) has the
+layers and where each module goes; `tests/test_architecture.py` enforces them.
+
 Compatibility adapters preserve upstream behavior within qualified surfaces,
 including authentication, error, casing and pagination quirks. Durable integer
 IDs are surface-scoped, allocated on writes and never reused (ADR-0025).
