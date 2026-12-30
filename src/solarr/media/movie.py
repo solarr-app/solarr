@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 from pathlib import PurePosixPath
@@ -47,6 +47,7 @@ from ._naming import (
     title_first_character,
     title_the,
 )
+from ._search_text import respelled
 from .availability import Availability
 from .claims import LibraryTarget, MediaClaim, MediaItem, MonitoringChange, TargetEvaluation
 from .cleanup import CleanupDescriptor, CleanupItem
@@ -479,9 +480,13 @@ class MovieModule(VideoContentClassifier):
         return self._titled(self._items_state(items).record)
 
     def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
-        return (
-            IndexerQuery(self.search_query(items), self.feed_categories, kind=SEARCH_KIND_MOVIE),
-        )
+        record = self._items_state(items).record
+        query = IndexerQuery(self._titled(record), self.feed_categories, kind=SEARCH_KIND_MOVIE)
+        title = respelled(record.title)
+        if not title:
+            return (query,)
+        text = self._titled(replace(record, title=title))
+        return (query, replace(query, query=text, respelled=True))
 
     def import_layout(
         self, items: tuple[MediaItem, ...], file: FileFacts | None = None

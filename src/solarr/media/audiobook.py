@@ -71,6 +71,7 @@ from ._audiobook_records import (
 from ._audiobook_units import group_audio_paths, manual_units
 from ._audiobook_verification import settle, verify
 from ._naming import FileFacts, resolve_values
+from ._search_text import clean_search_title, respelled
 from .availability import Availability
 from .claims import (
     LibraryTarget,
@@ -135,26 +136,30 @@ def _main_title(title: str) -> str:
     return _MAIN_TITLE_RE.split(title, maxsplit=1)[0].strip()
 
 
-def _search_text(title: str, author: str) -> str:
-    """The author, then the main title without the author's name in it.
+def _search_parts(record: AudiobookRecord) -> tuple[str, str]:
+    """The author, and the main title without the author's name in it.
 
     An indexer that wants every word finds little for a name sent twice, and
     many index neither ``Orwell's`` nor its ``s`` as ``Orwell``, so the
-    possessive goes with the name: ``George Orwell 1984``.
+    possessive goes with the name: ``George Orwell`` and ``1984``.
     """
 
+    title, author = record.title, record.authors[0] if record.authors else ""
     main = _main_title(title) or title
     words = author.replace(".", " ").split()
     if not words:
-        return main
+        return "", main
     name = r"[\s.]+".join(re.sub("['’]", "['’]", re.escape(word)) for word in words)
     named = re.compile(rf"(?<!\w){name}(?:\.?['’]s?)?(?!\w)", re.IGNORECASE)
     if named.search(main) is None:
-        return f"{author} {main}"
+        return author, main
     rest = _without(named, main)
     # A title that is only the name is told apart by its subtitle, if it has one.
-    rest = rest or _main_title(_without(named, title))
-    return f"{author} {rest}" if rest else author
+    return author, rest or _main_title(_without(named, title))
+
+
+def _joined(author: str, title: str) -> str:
+    return f"{author} {title}".strip()
 
 
 def _without(named: re.Pattern[str], title: str) -> str:
@@ -380,19 +385,24 @@ class AudiobookModule:
 
     def search_query(self, items: tuple[MediaItem, ...]) -> str:
         record = self._items_state(items).record
-        return _search_text(record.title, record.authors[0] if record.authors else "")
+        return _joined(*_search_parts(record))
 
     def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
         record = self._items_state(items).record
-        return (
-            IndexerQuery(
-                self.search_query(items),
-                self.feed_categories,
-                title=record.title,
-                author=record.authors[0] if record.authors else "",
-                kind=SEARCH_KIND_AUDIOBOOK,
-            ),
+        author, title = _search_parts(record)
+        query = IndexerQuery(
+            _joined(author, title),
+            self.feed_categories,
+            title=record.title,
+            author=record.authors[0] if record.authors else "",
+            kind=SEARCH_KIND_AUDIOBOOK,
         )
+        # Initials are listed apart (``George R R Martin``), unlike a title's.
+        name = author.replace(".", " ")
+        if not respelled(name) and not respelled(title):
+            return (query,)
+        text = _joined(clean_search_title(name), clean_search_title(title))
+        return (query, replace(query, query=text, respelled=True))
 
     def import_layout(
         self, items: tuple[MediaItem, ...], file: FileFacts | None = None
