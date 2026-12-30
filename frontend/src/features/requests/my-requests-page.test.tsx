@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -337,4 +337,79 @@ test('polls every 15 seconds while visible and does not poll in a hidden tab', a
   })
   const afterHidden = host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
   expect(afterHidden).toBe(afterOneTick)
+})
+
+const movies = { kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }
+
+function candidate(title: string) {
+  return {
+    abridged: null,
+    authors: [],
+    has_poster: false,
+    holding: null,
+    kind: 'movie',
+    namespace: 'tmdb',
+    narrators: [],
+    original_title: title,
+    overview: '',
+    title,
+    value: '1',
+    year: 2021,
+  }
+}
+
+test('a failed refresh keeps the typed search and its focus, and recovers', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let down = false
+  stubHost((url) => {
+    if (down) return Response.json({ detail: 'private host words' }, { status: 500 })
+    if (url.pathname === '/api/v1/requests/remaining') return Response.json([movies])
+    return Response.json([ownRequestWire()])
+  })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+  const field = await screen.findByRole('searchbox')
+  await user.type(field, 'arri')
+
+  down = true
+  await act(() => vi.advanceTimersByTimeAsync(15_100))
+  expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
+  expect(screen.getByRole('searchbox')).toBe(field)
+  expect(field).toHaveValue('arri')
+  expect(field).toHaveFocus()
+  expect(screen.getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  expect(screen.queryByText(/private host words|could not be requested/)).not.toBeInTheDocument()
+
+  down = false
+  await act(() => vi.advanceTimersByTimeAsync(15_100))
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  expect(field).toHaveValue('arri')
+  expect(field).toHaveFocus()
+})
+
+test('a page that never loaded says that it did not load, not that a request failed', async () => {
+  stubHost(() => Response.json({ detail: 'private host words' }, { status: 500 }))
+  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+
+  await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
+  expect(screen.getAllByText('That did not load').length).toBeGreaterThan(0)
+  expect(screen.queryByText(/private host words|could not be requested/)).not.toBeInTheDocument()
+})
+
+test('Back to my requests puts the focus into the search field', async () => {
+  stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') return Response.json([movies])
+    if (url.pathname === '/api/v1/requests/search') return Response.json([candidate('Dune')])
+    return Response.json([])
+  })
+  const user = userEvent.setup()
+  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+  const field = await screen.findByRole('searchbox')
+  await user.type(field, 'dune{Enter}')
+  const back = await screen.findByRole('button', { name: 'Back to my requests' })
+  back.focus()
+  await user.keyboard('{Enter}')
+
+  await waitFor(() => expect(field).toHaveFocus())
+  expect(field).toHaveValue('')
 })

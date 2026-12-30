@@ -1990,12 +1990,12 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "numbering.anime"
+msgid "cleanup.preset.anime"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "cleanup.preset.anime"
+msgid "numbering.anime"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10976,6 +10976,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.refusal.alreadyAvailable"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.refusal.alreadyAvailableSeveral"
 msgstr ""
 
 #. js-lingui-explicit-id

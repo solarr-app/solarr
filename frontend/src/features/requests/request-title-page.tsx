@@ -22,8 +22,8 @@ import { titleWithYear } from '../subject'
 import {
   HoldingMark,
   isCompleteHolding,
-  isSourceUnavailable,
   kindNotAllowedMessage,
+  loadFailure,
   notSetUpMessage,
   refusalMessage,
   remainingLabel,
@@ -56,46 +56,32 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
         </Link>
       </div>
       {data === undefined ? <PageHeader title={t('page.request.title')} /> : null}
-      {titleQuery.error !== null ? (
-        <TitleReadError error={titleQuery.error} onRetry={() => void titleQuery.refetch()} />
-      ) : (
-        <ReadState
-          data={data}
-          error={null}
-          isPending={titleQuery.isPending}
-          onRetry={() => void titleQuery.refetch()}
-          pending="header"
-          subject={t('requests.title.pending')}
-        >
-          {(title) => (
-            <TitleDetail
-              heading={heading ?? title.title}
-              key={`${title.kind}:${title.namespace}:${title.value}`}
-              remaining={remainingQuery.data}
-              title={title}
-            />
-          )}
-        </ReadState>
-      )}
+      <ReadState
+        data={data}
+        describe={(error) =>
+          isNotFound(error) ? t('requests.title.notFound') : loadFailure(t, error)
+        }
+        error={titleQuery.error}
+        isPending={titleQuery.isPending}
+        onRetry={isNotFound(titleQuery.error) ? undefined : () => void titleQuery.refetch()}
+        pending="header"
+        subject={t('requests.title.pending')}
+      >
+        {(title) => (
+          <TitleDetail
+            heading={heading ?? title.title}
+            key={`${title.kind}:${title.namespace}:${title.value}`}
+            remaining={remainingQuery.data}
+            title={title}
+          />
+        )}
+      </ReadState>
     </div>
   )
 }
 
-function TitleReadError({ error, onRetry }: Readonly<{ error: Error; onRetry: () => void }>) {
-  const t = useTranslate()
-  const notFound = error instanceof HostError && error.status === 404
-  const description = isSourceUnavailable(error)
-    ? t('requests.sourceUnavailable')
-    : notFound
-      ? t('requests.title.notFound')
-      : t('requests.refusal.generic')
-  return (
-    <ErrorState
-      description={description}
-      {...(notFound ? {} : { onRetry })}
-      title={t('state.error.title')}
-    />
-  )
+function isNotFound(error: unknown): boolean {
+  return error instanceof HostError && error.status === 404
 }
 
 function TitleDetail({
@@ -220,7 +206,12 @@ function TitleDetail({
       <div className="outline-none" ref={statusRef} role="status" tabIndex={-1}>
         {announcement === null && !arrived ? null : (
           <p className="text-body font-medium text-status-ok">
-            {announcement ?? t('requests.refusal.alreadyAvailable')}
+            {announcement ??
+              t(
+                (requestMutation.variables?.parts.length ?? 0) > 1
+                  ? 'requests.refusal.alreadyAvailableSeveral'
+                  : 'requests.refusal.alreadyAvailable',
+              )}
           </p>
         )}
       </div>

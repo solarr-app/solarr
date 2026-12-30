@@ -7818,6 +7818,10 @@ export const messageDescriptors = {
     id: 'requests.refusal.alreadyAvailable',
     message: 'This is already available.',
   }),
+  'requests.refusal.alreadyAvailableSeveral': defineMessage({
+    id: 'requests.refusal.alreadyAvailableSeveral',
+    message: 'This is already available. Nothing was requested.',
+  }),
   'requests.refusal.limitReached': defineMessage({
     id: 'requests.refusal.limitReached',
     message: 'This is over your weekly limit.',

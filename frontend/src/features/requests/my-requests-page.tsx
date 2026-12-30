@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
 import { myRequestsQuery, remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
@@ -11,7 +11,6 @@ import {
   Button,
   DataTable,
   EmptyState,
-  ErrorState,
   Panel,
   Poster,
   RadioGroup,
@@ -23,7 +22,7 @@ import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
 import {
   HoldingMark,
-  isSourceUnavailable,
+  loadFailure,
   notSetUpMessage,
   remainingLabel,
   requestKindSwitchLabel,
@@ -41,6 +40,7 @@ export function MyRequestsPage() {
   const [selectedKind, setSelectedKind] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [submittedTerm, setSubmittedTerm] = useState('')
+  const form = useRef<HTMLFormElement>(null)
 
   const allowed: readonly RemainingRequests[] = remaining.data ?? []
   const current = allowed.find((entry) => entry.kind === selectedKind) ?? allowed[0] ?? null
@@ -52,96 +52,107 @@ export function MyRequestsPage() {
     enabled: searching,
   })
 
-  const clearSearch = () => {
+  const backToRequests = () => {
     setDraft('')
     setSubmittedTerm('')
+    // The button goes with the results; the search field is where it led from.
+    form.current?.querySelector('input')?.focus()
   }
 
   return (
     <div className="grid gap-4">
       <Panel title={t('requests.list.title')}>
-        {remaining.error !== null ? (
-          <ErrorState
-            description={t('requests.refusal.generic')}
-            onRetry={() => void remaining.refetch()}
-            title={t('state.error.title')}
-          />
-        ) : remaining.data === undefined ? null : allowed.length === 0 ? (
-          <p className="text-body text-fg-secondary" role="status">
-            {t('requests.noneAllowed')}
-          </p>
-        ) : (
-          <div className="grid gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <RadioGroup
-                label={t('requests.kind.label')}
-                labelHidden
-                onChange={(kind) => {
-                  setSelectedKind(kind)
-                  // Switching media type clears any previous search results.
-                  setSubmittedTerm('')
-                }}
-                options={allowed.map((entry) => ({
-                  label: requestKindSwitchLabel(t, entry.kind),
-                  value: entry.kind,
-                }))}
-                value={activeKind}
-              />
-              {current !== null && current.setUp ? (
-                <form
-                  aria-label={t('requests.search.label')}
-                  className="min-w-[16rem] flex-1 sm:max-w-[32rem]"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const trimmed = draft.trim()
-                    setSubmittedTerm(trimmed)
-                  }}
-                >
-                  <TextField
-                    action={
-                      <Button type="submit" variant="primary">
-                        {t('requests.search.submit')}
-                      </Button>
-                    }
-                    className="min-w-0"
-                    label={t('requests.search.label')}
-                    labelHidden
-                    onChange={(value) => {
-                      setDraft(value)
-                      if (value.trim().length === 0) setSubmittedTerm('')
-                    }}
-                    placeholder={t('requests.search.placeholder')}
-                    type="search"
-                    value={draft}
-                    variant="search"
-                  />
-                </form>
-              ) : null}
-            </div>
-            {current === null ? null : current.setUp ? (
-              <p className="tabular-nums text-body-sm text-fg-muted">
-                {remainingLabel(t, current)}
+        <ReadState
+          data={remaining.data}
+          describe={(error) => loadFailure(t, error)}
+          error={remaining.error}
+          isPending={remaining.isPending}
+          onRetry={() => void remaining.refetch()}
+          // The list below stands for the wait.
+          pending="none"
+          subject={t('requests.list.pending')}
+        >
+          {() =>
+            allowed.length === 0 ? (
+              <p className="text-body text-fg-secondary" role="status">
+                {t('requests.noneAllowed')}
               </p>
             ) : (
-              <p className="text-body text-fg-secondary" role="status">
-                {notSetUpMessage(t, current.kind)}
-              </p>
-            )}
-          </div>
-        )}
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <RadioGroup
+                    label={t('requests.kind.label')}
+                    labelHidden
+                    onChange={(kind) => {
+                      setSelectedKind(kind)
+                      // Switching media type clears any previous search results.
+                      setSubmittedTerm('')
+                    }}
+                    options={allowed.map((entry) => ({
+                      label: requestKindSwitchLabel(t, entry.kind),
+                      value: entry.kind,
+                    }))}
+                    value={activeKind}
+                  />
+                  {current !== null && current.setUp ? (
+                    <form
+                      aria-label={t('requests.search.label')}
+                      className="min-w-[16rem] flex-1 sm:max-w-[32rem]"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        const trimmed = draft.trim()
+                        setSubmittedTerm(trimmed)
+                      }}
+                      ref={form}
+                    >
+                      <TextField
+                        action={
+                          <Button type="submit" variant="primary">
+                            {t('requests.search.submit')}
+                          </Button>
+                        }
+                        className="min-w-0"
+                        label={t('requests.search.label')}
+                        labelHidden
+                        onChange={(value) => {
+                          setDraft(value)
+                          if (value.trim().length === 0) setSubmittedTerm('')
+                        }}
+                        placeholder={t('requests.search.placeholder')}
+                        type="search"
+                        value={draft}
+                        variant="search"
+                      />
+                    </form>
+                  ) : null}
+                </div>
+                {current === null ? null : current.setUp ? (
+                  <p className="tabular-nums text-body-sm text-fg-muted">
+                    {remainingLabel(t, current)}
+                  </p>
+                ) : (
+                  <p className="text-body text-fg-secondary" role="status">
+                    {notSetUpMessage(t, current.kind)}
+                  </p>
+                )}
+              </div>
+            )
+          }
+        </ReadState>
 
         {searching ? (
           <SearchResults
             candidates={search.data}
             error={search.error}
             isPending={search.isPending}
-            onClear={clearSearch}
+            onClear={backToRequests}
             onRetry={() => void search.refetch()}
             term={submittedTerm}
           />
         ) : (
           <ReadState
             data={mine.data}
+            describe={(error) => loadFailure(t, error)}
             error={mine.error}
             isPending={mine.isPending}
             onRetry={() => void mine.refetch()}
@@ -179,46 +190,35 @@ function SearchResults({
           {t('requests.search.back')}
         </Button>
       </div>
-      {error !== null ? (
-        <ErrorState
-          description={
-            isSourceUnavailable(error)
-              ? t('requests.sourceUnavailable')
-              : t('requests.refusal.generic')
-          }
-          onRetry={onRetry}
-          title={t('state.error.title')}
-        />
-      ) : (
-        <ReadState
-          data={candidates}
-          error={null}
-          isPending={isPending}
-          onRetry={onRetry}
-          pending="rows"
-          subject={t('requests.search.pending')}
-        >
-          {(list) =>
-            list.length === 0 ? (
-              <EmptyState title={t('requests.search.empty', { term })} />
-            ) : (
-              <>
-                <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
-                  {t('requests.search.count', { count: list.length })}
-                </p>
-                <ul className="grid list-none gap-0 p-0" data-testid="request-search-results">
-                  {list.map((candidate) => (
-                    <CandidateRow
-                      candidate={candidate}
-                      key={`${candidate.kind}:${candidate.namespace}:${candidate.value}`}
-                    />
-                  ))}
-                </ul>
-              </>
-            )
-          }
-        </ReadState>
-      )}
+      <ReadState
+        data={candidates}
+        describe={(failure) => loadFailure(t, failure)}
+        error={error}
+        isPending={isPending}
+        onRetry={onRetry}
+        pending="rows"
+        subject={t('requests.search.pending')}
+      >
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState title={t('requests.search.empty', { term })} />
+          ) : (
+            <>
+              <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
+                {t('requests.search.count', { count: list.length })}
+              </p>
+              <ul className="grid list-none gap-0 p-0" data-testid="request-search-results">
+                {list.map((candidate) => (
+                  <CandidateRow
+                    candidate={candidate}
+                    key={`${candidate.kind}:${candidate.namespace}:${candidate.value}`}
+                  />
+                ))}
+              </ul>
+            </>
+          )
+        }
+      </ReadState>
     </div>
   )
 }

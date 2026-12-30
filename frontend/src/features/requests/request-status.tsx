@@ -180,6 +180,14 @@ export function isSourceUnavailable(error: Error | null): boolean {
 }
 
 /**
+ * What a Requester reads when a page's own read failed: the source by name, and
+ * otherwise only that it did not load. Never the host's words.
+ */
+export function loadFailure(t: Translate, error: unknown): string | undefined {
+  return isSourceUnavailable(error as Error | null) ? t('requests.sourceUnavailable') : undefined
+}
+
+/**
  * Fixed localized sentence for every refusal code a Requester can receive.
  * Never exposes raw provider or host internal error text.
  */

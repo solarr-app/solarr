@@ -1990,12 +1990,12 @@ msgstr "anime"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "numbering.anime"
+msgid "cleanup.preset.anime"
 msgstr "Anime"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "cleanup.preset.anime"
+msgid "numbering.anime"
 msgstr "Anime"
 
 #. js-lingui-explicit-id
@@ -10977,6 +10977,11 @@ msgstr "This host was started without a log folder, so it writes no files."
 #: src/i18n/message-manifest.ts
 msgid "requests.refusal.alreadyAvailable"
 msgstr "This is already available."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.refusal.alreadyAvailableSeveral"
+msgstr "This is already available. Nothing was requested."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

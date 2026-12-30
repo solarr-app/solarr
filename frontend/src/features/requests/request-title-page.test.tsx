@@ -594,3 +594,115 @@ test('title page polls every 15 seconds while visible and stops in a hidden tab'
   const afterHidden = host.calls.filter((c) => c.path.includes('/titles/movie/tmdb/329865')).length
   expect(afterHidden).toBe(afterVisible)
 })
+
+const seasonsTitle = (parts: readonly object[]) => ({
+  authors: [],
+  genres: [],
+  has_poster: false,
+  holding: null,
+  kind: 'series',
+  namespace: 'tvdb',
+  narrators: [],
+  overview: '',
+  parts,
+  rating: null,
+  requests: [],
+  runtime_minutes: null,
+  title: 'Severance',
+  value: '1',
+  year: 2022,
+})
+const season = (number: number, holding: object | null = null) => ({
+  holding,
+  key: `season:${number}`,
+  label: `Season ${number}`,
+})
+const seriesLeft = [{ kind: 'series', left: 3, set_up: true, weekly_limit: 3 }]
+
+test('a failed refresh keeps ticks, focus and a refusal on its way, and recovers', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let down = false
+  let answer = (_response: Response) => {}
+  stubHost((url, init) => {
+    if (init?.method === 'POST') {
+      return new Promise<Response>((resolve) => {
+        answer = resolve
+      })
+    }
+    if (url.pathname === '/api/v1/requests/remaining') return Response.json(seriesLeft)
+    if (down) {
+      return Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+    }
+    return Response.json(seasonsTitle([season(1), season(2)]))
+  })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="1" />, {
+    session: sessionFor('requester'),
+  })
+  const box = await screen.findByRole('checkbox', { name: 'Season 1' })
+  await user.click(box)
+  await user.click(screen.getByRole('button', { name: 'Request 1 season' }))
+
+  down = true
+  await act(() => vi.advanceTimersByTimeAsync(15_100))
+  expect(screen.getByRole('alert')).toHaveTextContent('The metadata source is unavailable')
+  expect(screen.getByRole('checkbox', { name: 'Season 1' })).toBe(box)
+  expect(box).toBeChecked()
+
+  await act(async () => {
+    answer(Response.json({ detail: { code: 'not_requestable' } }, { status: 409 }))
+    await vi.advanceTimersByTimeAsync(100)
+  })
+  expect(screen.getByText('This could not be requested. Ask your admin.')).toBeInTheDocument()
+
+  box.focus()
+  down = false
+  await act(() => vi.advanceTimersByTimeAsync(15_100))
+  await waitFor(() =>
+    expect(screen.queryByText(/metadata source is unavailable/)).not.toBeInTheDocument(),
+  )
+  expect(screen.getByRole('checkbox', { name: 'Season 1' })).toBe(box)
+  expect(box).toBeChecked()
+  expect(box).toHaveFocus()
+  expect(screen.getByText('This could not be requested. Ask your admin.')).toBeInTheDocument()
+})
+
+test('a title that never loaded says that it did not load, not that a request failed', async () => {
+  stubHost(() => Response.json({ detail: 'private host words' }, { status: 500 }))
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="1" />, {
+    session: sessionFor('requester'),
+  })
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('That did not load')
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  expect(screen.queryByText(/private host words|could not be requested/)).not.toBeInTheDocument()
+})
+
+test('one of several seasons having arrived, it says nothing was requested', async () => {
+  let arrived = false
+  const whole = { files: 8, items: 8, so_far: false, status: 'available' }
+  stubHost((url, init) => {
+    if (init?.method === 'POST') {
+      arrived = true
+      return Response.json({ detail: { code: 'already_available' } }, { status: 409 })
+    }
+    if (url.pathname === '/api/v1/requests/remaining') return Response.json(seriesLeft)
+    return Response.json(seasonsTitle([season(1, arrived ? whole : null), season(2)]))
+  })
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="1" />, {
+    session: sessionFor('requester'),
+  })
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Season 1' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Season 2' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Request 2 seasons' }))
+
+  expect(
+    await screen.findByText('This is already available. Nothing was requested.'),
+  ).toBeInTheDocument()
+  // The open season stays ticked, ready to be asked for on its own.
+  await waitFor(() =>
+    expect(screen.queryByRole('checkbox', { name: 'Season 1' })).not.toBeInTheDocument(),
+  )
+  expect(screen.getByRole('checkbox', { name: 'Season 2' })).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Request 1 season' })).toBeEnabled()
+})
