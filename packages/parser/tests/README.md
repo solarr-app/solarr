@@ -1,12 +1,13 @@
 # Parser test data
 
-Four sets of language-neutral data state what the parser does. Any project can
+Five sets of language-neutral data state what the parser does. Any project can
 check its own parser against them without reading Python.
 
 | Data | States |
 | --- | --- |
-| `corpus/` | Upstream's fixtures, extracted byte-faithfully. Never edited by hand and never given Solarr cases. |
-| `corpus_expectations.yaml` | What each corpus group expects beyond its cases, and which groups and cases are not checked. |
+| `corpus/sonarr/`, `corpus/radarr/` | Upstream's fixtures, extracted byte-faithfully. Never edited by hand and never given Solarr cases. |
+| `corpus/audiobook/` | What `solarr_parser.audiobook` reads in audiobook names. Solarr's own cases. Format in its README. |
+| `corpus_expectations.yaml` | What each upstream corpus group expects beyond its cases, and which groups and cases are not checked. |
 | `regressions/` | Cases from Solarr's own bug reports. Format in its README. |
 | `golden/candidates.jsonl` | Every field of every candidate for each corpus and regression input. Format in its README. |
 
@@ -17,7 +18,7 @@ the body of the upstream test method: `should_parse_dvd_quality` lists titles,
 and nothing in the fixture says "DVD". This file states that rest.
 
 `groups` maps project, fixture and group to one entry. Every group in the
-corpus has one; `test_corpus.py` fails when a group is missing or stale, so
+upstream corpus has one; `test_corpus.py` fails when a group is missing or stale, so
 re-extracting the corpus forces a ruling on each new group.
 
 | Key | Meaning |

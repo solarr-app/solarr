@@ -1,7 +1,7 @@
 # solarr-parser
 
-Release-name parser for movies and TV episodes. Pure functions, no IO, no
-dependencies, no framework.
+Release-name parser for movies and TV episodes, with a separate module for
+[audiobooks](#audiobooks). Pure functions, no IO, no dependencies, no framework.
 
 > **Status:** implemented and corpus-tested. The corpus is 2,586 cases
 > extracted from the Sonarr and Radarr parser test suites; 2,505 of the 2,507
@@ -84,13 +84,47 @@ name does not state parses identically to no context, and a context never
 filters candidates. Callers weighing several targets parse once per target and
 keep the target association outside the parser.
 
+## Audiobooks
+
+`solarr_parser.audiobook` reads what an audiobook release name states. It shares
+nothing with `parse()` but languages, revisions and title keys, and the package root
+does not export it. Know which kind of name you hold, for example by the indexer's
+category: `parse()` does not turn an audiobook's name away but misreads many as a
+film's.
+
+```python
+from solarr_parser.audiobook import parse_audiobook_name
+
+name = parse_audiobook_name("Frank.Herbert.Dune.MP3.64kbps.READ.BY.Scott.Brick-GRP")
+if name is None:
+    ...  # a film's, an episode's or an e-book's name
+
+name.formats  # ("mp3",)
+name.bitrates  # (64,), in kbit/s
+name.narrators  # ("Scott Brick",)
+name.group  # "GRP"
+name.languages, name.year, name.abridged, name.runtime, name.asin, name.isbn, name.revision
+[word.text for word in name.words if not word.explained]  # ["frank", "herbert", "dune"]
+```
+
+Title and author are not told apart, since a name does not say which is which.
+Look the ones you know up among the unexplained words. `name_words`, `name_parts`
+and `written_words` split your own text the way a name is split; `CREDIT_PHRASES`
+holds the words that credit a narrator. `extract_identifiers`, `normalize_isbn`,
+`ASIN_RE` and `ISBN_TAG_RE` read identifiers in any text. How good a format and
+bitrate are is left to you. Rationale: `docs/adr/0095-audiobook-names-in-the-parser.md`
+in the repo.
+
+## Test corpus
+
 Developed against a language-neutral test corpus seeded from the Sonarr and
 Radarr parser test suites and grown from real-world reports. The corpus
 fixtures (`tests/corpus/*/*.yaml`) are plain YAML, usable by any project in
 any language. What a fixture leaves to the upstream method name
 (`tests/corpus_expectations.yaml`), Solarr's own regression cases
 (`tests/regressions/`) and the parser's full output for every corpus input
-(`tests/golden/candidates.jsonl`) are language-neutral too;
+(`tests/golden/candidates.jsonl`) are language-neutral too, as are the audiobook
+cases (`tests/corpus/audiobook/`);
 `tests/README.md` describes them.
 
 Part of the [Solarr](https://github.com/solarr-app/solarr) monorepo;

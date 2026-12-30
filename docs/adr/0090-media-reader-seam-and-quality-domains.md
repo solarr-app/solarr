@@ -9,6 +9,8 @@
   require explicit `media_kinds` rather than empty-means-all) and
   [ADR-0048](0048-enforced-quality-size-limits.md) (per-domain `SIZE_STEP` for
   size ranking)
+- Amended by: [ADR-0095](0095-audiobook-names-in-the-parser.md): `solarr-parser`
+  reads audiobook names in a module of its own (section 1)
 - Builds on: [ADR-0010](0010-release-interpretation-candidates.md),
   [ADR-0011](0011-target-scoped-parser-context.md),
   [ADR-0015](0015-target-local-media-claims.md),
@@ -37,6 +39,9 @@ audiobooks and leak audiobook configuration onto `/sonarr/api/v3` and
 
 `packages/parser/` (`solarr-parser`) remains pure, zero-dependency, and strictly
 video-focused.
+
+> Amended by ADR-0095: `solarr_parser.audiobook` reads audiobook names. The video
+> API and the seam below are unchanged.
 
 Core components—`ClaimCoordinator`, `MediaClaim`, `DecisionPolicy`,
 `acquisition_*`, `rss_sync`, `manual_import`, and `formats.ReleaseContext`—are

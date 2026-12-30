@@ -1,0 +1,738 @@
+source:
+  project: solarr
+check: release_name
+groups:
+  states:
+    note: What tracker names state.
+    cases:
+    - name: 'Dune by Frank Herbert [ENG / M4B] [VIP]'
+      formats: [m4b]
+      bitrates: []
+      languages: [english]
+    - name: 'Frank Herbert - Dune (Unabridged) [MP3] [64 Kbps]'
+      formats: [mp3]
+      bitrates: [64]
+      abridged: false
+    - name: 'Dune by Frank Herbert [M4B] [128 Kbps]'
+      formats: [m4b]
+      bitrates: [128]
+    - name: 'Frank.Herbert.Dune.2007.MP3.192kbps.READ.BY.Scott.Brick-GRP'
+      formats: [mp3]
+      bitrates: [192]
+      year: 2007
+      narrators: [Scott Brick]
+      group: GRP
+    - name: 'Frank Herbert - Dune FLAC PROPER'
+      formats: [flac]
+      bitrates: []
+    - name: Dune by Frank Herbert
+      formats: []
+      bitrates: []
+    - name: 'Dune by Frank Herbert [GER / MP3]'
+      formats: [mp3]
+      bitrates: []
+      languages: [german]
+    - name: 'Dune (Abridged) by Frank Herbert [M4A]'
+      formats: [m4a]
+      bitrates: []
+      abridged: true
+  formats_and_bitrates:
+    note: 'Every format and bitrate as stated, each once and in the order written. How good that is, is not the parser''s to say.'
+    cases:
+    - name: 'Dune by Frank Herbert [MP3 / M4B] [64 kbps] [128 kbps]'
+      formats: [mp3, m4b]
+      bitrates: [64, 128]
+    - name: 'Dune by Frank Herbert [M4B 64k] [64 kbps] [m4b]'
+      formats: [m4b]
+      bitrates: [64]
+    - name: 'Dune by Frank Herbert [Opus]'
+      formats: [opus]
+      bitrates: []
+    - name: 'Dune by Frank Herbert [WMA]'
+      formats: [wma]
+      bitrates: []
+    - name: 'Opus by Ann Author [M4B]'
+      formats: [m4b]
+      unexplained: opus ann author
+  revision:
+    note: 'A proper is a later version; the word in a title is not.'
+    cases:
+    - name: 'Frank Herbert - Dune FLAC PROPER'
+      revision: 2
+    - name: 'The Proper Study by Ann Author [M4B]'
+      revision: 1
+  films_and_episodes:
+    note: A film's or an episode's name has no audiobook reading.
+    cases:
+    - name: 'Dune.2021.1080p.BluRay.x264-GRP'
+      reads: false
+    - name: 'Dune Part Two 2024 2160p WEB-DL'
+      reads: false
+    - name: Dune.S01E01.720p
+      reads: false
+    - name: Dune.2021.mkv
+      reads: false
+    - name: Dune by Frank Herbert.3gp
+      reads: false
+    - name: Dune by Frank Herbert.asf
+      reads: false
+    - name: Dune by Frank Herbert.avc
+      reads: false
+    - name: Dune by Frank Herbert.avi
+      reads: false
+    - name: Dune by Frank Herbert.bivx
+      reads: false
+    - name: Dune by Frank Herbert.divx
+      reads: false
+    - name: Dune by Frank Herbert.dv
+      reads: false
+    - name: 'Dune by Frank Herbert.dvr-ms'
+      reads: false
+    - name: Dune by Frank Herbert.fli
+      reads: false
+    - name: Dune by Frank Herbert.flv
+      reads: false
+    - name: Dune by Frank Herbert.img
+      reads: false
+    - name: Dune by Frank Herbert.iso
+      reads: false
+    - name: Dune by Frank Herbert.m2ts
+      reads: false
+    - name: Dune by Frank Herbert.m2v
+      reads: false
+    - name: Dune by Frank Herbert.m4v
+      reads: false
+    - name: Dune by Frank Herbert.mov
+      reads: false
+    - name: Dune by Frank Herbert.mp4
+      reads: false
+    - name: Dune by Frank Herbert.mpeg
+      reads: false
+    - name: Dune by Frank Herbert.mpg
+      reads: false
+    - name: Dune by Frank Herbert.nrg
+      reads: false
+    - name: Dune by Frank Herbert.nsv
+      reads: false
+    - name: Dune by Frank Herbert.nuv
+      reads: false
+    - name: Dune by Frank Herbert.ogm
+      reads: false
+    - name: Dune by Frank Herbert.ogv
+      reads: false
+    - name: Dune by Frank Herbert.pva
+      reads: false
+    - name: Dune by Frank Herbert.qt
+      reads: false
+    - name: Dune by Frank Herbert.rm
+      reads: false
+    - name: Dune by Frank Herbert.rmvb
+      reads: false
+    - name: Dune by Frank Herbert.svq3
+      reads: false
+    - name: Dune by Frank Herbert.ts
+      reads: false
+    - name: Dune by Frank Herbert.ty
+      reads: false
+    - name: Dune by Frank Herbert.viv
+      reads: false
+    - name: Dune by Frank Herbert.vob
+      reads: false
+    - name: Dune by Frank Herbert.vp3
+      reads: false
+    - name: Dune by Frank Herbert.webm
+      reads: false
+    - name: Dune by Frank Herbert.wmv
+      reads: false
+    - name: Dune by Frank Herbert.wtv
+      reads: false
+    - name: Dune by Frank Herbert.xvid
+      reads: false
+  ebooks:
+    note: 'Nor has an e-book''s.'
+    cases:
+    - name: 'City of Bones by Cassandra Clare [ENG / epub]'
+      reads: false
+    - name: 'The Great Gatsby by F. Scott Fitzgerald [azw3]'
+      reads: false
+    - name: 'Dune by Frank Herbert [mobi]'
+      reads: false
+    - name: Dune by Frank Herbert.pdf
+      reads: false
+    - name: 'Saga Volume 1 (cbz)'
+      reads: false
+    - name: 'Saga Volume 2 [cbr]'
+      reads: false
+    - name: 'Dune by Frank Herbert [kfx]'
+      reads: false
+    - name: Dune by Frank Herbert fb2
+      reads: false
+    - name: 'Dune by Frank Herbert [djvu]'
+      reads: false
+    - name: 'Dune by Frank Herbert [lit]'
+      reads: false
+  audio_beside_an_ebook_word:
+    note: 'An audio format beside an e-book word is read.'
+    cases:
+    - name: 'City of Bones by Cassandra Clare [ENG / epub m4b]'
+      reads: true
+      formats: [m4b]
+    - name: 'Dune by Frank Herbert [MP3 / CBR]'
+      reads: true
+      formats: [mp3]
+  unexplained:
+    note: Words that no rule explains are kept.
+    cases:
+    - name: 'Dune Messiah by Frank Herbert [ENG / M4B]'
+      unexplained: dune messiah frank herbert
+    - name: 'Dune 1-6 by Frank Herbert [MP3]'
+      unexplained: dune 1 6 frank herbert
+  technical_words:
+    note: Technical words are explained.
+    cases:
+    - name: 'Frank Herbert - Dune (Unabridged) [M4B] [128 kbps] [21h 4m]'
+      unexplained: frank herbert dune
+    - name: 'Dune by Frank Herbert [ENG / M4B / Audible / 44kHz / Stereo / VBR]'
+      unexplained: dune frank herbert
+    - name: 'The Stand Complete and Unabridged by Stephen King [M4B]'
+      unexplained: the stand stephen king
+    - name: 'Dune by Frank Herbert [M4B] [21:04:00] [1.2 GB] [B002V1OF70]'
+      unexplained: dune frank herbert
+  complete:
+    note: '"Complete" explains nothing by itself.'
+    cases:
+    - name: 'Dune Complete Saga [M4B]'
+      unexplained: dune complete saga
+    - name: 'Dune Complete Books 1-6 [M4B]'
+      unexplained: dune complete books 1 6
+    - name: 'Dune Complete [M4B]'
+      unexplained: dune complete
+    - name: 'Dune (Complete) [Unabridged]'
+      unexplained: dune complete
+    - name: 'Dune Complete - Unabridged'
+      unexplained: dune complete
+  complete_abridgement:
+    note: It is explained beside an abridgement word.
+    cases:
+    - name: 'Dune Complete and Unabridged [M4B]'
+      unexplained: dune
+    - name: 'Dune Complete & Unabridged [M4B]'
+      unexplained: dune
+    - name: 'Dune Unabridged and Complete [M4B]'
+      unexplained: dune
+    - name: 'Dune Complete Unabridged [M4B]'
+      unexplained: dune
+    - name: 'Dune Complete.Un-Abridged [M4B]'
+      unexplained: dune
+    - name: 'Dune Complete and Abridged [M4B]'
+      unexplained: dune
+  initials:
+    note: Initials are one word however they are spaced.
+    cases:
+    - name: 'J.R.R. Tolkien - The Hobbit [M4B]'
+      unexplained: jrr tolkien hobbit
+    - name: 'J R R Tolkien - The Hobbit [M4B]'
+      unexplained: jrr tolkien hobbit
+    - name: 'JRR Tolkien - The Hobbit [M4B]'
+      unexplained: jrr tolkien hobbit
+  title_words_no_language:
+    note: A title word is not a language.
+    cases:
+    - name: 'The German Girl by Armando Lucas Correa [M4B]'
+      languages: []
+      unexplained: the german girl armando lucas correa
+    - name: 'The English Patient [MP3]'
+      languages: []
+      unexplained: the english patient
+    - name: 'Stephen King - It [M4B]'
+      languages: []
+      unexplained: stephen king it
+    - name: 'Dan Brown - Inferno [M4B]'
+      languages: []
+      unexplained: dan brown inferno
+  languages:
+    note: A language beside technical words is read.
+    cases:
+    - name: 'Dune.GERMAN.MP3-GRP'
+      languages: [german]
+    - name: Dune German 2007 MP3
+      languages: [german]
+    - name: 'Dune (German) by Frank Herbert'
+      languages: [german]
+  leading_number:
+    note: A leading number is no year.
+    cases:
+    - name: '1984 by George Orwell [M4B]'
+      year: null
+      unexplained: '1984 george orwell'
+    - name: '2001 A Space Odyssey [M4B]'
+      year: null
+      unexplained: '2001 space odyssey'
+  release_group:
+    note: A group follows a technical word.
+    cases:
+    - name: 'Frank Herbert - Dune M4B-GRP'
+      group: GRP
+    - name: 'Frank Herbert - Dune-Messiah'
+      group: null
+      unexplained: frank herbert dune messiah
+  narrators:
+    note: A stated narrator ends where the name does.
+    cases:
+    - name: 'Dune [Narrated by Scott Brick & Simon Vance] [M4B]'
+      narrators: [Scott Brick, Simon Vance]
+    - name: Dune read by R.C. Bray MP3
+      narrators: [R.C. Bray]
+    - name: 'Dune, narrated by Jean-Claude, Messiah'
+      narrators: ['Jean-Claude']
+    - name: 'Dune read by Scott Brick - Messiah'
+      narrators: [Scott Brick]
+    - name: Dune read by one two three four five
+      narrators: []
+  narrator_boundaries:
+    note: A narrator takes no other words.
+    cases:
+    - name: Dune read by Scott Brick ENG MP3
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: [english]
+      group: null
+    - name: 'Dune.READ.BY.Scott.Brick.ENG.MP3-GRP'
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: [english]
+      group: GRP
+    - name: Dune.READ.BY.Scott.Brick.GERMAN.MP3
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: [german]
+      group: null
+    - name: 'Dune narrated by Scott Brick Complete [M4B]'
+      narrators: [Scott Brick]
+      unexplained: dune complete
+      languages: []
+      group: null
+    - name: Dune read by Scott Brick WEB MP3
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: []
+      group: null
+    - name: 'Dune read by Scott Brick CD [M4B]'
+      narrators: [Scott Brick]
+      unexplained: dune cd
+      languages: []
+      group: null
+    - name: Dune narrated by Scott Brick The Messiah
+      narrators: [Scott Brick]
+      unexplained: dune messiah
+      languages: []
+      group: null
+    - name: 'Dune read by the author [M4B]'
+      narrators: []
+      unexplained: dune author
+      languages: []
+      group: null
+    - name: 'Dune read by Dawn French [M4B]'
+      narrators: [Dawn French]
+      unexplained: dune
+      languages: []
+      group: null
+    - name: Dune read by Cher by Weir
+      narrators: [Cher]
+      unexplained: dune weir
+      languages: []
+      group: null
+    - name: 'Dune read by Scott Brick & ENG MP3'
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: [english]
+      group: null
+    - name: 'Dune.Read.By.Scott.Brick-Tribe'
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: []
+      group: Tribe
+    - name: 'Dune_read_by_Scott_Brick-Tribe'
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: []
+      group: Tribe
+    - name: 'Dune read by Scott Brick-Tribe'
+      narrators: []
+      unexplained: dune scott brick tribe
+      languages: []
+      group: null
+    - name: 'Dune read by Mary Robinette-Kowal'
+      narrators: []
+      unexplained: dune mary robinette kowal
+      languages: []
+      group: null
+    - name: 'Dune read by Scott Brick-GRP'
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: []
+      group: GRP
+    - name: 'Dune read by Scott Brick-grp'
+      narrators: [Scott Brick]
+      unexplained: dune
+      languages: []
+      group: grp
+  source_words:
+    note: A source word is explained only beside a technical word.
+    cases:
+    - name: 'Dune WEB [M4B]'
+      unexplained: dune web
+    - name: 'The Web [M4B]'
+      unexplained: the web
+  numbered_discs:
+    note: A numbered disc is no source.
+    cases:
+    - name: Dune MP3 CD 1
+      unexplained: dune cd 1
+    - name: Dune MP3 DVD 2
+      unexplained: dune dvd 2
+    - name: Dune MP3 CD.1
+      unexplained: dune cd 1
+    - name: 'Dune MP3 CD-1'
+      unexplained: dune cd 1
+    - name: Dune MP3 CD1
+      unexplained: dune cd1
+    - name: Dune MP3 CD 1 of 2
+      unexplained: dune cd 1 2
+  disc_sources:
+    note: A disc without a number is a source.
+    cases:
+    - name: Dune MP3 CD
+      unexplained: dune
+    - name: 'Dune [MP3 CD]'
+      unexplained: dune
+    - name: Dune 1 MP3 CD
+      unexplained: dune 1
+  identifiers:
+    note: An ASIN and an ISBN are read and explained.
+    cases:
+    - name: 'Dune [B002V1OF70] [ISBN 9780441013593] [M4B]'
+      asin: B002V1OF70
+      isbn: '9780441013593'
+      unexplained: dune
+  language_codes:
+    note: 'Both three-letter codes of a language are read.'
+    cases:
+    - name: 'Dune by Frank Herbert [DEU / M4B]'
+      languages: [german]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [GER / M4B]'
+      languages: [german]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [ROM / M4B]'
+      languages: [romanian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [RUM / M4B]'
+      languages: [romanian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [RON / M4B]'
+      languages: [romanian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [CZE / M4B]'
+      languages: [czech]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [CES / M4B]'
+      languages: [czech]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [GRE / M4B]'
+      languages: [greek]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [ELL / M4B]'
+      languages: [greek]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [ICE / M4B]'
+      languages: [icelandic]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [ISL / M4B]'
+      languages: [icelandic]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [SLO / M4B]'
+      languages: [slovak]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [SLK / M4B]'
+      languages: [slovak]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [PER / M4B]'
+      languages: [persian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [FAS / M4B]'
+      languages: [persian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [ALB / M4B]'
+      languages: [albanian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [SQI / M4B]'
+      languages: [albanian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [GEO / M4B]'
+      languages: [georgian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [KAT / M4B]'
+      languages: [georgian]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [FRE / M4B]'
+      languages: [french]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [FRA / M4B]'
+      languages: [french]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [DUT / M4B]'
+      languages: [dutch]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [NLD / M4B]'
+      languages: [dutch]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [CHI / M4B]'
+      languages: [chinese]
+      unexplained: dune frank herbert
+    - name: 'Dune by Frank Herbert [ZHO / M4B]'
+      languages: [chinese]
+      unexplained: dune frank herbert
+  code_ends_a_narrator:
+    note: A language code ends a narrator's name.
+    cases:
+    - name: 'Dune.READ.BY.Scott.Brick.DEU.MP3-GRP'
+      narrators: [Scott Brick]
+      languages: [german]
+  rom:
+    note: The ROM of a disc and of a title is not Romanian.
+    cases:
+    - name: 'Dune (MP3 CD-ROM)'
+      languages: []
+      unexplained: dune rom
+    - name: Dune MP3 CD ROM
+      languages: []
+      unexplained: dune rom
+    - name: 'Dune [DVD-ROM]'
+      languages: []
+      unexplained: dune dvd rom
+    - name: 'Rom by Ann Author [M4B]'
+      languages: []
+      unexplained: rom ann author
+  credits:
+    note: 'Other credits state a narrator, an article after them does not.'
+    cases:
+    - name: 'Dune (Performed by Scott Brick) MP3'
+      narrators: [Scott Brick]
+      unexplained: dune
+    - name: 'Dune.PERFORMED.BY.Scott.Brick.MP3-GRP'
+      narrators: [Scott Brick]
+      unexplained: dune
+    - name: 'Dune (Narrator: Scott Brick) [M4B]'
+      narrators: [Scott Brick]
+      unexplained: dune
+    - name: 'Dune - Narrator: Scott Brick [M4B]'
+      narrators: [Scott Brick]
+      unexplained: dune
+    - name: 'Dune [Narr. Scott Brick] [M4B]'
+      narrators: [Scott Brick]
+      unexplained: dune
+    - name: 'Dune, Narr.: S. Brick & Simon Vance [M4B]'
+      narrators: [S Brick, Simon Vance]
+      unexplained: dune
+    - name: 'Dune (Gelesen von Simon Jäger) MP3'
+      narrators: [Simon Jäger]
+      unexplained: dune
+    - name: Dune gelesen von Max von Sydow und Cher MP3
+      narrators: [Max von Sydow, Cher]
+      unexplained: dune
+    - name: 'Dune (Lu par Jean Dupont et Anne Roy) MP3'
+      narrators: [Jean Dupont, Anne Roy]
+      unexplained: dune
+    - name: 'Dune [Leído por Juan Paz y Eva Sol] MP3'
+      narrators: [Juan Paz, Eva Sol]
+      unexplained: dune
+    - name: 'Dune [Leido por Juan Paz] MP3'
+      narrators: [Juan Paz]
+      unexplained: dune
+    - name: Dune read by Scott Brick performed by Cher
+      narrators: [Scott Brick, Cher]
+      unexplained: dune
+    - name: 'Dune gelesen von Cher und die Band [M4B]'
+      narrators: [Cher]
+      unexplained: dune und die band
+    - name: 'Dune (Gelesen von der Autorin) MP3'
+      narrators: []
+      unexplained: dune der autorin
+    - name: 'Dune (Lu par l''auteur) MP3'
+      narrators: []
+      unexplained: dune lauteur
+    - name: 'Dune (Gelesen von den Autoren) MP3'
+      narrators: []
+      unexplained: dune den autoren
+    - name: 'Dune (Lu par les auteurs) MP3'
+      narrators: []
+      unexplained: dune les auteurs
+    - name: 'Dune (Lu par son auteur) MP3'
+      narrators: []
+      unexplained: dune son auteur
+    - name: 'Dune (Leído por los autores) MP3'
+      narrators: []
+      unexplained: dune los autores
+    - name: 'Dune (Gelesen von Jan van der Berg) MP3'
+      narrators: [Jan van der Berg]
+      unexplained: dune
+    - name: 'Dune (Lu par Cher et) MP3'
+      narrators: [Cher]
+      unexplained: dune et
+  credit_words_in_titles:
+    note: A credit word in a title names nobody.
+    cases:
+    - name: 'The Narrator by Ann Author [M4B]'
+      narrators: []
+      unexplained: the narrator ann author
+    - name: 'Ann Author - The Narrator: Dark Secrets [M4B]'
+      narrators: []
+      unexplained: ann author narrator dark secrets
+    - name: 'Ann Author - Narrator [M4B]'
+      narrators: []
+      unexplained: ann author narrator
+    - name: 'The Narrator - Ann Author [M4B]'
+      narrators: []
+      unexplained: the narrator ann author
+    - name: Der.Narr.Ann.Author.MP3
+      narrators: []
+      unexplained: der narr ann author
+    - name: 'Ann Author - Der Narr. Roman [M4B]'
+      narrators: []
+      unexplained: ann author der narr roman
+    - name: 'Lu Xun - Performed Lives [M4B]'
+      narrators: []
+      unexplained: lu xun performed lives
+  german_edition_words:
+    note: 'German edition words are read, the umlaut written as one character or as two.'
+    cases:
+    - name: 'Dune (Ungekürzt) MP3'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune.Ungekürzt.MP3-GRP'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune (UNGEKÜRZT) MP3'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune.UNGEKÜRZT.MP3-GRP'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune (ungekuerzt) MP3'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune.ungekuerzt.MP3-GRP'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune (Un-gekürzt) MP3'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune.Un-gekürzt.MP3-GRP'
+      abridged: false
+      unexplained: dune
+    - name: 'Dune (Gekürzt) MP3'
+      abridged: true
+      unexplained: dune
+    - name: 'Dune.Gekürzt.MP3-GRP'
+      abridged: true
+      unexplained: dune
+    - name: 'Dune (gekuerzt) MP3'
+      abridged: true
+      unexplained: dune
+    - name: 'Dune.gekuerzt.MP3-GRP'
+      abridged: true
+      unexplained: dune
+    - name: 'Dune (Hörbuch) MP3'
+      abridged: null
+      unexplained: dune
+    - name: 'Dune.Hörbuch.MP3-GRP'
+      abridged: null
+      unexplained: dune
+    - name: 'Dune (Hoerbuch) MP3'
+      abridged: null
+      unexplained: dune
+    - name: 'Dune.Hoerbuch.MP3-GRP'
+      abridged: null
+      unexplained: dune
+    - name: "Dune (Ungeku\u0308rzt) MP3"
+      abridged: false
+      unexplained: dune
+    - name: "Dune.Ungeku\u0308rzt.MP3-GRP"
+      abridged: false
+      unexplained: dune
+  running_times:
+    note: A running time is read. One in whole hours may be up to an hour off.
+    cases:
+    - name: 'Dune by Frank Herbert [3h 2m] [M4B]'
+      runtimeMinutes: 182
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert [21h] [M4B]'
+      runtimeMinutes: 1260
+      runtimeRounding: 60
+    - name: 'Dune by Frank Herbert [M4B 21h] [M4B]'
+      runtimeMinutes: 1260
+      runtimeRounding: 60
+    - name: 'Dune by Frank Herbert [21 hrs / ENG] [M4B]'
+      runtimeMinutes: 1260
+      runtimeRounding: 60
+    - name: 'Dune by Frank Herbert [21 hrs and 4 mins] [M4B]'
+      runtimeMinutes: 1264
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert [21 hours, 4 minutes] [M4B]'
+      runtimeMinutes: 1264
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert [45 min] [M4B]'
+      runtimeMinutes: 45
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert [21:04:30] [M4B]'
+      runtimeMinutes: 1264
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert - 21h.4m [M4B]'
+      runtimeMinutes: 1264
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert 21h04m [M4B]'
+      runtimeMinutes: 1264
+      runtimeRounding: 1
+    - name: 'Dune by Frank Herbert [21h 4m] [21h 4m] [M4B]'
+      runtimeMinutes: 1264
+      runtimeRounding: 1
+  other_numbers:
+    note: 'Titles, parts of a number, two answers, offers, sizes, samples and times of day are no running time.'
+    cases:
+    - name: 'Dune by Frank Herbert [M4B]'
+      runtimeMinutes: null
+    - name: '24 Hours by Greg Iles [M4B]'
+      runtimeMinutes: null
+    - name: 'Greg Iles - 24 Hours MP3'
+      runtimeMinutes: null
+    - name: 'Ann Author - Rome (24 Hours in Rome) [M4B]'
+      runtimeMinutes: null
+    - name: 'Ann Author - Racing (The 24 Hours of Le Mans) [M4B]'
+      runtimeMinutes: null
+    - name: 'Ann Author - Tales (5 Minute Stories) [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [10.5 hours] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [10-12 hours] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [3h 2m] [21h 4m] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [0h 0m] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [21:99:00] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert (10 - 12 hours) [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [21 Std - 4 Min] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [48h Freeleech] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [Freeleech: 24 hours] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [M4B 57M]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert [Sample: 5 min] [M4B]'
+      runtimeMinutes: null
+    - name: 'Dune by Frank Herbert 2024-05-01 12:30:45 [M4B]'
+      runtimeMinutes: null

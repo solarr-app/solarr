@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import sys
 from dataclasses import fields
 from itertools import pairwise
 from pathlib import Path
@@ -12,13 +13,19 @@ import solarr_sdk
 import solarr
 import solarr_cli
 import solarr_parser
+import solarr_parser.audiobook
 import solarr_plugin_api
 from solarr.media import LibraryTarget
 
 APPLICATION_ROOT = Path(solarr.__file__).parent
 REPOSITORY = Path(__file__).parents[1]
 PLUGIN_API_ROOT = Path(solarr_plugin_api.__file__).parent
-PUBLIC_PARSER_NAMES = frozenset(solarr_parser.__all__)
+PARSER_ROOT = Path(solarr_parser.__file__).parent
+# The parser modules an application source may import from (ADR-0015, ADR-0095).
+PUBLIC_PARSER_NAMES = {
+    module.__name__: frozenset(module.__all__)
+    for module in (solarr_parser, solarr_parser.audiobook)
+}
 
 # Media-type modules own the TV/movie differences, so they alone may decide on
 # owner values. Every other application source is core and must stay neutral.
@@ -47,11 +54,11 @@ def _parser_import_violations(source: str) -> tuple[str, ...]:
                 if alias.name.split(".")[0] == "solarr_parser":
                     report(node, f"import {alias.name}")
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            if node.module == "solarr_parser":
+            if (public := PUBLIC_PARSER_NAMES.get(node.module)) is not None:
                 for alias in node.names:
                     if alias.name == "*":
                         report(node, "star import")
-                    elif alias.name not in PUBLIC_PARSER_NAMES:
+                    elif alias.name not in public:
                         report(node, f"non-public parser name {alias.name!r}")
             elif node.module.startswith("solarr_parser."):
                 report(node, f"private parser module {node.module!r}")
@@ -146,7 +153,7 @@ def _owner_branch_violations(source: str) -> tuple[str, ...]:
     return tuple(f"line {line}: {label}" for line, label in sorted(violations))
 
 
-def test_application_imports_parser_only_through_public_package_root() -> None:
+def test_application_imports_parser_only_through_its_public_modules() -> None:
     sources = _application_sources()
     violations = {
         _relative(path): found
@@ -164,6 +171,10 @@ import solarr_parser
 from solarr_parser import *
 from solarr_parser import NotPublic
 from solarr_parser.types import ParsedRelease
+from solarr_parser.audiobook import _tokenize
+from solarr_parser import audiobook
+import solarr_parser.audiobook
+from solarr_parser.audiobook import parse_audiobook_name
 """
 
     assert _parser_import_violations(invalid) == (
@@ -171,6 +182,9 @@ from solarr_parser.types import ParsedRelease
         "line 3: star import",
         "line 4: non-public parser name 'NotPublic'",
         "line 5: private parser module 'solarr_parser.types'",
+        "line 6: non-public parser name '_tokenize'",
+        "line 7: non-public parser name 'audiobook'",
+        "line 8: import solarr_parser.audiobook",
     )
 
 
@@ -214,13 +228,26 @@ match target.owner:
 
 
 def _import_roots(path: Path) -> frozenset[str]:
+    """The packages a source imports from, its own by relative import aside."""
+
     roots: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             roots.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+        elif isinstance(node, ast.ImportFrom) and node.module is not None and not node.level:
             roots.add(node.module.split(".")[0])
     return frozenset(roots)
+
+
+def test_parser_package_imports_only_the_standard_library() -> None:
+    allowed = sys.stdlib_module_names | {"solarr_parser"}
+    violations = {
+        path.relative_to(PARSER_ROOT).as_posix(): sorted(found)
+        for path in sorted(PARSER_ROOT.rglob("*.py"))
+        if (found := _import_roots(path) - allowed)
+    }
+
+    assert not violations
 
 
 def test_plugin_contract_package_has_no_application_or_framework_dependencies() -> None:

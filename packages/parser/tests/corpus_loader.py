@@ -1,4 +1,6 @@
-"""Loads the language-neutral YAML corpus fixtures for the harness.
+"""Loads the language-neutral YAML corpus fixtures of upstream for the harness.
+
+``corpus/audiobook/`` holds Solarr's own; ``test_audiobook.py`` runs those.
 
 Fixture layout (produced by tools/extract_corpus.py in the Solarr repo): one
 file per upstream C# test fixture; ``groups`` = test methods; ``cases`` =
@@ -15,6 +17,8 @@ from typing import Any
 import yaml
 
 CORPUS_DIR = Path(__file__).parent / "corpus"
+
+_PROJECTS = ("radarr", "sonarr")
 
 # NUnit metadata that is not part of the expectation.
 _STRIPPED_KEYS = frozenset({"Description", "$test_name"})
@@ -42,7 +46,7 @@ class CorpusCase:
 @functools.cache
 def load_corpus() -> tuple[CorpusCase, ...]:
     cases: list[CorpusCase] = []
-    for path in sorted(CORPUS_DIR.glob("*/*.yaml")):
+    for path in sorted(path for one in _PROJECTS for path in (CORPUS_DIR / one).glob("*.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         for group, gdata in doc["groups"].items():
             for index, raw in enumerate(gdata["cases"]):

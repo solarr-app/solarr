@@ -1,4 +1,8 @@
-"""Release-name parsing for movies and TV — pure functions, corpus-tested."""
+"""Release-name parsing for movies and TV — pure functions, corpus-tested.
+
+Every function here is for video names. An audiobook's is read by
+``solarr_parser.audiobook.parse_audiobook_name``; ``parse()`` misreads many as a film's.
+"""
 
 from .api import (
     is_possible_special_episode,
