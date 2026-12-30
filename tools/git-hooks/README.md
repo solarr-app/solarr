@@ -50,11 +50,17 @@ pytest. The primary also runs the other checks and the wheel build. Only the
 three to pass before saving a Python pass marker.
 
 Each runner collects the entire suite. The [root conftest](../../conftest.py)
-assigns whole files by the low bit of SHA-256 of their repository-relative
-path. Files containing documentation readers always go to the primary so
+assigns whole files, longest first, to the runner with less to do, from the
+seconds recorded in [pytest_durations.json](../pytest_durations.json). A file
+without a recorded time counts as average, so a new test file needs no entry.
+Files containing documentation readers always go to the primary so
 that a cache hit on the secondary cannot skip those checks. The runners
 report their shard number and a digest of the complete test ID list. A
 duplicate ID, missing shard or different full collection fails CI.
+
+When the two runners drift apart, record the times again on an otherwise idle
+machine and commit the file: `uv run pytest -n 4 --solarr-record-durations`.
+A run of some whole files updates only their entries; a failed run saves nothing.
 
 To reproduce either group after building the frontend, run
 `uv run pytest --solarr-shard 0` or `uv run pytest --solarr-shard 1`.
