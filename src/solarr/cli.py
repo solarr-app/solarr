@@ -674,7 +674,7 @@ def _user_payload(accounts: AccountService, account: Account) -> dict[str, objec
         "created_at": when(account.created_at),
         "updated_at": when(account.updated_at),
         "requests": None
-        if (kept := accounts.request_allowances(account)) is None
+        if (kept := accounts.kept_allowances(account)) is None
         else [asdict(entry) for entry in kept],
     }
 

@@ -5320,6 +5320,11 @@ msgstr "Make Requester"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.makeSelfTitle"
+msgstr "Make yourself a Requester"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.remove.deleteFiles.warning"
 msgstr "Managed library files will be permanently deleted. Download-client data and torrents are not changed."
 
@@ -7921,7 +7926,7 @@ msgstr "Request defaults"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.defaults.save.failed"
-msgstr "Request defaults not saved"
+msgstr "Request defaults not saved for {kind}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7932,6 +7937,11 @@ msgstr "Request defaults saved."
 #: src/i18n/message-manifest.ts
 msgid "users.requests.editTitle"
 msgstr "Request limits for {username}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.failed"
+msgstr "Request limits not saved for {username}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10490,6 +10500,11 @@ msgstr "The removals did not run"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.subject"
+msgstr "the request limits"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.reset.subject"
 msgstr "the reset"
 
@@ -10907,6 +10922,11 @@ msgstr "This review never deletes files, changes monitoring, removes torrents or
 #: src/i18n/message-manifest.ts
 msgid "cleanup.boundary"
 msgstr "This review never deletes files, changes monitoring, removes torrents or writes to Jellyfin. Every result needs a complete, current scan."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.signsSelfOut"
+msgstr "This signs you out. Signed in again, you can only request titles and follow your requests."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

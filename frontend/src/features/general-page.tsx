@@ -196,7 +196,7 @@ function RequestDefaultsForm({
   const save = useUpdateRequestDefaults()
   const [drafts, setDrafts] = useState<Readonly<Record<string, DefaultDraft>>>({})
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<Error | null>(null)
+  const [saveError, setSaveError] = useState<{ error: Error; kind: string } | null>(null)
   const [saved, setSaved] = useState(false)
 
   const folderPaths = new Set(folders.map((folder) => folder.path))
@@ -255,8 +255,10 @@ function RequestDefaultsForm({
         setSaving(true)
         setSaveError(null)
         setSaved(false)
+        let kind = ''
         try {
           for (const row of changedRows) {
+            kind = row.kind
             await save.mutateAsync({
               kind: row.kind,
               profileKey: row.current.profile === UNSET ? null : row.current.profile,
@@ -269,7 +271,10 @@ function RequestDefaultsForm({
           }
           setSaved(true)
         } catch (error) {
-          setSaveError(error instanceof Error ? error : new Error(String(error)))
+          setSaveError({
+            error: error instanceof Error ? error : new Error(String(error)),
+            kind,
+          })
         } finally {
           setSaving(false)
         }
@@ -302,9 +307,11 @@ function RequestDefaultsForm({
         })}
       </div>
       <WriteState
-        error={saveError}
+        error={saveError?.error ?? null}
         errorInPlace
-        failedTitle={t('requests.defaults.save.failed')}
+        failedTitle={t('requests.defaults.save.failed', {
+          kind: saveError === null ? '' : requestKindSwitchLabel(t, saveError.kind),
+        })}
         floating
         isPending={saving}
         onDismiss={() => setSaveError(null)}

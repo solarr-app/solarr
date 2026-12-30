@@ -512,7 +512,8 @@ class UserResponse(BaseModel):
     role: Role
     created_at: datetime
     updated_at: datetime
-    #: A requester's allowances for the media types that are on; null otherwise.
+    #: The allowances for the media types that are on: a requester's, or what a
+    #: former requester kept, which is not in use. Null if it never was one.
     requests: list[RequestAllowanceResponse] | None
 
 
@@ -828,7 +829,7 @@ def build_router() -> APIRouter:
         return preferences_payload(saved, principal)
 
     def user_payload(host: Runtime, account: Account) -> UserResponse:
-        allowances = host.accounts.request_allowances(account)
+        allowances = host.accounts.kept_allowances(account)
         return UserResponse(
             id=account.id,
             username=account.username,

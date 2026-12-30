@@ -5320,6 +5320,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.makeSelfTitle"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.remove.deleteFiles.warning"
 msgstr ""
 
@@ -7935,6 +7940,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.title.request.movie"
 msgstr ""
 
@@ -10490,6 +10500,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.subject"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.reset.subject"
 msgstr ""
 
@@ -10906,6 +10921,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.boundary"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.signsSelfOut"
 msgstr ""
 
 #. js-lingui-explicit-id

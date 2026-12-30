@@ -123,29 +123,34 @@ export type UserChange = {
   role?: Role
   password?: string
   requests?: readonly RequestAllowance[]
+  isSelf?: boolean
 }
 
 /** Change one account's role, password or request allowances; its other sessions end. */
 export function useUpdateUser(): UseMutationResult<UserRow, Error, UserChange> {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, requests, ...change }) =>
+    mutationFn: async ({ id, password, requests, role }) =>
       toUser(
         (
           await updateUser({
             ...calling(),
             body: {
-              ...change,
+              ...(password === undefined ? {} : { password }),
               ...(requests === undefined ? {} : { requests: toAllowanceBody(requests) }),
+              ...(role === undefined ? {} : { role }),
             },
             path: { user_id: id },
           })
         ).data,
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: usersKey })
+    onSuccess: (_user, { isSelf, role }) => {
       // Demoting oneself changes what this page may offer.
       void queryClient.invalidateQueries({ queryKey: sessionKey })
+      // Becoming a requester ends every session, one's own included: as on
+      // removing oneself, the list would only earn a 401.
+      if (isSelf === true && role === 'requester') announceSignIn()
+      else void queryClient.invalidateQueries({ queryKey: usersKey })
     },
     retry: false,
   })

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { expectNoAccessibilityViolations } from '../../test/axe'
@@ -143,4 +143,16 @@ test('a role without requests.view is refused and never fetches requests', async
 
   expect(await screen.findByText("Your role can't do this")).toBeInTheDocument()
   expect(requests).toHaveLength(0)
+})
+
+test('the open list asks again every 30 seconds', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const requests = stubHost({ 'GET /api/v1/requests': () => Response.json(sampleRequests) })
+  renderApp(<AllRequestsPage />, { session: sessionFor('admin') })
+  await screen.findByTestId('all-requests-list')
+  expect(requests).toHaveLength(1)
+
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(requests).toHaveLength(2)
+  vi.useRealTimers()
 })

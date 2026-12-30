@@ -199,6 +199,12 @@ def _allowed(value: object) -> str:
     )
 
 
+def _not_in_use(user: dict[str, object]) -> str:
+    """Allowances a former requester keeps are not what it may ask for now."""
+
+    return "" if user.get("role") == "requester" else "kept, not in use: "
+
+
 _USER_COLUMNS = Columns(
     (
         Column("ID", "id"),
@@ -206,7 +212,7 @@ _USER_COLUMNS = Columns(
         Column("ROLE", "role"),
         Column("CREATED_AT", "created_at"),
         Column("UPDATED_AT", "updated_at"),
-        Column("REQUESTS", "requests", _allowed),
+        Column("REQUESTS", "requests", _allowed, note=_not_in_use),
     )
 )
 

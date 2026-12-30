@@ -7907,6 +7907,23 @@ export const messageDescriptors = {
     id: 'users.requests.signsOut',
     message: 'Changing {username} to Requester signs them out of every session.',
   }),
+  'users.requests.makeSelfTitle': defineMessage({
+    id: 'users.requests.makeSelfTitle',
+    message: 'Make yourself a Requester',
+  }),
+  'users.requests.signsSelfOut': defineMessage({
+    id: 'users.requests.signsSelfOut',
+    message:
+      'This signs you out. Signed in again, you can only request titles and follow your requests.',
+  }),
+  'users.requests.failed': defineMessage({
+    id: 'users.requests.failed',
+    message: 'Request limits not saved for {username}',
+  }),
+  'users.requests.subject': defineMessage({
+    id: 'users.requests.subject',
+    message: 'the request limits',
+  }),
   'users.requests.saved': defineMessage({
     id: 'users.requests.saved',
     message: 'Saved request limits for {username}.',
@@ -7946,7 +7963,7 @@ export const messageDescriptors = {
   }),
   'requests.defaults.save.failed': defineMessage({
     id: 'requests.defaults.save.failed',
-    message: 'Request defaults not saved',
+    message: 'Request defaults not saved for {kind}',
   }),
   'requests.defaults.save.subject': defineMessage({
     id: 'requests.defaults.save.subject',

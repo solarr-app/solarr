@@ -154,7 +154,8 @@ function RequesterAllowancesFields({
           .map((entry) => requestKindSwitchLabel(t, entry.kind))
         return (
           <div className="grid gap-3">
-            <div className="grid gap-2">
+            <fieldset className="grid min-w-0 gap-2 border-0 p-0">
+              <legend className="sr-only">{t('users.requests.column.canRequest')}</legend>
               <div
                 aria-hidden="true"
                 className="hidden grid-cols-[minmax(0,1fr)_14rem_6rem] gap-3 text-label text-fg-secondary sm:grid"
@@ -222,7 +223,7 @@ function RequesterAllowancesFields({
                   </div>
                 )
               })}
-            </div>
+            </fieldset>
             {unset.length === 0 ? null : (
               <p className="text-body-sm text-fg-secondary">
                 {t('users.requests.setupNeeded', { kinds: unset.join(', ') })}{' '}
@@ -323,6 +324,7 @@ export function UsersPage() {
           <RequesterSettingsDialog
             changingToRequester={editingRequester.changingToRequester}
             defaults={defaults}
+            isSelf={editingRequester.user.id === self}
             key={`${editingRequester.user.id}-${String(editingRequester.changingToRequester)}`}
             onDone={() => setEditingRequester(null)}
             onSaved={(changed) =>
@@ -675,12 +677,14 @@ function AddUserDialog({
 function RequesterSettingsDialog({
   changingToRequester,
   defaults,
+  isSelf,
   onDone,
   onSaved,
   user,
 }: Readonly<{
   changingToRequester: boolean
   defaults: RequestDefaultsRead
+  isSelf: boolean
   onDone: () => void
   onSaved: (user: UserRow) => void
   user: UserRow
@@ -691,9 +695,7 @@ function RequesterSettingsDialog({
   const [submitted, setSubmitted] = useState(false)
   const currentAllowances =
     allowances ??
-    (defaults.data === undefined
-      ? null
-      : buildAllowanceDrafts(defaults.data, changingToRequester ? null : user.requests))
+    (defaults.data === undefined ? null : buildAllowanceDrafts(defaults.data, user.requests))
   return (
     <ModalDialog
       isOpen
@@ -702,7 +704,9 @@ function RequesterSettingsDialog({
       }}
       title={
         changingToRequester
-          ? t('users.requests.makeTitle', { username: user.username })
+          ? isSelf
+            ? t('users.requests.makeSelfTitle')
+            : t('users.requests.makeTitle', { username: user.username })
           : t('users.requests.editTitle', { username: user.username })
       }
     >
@@ -718,7 +722,7 @@ function RequesterSettingsDialog({
             {
               id: user.id,
               requests: toAllowancePayload(currentAllowances),
-              ...(changingToRequester ? { role: 'requester' } : {}),
+              ...(changingToRequester ? { isSelf, role: 'requester' } : {}),
             },
             {
               onSuccess: (changed) => {
@@ -731,7 +735,9 @@ function RequesterSettingsDialog({
       >
         {changingToRequester ? (
           <p className="text-body-sm text-status-attention">
-            {t('users.requests.signsOut', { username: user.username })}
+            {isSelf
+              ? t('users.requests.signsSelfOut')
+              : t('users.requests.signsOut', { username: user.username })}
           </p>
         ) : null}
         <RequesterAllowancesFields
@@ -747,10 +753,14 @@ function RequesterSettingsDialog({
           status={
             <WriteState
               error={explainedRefusal(update.error, t('users.lastAdmin'))}
-              failedTitle={t('users.role.failed', { username: user.username })}
+              failedTitle={
+                changingToRequester
+                  ? t('users.role.failed', { username: user.username })
+                  : t('users.requests.failed', { username: user.username })
+              }
               isPending={update.isPending}
               onDismiss={() => update.reset()}
-              subject={t('users.role.subject')}
+              subject={changingToRequester ? t('users.role.subject') : t('users.requests.subject')}
             />
           }
         >

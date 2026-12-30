@@ -1245,6 +1245,9 @@ export const allRequestsQuery = () =>
     queryKey: ['requests', 'all'] as const,
     queryFn: async (): Promise<readonly ListedRequest[]> =>
       (await listRequests(reading())).data.map(toListedRequest),
+    // Statuses move on their own, and no change notice names them.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     staleTime: 0,
   })
 

@@ -1476,6 +1476,13 @@ def test_an_offline_requester_is_stored_as_the_host_stores_it(
         ).raise_for_status()
     assert served == listed
 
+    # A former requester keeps what was chosen, and both paths say so.
+    _, former = offline("user", "set-role", "lee", "viewer")
+    assert former["requests"][:2] == lee["requests"]
+    assert cli.main(["--database", str(database), "--output", "text", "user", "list"]) == 0
+    table = capsys.readouterr().out
+    assert "kept, not in use: movie off, series unlimited" in table
+
     status, changed = offline("user", "set-requests", "sam", "movie=off", "audiobook=2")
     assert status == 0
     assert changed["requests"][0] == {"kind": "movie", "allowed": False, "weekly_limit": 5}

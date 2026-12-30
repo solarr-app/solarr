@@ -1957,9 +1957,13 @@ def test_allowances_change_with_the_role_or_not_at_all(client: TestClient, tmp_p
     assert client.get("/api/v1/session", headers=_as(token)).status_code == 200
     assert client.get("/api/v1/session", headers=_as(token)).json()["authenticated"]
 
-    # Another role and back keeps them.
+    # Another role and back keeps them, and the account still answers them: a
+    # type switched on in between is not ticked.
     assert _change(client, user, {"role": "viewer"}) == 200
-    assert _account(client, user)["requests"] is None
+    assert _account(client, user)["requests"] == chosen
+    _audiobooks(client, True)
+    assert _account(client, user)["requests"] == [*chosen, _allowance("audiobook", False, 5)]
+    _audiobooks(client, False)
     assert _change(client, user, {"role": "requester"}) == 200
     assert _account(client, user)["requests"] == chosen
 

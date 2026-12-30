@@ -730,3 +730,84 @@ test('adding and removing an account reads the session again', async () => {
   await user.click(await screen.findByRole('button', { name: /^Remove/ }))
   await waitFor(() => expect(reads()).toBeGreaterThan(added))
 })
+
+test('someone who was a Requester before starts from what was kept, not from the defaults', async () => {
+  const eve = {
+    ...account(2, 'eve', 'viewer'),
+    requests: [
+      { allowed: false, kind: 'movie', weekly_limit: 5 },
+      { allowed: true, kind: 'series', weekly_limit: null },
+      { allowed: false, kind: 'audiobook', weekly_limit: 5 },
+    ],
+  }
+  const requests = stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
+    'GET /api/v1/session': () => Response.json(adminSession),
+    'GET /api/v1/users': () => Response.json([ada, eve]),
+    'PUT /api/v1/users/2': () => Response.json(eve),
+  })
+  const user = userEvent.setup()
+  renderUsers()
+  await screen.findByTestId('users')
+  await user.click(screen.getByRole('button', { name: /Role for eve/ }))
+  await user.click(await screen.findByRole('option', { name: 'Requester' }))
+  const dialog = await screen.findByRole('dialog')
+
+  const group = await within(dialog).findByRole('group', { name: 'Can request' })
+  expect(within(group).getByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
+  expect(within(group).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(within(group).getByRole('checkbox', { name: 'No limit for TV' })).toBeChecked()
+  expect(within(group).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+
+  await user.click(within(dialog).getByRole('button', { name: 'Make Requester' }))
+  await waitFor(() => expect(sent(requests, 'PUT', '/api/v1/users/2')).toHaveLength(1))
+  expect(await sent(requests, 'PUT', '/api/v1/users/2')[0]?.json()).toEqual({
+    requests: eve.requests,
+    role: 'requester',
+  })
+})
+
+test('a failure to save limits is not called a role change', async () => {
+  const mia = { ...account(3, 'mia', 'requester'), requests: [] }
+  stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
+    'GET /api/v1/users': () => Response.json([ada, mia]),
+    'PUT /api/v1/users/3': () => Response.json({ detail: 'the host said no' }, { status: 500 }),
+  })
+  const user = userEvent.setup()
+  renderUsers()
+  await user.click(await screen.findByRole('button', { name: 'More actions for mia' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit requests' }))
+  const dialog = await screen.findByRole('dialog')
+  await user.click(await within(dialog).findByRole('button', { name: 'Save' }))
+
+  expect(await within(dialog).findByText('Request limits not saved for mia')).toBeInTheDocument()
+  expect(within(dialog).queryByText(/Role not changed/)).not.toBeInTheDocument()
+})
+
+test('making oneself a Requester says so in one’s own words and reads only the session', async () => {
+  const second = account(2, 'bob', 'admin')
+  const requests = stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
+    'GET /api/v1/session': () => Response.json(adminSession),
+    'GET /api/v1/users': () => Response.json([ada, second]),
+    'PUT /api/v1/users/1': () => Response.json({ ...ada, role: 'requester' }),
+  })
+  const user = userEvent.setup()
+  renderUsers()
+  await screen.findByTestId('users')
+  await user.click(screen.getByRole('button', { name: /Role for ada/ }))
+  await user.click(await screen.findByRole('option', { name: 'Requester' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Make yourself a Requester' })
+  expect(dialog).toHaveTextContent(
+    'This signs you out. Signed in again, you can only request titles and follow your requests.',
+  )
+  expect(dialog).not.toHaveTextContent('signs them out')
+
+  const reads = (path: string) => sent(requests, 'GET', path).length
+  const before = { session: reads('/api/v1/session'), users: reads('/api/v1/users') }
+  await user.click(await within(dialog).findByRole('button', { name: 'Make Requester' }))
+  await waitFor(() => expect(reads('/api/v1/session')).toBeGreaterThan(before.session))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(reads('/api/v1/users')).toBe(before.users)
+})

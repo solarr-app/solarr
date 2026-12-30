@@ -407,8 +407,22 @@ class AccountService:
         A media type with nothing stored is not allowed. None for another role.
         """
 
-        if account.role != "requester":
+        return self._by_media_type(account) if account.role == "requester" else None
+
+    def kept_allowances(self, account: Account) -> tuple[RequestAllowance, ...] | None:
+        """What an account is answered to keep, in use or not.
+
+        A requester's allowances, or what a former requester chose, which counts
+        again once it is one again. None for an account that keeps none.
+        """
+
+        if account.role != "requester" and (
+            self._requests is None or not self._requests.store.allowances(account.id)
+        ):
             return None
+        return self._by_media_type(account)
+
+    def _by_media_type(self, account: Account) -> tuple[RequestAllowance, ...]:
         if self._requests is None:
             return ()
         held = {entry.kind: entry for entry in self._requests.store.allowances(account.id)}

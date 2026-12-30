@@ -460,3 +460,47 @@ test('Requests defaults treat a deleted folder or profile as unset and omit disa
   )
   expect(within(region).queryByRole('button', { name: /Root folder for Audiobooks/i })).toBeNull()
 })
+
+test('when a later media type fails to save, the message names it and keeps its choice', async () => {
+  const entry = (kind: string) => ({
+    kind,
+    new_requester: { allowed: true, weekly_limit: 5 },
+    profile_key: null as string | null,
+    root_folder_key: null as string | null,
+    set_up: false,
+  })
+  let saved = [entry('movie'), entry('series')]
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json(saved),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const body = (await request.json()) as { kind: string; root_folder_key: string | null }
+      if (body.kind === 'series') {
+        return Response.json({ detail: 'the host said no' }, { status: 500 })
+      }
+      saved = saved.map((one) => (one.kind === body.kind ? { ...one, ...body } : one))
+      return Response.json(saved)
+    },
+  })
+  const user = userEvent.setup()
+  renderGeneral()
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  for (const kind of ['Movies', 'TV']) {
+    await user.click(
+      await within(region).findByRole('button', { name: new RegExp(`Root folder for ${kind}`) }),
+    )
+    await user.click(await screen.findByRole('option', { name: /\/media\/tv/ }))
+  }
+  await user.click(within(region).getByRole('button', { name: 'Save request defaults' }))
+
+  expect(await screen.findByText('Request defaults not saved for TV')).toBeInTheDocument()
+  expect(screen.queryByText('Request defaults saved.')).not.toBeInTheDocument()
+  for (const kind of ['Movies', 'TV']) {
+    expect(
+      within(region).getByRole('button', { name: new RegExp(`Root folder for ${kind}`) }),
+    ).toHaveTextContent('/media/tv')
+  }
+})
