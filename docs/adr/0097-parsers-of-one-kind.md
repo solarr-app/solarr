@@ -1,4 +1,4 @@
-# ADR-0096: one parser per kind of name
+# ADR-0097: one parser per kind of name
 
 - Status: accepted; implemented
 - Date: 2026-12-30

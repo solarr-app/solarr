@@ -58,7 +58,7 @@ are language-neutral YAML/JSON; other consumers can use them directly.
 Audiobook names are read by the separate `audiobook_parser` its root exports, which
 reports facts; the application grades and matches them (ADR-0095).
 
-A caller that knows its kind uses `tv_parser` or `movie_parser` (ADR-0096). The shared
+A caller that knows its kind uses `tv_parser` or `movie_parser` (ADR-0097). The shared
 functions below read both kinds together. Matching uses them, since a reading of the
 other kind is evidence of which title a name means.
 

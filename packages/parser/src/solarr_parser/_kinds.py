@@ -1,4 +1,4 @@
-"""One kind's result types, taken from the readings both kinds share (ADR-0096).
+"""One kind's result types, taken from the readings both kinds share (ADR-0097).
 
 ``ParsedRelease`` holds every fact of a film or an episode. A TV reading never
 states a film's facts, nor a film reading an episode's, so nothing is lost here.

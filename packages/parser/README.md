@@ -66,7 +66,7 @@ for target in library.plausible_targets(name):
         ...  # decide whether this target claims the reading, weighing the others
 ```
 
-Rationale: `docs/adr/0096-parsers-of-one-kind.md` and
+Rationale: `docs/adr/0097-parsers-of-one-kind.md` and
 `docs/adr/0001-parser-public-api.md` in the repo.
 
 Companion functions (the independently tested seams):
