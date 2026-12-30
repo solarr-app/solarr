@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import datetime as dt
 import inspect
-import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from functools import wraps
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.routing import APIRoute
@@ -30,36 +29,61 @@ from solarr.api.kernel import (
     image_response,
     problem,
 )
-from solarr.library.artwork import poster_url_of
-from solarr.library.readmodel import first_rating
-from solarr.media import ItemGroup
-from solarr.media.presentation import credits_for_role
-from solarr.requests.browsing import FoundTitle, SourceUnavailable
+from solarr.api.requests.models import (
+    DiscoverRequestableResponse,
+    ListedRequestResponse,
+    OwnRequestResponse,
+    RemainingRequestsResponse,
+    RequestablePartItemResponse,
+    RequestableTitleResponse,
+    RequestCandidateResponse,
+    RequestDateResponse,
+    RequestDefaultsResponse,
+    RequestsEnabledResponse,
+)
+from solarr.api.requests.payloads import (
+    candidate_payload,
+    defaults_payload,
+    own_request_fields,
+    own_requests_payload,
+    part_item_payload,
+    requestable_title_payload,
+    title_fields,
+)
+from solarr.requests.browsing import SourceUnavailable
 from solarr.requests.service import RefusalCode, RequestRefused
-from solarr.requests.status import Holding, RequestState, RequestStatus
-from solarr.storage.requests import TitleRequest
-from solarr_plugin_api import DiscoveryFeed, MetadataIdentifier, MetadataResult
+from solarr_plugin_api import DiscoveryFeed, MetadataIdentifier
 
 #: Bounds on what a requester sends: all of it can reach a source or the log.
 MAX_KIND_LENGTH = 32
-MAX_TERM_LENGTH = 200
-MAX_NAMESPACE_LENGTH = 64
-MAX_VALUE_LENGTH = 256
-MAX_PART_LENGTH = 64
-MAX_PARTS = 100
-MAX_DISCOVER_PAGE = 50
 
-_YOUTUBE_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+MAX_TERM_LENGTH = 200
+
+MAX_NAMESPACE_LENGTH = 64
+
+MAX_VALUE_LENGTH = 256
+
+MAX_PART_LENGTH = 64
+
+MAX_PARTS = 100
+
+MAX_DISCOVER_PAGE = 50
 
 #: The one sentence for whatever a requester may not learn more about.
 _REFUSED = "This could not be requested. Ask your admin."
+
 _REQUESTS_OFF = "Requests are switched off."
+
 _SWITCH_PATH = "/api/v1/requests/enabled"
 
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
+
 _Namespace = Annotated[str, Path(max_length=MAX_NAMESPACE_LENGTH)]
+
 _Value = Annotated[str, Path(max_length=MAX_VALUE_LENGTH)]
+
 _KindPath = Annotated[str, Path(max_length=MAX_KIND_LENGTH)]
+
 _PartKeyPath = Annotated[str, Path(max_length=MAX_PART_LENGTH)]
 
 _POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -88,183 +112,6 @@ class TitleRequestBody(BaseModel):
     )
 
 
-class OwnRequestResponse(BaseModel):
-    """One requested title, or one part of it, and what became of it."""
-
-    id: int
-    kind: str
-    #: The first stored id, which opens the title's page.
-    namespace: str
-    value: str
-    title: str
-    year: int | None
-    part: str | None
-    part_label: str | None
-    requested_at: dt.datetime
-    status: RequestStatus
-    #: Available, and listed items are still to come.
-    so_far: bool
-    files: int
-    items: int
-    #: With ``not_out_yet``, when known.
-    expected: dt.date | None
-
-
-class ListedRequestResponse(OwnRequestResponse):
-    """A request as an admin reads it."""
-
-    username: str
-    #: The library title; null once it was removed.
-    owner: str | None
-    key: str | None
-
-
-class RequestHoldingResponse(BaseModel):
-    """How much of a title, or of one part of it, is already there."""
-
-    status: Literal["available", "partly_available"]
-    #: Available, and listed items are still to come.
-    so_far: bool
-    files: int
-    items: int
-
-
-class RequestCandidateResponse(BaseModel):
-    kind: str
-    namespace: str
-    value: str
-    title: str
-    year: int | None
-    original_title: str
-    overview: str
-    authors: list[str]
-    narrators: list[str]
-    abridged: bool | None
-    rating: float | None
-    #: The poster route serves it; a source's address is not sent (ADR-0038).
-    has_poster: bool
-    #: The backdrop route serves it; a source's address is not sent (ADR-0038).
-    has_backdrop: bool
-    #: Null: no mark.
-    holding: RequestHoldingResponse | None
-    #: Rolled-up status of the reader's active requests for this title.
-    request_status: RequestStatus | None
-
-
-class DiscoverRequestableResponse(BaseModel):
-    items: list[RequestCandidateResponse]
-    has_more: bool
-    unsupported_kinds: list[str]
-    unavailable_kinds: list[str]
-
-
-class RequestablePartResponse(BaseModel):
-    key: str
-    kind: str
-    number: int | None
-    label: str
-    holding: RequestHoldingResponse | None
-
-
-class RequestablePartItemResponse(BaseModel):
-    code: str
-    number: int
-    title: str
-    air_date: dt.date | None
-    runtime_minutes: int | None
-    overview: str
-
-
-class RequestableTitleResponse(BaseModel):
-    kind: str
-    namespace: str
-    value: str
-    title: str
-    year: int | None
-    overview: str
-    genres: list[str]
-    runtime_minutes: int | None
-    rating: float | None
-    rating_votes: int | None
-    authors: list[str]
-    narrators: list[str]
-    abridged: bool | None
-    publisher: str | None
-    studio: str | None
-    network: str | None
-    certification: str | None
-    status: str | None
-    collection_title: str | None
-    #: Its place in the collection, in the source's words (``3``, ``1-3``).
-    collection_position: str | None
-    theatrical_release: dt.date | None
-    digital_release: dt.date | None
-    physical_release: dt.date | None
-    #: Strictly validated 11-character YouTube video key, or null.
-    trailer_id: str | None
-    requestable: bool
-    has_poster: bool
-    has_backdrop: bool
-    #: Null for a title that is requested as a whole.
-    parts: list[RequestablePartResponse] | None
-    #: The reader's own.
-    requests: list[OwnRequestResponse]
-    #: Null: no mark.
-    holding: RequestHoldingResponse | None
-
-
-class RemainingRequestsResponse(BaseModel):
-    kind: str
-    set_up: bool
-    #: Null is no limit.
-    weekly_limit: int | None
-    left: int | None
-
-
-class RequestDateResponse(BaseModel):
-    kind: str
-    namespace: str
-    value: str
-    title: str
-    year: int | None
-    part: str | None
-    part_label: str | None
-    date: dt.date
-    #: The item in its module's words, for a divided title.
-    label: str | None
-    available: bool
-
-
-class NewRequesterResponse(BaseModel):
-    """What an account that becomes a requester may ask for of one media type."""
-
-    allowed: bool
-    #: Null is no limit.
-    weekly_limit: int | None
-
-
-class RequestVariantDefaultsResponse(BaseModel):
-    """The folder and profile of one variant of a media type, as saved; null
-    takes the type's own."""
-
-    variant: str
-    root_folder_key: str | None
-    profile_key: str | None
-
-
-class RequestDefaultsResponse(BaseModel):
-    """What titles requested of one media type are added with, and what a new
-    requester starts with."""
-
-    kind: str
-    #: As saved, whether or not they still exist.
-    root_folder_key: str | None
-    profile_key: str | None
-    set_up: bool
-    new_requester: NewRequesterResponse
-    variants: list[RequestVariantDefaultsResponse]
-
-
 class RequestDefaultsBody(BaseModel):
     """Both choices of one media type, or of one variant of it; null clears the
     one it names."""
@@ -282,10 +129,6 @@ class RequestsEnabledBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    enabled: bool
-
-
-class RequestsEnabledResponse(BaseModel):
     enabled: bool
 
 
@@ -378,124 +221,6 @@ def _refusal(host: Runtime, kind: str, refusal: RequestRefused) -> HTTPException
     return HTTPException(status.HTTP_409_CONFLICT, detail)
 
 
-def _title_fields(request: TitleRequest) -> dict[str, Any]:
-    """What names a requested title, or one part of it."""
-
-    identifier = request.identifiers[0]
-    return {
-        "kind": request.kind,
-        "namespace": identifier.namespace,
-        "value": identifier.value,
-        "title": request.title,
-        "year": request.year,
-        "part": request.part,
-        "part_label": request.part_label,
-    }
-
-
-def _own_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
-    return {
-        **_title_fields(request),
-        "id": request.id,
-        "requested_at": request.requested_at,
-        "status": state.status,
-        "so_far": state.so_far,
-        "files": state.files,
-        "items": state.items,
-        "expected": state.expected,
-    }
-
-
-def _own(host: Runtime, requests: Sequence[TitleRequest]) -> list[OwnRequestResponse]:
-    states = host.request_status.of(requests)
-    # A media type that is off has no state, and its requests are not shown.
-    return [
-        OwnRequestResponse(**_own_fields(request, states[request.id]))
-        for request in requests
-        if request.id in states
-    ]
-
-
-def _holding(holding: Holding | None) -> RequestHoldingResponse | None:
-    if holding is None:
-        return None
-    return RequestHoldingResponse(
-        status=holding.status, so_far=holding.so_far, files=holding.files, items=holding.items
-    )
-
-
-def _valid_trailer_id(value: str) -> str | None:
-    return value if _YOUTUBE_VIDEO_ID.fullmatch(value) else None
-
-
-def _first_rating_votes(metadata: MetadataResult) -> int | None:
-    if first_rating(metadata) is None or not metadata.ratings:
-        return None
-    votes = metadata.ratings[0].votes
-    return votes if votes > 0 else None
-
-
-def _candidate(result: FoundTitle) -> RequestCandidateResponse:
-    found = result.candidate
-    return RequestCandidateResponse(
-        kind=found.kind.value,
-        namespace=found.identifier.namespace,
-        value=found.identifier.value,
-        title=found.title,
-        year=found.year,
-        original_title=found.original_title,
-        overview=found.overview,
-        authors=list(found.authors),
-        narrators=list(found.narrators),
-        abridged=found.abridged,
-        rating=found.rating,
-        has_poster=bool(found.poster_url),
-        has_backdrop=bool(found.backdrop_url),
-        holding=_holding(result.holding),
-        request_status=result.request_status,
-    )
-
-
-def _part(group: ItemGroup, holding: Holding | None) -> RequestablePartResponse:
-    return RequestablePartResponse(
-        key=group.key,
-        kind=group.kind,
-        number=group.number,
-        label=group.label,
-        holding=_holding(holding),
-    )
-
-
-def _defaults(host: Runtime) -> list[RequestDefaultsResponse]:
-    settings = host.title_requests.defaults
-    stored = settings.stored()
-    answer: list[RequestDefaultsResponse] = []
-    for descriptor in host.media_types.descriptors:
-        if not host.media_types.enabled(descriptor.owner):
-            continue
-        kind = descriptor.metadata_kind.value
-        folder, profile = stored[kind]
-        answer.append(
-            RequestDefaultsResponse(
-                kind=kind,
-                root_folder_key=folder,
-                profile_key=profile,
-                set_up=settings.get(kind) is not None,
-                new_requester=NewRequesterResponse(
-                    allowed=descriptor.request_default.allowed,
-                    weekly_limit=descriptor.request_default.weekly_limit,
-                ),
-                variants=[
-                    RequestVariantDefaultsResponse(
-                        variant=variant, root_folder_key=own_folder, profile_key=own_profile
-                    )
-                    for variant, (own_folder, own_profile) in settings.variants(kind).items()
-                ],
-            )
-        )
-    return answer
-
-
 def build_router() -> APIRouter:
     router = APIRouter(route_class=_RequestsRoute)
 
@@ -533,7 +258,7 @@ def build_router() -> APIRouter:
         except SourceUnavailable:
             raise _unavailable() from None
         return DiscoverRequestableResponse(
-            items=[_candidate(one) for one in browsed.items],
+            items=[candidate_payload(one) for one in browsed.items],
             has_more=browsed.has_more,
             unsupported_kinds=list(browsed.unsupported_kinds),
             unavailable_kinds=list(browsed.unavailable_kinds),
@@ -556,7 +281,7 @@ def build_router() -> APIRouter:
             raise problem(error) from None
         except SourceUnavailable:
             raise _unavailable() from None
-        return [_candidate(one) for one in found]
+        return [candidate_payload(one) for one in found]
 
     @router.get(
         "/api/v1/requests/titles/{kind}/{namespace}/{value}",
@@ -576,43 +301,7 @@ def build_router() -> APIRouter:
             raise _not_found(error) from None
         except SourceUnavailable:
             raise _unavailable() from None
-        metadata = title.metadata
-        return RequestableTitleResponse(
-            kind=title.kind,
-            namespace=namespace,
-            value=value,
-            title=metadata.title,
-            year=metadata.year,
-            overview=metadata.overview,
-            genres=list(metadata.genres),
-            runtime_minutes=metadata.runtime_minutes,
-            rating=first_rating(metadata),
-            rating_votes=_first_rating_votes(metadata),
-            authors=list(credits_for_role(metadata, "author")),
-            narrators=list(credits_for_role(metadata, "narrator")),
-            abridged=metadata.abridged,
-            publisher=metadata.publisher or None,
-            studio=metadata.studio or None,
-            network=metadata.network or None,
-            certification=metadata.certification or None,
-            status=metadata.status or None,
-            collection_title=None if metadata.collection is None else metadata.collection.title,
-            collection_position=None
-            if metadata.collection is None
-            else metadata.collection.position or None,
-            theatrical_release=metadata.theatrical_release,
-            digital_release=metadata.digital_release,
-            physical_release=metadata.physical_release,
-            trailer_id=_valid_trailer_id(metadata.trailer_id),
-            requestable=title.requestable,
-            has_poster=bool(poster_url_of(metadata)),
-            has_backdrop=title.has_backdrop,
-            parts=None
-            if title.parts is None
-            else [_part(group, title.part_holdings.get(group.key)) for group in title.parts],
-            requests=_own(host, title.requests),
-            holding=_holding(title.holding),
-        )
+        return requestable_title_payload(host, title, namespace, value)
 
     @router.get(
         "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster",
@@ -681,17 +370,7 @@ def build_router() -> APIRouter:
             raise _not_found(error) from None
         except SourceUnavailable:
             raise _unavailable() from None
-        return [
-            RequestablePartItemResponse(
-                code=item.code,
-                number=item.number,
-                title=item.title,
-                air_date=item.air_date,
-                runtime_minutes=item.runtime_minutes,
-                overview=item.overview,
-            )
-            for item in items
-        ]
+        return [part_item_payload(item) for item in items]
 
     @router.post("/api/v1/requests", operation_id="requestTitle")
     def request_title(
@@ -706,11 +385,11 @@ def build_router() -> APIRouter:
             rows = host.title_requests.request(principal.token, body.kind, identifier, body.parts)
         except RequestRefused as refusal:
             raise _refusal(host, body.kind, refusal) from None
-        return _own(host, rows)
+        return own_requests_payload(host, rows)
 
     @router.get("/api/v1/requests/mine", operation_id="listMyRequests")
     def list_my_requests(principal: RequestsOwn, host: RuntimeDep) -> list[OwnRequestResponse]:
-        return _own(host, host.requests.of_user(_user_id(principal)))
+        return own_requests_payload(host, host.requests.of_user(_user_id(principal)))
 
     @router.get("/api/v1/requests/remaining", operation_id="readRemainingRequests")
     def read_remaining_requests(
@@ -735,7 +414,7 @@ def build_router() -> APIRouter:
             raise problem(error) from None
         return [
             RequestDateResponse(
-                **_title_fields(entry.request),
+                **title_fields(entry.request),
                 date=entry.on,
                 label=entry.label,
                 available=entry.available,
@@ -751,7 +430,7 @@ def build_router() -> APIRouter:
         states = host.request_status.of([request for request, _ in everyone])
         return [
             ListedRequestResponse(
-                **_own_fields(request, states[request.id]),
+                **own_request_fields(request, states[request.id]),
                 username=username,
                 owner=None if request.target is None else request.target.owner,
                 key=None if request.target is None else request.target.key,
@@ -764,7 +443,7 @@ def build_router() -> APIRouter:
     def read_request_defaults(
         _auth: SettingsManage, host: RuntimeDep
     ) -> list[RequestDefaultsResponse]:
-        return _defaults(host)
+        return defaults_payload(host)
 
     @router.put("/api/v1/requests/defaults", operation_id="updateRequestDefaults")
     def update_request_defaults(
@@ -782,6 +461,6 @@ def build_router() -> APIRouter:
         except (LookupError, ValueError) as error:
             # An unknown media type, variant, folder or profile is a mistake in the body.
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
-        return _defaults(host)
+        return defaults_payload(host)
 
     return router

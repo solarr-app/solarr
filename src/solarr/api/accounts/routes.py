@@ -4,78 +4,73 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import re
 from collections.abc import Sequence
-from dataclasses import asdict, replace
-from datetime import datetime
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import (
     AfterValidator,
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
-    StringConstraints,
     ValidationError,
 )
 from starlette.responses import Response
 
 from solarr.accounts.preferences import (
-    HOST_WORD_PATTERN,
-    MAX_ADD_KINDS,
-    MAX_CHOICE_LENGTH,
     MUTABLE_NOTICES,
     PREFERENCES_VERSION,
     AddChoices,
     AddPageView,
-    AgendaDays,
     BlocklistPageView,
     CalendarPageView,
-    CalendarView,
     CleanupPageView,
-    CleanupPresetChoice,
-    CleanupSort,
-    CleanupStatusChoice,
-    DateStyle,
     DisplayPreferences,
     HistoryPageView,
-    HourCycle,
     InterfacePreferences,
     LibraryFieldId,
     LibraryLayout,
     LibraryPageView,
     LibraryViewOptions,
-    LongDateStyle,
     MutableNotice,
-    PageSize,
     PageViews,
     PosterSize,
     QueuePageView,
-    SortDirection,
-    StartPage,
     WantedPageView,
-    Weekday,
 )
 from solarr.accounts.service import (
     SESSION_IDLE_LIFETIME,
-    Account,
     AllowanceChoice,
     LastAdminError,
     LoginAttempt,
     LoginThrottle,
-    Permission,
     Principal,
     Role,
     Unstated,
     setup_code_matches,
     username_key,
 )
+from solarr.api.accounts.models import (
+    AddPageViewModel,
+    BlocklistPageViewModel,
+    CalendarPageViewModel,
+    CleanupPageViewModel,
+    DisplayPreferencesModel,
+    HistoryPageViewModel,
+    InterfacePreferencesResponse,
+    LibraryPageViewModel,
+    PageViewsModel,
+    QueuePageViewModel,
+    RemovedUserResponse,
+    SessionResponse,
+    ShellPreferencesModel,
+    UserResponse,
+    WantedPageViewModel,
+)
+from solarr.api.accounts.payloads import preferences_payload, session_payload, user_payload
 from solarr.api.kernel import (
     SESSION_COOKIE,
     MaybeSignedIn,
-    Runtime,
     RuntimeDep,
     SignedIn,
     SignedInUser,
@@ -102,40 +97,6 @@ class SessionBody(BaseModel):
 
     username: str | None = None
     password: str | None = None
-
-
-class SessionUserResponse(BaseModel):
-    id: int
-    username: str
-    role: Role
-
-
-class TableViewResponse(BaseModel):
-    #: The shown columns after the title, in order; null is the built-in set.
-    columns: list[LibraryFieldId] | None
-
-
-class ListViewResponse(BaseModel):
-    #: The facts under each title, in order; null is the built-in set.
-    facts: list[LibraryFieldId] | None
-
-
-class PosterViewResponse(BaseModel):
-    facts: list[LibraryFieldId] | None
-    size: PosterSize | None
-
-
-class LibraryViewsResponse(BaseModel):
-    """Each Library layout's view options."""
-
-    table: TableViewResponse
-    list: ListViewResponse
-    poster: PosterViewResponse
-
-
-class LibraryPreferencesResponse(BaseModel):
-    default_layout: LibraryLayout | None
-    views: LibraryViewsResponse
 
 
 def _distinct_fields(value: list[LibraryFieldId] | None) -> list[LibraryFieldId] | None:
@@ -177,152 +138,6 @@ class LibraryViewsOptions(BaseModel):
     poster: PosterViewOptions | None = None
 
 
-#: A media kind, acquisition state or history event, as a page remembers it.
-HostWord = Annotated[str, StringConstraints(pattern=HOST_WORD_PATTERN)]
-AddChoice = Annotated[str, StringConstraints(min_length=1, max_length=MAX_CHOICE_LENGTH)]
-
-
-def _not_a_flag(value: object) -> object:
-    # JSON's true equals 1, which a numeric Literal would otherwise take as Monday.
-    if isinstance(value, bool):
-        raise ValueError("a day of the week is a number, not true or false")  # noqa: TRY004 - pydantic answers ValueError as a 422; TypeError would be a 500
-    return value
-
-
-FirstWeekday = Annotated[Weekday, BeforeValidator(_not_a_flag)]
-
-
-# Each page's remembered arrangement and filters (ADR-0068). One model per page
-# serves as the answer, the whole document and a merge patch: every key is
-# optional and null is "not remembered".
-
-
-class LibraryPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    sort: LibraryFieldId | None = None
-    descending: bool | None = None
-    kind: HostWord | None = None
-    monitored: bool | None = None
-    missing_only: bool | None = None
-    cutoff_unmet: bool | None = None
-
-
-class CalendarPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    view: CalendarView | None = None
-    kind: HostWord | None = None
-    monitored: bool | None = None
-    days: AgendaDays | None = None
-
-
-class QueuePageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    state: HostWord | None = None
-    page_size: PageSize | None = None
-
-
-class HistoryPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    event: HostWord | None = None
-    page_size: PageSize | None = None
-
-
-class BlocklistPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    page_size: PageSize | None = None
-
-
-class WantedPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    kind: HostWord | None = None
-    missing_only: bool | None = None
-    cutoff_unmet: bool | None = None
-    page_size: PageSize | None = None
-
-
-class CleanupPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    preset: CleanupPresetChoice | None = None
-    status: CleanupStatusChoice | None = None
-    sort: CleanupSort | None = None
-    direction: SortDirection | None = None
-    page_size: PageSize | None = None
-
-
-class AddChoicesModel(BaseModel):
-    """What the last title of one media kind was added with."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    root_folder: AddChoice | None = None
-    profile: AddChoice | None = None
-    monitor: HostWord | None = None
-    minimum_availability: HostWord | None = None
-    search: bool | None = None
-
-
-def _host_word_keys(value: dict[str, AddChoicesModel]) -> dict[str, AddChoicesModel]:
-    if any(re.match(HOST_WORD_PATTERN, kind) is None for kind in value):
-        raise ValueError("a media kind is a lower-case word")
-    return value
-
-
-# Keys checked here rather than typed: a pattern on them makes the generated
-# clients lose the values' type.
-KindChoices = Annotated[
-    dict[str, AddChoicesModel], Field(max_length=MAX_ADD_KINDS), AfterValidator(_host_word_keys)
-]
-
-
-class AddPageViewModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    #: By media kind.
-    kinds: KindChoices | None = None
-
-
-class PageViewsModel(BaseModel):
-    """What each page reopens with (ADR-0068)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    library: LibraryPageViewModel | None = None
-    calendar: CalendarPageViewModel | None = None
-    queue: QueuePageViewModel | None = None
-    history: HistoryPageViewModel | None = None
-    blocklist: BlocklistPageViewModel | None = None
-    wanted: WantedPageViewModel | None = None
-    cleanup: CleanupPageViewModel | None = None
-    add: AddPageViewModel | None = None
-
-
-class ShellPreferencesModel(BaseModel):
-    """Choices about the application frame rather than one page."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    start_page: StartPage | None = None
-
-
-class DisplayPreferencesModel(BaseModel):
-    """How dates and weeks are drawn everywhere."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    first_day_of_week: FirstWeekday | None = None
-    date_style: DateStyle | None = None
-    long_date_style: LongDateStyle | None = None
-    hour_cycle: HourCycle | None = None
-    relative_dates: bool | None = None
-
-
 def _page_views(model: PageViewsModel | None) -> PageViews:
     pages = model or PageViewsModel()
     return PageViews(
@@ -350,39 +165,6 @@ def _display(model: DisplayPreferencesModel) -> DisplayPreferences:
         hour_cycle=model.hour_cycle,
         relative_dates=model.relative_dates,
     )
-
-
-def _page_views_payload(pages: PageViews) -> PageViewsModel:
-    return PageViewsModel(
-        library=LibraryPageViewModel.model_validate(asdict(pages.library)),
-        calendar=CalendarPageViewModel.model_validate(asdict(pages.calendar)),
-        queue=QueuePageViewModel.model_validate(asdict(pages.queue)),
-        history=HistoryPageViewModel.model_validate(asdict(pages.history)),
-        blocklist=BlocklistPageViewModel.model_validate(asdict(pages.blocklist)),
-        wanted=WantedPageViewModel.model_validate(asdict(pages.wanted)),
-        cleanup=CleanupPageViewModel.model_validate(asdict(pages.cleanup)),
-        add=AddPageViewModel.model_validate(asdict(pages.add)),
-    )
-
-
-class NoticePreferencesResponse(BaseModel):
-    """Routine activity notices the reader silenced; failures always show."""
-
-    muted: list[MutableNotice]
-
-
-class InterfacePreferencesResponse(BaseModel):
-    """The signed-in account's interface preferences document (ADR-0062).
-
-    A null value is "not chosen": the client uses its built-in default.
-    """
-
-    version: Literal[1]
-    library: LibraryPreferencesResponse
-    notices: NoticePreferencesResponse
-    pages: PageViewsModel
-    shell: ShellPreferencesModel
-    display: DisplayPreferencesModel
 
 
 class LibraryPreferencesDocument(BaseModel):
@@ -443,29 +225,6 @@ class InterfacePreferencesPatch(BaseModel):
     display: DisplayPreferencesModel | None = None
 
 
-class SessionResponse(BaseModel):
-    """Who this caller is to the host; answered to signed-out callers too.
-
-    ``setup_required`` is true while the host has no account, which is what
-    sends every page to creating the first administrator (ADR-0066).
-    ``preferences`` is the signed-in account's own document, answered with the
-    session so the first page drawn already knows the reader's defaults; null
-    for any principal that is not an account.
-    """
-
-    authenticated: bool
-    setup_required: bool
-    principal: Literal["user", "api_key"] | None
-    user: SessionUserResponse | None
-    permissions: list[Permission]
-    preferences: InterfacePreferencesResponse | None
-    #: For ``requests.view``: an account is a requester or a request exists, so
-    #: there is a list of requests to offer. False for everybody else.
-    shows_requests: bool
-    #: Whether requests are switched on for this host; false when signed out.
-    requests_enabled: bool
-
-
 class PasswordChangeBody(BaseModel):
     current_password: str
     new_password: str
@@ -479,12 +238,6 @@ class RequestAllowanceBody(BaseModel):
     #: Null is no limit. Left out, the stored limit stays, or else the media
     #: type's default. No default in the schema: a client must not fill in null.
     weekly_limit: int | None = Field(default_factory=lambda: None)
-
-
-class RequestAllowanceResponse(BaseModel):
-    kind: str
-    allowed: bool
-    weekly_limit: int | None
 
 
 class UserBody(BaseModel):
@@ -506,26 +259,6 @@ class UserUpdateBody(BaseModel):
     password: str | None = None
     #: For a requester only; a media type left out keeps its allowance.
     requests: list[RequestAllowanceBody] | None = None
-
-
-class UserResponse(BaseModel):
-    id: int
-    username: str
-    role: Role
-    created_at: datetime
-    updated_at: datetime
-    #: The allowances for the media types that are on: a requester's, or what a
-    #: former requester kept, which is not in use. Null if it never was one.
-    requests: list[RequestAllowanceResponse] | None
-
-
-class RemovedUserResponse(BaseModel):
-    id: int
-    removed: bool
-
-
-def _listed(value: tuple[LibraryFieldId, ...] | None) -> list[LibraryFieldId] | None:
-    return None if value is None else list(value)
 
 
 def _tupled(value: list[LibraryFieldId] | None) -> tuple[LibraryFieldId, ...] | None:
@@ -568,62 +301,6 @@ def build_router() -> APIRouter:
 
     # Failed sign-ins, per process (ADR-0054 Brute force).
     throttle = LoginThrottle()
-
-    def session_payload(host: Runtime, principal: Principal | None) -> SessionResponse:
-        account = None if principal is None else principal.account
-        requests_on = host.request_switch.enabled()
-        return SessionResponse(
-            authenticated=principal is not None,
-            setup_required=host.accounts.setup_required(),
-            principal=None if principal is None else principal.kind,
-            user=(
-                None
-                if account is None
-                else SessionUserResponse(
-                    id=account.id, username=account.username, role=account.role
-                )
-            ),
-            permissions=[] if principal is None else sorted(principal.permissions),
-            preferences=(
-                None
-                if principal is None or account is None
-                else preferences_payload(host.preferences.get(account.id), principal)
-            ),
-            shows_requests=(
-                requests_on
-                and principal is not None
-                and principal.allows("requests.view")
-                and host.requests.anything_to_show()
-            ),
-            requests_enabled=principal is not None and requests_on,
-        )
-
-    def preferences_payload(
-        preferences: InterfacePreferences, principal: Principal
-    ) -> InterfacePreferencesResponse:
-        views = preferences.library_views
-        pages = preferences.pages
-        # Add choices name folders and profiles. They stay saved, and are
-        # answered again once the account may read the library.
-        if not principal.allows("library.read"):
-            pages = replace(pages, add=AddPageView())
-        return InterfacePreferencesResponse(
-            version=PREFERENCES_VERSION,
-            library=LibraryPreferencesResponse(
-                default_layout=preferences.library_layout,
-                views=LibraryViewsResponse(
-                    table=TableViewResponse(columns=_listed(views.table_columns)),
-                    list=ListViewResponse(facts=_listed(views.list_facts)),
-                    poster=PosterViewResponse(
-                        facts=_listed(views.poster_facts), size=views.poster_size
-                    ),
-                ),
-            ),
-            notices=NoticePreferencesResponse(muted=list(preferences.muted_notices)),
-            pages=_page_views_payload(pages),
-            shell=ShellPreferencesModel(start_page=preferences.start_page),
-            display=DisplayPreferencesModel.model_validate(asdict(preferences.display)),
-        )
 
     proxy_warned = False
 
@@ -832,26 +509,6 @@ def build_router() -> APIRouter:
                 status.HTTP_401_UNAUTHORIZED, "this account no longer exists"
             ) from None
         return preferences_payload(saved, principal)
-
-    def user_payload(host: Runtime, account: Account) -> UserResponse:
-        allowances = host.accounts.kept_allowances(account)
-        return UserResponse(
-            id=account.id,
-            username=account.username,
-            role=account.role,
-            created_at=account.created_at,
-            updated_at=account.updated_at,
-            requests=(
-                None
-                if allowances is None
-                else [
-                    RequestAllowanceResponse(
-                        kind=entry.kind, allowed=entry.allowed, weekly_limit=entry.weekly_limit
-                    )
-                    for entry in allowances
-                ]
-            ),
-        )
 
     @router.get("/api/v1/users", operation_id="listUsers", dependencies=[UsersManage])
     def list_users(host: RuntimeDep) -> list[UserResponse]:

@@ -1,0 +1,206 @@
+"""Native JSON payload projections for requests."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from typing import Any
+
+from solarr.api.kernel import Runtime
+from solarr.api.requests.models import (
+    NewRequesterResponse,
+    OwnRequestResponse,
+    RequestablePartItemResponse,
+    RequestablePartResponse,
+    RequestableTitleResponse,
+    RequestCandidateResponse,
+    RequestDefaultsResponse,
+    RequestHoldingResponse,
+    RequestVariantDefaultsResponse,
+)
+from solarr.library.artwork import poster_url_of
+from solarr.library.readmodel import first_rating
+from solarr.media import ItemGroup
+from solarr.media.presentation import credits_for_role
+from solarr.media.requesting import RequestablePartItem
+from solarr.requests.browsing import FoundTitle, RequestableTitle
+from solarr.requests.status import Holding, RequestState
+from solarr.storage.requests import TitleRequest
+from solarr_plugin_api import MetadataResult
+
+_YOUTUBE_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def title_fields(request: TitleRequest) -> dict[str, Any]:
+    """What names a requested title, or one part of it."""
+
+    identifier = request.identifiers[0]
+    return {
+        "kind": request.kind,
+        "namespace": identifier.namespace,
+        "value": identifier.value,
+        "title": request.title,
+        "year": request.year,
+        "part": request.part,
+        "part_label": request.part_label,
+    }
+
+
+def own_request_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
+    return {
+        **title_fields(request),
+        "id": request.id,
+        "requested_at": request.requested_at,
+        "status": state.status,
+        "so_far": state.so_far,
+        "files": state.files,
+        "items": state.items,
+        "expected": state.expected,
+    }
+
+
+def own_requests_payload(
+    host: Runtime, requests: Sequence[TitleRequest]
+) -> list[OwnRequestResponse]:
+    states = host.request_status.of(requests)
+    # A media type that is off has no state, and its requests are not shown.
+    return [
+        OwnRequestResponse(**own_request_fields(request, states[request.id]))
+        for request in requests
+        if request.id in states
+    ]
+
+
+def holding_payload(holding: Holding | None) -> RequestHoldingResponse | None:
+    if holding is None:
+        return None
+    return RequestHoldingResponse(
+        status=holding.status, so_far=holding.so_far, files=holding.files, items=holding.items
+    )
+
+
+def _valid_trailer_id(value: str) -> str | None:
+    return value if _YOUTUBE_VIDEO_ID.fullmatch(value) else None
+
+
+def _first_rating_votes(metadata: MetadataResult) -> int | None:
+    if first_rating(metadata) is None or not metadata.ratings:
+        return None
+    votes = metadata.ratings[0].votes
+    return votes if votes > 0 else None
+
+
+def candidate_payload(result: FoundTitle) -> RequestCandidateResponse:
+    found = result.candidate
+    return RequestCandidateResponse(
+        kind=found.kind.value,
+        namespace=found.identifier.namespace,
+        value=found.identifier.value,
+        title=found.title,
+        year=found.year,
+        original_title=found.original_title,
+        overview=found.overview,
+        authors=list(found.authors),
+        narrators=list(found.narrators),
+        abridged=found.abridged,
+        rating=found.rating,
+        has_poster=bool(found.poster_url),
+        has_backdrop=bool(found.backdrop_url),
+        holding=holding_payload(result.holding),
+        request_status=result.request_status,
+    )
+
+
+def part_payload(group: ItemGroup, holding: Holding | None) -> RequestablePartResponse:
+    return RequestablePartResponse(
+        key=group.key,
+        kind=group.kind,
+        number=group.number,
+        label=group.label,
+        holding=holding_payload(holding),
+    )
+
+
+def part_item_payload(item: RequestablePartItem) -> RequestablePartItemResponse:
+    return RequestablePartItemResponse(
+        code=item.code,
+        number=item.number,
+        title=item.title,
+        air_date=item.air_date,
+        runtime_minutes=item.runtime_minutes,
+        overview=item.overview,
+    )
+
+
+def requestable_title_payload(
+    host: Runtime, title: RequestableTitle, namespace: str, value: str
+) -> RequestableTitleResponse:
+    """A title's page, under the id it was asked for by."""
+
+    metadata = title.metadata
+    return RequestableTitleResponse(
+        kind=title.kind,
+        namespace=namespace,
+        value=value,
+        title=metadata.title,
+        year=metadata.year,
+        overview=metadata.overview,
+        genres=list(metadata.genres),
+        runtime_minutes=metadata.runtime_minutes,
+        rating=first_rating(metadata),
+        rating_votes=_first_rating_votes(metadata),
+        authors=list(credits_for_role(metadata, "author")),
+        narrators=list(credits_for_role(metadata, "narrator")),
+        abridged=metadata.abridged,
+        publisher=metadata.publisher or None,
+        studio=metadata.studio or None,
+        network=metadata.network or None,
+        certification=metadata.certification or None,
+        status=metadata.status or None,
+        collection_title=None if metadata.collection is None else metadata.collection.title,
+        collection_position=None
+        if metadata.collection is None
+        else metadata.collection.position or None,
+        theatrical_release=metadata.theatrical_release,
+        digital_release=metadata.digital_release,
+        physical_release=metadata.physical_release,
+        trailer_id=_valid_trailer_id(metadata.trailer_id),
+        requestable=title.requestable,
+        has_poster=bool(poster_url_of(metadata)),
+        has_backdrop=title.has_backdrop,
+        parts=None
+        if title.parts is None
+        else [part_payload(group, title.part_holdings.get(group.key)) for group in title.parts],
+        requests=own_requests_payload(host, title.requests),
+        holding=holding_payload(title.holding),
+    )
+
+
+def defaults_payload(host: Runtime) -> list[RequestDefaultsResponse]:
+    settings = host.title_requests.defaults
+    stored = settings.stored()
+    answer: list[RequestDefaultsResponse] = []
+    for descriptor in host.media_types.descriptors:
+        if not host.media_types.enabled(descriptor.owner):
+            continue
+        kind = descriptor.metadata_kind.value
+        folder, profile = stored[kind]
+        answer.append(
+            RequestDefaultsResponse(
+                kind=kind,
+                root_folder_key=folder,
+                profile_key=profile,
+                set_up=settings.get(kind) is not None,
+                new_requester=NewRequesterResponse(
+                    allowed=descriptor.request_default.allowed,
+                    weekly_limit=descriptor.request_default.weekly_limit,
+                ),
+                variants=[
+                    RequestVariantDefaultsResponse(
+                        variant=variant, root_folder_key=own_folder, profile_key=own_profile
+                    )
+                    for variant, (own_folder, own_profile) in settings.variants(kind).items()
+                ],
+            )
+        )
+    return answer
