@@ -297,9 +297,10 @@ class RequestService:
         # From here on the answer may depend on what the library holds.
         target, doubt = self._find(title.owner, metadata)
         for request in previous.values():
-            if doubt is None and request.target != target:
+            linked = request.target
+            if doubt is None and linked is not None and linked != target:
                 # Its source dropped the id the library knows it by.
-                doubt = f"the account requested before what is held as {request.target}"
+                doubt = f"the account requested it before as {linked.owner}/{linked.key}"
         if target is not None:
             # Requested by ids this source does not share with the one then asked.
             previous.update((request.part, request) for request in own if request.target == target)

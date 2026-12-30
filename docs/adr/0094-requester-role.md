@@ -23,10 +23,10 @@ keeps private.
   needs a signed-in account. `requests.view` lists everyone's requests.
 - **One write.** The source is asked first, with no lock held. Permission,
   limit, the title, its monitoring and the rows then change in one host write.
-  Refusals about a title are decided after media type, defaults and limit.
-  What needs no look at the library is decided first, so such a refusal says
-  nothing, by its speed either. A title that is ambiguous, numbered differently,
-  being removed or whose folder is taken is refused after that look, uncounted.
+  What needs no look at the library is decided first, media type, defaults and
+  limit included, so such a refusal says nothing, by its speed either. Whatever
+  the held title itself rules out, such as one that is ambiguous, numbered
+  differently or being removed, is refused after that look, uncounted.
   Accepted: the answer is the same for all of them.
 - **Plain columns.** A request keeps the title's owner and key, not a foreign
   key to its row, which every refresh replaces. It also keeps the source ids,

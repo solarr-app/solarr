@@ -973,6 +973,6 @@ def test_a_title_its_own_request_names_is_not_added_twice(host: Host) -> None:
     refusal = host.refused(token, dropped, season[1], season[2])
 
     assert refusal.code == "not_requestable"
-    assert "requested before" in refusal.reason
+    assert "requested it before" in refusal.reason
     assert host.library_state() == before
     assert host.request(token, dropped, season[1]) == (first,)
