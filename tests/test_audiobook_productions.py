@@ -22,6 +22,7 @@ from .test_audiobook_matching import (
     _offered,
     _refusal,
     _running,
+    _scoped,
 )
 from .test_library_writes import _audiobook_result, _engine
 
@@ -417,7 +418,12 @@ def test_one_part_is_not_the_book_its_number_would_complete(
     )
     production = " (GraphicAudio)" if publisher else ""
 
-    assert _refusal(_module(record), f"Frank Herbert - {name}{production} [M4B]") is not None
+    module, release = _module(record), f"Frank Herbert - {name}{production} [M4B]"
+
+    if title == "Rocky":
+        assert "one part of the book" in (_refusal(module, release) or "")
+    else:
+        assert _scoped(module, release) is None
 
 
 def test_a_numbered_part_in_the_title_itself_is_the_title() -> None:
@@ -479,6 +485,48 @@ def test_a_production_word_does_not_complete_another_title() -> None:
 
     assert _refusal(module, "Frank Herbert - The Full Cast [M4B]") == "the name also says: full"
     assert _refusal(module, "Frank Herbert - The Cast (GraphicAudio) [M4B]") is None
+
+
+@pytest.mark.parametrize("part", ["(2 of 2)", "(2/2)", "[02/02]", "(Part 2 of 2)"])
+@pytest.mark.parametrize("position", ["", "2"])
+def test_a_part_does_not_also_complete_the_title_of_another_book(part: str, position: str) -> None:
+    title = "{} (Part 2 of 2) [Dramatized Adaptation]"
+    second = replace(
+        _recording("second", title.format("Rocky II"), publisher=GRAPHIC),
+        series="Saga",
+        series_position=position,
+    )
+    module = _module(second, _recording("first", title.format("Rocky"), publisher=GRAPHIC))
+    name = f"Frank Herbert - Rocky {part} (GraphicAudio) [M4B]"
+
+    assert _discovered(_module(second), name) == []
+    assert _discovered(module, name) == ["first"]
+    assert _refusal(module, name, "first") is None
+    both = f"Frank Herbert - Rocky 2 {part} (GraphicAudio) [M4B]"
+    assert _discovered(module, both) == ["second"]
+    assert _refusal(module, both, "second") is None
+
+
+@pytest.mark.parametrize(
+    ("title", "series", "position", "name"),
+    [
+        ("Dune", "Saga", "6", "Dune (Saga 6 of 6)"),
+        ("Henry IV, Part Two", "Saga", "2", "Henry IV Part 2 (2)"),
+        ("The Reckoning", "Henry Part 1", "2", "The Reckoning (Henry Part 1, Book 2)"),
+    ],
+)
+def test_the_count_of_a_series_is_no_part(
+    title: str, series: str, position: str, name: str
+) -> None:
+    record = replace(_recording(title=title), series=series, series_position=position)
+
+    assert _refusal(_module(record), f"Frank Herbert - {name} [M4B]") is None
+
+
+def test_a_production_beside_one_in_the_title_is_explained() -> None:
+    module = _module(_recording(title="Dune GraphicAudio", publisher=GRAPHIC))
+
+    assert _refusal(module, "Frank Herbert - Dune GraphicAudio (Full Cast) [M4B]") is None
 
 
 def test_a_refresh_that_states_the_publisher_tells_the_production(tmp_path: Path) -> None:

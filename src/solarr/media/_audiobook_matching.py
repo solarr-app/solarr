@@ -106,6 +106,8 @@ _RANGE_GAP_RE = re.compile(r"\s*[-–—&]\s*")
 _CLOSE_RANGE_GAP_RE = re.compile(r"[-–—]|\s*&\s*")
 _NUMBER_SIGN_GAP_RE = re.compile(r"[\s._#-]*")
 _TITLE_BRACKET_RE = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+#: "Part 1, 2" is two parts; a bracket between them starts something else.
+_JOINED_GAP_RE = re.compile(r"[^()\[\]{}]*")
 _JOINERS = frozenset({"and", "to", "through", "thru"})
 
 
@@ -478,7 +480,7 @@ class BookIndex:
         covered = _positions(words, book.series_position)
         covered |= _written_positions(name.words, book.series_position, title_spans, series)
         positioned = bool(covered) and not _in_range(name.words, covered)
-        covered |= _whole_runs(production_words, title_spans)
+        covered |= _phrase_words(production_words, title_spans)
         covered |= _part_words(name.words, _part(book))
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
@@ -550,7 +552,8 @@ class BookIndex:
         """Where a book's titles stand, as written or with a number written differently.
 
         A title may hold a whole running time ("24 Hours") but not end inside
-        one: "The Chosen [1 hr 5 min]" is not "The Chosen One".
+        one: "The Chosen [1 hr 5 min]" is not "The Chosen One". The same goes for
+        a stated part: "Rocky (2 of 2)" is not "Rocky II".
         """
 
         titles = self._written_runs(key, _name(name))
@@ -565,14 +568,17 @@ class BookIndex:
                 ]
                 if spans:
                     titles[binding] = [*titles.get(binding, ()), *spans]
-        if name.runtime is None:
-            return titles
-        first, last = name.runtime.words
+        whole = [(one.start, one.first) for one in _part_statements(name.words)]
+        if name.runtime is not None:
+            whole.append(name.runtime.words)
         outside = {
             binding: [
                 (start, end)
                 for start, end in spans
-                if end <= first or last <= start or (start <= first and last <= end)
+                if all(
+                    end <= first or last <= start or (start <= first and last <= end)
+                    for first, last in whole
+                )
             ]
             for binding, spans in titles.items()
         }
@@ -719,7 +725,7 @@ class BookIndex:
         covered |= _part_words(read.words, _part(indexed.book))
         productions, production_words = stated_productions(words)
         if productions <= (indexed.productions or frozenset()):
-            covered |= _whole_runs(production_words, titles)
+            covered |= _phrase_words(production_words, titles)
         for start, end in (*titles, *others):
             covered.update(range(start, end))
         years = {str(year) for year in indexed.book.years}
@@ -765,10 +771,21 @@ class BookIndex:
         """Whether the name states a part that is neither the recording's nor in its title."""
 
         part = _part(self._books[key].book)
+        book = self._books[key].book
         titles = [span for spans in self._title_runs(key, name).values() for span in spans]
+        series = [span for form in _forms(book.series) for span in _runs(_name(name), form)]
+        behind_series = {end for _, end in series} - {end for _, end in titles}
         for one in _part_statements(name.words):
             if (part and one.states(part)) or any(
-                start <= one.start and one.end <= end for start, end in titles
+                start <= one.start and one.end <= end for start, end in (*titles, *series)
+            ):
+                continue
+            # "Saga 2 of 6" counts the series, as "Book 2 of 6" does.
+            if (
+                one.start in behind_series
+                and name.words[one.start].text not in {"part", "pt"}
+                and [str(number) for number in one.numbers[:1]]
+                == [book.series_position.lstrip("0")]
             ):
                 continue
             stated = _quoted(name.words, (one.start, one.end))
@@ -913,6 +930,8 @@ class _PartStatement:
     """ "Part 1", "Part 1 of 2", "(1 of 2)" or "Part 1 and 2" in a name or title."""
 
     start: int
+    #: Behind the first part it names, then behind all of them.
+    first: int
     end: int
     #: The part and how many there are; nothing for several parts.
     numbers: tuple[int, ...]
@@ -958,11 +977,13 @@ def _part_statements(words: Sequence[NameWord]) -> list[_PartStatement]:
             numbers, end = (number.value, count.value), count.end
         if not named and len(numbers) == 1:
             continue
+        first = end
         joined = end < len(words) and words[end].text in _JOINERS
-        if more := _counted(words, end + joined):
+        more = _counted(words, end + joined)
+        if more and _JOINED_GAP_RE.fullmatch(words[end].gap):
             numbers, end = (), more.end
         clear = named or any(mark in word.gap for mark in "([")
-        found.append(_PartStatement(index, end, numbers, clear))
+        found.append(_PartStatement(index, first, end, numbers, clear))
     return found
 
 
@@ -986,23 +1007,19 @@ def _part_words(words: Sequence[NameWord], part: _TitlePart | None) -> set[int]:
     }
 
 
-def _whole_runs(positions: Iterable[int], titles: Iterable[Span]) -> set[int]:
-    """``positions`` without a run a title takes only a part of.
+def _phrase_words(phrases: Iterable[Span], titles: Iterable[Span]) -> set[int]:
+    """The words of ``phrases``, but not of one a title takes only a part of.
 
     "The Full Cast" is not a full-cast production of "The Cast".
     """
 
     of_title = {index for span in titles for index in range(*span)}
-    kept: set[int] = set()
-    run: set[int] = set()
-    for index in sorted(positions):
-        if index - 1 not in run:
-            run = set()
-        run.add(index)
-        kept -= run
-        if not run & of_title or run <= of_title:
-            kept |= run
-    return kept
+    return {
+        index
+        for start, end in phrases
+        if not 0 < len(of_title.intersection(range(start, end))) < end - start
+        for index in range(start, end)
+    }
 
 
 @dataclass(frozen=True, slots=True)

@@ -15,6 +15,7 @@ from enum import Enum
 from ._audiobook_names import name_words
 
 type Words = tuple[str, ...]
+type Span = tuple[int, int]
 
 
 class Production(Enum):
@@ -83,11 +84,11 @@ _GROUPS = frozenset(
 )
 
 
-def stated_productions(words: Words) -> tuple[frozenset[Production], frozenset[int]]:
-    """The productions ``words`` state, and which of the words say so."""
+def stated_productions(words: Words) -> tuple[frozenset[Production], tuple[Span, ...]]:
+    """The productions ``words`` state, and where each phrase stands."""
 
     found: set[Production] = set()
-    covered: set[int] = set()
+    phrases: list[Span] = []
     index = 0
     while index < len(words):
         # The longest phrase first: "radio dramatisation" is not just the latter.
@@ -101,16 +102,16 @@ def stated_productions(words: Words) -> tuple[frozenset[Production], frozenset[i
         while end < len(words) and words[end] in _NOUNS:
             end += 1
         found.add(_PHRASES[phrase])
-        covered.update(range(index, end))
+        phrases.append((index, end))
         index = end
-    return frozenset(found), frozenset(covered)
+    return frozenset(found), tuple(phrases)
 
 
 def only_states_a_production(text: str) -> bool:
     """Whether ``text`` says nothing else, as the narrator "Full Cast" does."""
 
     words = name_words(text)
-    return bool(words) and len(stated_productions(words)[1]) == len(words)
+    return bool(words) and sum(b - a for a, b in stated_productions(words)[1]) == len(words)
 
 
 def without_productions(title: str) -> str:
