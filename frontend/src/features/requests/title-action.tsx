@@ -55,7 +55,9 @@ export function TitleAction({
         </Said>
       )
     }
-    if (!title.requestable) return <Said>{t('requests.inspect.notRequestable')}</Said>
+    if (!title.requestable && !isCompleteHolding(title.holding)) {
+      return <Said>{t('requests.inspect.notRequestable')}</Said>
+    }
     if (isDivided && choice.open.length === 0) {
       return title.parts?.length === 0 && title.holding === null ? (
         <Said>{t('requests.inspect.noParts')}</Said>

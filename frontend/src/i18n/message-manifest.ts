@@ -8022,6 +8022,10 @@ export const messageDescriptors = {
     id: 'requests.spotlight.inspect',
     message: 'Inspect & request',
   }),
+  'requests.spotlight.details': defineMessage({
+    id: 'requests.spotlight.details',
+    message: 'View details',
+  }),
   'requests.spotlight.previous': defineMessage({
     id: 'requests.spotlight.previous',
     message: 'Previous',

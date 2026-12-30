@@ -5110,6 +5110,11 @@ msgstr "Inspect & request"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.details"
+msgstr "View details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.guidance.hostFfprobe"
 msgstr "Install ffmpeg on this host, or set SOLARR_FFPROBE to the path of ffprobe, then run the checks again. Turn file analysis off on Media management if it is not wanted."
 

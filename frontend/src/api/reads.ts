@@ -1529,7 +1529,7 @@ export type RequestCandidate = {
   hasPoster: boolean
   hasBackdrop: boolean
   holding: RequestHolding | null
-  /** Where everyone's active requests for the title stand, if it has any. */
+  /** Where the reader's active requests for the title stand, if it has any. */
   requestStatus: RequestStatus | null
 }
 

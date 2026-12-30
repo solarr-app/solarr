@@ -183,12 +183,12 @@ export function DiscoveryDock({
       <Dock testId="discovery-dock">
         <RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />
         <Button className="shrink-0" onPress={() => setIsOpen(true)}>
-          <Icon className="size-4" name="filter" />
-          {t('requests.filters.title')}
+          <Icon className="size-4 shrink-0" name="filter" />
+          <span className="sr-only min-[24rem]:not-sr-only">{t('requests.filters.title')}</span>
           {active === 0 ? null : (
             <>
               {' '}
-              <span className="flex size-5 items-center justify-center rounded-full bg-accent text-label tabular-nums text-fg-on-accent">
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-label tabular-nums text-fg-on-accent">
                 {active}
               </span>{' '}
               <span className="sr-only">{t('requests.filters.active')}</span>

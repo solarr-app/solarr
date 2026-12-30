@@ -143,7 +143,7 @@ function Episode({ episode }: Readonly<{ episode: RequestablePartItem }>) {
   const { airDate, code, number, overview, runtimeMinutes, title } = episode
   const runtime = runtimeLabel(t, runtimeMinutes)
   return (
-    <li className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-b border-border px-3 py-3 last:border-b-0 @2xl:grid-cols-[4rem_minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-b border-border px-3 py-3 last:border-b-0 @2xl:grid-cols-[minmax(4rem,auto)_minmax(0,1fr)_auto]">
       <span className="row-span-3 pt-px font-mono text-body-sm text-fg-muted @2xl:row-span-2">
         {code}
       </span>

@@ -831,6 +831,28 @@ test('a title that cannot be requested yet is still shown, with no way to ask fo
   expect(screen.queryByText(/left this week/)).toBeNull()
 })
 
+test('a completely held series marked unrequestable does not claim it cannot be requested yet', async () => {
+  showTitle(
+    seriesTitle({
+      holding: { files: 9, items: 9, so_far: false, status: 'available' },
+      parts: [
+        {
+          holding: { files: 9, items: 9, so_far: false, status: 'available' },
+          key: 'season:1',
+          kind: 'season',
+          label: 'Season 1',
+          number: 1,
+        },
+      ],
+      requestable: false,
+      requests: [],
+    }),
+  )
+  expect(await screen.findByRole('heading', { name: /^Severance\b/ })).toBeInTheDocument()
+  expect(screen.queryByText("Can't be requested yet")).toBeNull()
+  expect(screen.queryByRole('button', { name: /Request|Choose/ })).toBeNull()
+})
+
 test('a series with no regular seasons says so', async () => {
   showTitle(seriesTitle({ parts: [], requests: [] }))
   expect(await screen.findByText('No seasons to request yet.')).toBeInTheDocument()

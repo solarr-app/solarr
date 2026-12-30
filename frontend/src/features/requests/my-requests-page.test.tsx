@@ -356,6 +356,24 @@ test('the spotlight turns through titles of the feed by hand, without reading an
   await expectNoAccessibilityViolations(document.body)
 })
 
+test('the spotlight offers only details for a title already held in full', async () => {
+  stubHost({
+    discover: () =>
+      feedPage([
+        candidate('Here', { has_backdrop: true, holding: held('available') }),
+        candidate('NextUp', { has_backdrop: true }),
+      ]),
+  })
+  open()
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  expect(within(spotlight).getByRole('button', { name: 'View details' })).toBeVisible()
+  expect(within(spotlight).queryByRole('button', { name: 'Inspect & request' })).toBeNull()
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
+  expect(within(spotlight).getByRole('button', { name: 'Inspect & request' })).toBeVisible()
+})
+
 test('hiding available titles goes by the title, never by one season', async () => {
   stubHost({
     discover: () =>
