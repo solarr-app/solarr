@@ -529,7 +529,9 @@ The two request route files that Task 11 fills are created here as thin placehol
 
 ### Task 13: Anime goes to its own folder
 
-**Files:** Modify `src/solarr/media/{requesting,tv,movie,audiobook}.py`, `src/solarr/{media_types,request_settings,title_requests,api}.py`, `src/solarr/routes/requests.py`, `packages/cli/src/solarr_cli/{parser,server}.py`, `frontend/src/features/general-page.tsx`, `frontend/src/api/{reads,mutations}.ts`; tests beside them; regenerate OpenAPI, SDK, client and catalogs.
+`main` has been reorganised since Task 12 (ADR-0096); the paths of Tasks 13 and 14 are the new ones.
+
+**Files:** Create `src/solarr/media/tv_anime.py` with its test; modify `src/solarr/media/{requesting,tv,movie,audiobook}.py`, `src/solarr/library/media_types.py`, `src/solarr/requests/{settings,service}.py`, `src/solarr/api/{requests,services}.py`, `packages/cli/src/solarr_cli/{parser,server}.py`, `frontend/src/features/general-page.tsx`, `frontend/src/api/{reads,mutations}.ts`; tests beside them; regenerate OpenAPI, SDK, client and catalogs.
 
 **Interfaces — Produces:**
 ```python
@@ -537,6 +539,10 @@ The two request route files that Task 11 fills are created here as thin placehol
 def request_variant(self, metadata: MetadataResult) -> str | None:
     ...
     # Which of the type's variants a title is, None for an ordinary one.
+
+
+# media/tv_anime.py, shared with #140, which creates the same file on its own branch
+def looks_like_anime(metadata: MetadataResult) -> bool: ...
 
 
 # MediaTypeDescriptor
@@ -560,7 +566,7 @@ def set(
 ```
 
 **Rules:**
-- TV has one variant, `anime`: a series with the genre "Anime", or with the genre "Animation" and Japanese as its original language (`solarr.languages.original_language`). Genres compare without case. Movies and audiobooks have none.
+- TV has one variant, `anime`: a series with the genre "Anime", or with the genre "Animation" and Japanese as its original language (the existing `original_language` helper). Genres compare without case. Movies and audiobooks have none.
 - A variant's folder and profile are each optional. One that is unset, deleted or of another quality domain falls back to the media type's own. A type is set up by its own pair alone; a variant never sets it up nor blocks it.
 - The variant decides only where a **new** title is added. A held title keeps its folder and profile. Limits, statuses and everything a Requester sees are unchanged, and no answer names the variant to them.
 - Core asks the module and never names "anime" or TV. Settings keys: `requests.root_folder.<kind>.<variant>` and `requests.profile.<kind>.<variant>`. An unknown variant is a 422.
