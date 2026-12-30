@@ -14,50 +14,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gates:
-    # Copies of this repository do not spend Actions minutes on it.
+  primary:
     if: github.repository == 'solarr-app/solarr'
+    uses: ./.github/workflows/ci-runner.yml
+    with:
+      shard: 0
+
+  secondary:
+    if: github.repository == 'solarr-app/solarr'
+    uses: ./.github/workflows/ci-runner.yml
+    with:
+      shard: 1
+
+  # Keep the existing required check. A failed dependency must fail it,
+  # even though GitHub would normally skip a dependent job.
+  gates:
+    if: always() && github.repository == 'solarr-app/solarr'
+    needs: [primary, secondary]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # hatch-vcs derives the version from the tags.
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vite.config.ts', 'frontend/**') }}
-          restore-keys: |
-            vite-task-${{ runner.os }}-
-      # Neither the runner image nor uv is pinned in a tracked file: a new one runs the suite again.
-      - id: pytest-key
-        run: |
-          uv_version=$(uv --version | cut -d' ' -f2)
-          fingerprint=$(python3 tools/pytest_fingerprint.py)
-          echo "key=pytest-$ImageOS-$ImageVersion-uv$uv_version-$fingerprint" >> "$GITHUB_OUTPUT"
-      - id: pytest-passed
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .pytest-passed
-          key: ${{ steps.pytest-key.outputs.key }}
-          lookup-only: true
-      # The hook scans the commits Git names on stdin; here, those of the pull request or push.
-      - run: bash tools/git-hooks/pre-push --full <<<"ci $HEAD_SHA ci $BASE_SHA"
+      - name: Require both runners and matching collections
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          SOLARR_HOOK_PYTEST_DOCS_ONLY: ${{ steps.pytest-passed.outputs.cache-hit == 'true' && '1' || '0' }}
-      # Reached only when every gate passed.
-      - if: steps.pytest-passed.outputs.cache-hit != 'true'
+          PRIMARY: ${{ needs.primary.result }}
+          SECONDARY: ${{ needs.secondary.result }}
+          FIRST: ${{ needs.primary.outputs.collection }}
+          SECOND: ${{ needs.secondary.outputs.collection }}
+        run: |
+          [[ "$PRIMARY" == success && "$SECONDARY" == success ]]
+          [[ "$FIRST" == cached || "$FIRST" =~ ^0:[0-9a-f]{64}$ ]]
+          [[ "$SECOND" == cached || "$SECOND" =~ ^1:[0-9a-f]{64}$ ]]
+          # A concurrent run can populate the cache between lookups.
+          if [[ "$FIRST" != cached && "$SECOND" != cached ]]; then
+            [[ "${FIRST#*:}" == "${SECOND#*:}" ]] || { echo "pytest collections differ" >&2; exit 1; }
+          fi
+      # Don't cache a mixed runner-image or uv-version result.
+      - id: marker
+        if: >-
+          needs.primary.outputs.collection != 'cached' &&
+          needs.secondary.outputs.collection != 'cached' &&
+          needs.primary.outputs.key == needs.secondary.outputs.key
         run: touch .pytest-passed
-      - if: steps.pytest-passed.outputs.cache-hit != 'true'
+      - if: steps.marker.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pytest-passed
-          key: ${{ steps.pytest-key.outputs.key }}
+          key: ${{ needs.primary.outputs.key }}

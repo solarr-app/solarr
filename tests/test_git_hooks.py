@@ -134,14 +134,30 @@ def test_hook_stops_at_failed_gate(checkout: Path, failure: str, signalled: bool
     assert "all gates passed" not in result.stdout
 
 
-def test_hook_can_opt_into_parallel_tests(checkout: Path) -> None:
-    result = run_hook(checkout, SOLARR_HOOK_PYTEST_WORKERS="2")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "pytest -q -n 2" in (checkout / "calls").read_text()
+def test_hook_can_split_parallel_tests_across_runners(checkout: Path) -> None:
+    for shard in ("0", "1"):
+        log = checkout / "calls"
+        log.write_text("")
+        result = run_hook(checkout, SOLARR_HOOK_PYTEST_WORKERS="2", SOLARR_HOOK_PYTEST_SHARD=shard)
+        assert result.returncode == 0, result.stdout + result.stderr
+        calls = log.read_text().splitlines()
+        assert [call for call in calls if "pytest" in call] == [
+            f"uv run --no-sync pytest -q -n 2 --solarr-shard {shard}"
+        ]
+        if shard == "0":
+            assert "vp -C frontend run test" in calls
+            assert calls[-1] == "uv build --wheel"
+        else:
+            assert calls[:-1] == [
+                "uv sync --locked",
+                "pnpm install --frozen-lockfile",
+                "vp -C frontend run build",
+                "uv run --no-sync python tools/check_frontend_artifact.py",
+            ]
 
 
 def test_hook_runs_only_the_docs_tests_when_the_rest_already_passed(checkout: Path) -> None:
-    result = run_hook(checkout, SOLARR_HOOK_PYTEST_DOCS_ONLY="1")
+    result = run_hook(checkout, SOLARR_HOOK_PYTEST_DOCS_ONLY="1", SOLARR_HOOK_PYTEST_SHARD="0")
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (checkout / "calls").read_text().splitlines()
     assert [call for call in calls if "pytest" in call] == [
@@ -167,6 +183,13 @@ def test_hook_reruns_only_the_crashed_tests_serially(checkout: Path) -> None:
         "uv build --wheel",
     ]
     assert "a pytest worker crashed" in result.stdout
+
+    # A subtest can fail before that same worker crashes, without a second
+    # FAILED line from its parent. Retrying just the crash would hide it.
+    (checkout / "crash").write_text(CRASH + "SUBFAILED[route] tests/test_x.py::test_x - assert 0\n")
+    result = run_hook(checkout)
+    assert result.returncode == 1
+    assert "rerunning" not in result.stdout
 
 
 def test_hook_fails_when_the_serial_rerun_fails(checkout: Path) -> None:
@@ -201,10 +224,13 @@ def test_hook_does_not_rerun_unless_every_failure_is_a_crash(
     assert "pre-push FAILED: pytest" in result.stdout
 
 
-def test_hook_rejects_invalid_worker_setting_before_running_gates(checkout: Path) -> None:
-    result = run_hook(checkout, SOLARR_HOOK_PYTEST_WORKERS="auto")
-    assert result.returncode != 0
-    assert "SOLARR_HOOK_PYTEST_WORKERS" in result.stderr
+def test_hook_rejects_invalid_parallel_settings_before_running_gates(checkout: Path) -> None:
+    workers = run_hook(checkout, SOLARR_HOOK_PYTEST_WORKERS="auto")
+    assert workers.returncode != 0
+    assert "SOLARR_HOOK_PYTEST_WORKERS" in workers.stderr
+    shard = run_hook(checkout, SOLARR_HOOK_PYTEST_SHARD="2")
+    assert shard.returncode != 0
+    assert "SOLARR_HOOK_PYTEST_SHARD" in shard.stderr
     assert not (checkout / "calls").exists()
 
 

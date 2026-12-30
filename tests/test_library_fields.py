@@ -234,14 +234,13 @@ def test_the_catalog_names_every_field_and_what_the_host_can_do_with_it(seeded: 
     assert list(LIBRARY_FIELD_IDS) == [key for key in fields if key != "title"]
 
 
-@pytest.mark.parametrize("field", list(ORDERS))
 def test_every_sortable_field_orders_the_whole_library_across_pages(
-    seeded: Any, field: str
+    seeded: TestClient, subtests: pytest.Subtests
 ) -> None:
-    ascending, descending = ORDERS[field]
-
-    assert _titles(seeded, field, False) == ascending
-    assert _titles(seeded, field, True) == descending
+    for field, (ascending, descending) in ORDERS.items():
+        with subtests.test(field=field):
+            assert _titles(seeded, field, False) == ascending
+            assert _titles(seeded, field, True) == descending
 
 
 @pytest.mark.parametrize(
