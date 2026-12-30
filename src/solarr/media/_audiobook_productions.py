@@ -47,22 +47,38 @@ _IMPLIED = {
     Production.RADIO: {Production.DRAMATIZED},
 }
 _BRACKET_RE = re.compile(r"\s*[(\[][^()\[\]]*[)\]]")
-#: Credits that name no one person.
+#: Words of a credit that names no one person: a group, a company, two people.
 _GROUPS = frozenset(
     {
         "and",
         "anonymous",
+        "bbc",
         "cast",
+        "company",
+        "con",
         "diverse",
+        "e",
         "ensemble",
+        "et",
+        "mit",
         "multiple",
         "narrators",
         "others",
+        "players",
+        "productions",
+        "radio",
+        "studios",
+        "theater",
+        "theatre",
         "uncredited",
+        "und",
         "unknown",
         "vari",
         "varios",
         "various",
+        "with",
+        "works",
+        "y",
     }
 )
 
@@ -122,10 +138,11 @@ def recorded_productions(
         found |= stated_productions(name_words(text))[0]
     if found:
         return frozenset(found.union(*(_IMPLIED.get(one, set()) for one in found)))
-    if len(narrators) != 1 or any(mark in narrators[0] for mark in ",;&/"):
+    if len(narrators) != 1 or any(mark in narrators[0] for mark in ",;&/+"):
         return None
     words = name_words(narrators[0])
-    return frozenset() if words and not _GROUPS & set(words) else None
+    several = _GROUPS & set(words) or any(word.isdigit() for word in words)
+    return frozenset() if words and not several else None
 
 
 def describe(productions: Iterable[Production]) -> str:

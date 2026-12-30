@@ -29,8 +29,11 @@ type Span = tuple[int, int]
 
 #: Explained only beside the book's own series position.
 _VOLUME_WORDS = frozenset({"book", "vol", "volume"})
-#: "(Part 1 of 2)": the part of a production that is sold in several.
-_PART_RE = re.compile(r"[(\[]\s*(?:part\s+)?(\d+\s+of\s+\d+)\s*[)\]]", re.IGNORECASE)
+#: "(Part 1 of 2)", "(Part One)": the part of a production sold in several.
+_PART_RE = re.compile(
+    r"[(\[](?:[^()\[\]]*\W)??(?:part\s+(?P<part>\w+(?:\s+of\s+\w+)?)|(?P<of>\d+\s+of\s+\d+))\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,7 +243,8 @@ class BookIndex:
         if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
             return "it is abridged" if name.abridged else "it is unabridged"
         productions, _ = stated_productions(_name(name))
-        if productions and indexed.productions == frozenset():
+        # The book's own ASIN outweighs what its credits suggest.
+        if productions and indexed.productions == frozenset() and name.asin not in book.asins:
             return f"it is {describe(productions)}"
         # "Read by Full Cast" names no narrator to compare.
         readers = [stated for stated in name.narrators if not only_states_a_production(stated)]
@@ -262,8 +266,9 @@ class BookIndex:
         if not self._author_named(key, words):
             return "the name does not say who wrote it"
         productions, production_words = stated_productions(words)
+        unknown = productions - (indexed.productions or frozenset())
         doubt = self._production_doubt(key, name)
-        if productions and doubt is not None:
+        if doubt is not None and (unknown or name.asin not in book.asins):
             return doubt
         titles = self._title_runs(key, words)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
@@ -273,6 +278,7 @@ class BookIndex:
         series = [span for phrase in _forms(book.series) for span in _runs(words, phrase)]
         title_spans = [span for spans in titles.values() for span in spans]
         covered = _positions(words, book.series_position) | production_words
+        covered |= _part_words(words, _part(book))
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -285,11 +291,6 @@ class BookIndex:
             return f"the name also says: {' '.join(left)}"
         if name.asin in book.asins:
             return None
-        if doubt is not None:
-            return doubt
-        part = _PART_RE.search(book.titles[0]) if productions else None
-        if part is not None and not _runs(words, name_words(part[1])):
-            return f"the name leaves out: part {part[1]}"
         # "Dune Chronicles" names the series, not the book "Dune".
         others = (*authors, *narrators, *series)
         alone = [
@@ -347,22 +348,27 @@ class BookIndex:
         """Why a person decides whether this is the recording's production.
 
         The name states one the library does not know of, or leaves out the one
-        it does: such a name is mostly the plain reading's.
+        it does: such a name is mostly the plain reading's. Or the recording is
+        one part of a production, and the name does not say which.
         """
 
         indexed = self._books[key]
         words = _name(name)
         stated, _ = stated_productions(words)
         known = indexed.productions or frozenset()
-        if stated:
-            unknown = stated - known
-            if not unknown:
-                return None
+        if unknown := stated - known:
             return f"the library does not say this recording is {describe(unknown)}"
+        part = _part(indexed.book)
+        if known and part and not _part_words(words, part):
+            return f"the name leaves out: part {' '.join(part)}"
         # One of its narrators says which recording it is, unless they wrote it.
-        if not known or any(
-            _significant(person) not in indexed.authors and _full_name_runs(words, person)
-            for person in indexed.narrator_words
+        if (
+            stated
+            or not known
+            or any(
+                _significant(person) not in indexed.authors and _full_name_runs(words, person)
+                for person in indexed.narrator_words
+            )
         ):
             return None
         return f"the name does not say it is {describe(known)}"
@@ -440,6 +446,24 @@ class BookIndex:
 
 def _name(name: ReleaseName) -> Words:
     return tuple(word.text for word in name.words)
+
+
+def _part(book: Book) -> Words:
+    """Which part of a production the title's bracket says a recording is."""
+
+    found = _PART_RE.search(book.titles[0])
+    return () if found is None else name_words(found["part"] or found["of"])
+
+
+def _part_words(words: Words, part: Words) -> set[int]:
+    """The words stating this part: "part" may be left out only of "1 of 2"."""
+
+    found: set[int] = set()
+    for start, end in _runs(words, part) if part else ():
+        named = start > 0 and words[start - 1] == "part"
+        if named or len(part) > 1:
+            found.update(range(start - named, end))
+    return found
 
 
 def _positions(words: Words, position: str) -> set[int]:

@@ -109,7 +109,18 @@ def test_only_the_production_on_record_is_taken_unasked(
     assert _refusal(module, f"Frank Herbert - Dune ({left}) [M4B]") is not None
 
 
-@pytest.mark.parametrize("credit", ["Various", "Cast", "Ann Lee, Ben Ray", "Ann Lee & Ben Ray"])
+@pytest.mark.parametrize(
+    "credit",
+    [
+        "Various",
+        "Cast",
+        "Ann Lee, Ben Ray",
+        "Ann Lee & Ben Ray",
+        "Ann Lee with Ben Ray",
+        "BBC Radio 4",
+        "L.A. Theatre Works",
+    ],
+)
 def test_a_credit_for_more_than_one_person_does_not_make_a_plain_reading(credit: str) -> None:
     module = _module(_recording(narrators=(credit,)))
 
@@ -178,6 +189,46 @@ def test_one_part_of_a_dramatization_must_be_named() -> None:
     assert _refusal(module, f"Frank Herbert - {title} [M4B]") is None
     assert _refusal(module, "Frank Herbert - Dune (GraphicAudio) [M4B]") == (
         "the name leaves out: part 1 of 2"
+    )
+
+
+@pytest.mark.parametrize(
+    "bracket",
+    [
+        "(Part 1) [Dramatized]",
+        "(Part One of Two) (Dramatized)",
+        "(Book 1, Part 1 of 2) [Dramatized]",
+        "(Dramatized Adaptation, Part 1 of 2)",
+        "(1 of 2) [Dramatized]",
+    ],
+)
+def test_a_part_is_known_however_the_title_writes_it(bracket: str) -> None:
+    module = _module(_recording(title=f"Dune {bracket}", narrators=("Ann Lee", "Ben Ray")))
+
+    for name in ("Dune (Dramatized) [M4B]", "Dune read by Ann Lee"):
+        assert "leaves out: part" in (_refusal(module, f"Frank Herbert - {name}") or "")
+
+
+@pytest.mark.parametrize("stated", ["(1 of 2)", "(Part 1 of 2)"])
+@pytest.mark.parametrize("bracket", ["(1 of 2)", "(Part 1 of 2)"])
+def test_a_release_goes_to_the_part_it_names(bracket: str, stated: str) -> None:
+    first = _recording("first", f"Dune {bracket} [Dramatized Adaptation]", publisher=GRAPHIC)
+    second = _recording("second", "Dune (Part 2 of 2) (Dramatized)", publisher=GRAPHIC)
+    module = _module(first, second)
+    name = f"Frank Herbert - Dune {stated} (GraphicAudio) [M4B]"
+
+    assert _discovered(module, name) == ["first"]
+    assert _refusal(module, name, "first") is None
+    assert _refusal(module, name, "second") == "the name leaves out: part 2 of 2"
+
+
+def test_the_books_own_asin_leaves_a_stated_production_to_a_person() -> None:
+    module = _module(_recording(asin="B0DRAMA001"))
+    name = "Frank Herbert - Dune (Full Cast) B0DRAMA001 [M4B]"
+
+    assert _mismatch(module, name) is None
+    assert _refusal(module, name) == (
+        "the library does not say this recording is a full-cast production"
     )
 
 

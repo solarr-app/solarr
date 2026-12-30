@@ -44,15 +44,16 @@ A release found by searching for a book must state that book's title or ASIN.
 - **Dramatized and full-cast productions**, as
   [ADR-0089](0089-audiobook-media-model-and-first-party-types.md) derives them.
   A name that states one contradicts a plain reading, and is refused also for a
-  person. It explains the words only for a recording known to be that
-  production: GraphicAudio is also dramatized and full-cast, a radio drama is
-  also dramatized, and nothing else follows from another. For any other recording
-  a person decides. So does a person when the name of a release
-  states no production and the recording is known to be one, since such a name is mostly the
-  plain reading's; one of its narrators in full, or its ASIN, settles it. A
-  dramatization sold in parts needs its part in the name. A second recording that
-  fails these rules does not count as fitting as well, so of two the release goes to the
-  right one.
+  person, unless it states the recording's own ASIN. It explains the words only
+  for a recording known to be that production: GraphicAudio is also dramatized
+  and full-cast, a radio drama is also dramatized, and nothing else follows from
+  another. For any other recording a person decides.
+  - A name that states no production is not taken unasked for a recording known
+    to be one, since such a name is mostly the plain reading's. One of its
+    narrators in full, or its ASIN, settles it.
+  - A dramatization sold in parts needs its part in the name, or its ASIN.
+  - A second recording that fails these rules does not count as fitting as well,
+    so of two the release goes to the right one.
 - **A person may overrule** what only the strict rules refuse.
 
 ### What counts as a whole book
