@@ -37,7 +37,7 @@ from solarr.transaction import holds_uncommitted, store_session
 from solarr_parser import InterpretationShape, normalize_title
 
 from .generation import CATALOG, TARGET_REVISIONS, changed_targets, read_generation
-from .metadata import alternate_titles
+from .metadata import alternate_titles, publishers
 from .projection import (
     EPISODE,
     MOVIE,
@@ -1045,6 +1045,7 @@ class LibraryStore:
             ).all()
         )
         alternates = alternate_titles(session, owner, select(TargetRow.target_key).where(selected))
+        published = publishers(session, owner, select(TargetRow.target_key).where(selected))
         records: list[tuple[int, AudiobookRecord]] = []
         for row in targets:
             target = LibraryTarget(owner, row.target_key)
@@ -1080,6 +1081,7 @@ class LibraryStore:
                         asin=default.audible_asin,
                         abridged=default.abridged,
                         release_date=default.release_date,
+                        publisher=published.get(row.target_key, ""),
                     ),
                 )
             )

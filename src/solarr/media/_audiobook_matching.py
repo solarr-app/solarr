@@ -23,6 +23,14 @@ from ._audiobook_names import (
     read_release_name,
     written_words,
 )
+from ._audiobook_productions import (
+    Production,
+    describe,
+    only_states_a_production,
+    recorded_productions,
+    stated_productions,
+    without_productions,
+)
 from ._audiobook_verification import _duration, _length_doubt
 
 type Words = tuple[str, ...]
@@ -97,6 +105,10 @@ _RANGE_GAP_RE = re.compile(r"\s*[-–—&]\s*")
 # ``Book 1 - 3 hours`` is no range.
 _CLOSE_RANGE_GAP_RE = re.compile(r"[-–—]|\s*&\s*")
 _NUMBER_SIGN_GAP_RE = re.compile(r"[\s._#-]*")
+_TITLE_BRACKET_RE = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+#: "Part 1, 2" is two parts; a bracket between them starts something else.
+_JOINED_GAP_RE = re.compile(r"[^()\[\]{}]*")
+_JOINERS = frozenset({"and", "to", "through", "thru"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +125,7 @@ class Book:
     language: str
     abridged: bool | None
     years: frozenset[int]
+    publisher: str = ""
     runtime_minutes: int | None = None
 
 
@@ -129,6 +142,17 @@ def _forms(text: str) -> set[Words]:
     return {words, _without_the(words)} if words else set()
 
 
+def _heads(titles: Iterable[str]) -> list[tuple[str, str]]:
+    """Each title and what stands before its bracket, without its production."""
+
+    found: list[tuple[str, str]] = []
+    for title in map(without_productions, titles):
+        head = title.split("(", 1)[0]
+        before, _, bracket = head.partition("[")
+        found.append((title, before if stated_productions(name_words(bracket))[0] else head))
+    return found
+
+
 def _bindings(titles: Iterable[str]) -> tuple[frozenset[Words], dict[Words, str]]:
     """The phrases that name a book by these titles.
 
@@ -138,8 +162,7 @@ def _bindings(titles: Iterable[str]) -> tuple[frozenset[Words], dict[Words, str]
 
     whole: set[Words] = set()
     short: dict[Words, str] = {}
-    for title in titles:
-        head = title.split("(", 1)[0]
+    for title, head in _heads(titles):
         whole |= _forms(title) | _forms(head)
         start, _, subtitle = head.partition(":")
         if left := " ".join(name_words(subtitle)):
@@ -152,8 +175,7 @@ def _numbered_bindings(titles: Iterable[str], bindings: Iterable[Words]) -> dict
 
     known = frozenset(bindings)
     found: dict[Words, _Numbered] = {}
-    for title in titles:
-        head = title.split("(", 1)[0]
+    for title, head in _heads(titles):
         for part in (title, head, head.partition(":")[0]):
             words = _phrase(part)
             if words in known and (numbered := _numbered(part)):
@@ -322,6 +344,8 @@ class _Indexed:
     authors: frozenset[frozenset[str]]
     author_words: tuple[Words, ...]
     narrator_words: tuple[Words, ...]
+    #: Empty for a plain reading, ``None`` when nothing on record says.
+    productions: frozenset[Production] | None
     #: The bindings that hold a number, by how they are found however it is written.
     numbered: dict[Words, _Numbered]
 
@@ -344,6 +368,7 @@ class BookIndex:
                 frozenset(significant for w in author_words if (significant := _significant(w))),
                 author_words,
                 tuple(map(name_words, book.narrators)),
+                recorded_productions(book.titles, book.publisher, book.narrators),
                 numbered := _numbered_bindings(book.titles, bindings),
             )
             for binding in bindings:
@@ -375,6 +400,10 @@ class BookIndex:
                 found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
                 found = {key for key in found if self.mismatch(key, name) is None}
+                # Only for one that is taken: else a person would not see the rest.
+                fitting = {key for key in found if self._doubt(key, name) is None}
+                if any(self.refusal(key, name) is None for key in fitting):
+                    found = fitting
         return tuple(key for key in self._books if key in found)
 
     def has_asin(self, asin: str) -> bool:
@@ -386,14 +415,35 @@ class BookIndex:
         return name.asin in self._books[key].book.asins or bool(self._title_runs(key, name))
 
     def mismatch(self, key: str, name: ReleaseName) -> str | None:
+        return self._contradiction(key, name) or self._not_this_production(key, name)
+
+    def _not_this_production(self, key: str, name: ReleaseName) -> str | None:
+        """Whether the name states a production and this is a plain reading."""
+
+        indexed = self._books[key]
+        productions, _ = stated_productions(_name(name))
+        # The book's own ASIN outweighs what its credits suggest.
+        if (
+            productions
+            and indexed.productions == frozenset()
+            and name.asin not in indexed.book.asins
+        ):
+            return f"it is {describe(productions)}"
+        return None
+
+    def _contradiction(self, key: str, name: ReleaseName) -> str | None:
+        """How the name contradicts this recording in anything but its production."""
+
         indexed = self._books[key]
         book = indexed.book
         if name.asin in self._asins and name.asin not in book.asins:
             return "it states the ASIN of another recording"
         if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
             return "it is abridged" if name.abridged else "it is unabridged"
-        if name.narrators and book.narrators and not self._narrator_shared(indexed, name):
-            return f"it is read by {', '.join(name.narrators)}"
+        # "Read by Full Cast" names no narrator to compare.
+        readers = [stated for stated in name.narrators if not only_states_a_production(stated)]
+        if readers and book.narrators and not self._narrator_shared(indexed, name):
+            return f"it is read by {', '.join(readers)}"
         # As above, a recording with no narrator on record is contradicted by none.
         named = self._named_recordings(key, name) if book.narrators else {}
         if named and key not in named:
@@ -412,6 +462,11 @@ class BookIndex:
             return disagreement
         if not self._author_named(key, name) and not self._author_stated(key, name):
             return "the name does not say who wrote it"
+        productions, production_words = stated_productions(words)
+        unknown = productions - (indexed.productions or frozenset())
+        doubt = self._production_doubt(key, name)
+        if doubt is not None and (unknown or name.asin not in book.asins):
+            return doubt
         titles = self._title_runs(key, name)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
         authors += [
@@ -425,6 +480,8 @@ class BookIndex:
         covered = _positions(words, book.series_position)
         covered |= _written_positions(name.words, book.series_position, title_spans, series)
         positioned = bool(covered) and not _in_range(name.words, covered)
+        covered |= _phrase_words(production_words, title_spans)
+        covered |= _part_words(name.words, _part(book))
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -445,6 +502,8 @@ class BookIndex:
             if found := _one_part(name.words, left):
                 return f"it is only one part of the book: {_quoted(name.words, found)}"
             return f"the name also says: {' '.join(words[index] for index in left)}"
+        if (other := self._other_part(key, name)) is not None:
+            return other
         if name.asin in book.asins:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
@@ -493,7 +552,8 @@ class BookIndex:
         """Where a book's titles stand, as written or with a number written differently.
 
         A title may hold a whole running time ("24 Hours") but not end inside
-        one: "The Chosen [1 hr 5 min]" is not "The Chosen One".
+        one: "The Chosen [1 hr 5 min]" is not "The Chosen One". The same goes for
+        a stated part: "Rocky (2 of 2)" is not "Rocky II".
         """
 
         titles = self._written_runs(key, _name(name))
@@ -508,14 +568,17 @@ class BookIndex:
                 ]
                 if spans:
                     titles[binding] = [*titles.get(binding, ()), *spans]
-        if name.runtime is None:
-            return titles
-        first, last = name.runtime.words
+        whole = [(one.start, one.first) for one in _part_statements(name.words)]
+        if name.runtime is not None:
+            whole.append(name.runtime.words)
         outside = {
             binding: [
                 (start, end)
                 for start, end in spans
-                if end <= first or last <= start or (start <= first and last <= end)
+                if all(
+                    end <= first or last <= start or (start <= first and last <= end)
+                    for first, last in whole
+                )
             ]
             for binding, spans in titles.items()
         }
@@ -547,8 +610,10 @@ class BookIndex:
         if own is None or own[1]:
             return False
         namesakes = self._namesakes(key, self._title_runs(key, name))
+        # Which production of the other book the library has does not say which
+        # book the name means: a dramatization of it may well exist.
         return any(
-            standing >= own[0] and self.mismatch(other, name) is None
+            standing >= own[0] and self._contradiction(other, name) is None
             for other in self._candidates(name) - {key} - namesakes
             if (
                 self._books[other].authors & self._books[key].authors
@@ -635,6 +700,7 @@ class BookIndex:
             or self.mismatch(key, read) is not None
             or (read.asin is not None and read.asin not in indexed.book.asins)
             or self._numbered_rival(key, read)
+            or self._other_part(key, read) is not None
         ):
             return False
         words = _name(read)
@@ -656,6 +722,10 @@ class BookIndex:
             return False
         covered = _positions(words, indexed.book.series_position)
         covered |= _written_positions(read.words, indexed.book.series_position, titles, series)
+        covered |= _part_words(read.words, _part(indexed.book))
+        productions, production_words = stated_productions(words)
+        if productions <= (indexed.productions or frozenset()):
+            covered |= _phrase_words(production_words, titles)
         for start, end in (*titles, *others):
             covered.update(range(start, end))
         years = {str(year) for year in indexed.book.years}
@@ -697,6 +767,67 @@ class BookIndex:
             for person in narrators
         )
 
+    def _other_part(self, key: str, name: ReleaseName) -> str | None:
+        """Whether the name states a part that is neither the recording's nor in its title."""
+
+        part = _part(self._books[key].book)
+        book = self._books[key].book
+        titles = [span for spans in self._title_runs(key, name).values() for span in spans]
+        series = [span for form in _forms(book.series) for span in _runs(_name(name), form)]
+        behind_series = {end for _, end in series} - {end for _, end in titles}
+        for one in _part_statements(name.words):
+            if (part and one.states(part)) or any(
+                start <= one.start and one.end <= end for start, end in (*titles, *series)
+            ):
+                continue
+            # "Saga 2 of 6" counts the series, as "Book 2 of 6" does.
+            if (
+                one.start in behind_series
+                and name.words[one.start].text not in {"part", "pt"}
+                and [str(number) for number in one.numbers[:1]]
+                == [book.series_position.lstrip("0")]
+            ):
+                continue
+            stated = _quoted(name.words, (one.start, one.end))
+            if not one.numbers:
+                return f"it holds several parts: {stated}"
+            return f"it is only one part of the book: {stated}"
+        return None
+
+    def _doubt(self, key: str, name: ReleaseName) -> str | None:
+        return self._production_doubt(key, name) or self._other_part(key, name)
+
+    def _production_doubt(self, key: str, name: ReleaseName) -> str | None:
+        """Why a person decides whether this is the recording's production.
+
+        The name states one the library does not know of, or leaves out the one
+        it does: such a name is mostly the plain reading's. Or the recording is
+        one part of a production, and the name does not say which.
+        """
+
+        indexed = self._books[key]
+        words = _name(name)
+        stated, _ = stated_productions(words)
+        known = indexed.productions or frozenset()
+        if unknown := stated - known:
+            return f"the library does not say this recording is {describe(unknown)}"
+        part = _part(indexed.book)
+        if known and part and not _part_words(name.words, part):
+            return f"the name leaves out: part {part.written}"
+        if stated or not known:
+            return None
+        # One of its narrators in full says which recording it is, unless they
+        # wrote it or the words are the title's.
+        titles = [span for spans in self._title_runs(key, name).values() for span in spans]
+        if any(
+            len(person) > 1
+            and _significant(person) not in indexed.authors
+            and any(not _overlaps(span, titles) for span in _full_name_runs(words, person))
+            for person in indexed.narrator_words
+        ):
+            return None
+        return f"the name does not say it is {describe(known)}"
+
     def _runtime_mismatch(self, indexed: _Indexed, name: ReleaseName) -> str | None:
         """Whether the check of the finished download would refuse the stated length."""
 
@@ -719,7 +850,10 @@ class BookIndex:
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""
 
-        return any(self.mismatch(other, name) is None for other in self._namesakes(key, titles))
+        return any(
+            self.mismatch(other, name) is None and self._doubt(other, name) is None
+            for other in self._namesakes(key, titles)
+        )
 
     def _namesakes(self, key: str, titles: dict[Words, list[Span]]) -> set[str]:
         """The other recordings by this author of the title the name gives."""
@@ -772,6 +906,8 @@ class BookIndex:
                 for narrator, person in zip(
                     self._books[one].book.narrators, self._books[one].narrator_words, strict=True
                 )
+                # "Full Cast" is a production, compared as one.
+                if not only_states_a_production(narrator)
                 for span in _full_name_runs(words, person)
                 if not _overlaps(span, taken)
             }
@@ -787,6 +923,103 @@ class BookIndex:
 
 def _name(name: ReleaseName) -> Words:
     return tuple(word.text for word in name.words)
+
+
+@dataclass(frozen=True, slots=True)
+class _PartStatement:
+    """ "Part 1", "Part 1 of 2", "(1 of 2)" or "Part 1 and 2" in a name or title."""
+
+    start: int
+    #: Behind the first part it names, then behind all of them.
+    first: int
+    end: int
+    #: The part and how many there are; nothing for several parts.
+    numbers: tuple[int, ...]
+    #: "1 of 2" without "part" or a bracket may count a series.
+    clear: bool
+
+    def states(self, part: _TitlePart) -> bool:
+        """Whether this is that part; the count may be left out of the title."""
+
+        return (
+            self.clear and bool(self.numbers) and part.numbers in (self.numbers, self.numbers[:1])
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _TitlePart:
+    """Which part of a production a recording is, as its title's bracket says."""
+
+    numbers: tuple[int, ...]
+    written: str
+
+
+def _part_statements(words: Sequence[NameWord]) -> list[_PartStatement]:
+    """Where a name says which part it is, read whole.
+
+    Its numbers are the title's or the series' only together with the rest:
+    "Rocky (2 of 2)" is not "Rocky II".
+    """
+
+    found: list[_PartStatement] = []
+    for index, word in enumerate(words):
+        named = word.text in {"part", "pt"}
+        number = _counted(words, index + named)
+        if number is None or (
+            not named and index and words[index - 1].text in {"part", "pt", *_VOLUME_WORDS}
+        ):
+            continue
+        numbers, end = (number.value,), number.end
+        of = end < len(words) and words[end].text == "of"
+        if (of or (end < len(words) and "/" in words[end].gap)) and (
+            count := _counted(words, end + of)
+        ):
+            numbers, end = (number.value, count.value), count.end
+        if not named and len(numbers) == 1:
+            continue
+        first = end
+        joined = end < len(words) and words[end].text in _JOINERS
+        more = _counted(words, end + joined)
+        if more and _JOINED_GAP_RE.fullmatch(words[end].gap):
+            numbers, end = (), more.end
+        clear = named or any(mark in word.gap for mark in "([")
+        found.append(_PartStatement(index, first, end, numbers, clear))
+    return found
+
+
+def _part(book: Book) -> _TitlePart | None:
+    for bracket in _TITLE_BRACKET_RE.findall(book.titles[0]):
+        words = written_words(bracket)
+        for one in _part_statements(words):
+            named = words[one.start].text in {"part", "pt"}
+            return _TitlePart(one.numbers, _quoted(words, (one.start + named, one.end)))
+    return None
+
+
+def _part_words(words: Sequence[NameWord], part: _TitlePart | None) -> set[int]:
+    """The words stating this part."""
+
+    return {
+        index
+        for one in _part_statements(words)
+        if part and one.states(part)
+        for index in range(one.start, one.end)
+    }
+
+
+def _phrase_words(phrases: Iterable[Span], titles: Iterable[Span]) -> set[int]:
+    """The words of ``phrases``, but not of one a title takes only a part of.
+
+    "The Full Cast" is not a full-cast production of "The Cast".
+    """
+
+    of_title = {index for span in titles for index in range(*span)}
+    return {
+        index
+        for start, end in phrases
+        if not 0 < len(of_title.intersection(range(start, end))) < end - start
+        for index in range(start, end)
+    }
 
 
 @dataclass(frozen=True, slots=True)

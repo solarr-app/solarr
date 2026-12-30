@@ -2,7 +2,8 @@
 
 - Status: accepted; implemented
 - Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading");
-  2026-12-29, what an indexer states beside the name ("Matching")
+  2026-12-29, what an indexer states beside the name, and dramatized and full-cast
+  productions ("Matching")
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -49,6 +50,28 @@ position, fits as well.
   left out, an ASIN that is not the book's refuses, and so does a second
   recording in the library that fits as well. An ASIN of the book itself stands
   in for the rules on the title's standing, its subtitle and a second recording.
+- **Dramatized and full-cast productions**, as
+  [ADR-0089](0089-audiobook-media-model-and-first-party-types.md) derives them.
+  A name that states one contradicts a plain reading, and is refused also for a
+  person, unless it states the recording's own ASIN. It explains the words only
+  for a recording known to be that production: GraphicAudio is also dramatized
+  and full-cast, a radio drama is also dramatized, and nothing else follows from
+  another. For any other recording a person decides.
+  - A name that states no production is not taken unasked for a recording known
+    to be one, since such a name is mostly the plain reading's. One of its
+    narrators in full, or its ASIN, settles it.
+  - A dramatization sold in parts needs its part in the name, or its ASIN.
+  - "Part 1", "1 of 2" and "Part 1 and 2" are read whole, for any recording. A
+    numbered title or the series position never explains only some of it:
+    "Rocky (2 of 2)" is half of "Rocky", not "Rocky II".
+  - A title the indexer states may name the production and its part too. It
+    agrees only when the recording is that production, and never states it for
+    the name.
+  - That the library's recording of another book is a plain reading does not rule
+    that book out where a title fits only by its number: "The Chosen 1
+    (GraphicAudio)" may be a dramatization the library lacks.
+  - A second recording that fails these rules does not count as fitting as well,
+    so of two the release goes to the right one.
 - **A person may overrule** what only the strict rules refuse.
 - **What the indexer states beside the name** (`Release.author`, `book_title`,
   `languages`) is evidence of its own. A stated author stands in for one the name
