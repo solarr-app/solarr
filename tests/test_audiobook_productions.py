@@ -10,14 +10,29 @@ import pytest
 
 from solarr.host import WriteCoordinator
 from solarr.library_writes import LibraryWriteService
-from solarr.media import AudiobookRecord
+from solarr.media import AudiobookModule, AudiobookRecord
 from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.storage import LibraryStore, QualityProfileStore
 
-from .test_audiobook_matching import _book, _discovered, _mismatch, _module, _refusal
+from .test_audiobook_matching import (
+    _book,
+    _discovered,
+    _mismatch,
+    _module,
+    _offered,
+    _refusal,
+    _running,
+)
 from .test_library_writes import _audiobook_result, _engine
 
 GRAPHIC = "GraphicAudio"
+
+
+def _with_stated_title(
+    module: AudiobookModule, name: str, key: str = "dune", *, title: str
+) -> str | None:
+    mismatch, refusal = _offered(module, name, key=key, title=title)
+    return mismatch or refusal
 
 
 def _recording(
@@ -233,15 +248,142 @@ def test_the_books_own_asin_leaves_a_stated_production_to_a_person() -> None:
 
 
 def test_every_other_word_still_needs_an_explanation() -> None:
-    name = "Frank Herbert - Dune (Dramatized Adaptation) Omnibus [M4B]"
+    name = "Frank Herbert - Dune (Dramatized Adaptation) Remix [M4B]"
 
-    assert _refusal(_module(DRAMATIZED), name, "drama") == "the name also says: omnibus"
+    assert _refusal(_module(DRAMATIZED), name, "drama") == "the name also says: remix"
 
 
 def test_a_search_leaves_out_a_bracketed_production() -> None:
     module = _module(DRAMATIZED)
 
     assert module.search_query(module.expand(DRAMATIZED.target)) == "Frank Herbert Dune"
+
+
+@pytest.mark.parametrize(
+    ("record", "title", "agrees"),
+    [
+        (PLAIN, "Dune", True),
+        (PLAIN, "Dune (Dramatized)", False),
+        (UNKNOWN, "Dune (Full Cast)", False),
+    ],
+)
+def test_a_stated_title_that_names_a_production_contradicts_a_plain_name(
+    record: AudiobookRecord, title: str, agrees: bool
+) -> None:
+    decided = _with_stated_title(_module(record), "Frank Herbert - Dune [M4B]", title=title)
+
+    assert decided == (None if agrees else f"the indexer calls it {title}")
+
+
+@pytest.mark.parametrize(
+    ("title", "agrees"),
+    [
+        ("Dune", True),
+        ("Dune [Dramatized Adaptation]", True),
+        ("Dune (Part 1 of 2) (GraphicAudio)", True),
+        ("Dune (Part 2 of 2) (GraphicAudio)", False),
+        ("Dune (Radio Drama)", False),
+    ],
+)
+def test_a_stated_title_must_fit_the_production_and_its_part(title: str, agrees: bool) -> None:
+    module = _module(_recording(title="Dune (Part 1 of 2) [Dramatized]", publisher=GRAPHIC))
+    name = "Frank Herbert - Dune (Part 1 of 2) (GraphicAudio) [M4B]"
+
+    assert (_with_stated_title(module, name, title=title) is None) is agrees
+
+
+def test_a_stated_title_does_not_state_the_production_for_the_name() -> None:
+    name = "Frank Herbert - Dune [M4B]"
+
+    assert "does not say it is" in (
+        _with_stated_title(_module(DRAMATIZED), name, "drama", title="Dune (Dramatized)") or ""
+    )
+
+
+def test_a_plain_name_with_a_dramatized_stated_title_is_taken_for_neither_of_two() -> None:
+    module = _module(PLAIN, DRAMATIZED)
+
+    for key in ("dune", "drama"):
+        assert (
+            _with_stated_title(module, "Frank Herbert - Dune", key, title="Dune (Dramatized)")
+            is not None
+        )
+
+
+@pytest.mark.parametrize(
+    "stated",
+    ["Part [1 hr 5 min]", "Part 1 & 2", "Part 1 and 2", "Part 1-2", "Book 1 of 2", "CD 1 of 2"],
+)
+def test_another_number_does_not_state_the_part(stated: str) -> None:
+    for bracket in ("(Part 1 of 2)", "(Part 1)"):
+        record = _recording(title=f"Dune {bracket} (Dramatized)", publisher=GRAPHIC)
+        record = replace(record, series="Dune Chronicles", series_position="1")
+        assert (
+            _refusal(_module(record), f"Frank Herbert - Dune (GraphicAudio) {stated}") is not None
+        )
+
+
+@pytest.mark.parametrize("stated", ["Part One of Two", "Part I of II", "Part 1 of 2"])
+def test_a_part_may_be_numbered_in_any_way(stated: str) -> None:
+    module = _module(_recording(title="Dune (Part 1 of 2) (Dramatized)", publisher=GRAPHIC))
+
+    assert _refusal(module, f"Frank Herbert - Dune ({stated}) (GraphicAudio) [M4B]") is None
+
+
+def test_the_running_time_does_not_stand_in_for_the_production() -> None:
+    module = _module(_running(PLAIN, 1262), _running(DRAMATIZED, 420))
+    plain, acted = "Frank Herbert - Dune [21h 2m]", "Frank Herbert - Dune [7h 0m]"
+
+    assert _discovered(module, plain) == ["dune"]
+    assert _refusal(module, plain) is None
+    assert _mismatch(module, acted) is not None
+    assert _refusal(module, acted, "drama") is not None
+    assert _refusal(module, f"{acted} (GraphicAudio)", "drama") is not None
+    assert _refusal(module, f"{acted} (Dramatized)", "drama") is None
+
+
+def test_a_numbered_title_loses_its_production_bracket_too() -> None:
+    module = _module(_recording(title="Dune 2 [Dramatized Adaptation]", narrators=("Full Cast",)))
+
+    for number in ("2", "II", "Two"):
+        assert _refusal(module, f"Frank Herbert - Dune {number} (Full Cast) [M4B]") is None
+
+
+@pytest.mark.parametrize("narrators", [("Ann Lee",), ("Ann Lee", "Ben Ray")])
+def test_a_production_of_the_first_book_is_not_the_numbered_title(
+    narrators: tuple[str, ...],
+) -> None:
+    """The library having a plain "The Chosen" does not rule its dramatization out."""
+
+    first = replace(
+        _recording("first", "The Chosen", narrators=narrators), series="Chosen", series_position="1"
+    )
+    module = _module(first, _recording("one", "The Chosen One", publisher=GRAPHIC))
+    name = "Frank Herbert - The Chosen 1 (GraphicAudio) [M4B]"
+
+    assert "another book" in (_refusal(module, name, "one") or "")
+    assert "one" not in _discovered(module, name)
+    spelled = "Frank Herbert - The Chosen One (GraphicAudio) [M4B]"
+    assert _refusal(module, spelled, "one") is None
+
+
+def test_a_narrator_inside_the_title_does_not_state_the_production() -> None:
+    module = _module(
+        _recording(
+            title="Paul Atreides Speaks", narrators=("Paul Atreides", "Ann Lee"), publisher=GRAPHIC
+        )
+    )
+
+    assert _refusal(module, "Frank Herbert - Paul Atreides Speaks [M4B]") is not None
+    assert _refusal(module, "Frank Herbert - Paul Atreides Speaks {Ann Lee} [M4B]") is None
+
+
+@pytest.mark.parametrize("credit", ["performed by Full Cast", "- Narrator: Full Cast"])
+def test_every_credit_may_name_a_full_cast(credit: str) -> None:
+    name = f"Frank Herbert's Dune {credit}"
+
+    assert _refusal(_module(DRAMATIZED), name, "drama") is None
+    assert _mismatch(_module(PLAIN), name) == "it is a full-cast production"
 
 
 def test_a_refresh_that_states_the_publisher_tells_the_production(tmp_path: Path) -> None:

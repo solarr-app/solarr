@@ -189,6 +189,9 @@ that kind is switched off:
 ```python
 ConfigField("audiobook_categories", False, label="Audiobook categories", media_kind="audiobook")
 ```
+A `Release` may also carry what the indexer states apart from the name: `author`,
+`book_title` and `languages`. Solarr matches audiobooks by them, so pass them on only
+as the indexer gives them, never read from the name.
 
 ### Notifiers and media kinds
 
