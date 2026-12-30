@@ -90,6 +90,12 @@ class Release:
     ``categories`` lists Newznab/Torznab positive integer category IDs the
     indexer reported for the release, deduplicated in order; empty when the
     indexer did not state any (additive, contract version 1).
+
+    ``author``, ``book_title`` and ``languages`` are what the indexer states of
+    the release apart from its name, as it spells them: ``author`` may name
+    several people separated by commas, and ``languages`` holds one name or
+    code per entry. Blank or empty when it states none (additive, contract
+    version 1).
     """
 
     title: str
@@ -101,6 +107,9 @@ class Release:
     peers: int | None = field(default=None, kw_only=True)
     published: datetime | None = field(default=None, kw_only=True)
     categories: tuple[int, ...] = field(default=(), kw_only=True)
+    author: str = field(default="", kw_only=True)
+    book_title: str = field(default="", kw_only=True)
+    languages: tuple[str, ...] = field(default=(), kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.title, "release title")
@@ -120,6 +129,12 @@ class Release:
                 raise ValueError("release categories must be positive integers")
         if self.categories:
             object.__setattr__(self, "categories", tuple(dict.fromkeys(self.categories)))
+        if not isinstance(self.languages, tuple):
+            raise TypeError("release languages must be a tuple of strings")
+        object.__setattr__(self, "author", self.author.strip())
+        object.__setattr__(self, "book_title", self.book_title.strip())
+        stripped = (language.strip() for language in self.languages)
+        object.__setattr__(self, "languages", tuple(dict.fromkeys(filter(None, stripped))))
 
 
 class Indexer(Protocol):

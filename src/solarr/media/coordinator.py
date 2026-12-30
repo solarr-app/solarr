@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
+from solarr_plugin_api import Release
+
 from .claims import (
     LibraryTarget,
     MediaClaim,
@@ -13,7 +15,7 @@ from .claims import (
     TargetEvaluation,
     TargetProvenance,
 )
-from .reader import ReleaseReader, ReleaseReading, TitleInheritingReader
+from .reader import OfferReader, ReleaseReader, ReleaseReading, TitleInheritingReader
 
 NeutralReader = Callable[[ReleaseReader, str], tuple[ReleaseReading, ...]]
 ContextReader = Callable[[ReleaseReader, str, object], tuple[ReleaseReading, ...]]
@@ -52,6 +54,14 @@ def _with_grabbed(
     return reader.inherit_title(readings, grabbed)
 
 
+def _with_offer(
+    reader: ReleaseReader, readings: tuple[ReleaseReading, ...], offered: Release | None
+) -> tuple[ReleaseReading, ...]:
+    if offered is None or not isinstance(reader, OfferReader):
+        return readings
+    return reader.with_offer(readings, offered)
+
+
 class ClaimCoordinator:
     """Route opaque targets to their owners and preserve every valid claim."""
 
@@ -81,12 +91,21 @@ class ClaimCoordinator:
         *,
         scope: tuple[LibraryTarget, ...] = (),
         categories: tuple[int, ...] = (),
+        offered: Release | None = None,
     ) -> frozenset[MediaClaim]:
+        """The claims a release name reads as.
+
+        ``offered`` is the release as the indexer returned it, for a reader
+        that uses what is stated beside the name.
+        """
+
         return self._resolve(
             release_value,
             scope,
-            lambda reader, value: reader.parse_candidates(value),
-            lambda reader, value, context: reader.parse_with_context(value, context),
+            lambda reader, value: _with_offer(reader, reader.parse_candidates(value), offered),
+            lambda reader, value, context: _with_offer(
+                reader, reader.parse_with_context(value, context), offered
+            ),
             lambda reader, value: reader.fallback_candidates(value),
             allowed_domains=frozenset() if scope else self._matched_domains(categories),
         )

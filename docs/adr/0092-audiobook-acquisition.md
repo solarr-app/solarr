@@ -1,7 +1,8 @@
 # ADR-0092: audiobook acquisition
 
 - Status: accepted; implemented
-- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading")
+- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading");
+  2026-12-29, what an indexer states beside the name ("Matching")
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -49,6 +50,14 @@ position, fits as well.
   recording in the library that fits as well. An ASIN of the book itself stands
   in for the rules on the title's standing, its subtitle and a second recording.
 - **A person may overrule** what only the strict rules refuse.
+- **What the indexer states beside the name** (`Release.author`, `book_title`,
+  `languages`) is evidence of its own. A stated author stands in for one the name
+  leaves out, in a search and in the feed. A stated language counts as one in the
+  name does. A stated title never stands in for the name's: it only confirms or
+  contradicts. The release needs a person when the stated author is not one of
+  the book's, when the stated title is another or says more than the book's, and
+  when name and indexer state different languages, whichever of them is right.
+  These values are not stored with a grab, so nothing after it relies on them.
 
 ### What counts as a whole book
 

@@ -20,6 +20,7 @@ from ._audiobook_names import (
     ReleaseName,
     name_parts,
     name_words,
+    read_release_name,
     written_words,
 )
 from ._audiobook_verification import _duration, _length_doubt
@@ -264,6 +265,53 @@ def _fits(stated: str, own: Words) -> bool:
     return agree or not rest
 
 
+#: Between the people an indexer credits. A comma may also stand inside a name.
+_CREDIT_GAP_RE = re.compile(r"[;&/|]|\band\b", re.IGNORECASE)
+
+
+def _people(stated: str, person: Words) -> list[str]:
+    """The people an indexer lists, each first name first, to look for ``person`` among.
+
+    "Herbert, Brian, Anderson, Kevin J." is two. A lone word beside others may
+    be half a name, so it is listed only when it is all of ``person``.
+    """
+
+    found: list[str] = []
+    for group in _CREDIT_GAP_RE.split(stated):
+        parts = [part for part in group.split(",") if name_words(part)]
+        words = {word for part in parts for word in name_words(part)}
+        if len(parts) == 2 and _significant(person) <= words <= set(person):
+            # A surname of several words: "Le Guin, Ursula K.".
+            found.append(f"{parts[1]} {parts[0]}")
+            continue
+        index = 0
+        while index < len(parts):
+            part, own = parts[index], name_words(parts[index])
+            index += 1
+            if len(own) > 1 or len(parts) == 1:
+                found.append(part)
+                continue
+            given = name_words(parts[index]) if index < len(parts) else ()
+            if given and len(_significant(given)) == 1:
+                found.append(f"{parts[index]} {part}")
+                index += 1
+            elif own == person:
+                found.append(part)
+    return found
+
+
+def _credits(stated: str, person: Words) -> bool:
+    """Whether an indexer's list of people has this one."""
+
+    wanted = _significant(person)
+    return bool(wanted) and any(
+        wanted <= frozenset(name_words(one))
+        # One word is little to go by: June Lockhart is not E. Lockhart.
+        and (len(wanted) > 1 or _fits(one, person))
+        for one in _people(stated, person)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _Indexed:
     book: Book
@@ -313,7 +361,9 @@ class BookIndex:
         # How long the longest title of each book found by its title is.
         lengths: dict[str, int] = {}
         for key in self._candidates(name):
-            if (standing := self._standing(key, name)) and self._author_named(key, name):
+            if (standing := self._standing(key, name)) and (
+                self._author_named(key, name) or self._author_stated(key, name)
+            ):
                 found.add(key)
                 lengths[key] = standing[0]
         if len(found) > 1:
@@ -349,15 +399,18 @@ class BookIndex:
         if named and key not in named:
             return f"it is read by {', '.join(dict.fromkeys(named.values()))}"
         language = parse_languages(book.language)[0] if book.language else Language.UNKNOWN
-        if name.languages and language is not Language.UNKNOWN and language not in name.languages:
-            return f"it is in {', '.join(name.languages)}"
+        languages = dict.fromkeys((*name.languages, *name.stated.languages))
+        if languages and language is not Language.UNKNOWN and language not in languages:
+            return f"it is in {', '.join(languages)}"
         return self._runtime_mismatch(indexed, name)
 
     def refusal(self, key: str, name: ReleaseName) -> str | None:
         indexed = self._books[key]
         book = indexed.book
         words = _name(name)
-        if not self._author_named(key, name):
+        if (disagreement := self._stated_otherwise(key, name)) is not None:
+            return disagreement
+        if not self._author_named(key, name) and not self._author_stated(key, name):
             return "the name does not say who wrote it"
         titles = self._title_runs(key, name)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
@@ -497,7 +550,10 @@ class BookIndex:
         return any(
             standing >= own[0] and self.mismatch(other, name) is None
             for other in self._candidates(name) - {key} - namesakes
-            if self._books[other].authors & self._books[key].authors
+            if (
+                self._books[other].authors & self._books[key].authors
+                or self._author_stated(other, name)
+            )
             and (standing := self._positioned_length(other, name))
         )
 
@@ -531,6 +587,81 @@ class BookIndex:
         words = frozenset(_name(name))
         return any(author <= words for author in indexed.authors) or any(
             _possessive_runs(name.words, person) for person in indexed.author_words
+        )
+
+    def _author_stated(self, key: str, name: ReleaseName) -> bool:
+        return any(_credits(name.stated.author, person) for person in self._books[key].author_words)
+
+    def _stated_otherwise(self, key: str, name: ReleaseName) -> str | None:
+        """How what the indexer states differs from this book or from the name."""
+
+        indexed = self._books[key]
+        stated = name.stated
+        if (
+            name_words(stated.author)
+            and not self._author_stated(key, name)
+            # "F. Herbert" says too little to name the author, and denies nothing.
+            and not any(
+                _fits(one, person)
+                for person in indexed.author_words
+                for one in _people(stated.author, person)
+            )
+        ):
+            return f"the indexer says it is by {stated.author}"
+        if name_words(stated.title) and not self._title_agrees(key, stated.title):
+            return f"the indexer calls it {stated.title}"
+        if name.languages and stated.languages:
+            book = indexed.book.language
+            language = parse_languages(book)[0] if book else Language.UNKNOWN
+            if not set(name.languages) & set(stated.languages) or (
+                (language in name.languages) != (language in stated.languages)
+            ):
+                return (
+                    f"the indexer says it is in {', '.join(stated.languages)}, "
+                    f"the name in {', '.join(name.languages)}"
+                )
+        return None
+
+    def _title_agrees(self, key: str, stated: str) -> bool:
+        """Whether a title the indexer states is this book's and says nothing else of it.
+
+        One that leaves the subtitle out agrees: the name is what must give it.
+        """
+
+        indexed = self._books[key]
+        read = read_release_name(stated)
+        if (
+            read is None
+            or self.mismatch(key, read) is not None
+            or (read.asin is not None and read.asin not in indexed.book.asins)
+            or self._numbered_rival(key, read)
+        ):
+            return False
+        words = _name(read)
+        others = [
+            span
+            for person in (*indexed.author_words, *indexed.narrator_words)
+            for span in _person_runs(words, person)
+        ]
+        others += [
+            span for person in indexed.author_words for span in _possessive_runs(read.words, person)
+        ]
+        series = [span for form in _forms(indexed.book.series) for span in _runs(words, form)]
+        others += series
+        titles = [span for spans in self._title_runs(key, read).values() for span in spans]
+        if not any(
+            not any(a <= start and end <= b and b - a > end - start for a, b in others)
+            for start, end in titles
+        ):
+            return False
+        covered = _positions(words, indexed.book.series_position)
+        covered |= _written_positions(read.words, indexed.book.series_position, titles, series)
+        for start, end in (*titles, *others):
+            covered.update(range(start, end))
+        years = {str(year) for year in indexed.book.years}
+        return all(
+            word.explained or index in covered or word.text in years
+            for index, word in enumerate(read.words)
         )
 
     def _narrator_shared(self, indexed: _Indexed, name: ReleaseName) -> bool:

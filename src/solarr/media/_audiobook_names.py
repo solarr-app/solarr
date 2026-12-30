@@ -177,6 +177,15 @@ class StatedRuntime:
 
 
 @dataclass(frozen=True, slots=True)
+class Stated:
+    """What the indexer says of a release beside its name; blank when it does not."""
+
+    author: str = ""
+    title: str = ""
+    languages: tuple[Language, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ReleaseName:
     words: tuple[NameWord, ...]
     quality: str  # an AUDIOBOOK_DEFINITIONS id, "unknown" when unstated
@@ -189,6 +198,7 @@ class ReleaseName:
     isbn: str | None
     group: str | None
     runtime: StatedRuntime | None = None
+    stated: Stated = Stated()
 
 
 @dataclass(slots=True)
