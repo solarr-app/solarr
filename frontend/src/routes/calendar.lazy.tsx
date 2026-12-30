@@ -18,45 +18,12 @@ import {
 } from '../routing/remembered'
 
 export const Route = createLazyFileRoute('/calendar')({
-  component: CalendarForRole,
+  component: CalendarRoute,
 })
 
 /** Requesters see their own requested dates; the library calendar is never theirs. */
-function CalendarForRole() {
-  const session = useQuery(sessionQuery()).data
-  if (session === undefined) return null
-  return isRequester(session) ? <RequestCalendarRoute /> : <CalendarRoute />
-}
-
-function RequestCalendarRoute() {
-  const { locale } = useI18n()
-  const views = usePageViews().calendar
-  const { firstDay } = calendarFrameOf(useInterfacePreferences(), formattingLocale(locale))
-  const search = resolveCalendar(Route.useSearch(), views, firstDay)
-  const remember = useRememberPage('calendar')
-  const navigate = useNavigate({ from: '/calendar' })
-  return (
-    <RequestCalendar
-      firstDay={firstDay}
-      onSearch={(next) => {
-        void navigate({
-          search: (previous: CalendarLink): CalendarLink => {
-            const merged = { ...resolveCalendar(previous, views, firstDay), ...next }
-            return {
-              ...merged,
-              anchor: calendarAnchorOf(merged.view, merged.anchor, firstDay),
-              days: merged.view === 'agenda' ? merged.days : undefined,
-            }
-          },
-        })
-        remember(rememberCalendar({ ...search, ...next }), Object.keys(next))
-      }}
-      search={search}
-    />
-  )
-}
-
 function CalendarRoute() {
+  const session = useQuery(sessionQuery()).data
   const { locale } = useI18n()
   // The view the URL leaves out is the one the reader last chose (ADR-0068).
   const views = usePageViews().calendar
@@ -66,8 +33,10 @@ function CalendarRoute() {
   // LazyRoute does not expose fullPath (createLazyFileRoute's Route type
   // omits it), so the literal path is used instead.
   const navigate = useNavigate({ from: '/calendar' })
+  if (session === undefined) return null
+  const Page = isRequester(session) ? RequestCalendar : CalendarPage
   return (
-    <CalendarPage
+    <Page
       onSearch={(next) => {
         // From the current URL, so two changes before a redraw both stand.
         void navigate({

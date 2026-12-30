@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from threading import Lock
 
@@ -23,7 +23,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from solarr.accounts.service import AccountService
 from solarr.library.artwork import Artwork, ArtworkFetchError, ArtworkService, poster_url_of
 from solarr.library.discovery import DEFAULT_SEARCH_RESULTS, DiscoveryService, once_per_title
-from solarr.library.media_types import MediaTypeDescriptor, MediaTypeRegistry
+from solarr.library.media_types import MediaTypeDescriptor
 from solarr.log_text import strip_urls
 from solarr.media import ItemGroup, LibraryTarget, requestable_module
 from solarr.plugins.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
@@ -116,7 +116,7 @@ class RequestBrowser:
         artwork: ArtworkService,
         discovery: DiscoveryService,
         status: RequestStatusService,
-        media_types: MediaTypeRegistry,
+        being_removed: Callable[[], Collection[LibraryTarget]],
     ) -> None:
         self._accounts = accounts
         self._store = store
@@ -126,7 +126,7 @@ class RequestBrowser:
         self._artwork = artwork
         self._discovery = discovery
         self._status = status
-        self._media_types = media_types
+        self._being_removed = being_removed
         self._guard = Lock()
         #: (media type, identifier) to the address a source listed.
         self._posters: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
@@ -210,7 +210,7 @@ class RequestBrowser:
 
         if not held:
             return {}
-        removing = self._requests.being_removed()
+        removing = self._being_removed()
         requestable = requestable_module(descriptor.requestable, descriptor.owner)
         answer: dict[MetadataCandidate, LibraryTarget] = {}
         for candidate, target in held.items():
@@ -245,8 +245,8 @@ class RequestBrowser:
         """Whether what is held may not be what the metadata names."""
 
         try:
-            module = self._media_types.module_for(target.owner, target.key)
-            reason = requestable_module(module, target.owner).request_refusal(target, metadata, ())
+            module = self._requests.module(target.owner, target.key)
+            reason = module.request_refusal(target, metadata, ())
         except SQLAlchemyError:
             raise
         except Exception:  # noqa: BLE001 -- a title that cannot be read has no mark

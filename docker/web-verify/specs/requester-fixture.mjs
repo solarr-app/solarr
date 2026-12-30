@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createServer as createTlsServer } from 'node:https'
 
-import { stack } from './journeys.mjs'
+import { admin, stack } from './journeys.mjs'
 
 export const PASSWORD = 'verify-household-password'
 
@@ -255,17 +255,6 @@ async function downloadClient() {
     response.end(JSON.stringify(body))
   })
   return `http://127.0.0.1:${await listen(server)}`
-}
-
-/** The native API with the host's key, which the household's admin work goes through. */
-export async function admin(method, path, body) {
-  const answer = await fetch(`${stack.solarr}/api/v1${path}`, {
-    method,
-    headers: { 'X-Api-Key': stack.solarrKey, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!answer.ok) throw new Error(`native ${method} ${path} answered ${answer.status}: ${await answer.text()}`)
-  return answer.status === 204 ? null : answer.json()
 }
 
 /** A member of the household's own session, apart from the browser's. */

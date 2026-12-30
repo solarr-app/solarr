@@ -91,14 +91,8 @@ function TitleReadError({ error, onRetry }: Readonly<{ error: Error; onRetry: ()
       : t('requests.refusal.generic')
   return (
     <ErrorState
-      action={
-        notFound ? undefined : (
-          <Button onPress={onRetry} variant="secondary">
-            {t('state.error.retry')}
-          </Button>
-        )
-      }
       description={description}
+      {...(notFound ? {} : { onRetry })}
       title={t('state.error.title')}
     />
   )
@@ -123,7 +117,15 @@ function TitleDetail({
   const remainingKnown = remaining !== undefined
   const anyAllowed = remaining !== undefined && remaining.length > 0
   const kindAllowed = !remainingKnown || kindRemaining !== undefined
-  const kindSetUp = kindRemaining?.setUp ?? true
+  // Why nothing of this title can be requested; what is already asked for or
+  // complete is said instead.
+  const blocked = !kindAllowed
+    ? anyAllowed
+      ? kindNotAllowedMessage(t, title.kind)
+      : t('requests.noneAllowed')
+    : !(kindRemaining?.setUp ?? true)
+      ? notSetUpMessage(t, title.kind)
+      : null
   const left = kindRemaining?.left ?? null
 
   const activeRequests = title.requests.filter((row) => row.status !== 'removed')
@@ -222,11 +224,9 @@ function TitleDetail({
       {title.parts === null ? (
         <WholeTitleAction
           activeRequest={activeRequests[0]}
-          anyAllowed={anyAllowed}
+          blocked={blocked}
           isPending={requestMutation.isPending}
-          kindAllowed={kindAllowed}
           kindRemaining={kindRemaining}
-          kindSetUp={kindSetUp}
           left={left}
           onRequest={() => submit([])}
           title={title}
@@ -234,17 +234,14 @@ function TitleDetail({
       ) : (
         <DividedTitleActions
           activeRequests={activeRequests}
-          anyAllowed={anyAllowed}
+          blocked={blocked}
           isPending={requestMutation.isPending}
-          kindAllowed={kindAllowed}
           kindRemaining={kindRemaining}
-          kindSetUp={kindSetUp}
           left={left}
           onRequest={submit}
           onSelect={setSelected}
           parts={title.parts}
           selected={selected}
-          title={title}
         />
       )}
 
@@ -263,21 +260,17 @@ function wholeRequestLabel(t: Translate, kind: string): string {
 
 function WholeTitleAction({
   activeRequest,
-  anyAllowed,
+  blocked,
   isPending,
-  kindAllowed,
   kindRemaining,
-  kindSetUp,
   left,
   onRequest,
   title,
 }: Readonly<{
   activeRequest: OwnRequest | undefined
-  anyAllowed: boolean
+  blocked: string | null
   isPending: boolean
-  kindAllowed: boolean
   kindRemaining: RemainingRequests | undefined
-  kindSetUp: boolean
   left: number | null
   onRequest: () => void
   title: RequestableTitle
@@ -293,19 +286,10 @@ function WholeTitleAction({
   if (isCompleteHolding(title.holding)) {
     return null
   }
-  if (!kindAllowed) {
+  if (blocked !== null) {
     return (
       <Panel title={t('page.request.title')}>
-        <p className="text-body text-fg-secondary">
-          {anyAllowed ? kindNotAllowedMessage(t, title.kind) : t('requests.noneAllowed')}
-        </p>
-      </Panel>
-    )
-  }
-  if (!kindSetUp) {
-    return (
-      <Panel title={t('page.request.title')}>
-        <p className="text-body text-fg-secondary">{notSetUpMessage(t, title.kind)}</p>
+        <p className="text-body text-fg-secondary">{blocked}</p>
       </Panel>
     )
   }
@@ -331,30 +315,24 @@ function WholeTitleAction({
 
 function DividedTitleActions({
   activeRequests,
-  anyAllowed,
+  blocked,
   isPending,
-  kindAllowed,
   kindRemaining,
-  kindSetUp,
   left,
   onRequest,
   onSelect,
   parts,
   selected,
-  title,
 }: Readonly<{
   activeRequests: readonly OwnRequest[]
-  anyAllowed: boolean
+  blocked: string | null
   isPending: boolean
-  kindAllowed: boolean
   kindRemaining: RemainingRequests | undefined
-  kindSetUp: boolean
   left: number | null
   onRequest: (parts: readonly string[]) => void
   onSelect: (parts: readonly string[]) => void
   parts: readonly RequestablePart[]
   selected: readonly string[]
-  title: RequestableTitle
 }>) {
   const t = useTranslate()
   const requestedByPart = new Map<string, OwnRequest>()
@@ -367,7 +345,7 @@ function DividedTitleActions({
       .map((part) => part.key),
   )
   const chosen = selected.filter((key) => choosable.has(key))
-  const canChoose = kindAllowed && kindSetUp && choosable.size > 0
+  const canChoose = blocked === null && choosable.size > 0
   const overLimit = left !== null && chosen.length > left
   const toggle = (key: string, checked: boolean) => {
     onSelect(checked ? [...chosen, key] : chosen.filter((item) => item !== key))
@@ -394,7 +372,7 @@ function DividedTitleActions({
                   <span className="text-body font-medium text-fg">{part.label}</span>
                   <HoldingMark holding={part.holding} />
                 </>
-              ) : kindAllowed && kindSetUp ? (
+              ) : blocked === null ? (
                 <div className="flex flex-wrap items-baseline gap-3">
                   <Checkbox
                     isSelected={chosen.includes(part.key)}
@@ -414,12 +392,8 @@ function DividedTitleActions({
         })}
       </ul>
 
-      {!kindAllowed ? (
-        <p className="text-body text-fg-secondary">
-          {anyAllowed ? kindNotAllowedMessage(t, title.kind) : t('requests.noneAllowed')}
-        </p>
-      ) : !kindSetUp ? (
-        <p className="text-body text-fg-secondary">{notSetUpMessage(t, title.kind)}</p>
+      {blocked !== null ? (
+        <p className="text-body text-fg-secondary">{blocked}</p>
       ) : canChoose ? (
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center gap-3">

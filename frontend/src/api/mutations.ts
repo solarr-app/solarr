@@ -56,7 +56,6 @@ import {
   type QueueRow,
   type ReleaseCandidateRow,
   type RemovedAcquisition,
-  type RequestDefaultsRow,
   type RootFolderRow,
   type FileRemovalResult,
   type SearchOperation,
@@ -1986,22 +1985,13 @@ export function useRequestTitle(): UseMutationResult<
           },
         })
       ).data.map(toOwnRequest),
-    onError: (error, input) => {
+    onError: (error) => {
       if (codedRefusal(error, 'already_available') !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: ['requests', 'title', input.kind, input.namespace, input.value],
-        })
-        void queryClient.invalidateQueries({ queryKey: ['requests', 'mine'] })
-        void queryClient.invalidateQueries({ queryKey: ['requests', 'remaining'] })
+        void queryClient.invalidateQueries({ queryKey: ['requests'] })
       }
     },
-    onSuccess: (_rows, input) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['requests', 'title', input.kind, input.namespace, input.value],
-      })
-      void queryClient.invalidateQueries({ queryKey: ['requests', 'mine'] })
-      void queryClient.invalidateQueries({ queryKey: ['requests', 'remaining'] })
-      void queryClient.invalidateQueries({ queryKey: ['requests', 'calendar'] })
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['requests'] })
     },
     retry: false,
   })
@@ -2015,28 +2005,37 @@ export type RequestDefaultsInput = {
   profileKey: string | null
 }
 
-/** Save the root folder and quality profile defaults of one media type or variant. */
-export function useUpdateRequestDefaults(): UseMutationResult<
-  readonly RequestDefaultsRow[],
-  Error,
-  RequestDefaultsInput
-> {
+/** A save of request defaults that failed, and the pair it failed on. */
+export type RequestDefaultsError = Error & { failed: RequestDefaultsInput }
+
+/**
+ * Save the root folder and quality profile of each changed pair, one after the
+ * other. The first failure ends it; `onSaved` has heard of the pairs before it.
+ */
+export function useUpdateRequestDefaults(
+  onSaved: (input: RequestDefaultsInput) => void,
+): UseMutationResult<void, RequestDefaultsError, readonly RequestDefaultsInput[]> {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: RequestDefaultsInput): Promise<readonly RequestDefaultsRow[]> =>
-      (
-        await updateRequestDefaults({
-          ...writing(),
-          body: {
-            kind: input.kind,
-            profile_key: input.profileKey,
-            root_folder_key: input.rootFolderKey,
-            ...(input.variant === undefined ? {} : { variant: input.variant }),
-          },
-        })
-      ).data.map(toRequestDefaults),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['requests', 'defaults'], saved)
+    mutationFn: async (inputs: readonly RequestDefaultsInput[]): Promise<void> => {
+      for (const input of inputs) {
+        try {
+          const answer = await updateRequestDefaults({
+            ...writing(),
+            body: {
+              kind: input.kind,
+              profile_key: input.profileKey,
+              root_folder_key: input.rootFolderKey,
+              ...(input.variant === undefined ? {} : { variant: input.variant }),
+            },
+          })
+          queryClient.setQueryData(['requests', 'defaults'], answer.data.map(toRequestDefaults))
+        } catch (error) {
+          // The same error object, so that a refused session is still noticed.
+          throw Object.assign(error as Error, { failed: input })
+        }
+        onSaved(input)
+      }
     },
     retry: false,
   })

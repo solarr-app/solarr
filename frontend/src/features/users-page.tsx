@@ -74,6 +74,17 @@ function buildAllowanceDrafts(
   })
 }
 
+/** The drafts as edited; until then what {@link buildAllowanceDrafts} makes of the defaults. */
+function useAllowanceDrafts(
+  defaults: RequestDefaultsRead,
+  existing: readonly RequestAllowance[] | null,
+) {
+  const [edited, setEdited] = useState<readonly AllowanceDraft[] | null>(null)
+  const drafts =
+    edited ?? (defaults.data === undefined ? null : buildAllowanceDrafts(defaults.data, existing))
+  return [drafts, setEdited] as const
+}
+
 function parseLimit(raw: string): number | null {
   const trimmed = raw.trim()
   if (!/^\d+$/.test(trimmed)) return null
@@ -260,10 +271,8 @@ export function UsersPage() {
   const self = session.data?.user?.id ?? null
   const [adding, setAdding] = useState(false)
   const [resetting, setResetting] = useState<UserRow | null>(null)
-  const [editingRequester, setEditingRequester] = useState<{
-    changingToRequester: boolean
-    user: UserRow
-  } | null>(null)
+  // The account as it was when its dialog opened.
+  const [editingRequester, setEditingRequester] = useState<UserRow | null>(null)
   const [receipt, setReceipt] = useState<{ id: number; message: string } | null>(null)
   const announce = (message: string) =>
     setReceipt((current) => ({ id: (current?.id ?? 0) + 1, message }))
@@ -303,7 +312,7 @@ export function UsersPage() {
                   formatDateTime,
                   self,
                   setResetting,
-                  (user, changingToRequester) => setEditingRequester({ changingToRequester, user }),
+                  setEditingRequester,
                   announce,
                 )}
                 data-testid="users"
@@ -322,14 +331,13 @@ export function UsersPage() {
         ) : null}
         {editingRequester === null ? null : (
           <RequesterSettingsDialog
-            changingToRequester={editingRequester.changingToRequester}
             defaults={defaults}
-            isSelf={editingRequester.user.id === self}
-            key={`${editingRequester.user.id}-${String(editingRequester.changingToRequester)}`}
+            isSelf={editingRequester.id === self}
+            key={`${editingRequester.id}-${editingRequester.role}`}
             onDone={() => setEditingRequester(null)}
             onSaved={(changed) =>
               announce(
-                editingRequester.changingToRequester
+                editingRequester.role !== 'requester'
                   ? t('users.role.saved', {
                       role: t(`role.${changed.role}`),
                       username: changed.username,
@@ -337,7 +345,7 @@ export function UsersPage() {
                   : t('users.requests.saved', { username: changed.username }),
               )
             }
-            user={editingRequester.user}
+            user={editingRequester}
           />
         )}
         {resetting === null ? null : (
@@ -361,7 +369,7 @@ function columns(
   formatDateTime: I18nValue['formatDateTime'],
   self: number | null,
   onReset: (user: UserRow) => void,
-  onEditRequester: (user: UserRow, changingToRequester: boolean) => void,
+  onEditRequester: (user: UserRow) => void,
   announce: (message: string) => void,
 ): readonly Column<UserRow>[] {
   return [
@@ -380,7 +388,7 @@ function columns(
       cell: (user) => (
         <RoleControl
           announce={announce}
-          onChooseRequester={() => onEditRequester(user, true)}
+          onChooseRequester={() => onEditRequester(user)}
           user={user}
         />
       ),
@@ -399,7 +407,7 @@ function columns(
       cell: (user) => (
         <UserActions
           isSelf={user.id === self}
-          onEditRequests={() => onEditRequester(user, false)}
+          onEditRequests={() => onEditRequester(user)}
           onRemoved={() => announce(t('users.removed', { username: user.username }))}
           onReset={() => onReset(user)}
           user={user}
@@ -564,10 +572,8 @@ function AddUserDialog({
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<Role>('viewer')
   const [secret, setSecret] = useState<NewPassword>(emptyNewPassword)
-  const [allowances, setAllowances] = useState<readonly AllowanceDraft[] | null>(null)
+  const [currentAllowances, setAllowances] = useAllowanceDrafts(defaults, null)
   const [submitted, setSubmitted] = useState(false)
-  const currentAllowances =
-    allowances ?? (defaults.data === undefined ? null : buildAllowanceDrafts(defaults.data, null))
   const awaitingDefaults = role === 'requester' && currentAllowances === null
   return (
     <ModalDialog
@@ -675,14 +681,12 @@ function AddUserDialog({
 }
 
 function RequesterSettingsDialog({
-  changingToRequester,
   defaults,
   isSelf,
   onDone,
   onSaved,
   user,
 }: Readonly<{
-  changingToRequester: boolean
   defaults: RequestDefaultsRead
   isSelf: boolean
   onDone: () => void
@@ -691,11 +695,9 @@ function RequesterSettingsDialog({
 }>) {
   const t = useTranslate()
   const update = useUpdateUser()
-  const [allowances, setAllowances] = useState<readonly AllowanceDraft[] | null>(null)
+  const [currentAllowances, setAllowances] = useAllowanceDrafts(defaults, user.requests)
   const [submitted, setSubmitted] = useState(false)
-  const currentAllowances =
-    allowances ??
-    (defaults.data === undefined ? null : buildAllowanceDrafts(defaults.data, user.requests))
+  const changingToRequester = user.role !== 'requester'
   return (
     <ModalDialog
       isOpen

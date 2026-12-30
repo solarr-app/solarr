@@ -209,11 +209,15 @@ function RequestDefaultsForm({
   profiles: readonly QualityProfileRow[]
 }>) {
   const t = useTranslate()
-  const save = useUpdateRequestDefaults()
   const [drafts, setDrafts] = useState<Readonly<Record<string, DefaultDraft>>>({})
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<{ error: Error; name: string } | null>(null)
-  const [saved, setSaved] = useState(false)
+  // A pair saved is the host's again; one that failed stays as typed.
+  const save = useUpdateRequestDefaults((input) => {
+    const draftKey = input.variant === undefined ? input.kind : `${input.kind}.${input.variant}`
+    setDrafts((current) => {
+      const { [draftKey]: _, ...rest } = current
+      return rest
+    })
+  })
 
   const folderPaths = new Set(folders.map((folder) => folder.path))
   const domainByKind = new Map(kinds.map((kind) => [kind.presentationKind, kind.qualityDomain]))
@@ -283,9 +287,13 @@ function RequestDefaultsForm({
     .filter((pair) => pair.changed)
   const hasChanges = changedPairs.length > 0
 
+  const failed = save.error?.failed
+  const failedName = changedPairs.find(
+    (pair) => pair.kind === failed?.kind && pair.variant === failed.variant,
+  )?.name
+
   const setDraft = (draftKey: string, next: DefaultDraft) => {
-    setSaved(false)
-    setSaveError(null)
+    save.reset()
     setDrafts((current) => ({ ...current, [draftKey]: next }))
   }
 
@@ -296,14 +304,14 @@ function RequestDefaultsForm({
   ) => (
     <div className="grid gap-3 sm:grid-cols-2">
       <Select
-        isDisabled={saving}
+        isDisabled={save.isPending}
         label={folderLabel}
         onChange={(folder) => setDraft(pair.draftKey, { ...pair.current, folder })}
         options={pair.folderOptions}
         value={pair.current.folder}
       />
       <Select
-        isDisabled={saving}
+        isDisabled={save.isPending}
         label={profileLabel}
         onChange={(profile) => setDraft(pair.draftKey, { ...pair.current, profile })}
         options={pair.profileOptions}
@@ -315,36 +323,17 @@ function RequestDefaultsForm({
   return (
     <form
       className="grid gap-4"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault()
-        if (saving || !hasChanges) return
-        setSaving(true)
-        setSaveError(null)
-        setSaved(false)
-        let name = ''
-        try {
-          for (const pair of changedPairs) {
-            name = pair.name
-            await save.mutateAsync({
-              kind: pair.kind,
-              profileKey: pair.current.profile === UNSET ? null : pair.current.profile,
-              rootFolderKey: pair.current.folder === UNSET ? null : pair.current.folder,
-              variant: pair.variant,
-            })
-            setDrafts((current) => {
-              const { [pair.draftKey]: _, ...rest } = current
-              return rest
-            })
-          }
-          setSaved(true)
-        } catch (error) {
-          setSaveError({
-            error: error instanceof Error ? error : new Error(String(error)),
-            name,
-          })
-        } finally {
-          setSaving(false)
-        }
+        if (save.isPending || !hasChanges) return
+        save.mutate(
+          changedPairs.map((pair) => ({
+            kind: pair.kind,
+            profileKey: pair.current.profile === UNSET ? null : pair.current.profile,
+            rootFolderKey: pair.current.folder === UNSET ? null : pair.current.folder,
+            variant: pair.variant,
+          })),
+        )
       }}
     >
       <div className="grid gap-4">
@@ -366,17 +355,17 @@ function RequestDefaultsForm({
         ))}
       </div>
       <WriteState
-        error={saveError?.error ?? null}
+        error={save.error}
         errorInPlace
-        failedTitle={t('requests.defaults.save.failed', { kind: saveError?.name ?? '' })}
+        failedTitle={t('requests.defaults.save.failed', { kind: failedName ?? '' })}
         floating
-        isPending={saving}
-        onDismiss={() => setSaveError(null)}
-        outcome={saved ? t('requests.defaults.saved') : null}
+        isPending={save.isPending}
+        onDismiss={() => save.reset()}
+        outcome={save.isSuccess ? t('requests.defaults.saved') : null}
         subject={t('requests.defaults.save.subject')}
       />
       <div className="flex">
-        <Button isDisabled={!hasChanges} isPending={saving} type="submit" variant="primary">
+        <Button isDisabled={!hasChanges} isPending={save.isPending} type="submit" variant="primary">
           {t('requests.defaults.save')}
         </Button>
       </div>

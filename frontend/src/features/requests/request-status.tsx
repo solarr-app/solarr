@@ -80,20 +80,39 @@ export function RequestStatusLabel({
   request: Pick<OwnRequest, 'expected' | 'files' | 'items' | 'part' | 'soFar' | 'status'>
 }>) {
   const { formatDateTime, t } = useI18n()
-  const tone = statusTone[request.status]
-  const isPulsing = request.status === 'downloading' || request.status === 'searching'
-  const text = statusText(t, formatDateTime, request)
-  const showEpisodes = request.part !== null && request.items > 0
+  return (
+    <StatusAndCount
+      count={request.part !== null && request.items > 0 ? request : null}
+      isPulsing={request.status === 'downloading' || request.status === 'searching'}
+      label={statusText(t, formatDateTime, request)}
+      tone={statusTone[request.status]}
+    />
+  )
+}
+
+/** A status in words, and how many of a season's episodes have a file. */
+function StatusAndCount({
+  count,
+  isPulsing = false,
+  label,
+  tone,
+}: Readonly<{
+  count: Readonly<{ files: number; items: number }> | null
+  isPulsing?: boolean
+  label: string
+  tone: StatusTone
+}>) {
+  const t = useTranslate()
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <StatusLabel isPulsing={isPulsing} tone={tone}>
-        {text}
+        {label}
       </StatusLabel>
-      {showEpisodes ? (
+      {count === null ? null : (
         <span className="tabular-nums text-body-sm text-fg-secondary">
-          {t('requests.status.episodes', { files: request.files, items: request.items })}
+          {t('requests.status.episodes', { files: count.files, items: count.items })}
         </span>
-      ) : null}
+      )}
     </span>
   )
 }
@@ -139,23 +158,15 @@ export function HoldingMark({
   holding: RequestHolding | null
   showEpisodeCount?: boolean | undefined
 }>) {
-  const t = useTranslate()
+  const { formatDateTime, t } = useI18n()
   if (holding === null) return null
-  const tone: StatusTone = holding.status === 'available' ? 'ok' : 'attention'
-  const label =
-    holding.status === 'available'
-      ? t(holding.soFar ? 'requests.status.availableSoFar' : 'requests.status.available')
-      : t('requests.status.partlyAvailable')
   const showCount = showEpisodeCount && holding.status === 'partly_available' && holding.items > 0
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <StatusLabel tone={tone}>{label}</StatusLabel>
-      {showCount ? (
-        <span className="tabular-nums text-body-sm text-fg-secondary">
-          {t('requests.status.episodes', { files: holding.files, items: holding.items })}
-        </span>
-      ) : null}
-    </span>
+    <StatusAndCount
+      count={showCount ? holding : null}
+      label={statusText(t, formatDateTime, { ...holding, expected: null })}
+      tone={holding.status === 'available' ? 'ok' : 'attention'}
+    />
   )
 }
 

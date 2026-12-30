@@ -1,9 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-
 import { useInterfacePreferences, useSavePreferences } from '../api/preferences'
 import {
-  isRequester,
-  sessionQuery,
   type InterfacePreferences,
   type MutableNotice,
   type StartPage,
@@ -14,6 +10,7 @@ import { useI18n, useTranslate } from '../i18n/i18n-context'
 import { formattingLocale } from '../i18n/locales'
 import { firstWeekday } from '../routing/search'
 import { noDateDisplay, type DateDisplay } from '../i18n/dates'
+import { usePermission } from '../shell/permissions'
 import { Checkbox, EmptyState, Panel, Select } from '../ui'
 import { WriteState } from './write-state'
 
@@ -45,8 +42,7 @@ const noticeKeys: Readonly<Record<MutableNotice, MessageKey>> = {
 export function InterfacePage() {
   const t = useTranslate()
   const preferences = useInterfacePreferences()
-  const session = useQuery(sessionQuery()).data
-  const requester = session !== undefined && isRequester(session)
+  const requester = usePermission('requests.own')
   return (
     <Panel
       description={t(requester ? 'interface.description.requester' : 'interface.description')}

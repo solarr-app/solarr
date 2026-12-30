@@ -1,0 +1,62 @@
+import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+
+import type { OwnRequest } from '../../api/reads'
+import type { Translate, useI18n } from '../../i18n/i18n-context'
+import type { Column } from '../../ui'
+import { RequestStatusLabel } from './request-status'
+
+/** A link to one title's page as a Requester reads it. */
+export function RequestTitleLink({
+  children,
+  className,
+  title,
+}: Readonly<{
+  children: ReactNode
+  className: string
+  title: Readonly<{ kind: string; namespace: string; value: string }>
+}>) {
+  return (
+    <Link
+      className={className}
+      params={{ kind: title.kind, namespace: title.namespace, value: title.value }}
+      to="/requests/$kind/$namespace/$value"
+    >
+      {children}
+    </Link>
+  )
+}
+
+/** A title over the part of it that was asked for, if it has parts. */
+export function TitleCell({
+  children,
+  part,
+}: Readonly<{ children: ReactNode; part: string | null }>) {
+  return (
+    <span className="grid min-w-0 gap-0.5">
+      {children}
+      {part === null ? null : <span className="text-body-sm text-fg-secondary">{part}</span>}
+    </span>
+  )
+}
+
+/** The columns both lists of requests end with. */
+export function statusAndDateColumns<TRow extends OwnRequest>(
+  t: Translate,
+  formatDateTime: ReturnType<typeof useI18n>['formatDateTime'],
+): readonly Column<TRow>[] {
+  return [
+    {
+      cell: (row) => <RequestStatusLabel request={row} />,
+      header: t('requests.list.column.status'),
+      id: 'status',
+      mobilePriority: 'primary',
+    },
+    {
+      cell: (row) =>
+        formatDateTime(new Date(row.requestedAt), { dateStyle: 'medium', relative: true }),
+      header: t('requests.list.column.requested'),
+      id: 'requested',
+    },
+  ]
+}

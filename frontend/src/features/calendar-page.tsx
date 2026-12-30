@@ -125,44 +125,18 @@ const stateHintKey: Readonly<Record<CalendarState, MessageKey>> = {
 export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPageProps) {
   const search = useShownSearch(asked)
   const t = useTranslate()
-  const { formatDateTime } = useI18n()
-  const window = calendarWindowOf(search.view, search.anchor, {
-    agendaDays: search.days,
+  const { arrangement, controls, described, narrowNote, today, window } = useCalendarWindow(
+    search,
     firstDay,
-  })
+    onSearch,
+  )
   const query = useQuery(
     calendarQuery({ ...window, kind: search.kind, monitored: search.monitored }),
   )
-  // A grid the reader's screen cannot hold falls back to the list of the same
-  // window rather than to a narrower lie about the same seven columns.
-  const roomForGrid = useMediaQuery(calendarGridQuery)
-  const arrangement: CalendarView = search.view === 'agenda' || roomForGrid ? search.view : 'agenda'
-  const today = localIsoDate(new Date())
-
-  const move = (steps: number) => {
-    onSearch({ anchor: shiftCalendarAnchor(search.view, search.anchor, steps, search.days) })
-  }
-
-  const described = (start: string, end: string) =>
-    t('calendar.window', {
-      end: formatDateTime(new Date(`${end}T00:00:00`), { dateStyle: 'medium' }),
-      start: formatDateTime(new Date(`${start}T00:00:00`), { dateStyle: 'medium' }),
-    })
 
   return (
     <Panel description={described(window.start, window.end)} title={t('calendar.title')}>
-      <FilterBar
-        view={
-          <CalendarWindowControls
-            days={search.days}
-            onDays={(days) => onSearch({ days })}
-            onMove={move}
-            onToday={() => onSearch({ anchor: today })}
-            onView={(view) => onSearch({ view })}
-            view={search.view}
-          />
-        }
-      >
+      <FilterBar view={controls}>
         <KindFilter onChange={(kind) => onSearch({ kind })} value={search.kind} />
         <MonitoredFilter
           onChange={(monitored) => onSearch({ monitored })}
@@ -171,10 +145,14 @@ export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPage
       </FilterBar>
       {/* With the grid, not below it: a legend a reader has to scroll past the
           thing it explains to reach is the specific upstream failure. */}
-      <Legend />
-      {arrangement === search.view ? null : (
-        <p className="text-body-sm text-fg-muted">{t('calendar.grid.narrow')}</p>
-      )}
+      <CalendarLegend
+        items={calendarStates.map((state) => ({
+          hint: t(stateHintKey[state]),
+          label: t(stateLabelKey[state]),
+          tone: stateTone[state],
+        }))}
+      />
+      {narrowNote}
       <ReadState
         data={query.data}
         error={query.error}
@@ -196,17 +174,68 @@ export function CalendarPage({ firstDay, onSearch, search: asked }: CalendarPage
   )
 }
 
-/** Every condition the grid can show, stated once, above the grid. */
-function Legend() {
+/**
+ * What both calendars make of the search: the days asked for, how they can be
+ * arranged on this screen, and the controls that move through them.
+ */
+export function useCalendarWindow(
+  search: CalendarSearch,
+  firstDay: number,
+  onSearch: CalendarPageProps['onSearch'],
+) {
+  const t = useTranslate()
+  const { formatDateTime } = useI18n()
+  const window = calendarWindowOf(search.view, search.anchor, {
+    agendaDays: search.days,
+    firstDay,
+  })
+  // A grid the reader's screen cannot hold falls back to the list of the same
+  // window rather than to a narrower lie about the same seven columns.
+  const roomForGrid = useMediaQuery(calendarGridQuery)
+  const arrangement: CalendarView = search.view === 'agenda' || roomForGrid ? search.view : 'agenda'
+  const today = localIsoDate(new Date())
+
+  const move = (steps: number) => {
+    onSearch({ anchor: shiftCalendarAnchor(search.view, search.anchor, steps, search.days) })
+  }
+
+  const described = (start: string, end: string) =>
+    t('calendar.window', {
+      end: formatDateTime(new Date(`${end}T00:00:00`), { dateStyle: 'medium' }),
+      start: formatDateTime(new Date(`${start}T00:00:00`), { dateStyle: 'medium' }),
+    })
+
+  const controls = (
+    <CalendarWindowControls
+      days={search.days}
+      onDays={(days) => onSearch({ days })}
+      onMove={move}
+      onToday={() => onSearch({ anchor: today })}
+      onView={(view) => onSearch({ view })}
+      view={search.view}
+    />
+  )
+  const narrowNote =
+    arrangement === search.view ? null : (
+      <p className="text-body-sm text-fg-muted">{t('calendar.grid.narrow')}</p>
+    )
+
+  return { arrangement, controls, described, narrowNote, today, window }
+}
+
+/** Every condition a calendar can show, stated once, above the grid. */
+export function CalendarLegend({
+  items,
+}: Readonly<{ items: readonly { hint: string; label: string; tone: StatusTone }[] }>) {
   const t = useTranslate()
   return (
     <div aria-label={t('calendar.legend')} className="grid gap-1.5" role="group">
       <p className="text-label text-fg-secondary">{t('calendar.legend')}</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
-        {calendarStates.map((state) => (
-          <li className="flex items-center gap-2" key={state}>
-            <StatusLabel tone={stateTone[state]}>{t(stateLabelKey[state])}</StatusLabel>
-            <span className="text-body-sm text-fg-muted">{t(stateHintKey[state])}</span>
+        {items.map((item) => (
+          <li className="flex items-center gap-2" key={item.label}>
+            <StatusLabel tone={item.tone}>{item.label}</StatusLabel>
+            <span className="text-body-sm text-fg-muted">{item.hint}</span>
           </li>
         ))}
       </ul>
@@ -326,8 +355,8 @@ function Agenda({ answer, described }: Readonly<Omit<EntriesProps, 'today' | 'vi
   )
 }
 
-/** Previous/Today/Next, view switch and agenda-length controls shared by calendars. */
-export function CalendarWindowControls({
+/** Previous/Today/Next, view switch and agenda-length controls. */
+function CalendarWindowControls({
   days,
   onDays,
   onMove,

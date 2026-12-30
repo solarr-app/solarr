@@ -1,10 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
-import { isRequester, sessionQuery } from '../api/queries'
 import { useTranslate } from '../i18n/i18n-context'
 import { librarySearchDefaults } from '../routing/state'
 import { useStatePageTitle } from '../shell/page-title'
+import { usePermission } from '../shell/permissions'
 import { EmptyState } from '../ui'
 
 /**
@@ -16,8 +15,7 @@ import { EmptyState } from '../ui'
 export function NotFoundPage() {
   const t = useTranslate()
   useStatePageTitle(t('page.notFound.title'))
-  const session = useQuery(sessionQuery()).data
-  const requester = session !== undefined && isRequester(session)
+  const requester = usePermission('requests.own')
   const linkClass = 'text-body-sm text-accent underline'
   return (
     <EmptyState

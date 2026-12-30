@@ -14,8 +14,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname } from 'node:path'
 
-import { stack } from './journeys.mjs'
-import { open } from './quality.mjs'
+import { admin as send, stack } from './journeys.mjs'
+import { open, overflowWidth } from './quality.mjs'
 
 const SAGA = 'The Way of Kings: The First Book of the Stormlight Archive, Complete and Unabridged'
 
@@ -160,16 +160,6 @@ async function audiobookshelf() {
   return { ...server, methods }
 }
 
-async function send(method, path, body) {
-  const answer = await fetch(`${stack.solarr}/api/v1${path}`, {
-    method,
-    headers: { 'X-Api-Key': stack.solarrKey, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!answer.ok) throw new Error(`native ${method} ${path} answered ${answer.status}: ${await answer.text()}`)
-  return answer.status === 204 ? null : answer.json()
-}
-
 export async function audiobooks(page, outDirectory) {
   const library = process.env.WEB_VERIFY_LIBRARY
   if (!library) throw new Error('audiobooks needs WEB_VERIFY_LIBRARY')
@@ -180,10 +170,7 @@ export async function audiobooks(page, outDirectory) {
     // The page column scrolls, not the document: a tall window shows all of it.
     if (fullPage) await page.setViewportSize({ width: size.width, height: phone ? 3200 : 1800 })
     // The document, or the column that scrolls in its place.
-    const wide = await page.evaluate(() => Math.max(
-      document.documentElement.scrollWidth - innerWidth,
-      ...[...document.querySelectorAll('main, [role="dialog"]')].map((node) => node.scrollWidth - node.clientWidth),
-    ))
+    const wide = await overflowWidth(page)
     if (wide > 0) overflowing.push(`${name} by ${wide}px`)
     await page.screenshot({ path: `${outDirectory}/audiobooks-${name}.png`, animations: 'disabled' })
     if (fullPage) await page.setViewportSize(size)

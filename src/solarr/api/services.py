@@ -923,6 +923,10 @@ def build_services(
     )
     # What requesters looked up, apart from what the library asked.
     browsed = AnswerCache(lifetime=BROWSED_LIFETIME, size=BROWSED_HELD)
+
+    def being_removed() -> set[LibraryTarget]:
+        return {*removal.removing(), *removal_runner.waiting()}
+
     title_requests = RequestService(
         accounts,
         request_store,
@@ -942,7 +946,7 @@ def build_services(
         search_operations,
         availability,
         acquisitions.live,
-        lambda: {*removal.removing(), *removal_runner.waiting()},
+        being_removed,
         answers=browsed,
     )
     request_status = RequestStatusService(
@@ -969,7 +973,7 @@ def build_services(
         ),
         discovery,
         request_status,
-        media_types,
+        being_removed,
     )
     return Runtime(
         library,

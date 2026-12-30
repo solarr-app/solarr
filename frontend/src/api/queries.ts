@@ -1179,15 +1179,16 @@ export const directoriesQuery = (path: string | undefined) =>
 /** Requesters poll their own pages every 15 seconds while the tab is visible. */
 export const REQUESTER_POLL_MS = 15_000
 
+/** Read again on each visit, and every so often while it is shown. */
+const polled = { refetchInterval: REQUESTER_POLL_MS, staleTime: 0 } as const
+
 /** The signed-in Requester's own requests, polled while visible. */
 export const myRequestsQuery = () =>
   queryOptions({
     queryKey: ['requests', 'mine'] as const,
     queryFn: async (): Promise<readonly OwnRequest[]> =>
       (await listMyRequests(reading())).data.map(toOwnRequest),
-    refetchInterval: REQUESTER_POLL_MS,
-    refetchIntervalInBackground: false,
-    staleTime: 0,
+    ...polled,
   })
 
 /** Which media types the signed-in Requester may request, and how many are left. */
@@ -1196,9 +1197,7 @@ export const remainingRequestsQuery = () =>
     queryKey: ['requests', 'remaining'] as const,
     queryFn: async (): Promise<readonly RemainingRequests[]> =>
       (await readRemainingRequests(reading())).data.map(toRemainingRequests),
-    refetchInterval: REQUESTER_POLL_MS,
-    refetchIntervalInBackground: false,
-    staleTime: 0,
+    ...polled,
   })
 
 /** Metadata search for one allowed media type under the Requester's own area. */
@@ -1222,10 +1221,8 @@ export const requestableTitleQuery = (kind: string, namespace: string, value: st
       toRequestableTitle(
         (await readRequestableTitle({ ...reading(), path: { kind, namespace, value } })).data,
       ),
-    refetchInterval: REQUESTER_POLL_MS,
-    refetchIntervalInBackground: false,
     retry: false,
-    staleTime: 0,
+    ...polled,
   })
 
 /** The dates of the signed-in Requester's requests inside an inclusive window. */
@@ -1234,9 +1231,7 @@ export const myRequestDatesQuery = (start: string, end: string) =>
     queryKey: ['requests', 'calendar', start, end] as const,
     queryFn: async (): Promise<readonly RequestDate[]> =>
       (await listMyRequestDates({ ...reading(), query: { end, start } })).data.map(toRequestDate),
-    refetchInterval: REQUESTER_POLL_MS,
-    refetchIntervalInBackground: false,
-    staleTime: 0,
+    ...polled,
   })
 
 /** Everyone's requests, newest first, for an administrator (`requests.view`). */
@@ -1247,7 +1242,6 @@ export const allRequestsQuery = () =>
       (await listRequests(reading())).data.map(toListedRequest),
     // Statuses move on their own, and no change notice names them.
     refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
     staleTime: 0,
   })
 

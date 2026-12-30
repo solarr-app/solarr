@@ -304,7 +304,7 @@ class RequestService:
             if not new:
                 return _Outcome(tuple(previous[part] for part in wanted))
             if doubt is None:
-                doubt = self._module(title.owner, target.key).request_refusal(
+                doubt = self.module(title.owner, target.key).request_refusal(
                     target, metadata, tuple(part for part in new if part is not None)
                 )
             if doubt is None and self._any_complete(target, new):
@@ -353,11 +353,6 @@ class RequestService:
             previous[request.part] = request
         return _Outcome(tuple(previous[part] for part in wanted), (target, items), folder)
 
-    def being_removed(self) -> Collection[LibraryTarget]:
-        """The titles a removal is running or waiting on."""
-
-        return self._being_removed()
-
     def find_held(
         self, owner: str, metadata: MetadataResult
     ) -> tuple[LibraryTarget | None, str | None]:
@@ -368,7 +363,7 @@ class RequestService:
             target = self._held.find(owner, metadata)
         except CannotTell as error:
             return None, str(error)
-        if target is not None and target in self.being_removed():
+        if target is not None and target in self._being_removed():
             return target, "it is being removed"
         return target, None
 
@@ -395,7 +390,7 @@ class RequestService:
     def _any_complete(self, target: LibraryTarget, parts: tuple[str | None, ...]) -> bool:
         """Whether every item of one of these has a whole file."""
 
-        module = self._module(target.owner, target.key)
+        module = self.module(target.owner, target.key)
         whole = whole_files(self._files.list(target))
         return any(
             items and whole.issuperset(items)
@@ -463,7 +458,7 @@ class RequestService:
 
         return requestable_module(self._media_types.get(owner).requestable, owner)
 
-    def _module(self, owner: str, key: str) -> RequestableModule:
+    def module(self, owner: str, key: str) -> RequestableModule:
         """The owner's module holding the one title under ``key``, or none."""
 
         return requestable_module(self._media_types.module_for(owner, key), owner)
@@ -471,7 +466,7 @@ class RequestService:
     def _items(
         self, target: LibraryTarget, parts: tuple[str | None, ...]
     ) -> Mapping[str | None, tuple[str, ...]]:
-        module = self._module(target.owner, target.key)
+        module = self.module(target.owner, target.key)
         items = {part: module.requested_items(target, part) for part in parts}
         if not all(items.values()):
             raise RequestRefused(

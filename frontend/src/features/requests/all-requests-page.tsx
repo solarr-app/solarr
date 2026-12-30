@@ -9,7 +9,7 @@ import { DataTable, EmptyState, Panel, type Column } from '../../ui'
 import { ReadState } from '../read-state'
 import { RoleRefusal } from '../role-refusal'
 import { titleWithYear } from '../subject'
-import { RequestStatusLabel } from './request-status'
+import { statusAndDateColumns, TitleCell } from './request-cells'
 
 /**
  * Everyone's requests, newest first, for an administrator (`requests.view`).
@@ -53,7 +53,7 @@ function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>)
       cell: (row) => {
         const heading = titleWithYear(row.title, row.year)
         return (
-          <span className="grid min-w-0 gap-0.5">
+          <TitleCell part={row.partLabel}>
             {row.owner !== null && row.key !== null ? (
               <Link
                 className="text-body font-medium text-fg underline decoration-transparent hover:text-accent hover:decoration-current"
@@ -65,28 +65,14 @@ function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>)
             ) : (
               <span className="text-body font-medium text-fg">{heading}</span>
             )}
-            {row.partLabel === null ? null : (
-              <span className="text-body-sm text-fg-secondary">{row.partLabel}</span>
-            )}
-          </span>
+          </TitleCell>
         )
       },
       header: t('requests.list.column.title'),
       id: 'title',
       mobilePriority: 'primary',
     },
-    {
-      cell: (row) => <RequestStatusLabel request={row} />,
-      header: t('requests.list.column.status'),
-      id: 'status',
-      mobilePriority: 'primary',
-    },
-    {
-      cell: (row) =>
-        formatDateTime(new Date(row.requestedAt), { dateStyle: 'medium', relative: true }),
-      header: t('requests.list.column.requested'),
-      id: 'requested',
-    },
+    ...statusAndDateColumns<ListedRequest>(t, formatDateTime),
   ]
   return (
     <DataTable

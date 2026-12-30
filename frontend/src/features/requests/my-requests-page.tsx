@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
@@ -28,8 +27,8 @@ import {
   notSetUpMessage,
   remainingLabel,
   requestKindSwitchLabel,
-  RequestStatusLabel,
 } from './request-status'
+import { RequestTitleLink, statusAndDateColumns, TitleCell } from './request-cells'
 
 /**
  * A Requester's start page: search allowed media types, see what is left this
@@ -63,12 +62,8 @@ export function MyRequestsPage() {
       <Panel title={t('requests.list.title')}>
         {remaining.error !== null ? (
           <ErrorState
-            action={
-              <Button onPress={() => void remaining.refetch()} variant="secondary">
-                {t('state.error.retry')}
-              </Button>
-            }
             description={t('requests.refusal.generic')}
+            onRetry={() => void remaining.refetch()}
             title={t('state.error.title')}
           />
         ) : remaining.data === undefined ? null : allowed.length === 0 ? (
@@ -186,16 +181,12 @@ function SearchResults({
       </div>
       {error !== null ? (
         <ErrorState
-          action={
-            <Button onPress={onRetry} variant="secondary">
-              {t('state.error.retry')}
-            </Button>
-          }
           description={
             isSourceUnavailable(error)
               ? t('requests.sourceUnavailable')
               : t('requests.refusal.generic')
           }
+          onRetry={onRetry}
           title={t('state.error.title')}
         />
       ) : (
@@ -248,17 +239,12 @@ function CandidateRow({ candidate }: Readonly<{ candidate: RequestCandidate }>) 
       />
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-baseline gap-2">
-          <Link
+          <RequestTitleLink
             className="text-title text-fg underline decoration-transparent hover:text-accent hover:decoration-current"
-            params={{
-              kind: candidate.kind,
-              namespace: candidate.namespace,
-              value: candidate.value,
-            }}
-            to="/requests/$kind/$namespace/$value"
+            title={candidate}
           >
             {title}
-          </Link>
+          </RequestTitleLink>
           <Badge>{kindLabel(t, candidate.kind)}</Badge>
           <HoldingMark holding={candidate.holding} />
         </div>
@@ -279,18 +265,14 @@ function MyRequestsList({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
   const columns: readonly Column<OwnRequest>[] = [
     {
       cell: (row) => (
-        <span className="grid min-w-0 gap-0.5">
-          <Link
+        <TitleCell part={row.partLabel}>
+          <RequestTitleLink
             className="text-body font-medium text-fg underline decoration-transparent hover:text-accent hover:decoration-current"
-            params={{ kind: row.kind, namespace: row.namespace, value: row.value }}
-            to="/requests/$kind/$namespace/$value"
+            title={row}
           >
             {titleWithYear(row.title, row.year)}
-          </Link>
-          {row.partLabel === null ? null : (
-            <span className="text-body-sm text-fg-secondary">{row.partLabel}</span>
-          )}
-        </span>
+          </RequestTitleLink>
+        </TitleCell>
       ),
       header: t('requests.list.column.title'),
       id: 'title',
@@ -301,18 +283,7 @@ function MyRequestsList({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
       header: t('requests.list.column.kind'),
       id: 'kind',
     },
-    {
-      cell: (row) => <RequestStatusLabel request={row} />,
-      header: t('requests.list.column.status'),
-      id: 'status',
-      mobilePriority: 'primary',
-    },
-    {
-      cell: (row) =>
-        formatDateTime(new Date(row.requestedAt), { dateStyle: 'medium', relative: true }),
-      header: t('requests.list.column.requested'),
-      id: 'requested',
-    },
+    ...statusAndDateColumns<OwnRequest>(t, formatDateTime),
   ]
   return (
     <DataTable

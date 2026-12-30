@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { DOMAttributes, Ref } from 'react'
 
-import { isRequester, sessionQuery } from '../api/queries'
+import { sessionQuery } from '../api/queries'
 import { localIsoDate } from '../routing/search'
 import {
   acquisitionSearchDefaults,
   librarySearchDefaults,
   wantedSearchDefaults,
 } from '../routing/state'
+import { usePermission } from './permissions'
 
 /** DOM props and the ref pass through, so a tooltip can wrap the link as its trigger. */
 type StartLinkProps = Omit<DOMAttributes<HTMLAnchorElement>, 'onClick'> & {
@@ -26,7 +27,7 @@ export function StartLink({ onClick, ...passed }: StartLinkProps) {
   // React Aria's handlers are typed for any element; the link is an anchor.
   const anchor = passed as object
   const session = useQuery(sessionQuery()).data
-  if (session !== undefined && isRequester(session)) {
+  if (usePermission('requests.own')) {
     return <Link {...anchor} onClick={onClick} to="/requests" />
   }
   const start = session?.preferences?.startPage ?? 'library'

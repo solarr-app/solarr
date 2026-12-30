@@ -7,10 +7,9 @@
  * Every picture is also checked for sideways scroll and serious axe findings.
  */
 
-import { stack } from './journeys.mjs'
-import { fatalFindings, open } from './quality.mjs'
+import { admin, stack } from './journeys.mjs'
+import { fatalFindings, open, overflowWidth } from './quality.mjs'
 import {
-  admin,
   book,
   household,
   movie,
@@ -104,10 +103,7 @@ async function journey(page, outDirectory, who, body) {
       })
       if (extra > 0) await page.setViewportSize({ width: size.width, height: size.height + extra + 24 })
       await page.waitForTimeout(200)
-      const wide = await page.evaluate(() => Math.max(
-        document.documentElement.scrollWidth - innerWidth,
-        ...[...document.querySelectorAll('main, [role="dialog"]')].map((node) => node.scrollWidth - node.clientWidth),
-      ))
+      const wide = await overflowWidth(page)
       if (wide > 0) overflowing.push(`${name} by ${wide}px`)
       const findings = []
       for (const found of await fatalFindings(page)) {

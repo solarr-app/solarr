@@ -1,19 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 
 import { requestablePosterUrl } from '../../api/artwork'
 import { myRequestDatesQuery } from '../../api/queries'
 import type { RequestDate } from '../../api/reads'
-import { useMediaQuery } from '../../design/use-media-query'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import {
-  calendarWindowOf,
-  localIsoDate,
-  shiftCalendarAnchor,
-  type CalendarView,
-} from '../../routing/search'
-import type { CalendarSearch } from '../../routing/state'
 import {
   DataTable,
   EmptyState,
@@ -25,13 +16,14 @@ import {
   type StatusTone,
 } from '../../ui'
 import {
-  calendarGridQuery,
   CalendarGridTable,
-  CalendarWindowControls,
+  CalendarLegend,
+  useCalendarWindow,
   type CalendarPageProps,
 } from '../calendar-page'
 import { FilterBar } from '../filters'
 import { ReadState } from '../read-state'
+import { RequestTitleLink, TitleCell } from './request-cells'
 
 /**
  * The Requester's calendar: dates of what they requested (audiobooks included)
@@ -40,46 +32,36 @@ import { ReadState } from '../read-state'
  */
 export function RequestCalendar({ firstDay, onSearch, search }: Readonly<CalendarPageProps>) {
   const t = useTranslate()
-  const { formatDateTime } = useI18n()
-  const window = calendarWindowOf(search.view, search.anchor, {
-    agendaDays: search.days,
+  const { arrangement, controls, described, narrowNote, today, window } = useCalendarWindow(
+    search,
     firstDay,
-  })
+    onSearch,
+  )
   const query = useQuery(myRequestDatesQuery(window.start, window.end))
-  const roomForGrid = useMediaQuery(calendarGridQuery)
-  const arrangement: CalendarView = search.view === 'agenda' || roomForGrid ? search.view : 'agenda'
-  const today = localIsoDate(new Date())
-
-  const move = (steps: number) => {
-    onSearch({ anchor: shiftCalendarAnchor(search.view, search.anchor, steps, search.days) })
-  }
-
-  const described = (start: string, end: string) =>
-    t('calendar.window', {
-      end: formatDateTime(new Date(`${end}T00:00:00`), { dateStyle: 'medium' }),
-      start: formatDateTime(new Date(`${start}T00:00:00`), { dateStyle: 'medium' }),
-    })
 
   return (
     <Panel description={described(window.start, window.end)} title={t('calendar.title')}>
-      <FilterBar
-        view={
-          <CalendarWindowControls
-            days={search.days}
-            onDays={(days) => onSearch({ days })}
-            onMove={move}
-            onToday={() => onSearch({ anchor: today })}
-            onView={(view) => onSearch({ view })}
-            view={search.view}
-          />
-        }
-      >
-        {null}
-      </FilterBar>
-      <RequestCalendarLegend />
-      {arrangement === search.view ? null : (
-        <p className="text-body-sm text-fg-muted">{t('calendar.grid.narrow')}</p>
-      )}
+      <FilterBar view={controls}>{null}</FilterBar>
+      <CalendarLegend
+        items={[
+          {
+            hint: t('requests.calendar.legend.available'),
+            label: t('requests.status.available'),
+            tone: 'ok',
+          },
+          {
+            hint: t('requests.calendar.legend.upcoming'),
+            label: t('calendar.upcoming'),
+            tone: 'active',
+          },
+          {
+            hint: t('requests.calendar.legend.notAvailable'),
+            label: t('requests.calendar.notAvailable'),
+            tone: 'idle',
+          },
+        ]}
+      />
+      {narrowNote}
       <ReadState
         data={query.data}
         error={query.error}
@@ -146,40 +128,6 @@ function AvailabilityPill({ row, today }: Readonly<{ row: RequestDate; today: st
   return <StatusLabel tone={tone}>{label}</StatusLabel>
 }
 
-function RequestCalendarLegend() {
-  const t = useTranslate()
-  const items: readonly { hint: string; label: string; tone: StatusTone }[] = [
-    {
-      hint: t('requests.calendar.legend.available'),
-      label: t('requests.status.available'),
-      tone: 'ok',
-    },
-    {
-      hint: t('requests.calendar.legend.upcoming'),
-      label: t('calendar.upcoming'),
-      tone: 'active',
-    },
-    {
-      hint: t('requests.calendar.legend.notAvailable'),
-      label: t('requests.calendar.notAvailable'),
-      tone: 'idle',
-    },
-  ]
-  return (
-    <div aria-label={t('calendar.legend')} className="grid gap-1.5" role="group">
-      <p className="text-label text-fg-secondary">{t('calendar.legend')}</p>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
-        {items.map((item) => (
-          <li className="flex items-center gap-2" key={item.label}>
-            <StatusLabel tone={item.tone}>{item.label}</StatusLabel>
-            <span className="text-body-sm text-fg-muted">{item.hint}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 function RequestAgenda({
   described,
   entries,
@@ -216,16 +164,14 @@ function RequestAgenda({
               size="sm"
               src={requestablePosterUrl(row.kind, row.namespace, row.value)}
             />
-            <span className="grid min-w-0 gap-0.5">
-              <Link
+            <TitleCell part={sub}>
+              <RequestTitleLink
                 className="text-body font-medium text-fg underline decoration-transparent hover:decoration-current"
-                params={{ kind: row.kind, namespace: row.namespace, value: row.value }}
-                to="/requests/$kind/$namespace/$value"
+                title={row}
               >
                 {row.title}
-              </Link>
-              {sub === null ? null : <span className="text-body-sm text-fg-secondary">{sub}</span>}
-            </span>
+              </RequestTitleLink>
+            </TitleCell>
           </div>
         )
       },
@@ -266,13 +212,12 @@ function RequestEvent({ row, today }: Readonly<{ row: RequestDate; today: string
       )}
     >
       <div className="grid min-w-0 gap-0.5">
-        <Link
+        <RequestTitleLink
           className="text-body font-medium text-fg underline decoration-transparent hover:decoration-current"
-          params={{ kind: row.kind, namespace: row.namespace, value: row.value }}
-          to="/requests/$kind/$namespace/$value"
+          title={row}
         >
           {row.title}
-        </Link>
+        </RequestTitleLink>
         {sub === null ? null : <span className="text-body-sm text-fg-secondary">{sub}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-1">
@@ -281,5 +226,3 @@ function RequestEvent({ row, today }: Readonly<{ row: RequestDate; today: string
     </div>
   )
 }
-
-export type { CalendarSearch }
