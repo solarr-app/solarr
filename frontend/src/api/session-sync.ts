@@ -76,7 +76,7 @@ export function useSessionSync(): number {
     listening = channel
     channel.onmessage = () => void queryClient.invalidateQueries({ queryKey: sessionKey })
     return () => {
-      listening = null
+      if (listening === channel) listening = null
       channel.close()
     }
   }, [queryClient])

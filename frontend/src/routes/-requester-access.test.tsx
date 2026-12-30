@@ -216,11 +216,61 @@ test('the menu holds Requests and Calendar only, and the start page opens Reques
   expect(beyondSession(state.asked)).toEqual([])
 })
 
+test('quick search and its shortcuts are absent while the session is still pending', async () => {
+  const asked: string[] = []
+  let answerSession = (_response: Response) => {}
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      asked.push(pathname)
+      if (pathname === '/api/v1/session') {
+        return new Promise<Response>((resolve) => {
+          answerSession = resolve
+        })
+      }
+      return Promise.resolve(Response.json([]))
+    }),
+  )
+  setMedia({ [wideLayoutQuery]: true })
+  window.history.replaceState({}, '', '/requests')
+  const router = getRouter()
+  const [root] = router.matchRoutes('/')
+  if (root === undefined) throw new Error('no root match')
+  Object.assign(window, {
+    $_TSR: {
+      buffer: [],
+      h: () => undefined,
+      router: {
+        manifest: { routes: {} },
+        matches: [{ i: root.id.replaceAll('/', '#'), s: 'success', ssr: true, u: Date.now() }],
+      },
+    },
+  })
+  await act(() => hydrate(router))
+  render(<RouterProvider router={router} />)
+
+  await screen.findByRole('banner')
+  await waitFor(() => expect(asked).toContain('/api/v1/session'))
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  await userEvent.keyboard('{Control>}k{/Control}{Meta>}k{/Meta}/')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(beyondSession(asked)).toEqual([])
+
+  answerSession(Response.json(sessionBody(requester)))
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  expect(beyondSession(asked)).toEqual([])
+})
+
 test('Preferences shows password, date and appearance, without start page and notices', async () => {
   host(requester)
   open('/preferences')
   await screen.findByRole('group', { name: 'Dates and times' })
 
+  const appearance = screen.getByRole('region', { name: 'Appearance' })
+  expect(within(appearance).getByRole('button', { name: /Theme/ })).toBeInTheDocument()
+  expect(within(appearance).getByRole('radio', { name: 'Compact' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /First day of the week/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument()

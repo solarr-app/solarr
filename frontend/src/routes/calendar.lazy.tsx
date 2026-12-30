@@ -23,7 +23,7 @@ export const Route = createLazyFileRoute('/calendar')({
 /** A Requester's calendar is still to come; the library's is never theirs. */
 function CalendarForRole() {
   const session = useQuery(sessionQuery()).data
-  return session !== undefined && isRequester(session) ? null : <CalendarRoute />
+  return session === undefined || isRequester(session) ? null : <CalendarRoute />
 }
 
 function CalendarRoute() {

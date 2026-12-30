@@ -35,15 +35,16 @@ type Loading = { matches: Matched; context: RouterContext }
 const closed = new WeakSet<object>()
 
 /**
- * Put the check in front of every page, before its loader and its chunk.
+ * Put the check in front of every non-root route, before its loader and its chunk.
  *
- * It goes on each route directly below the root rather than on the root: the
- * first load hydrates the prerendered shell, whose root is already loaded, so
- * the root's `beforeLoad` does not run for a pasted link or a reload.
+ * It goes on every route below the root rather than on the root: the first load
+ * hydrates the prerendered shell, whose root is already loaded, so the root's
+ * `beforeLoad` does not run for a pasted link or a reload. Wrapping every
+ * descendant also covers child routes under marked layouts.
  */
 export function closeToRequesters(router: AnyRouter): void {
   for (const route of Object.values(router.routesById)) {
-    if (route.parentRoute?.id !== rootRouteId || closed.has(route)) continue
+    if (route.id === rootRouteId || closed.has(route)) continue
     closed.add(route)
     const own = route.options.beforeLoad as ((args: Loading) => unknown) | undefined
     route.options.beforeLoad = (args: Loading) => {

@@ -6,6 +6,7 @@ import { candidatePosterUrl, targetPosterUrl } from '../api/artwork'
 import { useAddTarget } from '../api/mutations'
 import {
   isRequester,
+  isSignedIn,
   libraryQuery,
   metadataSearchQuery,
   sessionQuery,
@@ -245,8 +246,9 @@ export type ShellCommandPaletteProps = {
  */
 export function ShellCommandPalette(props: Readonly<ShellCommandPaletteProps>) {
   const session = useQuery(sessionQuery()).data
-  // It searches the library and links to pages a Requester does not have.
-  if (session !== undefined && isRequester(session)) return null
+  // Fail closed while the session is unknown or signed out, and hide it from
+  // Requesters: it searches the library and links to pages they do not have.
+  if (session === undefined || !isSignedIn(session) || isRequester(session)) return null
   return <Palette {...props} />
 }
 
