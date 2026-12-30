@@ -437,7 +437,11 @@ class BookIndex:
         }
 
     def _title_runs(self, key: str, name: ReleaseName) -> dict[Words, list[Span]]:
-        """Where a book's titles stand, as written or with a number written differently."""
+        """Where a book's titles stand, as written or with a number written differently.
+
+        A title may hold a whole running time ("24 Hours") but not end inside
+        one: "The Chosen [1 hr 5 min]" is not "The Chosen One".
+        """
 
         titles = self._written_runs(key, _name(name))
         written = [span for spans in titles.values() for span in spans]
@@ -451,7 +455,18 @@ class BookIndex:
                 ]
                 if spans:
                     titles[binding] = [*titles.get(binding, ()), *spans]
-        return titles
+        if name.runtime is None:
+            return titles
+        first, last = name.runtime.words
+        outside = {
+            binding: [
+                (start, end)
+                for start, end in spans
+                if end <= first or last <= start or (start <= first and last <= end)
+            ]
+            for binding, spans in titles.items()
+        }
+        return {binding: spans for binding, spans in outside.items() if spans}
 
     def _standing(self, key: str, name: ReleaseName) -> tuple[int, bool] | None:
         """How well a title fits: its length in the name, then whether it is as written."""
@@ -558,10 +573,11 @@ class BookIndex:
         if stated is None or not book:
             return None
         words = _name(name)
-        # A title or a series may be called "24 Hours".
+        # A title or a series may be called "24 Hours"; one that also stands
+        # elsewhere in the name leaves this a running time.
         own = [*self._title_runs(indexed.book.key, name).values()]
         own += [_runs(words, phrase) for phrase in _forms(indexed.book.series)]
-        if any(_overlaps(stated.words, spans) for spans in own):
+        if any(spans and all(_overlaps(stated.words, [span]) for span in spans) for spans in own):
             return None
         # The length nearest to the book's that the name may have rounded.
         nearest = min(max(book, stated.minutes - stated.rounding), stated.minutes + stated.rounding)

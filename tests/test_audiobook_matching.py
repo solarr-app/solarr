@@ -996,3 +996,40 @@ def test_a_title_with_its_number_written_differently_is_no_running_time() -> Non
     assert _mismatch(module, "Frank Herbert - 24 Hours [9h 2m] MP3") == (
         "it runs 9 h 2 min, the book 5 h 0 min"
     )
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("The Chosen One", "The Chosen [1 hr 5 min]"),
+        ("The Jungle Book 2", "The Jungle [2 hrs 5 min]"),
+        ("Station Eleven", "Station [11 Hours]"),
+        ("Station Eleven", "Station - 11 hours 5 minutes"),
+        ("Station Eleven", "Station 11:05:00"),
+        ("Station 11", "Station [11 hours]"),
+    ],
+)
+def test_a_running_time_does_not_complete_a_title(title: str, name: str) -> None:
+    module = _module(_running(_book(title=title), 600))
+
+    assert _discovered(module, f"Frank Herbert - {name} M4B") == []
+
+
+def test_a_running_time_does_not_choose_a_title_ending_in_a_number() -> None:
+    one = _running(_book("one", "The Chosen One"), 600)
+    chosen = _running(_book("chosen", "The Chosen", series="The Chosen", position="1"), 600)
+    module = _module(one, chosen)
+    name = "Frank Herbert - The Chosen [1 hr 5 min] M4B"
+
+    assert _discovered(module, name) == ["chosen"]
+    assert _mismatch(module, name, "chosen") == "it runs 1 h 5 min, the book 10 h 0 min"
+
+
+@pytest.mark.parametrize("title", ["Eleven Hours", "11 Hours"])
+def test_a_running_time_like_the_title_beside_it_is_compared(title: str) -> None:
+    module = _module(_running(_book(title=title), 240))
+
+    assert _mismatch(module, f"Frank Herbert - {title} [11 Hours] M4B") == (
+        "it runs 11 h 0 min, the book 4 h 0 min"
+    )
+    assert _mismatch(module, "Frank Herbert - [11 Hours] M4B") is None
