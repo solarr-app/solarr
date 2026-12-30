@@ -5,8 +5,8 @@ source is asked first, with no lock held. Permission, limit, the title itself,
 its monitoring and the recorded rows then change in one host write, so that all
 of it happens or none. Inside it, whatever needs nothing of the library beyond
 the person's own requests is decided before the library is first looked at, so
-that a refusal that costs nothing says nothing about a title, by its speed
-either: permission and media type, the parts by the source's list, the parts
+that a refusal made there says nothing about a title, by its speed either:
+permission and media type, the parts by the source's list, the parts
 already requested, allowance, defaults and limit; only then the held title and
 what stands against it. Every refusal about a title reads the same to the
 person, and its reason goes to the log.
@@ -296,6 +296,10 @@ class RequestService:
 
         # From here on the answer may depend on what the library holds.
         target, doubt = self._find(title.owner, metadata)
+        for request in previous.values():
+            if doubt is None and request.target != target:
+                # Its source dropped the id the library knows it by.
+                doubt = f"the account requested before what is held as {request.target}"
         if target is not None:
             # Requested by ids this source does not share with the one then asked.
             previous.update((request.part, request) for request in own if request.target == target)

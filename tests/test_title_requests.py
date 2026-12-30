@@ -955,3 +955,24 @@ def test_a_repeat_by_an_id_the_request_never_saw_returns_it(host: Host) -> None:
 
     assert mixed[0] == first and mixed[1].part == season[2]
     assert len(host.store.of_user(user)) == 3
+
+
+def test_a_title_its_own_request_names_is_not_added_twice(host: Host) -> None:
+    show = a_show()
+    season = host.seasons(show)
+    imdb = MetadataIdentifier("imdb", "tt9")
+    # Held under another name, so nothing but the ids can tell it is the same.
+    target = host.add(replace(show, title="Stored Name"))
+    _, token = host.person()
+    (first,) = host.request(token, replace(show, identifiers=(*show.identifiers, imdb)), season[1])
+    assert first.target == target
+    # Its source no longer states the id the library knows it by.
+    dropped = replace(show, identifiers=(imdb,))
+    before = host.library_state()
+
+    refusal = host.refused(token, dropped, season[1], season[2])
+
+    assert refusal.code == "not_requestable"
+    assert "requested before" in refusal.reason
+    assert host.library_state() == before
+    assert host.request(token, dropped, season[1]) == (first,)
