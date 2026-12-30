@@ -81,8 +81,8 @@ from solarr.library.service import (
     LibraryDetailService,
     RootFolderService,
     TargetMonitoringService,
-    TargetRemovalService,
 )
+from solarr.library.target_removal import TargetRemovalService
 from solarr.library.writes import LibraryWriteService, episode_monitoring
 from solarr.media import (
     AUDIOBOOK_EXTERNAL_KIND,

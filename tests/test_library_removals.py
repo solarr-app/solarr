@@ -61,7 +61,7 @@ def _held_unlink(monkeypatch: pytest.MonkeyPatch, held: Path) -> tuple[Event, Ev
             release.wait(30)
         unlink(path, dir_fd=dir_fd)
 
-    monkeypatch.setattr("solarr.library.service.os.unlink", slow_unlink)
+    monkeypatch.setattr("solarr.library.target_removal.os.unlink", slow_unlink)
     return reached, release
 
 

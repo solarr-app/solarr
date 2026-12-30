@@ -9,10 +9,11 @@ from threading import Event, Thread
 import pytest
 
 import solarr.imports.placement
-import solarr.library.service
+import solarr.library.target_removal
 from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
-from solarr.library.service import RootFolderService, TargetRemovalService
+from solarr.library.service import RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord
 from solarr.storage.database import create_library_engine
@@ -158,7 +159,7 @@ def test_removal_that_wins_the_write_lock_prevents_late_import_placement(
         except Exception as error:  # noqa: BLE001 - captured from worker thread
             errors.append(error)
 
-    monkeypatch.setattr(solarr.library.service.os, "unlink", controlled_unlink)
+    monkeypatch.setattr(solarr.library.target_removal.os, "unlink", controlled_unlink)
     monkeypatch.setattr(solarr.imports.placement, "_place", unexpected_place)
     removal_thread = Thread(target=remove)
     import_thread = Thread(

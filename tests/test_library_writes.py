@@ -16,7 +16,8 @@ from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.library.discovery import DiscoveryService, FolderTaken, KindBinding
 from solarr.library.scene_numbering import XemLocator, XemMapping
-from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.library.writes import LibraryWriteService, RefreshRefusedError
 from solarr.media import (
     AUDIOBOOK_NAMING,

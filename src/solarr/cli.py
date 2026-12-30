@@ -51,7 +51,8 @@ from solarr.imports.unit import unfinished_import
 from solarr.library.catalog_repair import EpisodeNote, open_source_database, repair_catalogs
 from solarr.library.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS, allowances_of, limits_of
 from solarr.library.naming import NamingService
-from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.media import (
     AUDIOBOOK_NAMING,
     DEFAULT_AUDIOBOOK_READER,
