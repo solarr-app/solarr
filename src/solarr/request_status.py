@@ -12,7 +12,6 @@ import logging
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from functools import cache
 from typing import Literal
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -153,8 +152,6 @@ class _Reading:
     stuck: Collection[tuple[LibraryTarget, str]]
     downloading: Collection[tuple[LibraryTarget, str]]
     searching: Collection[tuple[LibraryTarget, str]]
-    #: The module to read a title from.
-    load: Callable[[LibraryTarget], object]
     #: None: the title cannot be read.
     titles: dict[LibraryTarget, _Title | None] = field(
         default_factory=dict[LibraryTarget, "_Title | None"]
@@ -187,7 +184,7 @@ class RequestStatusService:
         self._live = live
         self._searches = searches
         self._clock = clock
-        #: Titles already reported as unreadable, so a polled list says it once.
+        #: Titles already reported as unreadable, so that what is polled says it once.
         self._reported: set[LibraryTarget] = set()
 
     def of(self, requests: Sequence[TitleRequest]) -> Mapping[int, RequestState]:
@@ -231,10 +228,7 @@ class RequestStatusService:
 
         if not asked:
             return {}
-        # Whole libraries, which are kept between calls: loading each title
-        # alone would read the database once for every one of them.
-        whole_library = cache(self._media_types.module_for)
-        reading = self._reading(lambda target: whole_library(target.owner))
+        reading = self._reading()
         answer: dict[tuple[LibraryTarget, str | None], Holding] = {}
         for target, parts in asked.items():
             try:
@@ -251,9 +245,7 @@ class RequestStatusService:
 
     # -- reading -------------------------------------------------------------
 
-    def _reading(self, load: Callable[[LibraryTarget], object] | None = None) -> _Reading:
-        """``load`` gives the module of a title; each title's own unless given."""
-
+    def _reading(self) -> _Reading:
         now = self._clock()
         summaries = self._metadata.summaries()
         live = self._live()
@@ -268,7 +260,6 @@ class RequestStatusService:
             stuck=unresolved_items(self._journal) | live_items(partly_imported),
             downloading=live_items(live),
             searching={(one.target, key) for one in self._searches() for key in one.item_keys},
-            load=load or (lambda target: self._media_types.module_for(target.owner, target.key)),
         )
 
     def _shown(self, requests: Sequence[TitleRequest]) -> tuple[TitleRequest, ...]:
@@ -293,7 +284,9 @@ class RequestStatusService:
                 raise _Unreadable
             module = title.module
         else:
-            module = requestable_module(reading.load(target), target.owner)
+            module = requestable_module(
+                self._media_types.module_for(target.owner, target.key), target.owner
+            )
         try:
             items = module.requested_items(target, part)
         except LookupError:
@@ -313,9 +306,14 @@ class RequestStatusService:
         """Called while handling what made the title unreadable."""
 
         reading.titles[target] = None
+        self.report(target)
+
+    def report(self, target: LibraryTarget) -> None:
+        """Log, once per title, the exception being handled that made it unreadable."""
+
         if target not in self._reported:
             self._reported.add(target)
-            logger.exception("requested %s/%s cannot be read", target.owner, target.key)
+            logger.exception("%s/%s cannot be read", target.owner, target.key)
 
     def _holding(
         self, target: LibraryTarget, part: str | None, reading: _Reading

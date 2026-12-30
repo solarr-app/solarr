@@ -3,6 +3,7 @@
 Everything comes from the sources but for two things: the reader's own requests,
 and the marks saying how much of a title is already there. Of the library
 nothing else is told, and nothing where it cannot be told which title is meant.
+A title that cannot be read has no mark, and the others keep theirs.
 What was looked up is remembered apart from the library's, so requesters cannot
 fill its caches.
 """
@@ -11,9 +12,8 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import cache
 from threading import Lock
 
 from anyio import CapacityLimiter, to_thread
@@ -24,7 +24,7 @@ from solarr.accounts import AccountService
 from solarr.artwork import Artwork, ArtworkFetchError, ArtworkService, poster_url_of
 from solarr.discovery import DEFAULT_SEARCH_RESULTS, DiscoveryService, once_per_title
 from solarr.log_text import strip_urls
-from solarr.media import ItemGroup, LibraryTarget, RequestableModule, requestable_module
+from solarr.media import ItemGroup, LibraryTarget, requestable_module
 from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry
 from solarr.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins import ActivationError
@@ -213,17 +213,13 @@ class RequestBrowser:
         removing = self._requests.being_removed()
         requestable = requestable_module(descriptor.requestable, descriptor.owner)
         answer: dict[MetadataCandidate, LibraryTarget] = {}
-        # Asked of the media types once, however many results are held.
-        library = cache(self._library)
         for candidate, target in held.items():
             if target in removing:
                 continue
             stated = MetadataResult(
                 candidate.kind, candidate.title, (candidate.identifier,), year=candidate.year
             )
-            if requestable.request_parts(stated) is None and self._disputed(
-                library, target, stated
-            ):
+            if requestable.request_parts(stated) is None and self._disputed(target, stated):
                 continue
             answer[candidate] = target
         return answer
@@ -236,7 +232,7 @@ class RequestBrowser:
         target, doubt = self._requests.find_held(owner, metadata)
         if target is None or doubt is not None:
             return None, {}
-        if self._disputed(self._library, target, metadata):
+        if self._disputed(target, metadata):
             return None, {}
         holdings = self._status.holdings({target: (None, *(group.key for group in parts))})
         return holdings.get((target, None)), {
@@ -245,25 +241,16 @@ class RequestBrowser:
             if (target, group.key) in holdings
         }
 
-    def _library(self, owner: str) -> RequestableModule:
-        """The owner's whole library, which is kept between calls."""
-
-        return requestable_module(self._media_types.module_for(owner), owner)
-
-    def _disputed(
-        self,
-        library: Callable[[str], RequestableModule],
-        target: LibraryTarget,
-        metadata: MetadataResult,
-    ) -> bool:
+    def _disputed(self, target: LibraryTarget, metadata: MetadataResult) -> bool:
         """Whether what is held may not be what the metadata names."""
 
         try:
-            reason = library(target.owner).request_refusal(target, metadata, ())
+            module = self._media_types.module_for(target.owner, target.key)
+            reason = requestable_module(module, target.owner).request_refusal(target, metadata, ())
         except SQLAlchemyError:
             raise
-        except Exception:  # A title that cannot be read has no mark.
-            logger.exception("%s/%s cannot be read", target.owner, target.key)
+        except Exception:  # noqa: BLE001 -- a title that cannot be read has no mark
+            self._status.report(target)
             return True
         return reason is not None
 

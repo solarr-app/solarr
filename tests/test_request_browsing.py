@@ -22,7 +22,10 @@ from sqlalchemy import Engine, event
 
 from solarr.accounts import RequestAllowance
 from solarr.artwork import Artwork
-from solarr.media import AudiobookEdition, MediaItem
+from solarr.library import LibraryDetailService
+from solarr.media import AudiobookEdition, LibraryTarget, MediaItem
+from solarr.media.movie import MovieModule
+from solarr.media_types import MediaTypeRegistry
 from solarr.request_browsing import (
     POSTER_LOOKUPS,
     FoundTitle,
@@ -31,7 +34,9 @@ from solarr.request_browsing import (
     SourceUnavailable,
 )
 from solarr.request_status import Holding
+from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.requests import NewRequest, TitleRequest
+from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
     MetadataCandidate,
     MetadataIdentifier,
@@ -289,36 +294,85 @@ def test_an_ambiguous_title_is_not_marked(
         assert _marks(_browser(host).search(user, "movie", "film")) == {"1": None}
 
 
-@contextmanager
-def _statements() -> Generator[list[str]]:
-    statements: list[str] = []
+def _held_films(host: Host, *names: str) -> list[LibraryTarget]:
+    """Complete films, listed by a search for a word of their names."""
 
-    def note(*args: object) -> None:
-        statements.append(str(args[2]))
-
-    event.listen(Engine, "before_cursor_execute", note)
-    try:
-        yield statements
-    finally:
-        event.remove(Engine, "before_cursor_execute", note)
-
-
-def test_search_reads_holdings_once(host: Host) -> None:
-    names = ("Aa 1", "Bb 1", "Bb 2", "Bb 3")
+    targets: list[LibraryTarget] = []
     for number, name in enumerate(names, 1):
-        target = host.add(a_film(number, title=name))
-        host.has_file(target, name)
+        targets.append(host.add(a_film(number, title=name)))
+        host.has_file(targets[-1], name)
     SOURCE.candidates = [_candidate("tmdb", str(n), name) for n, name in enumerate(names, 1)]
-    user, _ = host.person()
-    counts: list[int] = []
-    for term, results in (("aa", 1), ("bb", 3)):
-        _browser(host).search(user, "movie", term)  # warms what is cached between calls
-        with _statements() as statements:
-            found = _browser(host).search(user, "movie", term)
-        assert [one.holding is not None for one in found] == [True] * results
-        counts.append(len(statements))
+    return targets
 
-    assert counts[0] == counts[1]
+
+def test_search_reads_holdings_once(host: Host, monkeypatch: pytest.MonkeyPatch) -> None:
+    _held_films(host, "Aa 1", "Bb 1", "Bb 2", "Bb 3")
+    user, _ = host.person()
+    reads: list[str] = []
+    for owner, name in (
+        (ItemFileService, "present"),
+        (LibraryDetailService, "all_details"),
+        (TargetMetadataStore, "summaries"),
+    ):
+        real = getattr(owner, name)
+
+        def counted(self: object, real: Callable[..., object] = real, name: str = name) -> object:
+            reads.append(name)
+            return real(self)
+
+        monkeypatch.setattr(owner, name, counted)
+
+    for term, results in (("aa", 1), ("bb", 3)):
+        reads.clear()
+        found = _browser(host).search(user, "movie", term)
+        assert [one.holding is not None for one in found] == [True] * results
+        assert sorted(reads) == ["all_details", "present", "summaries"]
+
+
+def _logged(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.levelno == logging.ERROR]
+
+
+def test_one_title_that_cannot_be_read_leaves_the_others_marked(
+    host: Host, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    broken = _held_films(host, "Film 1", "Film 2", "Film 3")[1]
+    real = MediaTypeRegistry.module_for
+
+    def module_for(self: MediaTypeRegistry, owner: str, key: str | None = None) -> object:
+        # The whole library holds the broken title too.
+        if key is None or key == broken.key:
+            raise ValueError("unreadable")
+        return real(self, owner, key)
+
+    monkeypatch.setattr(MediaTypeRegistry, "module_for", module_for)
+    user, _ = host.person()
+
+    for _ in range(2):
+        found = _browser(host).search(user, "movie", "film")
+        assert [one.holding is not None for one in found] == [True, False, True]
+
+    assert _logged(caplog) == [f"{broken.owner}/{broken.key} cannot be read"]
+
+
+def test_a_refusal_check_that_fails_leaves_no_mark(
+    host: Host, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    (target,) = _held_films(host, "Film 1")
+    known(a_film(1))
+
+    def broken(*args: object) -> None:
+        raise ValueError("unreadable")
+
+    monkeypatch.setattr(MovieModule, "request_refusal", broken)
+    user, _ = host.person()
+
+    for _ in range(2):
+        assert _marks(_browser(host).search(user, "movie", "film")) == {"1": None}
+        title = _title(host, user, a_film(1))
+        assert (title.holding, dict(title.part_holdings)) == (None, {})
+
+    assert _logged(caplog) == [f"{target.owner}/{target.key} cannot be read"]
 
 
 def test_a_poster_does_not_look_at_the_library(host: Host) -> None:
