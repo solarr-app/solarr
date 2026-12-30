@@ -25,6 +25,10 @@ class RequestableModule(Protocol):
         """What can be requested, from metadata alone. None: the type divides nothing."""
         ...
 
+    def request_variant(self, metadata: MetadataResult) -> str | None:
+        """Which of the type's variants a title is; None for an ordinary one."""
+        ...
+
     def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
         """Item keys of the part, or of the default edition; () when there is none.
 

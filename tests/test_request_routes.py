@@ -490,6 +490,7 @@ def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
         "profile_key": None,
         "set_up": False,
         "new_requester": {"allowed": True, "weekly_limit": 5},
+        "variants": [],
     }
     assert put("movie", "/library", "web") == 200
     assert _defaults(host)["movie"]["set_up"] is True
@@ -503,6 +504,35 @@ def test_the_admin_reads_and_sets_the_defaults(host: Host) -> None:
     ):
         assert put(*refused) == 422, refused
     assert _defaults(host)["movie"]["profile_key"] == "web"
+
+
+def test_the_admin_sets_a_variant_apart_from_its_type(host: Host) -> None:
+    def put(kind: str, variant: str, folder: str | None, profile: str | None) -> int:
+        body = {
+            "kind": kind,
+            "variant": variant,
+            "root_folder_key": folder,
+            "profile_key": profile,
+        }
+        return host.client.put("/api/v1/requests/defaults", headers=HEADERS, json=body).status_code
+
+    unset = {"variant": "anime", "root_folder_key": None, "profile_key": None}
+    before = _defaults(host)["series"]
+    assert before["variants"] == [unset]
+
+    assert put("series", "anime", "/library", None) == 200
+    after = _defaults(host)["series"]
+    assert after == before | {"variants": [unset | {"root_folder_key": "/library"}]}
+
+    assert put("series", "anime", None, None) == 200
+    assert _defaults(host)["series"] == before
+    for refused in (
+        ("series", "cartoon", None, None),
+        ("movie", "anime", None, None),
+        ("series", "anime", "/nowhere", None),
+        ("series", "anime", None, host.profile(MetadataKind.AUDIOBOOK)),
+    ):
+        assert put(*refused) == 422, refused
 
 
 def test_a_removed_title_stays_listed_without_a_link(host: Host) -> None:

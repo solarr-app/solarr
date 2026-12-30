@@ -306,6 +306,7 @@ def _build_media_types(
                 feed_categories=(5000,),
                 metadata_kind=REQUEST_DEFAULTS["tv"][0],
                 requestable=TvModule("tv", ()),
+                request_variants=("anime",),
                 request_default=REQUEST_DEFAULTS["tv"][1],
                 request_word="TV",
                 build_module=lambda key=None: library.module(
@@ -930,6 +931,7 @@ def build_services(
             root_folders,
             profiles,
             {kind.metadata_kind.value: kind.quality_domain for kind in media_types.descriptors},
+            {kind.metadata_kind.value: kind.request_variants for kind in media_types.descriptors},
         ),
         media_types,
         discovery,

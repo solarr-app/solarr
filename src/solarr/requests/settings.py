@@ -2,7 +2,9 @@
 
 One pair per media type, named by its ``MetadataKind`` value and saved for the
 whole host. A requester never chooses or sees either; until both are set and
-still exist, the media type cannot be requested.
+still exist, the media type cannot be requested. A variant of a media type may
+have a pair of its own, each choice of which stands in for the type's when it
+can be used; it never decides whether the type can be requested.
 """
 
 from __future__ import annotations
@@ -47,27 +49,30 @@ class RequestDefaultSettings:
         root_folders: _RootFolders,
         profiles: _Profiles,
         domains: Mapping[str, str],
+        variants: Mapping[str, tuple[str, ...]],
     ) -> None:
-        """``domains`` gives each media type's quality domain."""
+        """``domains`` gives each media type's quality domain, ``variants`` the
+        variants of those that have any."""
 
         self._settings = settings
         self._root_folders = root_folders
         self._profiles = profiles
         self._domains = dict(domains)
+        self._variants = dict(variants)
 
-    def get(self, kind: str) -> RequestDefaults | None:
-        """The pair to add with; None when unset, or when either is gone."""
+    def get(self, kind: str, variant: str | None = None) -> RequestDefaults | None:
+        """The pair to add with; None when the type's own is unset or gone."""
 
-        domain = self._domain(kind)
+        domain = self._domain(kind, variant)
         folder, profile = self._saved(kind)
+        folder = self._usable_folder(folder)
+        profile = self._usable_profile(profile, domain)
         if folder is None or profile is None:
             return None
-        try:
-            self._root_folders.get(folder)
-            if self._profiles.get(profile).domain != domain:
-                return None
-        except LookupError:
-            return None
+        if variant is not None:
+            own_folder, own_profile = self._saved(kind, variant)
+            folder = self._usable_folder(own_folder) or folder
+            profile = self._usable_profile(own_profile, domain) or profile
         return RequestDefaults(folder, profile)
 
     def stored(self) -> Mapping[str, tuple[str | None, str | None]]:
@@ -75,10 +80,23 @@ class RequestDefaultSettings:
 
         return {kind: self._saved(kind) for kind in self._domains}
 
-    def set(self, kind: str, *, root_folder_key: str | None, profile_key: str | None) -> None:
-        """Save both choices of one media type; None clears the one it names."""
+    def variants(self, kind: str) -> Mapping[str, tuple[str | None, str | None]]:
+        """The same of each variant of one media type."""
 
-        domain = self._domain(kind)
+        self._domain(kind)
+        return {variant: self._saved(kind, variant) for variant in self._variants.get(kind, ())}
+
+    def set(
+        self,
+        kind: str,
+        *,
+        root_folder_key: str | None,
+        profile_key: str | None,
+        variant: str | None = None,
+    ) -> None:
+        """Save both choices of one media type or variant; None clears the one it names."""
+
+        domain = self._domain(kind, variant)
         if root_folder_key is not None:
             root_folder_key = self._root_folders.get(root_folder_key).key
         if profile_key is not None:
@@ -88,23 +106,52 @@ class RequestDefaultSettings:
                     f"quality profile {profile_key!r} belongs to domain {actual!r}, not {domain!r}"
                 )
         # The store holds text only, so an empty value is a cleared choice.
-        self._settings.set(_FOLDER_SETTING + kind, root_folder_key or "")
-        self._settings.set(_PROFILE_SETTING + kind, profile_key or "")
+        self._settings.set(_key(_FOLDER_SETTING, kind, variant), root_folder_key or "")
+        self._settings.set(_key(_PROFILE_SETTING, kind, variant), profile_key or "")
         logger.info(
-            "defaults for requested %s titles: root folder %s, quality profile %s",
+            "defaults for requested %s titles%s: root folder %s, quality profile %s",
             kind,
+            "" if variant is None else f" ({variant})",
             root_folder_key or "unset",
             profile_key or "unset",
         )
 
-    def _domain(self, kind: str) -> str:
+    def _domain(self, kind: str, variant: str | None = None) -> str:
         try:
-            return self._domains[kind]
+            domain = self._domains[kind]
         except KeyError as error:
             raise LookupError(f"unknown media type: {kind!r}") from error
+        if variant is not None and variant not in self._variants.get(kind, ()):
+            raise LookupError(f"unknown variant of {kind!r}: {variant!r}")
+        return domain
 
-    def _saved(self, kind: str) -> tuple[str | None, str | None]:
+    def _saved(self, kind: str, variant: str | None = None) -> tuple[str | None, str | None]:
         return (
-            self._settings.get(_FOLDER_SETTING + kind) or None,
-            self._settings.get(_PROFILE_SETTING + kind) or None,
+            self._settings.get(_key(_FOLDER_SETTING, kind, variant)) or None,
+            self._settings.get(_key(_PROFILE_SETTING, kind, variant)) or None,
         )
+
+    def _usable_folder(self, key: str | None) -> str | None:
+        """``key`` while its folder exists."""
+
+        if key is None:
+            return None
+        try:
+            self._root_folders.get(key)
+        except LookupError:
+            return None
+        return key
+
+    def _usable_profile(self, key: str | None, domain: str) -> str | None:
+        """``key`` while its profile exists and is of this domain."""
+
+        if key is None:
+            return None
+        try:
+            return key if self._profiles.get(key).domain == domain else None
+        except LookupError:
+            return None
+
+
+def _key(prefix: str, kind: str, variant: str | None) -> str:
+    return prefix + kind if variant is None else f"{prefix}{kind}.{variant}"

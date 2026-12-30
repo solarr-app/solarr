@@ -1048,3 +1048,107 @@ def test_repeating_an_own_request_that_became_available_still_answers_it(host: H
     # Asked by another id, so that only the held title tells it is the same one.
     elsewhere = replace(show, identifiers=(MetadataIdentifier("imdb", "tt9"), *show.identifiers))
     assert host.request(token, elsewhere, season[1]) == (row,)
+
+
+def _anime_defaults(host: Host, *, folder: str | None, profile: str | None) -> None:
+    for path, body in (
+        ("/api/v1/root-folders", {"path": "/anime"}),
+        (
+            "/api/v1/quality-profiles",
+            {"key": "anime", "name": "Anime", "groups": [["webdl-1080p"]]},
+        ),
+    ):
+        assert host.client.post(path, headers=HEADERS, json=body).status_code in (200, 201)
+    host.runtime.title_requests.defaults.set(
+        "series", variant="anime", root_folder_key=folder, profile_key=profile
+    )
+
+
+def _an_anime() -> MetadataResult:
+    return replace(a_show(), genres=("Anime",))
+
+
+def _placed(host: Host, target: LibraryTarget) -> tuple[str, str]:
+    details = host.runtime.details.get(target)
+    assert details is not None and details.root_folder is not None
+    return details.root_folder, host.runtime.profiles.effective(target).key
+
+
+@pytest.mark.parametrize(
+    ("folder", "profile", "placed"),
+    [
+        ("/anime", "anime", ("/anime", "anime")),
+        ("/anime", None, ("/anime", "web")),
+        (None, "anime", ("/library", "anime")),
+        (None, None, ("/library", "web")),
+    ],
+)
+def test_a_requested_anime_series_is_added_with_the_anime_pair(
+    host: Host,
+    caplog: pytest.LogCaptureFixture,
+    folder: str | None,
+    profile: str | None,
+    placed: tuple[str, str],
+) -> None:
+    caplog.set_level(logging.INFO, "solarr.requests.service")
+    _anime_defaults(host, folder=folder, profile=profile)
+    _, token = host.person()
+    show = _an_anime()
+
+    (row,) = host.request(token, show, host.seasons(show)[1])
+
+    assert row.target is not None
+    assert _placed(host, row.target) == placed
+    assert any(
+        "sam requested series" in line and f"added to {placed[0]}" in line
+        for line in caplog.messages
+    )
+
+
+def test_a_deleted_anime_folder_falls_back_to_the_types(host: Host) -> None:
+    _anime_defaults(host, folder="/anime", profile="anime")
+    host.runtime.root_folders.remove("/anime")
+    _, token = host.person()
+    show = _an_anime()
+
+    (row,) = host.request(token, show, host.seasons(show)[1])
+
+    assert row.target is not None
+    assert _placed(host, row.target) == ("/library", "anime")
+
+
+def test_an_ordinary_series_takes_the_types_pair(host: Host) -> None:
+    _anime_defaults(host, folder="/anime", profile="anime")
+    _, token = host.person()
+    show = a_show()
+
+    (row,) = host.request(token, show, host.seasons(show)[1])
+
+    assert row.target is not None
+    assert _placed(host, row.target) == ("/library", "web")
+
+
+def test_a_held_anime_series_stays_where_it_is(
+    host: Host, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "solarr.requests.service")
+    show = _an_anime()
+    target = host.add(show)
+    _anime_defaults(host, folder="/anime", profile="anime")
+    _, token = host.person()
+
+    (row,) = host.request(token, show, host.seasons(show)[2])
+
+    assert row.target == target
+    assert _placed(host, target) == ("/library", "web")
+    assert not any("added to" in line for line in caplog.messages)
+
+
+def test_the_anime_pair_alone_sets_nothing_up(host: Host) -> None:
+    _anime_defaults(host, folder="/anime", profile="anime")
+    host.runtime.title_requests.defaults.set("series", root_folder_key=None, profile_key=None)
+    _, token = host.person()
+    show = _an_anime()
+
+    assert host.refused(token, show, host.seasons(show)[1]).code == "not_set_up"
+    assert host.held_titles() == []

@@ -326,10 +326,12 @@ test('Requests defaults show folder and domain-filtered profile per enabled type
     root_folder_key: string | null
     set_up: boolean
     new_requester: { allowed: boolean; weekly_limit: number }
+    variants: never[]
   }[] = [
     {
       kind: 'movie',
       new_requester: { allowed: true, weekly_limit: 5 },
+      variants: [],
       profile_key: null,
       root_folder_key: null,
       set_up: false,
@@ -337,6 +339,7 @@ test('Requests defaults show folder and domain-filtered profile per enabled type
     {
       kind: 'series',
       new_requester: { allowed: true, weekly_limit: 5 },
+      variants: [],
       profile_key: null,
       root_folder_key: null,
       set_up: false,
@@ -344,6 +347,7 @@ test('Requests defaults show folder and domain-filtered profile per enabled type
     {
       kind: 'audiobook',
       new_requester: { allowed: true, weekly_limit: 5 },
+      variants: [],
       profile_key: null,
       root_folder_key: null,
       set_up: false,
@@ -428,6 +432,7 @@ test('Requests defaults treat a deleted folder or profile as unset and omit disa
         {
           kind: 'movie',
           new_requester: { allowed: true, weekly_limit: 5 },
+          variants: [],
           profile_key: 'deleted-profile',
           root_folder_key: '/deleted/folder',
           set_up: false,
@@ -435,6 +440,7 @@ test('Requests defaults treat a deleted folder or profile as unset and omit disa
         {
           kind: 'series',
           new_requester: { allowed: true, weekly_limit: 3 },
+          variants: [],
           profile_key: 'hd-1080p',
           root_folder_key: '/media/tv',
           set_up: true,
@@ -465,6 +471,7 @@ test('when a later media type fails to save, the message names it and keeps its 
   const entry = (kind: string) => ({
     kind,
     new_requester: { allowed: true, weekly_limit: 5 },
+    variants: [],
     profile_key: null as string | null,
     root_folder_key: null as string | null,
     set_up: false,
@@ -503,4 +510,70 @@ test('when a later media type fails to save, the message names it and keeps its 
       within(region).getByRole('button', { name: new RegExp(`Root folder for ${kind}`) }),
     ).toHaveTextContent('/media/tv')
   }
+})
+
+test('anime has a pair of its own under TV that saves, clears and falls back to TV', async () => {
+  const entry = {
+    kind: 'series',
+    new_requester: { allowed: true, weekly_limit: 3 },
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/tv',
+    set_up: true,
+  }
+  // The stored folder was deleted since.
+  let anime = {
+    profile_key: 'hd-1080p' as string | null,
+    root_folder_key: '/deleted/folder' as string | null,
+    variant: 'anime',
+  }
+  const requests = stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json([{ ...entry, variants: [anime] }]),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const { kind: _, ...saved } = (await request.json()) as typeof anime & { kind: string }
+      anime = saved
+      return Response.json([{ ...entry, variants: [anime] }])
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderGeneral()
+
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  const group = await within(region).findByRole('group', { name: 'Anime (optional)' })
+  const folder = within(group).getByRole('button', { name: /Root folder for anime/ })
+  const profile = within(group).getByRole('button', { name: /Quality profile for anime/ })
+  expect(folder).toHaveTextContent('Same as TV')
+  expect(profile).toHaveTextContent('HD-1080p')
+  await expectNoAccessibilityViolations(container)
+
+  const save = within(region).getByRole('button', { name: 'Save request defaults' })
+  const writes = () => requests.filter((request) => request.method === 'PUT')
+  await user.click(folder)
+  await user.click(await screen.findByRole('option', { name: /\/media\/movies/ }))
+  await user.click(save)
+  expect(await screen.findByText('Request defaults saved.')).toBeInTheDocument()
+  expect(await writes()[0]?.json()).toEqual({
+    kind: 'series',
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/movies',
+    variant: 'anime',
+  })
+
+  await user.click(folder)
+  await user.click(await screen.findByRole('option', { name: 'Same as TV' }))
+  await user.click(profile)
+  await user.click(await screen.findByRole('option', { name: 'Same as TV' }))
+  await user.click(save)
+  await waitFor(() => expect(writes()).toHaveLength(2))
+  expect(await writes()[1]?.json()).toEqual({
+    kind: 'series',
+    profile_key: null,
+    root_folder_key: null,
+    variant: 'anime',
+  })
+  expect(folder).toHaveTextContent('Same as TV')
+  expect(profile).toHaveTextContent('Same as TV')
 })

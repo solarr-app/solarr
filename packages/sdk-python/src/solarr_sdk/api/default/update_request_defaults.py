@@ -113,7 +113,9 @@ def sync_detailed(
     """Update Request Defaults
 
     Args:
-        body (RequestDefaultsBody): Both choices of one media type; null clears the one it names.
+        body (RequestDefaultsBody): Both choices of one media type, or of one variant of it; null
+            clears the
+            one it names.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -144,7 +146,9 @@ def sync(
     """Update Request Defaults
 
     Args:
-        body (RequestDefaultsBody): Both choices of one media type; null clears the one it names.
+        body (RequestDefaultsBody): Both choices of one media type, or of one variant of it; null
+            clears the
+            one it names.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,7 +174,9 @@ async def asyncio_detailed(
     """Update Request Defaults
 
     Args:
-        body (RequestDefaultsBody): Both choices of one media type; null clears the one it names.
+        body (RequestDefaultsBody): Both choices of one media type, or of one variant of it; null
+            clears the
+            one it names.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -199,7 +205,9 @@ async def asyncio(
     """Update Request Defaults
 
     Args:
-        body (RequestDefaultsBody): Both choices of one media type; null clears the one it names.
+        body (RequestDefaultsBody): Both choices of one media type, or of one variant of it; null
+            clears the
+            one it names.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

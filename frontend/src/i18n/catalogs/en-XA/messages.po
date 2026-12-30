@@ -1985,7 +1985,17 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.name"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.anime"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.title"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7205,6 +7215,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.profile.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.settings.profiles.title"
 msgstr ""
 
@@ -8180,6 +8195,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.rootFolder.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "rootFolders.title"
 msgstr ""
 
@@ -8226,6 +8246,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.aliases.sceneSeason.same"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.sameAs"
 msgstr ""
 
 #. js-lingui-explicit-id

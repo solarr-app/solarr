@@ -2118,6 +2118,24 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         "profile_key": "hd",
         "set_up": True,
         "new_requester": {"allowed": True, "weekly_limit": 5},
+        "variants": [],
     }
     assert host.json("request", "defaults") == saved
+
+    def anime(*arguments: str) -> object:
+        listed = host.json("request", "defaults", *arguments)
+        return next(entry for entry in listed if entry["kind"] == "series")["variants"]
+
+    both = anime("series", "--variant", "anime", "--root-folder", root, "--profile", "hd")
+    assert both == [{"variant": "anime", "root_folder_key": root, "profile_key": "hd"}]
+    assert anime() == both
+    # One left out is the type's own again.
+    assert anime("series", "--variant", "anime", "--profile", "hd") == [
+        {"variant": "anime", "root_folder_key": None, "profile_key": "hd"}
+    ]
+    assert anime("series", "--variant", "anime") == [
+        {"variant": "anime", "root_folder_key": None, "profile_key": None}
+    ]
+    assert host.cli("request", "defaults", "--variant", "anime").returncode == 1
+    assert host.cli("request", "defaults", "movie", "--variant", "anime").returncode == 1
     assert host.json("request", "list") == []

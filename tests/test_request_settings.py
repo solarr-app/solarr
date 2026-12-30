@@ -39,7 +39,8 @@ def host(tmp_path: Path) -> Iterator[Host]:
         HostSettingsStore(engine),
         folders,
         profiles,
-        {"movie": VIDEO_DOMAIN, "audiobook": AUDIOBOOK_DOMAIN},
+        {"movie": VIDEO_DOMAIN, "series": VIDEO_DOMAIN, "audiobook": AUDIOBOOK_DOMAIN},
+        {"series": ("anime",)},
     )
     yield Host(settings, folders, profiles, folder)
     engine.dispose()
@@ -48,7 +49,11 @@ def host(tmp_path: Path) -> Iterator[Host]:
 def test_defaults_are_unset_until_both_exist(host: Host) -> None:
     settings = host.settings
     assert settings.get("movie") is None
-    assert settings.stored() == {"movie": (None, None), "audiobook": (None, None)}
+    assert settings.stored() == {
+        "movie": (None, None),
+        "series": (None, None),
+        "audiobook": (None, None),
+    }
 
     settings.set("movie", root_folder_key=host.folder, profile_key=None)
     assert settings.get("movie") is None
@@ -104,3 +109,45 @@ def test_a_profile_that_changed_domain_unsets_the_defaults(host: Host) -> None:
     host.profiles.add(replace(audio, key="video-any"))
 
     assert host.settings.get("movie") is None
+
+
+def test_a_variant_falls_back_to_its_types_pair_one_choice_at_a_time(
+    host: Host, tmp_path: Path
+) -> None:
+    settings = host.settings
+    anime = host.folders.add(RootFolder(None, str(tmp_path / "anime"))).key
+    host.profiles.add(replace(host.profiles.get("video-any"), key="anime-any"))
+    assert settings.variants("series") == {"anime": (None, None)}
+    assert settings.variants("movie") == {}
+
+    # A variant alone sets nothing up.
+    settings.set("series", variant="anime", root_folder_key=anime, profile_key="anime-any")
+    assert settings.get("series", "anime") is None
+    assert settings.stored()["series"] == (None, None)
+
+    settings.set("series", root_folder_key=host.folder, profile_key="video-any")
+    assert settings.get("series", "anime") == RequestDefaults(anime, "anime-any")
+    assert settings.get("series") == RequestDefaults(host.folder, "video-any")
+
+    settings.set("series", variant="anime", root_folder_key=anime, profile_key=None)
+    assert settings.get("series", "anime") == RequestDefaults(anime, "video-any")
+    settings.set("series", variant="anime", root_folder_key=None, profile_key="anime-any")
+    assert settings.get("series", "anime") == RequestDefaults(host.folder, "anime-any")
+
+    settings.set("series", variant="anime", root_folder_key=anime, profile_key="anime-any")
+    host.folders.remove(anime)
+    assert settings.get("series", "anime") == RequestDefaults(host.folder, "anime-any")
+    assert settings.variants("series") == {"anime": (anime, "anime-any")}
+    host.profiles.remove("anime-any")
+    host.profiles.add(
+        replace(QualityCatalog.default().default_profile(AUDIOBOOK_DOMAIN), key="anime-any")
+    )
+    assert settings.get("series", "anime") == RequestDefaults(host.folder, "video-any")
+
+
+def test_an_unknown_variant_is_refused(host: Host) -> None:
+    for kind, variant in (("series", "cartoon"), ("movie", "anime")):
+        with pytest.raises(LookupError):
+            host.settings.set(kind, variant=variant, root_folder_key=None, profile_key=None)
+        with pytest.raises(LookupError):
+            host.settings.get(kind, variant)

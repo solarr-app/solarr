@@ -1579,6 +1579,12 @@ export type RequestDefaultsRow = {
   setUp: boolean
   /** What a new Requester starts with for this media type. */
   newRequester: { allowed: boolean; weeklyLimit: number | null }
+  /** Pairs of their own for some sorts of title; null takes the media type's. */
+  variants: readonly {
+    variant: string
+    rootFolderKey: string | null
+    profileKey: string | null
+  }[]
 }
 
 export function toRequestHolding(holding: RequestHoldingResponse | null): RequestHolding | null {
@@ -1700,5 +1706,10 @@ export function toRequestDefaults(row: RequestDefaultsResponse): RequestDefaults
     profileKey: row.profile_key,
     rootFolderKey: row.root_folder_key,
     setUp: row.set_up,
+    variants: row.variants.map((one) => ({
+      profileKey: one.profile_key,
+      rootFolderKey: one.root_folder_key,
+      variant: one.variant,
+    })),
   }
 }

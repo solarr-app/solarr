@@ -340,6 +340,7 @@ const unsetDefaults = [
   {
     kind: 'movie',
     new_requester: { allowed: true, weekly_limit: 5 },
+    variants: [],
     profile_key: null,
     root_folder_key: null,
     set_up: false,
@@ -347,6 +348,7 @@ const unsetDefaults = [
   {
     kind: 'series',
     new_requester: { allowed: true, weekly_limit: 3 },
+    variants: [],
     profile_key: null,
     root_folder_key: null,
     set_up: false,
@@ -354,6 +356,7 @@ const unsetDefaults = [
   {
     kind: 'audiobook',
     new_requester: { allowed: false, weekly_limit: 5 },
+    variants: [],
     profile_key: null,
     root_folder_key: null,
     set_up: false,

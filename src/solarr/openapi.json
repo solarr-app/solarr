@@ -9911,7 +9911,7 @@
       },
       "RequestDefaultsBody": {
         "additionalProperties": false,
-        "description": "Both choices of one media type; null clears the one it names.",
+        "description": "Both choices of one media type, or of one variant of it; null clears the\none it names.",
         "properties": {
           "kind": {
             "title": "Kind",
@@ -9938,6 +9938,17 @@
               }
             ],
             "title": "Root Folder Key"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
           }
         },
         "required": [
@@ -9983,6 +9994,13 @@
           "set_up": {
             "title": "Set Up",
             "type": "boolean"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/RequestVariantDefaultsResponse"
+            },
+            "title": "Variants",
+            "type": "array"
           }
         },
         "required": [
@@ -9990,7 +10008,8 @@
           "root_folder_key",
           "profile_key",
           "set_up",
-          "new_requester"
+          "new_requester",
+          "variants"
         ],
         "title": "RequestDefaultsResponse",
         "type": "object"
@@ -10026,6 +10045,44 @@
           "items"
         ],
         "title": "RequestHoldingResponse",
+        "type": "object"
+      },
+      "RequestVariantDefaultsResponse": {
+        "description": "The folder and profile of one variant of a media type, as saved; null\ntakes the type's own.",
+        "properties": {
+          "profile_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Key"
+          },
+          "root_folder_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Folder Key"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant",
+          "root_folder_key",
+          "profile_key"
+        ],
+        "title": "RequestVariantDefaultsResponse",
         "type": "object"
       },
       "RequestablePartResponse": {

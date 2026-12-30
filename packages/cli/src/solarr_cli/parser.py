@@ -127,13 +127,18 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     defaults = request_actions.add_parser(
         "defaults",
         help="read the root folder and quality profile requested titles are added with, "
-        "or set one media kind's",
+        "or set one media kind's or one of its variants'",
     )
     defaults.add_argument(
         "request_kind",
         nargs="?",
         metavar="KIND",
         help="movie, series or audiobook, to set; left out, every media kind is read",
+    )
+    defaults.add_argument(
+        "--variant",
+        help="set the pair of one sort of title, such as anime for series; a choice "
+        "left out is the media kind's own",
     )
     defaults.add_argument("--root-folder", metavar="KEY", help="a path root-folder list shows")
     defaults.add_argument("--profile", metavar="KEY", help="a key quality-profile list shows")

@@ -90,6 +90,8 @@ class _Outcome:
     rows: tuple[TitleRequest, ...]
     #: The title and the items of each newly requested part; None when nothing was new.
     added: tuple[LibraryTarget, Mapping[str | None, tuple[str, ...]]] | None = None
+    #: The root folder of a title the request added; None for one already held.
+    folder: str | None = None
 
 
 class RequestService:
@@ -168,7 +170,7 @@ class RequestService:
         if outcome.added is not None:
             target, items = outcome.added
             logger.info(
-                "%s requested %s %r (%s)%s, %s/%s",
+                "%s requested %s %r (%s)%s, %s/%s%s",
                 who,
                 kind,
                 title.metadata.title,
@@ -176,6 +178,7 @@ class RequestService:
                 "".join(f", {part}" for part in items if part is not None),
                 target.owner,
                 target.key,
+                "" if outcome.folder is None else f", added to {outcome.folder}",
             )
             self._search(target, items)
         return outcome.rows
@@ -320,8 +323,13 @@ class RequestService:
             name = "" if target is None else f"{target.owner}/{target.key}: "
             raise RequestRefused("not_requestable", name + doubt)
 
+        folder = None
         if target is None:
-            target, items = self._add(title, defaults, new)
+            # A variant's pair decides only where a new title goes.
+            variant = self._requestable(title.owner).request_variant(metadata)
+            placed = self.defaults.get(kind, variant) or defaults
+            folder = placed.root_folder_key
+            target, items = self._add(title, placed, new)
         else:
             items = self._monitor(target, new)
         now = self._clock()
@@ -343,7 +351,7 @@ class RequestService:
             ]
         ):
             previous[request.part] = request
-        return _Outcome(tuple(previous[part] for part in wanted), (target, items))
+        return _Outcome(tuple(previous[part] for part in wanted), (target, items), folder)
 
     def being_removed(self) -> Collection[LibraryTarget]:
         """The titles a removal is running or waiting on."""
@@ -372,8 +380,7 @@ class RequestService:
     ) -> Mapping[str | None, str]:
         """The label of each part, after refusing parts the title does not have."""
 
-        requestable = self._media_types.get(owner).requestable
-        groups = requestable_module(requestable, owner).request_parts(metadata)
+        groups = self._requestable(owner).request_parts(metadata)
         labels: dict[str | None, str] = {group.key: group.label for group in groups or ()}
         known = {None} if groups is None else set(labels)
         if unknown := [part for part in parts if part not in known]:
@@ -450,6 +457,11 @@ class RequestService:
         )
         self._details.set_monitor_new_items(target, False)
         return items
+
+    def _requestable(self, owner: str) -> RequestableModule:
+        """What of a title of the owner can be told from its metadata alone."""
+
+        return requestable_module(self._media_types.get(owner).requestable, owner)
 
     def _module(self, owner: str, key: str) -> RequestableModule:
         """The owner's module holding the one title under ``key``, or none."""

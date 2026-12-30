@@ -301,6 +301,7 @@ from .request_defaults_body import RequestDefaultsBody
 from .request_defaults_response import RequestDefaultsResponse
 from .request_holding_response import RequestHoldingResponse
 from .request_holding_response_status import RequestHoldingResponseStatus
+from .request_variant_defaults_response import RequestVariantDefaultsResponse
 from .requestable_part_response import RequestablePartResponse
 from .requestable_title_response import RequestableTitleResponse
 from .resolution_response import ResolutionResponse
@@ -686,6 +687,7 @@ __all__ = (
     "RequestDefaultsResponse",
     "RequestHoldingResponse",
     "RequestHoldingResponseStatus",
+    "RequestVariantDefaultsResponse",
     "ResolutionResponse",
     "ResolveBody",
     "ResolvedClaimResponse",

@@ -1985,8 +1985,18 @@ msgstr "Analyse video files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.name"
+msgstr "anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.anime"
 msgstr "Anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.title"
+msgstr "Anime (optional)"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7205,6 +7215,11 @@ msgstr "Quality profile for {kind}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.profile.label"
+msgstr "Quality profile for anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.settings.profiles.title"
 msgstr "Quality profiles"
 
@@ -8180,6 +8195,11 @@ msgstr "Root folder for {kind}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.variant.anime.rootFolder.label"
+msgstr "Root folder for anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "rootFolders.title"
 msgstr "Root folders"
 
@@ -8227,6 +8247,11 @@ msgstr "Running {version}"
 #: src/i18n/message-manifest.ts
 msgid "target.aliases.sceneSeason.same"
 msgstr "Same"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.sameAs"
+msgstr "Same as {kind}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

@@ -189,6 +189,15 @@ class NewRequesterResponse(BaseModel):
     weekly_limit: int | None
 
 
+class RequestVariantDefaultsResponse(BaseModel):
+    """The folder and profile of one variant of a media type, as saved; null
+    takes the type's own."""
+
+    variant: str
+    root_folder_key: str | None
+    profile_key: str | None
+
+
 class RequestDefaultsResponse(BaseModel):
     """What titles requested of one media type are added with, and what a new
     requester starts with."""
@@ -199,16 +208,19 @@ class RequestDefaultsResponse(BaseModel):
     profile_key: str | None
     set_up: bool
     new_requester: NewRequesterResponse
+    variants: list[RequestVariantDefaultsResponse]
 
 
 class RequestDefaultsBody(BaseModel):
-    """Both choices of one media type; null clears the one it names."""
+    """Both choices of one media type, or of one variant of it; null clears the
+    one it names."""
 
     model_config = ConfigDict(extra="forbid")
 
     kind: str
     root_folder_key: str | None
     profile_key: str | None
+    variant: str | None = None
 
 
 def _user_id(principal: RequestsOwn) -> int:
@@ -343,6 +355,12 @@ def _defaults(host: Runtime) -> list[RequestDefaultsResponse]:
                     allowed=descriptor.request_default.allowed,
                     weekly_limit=descriptor.request_default.weekly_limit,
                 ),
+                variants=[
+                    RequestVariantDefaultsResponse(
+                        variant=variant, root_folder_key=own_folder, profile_key=own_profile
+                    )
+                    for variant, (own_folder, own_profile) in settings.variants(kind).items()
+                ],
             )
         )
     return answer
@@ -513,10 +531,11 @@ def build_router() -> APIRouter:
                     body.kind,
                     root_folder_key=body.root_folder_key,
                     profile_key=body.profile_key,
+                    variant=body.variant,
                 )
             )
         except (LookupError, ValueError) as error:
-            # An unknown media type, folder or profile is a mistake in the body.
+            # An unknown media type, variant, folder or profile is a mistake in the body.
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
         return _defaults(host)
 

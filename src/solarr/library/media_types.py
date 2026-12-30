@@ -103,6 +103,9 @@ class MediaTypeDescriptor:
     #: A module holding no titles, for what of a title can be asked of its
     #: metadata without reading the library.
     requestable: RequestableModule | None = None
+    #: The sorts of title that may be requested into a folder and profile of
+    #: their own, as ``requestable`` names them.
+    request_variants: tuple[str, ...] = ()
 
 
 class MediaTypeRegistry:

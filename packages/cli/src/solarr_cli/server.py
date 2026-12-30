@@ -641,11 +641,19 @@ def _request_defaults_over_http(arguments: argparse.Namespace, server: str, api_
     kind = optional_string(arguments, "request_kind")
     folder = optional_string(arguments, "root_folder")
     profile = optional_string(arguments, "profile")
-    if kind is None and folder is None and profile is None:
-        return http_json(server, api_key, "GET", path)
-    if kind is None or folder is None or profile is None:
-        raise CliUsageError("to set defaults, give KIND, --root-folder and --profile")
-    body = RequestDefaultsBody(kind=kind, root_folder_key=folder, profile_key=profile)
+    variant = optional_string(arguments, "variant")
+    if variant is not None:
+        if kind is None:
+            raise CliUsageError("to set a variant's defaults, give KIND")
+        body = RequestDefaultsBody(
+            kind=kind, variant=variant, root_folder_key=folder, profile_key=profile
+        )
+    else:
+        if kind is None and folder is None and profile is None:
+            return http_json(server, api_key, "GET", path)
+        if kind is None or folder is None or profile is None:
+            raise CliUsageError("to set defaults, give KIND, --root-folder and --profile")
+        body = RequestDefaultsBody(kind=kind, root_folder_key=folder, profile_key=profile)
     return http_json(server, api_key, "PUT", path, body.to_dict())
 
 

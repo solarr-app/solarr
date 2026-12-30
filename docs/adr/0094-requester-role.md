@@ -27,6 +27,9 @@ library.
   at. Whatever else the held title rules out, such as one that is ambiguous,
   numbered differently or being removed, is refused uncounted, with the same
   answer for all of them.
+- **The admin chooses where titles go**, one root folder and quality profile per
+  media type. A variant its module names, anime of TV, may have a pair of its
+  own; it decides only where a new title is added.
 - **Plain columns.** A request keeps the title's owner and key, not a foreign
   key to its row, which every refresh replaces. It also keeps the source ids,
   title and year, so a removed title can still be named.

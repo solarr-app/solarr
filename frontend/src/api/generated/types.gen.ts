@@ -5866,7 +5866,8 @@ export type RequestDateResponse = {
 /**
  * RequestDefaultsBody
  *
- * Both choices of one media type; null clears the one it names.
+ * Both choices of one media type, or of one variant of it; null clears the
+ * one it names.
  */
 export type RequestDefaultsBody = {
     /**
@@ -5881,6 +5882,10 @@ export type RequestDefaultsBody = {
      * Root Folder Key
      */
     root_folder_key: string | null;
+    /**
+     * Variant
+     */
+    variant?: string | null;
 };
 
 /**
@@ -5907,6 +5912,10 @@ export type RequestDefaultsResponse = {
      * Set Up
      */
     set_up: boolean;
+    /**
+     * Variants
+     */
+    variants: Array<RequestVariantDefaultsResponse>;
 };
 
 /**
@@ -5931,6 +5940,27 @@ export type RequestHoldingResponse = {
      * Status
      */
     status: 'available' | 'partly_available';
+};
+
+/**
+ * RequestVariantDefaultsResponse
+ *
+ * The folder and profile of one variant of a media type, as saved; null
+ * takes the type's own.
+ */
+export type RequestVariantDefaultsResponse = {
+    /**
+     * Profile Key
+     */
+    profile_key: string | null;
+    /**
+     * Root Folder Key
+     */
+    root_folder_key: string | null;
+    /**
+     * Variant
+     */
+    variant: string;
 };
 
 /**

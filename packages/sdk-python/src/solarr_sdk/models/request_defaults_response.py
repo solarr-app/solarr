@@ -10,6 +10,9 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.new_requester_response import NewRequesterResponse
+    from ..models.request_variant_defaults_response import (
+        RequestVariantDefaultsResponse,
+    )
 
 
 T = TypeVar("T", bound="RequestDefaultsResponse")
@@ -26,6 +29,7 @@ class RequestDefaultsResponse:
             profile_key (None | str):
             root_folder_key (None | str):
             set_up (bool):
+            variants (list[RequestVariantDefaultsResponse]):
     """
 
     kind: str
@@ -33,10 +37,14 @@ class RequestDefaultsResponse:
     profile_key: None | str
     root_folder_key: None | str
     set_up: bool
+    variants: list[RequestVariantDefaultsResponse]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.new_requester_response import NewRequesterResponse  # noqa: PLC0415
+        from ..models.request_variant_defaults_response import (
+            RequestVariantDefaultsResponse,  # noqa: PLC0415
+        )
 
         kind = self.kind
 
@@ -50,6 +58,11 @@ class RequestDefaultsResponse:
 
         set_up = self.set_up
 
+        variants = []
+        for variants_item_data in self.variants:
+            variants_item = variants_item_data.to_dict()
+            variants.append(variants_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -59,6 +72,7 @@ class RequestDefaultsResponse:
                 "profile_key": profile_key,
                 "root_folder_key": root_folder_key,
                 "set_up": set_up,
+                "variants": variants,
             }
         )
 
@@ -67,6 +81,9 @@ class RequestDefaultsResponse:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.new_requester_response import NewRequesterResponse  # noqa: PLC0415
+        from ..models.request_variant_defaults_response import (
+            RequestVariantDefaultsResponse,  # noqa: PLC0415
+        )
 
         d = dict(src_dict)
         kind = d.pop("kind")
@@ -89,12 +106,20 @@ class RequestDefaultsResponse:
 
         set_up = d.pop("set_up")
 
+        variants = []
+        _variants = d.pop("variants")
+        for variants_item_data in _variants:
+            variants_item = RequestVariantDefaultsResponse.from_dict(variants_item_data)
+
+            variants.append(variants_item)
+
         request_defaults_response = cls(
             kind=kind,
             new_requester=new_requester,
             profile_key=profile_key,
             root_folder_key=root_folder_key,
             set_up=set_up,
+            variants=variants,
         )
 
         request_defaults_response.additional_properties = d

@@ -2009,11 +2009,13 @@ export function useRequestTitle(): UseMutationResult<
 
 export type RequestDefaultsInput = {
   kind: string
+  /** Set for the pair of one variant of the media type. */
+  variant?: string | undefined
   rootFolderKey: string | null
   profileKey: string | null
 }
 
-/** Save the root folder and quality profile defaults for one requestable media type. */
+/** Save the root folder and quality profile defaults of one media type or variant. */
 export function useUpdateRequestDefaults(): UseMutationResult<
   readonly RequestDefaultsRow[],
   Error,
@@ -2029,6 +2031,7 @@ export function useUpdateRequestDefaults(): UseMutationResult<
             kind: input.kind,
             profile_key: input.profileKey,
             root_folder_key: input.rootFolderKey,
+            ...(input.variant === undefined ? {} : { variant: input.variant }),
           },
         })
       ).data.map(toRequestDefaults),

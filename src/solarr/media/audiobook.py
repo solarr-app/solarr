@@ -1101,6 +1101,9 @@ class AudiobookModule:
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         return None
 
+    def request_variant(self, metadata: MetadataResult) -> str | None:
+        return None
+
     def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
         state = self._state(target)
         return () if part is not None else (state.default.key,)

@@ -7945,6 +7945,26 @@ export const messageDescriptors = {
     id: 'requests.defaults.unset',
     message: 'Not set',
   }),
+  'requests.defaults.sameAs': defineMessage({
+    id: 'requests.defaults.sameAs',
+    message: 'Same as {kind}',
+  }),
+  'requests.variant.anime.name': defineMessage({
+    id: 'requests.variant.anime.name',
+    message: 'anime',
+  }),
+  'requests.variant.anime.title': defineMessage({
+    id: 'requests.variant.anime.title',
+    message: 'Anime (optional)',
+  }),
+  'requests.variant.anime.rootFolder.label': defineMessage({
+    id: 'requests.variant.anime.rootFolder.label',
+    message: 'Root folder for anime',
+  }),
+  'requests.variant.anime.profile.label': defineMessage({
+    id: 'requests.variant.anime.profile.label',
+    message: 'Quality profile for anime',
+  }),
   'requests.defaults.rootFolder.label': defineMessage({
     id: 'requests.defaults.rootFolder.label',
     message: 'Root folder for {kind}',
