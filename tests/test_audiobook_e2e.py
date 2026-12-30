@@ -20,10 +20,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.default_sources import DEFAULT_SOURCES_MARKER
-from solarr.media_analysis import MediaAnalysisService
-from solarr.media_info import AudioTrack, MediaFacts
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.library.media_analysis import MediaAnalysisService
+from solarr.media.info import AudioTrack, MediaFacts
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.default_sources import DEFAULT_SOURCES_MARKER
 from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,

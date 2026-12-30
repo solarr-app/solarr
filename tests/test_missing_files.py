@@ -15,18 +15,19 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 
-import solarr.missing_files
+import solarr.library.missing_files
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.api import create_app
-from solarr.catalog_refresh import CatalogRefreshService
 from solarr.events import EventBus, ItemFileChanged
-from solarr.files import ItemFile, ItemFilePart, PartRole, header_of
+from solarr.files.records import ItemFile, ItemFilePart, PartRole, header_of
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService
-from solarr.library_writes import LibraryWriteService, item_key_from_external_ids
+from solarr.library.catalog_refresh import CatalogRefreshService
+from solarr.library.missing_files import MissingFileScan, UnmonitorDeletedSettings
+from solarr.library.service import LibraryDetailService
+from solarr.library.writes import LibraryWriteService, item_key_from_external_ids
 from solarr.media import LibraryTarget, MediaItem, MovieEdition
 from solarr.media.presentation import TargetPresentation
-from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
-from solarr.quality import DEFAULT_PROFILE
+from solarr.quality.definitions import DEFAULT_PROFILE
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
 from solarr.storage.files import ItemFileStore
@@ -34,7 +35,6 @@ from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.host_settings import HostSettingsStore
 from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.quality import QualityProfileStore
-from solarr.upgrades import ItemFileService
 from solarr_parser import Revision
 from solarr_plugin_api import (
     EpisodeMetadata,
@@ -318,7 +318,7 @@ def test_a_missing_or_empty_root_folder_is_not_scanned(
         host.media.rmdir()
     host.settings.set_enabled(True)
 
-    with caplog.at_level(logging.WARNING, logger="solarr.catalog_refresh"):
+    with caplog.at_level(logging.WARNING, logger="solarr.library.catalog_refresh"):
         outcome = host.service.refresh_many([show])
 
     # An unmounted drive looks like this: nothing is forgotten or unmonitored.
@@ -688,7 +688,7 @@ def test_a_part_the_disk_will_not_answer_for_keeps_its_flag(
             raise PermissionError(path)
         return lstat(path)
 
-    monkeypatch.setattr(solarr.missing_files.os, "lstat", refuse)
+    monkeypatch.setattr(solarr.library.missing_files.os, "lstat", refuse)
     # Another part changes, so the record is written.
     third.unlink()
 
@@ -831,7 +831,7 @@ def test_a_flagged_part_the_disk_will_not_answer_for_does_not_count_as_gone(
             raise PermissionError(path)
         return lstat(path)
 
-    monkeypatch.setattr(solarr.missing_files.os, "lstat", refuse)
+    monkeypatch.setattr(solarr.library.missing_files.os, "lstat", refuse)
     second.unlink()
     host.settings.set_enabled(True)
 

@@ -15,10 +15,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.files import ItemFile
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.files.records import ItemFile
+from solarr.policy.season_packs import PackUpgradeMode, PackUpgradeRule, SeasonPackSettings
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionState, RejectionCategory
-from solarr.season_packs import PackUpgradeMode, PackUpgradeRule, SeasonPackSettings
 
 from . import test_rss_sync as rss
 from .test_acquisition import Pipeline, Seams

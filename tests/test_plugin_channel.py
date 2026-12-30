@@ -12,7 +12,7 @@ from time import monotonic, sleep
 
 import pytest
 
-from solarr.plugin_channel import (
+from solarr.plugins.channel import (
     ChannelLimits,
     Generation,
     PluginCallInterrupted,
@@ -199,7 +199,7 @@ def test_entry_point_import_is_bounded_and_never_runs_in_host() -> None:
     import subprocess
     import sys
 
-    from solarr.plugin_discovery import inspect_entry_point
+    from solarr.plugins.discovery import inspect_entry_point
 
     started = monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
@@ -212,7 +212,7 @@ def test_entry_point_import_is_bounded_and_never_runs_in_host() -> None:
 
 
 def test_external_definition_uses_process_transport(channel: ProcessPluginChannel) -> None:
-    from solarr.plugin_discovery import inspect_entry_point
+    from solarr.plugins.discovery import inspect_entry_point
     from solarr_plugin_api import IndexerQuery, Release
 
     factory_ref = inspect_entry_point(
@@ -233,7 +233,7 @@ def test_external_definition_uses_process_transport(channel: ProcessPluginChanne
 def test_release_categories_round_trip_across_plugin_channel(
     channel: ProcessPluginChannel,
 ) -> None:
-    from solarr.plugin_results import decode_result
+    from solarr.plugins.results import decode_result
     from solarr_plugin_api import Release
 
     generation = Generation("categories")
@@ -258,7 +258,7 @@ def test_release_categories_round_trip_across_plugin_channel(
 def test_plugin_results_round_trips_audiobook_candidate_and_result() -> None:
     from datetime import date
 
-    from solarr.plugin_results import decode_result, encode_result
+    from solarr.plugins.results import decode_result, encode_result
     from solarr_plugin_api import (
         MetadataCandidate,
         MetadataCollection,

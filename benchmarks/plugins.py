@@ -17,7 +17,7 @@ from importlib.metadata import EntryPoint
 
 from tests.fake_pipeline_plugins import PipelineIndexer, indexer_definition
 
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.channel import InProcessPluginChannel
 from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,

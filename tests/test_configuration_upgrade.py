@@ -19,13 +19,12 @@ from typing import Any, override
 
 import pytest
 
-from solarr import plugin_discovery
-from solarr.configuration_upgrade import _redacted
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.managed_plugins.installer import provided
-from solarr.plugin_channel import Factory, Generation, InProcessPluginChannel
-from solarr.plugin_discovery import (
+from solarr.plugins import discovery as plugin_discovery
+from solarr.plugins import registry
+from solarr.plugins.channel import Factory, Generation, InProcessPluginChannel
+from solarr.plugins.configuration_upgrade import _redacted
+from solarr.plugins.discovery import (
     FactoryReference,
     InspectedPlugin,
     UpgradeFailed,
@@ -33,7 +32,8 @@ from solarr.plugin_discovery import (
     inspect_entry_point,
     run_upgrade,
 )
-from solarr.plugins import registry
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.managed.installer import provided
 from solarr.plugins.registry import ConfigurationError, PluginRegistry
 from solarr.routes.plugin_instances import _instance_payload
 from solarr.storage.database import create_library_engine, migrate
@@ -167,7 +167,7 @@ def test_no_setting_is_in_the_childs_command_line_or_environment() -> None:
 
     seen = run_upgrade(upgrade("exposure"), 1, {"token": secret, "key": "token-key"})
 
-    assert "solarr.plugin_discovery" in seen["command"]
+    assert "solarr.plugins.discovery" in seen["command"]
     for value in (secret, "token-key"):
         assert value not in seen["command"]
         assert value not in seen["environment"]
@@ -271,7 +271,7 @@ def test_an_install_reports_whether_each_plugin_converts(tmp_path: Path) -> None
 
 V1 = {"url": "http://indexer.example", "token": "TOKEN-SECRET-0123456789"}
 V2 = {"address": "http://indexer.example", "key": "TOKEN-SECRET-0123456789"}
-UPGRADES = "solarr.configuration_upgrade.run_upgrade"
+UPGRADES = "solarr.plugins.configuration_upgrade.run_upgrade"
 
 
 class _Starting(InProcessPluginChannel):

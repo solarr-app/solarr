@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any, cast
 
-from solarr.quality import QualityRegistry
+from solarr.quality.definitions import QualityRegistry
 
 __all__ = [
     "MAX_SIZE",

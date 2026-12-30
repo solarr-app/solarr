@@ -19,9 +19,9 @@ import pytest
 from anyio import to_thread
 from sqlalchemy import Engine, event
 
-from solarr.accounts import RequestAllowance
-from solarr.artwork import Artwork
-from solarr.request_browsing import (
+from solarr.accounts.service import RequestAllowance
+from solarr.library.artwork import Artwork
+from solarr.requests.browsing import (
     POSTER_LOOKUPS,
     RequestableTitle,
     RequestBrowser,
@@ -274,7 +274,7 @@ def test_a_type_switched_off_hides_its_requested_titles(host: Host) -> None:
 
 
 def test_a_failing_source_says_nothing_of_why(host: Host, caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, "solarr.request_browsing")
+    caplog.set_level(logging.INFO, "solarr.requests.browsing")
     user, _ = host.person()
     film = a_film()
     known(film)
@@ -292,7 +292,7 @@ def test_a_failing_source_says_nothing_of_why(host: Host, caplog: pytest.LogCapt
     assert not any("abc123" in text for text in refusals)
     assert search.value.__cause__ is None and search.value.__suppress_context__
     assert any(
-        "abc123" in record.getMessage() and record.name == "solarr.request_browsing"
+        "abc123" in record.getMessage() and record.name == "solarr.requests.browsing"
         for record in caplog.records
     )
 
@@ -489,7 +489,7 @@ def test_a_remembered_poster_still_needs_permission(host: Host) -> None:
 def test_only_so_many_poster_addresses_are_remembered(
     host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("solarr.request_browsing.POSTERS_HELD", 1)
+    monkeypatch.setattr("solarr.requests.browsing.POSTERS_HELD", 1)
     SOURCE.candidates = [_listed(1), _listed(2)]
     user, _ = host.person()
     _browser(host).search(user, "movie", "film")

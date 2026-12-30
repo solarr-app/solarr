@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from solarr.managed_plugins.records import (
+from solarr.plugins.managed.records import (
     Install,
     ManagedPlugin,
     PluginListError,

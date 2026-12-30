@@ -15,15 +15,15 @@ import pytest
 from starlette.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.decision import DecisionPolicy
-from solarr.formats import (
+from solarr.policy.decision import DecisionPolicy
+from solarr.policy.formats import (
     CustomFormat,
     ReleaseContext,
     SpecificationKind,
     SubtitleLanguageSpecification,
     specification,
 )
-from solarr.quality import DEFAULT_PROFILE, QualityProfile, QualityRegistry
+from solarr.quality.definitions import DEFAULT_PROFILE, QualityProfile, QualityRegistry
 from solarr.queue import RejectionCategory
 from solarr_parser import Language, parse
 

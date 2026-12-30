@@ -19,15 +19,15 @@ from typing import Any, get_args
 
 import pytest
 
-from solarr import import_publication
-from solarr.files import ItemFile, ItemFilePart, header_of
-from solarr.host import WriteCoordinator
-from solarr.import_publication import (
+from solarr.files import publication as import_publication
+from solarr.files.publication import (
     ImportPublisher,
     PlannedPart,
     PublicationRefusedError,
     RootUnavailableError,
 )
+from solarr.files.records import ItemFile, ItemFilePart, header_of
+from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.acquisitions import AcquisitionStore

@@ -10,9 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.host import WriteCoordinator
-from solarr.preferences import (
+from solarr.accounts.preferences import (
     LIBRARY_LAYOUTS,
     InterfacePreferences,
     InterfacePreferenceService,
@@ -23,6 +21,8 @@ from solarr.preferences import (
     QueuePageView,
     merge_patch,
 )
+from solarr.api import create_app
+from solarr.host import WriteCoordinator
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.preferences import InterfacePreferenceStore
 

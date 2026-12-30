@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine
 
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.details import (

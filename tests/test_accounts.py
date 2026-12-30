@@ -19,9 +19,10 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
-from solarr import accounts as accounts_module
 from solarr import cli
-from solarr.accounts import (
+from solarr.accounts import service as accounts_module
+from solarr.accounts.preferences import MAX_ADD_KINDS
+from solarr.accounts.service import (
     ADMIN_PERMISSIONS,
     ROLE_PERMISSIONS,
     SESSION_IDLE_LIFETIME,
@@ -35,13 +36,12 @@ from solarr.accounts import (
     verify_password,
 )
 from solarr.api import create_app
-from solarr.diagnostics import Redactor
 from solarr.host import WriteCoordinator
-from solarr.preferences import MAX_ADD_KINDS
 from solarr.routes import change_feed
 from solarr.routes.kernel import RequestsOwn, RequestsView, Runtime, access_of
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import create_library_engine, migrate
+from solarr.system.diagnostics import Redactor
 from solarr_cli import server
 from solarr_cli.parser import build_parser
 

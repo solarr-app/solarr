@@ -660,7 +660,7 @@ def test_the_emulated_versions_are_the_same_everywhere() -> None:
 def test_media_package_never_imports_host_composition_services() -> None:
     """``solarr.media`` stays a pure seam free of discovery/write/registry cycles."""
 
-    forbidden = ("solarr.discovery", "solarr.library_writes", "solarr.media_types")
+    forbidden = ("solarr.library.discovery", "solarr.library.writes", "solarr.library.media_types")
     media_root = APPLICATION_ROOT / "media"
     violations: dict[str, list[str]] = {}
     for path in sorted(media_root.rglob("*.py")):
@@ -695,89 +695,6 @@ LAYERS: Mapping[str, int] = {
 # Where each top-level module that has not moved yet will go. The pull request that
 # moves one removes it here. A module named like its package needs no entry.
 NOT_MOVED: Mapping[str, frozenset[str]] = {
-    "quality": frozenset({"languages", "sizes"}),
-    "accounts": frozenset({"preferences"}),
-    "media": frozenset({"acquisition_content", "media_info"}),
-    "files": frozenset({"import_publication", "item_state", "library_folders", "subtitle_files"}),
-    "policy": frozenset({"decision", "formats", "profiles", "release_order", "season_packs"}),
-    "plugins": frozenset(
-        {
-            "adapter_deadlines",
-            "configuration_upgrade",
-            "default_sources",
-            "download_clients",
-            "indexers",
-            "lifecycle",
-            "managed_plugins",
-            "media_servers",
-            "metadata",
-            "notifications",
-            "plugin_channel",
-            "plugin_discovery",
-            "plugin_results",
-            "plugin_runtime",
-            "provider_status",
-            "provisioning",
-        }
-    ),
-    "system": frozenset({"diagnostics", "jobs", "scheduler", "update_check"}),
-    "acquisition": frozenset(
-        {
-            "acquisition_contract",
-            "acquisition_judging",
-            "acquisition_monitor",
-            "availability",
-            "blocklist",
-            "completed_downloads",
-            "rejection_retention",
-            "repairs",
-            "rss_sync",
-            "search_operations",
-            "search_sweep",
-            "search_verdict",
-            "stalled_downloads",
-            "unused_transfers",
-            "upgrades",
-        }
-    ),
-    "imports": frozenset(
-        {
-            "acquisition_import",
-            "acquisition_removal",
-            "import_proof",
-            "manual_import",
-            "unit_import",
-        }
-    ),
-    "library": frozenset(
-        {
-            "activity",
-            "artwork",
-            "catalog_refresh",
-            "catalog_repair",
-            "cleanup",
-            "discovery",
-            "file_organization",
-            "library_removals",
-            "library_search",
-            "library_writes",
-            "media_analysis",
-            "media_types",
-            "missing_files",
-            "naming",
-            "readmodel",
-            "scene_numbering",
-        }
-    ),
-    "requests": frozenset(
-        {
-            "request_browsing",
-            "request_identity",
-            "request_settings",
-            "request_status",
-            "title_requests",
-        }
-    ),
     "api": frozenset(
         {
             "api_models",
@@ -936,26 +853,26 @@ def test_application_packages_import_only_from_lower_layers() -> None:
 def test_the_layer_gate_rejects_each_kind_of_wrong_import() -> None:
     allowed = (
         ("solarr.api", "solarr.compat.writes"),
-        ("solarr.library_writes", "solarr.upgrades"),
-        ("solarr.blocklist", "solarr.storage.blocklist"),
-        ("solarr.storage.blocklist", "solarr.blocklist"),
+        ("solarr.library.writes", "solarr.acquisition.upgrades"),
+        ("solarr.acquisition.blocklist", "solarr.storage.blocklist"),
+        ("solarr.storage.blocklist", "solarr.acquisition.blocklist"),
         ("solarr.storage.projection", VOCABULARY),
         ("solarr.queue", "solarr.media"),
         ("solarr.cli", "solarr.api"),
     )
     refused = (
-        ("solarr.diagnostics", "solarr.api"),
-        ("solarr.manual_import", "solarr.library"),
+        ("solarr.system.diagnostics", "solarr.api"),
+        ("solarr.imports.manual", "solarr.library.service"),
         ("solarr.media.tv", "solarr.storage"),
-        ("solarr.accounts", "solarr.events"),
+        ("solarr.accounts.service", "solarr.events"),
         ("solarr.storage.jobs", "solarr.plugins.registry"),
         ("solarr.storage.projection", "solarr.compat.kernel"),
         ("solarr.transaction", "solarr.storage"),
         ("solarr.transaction", "solarr.events"),
         ("solarr.media_kinds", "solarr.media"),
         ("solarr.builtins.tmdb", VOCABULARY),
-        ("solarr.library", "solarr.cli"),
-        ("solarr.library", "solarr.builtins.tmdb"),
+        ("solarr.library.service", "solarr.cli"),
+        ("solarr.library.service", "solarr.builtins.tmdb"),
     )
 
     # A name that no longer has a place would be refused for that reason alone.

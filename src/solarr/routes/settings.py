@@ -9,14 +9,14 @@ from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from solarr import api_models as wire
-from solarr.completed_downloads import CompletedDownloadConfiguration
+from solarr.acquisition.completed_downloads import CompletedDownloadConfiguration
+from solarr.acquisition.rss_sync import RssSyncConfiguration, rss_sync_payload
+from solarr.acquisition.search_sweep import SweepConfiguration, search_sweep_payload
+from solarr.acquisition.stalled_downloads import StalledDownloadConfiguration
+from solarr.files.subtitle_files import ExtraFileConfiguration
 from solarr.host import ApiKeySource, HostApiKey
+from solarr.policy.season_packs import PACK_THRESHOLD_RANGE, PackUpgradeMode, PackUpgradeRule
 from solarr.routes.kernel import LibraryRead, RuntimeDep, SettingsManage, problem
-from solarr.rss_sync import RssSyncConfiguration, rss_sync_payload
-from solarr.search_sweep import SweepConfiguration, search_sweep_payload
-from solarr.season_packs import PACK_THRESHOLD_RANGE, PackUpgradeMode, PackUpgradeRule
-from solarr.stalled_downloads import StalledDownloadConfiguration
-from solarr.subtitle_files import ExtraFileConfiguration
 
 # The pre-split name, which the diagnostic log shows as the component.
 logger = logging.getLogger("solarr.api")

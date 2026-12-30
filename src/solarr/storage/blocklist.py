@@ -10,7 +10,7 @@ from typing import cast
 
 from sqlalchemy import Engine, delete, select
 
-from solarr.blocklist import BlocklistEntry, ReleaseIdentity, same_release
+from solarr.acquisition.blocklist import BlocklistEntry, ReleaseIdentity, same_release
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 

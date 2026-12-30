@@ -21,8 +21,9 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.host import WriteCoordinator
-from solarr.managed_plugins import installer, sources
-from solarr.managed_plugins.records import (
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.managed import installer, sources
+from solarr.plugins.managed.records import (
     LIST_NAME,
     LOCK_NAME,
     Install,
@@ -31,9 +32,8 @@ from solarr.managed_plugins.records import (
     site,
     write_list,
 )
-from solarr.managed_plugins.startup import PreparedFolders, prepare
-from solarr.notifications import NotifierService
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.managed.startup import PreparedFolders, prepare
+from solarr.plugins.notifications import NotifierService
 from solarr.plugins.registry import discover_notifiers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
@@ -572,7 +572,7 @@ def test_a_compiled_install_is_rebuilt_beside_the_old_folder_from_its_kept_wheel
     environment: dict[str, str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="solarr.managed_plugins")
+    caplog.set_level(logging.INFO, logger="solarr.plugins.managed")
     old_wheel = dependency_wheel(wheels, "fast-dep", "1.0", compiled=True, python=OTHER_PYTHON)
     dependency_wheel(wheels, "fast-dep", "1.0", compiled=True)
     dependency_wheel(wheels, "fast-dep", "1.1", compiled=True)  # newer, but the lock says 1.0
@@ -676,7 +676,7 @@ def test_on_a_new_python_a_locked_version_without_a_fitting_wheel_is_resolved_ag
     environment: dict[str, str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="solarr.managed_plugins")
+    caplog.set_level(logging.INFO, logger="solarr.plugins.managed")
     kept = dependency_wheel(wheels, "kept-dep", "1.0")
     dependency_wheel(wheels, "kept-dep", "1.1")
     stale = dependency_wheel(wheels, "fast-dep", "1.0", compiled=True, python=OTHER_PYTHON)

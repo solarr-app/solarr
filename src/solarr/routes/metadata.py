@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from solarr import api_models as wire
-from solarr.discovery import DEFAULT_SEARCH_RESULTS
+from solarr.library.discovery import DEFAULT_SEARCH_RESULTS
 from solarr.native import search_answer_payload
 from solarr.routes.kernel import (
     ARTWORK_RESPONSES,

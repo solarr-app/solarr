@@ -17,7 +17,7 @@ from solarr.media import (
     MediaItem,
     UnitCompleteness,
 )
-from solarr.media_info import AudioTrack, MediaFacts
+from solarr.media.info import AudioTrack, MediaFacts
 
 ROOT = Path("/downloads/release")
 ASIN = "B002V1OF70"

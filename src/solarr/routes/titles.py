@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, StringConstraints
 
 from solarr import api_models as wire
-from solarr.accounts import Principal
+from solarr.accounts.service import Principal
 from solarr.events import EventBus, TargetAdded
 from solarr.media import (
     EpisodeRecord,

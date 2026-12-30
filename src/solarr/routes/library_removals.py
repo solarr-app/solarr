@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, status
 
 from solarr import api_models as wire
-from solarr.library_removals import LibraryRemoval, RemovalTitleState, listed_removals
+from solarr.library.removals import LibraryRemoval, RemovalTitleState, listed_removals
 from solarr.routes.kernel import (
     LibraryManage,
     LibraryRead,

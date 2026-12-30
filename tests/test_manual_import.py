@@ -20,11 +20,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import solarr.manual_import
+import solarr.imports.manual
 from solarr.api import create_app
-from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.media import AudiobookModule, LibraryTarget
-from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
+from solarr.quality.definitions import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr.storage.folders import RootFolder
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
@@ -670,7 +670,7 @@ def test_a_release_folder_names_a_file_whose_own_name_claims_nothing(
 def test_a_scan_reports_when_it_stops_at_its_bound(
     host: Host, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 1)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 1)
     host.write("a/Heat.1995.mkv", b"a")
     host.write("b/Alien.1979.mkv", b"b")
 
@@ -687,7 +687,7 @@ def test_a_filesystem_that_cannot_link_is_copied_without_leaving_staged_files(
     def refuse(*_arguments: object, **_options: object) -> None:
         raise OSError(1, "Operation not permitted")
 
-    monkeypatch.setattr(solarr.manual_import.os, "link", refuse)
+    monkeypatch.setattr(solarr.imports.manual.os, "link", refuse)
     outcome = _run(
         client,
         host.source,
@@ -713,7 +713,7 @@ def test_a_scan_reads_no_contents_and_an_import_still_refuses_different_bytes(
         raise AssertionError("a scan compared file contents")
 
     with monkeypatch.context() as patched:
-        patched.setattr(solarr.manual_import.filecmp, "cmp", unread)
+        patched.setattr(solarr.imports.manual.filecmp, "cmp", unread)
         [file] = _scan(client, host.source)["files"]
     assert file["proposal"]["status"] == "ready"
     assert file["proposal"]["reason"] == (
@@ -739,8 +739,8 @@ def test_a_failed_import_leaves_no_folders_or_staged_files_behind(
         raise OSError(28, "No space left on device")
 
     with monkeypatch.context() as patched:
-        patched.setattr(solarr.manual_import.os, "link", full)
-        patched.setattr(solarr.manual_import, "copy_regular", full)
+        patched.setattr(solarr.imports.manual.os, "link", full)
+        patched.setattr(solarr.imports.manual, "copy_regular", full)
         failed = _run(
             client,
             host.source,
@@ -768,7 +768,7 @@ def test_source_change_after_staging_refuses_before_publication_and_cleans_folde
     host: Host, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = host.write("Show.Name.S02E01.mkv", b"episode")
-    original_stage = solarr.manual_import._stage
+    original_stage = solarr.imports.manual._stage
 
     def stage_then_replace(current: Path, destination: Path) -> Path:
         staged = original_stage(current, destination)
@@ -776,7 +776,7 @@ def test_source_change_after_staging_refuses_before_publication_and_cleans_folde
         current.write_bytes(b"replacement")
         return staged
 
-    monkeypatch.setattr(solarr.manual_import, "_stage", stage_then_replace)
+    monkeypatch.setattr(solarr.imports.manual, "_stage", stage_then_replace)
     failed = _run(
         client,
         host.source,
@@ -1041,7 +1041,7 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
 ) -> None:
     """A foreign-domain module whose reader ignores video paths is never asked to claim them."""
 
-    from solarr.manual_import import ImportableModule, ManualImportService
+    from solarr.imports.manual import ImportableModule, ManualImportService
     from solarr.media import (
         ClaimCoordinator,
         ItemPresentation,
@@ -1198,7 +1198,7 @@ def test_manual_import_candidates_only_query_modules_whose_reader_reads_the_path
 def test_manual_import_handles_non_video_candidates_and_readings(tmp_path: Path) -> None:
     """Non-video manual-import candidates and readings flow as ReleaseReading without TypeError."""
 
-    from solarr.manual_import import ImportableModule, ImportRequest, ManualImportService
+    from solarr.imports.manual import ImportableModule, ImportRequest, ManualImportService
     from solarr.media import (
         ClaimCoordinator,
         ItemPresentation,
@@ -1336,7 +1336,7 @@ def test_folder_claims_parses_each_folder_once_per_domain(
 ) -> None:
     """Movie and TV share the 'video' reader domain, so a folder is parsed once, not twice."""
 
-    from solarr.manual_import import ImportableModule, _folder_claims
+    from solarr.imports.manual import ImportableModule, _folder_claims
     from solarr.media import (
         DEFAULT_VIDEO_READER,
         ClaimCoordinator,

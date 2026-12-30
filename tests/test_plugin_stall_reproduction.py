@@ -13,11 +13,11 @@ from typing import cast
 import pytest
 
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.media_servers import MediaServerService
-from solarr.metadata import MetadataProviderService
-from solarr.notifications import NotifierService
-from solarr.plugin_channel import ChannelLimits, ProcessPluginChannel
+from solarr.plugins.channel import ChannelLimits, ProcessPluginChannel
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.media_servers import MediaServerService
+from solarr.plugins.metadata import MetadataProviderService
+from solarr.plugins.notifications import NotifierService
 from solarr.plugins.registry import ActivationError, PluginRegistry
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
@@ -224,7 +224,7 @@ def test_startup_does_not_wait_for_a_stalled_factory(
 def test_compatibility_activation_does_not_hold_host_write_lock(
     tmp_path: Path, channel: ProcessPluginChannel, operation: str
 ) -> None:
-    from solarr.provisioning import IndexerProvisioning, IndexerRequest, ProvisioningError
+    from solarr.plugins.provisioning import IndexerProvisioning, IndexerRequest, ProvisioningError
     from solarr.storage.compat import CompatibilityIndexerStore
 
     writes = WriteCoordinator()
@@ -269,7 +269,7 @@ def test_compatibility_activation_does_not_hold_host_write_lock(
 def test_newer_generation_wins_while_factory_is_activating(
     tmp_path: Path, channel: ProcessPluginChannel, winner: str
 ) -> None:
-    from solarr.lifecycle import InstanceConflict
+    from solarr.plugins.lifecycle import InstanceConflict
 
     service = _metadata(tmp_path, channel)
     service.add(_instance())

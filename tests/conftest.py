@@ -35,13 +35,13 @@ from fastapi.routing import APIRoute
 
 import solarr.builtins._tmdb_shared
 import solarr.builtins._tvdb_shared
+import solarr.library.scene_numbering
 import solarr.routes
-import solarr.scene_numbering
 import solarr.storage.database
-import solarr.update_check
+import solarr.system.update_check
 from solarr.media import ItemPresentation, LibraryTarget, MediaItem, TargetPresentation
-from solarr.media_info import FFPROBE_ENVIRONMENT
-from solarr.plugin_channel import ScriptedPluginChannel
+from solarr.media.info import FFPROBE_ENVIRONMENT
+from solarr.plugins.channel import ScriptedPluginChannel
 from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
@@ -52,7 +52,7 @@ from solarr.plugins.registry import (
 _real_migrate = solarr.storage.database.migrate
 _migrated_template: Path | None = None
 _use_migrated_template = True
-_real_urlopen_thexem = solarr.scene_numbering.urlopen_thexem
+_real_urlopen_thexem = solarr.library.scene_numbering.urlopen_thexem
 
 
 def _offline_urlopen_thexem(url: str) -> bytes:
@@ -109,7 +109,7 @@ def _bind_everywhere(original: object, replacement: object) -> None:
 # Before any test module imports it, so ``from ... import migrate`` binds this one.
 _bind_everywhere(_real_migrate, _migrate_from_template)
 _bind_everywhere(_real_urlopen_thexem, _offline_urlopen_thexem)
-_bind_everywhere(solarr.update_check.fetch_github_releases, _offline_github_releases)
+_bind_everywhere(solarr.system.update_check.fetch_github_releases, _offline_github_releases)
 
 
 def _holds_state(function: object, seen: set[int]) -> bool:
@@ -256,7 +256,7 @@ def any_root_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     def usable(_path: str) -> None:
         return None
 
-    monkeypatch.setattr("solarr.library._unusable_root", usable)
+    monkeypatch.setattr("solarr.library.service._unusable_root", usable)
 
 
 @pytest.fixture

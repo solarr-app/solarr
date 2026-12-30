@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from solarr.blocklist import BlocklistEntry, ReleaseIdentity
-from solarr.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.acquisition.blocklist import BlocklistEntry, ReleaseIdentity
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem
-from solarr.plugin_channel import ScriptedCall
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.plugins.channel import ScriptedCall
+from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, SearchFailure
 from solarr_plugin_api import Release
 from tests.test_acquisition import Pipeline, Seams, _build_pipeline

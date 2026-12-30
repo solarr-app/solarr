@@ -20,7 +20,7 @@ from typing import Any, cast
 
 from sqlalchemy import Engine
 
-from solarr.accounts import (
+from solarr.accounts.service import (
     Account,
     AccountService,
     AllowanceChoice,
@@ -30,22 +30,19 @@ from solarr.accounts import (
     normalize_username,
     validate_password,
 )
-from solarr.catalog_repair import EpisodeNote, open_source_database, repair_catalogs
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.compat.importers import (
     RADARR,
     SONARR,
     UpstreamImporter,
     report_payload,
 )
-from solarr.formats import DEFAULT_VIDEO_KINDS, CustomFormat
 from solarr.host import DatabaseLease, DatabaseOwnedError, WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
-from solarr.managed_plugins.commands import (
-    PLUGIN_ACTIONS,
-    add_plugin_actions,
-    execute_plugin_action,
-)
-from solarr.managed_plugins.records import plugins_root
+from solarr.imports.unit import unfinished_import
+from solarr.library.catalog_repair import EpisodeNote, open_source_database, repair_catalogs
+from solarr.library.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS, allowances_of, limits_of
+from solarr.library.naming import NamingService
+from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
 from solarr.media import (
     AUDIOBOOK_NAMING,
     DEFAULT_AUDIOBOOK_READER,
@@ -60,8 +57,6 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media_kinds import saved_on
-from solarr.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS, allowances_of, limits_of
-from solarr.naming import NamingService
 from solarr.native import (
     custom_format_payload as _format_json,
 )
@@ -89,8 +84,15 @@ from solarr.native import (
 from solarr.native import (
     series_payload as _series_json,
 )
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import (
+from solarr.plugins.managed.commands import (
+    PLUGIN_ACTIONS,
+    add_plugin_actions,
+    execute_plugin_action,
+)
+from solarr.plugins.managed.records import plugins_root
+from solarr.policy.formats import DEFAULT_VIDEO_KINDS, CustomFormat
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import (
     VIDEO_DOMAIN,
     QualityCatalog,
     QualityProfile,
@@ -110,8 +112,6 @@ from solarr.storage.imports import ImportMappingStore
 from solarr.storage.naming import NamingSettingsStore
 from solarr.storage.quality import QualityProfileStore
 from solarr.storage.requests import RequestStore
-from solarr.unit_import import unfinished_import
-from solarr.upgrades import ItemFileService
 from solarr_cli import CliUsageError, Local, run
 from solarr_cli.arguments import (
     allowances,
@@ -320,7 +320,7 @@ def _quality_profile(
 def _media_kinds() -> tuple[str, ...]:
     """The kinds a running host would list, without composing one."""
 
-    from solarr.media_types import BUILTIN_OWNERS
+    from solarr.library.media_types import BUILTIN_OWNERS
 
     return BUILTIN_OWNERS
 
@@ -798,9 +798,9 @@ def _serve(arguments: argparse.Namespace, database: Path) -> int:
 
     from solarr.api import create_app
     from solarr.changefeed import ChangeFeed
-    from solarr.diagnostics import DEFAULT_HEALTH_CHECK_INTERVAL
-    from solarr.library_folders import library_umask
+    from solarr.files.library_folders import library_umask
     from solarr.server import HostServer
+    from solarr.system.diagnostics import DEFAULT_HEALTH_CHECK_INTERVAL
 
     # A host holds its library's modules and metadata for the life of the
     # process, a few hundred thousand objects. With CPython's default

@@ -14,10 +14,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.files import ItemFilePart, header_of
-from solarr.plugin_channel import ScriptedCall
+from solarr.acquisition.unused_transfers import NOT_OWN, UNSCOPED, UNSEEN, _unseen
+from solarr.files.records import ItemFilePart, header_of
+from solarr.plugins.channel import ScriptedCall
 from solarr.queue import AcquisitionState
-from solarr.unused_transfers import NOT_OWN, UNSCOPED, UNSEEN, _unseen
 
 from .test_blocklist import HEADERS, _add, _runtime, _scripts, _search
 from .test_blocklist import client as client  # noqa: PLC0414 -- re-exported fixture

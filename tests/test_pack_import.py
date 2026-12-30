@@ -20,15 +20,15 @@ from typing import cast
 
 import pytest
 
-import solarr.acquisition_import
-from solarr.acquisition_import import STUCK_IMPORT_AFTER
+import solarr.imports.placement
 from solarr.events import EventBus, ImportCompleted
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
+from solarr.files.subtitle_files import ExtraFileConfiguration
+from solarr.imports.placement import STUCK_IMPORT_AFTER
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TitleAlias, TvRecord
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.import_journal import ImportJournalStore, JournalPart
-from solarr.subtitle_files import ExtraFileConfiguration
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 
@@ -453,7 +453,7 @@ def test_a_file_that_cannot_be_placed_keeps_the_acquisition_grabbed_and_retries(
     pipeline, events = _pipeline(tmp_path)
     record = _grab(pipeline)
     _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
-    place = solarr.acquisition_import._place
+    place = solarr.imports.placement._place
     third = "Pack.Show.S01E03.1080p.BluRay.x264-GRP.mkv"
 
     def failing(source: Path, destination: Path) -> None:
@@ -462,7 +462,7 @@ def test_a_file_that_cannot_be_placed_keeps_the_acquisition_grabbed_and_retries(
         place(source, destination)
 
     with monkeypatch.context() as patch:
-        patch.setattr(solarr.acquisition_import, "_place", failing)
+        patch.setattr(solarr.imports.placement, "_place", failing)
         retrying = pipeline.imports.import_completed(record.id)
 
     assert retrying.state is AcquisitionState.GRABBED
@@ -525,11 +525,11 @@ def test_an_import_that_keeps_failing_is_logged_once_and_named_after_an_hour(
     """A permission error or a foreign file does not clear by retrying."""
 
     now = [5000.0]
-    monkeypatch.setattr(solarr.acquisition_import, "monotonic", lambda: now[0])
+    monkeypatch.setattr(solarr.imports.placement, "monotonic", lambda: now[0])
     pipeline, _events = _pipeline(tmp_path)
     record = _grab(pipeline)
     _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
-    place = solarr.acquisition_import._place
+    place = solarr.imports.placement._place
     third = "Pack.Show.S01E03.1080p.BluRay.x264-GRP.mkv"
 
     def refusing(source: Path, destination: Path) -> None:
@@ -539,7 +539,7 @@ def test_an_import_that_keeps_failing_is_logged_once_and_named_after_an_hour(
 
     reason = f"{third}: [Errno 13] Permission denied"
     with monkeypatch.context() as patch, caplog.at_level(logging.WARNING):
-        patch.setattr(solarr.acquisition_import, "_place", refusing)
+        patch.setattr(solarr.imports.placement, "_place", refusing)
         pipeline.imports.import_completed(record.id)
         now[0] += STUCK_IMPORT_AFTER - 1
         pipeline.imports.import_completed(record.id)

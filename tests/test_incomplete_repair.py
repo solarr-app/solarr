@@ -10,11 +10,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-import solarr.library
-from solarr.indexers import IndexerService
+import solarr.library.service
+from solarr.acquisition.repairs import REPAIR_AFTER
 from solarr.media import LibraryTarget
+from solarr.plugins.indexers import IndexerService
 from solarr.queue import AcquisitionState, RejectionCategory
-from solarr.repairs import REPAIR_AFTER
 from solarr.storage.database import create_library_engine
 from solarr_plugin_api import Release
 
@@ -264,7 +264,7 @@ def test_what_a_failed_removal_deleted_is_not_fetched_again(
         unlink(path, dir_fd=dir_fd)
 
     with monkeypatch.context() as patched:
-        patched.setattr(solarr.library.os, "unlink", refuse)
+        patched.setattr(solarr.library.service.os, "unlink", refuse)
         outcome = book.runtime.removals.remove_item_file(book.target, book.item, delete_file=True)
 
     assert not outcome.record_removed

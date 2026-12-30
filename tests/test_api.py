@@ -11,11 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.jobs import JobState
-from solarr.plugin_channel import Generation, InProcessPluginChannel
+from solarr.plugins.channel import Generation, InProcessPluginChannel
 from solarr.plugins.registry import HostPlugins
-from solarr.profiles import name_slug
+from solarr.policy.profiles import name_slug
 from solarr.routes.kernel import Runtime
+from solarr.system.jobs import JobState
 from solarr_plugin_api import NotificationEvent
 
 

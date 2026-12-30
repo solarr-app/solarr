@@ -13,13 +13,13 @@ import pytest
 
 from solarr.builtins import _newznab
 from solarr.builtins._newznab import NewznabIndexer
-from solarr.diagnostics import CheckStatus
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.indexers import IndexerService
 from solarr.plugins.registry import discover_indexers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system.diagnostics import CheckStatus
 from solarr_plugin_api import INDEXER_KIND, ConfigField, IndexerQuery, ProbeResult
 
 from .conftest import entry_point

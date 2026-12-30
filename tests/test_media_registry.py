@@ -11,9 +11,10 @@ from typing import cast
 
 import pytest
 
-from solarr.acquisition_contract import HostMediaModule
-from solarr.discovery import KindBinding, MetadataAdd
-from solarr.library_writes import RefreshOutcome
+from solarr.acquisition.contract import HostMediaModule
+from solarr.library.discovery import KindBinding, MetadataAdd
+from solarr.library.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
+from solarr.library.writes import RefreshOutcome
 from solarr.media import (
     DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
@@ -22,7 +23,6 @@ from solarr.media import (
     MovieModule,
     TvModule,
 )
-from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
 from solarr.storage.database import LibraryStore, migrate
 from solarr_plugin_api import MetadataKind, MetadataResult
 

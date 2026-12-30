@@ -10,9 +10,10 @@ from typing import override
 
 import pytest
 
-from solarr.decision import DecisionPolicy
-from solarr.files import ItemFile
-from solarr.formats import (
+from solarr.files.records import ItemFile
+from solarr.media import LibraryTarget
+from solarr.policy.decision import DecisionPolicy
+from solarr.policy.formats import (
     CustomFormat,
     EditionSpecification,
     LanguageSpecification,
@@ -27,8 +28,12 @@ from solarr.formats import (
     format_score,
     specification,
 )
-from solarr.media import LibraryTarget
-from solarr.quality import DEFAULT_PROFILE, QualityGroup, QualityProfile, QualityRegistry
+from solarr.quality.definitions import (
+    DEFAULT_PROFILE,
+    QualityGroup,
+    QualityProfile,
+    QualityRegistry,
+)
 from solarr.queue import RejectionCategory
 from solarr_parser import Language, Resolution, Revision, Source, parse
 

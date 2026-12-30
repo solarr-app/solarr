@@ -16,12 +16,13 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
 
-from solarr.artwork import poster_url_of
+from solarr.library.artwork import poster_url_of
+from solarr.library.readmodel import first_rating
 from solarr.media import ItemGroup
 from solarr.media.presentation import credits_for_role
-from solarr.readmodel import first_rating
-from solarr.request_browsing import SourceUnavailable
-from solarr.request_status import RequestState, RequestStatus
+from solarr.requests.browsing import SourceUnavailable
+from solarr.requests.service import RefusalCode, RequestRefused
+from solarr.requests.status import RequestState, RequestStatus
 from solarr.routes.kernel import (
     RequestsOwn,
     RequestsView,
@@ -32,7 +33,6 @@ from solarr.routes.kernel import (
     problem,
 )
 from solarr.storage.requests import TitleRequest
-from solarr.title_requests import RefusalCode, RequestRefused
 from solarr_plugin_api import MetadataCandidate, MetadataIdentifier
 
 #: Bounds on what a requester sends: all of it can reach a source or the log.

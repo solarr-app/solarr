@@ -10,8 +10,8 @@ from typing import cast
 import pytest
 from fastapi.testclient import TestClient
 
+from solarr.acquisition.availability import AvailabilityGate
 from solarr.api import create_app
-from solarr.availability import AvailabilityGate
 from solarr.media import (
     AudiobookEdition,
     AudiobookModule,

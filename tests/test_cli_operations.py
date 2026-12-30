@@ -26,9 +26,9 @@ import uvicorn
 
 from solarr import __version__
 from solarr.api import create_app
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins.registry import ActivationError
-from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
+from solarr.quality.definitions import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr_plugin_api import (
     ActivityItem,

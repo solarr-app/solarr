@@ -17,7 +17,7 @@ import pytest
 
 from solarr.builtins._qbittorrent import QbittorrentClient
 from solarr.builtins._sabnzbd import SabnzbdClient
-from solarr.plugin_runtime import AdapterRuntime
+from solarr.plugins.runtime import AdapterRuntime
 from solarr_plugin_api import DownloadHandle, DownloadState, ProbeResult
 
 from .conftest import QuietHandler, serve

@@ -20,15 +20,6 @@ from solarr.compat.format_transfer import (
     import_documents,
     translate_documents,
 )
-from solarr.formats import (
-    DEFAULT_VIDEO_KINDS,
-    CustomFormat,
-    ReleaseContext,
-    SpecificationKind,
-    evaluate,
-    names_language,
-    specification,
-)
 from solarr.media import ClaimCoordinator, LibraryTarget, TargetPresentation
 from solarr.native import (
     custom_format_payload,
@@ -38,8 +29,17 @@ from solarr.native import (
     quality_profile_payload,
     specification_payload,
 )
-from solarr.profiles import QualitySizeService, SizeChange, name_slug
-from solarr.quality import (
+from solarr.policy.formats import (
+    DEFAULT_VIDEO_KINDS,
+    CustomFormat,
+    ReleaseContext,
+    SpecificationKind,
+    evaluate,
+    names_language,
+    specification,
+)
+from solarr.policy.profiles import QualitySizeService, SizeChange, name_slug
+from solarr.quality.definitions import (
     DEFAULT_AUDIOBOOK_PROFILE_KEY,
     DEFAULT_PROFILE_KEY,
     VIDEO_DOMAIN,
@@ -47,6 +47,7 @@ from solarr.quality import (
     QualityProfile,
     QualityProfileInUseError,
 )
+from solarr.quality.sizes import SizeLimit
 from solarr.routes.kernel import (
     MAX_NAME_LENGTH,
     LibraryManage,
@@ -57,7 +58,6 @@ from solarr.routes.kernel import (
     parse_target,
     problem,
 )
-from solarr.sizes import SizeLimit
 from solarr_parser import Language, parse
 
 

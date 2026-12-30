@@ -9,11 +9,11 @@ from time import monotonic, sleep
 
 import pytest
 
-from solarr.adapter_deadlines import call_with_timeout
 from solarr.host import WriteCoordinator
-from solarr.jobs import Job, JobService, JobState
+from solarr.plugins.adapter_deadlines import call_with_timeout
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
+from solarr.system.jobs import Job, JobService, JobState
 
 
 def _store(tmp_path: Path) -> JobStore:

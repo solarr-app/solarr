@@ -6,7 +6,7 @@ from typing import override
 
 import pytest
 
-from solarr.acquisition_monitor import AcquisitionMonitor, ClientReachability
+from solarr.acquisition.monitor import AcquisitionMonitor, ClientReachability
 from solarr.media import LibraryTarget
 from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState
@@ -107,7 +107,7 @@ def test_a_client_outage_is_logged_once_and_its_recovery_once(
             reachability.observe(client, error)
         reachability.settle()
 
-    with caplog.at_level(logging.INFO, logger="solarr.acquisition_monitor"):
+    with caplog.at_level(logging.INFO, logger="solarr.acquisition.monitor"):
         poll(("qbit", refused), ("qbit", refused), ("sab", None))
         poll(("qbit", refused))  # still down: nothing new
         poll()  # no transfers polled: state kept

@@ -28,9 +28,11 @@ from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import cast
 
-from solarr.files import ItemFile
-from solarr.formats import CustomFormat, Specification
-from solarr.library import LibraryDetailService, RootFolderService
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.files.records import ItemFile
+from solarr.library.naming import NamingService
+from solarr.library.scene_numbering import merge_scene_numbers, select_differing_scene_numbers
+from solarr.library.service import LibraryDetailService, RootFolderService
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -43,15 +45,13 @@ from solarr.media import (
     alias_key,
     distinct_aliases,
 )
-from solarr.naming import NamingService
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import VIDEO_DOMAIN, QualityGroup, QualityProfile
-from solarr.scene_numbering import merge_scene_numbers, select_differing_scene_numbers
+from solarr.policy.formats import CustomFormat, Specification
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import VIDEO_DOMAIN, QualityGroup, QualityProfile
 from solarr.storage.database import LibraryStore
 from solarr.storage.details import TargetDetails
 from solarr.storage.folders import RootFolder, normalize_root_path
 from solarr.storage.imports import ImportMappingStore
-from solarr.upgrades import ItemFileService
 from solarr_parser import InterpretationShape, Revision, normalize_title
 
 from .library import parse_radarr_minimum_availability

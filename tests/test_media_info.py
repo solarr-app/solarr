@@ -28,10 +28,10 @@ from sqlalchemy import Engine, event
 
 from solarr.api import create_app
 from solarr.compat.media_info import audio_codec, media_info_resource, video_codec
-from solarr.files import ItemFile, ItemFilePart
+from solarr.files.records import ItemFile, ItemFilePart
+from solarr.library.media_analysis import MediaAnalysisService, MediaAnalysisSettings
 from solarr.media import LibraryTarget
-from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
-from solarr.media_info import (
+from solarr.media.info import (
     FFPROBE_ENVIRONMENT,
     MEDIA_INFO_REVISION,
     AudioTrack,
@@ -47,9 +47,9 @@ from solarr.media_info import (
     read_probe,
 )
 from solarr.routes.kernel import Runtime
-from solarr.scheduler import StopSignal
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.media_info import MediaInfoReading, MediaInfoStore
+from solarr.system.scheduler import StopSignal
 
 from .test_file_organization_safety import HEADERS
 from .test_manual_import import SERIES, Host
@@ -315,7 +315,7 @@ def test_a_reads_time_limit_never_exceeds_the_readers_own(
 ) -> None:
     limits: list[float] = []
     now = [100.0]
-    monkeypatch.setattr("solarr.media_info.monotonic", lambda: now[0])
+    monkeypatch.setattr("solarr.media.info.monotonic", lambda: now[0])
 
     def run(_arguments: Sequence[str], timeout: float) -> str:
         limits.append(timeout)

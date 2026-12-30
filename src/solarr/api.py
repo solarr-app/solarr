@@ -17,26 +17,34 @@ from sqlalchemy import Engine, text
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from solarr import __version__
-from solarr.accounts import (
+from solarr.accounts.preferences import InterfacePreferenceService
+from solarr.accounts.service import (
     AccountService,
     InitialAdmin,
     RequestPolicy,
     generate_setup_code,
 )
-from solarr.acquisition import AcquisitionService
-from solarr.acquisition_contract import TransferLifecycle
-from solarr.acquisition_import import ImportPlacement
-from solarr.acquisition_judging import ReleaseJudge
-from solarr.acquisition_monitor import AcquisitionMonitor, ClientReachability
-from solarr.acquisition_removal import AcquisitionRemoval
-from solarr.activity import ActivityLog, RecentActivity
-from solarr.artwork import ArtworkService, Fetch, LocalPosterIndex, PosterDirectory, urlopen_artwork
-from solarr.availability import AvailabilityGate
-from solarr.blocklist import BlocklistService
+from solarr.acquisition.availability import AvailabilityGate
+from solarr.acquisition.blocklist import BlocklistService
+from solarr.acquisition.completed_downloads import CompletedDownloads, CompletedDownloadSettings
+from solarr.acquisition.contract import TransferLifecycle
+from solarr.acquisition.judging import ReleaseJudge
+from solarr.acquisition.monitor import AcquisitionMonitor, ClientReachability
+from solarr.acquisition.rejection_retention import RejectionRetention
+from solarr.acquisition.repairs import IncompleteCheck
+from solarr.acquisition.rss_sync import RssSync, RssSyncSettings
+from solarr.acquisition.search_operations import SearchOperationCoordinator
+from solarr.acquisition.search_sweep import SearchSweep, SearchSweepSettings
+from solarr.acquisition.service import AcquisitionService
+from solarr.acquisition.stalled_downloads import (
+    StallClock,
+    StalledDownloads,
+    StalledDownloadSettings,
+)
+from solarr.acquisition.unused_transfers import UnusedTransfers
+from solarr.acquisition.upgrades import ItemFileService, UpgradeService
 from solarr.body_limit import BodyLimit
-from solarr.catalog_refresh import CatalogRefreshService
 from solarr.changefeed import ChangeFeed, publish_changes
-from solarr.cleanup import CleanupInventory, CleanupService
 from solarr.compat.blocklist import routes as compat_blocklist_routes
 from solarr.compat.custom_formats import routes as compat_format_routes
 from solarr.compat.definitions import routes as compat_definition_routes
@@ -61,27 +69,8 @@ from solarr.compat.signalr import routes as signalr_routes
 from solarr.compat.tags import routes as compat_tag_routes
 from solarr.compat.writes import routes as compat_write_routes
 from solarr.compat.writes import status_caches
-from solarr.completed_downloads import CompletedDownloads, CompletedDownloadSettings
 from solarr.compression import PrecompressedFiles, ResponseCompression
-from solarr.default_sources import (
-    offer_default_metadata_sources,
-    offer_kind_metadata_source,
-    offer_kind_quality_profile,
-    offer_missed_quality_profiles,
-)
-from solarr.diagnostics import (
-    DiagnosticLog,
-    DiagnosticsService,
-    HealthCheckMonitor,
-    HeldRecords,
-    LogFiles,
-    LogSettings,
-    ProviderSource,
-    Redactor,
-)
 from solarr.directory_listing import DirectoryBrowser
-from solarr.discovery import DiscoveryService, KindBinding
-from solarr.download_clients import DownloadClientService
 from solarr.events import (
     EventBus,
     EventSubscription,
@@ -89,25 +78,53 @@ from solarr.events import (
     ItemFileChanged,
     MediaKindSwitched,
 )
-from solarr.file_organization import FileOrganizationService, ManagedLocation
-from solarr.files import paths_of
+from solarr.files.records import paths_of
+from solarr.files.subtitle_files import ExtraFileSettings
 from solarr.frontend_cache import FrontendCachePolicy, SecurityHeaders, content_security_policy
 from solarr.host import DatabaseLease, HostApiKey, WriteCoordinator
 from solarr.import_notifications import ImportNotifications
-from solarr.indexers import IndexerService
-from solarr.jobs import JobService
-from solarr.library import (
+from solarr.imports.manual import ManualImportService
+from solarr.imports.placement import ImportPlacement
+from solarr.imports.removal import AcquisitionRemoval
+from solarr.imports.unit import unfinished_import
+from solarr.library.activity import ActivityLog, RecentActivity
+from solarr.library.artwork import (
+    ArtworkService,
+    Fetch,
+    LocalPosterIndex,
+    PosterDirectory,
+    urlopen_artwork,
+)
+from solarr.library.catalog_refresh import CatalogRefreshService
+from solarr.library.cleanup import CleanupInventory, CleanupService
+from solarr.library.discovery import DiscoveryService, KindBinding
+from solarr.library.file_organization import FileOrganizationService, ManagedLocation
+from solarr.library.media_analysis import MediaAnalysisService, MediaAnalysisSettings
+from solarr.library.media_types import (
+    BUILTIN_OWNERS,
+    REQUEST_DEFAULTS,
+    HostMediaModule,
+    MediaTypeDescriptor,
+    MediaTypeRegistry,
+)
+from solarr.library.missing_files import MissingFileScan, UnmonitorDeletedSettings
+from solarr.library.naming import NamingService
+from solarr.library.readmodel import LibraryReadModel
+from solarr.library.removals import LibraryRemovalRunner
+from solarr.library.scene_numbering import (
+    SceneNumberingSettings,
+    TheXemClient,
+    XemFetch,
+    urlopen_thexem,
+)
+from solarr.library.service import (
     BulkTargetEditService,
     LibraryDetailService,
     RootFolderService,
     TargetMonitoringService,
     TargetRemovalService,
 )
-from solarr.library_removals import LibraryRemovalRunner
-from solarr.library_writes import LibraryWriteService, episode_monitoring
-from solarr.lifecycle import InstanceConflict
-from solarr.managed_plugins.startup import prepare as prepare_managed_plugins
-from solarr.manual_import import ManualImportService
+from solarr.library.writes import LibraryWriteService, episode_monitoring
 from solarr.media import (
     AUDIOBOOK_EXTERNAL_KIND,
     AUDIOBOOK_NAMING,
@@ -125,39 +142,42 @@ from solarr.media import (
     TvModule,
 )
 from solarr.media.cleanup import CleanupDescriptor
-from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
 from solarr.media_kinds import MediaKindSettings
-from solarr.media_servers import MediaServerService
-from solarr.media_types import (
-    BUILTIN_OWNERS,
-    REQUEST_DEFAULTS,
-    HostMediaModule,
-    MediaTypeDescriptor,
-    MediaTypeRegistry,
+from solarr.plugins.default_sources import (
+    offer_default_metadata_sources,
+    offer_kind_metadata_source,
+    offer_kind_quality_profile,
+    offer_missed_quality_profiles,
 )
-from solarr.metadata import AnswerCache, MetadataProviderService
-from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
-from solarr.naming import NamingService
-from solarr.notifications import NotifierService
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.lifecycle import InstanceConflict
+from solarr.plugins.managed.startup import prepare as prepare_managed_plugins
+from solarr.plugins.media_servers import MediaServerService
+from solarr.plugins.metadata import AnswerCache, MetadataProviderService
+from solarr.plugins.notifications import NotifierService
+from solarr.plugins.provider_status import ProviderStatusService
+from solarr.plugins.provisioning import IndexerProvisioning
 from solarr.plugins.registry import HostPlugins, PluginDiagnostic
-from solarr.preferences import InterfacePreferenceService
-from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
-from solarr.provider_status import ProviderStatusService
-from solarr.provisioning import IndexerProvisioning
-from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN, QualityCatalog, QualityRegistry
+from solarr.policy.profiles import CustomFormatService, QualityProfileService, QualitySizeService
+from solarr.policy.season_packs import SeasonPackSettings
+from solarr.quality.definitions import (
+    AUDIOBOOK_DOMAIN,
+    VIDEO_DOMAIN,
+    QualityCatalog,
+    QualityRegistry,
+)
 from solarr.queue import ImportUnfinishedError
-from solarr.readmodel import LibraryReadModel
-from solarr.rejection_retention import RejectionRetention
-from solarr.repairs import IncompleteCheck
-from solarr.request_browsing import (
+from solarr.requests.browsing import (
     BROWSED_ARTWORK_BYTES,
     BROWSED_HELD,
     BROWSED_LIFETIME,
     RequestBrowser,
 )
-from solarr.request_identity import HeldTitleFinder
-from solarr.request_settings import RequestDefaultSettings
-from solarr.request_status import RequestStatusService
+from solarr.requests.identity import HeldTitleFinder
+from solarr.requests.service import RequestService
+from solarr.requests.settings import RequestDefaultSettings
+from solarr.requests.status import RequestStatusService
 from solarr.reserved_paths import everything_under
 from solarr.routes import (
     accounts,
@@ -185,18 +205,6 @@ from solarr.routes import (
     views,
 )
 from solarr.routes.kernel import Runtime, SignedIn, api_key_matches, runtime_of
-from solarr.rss_sync import RssSync, RssSyncSettings
-from solarr.scene_numbering import (
-    SceneNumberingSettings,
-    TheXemClient,
-    XemFetch,
-    urlopen_thexem,
-)
-from solarr.scheduler import TaskScheduler
-from solarr.search_operations import SearchOperationCoordinator
-from solarr.search_sweep import SearchSweep, SearchSweepSettings
-from solarr.season_packs import SeasonPackSettings
-from solarr.stalled_downloads import StallClock, StalledDownloads, StalledDownloadSettings
 from solarr.storage.accounts import AccountStore
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.activity import ActivityStore
@@ -226,12 +234,19 @@ from solarr.storage.requests import RequestStore
 from solarr.storage.scheduled_tasks import ScheduledTaskStore, SearchSweepStore
 from solarr.storage.search_operations import SearchOperationStore
 from solarr.storage.tags import CompatibilityTagStore, TagStore
-from solarr.subtitle_files import ExtraFileSettings
-from solarr.title_requests import RequestService
-from solarr.unit_import import unfinished_import
-from solarr.unused_transfers import UnusedTransfers
-from solarr.update_check import UpdateChecker, UpdateCheckSettings, fetch_github_releases
-from solarr.upgrades import ItemFileService, UpgradeService
+from solarr.system.diagnostics import (
+    DiagnosticLog,
+    DiagnosticsService,
+    HealthCheckMonitor,
+    HeldRecords,
+    LogFiles,
+    LogSettings,
+    ProviderSource,
+    Redactor,
+)
+from solarr.system.jobs import JobService
+from solarr.system.scheduler import TaskScheduler
+from solarr.system.update_check import UpdateChecker, UpdateCheckSettings, fetch_github_releases
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
     INDEXER_KIND,

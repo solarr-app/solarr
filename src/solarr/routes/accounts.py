@@ -22,21 +22,7 @@ from pydantic import (
 )
 from starlette.responses import Response
 
-from solarr.accounts import (
-    SESSION_IDLE_LIFETIME,
-    Account,
-    AllowanceChoice,
-    LastAdminError,
-    LoginAttempt,
-    LoginThrottle,
-    Permission,
-    Principal,
-    Role,
-    Unstated,
-    setup_code_matches,
-    username_key,
-)
-from solarr.preferences import (
+from solarr.accounts.preferences import (
     HOST_WORD_PATTERN,
     MAX_ADD_KINDS,
     MAX_CHOICE_LENGTH,
@@ -71,6 +57,20 @@ from solarr.preferences import (
     StartPage,
     WantedPageView,
     Weekday,
+)
+from solarr.accounts.service import (
+    SESSION_IDLE_LIFETIME,
+    Account,
+    AllowanceChoice,
+    LastAdminError,
+    LoginAttempt,
+    LoginThrottle,
+    Permission,
+    Principal,
+    Role,
+    Unstated,
+    setup_code_matches,
+    username_key,
 )
 from solarr.routes.kernel import (
     SESSION_COOKIE,

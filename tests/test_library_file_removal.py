@@ -12,11 +12,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 
-import solarr.library
+import solarr.library.service
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.api import create_app
-from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -25,15 +26,14 @@ from solarr.media import (
     MovieRecord,
     TvRecord,
 )
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import QualityRegistry
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import QualityRegistry
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
 from solarr.storage.files import ItemFileStore
 from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.formats import CustomFormatStore
 from solarr.storage.quality import QualityProfileStore
-from solarr.upgrades import ItemFileService
 
 MOVIE = LibraryTarget("movie", "film")
 SERIES = LibraryTarget("tv", "show")
@@ -184,7 +184,7 @@ def test_removal_finishes_before_a_waiting_import_replaces_the_same_record(
         except Exception as error:  # noqa: BLE001 - captured from worker thread
             errors.append(error)
 
-    monkeypatch.setattr(solarr.library.os, "unlink", controlled_unlink)
+    monkeypatch.setattr(solarr.library.service.os, "unlink", controlled_unlink)
     removal_thread = Thread(target=remove)
     replacement_thread = Thread(target=replace_file)
     removal_thread.start()
@@ -347,7 +347,7 @@ def test_bulk_removal_keeps_failed_target_state_and_retries_without_redeleting_s
             raise PermissionError("read-only library mount")
         original_unlink(path, dir_fd=dir_fd)
 
-    monkeypatch.setattr(solarr.library.os, "unlink", unlink)
+    monkeypatch.setattr(solarr.library.service.os, "unlink", unlink)
     first = removals.remove_many((MOVIE, SERIES), delete_files=True)
 
     assert [(outcome.target, outcome.removed) for outcome in first] == [
@@ -656,7 +656,7 @@ def _refuse_unlink(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
             raise PermissionError(f"permission denied: {name!r}")
         unlink(path, dir_fd=dir_fd)
 
-    monkeypatch.setattr(solarr.library.os, "unlink", refuse)
+    monkeypatch.setattr(solarr.library.service.os, "unlink", refuse)
 
 
 @pytest.mark.parametrize("other", (SERIES, MOVIE), ids=("sibling", "title"))

@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.host import WriteCoordinator
+from solarr.library.media_analysis import MediaAnalysisService, MediaAnalysisSettings
 from solarr.media import (
     TV_NAMING,
     EpisodeRecord,
@@ -30,9 +31,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media._naming import check_template, media_values, render_template, states_media
-from solarr.media.movie import MOVIE_FILE, MovieEdition, MovieModule, MovieRecord
-from solarr.media_analysis import MediaAnalysisService, MediaAnalysisSettings
-from solarr.media_info import (
+from solarr.media.info import (
     FFPROBE_ENVIRONMENT,
     MEDIA_INFO_REVISION,
     AudioTrack,
@@ -42,6 +41,7 @@ from solarr.media_info import (
     VideoTrack,
     read_probe,
 )
+from solarr.media.movie import MOVIE_FILE, MovieEdition, MovieModule, MovieRecord
 from solarr.queue import AcquisitionState
 from solarr.storage.database import create_library_engine
 from solarr.storage.files import ItemFileStore
@@ -376,7 +376,7 @@ def test_a_slow_pack_stops_reading_when_the_budget_is_spent(
     pipeline, reads = _reading_pipeline(tmp_path, lambda _path: None, template=_PACK_TEMPLATE)
     record = _grab(pipeline)
     _complete(pipeline, monkeypatch, _episodes(*range(1, 11)))
-    monkeypatch.setattr("solarr.acquisition_import.SOURCE_READ_BUDGET", 0.0)
+    monkeypatch.setattr("solarr.imports.placement.SOURCE_READ_BUDGET", 0.0)
 
     imported = pipeline.imports.import_completed(record.id)
 

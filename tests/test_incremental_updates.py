@@ -13,20 +13,20 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.builtins._tvdb import _MAX_UPDATE_PAGES, TvdbMetadataProvider
-from solarr.catalog_refresh import CatalogRefreshService
 from solarr.host import WriteCoordinator
-from solarr.library_writes import CatalogFetch, RefreshOutcome
+from solarr.library.catalog_refresh import CatalogRefreshService
+from solarr.library.missing_files import ScanOutcome
+from solarr.library.writes import CatalogFetch, RefreshOutcome
 from solarr.media import LibraryTarget, MediaItem
 from solarr.media.presentation import ItemPresentation, TargetPresentation
-from solarr.metadata import MetadataProviderService
-from solarr.missing_files import ScanOutcome
-from solarr.plugin_channel import ChannelLimits, ProcessPluginChannel
-from solarr.plugin_runtime import AdapterRuntime
+from solarr.plugins.channel import ChannelLimits, ProcessPluginChannel
+from solarr.plugins.metadata import MetadataProviderService
 from solarr.plugins.registry import ActivationError, HostPlugins, discover_metadata_providers
-from solarr.scheduler import StopSignal
+from solarr.plugins.runtime import AdapterRuntime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.metadata import StoredTargetMetadata
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system.scheduler import StopSignal
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     EpisodeMetadata,

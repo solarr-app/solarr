@@ -15,20 +15,19 @@ from typing import cast, override
 import pytest
 from sqlalchemy import Engine, update
 
-import solarr.acquisition_import
-from solarr.acquisition import AcquisitionService
-from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
-from solarr.acquisition_import import MISSING_TRANSFER_GRACE, ImportPlacement
-from solarr.acquisition_judging import INDEXER_SLOTS, IndexerSlots, ReleaseJudge
-from solarr.acquisition_removal import AcquisitionRemoval
-from solarr.blocklist import BlocklistEntry
-from solarr.download_clients import DownloadClientService
+import solarr.imports.placement
+from solarr.acquisition.blocklist import BlocklistEntry
+from solarr.acquisition.contract import AcquirableModule, TransferLifecycle
+from solarr.acquisition.judging import INDEXER_SLOTS, IndexerSlots, ReleaseJudge
+from solarr.acquisition.service import AcquisitionService
+from solarr.acquisition.upgrades import ItemFileService, UpgradeService
 from solarr.events import AcquisitionGrabbed, AcquisitionUpdated, EventBus, ImportCompleted
-from solarr.files import ItemFile
-from solarr.formats import CustomFormat, ReleaseContext, ReleaseTitleSpecification
+from solarr.files.records import ItemFile
+from solarr.files.subtitle_files import ExtraFileConfiguration
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.library import LibraryDetailService
+from solarr.imports.placement import MISSING_TRANSFER_GRACE, ImportPlacement
+from solarr.imports.removal import AcquisitionRemoval
+from solarr.library.service import LibraryDetailService
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -38,15 +37,18 @@ from solarr.media import (
     TitleAlias,
     TvRecord,
 )
-from solarr.media_info import MediaFacts
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
+from solarr.media.info import MediaFacts
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.provider_status import ProviderStatusService
 from solarr.plugins.registry import ActivationError, discover_download_clients, discover_indexers
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.provider_status import ProviderStatusService
-from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
+from solarr.policy.formats import CustomFormat, ReleaseContext, ReleaseTitleSpecification
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.policy.season_packs import PackUpgradeRule
+from solarr.quality.definitions import QualityGroup, QualityProfile, QualityRegistry
+from solarr.quality.sizes import SizeLimit
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
-from solarr.season_packs import PackUpgradeRule
-from solarr.sizes import SizeLimit
 from solarr.storage.acquisitions import AcquisitionStore, TransferOwnershipError
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
@@ -57,8 +59,6 @@ from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.storage.quality import QualityProfileStore
 from solarr.storage.schema import AcquisitionRow
 from solarr.storage.tags import TagStore
-from solarr.subtitle_files import ExtraFileConfiguration
-from solarr.upgrades import ItemFileService, UpgradeService
 from solarr_parser import InterpretationShape, parse
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
@@ -514,7 +514,7 @@ def test_a_transfer_its_client_does_not_list_fails_only_after_a_grace(
     Upstream's ``StopTrackingMissing`` fails nothing; this waits, then fails it."""
 
     now = [1000.0]
-    monkeypatch.setattr(solarr.acquisition_import, "monotonic", lambda: now[0])
+    monkeypatch.setattr(solarr.imports.placement, "monotonic", lambda: now[0])
     pipeline = _build_pipeline(tmp_path)
     record = pipeline.service.start(LibraryTarget("movie", "blade-runner"), ("default",))
     assert record.handle is not None
@@ -757,8 +757,8 @@ def test_an_interrupted_transfer_cannot_truncate_the_destination(
     second = pipeline.service.start(target, ("default",))
     # A hard link cannot be partial, so the copy fallback is the interruptible
     # path; the link is refused to force the import down it.
-    monkeypatch.setattr("solarr.acquisition_import.os.link", refuse_link)
-    monkeypatch.setattr("solarr.acquisition_import._copy_regular", half_written)
+    monkeypatch.setattr("solarr.imports.placement.os.link", refuse_link)
+    monkeypatch.setattr("solarr.imports.placement._copy_regular", half_written)
     held = pipeline.imports.import_completed(second.id)
 
     # A disk problem is not a verdict on the release: it is retried.
@@ -784,8 +784,8 @@ def test_only_an_error_a_later_attempt_can_pass_is_retried(
         del source, follow_symlinks
         raise OSError(code, os.strerror(code), str(staged))
 
-    monkeypatch.setattr("solarr.acquisition_import.os.link", refuse)
-    monkeypatch.setattr("solarr.acquisition_import._copy_regular", refuse)
+    monkeypatch.setattr("solarr.imports.placement.os.link", refuse)
+    monkeypatch.setattr("solarr.imports.placement._copy_regular", refuse)
     first = pipeline.imports.import_completed(record.id)
 
     assert (first.state, "solarr-import" in first.message) == (state, False)
@@ -2197,7 +2197,7 @@ def test_waiting_for_a_slot_ends_at_the_operation_guard() -> None:
 def test_grab_candidate_enforces_ttl_and_keeps_valid_ids_reusable(tmp_path: Path) -> None:
     """Native grabs accept only unexpired server-held candidate IDs."""
 
-    from solarr.acquisition import CANDIDATE_TTL_SECONDS
+    from solarr.acquisition.service import CANDIDATE_TTL_SECONDS
 
     now = [100.0]
     built = _build_pipeline(tmp_path)
@@ -2227,7 +2227,7 @@ def test_grab_candidate_enforces_ttl_and_keeps_valid_ids_reusable(tmp_path: Path
 def test_transfer_lifecycle_evicts_locks_after_use_reentrancy_and_timeout() -> None:
     """TransferLifecycle._locks must stay empty once holders exit."""
 
-    from solarr.acquisition_contract import TransferLifecycle
+    from solarr.acquisition.contract import TransferLifecycle
 
     lifecycle = TransferLifecycle()
     with lifecycle.lock("client", "h1"):

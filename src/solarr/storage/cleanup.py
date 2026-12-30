@@ -11,7 +11,7 @@ from uuid import uuid4
 from sqlalchemy import ColumnElement, Engine, case, func, insert, select, tuple_
 from sqlalchemy.orm import Session
 
-from solarr.cleanup import (
+from solarr.library.cleanup import (
     CandidateStatus,
     CandidateVerdict,
     CleanupCandidate,
@@ -20,8 +20,8 @@ from solarr.cleanup import (
     ScanState,
     apply_live_status,
 )
-from solarr.jobs import JobState
 from solarr.media import CleanupPreset, LibraryTarget
+from solarr.system.jobs import JobState
 from solarr.transaction import holds_uncommitted, store_session
 
 from .generation import TARGET_REVISIONS, changed_targets, read_generation, target_conditions

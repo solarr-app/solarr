@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from solarr import api_models as wire
+from solarr.library.readmodel import DEFAULT_PAGE_SIZE, paged
 from solarr.native import block_outcome_payload, blocklist_entry_payload, page_payload
-from solarr.readmodel import DEFAULT_PAGE_SIZE, paged
 from solarr.routes.kernel import (
     LibraryManage,
     LibraryRead,

@@ -13,7 +13,7 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
 
-from solarr.acquisition_contract import HostMediaModule
+from solarr.acquisition.contract import HostMediaModule
 from solarr.media import (
     AudiobookEdition,
     AudiobookModule,

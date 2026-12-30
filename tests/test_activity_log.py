@@ -18,10 +18,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr import __version__
-from solarr.acquisition_monitor import AcquisitionMonitor
-from solarr.activity import ActivityLog
+from solarr.acquisition.monitor import AcquisitionMonitor
 from solarr.api import create_app
-from solarr.diagnostics import DiagnosticEntry, DiagnosticLog, EntryLevel, Redactor
 from solarr.events import (
     AcquisitionGrabbed,
     EventBus,
@@ -31,7 +29,7 @@ from solarr.events import (
     TargetRemoved,
 )
 from solarr.host import WriteCoordinator
-from solarr.jobs import Job, JobService, JobState
+from solarr.library.activity import ActivityLog
 from solarr.log_text import REMOVED
 from solarr.media import (
     EpisodeRecord,
@@ -45,6 +43,8 @@ from solarr.media import (
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
+from solarr.system.diagnostics import DiagnosticEntry, DiagnosticLog, EntryLevel, Redactor
+from solarr.system.jobs import Job, JobService, JobState
 from solarr_plugin_api import Release
 
 from .conftest import presented

@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import create_library_engine
 

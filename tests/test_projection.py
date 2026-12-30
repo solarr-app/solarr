@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from solarr.api import create_app
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,

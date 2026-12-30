@@ -6,29 +6,15 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
 
-from solarr.acquisition import ReleaseCandidate
-from solarr.acquisition_removal import RemovedAcquisition
-from solarr.blocklist import BlocklistEntry, BlockOutcome
+from solarr.acquisition.blocklist import BlocklistEntry, BlockOutcome
+from solarr.acquisition.search_operations import SearchOperation
+from solarr.acquisition.service import ReleaseCandidate
+from solarr.acquisition.upgrades import UpgradeCandidate
 from solarr.changefeed import ChangeEvent
-from solarr.discovery import AddedTarget, SearchAnswer
-from solarr.files import ItemFile
-from solarr.formats import CustomFormat, FormatVerdict, ReleaseContext, Specification
-from solarr.media import (
-    ItemGroup,
-    ItemPresentation,
-    LibraryTarget,
-    MediaClaim,
-    MovieRecord,
-    ReleaseReading,
-    TargetPresentation,
-    TvRecord,
-    item_summary,
-)
-from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY
-from solarr.media_info import MediaFacts
-from solarr.quality import QualityDefinition, QualityProfile
-from solarr.queue import AcquisitionRecord, AcquisitionTransition
-from solarr.readmodel import (
+from solarr.files.records import ItemFile
+from solarr.imports.removal import RemovedAcquisition
+from solarr.library.discovery import AddedTarget, SearchAnswer
+from solarr.library.readmodel import (
     CalendarEntry,
     HistoryEntry,
     ItemPresence,
@@ -41,13 +27,27 @@ from solarr.readmodel import (
     WantedEntry,
     WantedTitle,
 )
-from solarr.search_operations import SearchOperation
+from solarr.media import (
+    ItemGroup,
+    ItemPresentation,
+    LibraryTarget,
+    MediaClaim,
+    MovieRecord,
+    ReleaseReading,
+    TargetPresentation,
+    TvRecord,
+    item_summary,
+)
+from solarr.media.info import MediaFacts
+from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY
+from solarr.policy.formats import CustomFormat, FormatVerdict, ReleaseContext, Specification
+from solarr.quality.definitions import QualityDefinition, QualityProfile
+from solarr.queue import AcquisitionRecord, AcquisitionTransition
 from solarr.storage.details import TargetDetails
 from solarr.storage.folders import RootFolder
 from solarr.storage.media_info import MediaInfoReading
 from solarr.storage.metadata import StoredTargetMetadata
 from solarr.timestamps import format_instant
-from solarr.upgrades import UpgradeCandidate
 from solarr_parser import Detection, Modifier, ParsedRelease, Resolution, Source, normalize_title
 from solarr_plugin_api import MetadataCandidate, PluginManifest
 

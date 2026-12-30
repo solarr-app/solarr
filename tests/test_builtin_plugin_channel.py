@@ -19,19 +19,19 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr import plugin_channel
 from solarr.api import create_app
 from solarr.builtins import _http, qbittorrent, torznab, tvmaze
 from solarr.builtins._http import deadline_budget, remaining_timeout
 from solarr.compat import webhook
-from solarr.plugin_channel import (
+from solarr.plugins import channel as plugin_channel
+from solarr.plugins import registry
+from solarr.plugins.channel import (
     ChannelLimits,
     Generation,
     HostPluginChannel,
     PluginStarting,
     ThreadPluginChannel,
 )
-from solarr.plugins import registry
 from solarr.plugins.registry import ActivationError, ConfigurationError
 from solarr_plugin_api import (
     DownloadRequest,

@@ -21,21 +21,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
+from solarr.acquisition.upgrades import ItemFileService, UpgradeService
 from solarr.api import create_app
 from solarr.api_models import RejectedReleaseResponse
-from solarr.artwork import LocalPosterIndex
-from solarr.files import ItemFile, ItemFilePart
-from solarr.formats import CustomFormat, ReleaseTitleSpecification
-from solarr.library import LibraryDetailService
-from solarr.media import LibraryTarget, MediaItem
-from solarr.media.movie import MovieEdition, MovieModule, MovieRecord
-from solarr.media.presentation import unreleased
-from solarr.media.tv import EpisodeRecord, TvModule, TvRecord
-from solarr.native import library_entry_payload
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
-from solarr.queue import AcquisitionRecord, AcquisitionState, RejectedRelease, RejectionCategory
-from solarr.readmodel import (
+from solarr.files.records import ItemFile, ItemFilePart
+from solarr.library.artwork import LocalPosterIndex
+from solarr.library.readmodel import (
     LIBRARY_FIELDS,
     MAX_PAGE_SIZE,
     LibraryReadModel,
@@ -43,6 +34,16 @@ from solarr.readmodel import (
     calendar_state,
     paged,
 )
+from solarr.library.service import LibraryDetailService
+from solarr.media import LibraryTarget, MediaItem
+from solarr.media.movie import MovieEdition, MovieModule, MovieRecord
+from solarr.media.presentation import unreleased
+from solarr.media.tv import EpisodeRecord, TvModule, TvRecord
+from solarr.native import library_entry_payload
+from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import QualityGroup, QualityProfile, QualityRegistry
+from solarr.queue import AcquisitionRecord, AcquisitionState, RejectedRelease, RejectionCategory
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import LibraryStore, create_library_engine
 from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
@@ -51,7 +52,6 @@ from solarr.storage.library_summaries import LibrarySummaryStore
 from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
 from solarr.storage.quality import QualityProfileStore
 from solarr.storage.tags import TagStore
-from solarr.upgrades import ItemFileService, UpgradeService
 from solarr_parser import Revision
 from solarr_plugin_api import (
     MetadataAlternateTitle,
@@ -2518,8 +2518,8 @@ def test_cold_library_read_does_not_build_modules_or_decode_metadata(tmp_path: P
         engine = create_library_engine(database)
         try:
             from solarr.host import WriteCoordinator
-            from solarr.profiles import CustomFormatService, QualityProfileService
-            from solarr.quality import QualityRegistry
+            from solarr.policy.profiles import CustomFormatService, QualityProfileService
+            from solarr.quality.definitions import QualityRegistry
             from solarr.storage.formats import CustomFormatStore
 
             writes = WriteCoordinator()

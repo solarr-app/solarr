@@ -13,7 +13,7 @@ from typing import cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.plugin_channel import ScriptedCall
+from solarr.plugins.channel import ScriptedCall
 from solarr.queue import AcquisitionState
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 
@@ -136,7 +136,7 @@ def test_a_client_that_cannot_list_its_own_is_skipped_and_said_once(
         return None
 
     _scripts(client)[("*", "transfers")] = listing
-    with caplog.at_level(logging.WARNING, logger="solarr.completed_downloads"):
+    with caplog.at_level(logging.WARNING, logger="solarr.acquisition.completed_downloads"):
         _pass(client)
         _pass(client)
 
@@ -159,7 +159,7 @@ def test_a_guard_that_holds_pass_after_pass_is_said_once(
     (tmp_path / "downloads" / f"{handle}.transfer").write_text(str(library_file))
     _remove_finished(client)
 
-    with caplog.at_level(logging.WARNING, logger="solarr.completed_downloads"):
+    with caplog.at_level(logging.WARNING, logger="solarr.acquisition.completed_downloads"):
         _pass(client)
         _pass(client)
 

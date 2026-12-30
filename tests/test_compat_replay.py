@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from tools.render_compat_matrix import TOOL_SCENARIOS
 
 from solarr.api import create_app
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.channel import InProcessPluginChannel
 from solarr.plugins.registry import HostPlugins, discover_metadata_providers
 
 from . import compat_seed
@@ -436,7 +436,7 @@ def client(
     monkeypatch.setattr(compat_seed, "extract_movies", lambda: captured_movies[:1])
     # The captured source states other facts at the add than at the lookup before
     # it, which an answer given again would hide.
-    monkeypatch.setattr("solarr.metadata.ANSWER_LIFETIME", 0.0)
+    monkeypatch.setattr("solarr.plugins.metadata.ANSWER_LIFETIME", 0.0)
 
     with TestClient(
         create_app(

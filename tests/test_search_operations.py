@@ -10,13 +10,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from solarr.acquisition import AcquisitionService
-from solarr.api_models import SearchOperationResponse
-from solarr.host import WriteCoordinator
-from solarr.jobs import JobService, JobState
-from solarr.media import LibraryTarget
-from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.search_operations import (
+from solarr.acquisition.search_operations import (
     SearchBusyError,
     SearchOperation,
     SearchOperationCoordinator,
@@ -24,10 +18,16 @@ from solarr.search_operations import (
     SearchOutcome,
     SearchPhase,
 )
+from solarr.acquisition.service import AcquisitionService
+from solarr.api_models import SearchOperationResponse
+from solarr.host import WriteCoordinator
+from solarr.media import LibraryTarget
+from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
 from solarr.storage.search_operations import SearchOperationStore
+from solarr.system.jobs import JobService, JobState
 
 from .conftest import refuse_writes
 

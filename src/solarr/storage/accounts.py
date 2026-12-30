@@ -8,7 +8,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
-from solarr.accounts import Account, Role, StoredSession
+from solarr.accounts.service import Account, Role, StoredSession
 from solarr.transaction import store_session
 
 from .schema import UserRow, UserSessionRow

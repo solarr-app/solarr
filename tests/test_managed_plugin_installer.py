@@ -24,8 +24,8 @@ from typing import cast, override
 import pytest
 from packaging.utils import canonicalize_name
 
-from solarr.managed_plugins import installer
-from solarr.managed_plugins.installer import (
+from solarr.plugins.managed import installer
+from solarr.plugins.managed.installer import (
     SHARED_PACKAGES,
     InstallError,
     Prepared,
@@ -34,8 +34,8 @@ from solarr.managed_plugins.installer import (
     relock,
     unmet_requirements,
 )
-from solarr.managed_plugins.records import ManagedPlugin, read_list, site, write_list
-from solarr.managed_plugins.sources import SourceError, parse_source, select
+from solarr.plugins.managed.records import ManagedPlugin, read_list, site, write_list
+from solarr.plugins.managed.sources import SourceError, parse_source, select
 from tests.managed_plugin_sources import (
     dependency_wheel,
     git_repository,
@@ -550,8 +550,8 @@ def test_shared_packages_cover_what_the_worker_loads(tmp_path: Path) -> None:
     command.write_text(
         "import sys\n"
         "from solarr_cli import main\n"
-        "from solarr.plugin_channel import Generation, ProcessPluginChannel\n"
-        "from solarr.plugin_discovery import FactoryReference\n"
+        "from solarr.plugins.channel import Generation, ProcessPluginChannel\n"
+        "from solarr.plugins.discovery import FactoryReference\n"
         "if __name__ == '__main__':\n"
         "    channel = ProcessPluginChannel()\n"
         "    try:\n"

@@ -8,11 +8,11 @@ from threading import Event, Thread
 
 import pytest
 
-import solarr.acquisition_import
-import solarr.library
-from solarr.files import ItemFile
+import solarr.imports.placement
+import solarr.library.service
+from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
-from solarr.library import RootFolderService, TargetRemovalService
+from solarr.library.service import RootFolderService, TargetRemovalService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord
 from solarr.storage.database import create_library_engine
@@ -85,7 +85,7 @@ def test_import_that_wins_the_write_lock_is_removed_as_one_complete_state(
     removal_finished = Event()
     imported: list[AcquisitionRecord] = []
     errors: list[Exception] = []
-    original_place = solarr.acquisition_import._place
+    original_place = solarr.imports.placement._place
 
     def controlled_place(source: Path, destination: Path) -> None:
         placing.set()
@@ -100,7 +100,7 @@ def test_import_that_wins_the_write_lock_is_removed_as_one_complete_state(
         except Exception as error:  # noqa: BLE001 - captured from worker thread
             errors.append(error)
 
-    monkeypatch.setattr(solarr.acquisition_import, "_place", controlled_place)
+    monkeypatch.setattr(solarr.imports.placement, "_place", controlled_place)
     import_thread = Thread(
         target=_run_import,
         args=(pipeline, acquisition.id, imported, errors),
@@ -158,8 +158,8 @@ def test_removal_that_wins_the_write_lock_prevents_late_import_placement(
         except Exception as error:  # noqa: BLE001 - captured from worker thread
             errors.append(error)
 
-    monkeypatch.setattr(solarr.library.os, "unlink", controlled_unlink)
-    monkeypatch.setattr(solarr.acquisition_import, "_place", unexpected_place)
+    monkeypatch.setattr(solarr.library.service.os, "unlink", controlled_unlink)
+    monkeypatch.setattr(solarr.imports.placement, "_place", unexpected_place)
     removal_thread = Thread(target=remove)
     import_thread = Thread(
         target=_run_import,

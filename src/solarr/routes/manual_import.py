@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from solarr import api_models as wire
-from solarr.manual_import import (
+from solarr.imports.manual import (
     ImportRequest,
     InvalidImportFolder,
     MatchCandidate,

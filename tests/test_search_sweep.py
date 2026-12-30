@@ -15,33 +15,33 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from solarr.acquisition_contract import AcquirableModule
-from solarr.api import create_app
-from solarr.files import ItemFile
-from solarr.jobs import JobState
-from solarr.media import LibraryTarget, MediaItem
-from solarr.media.presentation import ItemPresentation, TargetPresentation
-from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
-from solarr.routes.kernel import Runtime
-from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
-from solarr.search_operations import (
+from solarr.acquisition.contract import AcquirableModule
+from solarr.acquisition.search_operations import (
     SearchBusyError,
     SearchOperation,
     SearchOutcome,
     SearchPhase,
     SearchTerminalError,
 )
-from solarr.search_sweep import (
+from solarr.acquisition.search_sweep import (
     SEARCH_SWEEP_TASK,
     SearchSweep,
     SearchSweepSettings,
     SweepConfiguration,
     backoff_after,
 )
+from solarr.acquisition.upgrades import UpgradeCandidate
+from solarr.api import create_app
+from solarr.files.records import ItemFile
+from solarr.media import LibraryTarget, MediaItem
+from solarr.media.presentation import ItemPresentation, TargetPresentation
+from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
+from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.host_settings import HostSettingsStore
 from solarr.storage.scheduled_tasks import ScheduledTaskStore, SearchSweepStore
-from solarr.upgrades import UpgradeCandidate
+from solarr.system.jobs import JobState
+from solarr.system.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr_plugin_api import Release
 
 SHOW = LibraryTarget("tv", "show")
@@ -324,7 +324,9 @@ def test_searches_are_quiet_and_the_pass_logs_one_line(
         summary = sweep.sweep.run()
 
     assert all(quiet for _, _, quiet in sweep.acquisitions.searched)
-    lines = [record for record in caplog.records if record.name == "solarr.search_sweep"]
+    lines = [
+        record for record in caplog.records if record.name == "solarr.acquisition.search_sweep"
+    ]
     assert [record.getMessage() for record in lines] == [
         f"missing and cutoff search sweep {summary}"
     ]
@@ -754,7 +756,7 @@ def test_a_host_sweep_searches_aired_missing_episodes_and_survives_restart(
         record for record in caplog.records if record.getMessage().startswith("automatic search")
     ]
     assert [r.name for r in caplog.records if r.levelno >= logging.INFO].count(
-        "solarr.search_sweep"
+        "solarr.acquisition.search_sweep"
     ) == 1
     engine = create_library_engine(database)
     assert set(SearchSweepStore(engine).all()) == {(LibraryTarget("tv", "show"), "s01e01")}

@@ -14,10 +14,10 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.acquisition import AcquisitionService
-from solarr.catalog_refresh import CatalogRefreshService
-from solarr.jobs import Job, JobService, JobState
-from solarr.library_writes import LibraryWriteService, item_key_from_external_ids
+from solarr.acquisition.service import AcquisitionService
+from solarr.library.catalog_refresh import CatalogRefreshService
+from solarr.library.naming import NamingService
+from solarr.library.writes import LibraryWriteService, item_key_from_external_ids
 from solarr.log_text import counted
 from solarr.media import (
     EpisodeChoice,
@@ -28,8 +28,7 @@ from solarr.media import (
     chosen_episode,
 )
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, movie_available
-from solarr.metadata import MetadataProviderService
-from solarr.naming import NamingService
+from solarr.plugins.metadata import MetadataProviderService
 from solarr.plugins.registry import ActivationError
 from solarr.queue import (
     AcquisitionRecord,
@@ -41,6 +40,7 @@ from solarr.queue import (
 from solarr.storage.details import TargetDetails
 from solarr.storage.folders import normalize_root_path
 from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
+from solarr.system.jobs import Job, JobService, JobState
 from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataIdentifier,

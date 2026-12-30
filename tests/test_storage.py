@@ -17,7 +17,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, event
 
 import solarr.storage.database
-from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.media import (
     ClaimCoordinator,
     EpisodeRecord,

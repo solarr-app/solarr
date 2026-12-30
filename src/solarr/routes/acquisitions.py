@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from solarr import api_models as wire
-from solarr.acquisition_judging import IneligibleIndexers, NoEligibleIndexers
+from solarr.acquisition.judging import IneligibleIndexers, NoEligibleIndexers
+from solarr.acquisition.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.native import (
     acquisition_payload,
     release_candidate_payload,
@@ -20,7 +21,6 @@ from solarr.native import (
     upgrade_candidate_payload,
 )
 from solarr.routes.kernel import LibraryManage, LibraryRead, RuntimeDep, parse_target, problem
-from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.storage.acquisitions import SupersededAcquisitionError
 
 

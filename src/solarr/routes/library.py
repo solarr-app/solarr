@@ -11,10 +11,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from solarr import api_models as wire
-from solarr.artwork import Artwork
-from solarr.catalog_refresh import RefreshUnavailableError
-from solarr.files import paths_of
-from solarr.library import TargetRemovalOutcome
+from solarr.files.records import paths_of
+from solarr.library.artwork import Artwork
+from solarr.library.catalog_refresh import RefreshUnavailableError
+from solarr.library.readmodel import DEFAULT_PAGE_SIZE, LIBRARY_FIELDS, UnknownSortError
+from solarr.library.service import TargetRemovalOutcome
 from solarr.media import LibraryTarget
 from solarr.media_kinds import MediaKindRequired
 from solarr.native import (
@@ -26,7 +27,6 @@ from solarr.native import (
     target_presence_payload,
 )
 from solarr.plugins.registry import ActivationError
-from solarr.readmodel import DEFAULT_PAGE_SIZE, LIBRARY_FIELDS, UnknownSortError
 from solarr.routes.kernel import (
     ARTWORK_RESPONSES,
     LibraryManage,

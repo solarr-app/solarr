@@ -12,9 +12,9 @@ import pytest
 from sqlalchemy import Engine, event
 
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.plugin_channel import Factory, Generation, InProcessPluginChannel
 from solarr.plugins import registry as registry_module
+from solarr.plugins.channel import Factory, Generation, InProcessPluginChannel
+from solarr.plugins.indexers import IndexerService
 from solarr.plugins.registry import (
     CONTRACT_VERSION,
     ActivationError,

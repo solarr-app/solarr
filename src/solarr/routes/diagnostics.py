@@ -13,7 +13,8 @@ from starlette.responses import Response
 
 from solarr import __version__
 from solarr import api_models as wire
-from solarr.diagnostics import (
+from solarr.routes.kernel import LibraryRead, RuntimeDep, SettingsManage
+from solarr.system.diagnostics import (
     EntryLevel,
     LogLevel,
     entry_page_payload,
@@ -21,7 +22,6 @@ from solarr.diagnostics import (
     host_status_payload,
     log_settings_payload,
 )
-from solarr.routes.kernel import LibraryRead, RuntimeDep, SettingsManage
 
 
 class LogSettingsBody(BaseModel):

@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
 
 from .conftest import pipeline_plugins

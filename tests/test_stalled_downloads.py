@@ -15,18 +15,18 @@ from typing import cast, override
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.acquisition_monitor import AcquisitionMonitor
-from solarr.api import create_app
-from solarr.blocklist import BlockOutcome
-from solarr.media import LibraryTarget
-from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
-from solarr.stalled_downloads import (
+from solarr.acquisition.blocklist import BlockOutcome
+from solarr.acquisition.monitor import AcquisitionMonitor
+from solarr.acquisition.stalled_downloads import (
     StallClock,
     StalledDownloadConfiguration,
     StalledDownloads,
     StalledDownloadSettings,
 )
+from solarr.api import create_app
+from solarr.media import LibraryTarget
+from solarr.queue import AcquisitionRecord, AcquisitionState
+from solarr.routes.kernel import Runtime
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, DownloadTelemetry
 
 from .conftest import pipeline_plugins
@@ -389,7 +389,7 @@ def test_a_download_stalled_past_the_timeout_is_failed_removed_and_searched(
     harness.passes(29)
     assert harness.blocklist.calls == []
 
-    with caplog.at_level(logging.WARNING, logger="solarr.stalled_downloads"):
+    with caplog.at_level(logging.WARNING, logger="solarr.acquisition.stalled_downloads"):
         harness.passes(1)
 
     reason = "Stalled: no progress for 30 minutes"
@@ -416,7 +416,7 @@ def test_a_stalled_download_nothing_is_searched_for_is_failed_and_said(
 ) -> None:
     harness = Harness({A: _dead, _record("moving"): _moving()}, searched=lambda _id: False)
 
-    with caplog.at_level(logging.INFO, logger="solarr.stalled_downloads"):
+    with caplog.at_level(logging.INFO, logger="solarr.acquisition.stalled_downloads"):
         harness.passes(30)
 
     ((failed, asked),) = harness.blocklist.calls
@@ -458,7 +458,7 @@ def test_every_transfer_on_a_client_stalled_holds_auto_fail_as_an_outage(
     moving = iter(_status(remaining=value) for value in count(400, -1))
     harness = Harness({A: _dead, _record("b"): b, lone: _dead})
 
-    with caplog.at_level(logging.WARNING, logger="solarr.stalled_downloads"):
+    with caplog.at_level(logging.WARNING, logger="solarr.acquisition.stalled_downloads"):
         harness.passes(45)
 
     # The lone stalled transfer on another client is still failed.
@@ -527,7 +527,7 @@ def test_an_incomplete_failure_is_logged(caplog: pytest.LogCaptureFixture) -> No
     stalls.observe(A, _dead())
     clock.advance(15)
 
-    with caplog.at_level(logging.WARNING, logger="solarr.stalled_downloads"):
+    with caplog.at_level(logging.WARNING, logger="solarr.acquisition.stalled_downloads"):
         stalls.settle({"a": "Movie a"})
 
     assert caplog.records[-1].getMessage() == (

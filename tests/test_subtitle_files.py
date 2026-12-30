@@ -18,11 +18,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.file_organization import _rename_subtitles
-from solarr.files import ItemFile
-from solarr.media import LibraryTarget
-from solarr.queue import AcquisitionState
-from solarr.subtitle_files import (
+from solarr.files.records import ItemFile
+from solarr.files.subtitle_files import (
     ExtraFileConfiguration,
     ExtraFileSettings,
     matching_subtitles,
@@ -30,6 +27,9 @@ from solarr.subtitle_files import (
     renamed_subtitle,
     subtitles_of,
 )
+from solarr.library.file_organization import _rename_subtitles
+from solarr.media import LibraryTarget
+from solarr.queue import AcquisitionState
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 
 from . import test_pack_import as pack

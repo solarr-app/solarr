@@ -12,13 +12,13 @@ from typing import cast
 
 import pytest
 
-from solarr.plugin_channel import (
+from solarr.plugins.channel import (
     ChannelLimits,
     Generation,
     PluginUnavailable,
     ProcessPluginChannel,
 )
-from solarr.plugin_discovery import FactoryReference
+from solarr.plugins.discovery import FactoryReference
 from solarr.plugins.registry import HostPlugins, discover_notifiers
 from solarr_plugin_api import ProbeResult
 from tests.managed_plugin_sources import write_plugin

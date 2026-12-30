@@ -12,17 +12,17 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
 
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.compat.import_events import CompatImportEvents, import_notification
-from solarr.download_clients import DownloadClientService
 from solarr.events import ImportCompleted
-from solarr.files import ItemFile
-from solarr.indexers import IndexerService
-from solarr.library import LibraryDetailService, RootFolderService
+from solarr.files.records import ItemFile
+from solarr.library.media_types import MediaTypeRegistry
+from solarr.library.service import LibraryDetailService, RootFolderService
 from solarr.media.presentation import PresentableModule, credits_for_role
-from solarr.media_types import MediaTypeRegistry
-from solarr.profiles import QualityProfileService
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.indexers import IndexerService
+from solarr.policy.profiles import QualityProfileService
 from solarr.storage.metadata import TargetMetadataStore
-from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
     MetadataResult,
     NotificationEvent,

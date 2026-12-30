@@ -15,10 +15,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from solarr.api import create_app
-from solarr.diagnostics import CheckStatus
 from solarr.media import LibraryTarget, MediaItem
-from solarr.plugin_channel import PluginCallInterrupted, PluginUnavailable, ScriptedCall
-from solarr.provider_status import (
+from solarr.plugins.channel import PluginCallInterrupted, PluginUnavailable, ScriptedCall
+from solarr.plugins.provider_status import (
     ESCALATION_BACKOFF,
     BackoffState,
     ProviderStatusService,
@@ -28,6 +27,7 @@ from solarr.queue import AcquisitionState
 from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.provider_status import ProviderStatus, ProviderStatusStore
+from solarr.system.diagnostics import CheckStatus
 from solarr_plugin_api import INDEXER_KIND, IndexerQuery
 
 from .test_acquisition import Pipeline, Seams, _build_pipeline
@@ -140,7 +140,7 @@ def test_an_expired_disable_is_asked_again_but_is_still_the_same_outage(
     assert service.blocked(["slow"]) == {}
 
     caplog.clear()
-    with caplog.at_level(logging.DEBUG, logger="solarr.provider_status"):
+    with caplog.at_level(logging.DEBUG, logger="solarr.plugins.provider_status"):
         service.record_failure("slow", lambda: "Slow")
 
     assert service.get("slow").escalation_level == 2
@@ -194,7 +194,7 @@ def test_only_the_outage_and_the_recovery_reach_the_log(
     clock = Clock(STARTED + timedelta(hours=1))
     service = _backoff(_store(tmp_path), clock)
 
-    with caplog.at_level(logging.INFO, logger="solarr.provider_status"):
+    with caplog.at_level(logging.INFO, logger="solarr.plugins.provider_status"):
         for _ in range(5):
             service.record_failure("slow", lambda: "Tokyo Toshokan")
         service.record_success("slow", lambda: "Tokyo Toshokan")
@@ -393,7 +393,7 @@ def test_a_back_off_that_cannot_be_saved_never_fails_the_search(
     clock.advance(timedelta(minutes=5))
 
     store.locked = True
-    with caplog.at_level(logging.WARNING, logger="solarr.provider_status"):
+    with caplog.at_level(logging.WARNING, logger="solarr.plugins.provider_status"):
         record = pipeline.service.start(FILM, ("default",))
 
     assert record.state is AcquisitionState.GRABBED

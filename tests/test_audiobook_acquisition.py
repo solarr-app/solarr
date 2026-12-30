@@ -15,10 +15,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.files import ItemFile
-from solarr.indexers import IndexerService
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.plugins.indexers import IndexerService
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
 from solarr.routes.kernel import Runtime
 from solarr.storage.acquisitions import AcquisitionStore

@@ -8,10 +8,10 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.files import ItemFile
-from solarr.library_search import damerau_within, library_match_rank, normalize_query
+from solarr.files.records import ItemFile
+from solarr.library.search import damerau_within, library_match_rank, normalize_query
 from solarr.media import LibraryTarget
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr_parser import Revision
 
 HEADERS = {"X-Api-Key": "api-secret"}

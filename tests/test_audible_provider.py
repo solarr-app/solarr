@@ -14,8 +14,8 @@ import pytest
 from solarr.builtins._audible import AudibleMetadataProvider, _rating
 from solarr.builtins.audible import definition
 from solarr.host import WriteCoordinator
-from solarr.metadata import MetadataProviderService
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.metadata import MetadataProviderService
 from solarr.plugins.registry import discover_metadata_providers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore

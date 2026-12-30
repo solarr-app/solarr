@@ -15,16 +15,16 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.cli import _on_database
+from solarr.library.media_types import MediaTypeDescriptor
 from solarr.media import ClaimCoordinator, ClaimScopedModule, LibraryTarget
-from solarr.media_types import MediaTypeDescriptor
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.channel import InProcessPluginChannel
 from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,
     discover_metadata_providers,
 )
-from solarr.quality import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
 from solarr.routes.kernel import Runtime
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.folders import RootFolder

@@ -7,9 +7,9 @@ from typing import cast, override
 
 from solarr.builtins._qbittorrent import QbittorrentClient
 from solarr.builtins._sabnzbd import SabnzbdClient
-from solarr.download_clients import DownloadClientService
 from solarr.host import WriteCoordinator
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.download_clients import DownloadClientService
 from solarr.plugins.registry import PluginRegistry
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore

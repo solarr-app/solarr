@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from solarr import api_models as wire
-from solarr.file_organization import FileOrganizationConflictError, OrganizationOperation
+from solarr.library.file_organization import FileOrganizationConflictError, OrganizationOperation
 from solarr.media import LibraryTarget
 from solarr.routes.kernel import LibraryManage, LibraryRead, RuntimeDep, problem
 

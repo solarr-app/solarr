@@ -8,7 +8,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, status
 
 from solarr import api_models as wire
-from solarr.activity import ActivityAnswer
+from solarr.library.activity import ActivityAnswer
+from solarr.library.readmodel import DEFAULT_PAGE_SIZE
 from solarr.native import (
     calendar_entry_payload,
     history_entry_payload,
@@ -19,7 +20,6 @@ from solarr.native import (
     wanted_title_payload,
 )
 from solarr.queue import AcquisitionState
-from solarr.readmodel import DEFAULT_PAGE_SIZE
 from solarr.routes.kernel import LibraryRead, RuntimeDep, parse_target, problem
 from solarr.storage.activity import ActivityCursor
 

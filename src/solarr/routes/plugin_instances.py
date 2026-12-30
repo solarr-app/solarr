@@ -10,12 +10,12 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from solarr import api_models as wire
-from solarr.accounts import Principal
-from solarr.indexers import InstanceStatus
-from solarr.lifecycle import InstanceNameTaken, PluginInstanceService
+from solarr.accounts.service import Principal
 from solarr.native import plugin_manifest_payload
+from solarr.plugins.indexers import InstanceStatus
+from solarr.plugins.lifecycle import InstanceNameTaken, PluginInstanceService
+from solarr.plugins.provider_status import status_payload
 from solarr.plugins.registry import ActivationError
-from solarr.provider_status import status_payload
 from solarr.routes.kernel import LibraryRead, Runtime, RuntimeDep, SettingsManage, problem
 from solarr.storage.plugins import PluginInstance
 from solarr_plugin_api import PluginManifest

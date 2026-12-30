@@ -16,17 +16,17 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, event
 
-from solarr.files import ItemFile
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
 from solarr.media.movie import MovieModule
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
-from solarr.request_status import RequestState, RequestStatus, RequestStatusService
+from solarr.requests.status import RequestState, RequestStatus, RequestStatusService
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.import_journal import ImportJournalStore, JournalPart
 from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.requests import NewRequest, TitleRequest
 from solarr.storage.search_operations import SearchOperationStore
-from solarr.upgrades import ItemFileService
 from solarr_plugin_api import MetadataKind, MetadataResult
 
 from .request_host import FUTURE, OLD, SOURCE, Host, a_book, a_film, a_show, running_host
@@ -336,7 +336,7 @@ def test_a_broken_title_does_not_break_the_list(
     logged = [
         record
         for record in caplog.records
-        if record.name == "solarr.request_status" and record.levelno == logging.ERROR
+        if record.name == "solarr.requests.status" and record.levelno == logging.ERROR
     ]
     assert len(logged) == 1
 
@@ -518,4 +518,4 @@ def test_a_shared_read_that_fails_fails_the_call(
 
     with pytest.raises(ValueError, match="unreadable"):
         _service(host).of([film])
-    assert not [record for record in caplog.records if record.name == "solarr.request_status"]
+    assert not [record for record in caplog.records if record.name == "solarr.requests.status"]

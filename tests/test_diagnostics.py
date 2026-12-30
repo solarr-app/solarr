@@ -16,9 +16,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 import solarr
-from solarr import diagnostics
 from solarr.api import create_app
-from solarr.diagnostics import (
+from solarr.host import WriteCoordinator
+from solarr.log_text import REMOVED
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.lifecycle import InstanceStatus
+from solarr.plugins.registry import PluginDiagnostic, discover_indexers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system import diagnostics
+from solarr.system.diagnostics import (
     CheckCategory,
     CheckResult,
     CheckStatus,
@@ -31,16 +40,7 @@ from solarr.diagnostics import (
     Redactor,
     _log_run,
 )
-from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.jobs import JobService, JobState
-from solarr.lifecycle import InstanceStatus
-from solarr.log_text import REMOVED
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins.registry import PluginDiagnostic, discover_indexers
-from solarr.storage.database import create_library_engine, migrate
-from solarr.storage.jobs import JobStore
-from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system.jobs import JobService, JobState
 from solarr_plugin_api import INDEXER_KIND, ProbeResult
 
 SECRET = "sk-9f8e7d6c5b4a"
@@ -1015,7 +1015,7 @@ def test_http_host_status_states_version_start_data_directory_and_disks(tmp_path
 
 @pytest.mark.parametrize("race", [False, True])
 def test_starting_plugin_is_unknown_without_provider_failure(tmp_path: Path, race: bool) -> None:
-    from solarr.plugin_channel import PluginStarting
+    from solarr.plugins.channel import PluginStarting
 
     providers = FakeProviders()
     calls: list[str] = []

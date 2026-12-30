@@ -8,8 +8,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from solarr import api_models as wire
+from solarr.library.naming import NamingConfig, NamingRejectedError
 from solarr.media import NamingExample
-from solarr.naming import NamingConfig, NamingRejectedError
 from solarr.routes.kernel import LibraryRead, RuntimeDep, SettingsManage, problem
 
 

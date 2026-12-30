@@ -20,10 +20,10 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.acquisition import AcquisitionService
-from solarr.acquisition_removal import AcquisitionRemoval
-from solarr.blocklist import NOT_QUEUED, BlocklistEntry, BlocklistService
-from solarr.indexers import IndexerService
+from solarr.acquisition.blocklist import NOT_QUEUED, BlocklistEntry, BlocklistService
+from solarr.acquisition.service import AcquisitionService
+from solarr.imports.removal import AcquisitionRemoval
+from solarr.plugins.indexers import IndexerService
 from solarr.queue import ImportUnfinishedError
 from solarr.storage.acquisitions import SupersededAcquisitionError
 from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key

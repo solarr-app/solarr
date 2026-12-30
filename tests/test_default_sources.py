@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.accounts import AccountService, InitialAdmin
+from solarr.accounts.service import AccountService, InitialAdmin
 from solarr.api import create_app
 from solarr.host import WriteCoordinator
 from solarr.storage.accounts import AccountStore

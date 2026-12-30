@@ -11,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.diagnostics import (
+from solarr.log_text import REMOVED
+from solarr.system.diagnostics import (
     DiagnosticLog,
     HeldRecords,
     LogFiles,
@@ -19,7 +20,6 @@ from solarr.diagnostics import (
     LogSettings,
     Redactor,
 )
-from solarr.log_text import REMOVED
 
 SECRET = "sk-9f8e7d6c5b4a"
 HEADERS = {"X-Api-Key": "api-secret"}

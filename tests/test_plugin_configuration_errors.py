@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.plugin_channel import InProcessPluginChannel
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.indexers import IndexerService
 from solarr.plugins.registry import (
     ActivationError,
     ConfigurationError,

@@ -10,33 +10,33 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
-from solarr.discovery import DiscoveryService, FolderTaken, KindBinding
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.events import EventBus, TargetAdded
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
-from solarr.library_writes import LibraryWriteService, RefreshRefusedError
+from solarr.library.discovery import DiscoveryService, FolderTaken, KindBinding
+from solarr.library.scene_numbering import XemLocator, XemMapping
+from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.writes import LibraryWriteService, RefreshRefusedError
 from solarr.media import (
     AUDIOBOOK_NAMING,
     AudiobookEdition,
     MediaItem,
 )
 from solarr.media._naming import resolve_values
-from solarr.profiles import QualityProfileService
-from solarr.quality import (
+from solarr.policy.profiles import QualityProfileService
+from solarr.quality.definitions import (
     AUDIOBOOK_DOMAIN,
     DEFAULT_AUDIOBOOK_PROFILE,
     DEFAULT_PROFILE,
     QualityCatalog,
 )
-from solarr.scene_numbering import XemLocator, XemMapping
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
 from solarr.storage.files import ItemFileStore
 from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
 from solarr.storage.quality import QualityProfileStore
-from solarr.upgrades import ItemFileService
 from solarr_parser import Revision
 from solarr_plugin_api import (
     EpisodeMetadata,

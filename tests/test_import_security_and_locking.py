@@ -9,10 +9,10 @@ from typing import cast
 
 import pytest
 
-import solarr.acquisition_import
-from solarr.acquisition_content import TransferNotVisible, content_files
-from solarr.acquisition_import import _place, _place_regular, _stage_copy_regular
+import solarr.imports.placement
+from solarr.imports.placement import _place, _place_regular, _stage_copy_regular
 from solarr.media import LibraryTarget
+from solarr.media.acquisition_content import TransferNotVisible, content_files
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 
@@ -62,7 +62,7 @@ def test_place_helpers_refuse_symlinks_on_link_and_copy_paths(
 
     # Copy fallback path refuses symlink when os.link raises EXDEV.
     with monkeypatch.context() as patch:
-        patch.setattr(solarr.acquisition_import.os, "link", cross_device)
+        patch.setattr(solarr.imports.placement.os, "link", cross_device)
         with pytest.raises(ValueError, match="not a regular file"):
             _place_regular(link, destination)
     assert not destination.exists()
@@ -117,7 +117,7 @@ def test_single_file_cross_fs_copy_releases_write_coordinator(
 
     copying = Event()
     release_copy = Event()
-    original_copy = solarr.acquisition_import._copy_regular
+    original_copy = solarr.imports.placement._copy_regular
 
     def cross_device(src: Path, dst: Path, *, follow_symlinks: bool = True) -> None:
         del src, dst, follow_symlinks
@@ -129,8 +129,8 @@ def test_single_file_cross_fs_copy_releases_write_coordinator(
             raise TimeoutError("test did not release copy")
         original_copy(src, staged)
 
-    monkeypatch.setattr(solarr.acquisition_import.os, "link", cross_device)
-    monkeypatch.setattr(solarr.acquisition_import, "_copy_regular", paused_copy)
+    monkeypatch.setattr(solarr.imports.placement.os, "link", cross_device)
+    monkeypatch.setattr(solarr.imports.placement, "_copy_regular", paused_copy)
 
     imported: list[AcquisitionRecord] = []
     errors: list[Exception] = []
@@ -175,7 +175,7 @@ def test_pack_cross_fs_import_copies_once_without_holding_write_lock(
         },
     )
     copied: list[str] = []
-    original_copy = solarr.acquisition_import._copy_regular
+    original_copy = solarr.imports.placement._copy_regular
     first_copying = Event()
     release_copy = Event()
 
@@ -191,8 +191,8 @@ def test_pack_cross_fs_import_copies_once_without_holding_write_lock(
                 raise TimeoutError("test did not release copy")
         original_copy(src, staged)
 
-    monkeypatch.setattr(solarr.acquisition_import.os, "link", cross_device)
-    monkeypatch.setattr(solarr.acquisition_import, "_copy_regular", counting_copy)
+    monkeypatch.setattr(solarr.imports.placement.os, "link", cross_device)
+    monkeypatch.setattr(solarr.imports.placement, "_copy_regular", counting_copy)
 
     imported: list[AcquisitionRecord] = []
     errors: list[Exception] = []
@@ -237,7 +237,7 @@ def test_pack_cross_fs_import_handles_partial_copy_failure(
             "Pack.Show.S01E02.1080p.BluRay.x264-GRP.mkv": 4096,
         },
     )
-    original_copy = solarr.acquisition_import._copy_regular
+    original_copy = solarr.imports.placement._copy_regular
 
     def cross_device(src: Path, dst: Path, *, follow_symlinks: bool = True) -> None:
         del src, dst, follow_symlinks
@@ -248,8 +248,8 @@ def test_pack_cross_fs_import_handles_partial_copy_failure(
             raise OSError(errno.ENOSPC, "No space left on device")
         original_copy(src, staged)
 
-    monkeypatch.setattr(solarr.acquisition_import.os, "link", cross_device)
-    monkeypatch.setattr(solarr.acquisition_import, "_copy_regular", fail_second)
+    monkeypatch.setattr(solarr.imports.placement.os, "link", cross_device)
+    monkeypatch.setattr(solarr.imports.placement, "_copy_regular", fail_second)
 
     outcome = pipeline.imports.import_completed(record.id)
 
@@ -277,7 +277,7 @@ def test_cross_fs_copy_cleans_up_staged_file_when_target_removed(
 
     copying = Event()
     release_copy = Event()
-    original_copy = solarr.acquisition_import._copy_regular
+    original_copy = solarr.imports.placement._copy_regular
 
     def cross_device(src: Path, dst: Path, *, follow_symlinks: bool = True) -> None:
         del src, dst, follow_symlinks
@@ -289,8 +289,8 @@ def test_cross_fs_copy_cleans_up_staged_file_when_target_removed(
             raise TimeoutError("test did not release copy")
         original_copy(src, staged)
 
-    monkeypatch.setattr(solarr.acquisition_import.os, "link", cross_device)
-    monkeypatch.setattr(solarr.acquisition_import, "_copy_regular", paused_copy)
+    monkeypatch.setattr(solarr.imports.placement.os, "link", cross_device)
+    monkeypatch.setattr(solarr.imports.placement, "_copy_regular", paused_copy)
 
     imported: list[AcquisitionRecord] = []
     errors: list[Exception] = []

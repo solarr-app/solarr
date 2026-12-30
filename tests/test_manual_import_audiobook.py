@@ -21,17 +21,17 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import solarr.manual_import
-from solarr import import_publication
-from solarr.files import ItemFile, ItemFilePart
-from solarr.manual_import import ImportRequest, ManualImportService
+import solarr.imports.manual
+from solarr.files import publication as import_publication
+from solarr.files.records import ItemFile, ItemFilePart
+from solarr.imports.manual import ImportRequest, ManualImportService
+from solarr.imports.unit import UnitImports
 from solarr.media import AudiobookModule, LibraryTarget
-from solarr.media_info import AudioTrack, FfprobeReader, MediaFacts, UnreadableVideo
-from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
+from solarr.media.info import AudioTrack, FfprobeReader, MediaFacts, UnreadableVideo
+from solarr.quality.definitions import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr.storage.files import ItemFileStore
 from solarr.storage.folders import RootFolder
-from solarr.unit_import import UnitImports
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
 
@@ -234,7 +234,7 @@ def test_folders_too_deep_block_the_book(
 ) -> None:
     paths = book.chapters(2)
     host.write("Dune/CD2/03 - Dune.mp3", b"x")
-    monkeypatch.setattr(solarr.manual_import, "MAX_DEPTH", 1)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_DEPTH", 1)
 
     assert "too deep" in _blocked(book, paths)
 
@@ -243,7 +243,7 @@ def test_a_scan_that_stopped_at_its_cap_blocks_the_book(
     host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     paths = book.chapters(5)
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 3)
 
     assert "stopped at 3 files" in _blocked(book, paths)
     [preview] = _preview(book.client, host.source, [book.chosen(paths[0], paths[:2])])
@@ -417,7 +417,7 @@ def test_a_spent_probe_budget_leaves_the_names_order(
 ) -> None:
     paths = book.chapters(3)
     read = _probe(book, monkeypatch, {})
-    monkeypatch.setattr(solarr.manual_import, "SOURCE_READ_BUDGET", 0.0)
+    monkeypatch.setattr(solarr.imports.manual, "SOURCE_READ_BUDGET", 0.0)
 
     [result] = _run(book.client, host.source, [book.chosen(paths[0])])["results"]
 
@@ -776,7 +776,7 @@ def test_companions_count_toward_no_cap(
     host: Host, book: Book, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     films = _films(host)
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 4)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 4)
 
     scan = _scan(book.client, host.source)
 
@@ -791,7 +791,7 @@ def test_each_kind_of_file_is_capped_by_itself(
     for number in range(5):
         host.write(f"films/Film {number} (2001).mkv", b"film")
     paths = book.chapters(5, "books/Dune")
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 3)
 
     scan = _scan(book.client, host.source)
 
@@ -813,7 +813,7 @@ def test_a_scan_reads_only_so_many_folders_once_one_kind_is_at_its_cap(
     for empty in ("c", "d"):
         (host.source / empty).mkdir()
     host.write("e/Emma.m4b", b"book")
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 3)
 
     scan = _scan(book.client, host.source)
 
@@ -831,7 +831,7 @@ def test_a_book_with_a_disc_past_the_folders_a_capped_scan_reads_is_blocked(
     for number in range(4):
         host.write(f"a/Film {number} (2001).mkv", b"film")
     paths = [path for disc in range(1, 4) for path in book.chapters(1, f"b/CD{disc}")]
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 3)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 3)
 
     unit = _listed(book.client, host.source)[paths[0]]
 
@@ -952,7 +952,7 @@ def test_companions_of_no_title_are_left_out_and_cost_films_nothing(
         host.write(films[-1], b"film")
         for track in range(3):
             host.write(f"{folder}/Extras/{track:02} - Song.mp3", b"song")
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 2)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 2)
 
     scan = _scan(book.client, host.source)
 
@@ -964,7 +964,7 @@ def test_a_book_beside_a_video_is_never_cut_short_by_the_cap(
 ) -> None:
     paths = [*book.chapters(3, "Dune/CD1"), *book.chapters(2, "Dune/CD2")]
     host.write("Dune/CD1/interview.mp4", b"film")
-    monkeypatch.setattr(solarr.manual_import, "MAX_FILES", 2)
+    monkeypatch.setattr(solarr.imports.manual, "MAX_FILES", 2)
 
     scan = _scan(book.client, host.source)
 
