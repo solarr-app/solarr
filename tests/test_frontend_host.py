@@ -111,6 +111,7 @@ def test_security_headers_protect_web_client_and_skip_compat(tmp_path: Path) -> 
     assert html.headers["x-frame-options"] == "DENY"
     csp = html.headers["content-security-policy"]
     assert "default-src 'self'" in csp
+    assert "frame-src https://www.youtube-nocookie.com" in csp
     assert "frame-ancestors 'none'" in csp
     assert f"'sha256-{expected_hash}'" in csp
     assert asset.headers["x-content-type-options"] == "nosniff"

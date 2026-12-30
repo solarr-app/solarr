@@ -1272,9 +1272,12 @@ def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Pa
 #: Everything a requester is answered on: asking for titles, its own session and
 #: the API description, which names none. Any route not listed must refuse.
 _REQUESTER_REACHES = {
+    ("GET", "/api/v1/requests/discover"),
     ("GET", "/api/v1/requests/search"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"),
     ("POST", "/api/v1/requests"),
     ("GET", "/api/v1/requests/mine"),
     ("GET", "/api/v1/requests/remaining"),
@@ -1647,9 +1650,14 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/blocklist/unblock"): "library.manage",
     ("GET", "/api/v1/requests/enabled"): "settings.manage",
     ("PUT", "/api/v1/requests/enabled"): "settings.manage",
+    ("GET", "/api/v1/requests/discover"): "requests.own",
     ("GET", "/api/v1/requests/search"): "requests.own",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
+        "requests.own"
+    ),
     ("POST", "/api/v1/requests"): "requests.own",
     ("GET", "/api/v1/requests/mine"): "requests.own",
     ("GET", "/api/v1/requests/remaining"): "requests.own",

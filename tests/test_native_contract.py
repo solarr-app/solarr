@@ -62,6 +62,7 @@ def _client_operations() -> set[str]:
 #: rule above, and they are named here so the exemption is a decision rather
 #: than an operation that quietly stopped declaring a schema.
 CLIENT_IMAGE_OPERATIONS = ("readMetadataPoster", "readTargetPoster")
+REQUEST_IMAGE_OPERATIONS = ("readRequestablePoster", "readRequestableBackdrop")
 
 
 def _document(tmp_path: Path) -> dict[str, Any]:
@@ -499,3 +500,8 @@ def test_the_poster_routes_declare_the_image_they_answer(tmp_path: Path) -> None
         assert set(content) == {"image/*"}, operation_id
         # Absence and a failed provider request remain distinct response statuses.
         assert {"200", "404", "502"} <= set(_responses(document, operation_id)), operation_id
+    for operation_id in REQUEST_IMAGE_OPERATIONS:
+        content = _content(document, operation_id)
+        assert "application/json" not in content, operation_id
+        assert set(content) == {"image/*"}, operation_id
+        assert {"200", "404", "503"} <= set(_responses(document, operation_id)), operation_id

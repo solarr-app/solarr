@@ -63,6 +63,7 @@ def content_security_policy(index_html: Path | None) -> str:
         "img-src 'self'; "
         "font-src 'self'; "
         "connect-src 'self'; "
+        "frame-src https://www.youtube-nocookie.com; "
         "object-src 'none'; "
         "base-uri 'self'; "
         "form-action 'self'; "

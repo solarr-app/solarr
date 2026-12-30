@@ -71,6 +71,8 @@ from .diagnostic_entry_response import DiagnosticEntryResponse
 from .diagnostic_entry_response_level import DiagnosticEntryResponseLevel
 from .directory_entry_response import DirectoryEntryResponse
 from .directory_listing_response import DirectoryListingResponse
+from .discover_requestable_response import DiscoverRequestableResponse
+from .discovery_feed import DiscoveryFeed
 from .disk_location_response import DiskLocationResponse
 from .disk_location_response_kind import DiskLocationResponseKind
 from .disk_space_response import DiskSpaceResponse
@@ -297,12 +299,16 @@ from .removed_user_response import RemovedUserResponse
 from .request_allowance_body import RequestAllowanceBody
 from .request_allowance_response import RequestAllowanceResponse
 from .request_candidate_response import RequestCandidateResponse
+from .request_candidate_response_request_status_type_0 import (
+    RequestCandidateResponseRequestStatusType0,
+)
 from .request_date_response import RequestDateResponse
 from .request_defaults_body import RequestDefaultsBody
 from .request_defaults_response import RequestDefaultsResponse
 from .request_holding_response import RequestHoldingResponse
 from .request_holding_response_status import RequestHoldingResponseStatus
 from .request_variant_defaults_response import RequestVariantDefaultsResponse
+from .requestable_part_item_response import RequestablePartItemResponse
 from .requestable_part_response import RequestablePartResponse
 from .requestable_title_response import RequestableTitleResponse
 from .requests_enabled_body import RequestsEnabledBody
@@ -479,6 +485,8 @@ __all__ = (
     "DiagnosticEntryResponseLevel",
     "DirectoryEntryResponse",
     "DirectoryListingResponse",
+    "DiscoverRequestableResponse",
+    "DiscoveryFeed",
     "DiskLocationResponse",
     "DiskLocationResponseKind",
     "DiskSpaceResponse",
@@ -682,11 +690,13 @@ __all__ = (
     "RemovedTransfersResponse",
     "RemovedUserResponse",
     "RemoveTransfersBody",
+    "RequestablePartItemResponse",
     "RequestablePartResponse",
     "RequestableTitleResponse",
     "RequestAllowanceBody",
     "RequestAllowanceResponse",
     "RequestCandidateResponse",
+    "RequestCandidateResponseRequestStatusType0",
     "RequestDateResponse",
     "RequestDefaultsBody",
     "RequestDefaultsResponse",

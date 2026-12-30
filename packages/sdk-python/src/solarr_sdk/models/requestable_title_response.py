@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cast
 
@@ -21,36 +22,64 @@ T = TypeVar("T", bound="RequestableTitleResponse")
 class RequestableTitleResponse:
     """
     Attributes:
+        abridged (bool | None):
         authors (list[str]):
+        certification (None | str):
+        collection_title (None | str):
+        digital_release (datetime.date | None):
         genres (list[str]):
+        has_backdrop (bool):
         has_poster (bool):
         holding (None | RequestHoldingResponse):
         kind (str):
         namespace (str):
         narrators (list[str]):
+        network (None | str):
         overview (str):
         parts (list[RequestablePartResponse] | None):
+        physical_release (datetime.date | None):
+        publisher (None | str):
         rating (float | None):
+        rating_votes (int | None):
+        requestable (bool):
         requests (list[OwnRequestResponse]):
         runtime_minutes (int | None):
+        status (None | str):
+        studio (None | str):
+        theatrical_release (datetime.date | None):
         title (str):
+        trailer_id (None | str):
         value (str):
         year (int | None):
     """
 
+    abridged: bool | None
     authors: list[str]
+    certification: None | str
+    collection_title: None | str
+    digital_release: datetime.date | None
     genres: list[str]
+    has_backdrop: bool
     has_poster: bool
     holding: None | RequestHoldingResponse
     kind: str
     namespace: str
     narrators: list[str]
+    network: None | str
     overview: str
     parts: list[RequestablePartResponse] | None
+    physical_release: datetime.date | None
+    publisher: None | str
     rating: float | None
+    rating_votes: int | None
+    requestable: bool
     requests: list[OwnRequestResponse]
     runtime_minutes: int | None
+    status: None | str
+    studio: None | str
+    theatrical_release: datetime.date | None
     title: str
+    trailer_id: None | str
     value: str
     year: int | None
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -60,9 +89,26 @@ class RequestableTitleResponse:
         from ..models.request_holding_response import RequestHoldingResponse  # noqa: PLC0415
         from ..models.requestable_part_response import RequestablePartResponse  # noqa: PLC0415
 
+        abridged: bool | None
+        abridged = self.abridged
+
         authors = self.authors
 
+        certification: None | str
+        certification = self.certification
+
+        collection_title: None | str
+        collection_title = self.collection_title
+
+        digital_release: None | str
+        if isinstance(self.digital_release, datetime.date):
+            digital_release = self.digital_release.isoformat()
+        else:
+            digital_release = self.digital_release
+
         genres = self.genres
+
+        has_backdrop = self.has_backdrop
 
         has_poster = self.has_poster
 
@@ -78,6 +124,9 @@ class RequestableTitleResponse:
 
         narrators = self.narrators
 
+        network: None | str
+        network = self.network
+
         overview = self.overview
 
         parts: list[dict[str, Any]] | None
@@ -90,8 +139,22 @@ class RequestableTitleResponse:
         else:
             parts = self.parts
 
+        physical_release: None | str
+        if isinstance(self.physical_release, datetime.date):
+            physical_release = self.physical_release.isoformat()
+        else:
+            physical_release = self.physical_release
+
+        publisher: None | str
+        publisher = self.publisher
+
         rating: float | None
         rating = self.rating
+
+        rating_votes: int | None
+        rating_votes = self.rating_votes
+
+        requestable = self.requestable
 
         requests = []
         for requests_item_data in self.requests:
@@ -101,7 +164,22 @@ class RequestableTitleResponse:
         runtime_minutes: int | None
         runtime_minutes = self.runtime_minutes
 
+        status: None | str
+        status = self.status
+
+        studio: None | str
+        studio = self.studio
+
+        theatrical_release: None | str
+        if isinstance(self.theatrical_release, datetime.date):
+            theatrical_release = self.theatrical_release.isoformat()
+        else:
+            theatrical_release = self.theatrical_release
+
         title = self.title
+
+        trailer_id: None | str
+        trailer_id = self.trailer_id
 
         value = self.value
 
@@ -112,19 +190,33 @@ class RequestableTitleResponse:
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "abridged": abridged,
                 "authors": authors,
+                "certification": certification,
+                "collection_title": collection_title,
+                "digital_release": digital_release,
                 "genres": genres,
+                "has_backdrop": has_backdrop,
                 "has_poster": has_poster,
                 "holding": holding,
                 "kind": kind,
                 "namespace": namespace,
                 "narrators": narrators,
+                "network": network,
                 "overview": overview,
                 "parts": parts,
+                "physical_release": physical_release,
+                "publisher": publisher,
                 "rating": rating,
+                "rating_votes": rating_votes,
+                "requestable": requestable,
                 "requests": requests,
                 "runtime_minutes": runtime_minutes,
+                "status": status,
+                "studio": studio,
+                "theatrical_release": theatrical_release,
                 "title": title,
+                "trailer_id": trailer_id,
                 "value": value,
                 "year": year,
             }
@@ -139,9 +231,48 @@ class RequestableTitleResponse:
         from ..models.requestable_part_response import RequestablePartResponse  # noqa: PLC0415
 
         d = dict(src_dict)
+
+        def _parse_abridged(data: object) -> bool | None:
+            if data is None:
+                return data
+            return cast(bool | None, data)
+
+        abridged = _parse_abridged(d.pop("abridged"))
+
         authors = cast(list[str], d.pop("authors"))
 
+        def _parse_certification(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        certification = _parse_certification(d.pop("certification"))
+
+        def _parse_collection_title(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        collection_title = _parse_collection_title(d.pop("collection_title"))
+
+        def _parse_digital_release(data: object) -> datetime.date | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                digital_release_type_0 = datetime.date.fromisoformat(data)
+
+                return digital_release_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(datetime.date | None, data)
+
+        digital_release = _parse_digital_release(d.pop("digital_release"))
+
         genres = cast(list[str], d.pop("genres"))
+
+        has_backdrop = d.pop("has_backdrop")
 
         has_poster = d.pop("has_poster")
 
@@ -165,6 +296,13 @@ class RequestableTitleResponse:
         namespace = d.pop("namespace")
 
         narrators = cast(list[str], d.pop("narrators"))
+
+        def _parse_network(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        network = _parse_network(d.pop("network"))
 
         overview = d.pop("overview")
 
@@ -190,12 +328,43 @@ class RequestableTitleResponse:
 
         parts = _parse_parts(d.pop("parts"))
 
+        def _parse_physical_release(data: object) -> datetime.date | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                physical_release_type_0 = datetime.date.fromisoformat(data)
+
+                return physical_release_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(datetime.date | None, data)
+
+        physical_release = _parse_physical_release(d.pop("physical_release"))
+
+        def _parse_publisher(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        publisher = _parse_publisher(d.pop("publisher"))
+
         def _parse_rating(data: object) -> float | None:
             if data is None:
                 return data
             return cast(float | None, data)
 
         rating = _parse_rating(d.pop("rating"))
+
+        def _parse_rating_votes(data: object) -> int | None:
+            if data is None:
+                return data
+            return cast(int | None, data)
+
+        rating_votes = _parse_rating_votes(d.pop("rating_votes"))
+
+        requestable = d.pop("requestable")
 
         requests = []
         _requests = d.pop("requests")
@@ -211,7 +380,43 @@ class RequestableTitleResponse:
 
         runtime_minutes = _parse_runtime_minutes(d.pop("runtime_minutes"))
 
+        def _parse_status(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        status = _parse_status(d.pop("status"))
+
+        def _parse_studio(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        studio = _parse_studio(d.pop("studio"))
+
+        def _parse_theatrical_release(data: object) -> datetime.date | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                theatrical_release_type_0 = datetime.date.fromisoformat(data)
+
+                return theatrical_release_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(datetime.date | None, data)
+
+        theatrical_release = _parse_theatrical_release(d.pop("theatrical_release"))
+
         title = d.pop("title")
+
+        def _parse_trailer_id(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        trailer_id = _parse_trailer_id(d.pop("trailer_id"))
 
         value = d.pop("value")
 
@@ -223,19 +428,33 @@ class RequestableTitleResponse:
         year = _parse_year(d.pop("year"))
 
         requestable_title_response = cls(
+            abridged=abridged,
             authors=authors,
+            certification=certification,
+            collection_title=collection_title,
+            digital_release=digital_release,
             genres=genres,
+            has_backdrop=has_backdrop,
             has_poster=has_poster,
             holding=holding,
             kind=kind,
             namespace=namespace,
             narrators=narrators,
+            network=network,
             overview=overview,
             parts=parts,
+            physical_release=physical_release,
+            publisher=publisher,
             rating=rating,
+            rating_votes=rating_votes,
+            requestable=requestable,
             requests=requests,
             runtime_minutes=runtime_minutes,
+            status=status,
+            studio=studio,
+            theatrical_release=theatrical_release,
             title=title,
+            trailer_id=trailer_id,
             value=value,
             year=year,
         )
