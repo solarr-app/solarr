@@ -109,6 +109,11 @@ _TITLE_BRACKET_RE = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
 #: "Part 1, 2" is two parts; a bracket between them starts something else.
 _JOINED_GAP_RE = re.compile(r"[^()\[\]{}]*")
 _JOINERS = frozenset({"and", "to", "through", "thru"})
+#: Behind a number these make it a count or a bitrate, whether or not the name
+#: reader took the two together.
+_COUNTED_UNITS = frozenset({"cd", "cds", "dvd", "dvds", "disc", "discs", "disk", "disks", "kbps"})
+_UNIT_GAP_RE = re.compile(r"[\s._]+|-")
+_OPENING_RE = re.compile(r"[(\[{]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -553,11 +558,14 @@ class BookIndex:
 
         A title may hold a whole running time ("24 Hours") but not end inside
         one: "The Chosen [1 hr 5 min]" is not "The Chosen One". The same goes for
-        a stated part: "Rocky (2 of 2)" is not "Rocky II".
+        a stated part: "Rocky (2 of 2)" is not "Rocky II". Nor does a number that
+        measures something complete a title: "Station [11 CD]" is not "Station
+        Eleven", unless the book's own ASIN says so.
         """
 
         titles = self._written_runs(key, _name(name))
         written = [span for spans in titles.values() for span in spans]
+        own_asin = name.asin in self._books[key].book.asins
         if numbered := self._books[key].numbered:
             units = _units(name.words)
             for binding, title in numbered.items():
@@ -565,6 +573,9 @@ class BookIndex:
                     (start, end)
                     for start, end in _numbered_runs(units, title)
                     if not any(a <= start and end <= b for a, b in written)
+                    and (
+                        own_asin or not _ends_in_a_measure(name.words, (start, end), written=False)
+                    )
                 ]
                 if spans:
                     titles[binding] = [*titles.get(binding, ()), *spans]
@@ -579,6 +590,7 @@ class BookIndex:
                     end <= first or last <= start or (start <= first and last <= end)
                     for first, last in whole
                 )
+                and (own_asin or not _ends_in_a_measure(name.words, (start, end), written=True))
             ]
             for binding, spans in titles.items()
         }
@@ -1149,6 +1161,62 @@ def _numbered_runs(units: Sequence[_Unit], title: _Numbered) -> list[Span]:
             the = title.the and start and units[start - 1].text == "the"
             found.append((units[start - 1 if the else start].start, last.end))
     return found
+
+
+def _measures(words: Sequence[NameWord], index: int) -> bool:
+    """Whether the digits at ``index`` state a size, a bitrate, a running time or
+    a number of discs: ``64 kbps``, ``11 CD``, ``11-12 hours``.
+    """
+
+    word = words[index]
+    # Longer ones are years, which the name reader explains too.
+    if not word.text.isdecimal() or len(word.text) > 3:
+        return False
+    # "Book 11 CD" and "#11 CD" are a book on disc.
+    if "#" in word.gap or (index and words[index - 1].text in {"part", "pt", *_VOLUME_WORDS}):
+        return False
+    if word.explained:
+        return True
+    if index + 1 == len(words):
+        return False
+    after = words[index + 1]
+    if after.text in _COUNTED_UNITS:
+        return _UNIT_GAP_RE.fullmatch(after.gap) is not None and (
+            after.text == "kbps"
+            # "11 CD 2" is the second disc of "11".
+            or _counted(words, index + 2) is None
+            or _NUMBER_SIGN_GAP_RE.fullmatch(words[index + 2].gap) is None
+        )
+    # The front of a longer number or of a range: "1,024 MB", "11-12 CD". Spaced,
+    # a dash is a range only at the front of a bracket: "Room 21 - 64 kbps".
+    range_gap_re = _RANGE_GAP_RE if _OPENING_RE.search(word.gap) else _CLOSE_RANGE_GAP_RE
+    return (
+        after.text.isdecimal()
+        and (
+            after.gap == ","
+            or (
+                range_gap_re.fullmatch(after.gap) is not None
+                and len(after.text) <= 3
+                and int(after.text) > int(word.text)
+            )
+        )
+        and _measures(words, index + 1)
+    )
+
+
+def _ends_in_a_measure(words: Sequence[NameWord], span: Span, *, written: bool) -> bool:
+    """Whether a title found at ``span`` takes its last number from a measure.
+
+    One written with these very digits does so only across a bracket: "Station 11
+    CD" is "Station 11" on disc, but "Station [11 CD]" is not.
+    """
+
+    start, last = span[0], span[1] - 1
+    return (
+        start < last
+        and _measures(words, last)
+        and (not written or _OPENING_RE.search(words[last].gap) is not None)
+    )
 
 
 def _positions(words: Words, position: str) -> set[int]:
