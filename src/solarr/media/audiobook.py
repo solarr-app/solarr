@@ -699,6 +699,7 @@ def _matched_book(state: _AudiobookState) -> Book:
         language=default.language,
         abridged=_abridged(record, default),
         years=frozenset(years if record.year is None else {*years, record.year}),
+        runtime_minutes=default.runtime_minutes,
     )
 
 

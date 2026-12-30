@@ -290,3 +290,171 @@ def test_the_reader_carries_the_name_reading() -> None:
     assert reader.parse_with_context(title, "Dune") == (reading,)
     assert reader.release_group(title) == "GRP"
     assert reader.fallback_candidates(title) == ()
+
+
+@pytest.mark.parametrize(
+    ("code", "language"),
+    [
+        ("DEU", Language.GERMAN),
+        ("GER", Language.GERMAN),
+        ("ROM", Language.ROMANIAN),
+        ("RUM", Language.ROMANIAN),
+        ("RON", Language.ROMANIAN),
+        ("CZE", Language.CZECH),
+        ("CES", Language.CZECH),
+        ("GRE", Language.GREEK),
+        ("ELL", Language.GREEK),
+        ("ICE", Language.ICELANDIC),
+        ("ISL", Language.ICELANDIC),
+        ("SLO", Language.SLOVAK),
+        ("SLK", Language.SLOVAK),
+        ("PER", Language.PERSIAN),
+        ("FAS", Language.PERSIAN),
+        ("ALB", Language.ALBANIAN),
+        ("SQI", Language.ALBANIAN),
+        ("GEO", Language.GEORGIAN),
+        ("KAT", Language.GEORGIAN),
+        ("FRE", Language.FRENCH),
+        ("FRA", Language.FRENCH),
+        ("DUT", Language.DUTCH),
+        ("NLD", Language.DUTCH),
+        ("CHI", Language.CHINESE),
+        ("ZHO", Language.CHINESE),
+    ],
+)
+def test_both_codes_of_a_language_are_read(code: str, language: Language) -> None:
+    name = f"Dune by Frank Herbert [{code} / M4B]"
+    assert _read(name).languages == (language,)
+    assert _unexplained(name) == "dune frank herbert"
+
+
+def test_a_code_ends_a_narrator() -> None:
+    reading = _read("Dune.READ.BY.Scott.Brick.DEU.MP3-GRP")
+    assert (reading.narrators, reading.languages) == (("Scott Brick",), (Language.GERMAN,))
+
+
+@pytest.mark.parametrize(
+    "name", ["Dune (MP3 CD-ROM)", "Dune MP3 CD ROM", "Dune [DVD-ROM]", "Rom by Ann Author [M4B]"]
+)
+def test_rom_is_not_always_romanian(name: str) -> None:
+    assert _read(name).languages == ()
+    assert "rom" in _unexplained(name).split()
+
+
+@pytest.mark.parametrize(
+    ("name", "narrators", "left"),
+    [
+        ("Dune (Performed by Scott Brick) MP3", ("Scott Brick",), "dune"),
+        ("Dune.PERFORMED.BY.Scott.Brick.MP3-GRP", ("Scott Brick",), "dune"),
+        ("Dune (Narrator: Scott Brick) [M4B]", ("Scott Brick",), "dune"),
+        ("Dune - Narrator: Scott Brick [M4B]", ("Scott Brick",), "dune"),
+        ("Dune [Narr. Scott Brick] [M4B]", ("Scott Brick",), "dune"),
+        ("Dune, Narr.: S. Brick & Simon Vance [M4B]", ("S Brick", "Simon Vance"), "dune"),
+        ("Dune (Gelesen von Simon Jäger) MP3", ("Simon Jäger",), "dune"),
+        ("Dune gelesen von Max von Sydow und Cher MP3", ("Max von Sydow", "Cher"), "dune"),
+        ("Dune (Lu par Jean Dupont et Anne Roy) MP3", ("Jean Dupont", "Anne Roy"), "dune"),
+        ("Dune [Leído por Juan Paz y Eva Sol] MP3", ("Juan Paz", "Eva Sol"), "dune"),
+        ("Dune [Leido por Juan Paz] MP3", ("Juan Paz",), "dune"),
+        ("Dune read by Scott Brick performed by Cher", ("Scott Brick", "Cher"), "dune"),
+        # No name follows the joining word.
+        ("Dune gelesen von Cher und die Band [M4B]", ("Cher",), "dune und die band"),
+        ("Dune (Gelesen von der Autorin) MP3", (), "dune der autorin"),
+        ("Dune (Lu par l'auteur) MP3", (), "dune lauteur"),
+        ("Dune (Gelesen von den Autoren) MP3", (), "dune den autoren"),
+        ("Dune (Lu par les auteurs) MP3", (), "dune les auteurs"),
+        ("Dune (Lu par son auteur) MP3", (), "dune son auteur"),
+        ("Dune (Leído por los autores) MP3", (), "dune los autores"),
+        ("Dune (Gelesen von Jan van der Berg) MP3", ("Jan van der Berg",), "dune"),
+        ("Dune (Lu par Cher et) MP3", ("Cher",), "dune et"),
+    ],
+)
+def test_other_credits_state_a_narrator(name: str, narrators: tuple[str, ...], left: str) -> None:
+    assert (_read(name).narrators, _unexplained(name)) == (narrators, left)
+
+
+@pytest.mark.parametrize(
+    ("name", "left"),
+    [
+        ("The Narrator by Ann Author [M4B]", "the narrator ann author"),
+        ("Ann Author - The Narrator: Dark Secrets [M4B]", "ann author narrator dark secrets"),
+        ("Ann Author - Narrator [M4B]", "ann author narrator"),
+        ("The Narrator - Ann Author [M4B]", "the narrator ann author"),
+        ("Der.Narr.Ann.Author.MP3", "der narr ann author"),
+        ("Ann Author - Der Narr. Roman [M4B]", "ann author der narr roman"),
+        ("Lu Xun - Performed Lives [M4B]", "lu xun performed lives"),
+    ],
+)
+def test_a_credit_word_in_a_title_names_nobody(name: str, left: str) -> None:
+    assert (_read(name).narrators, _unexplained(name)) == ((), left)
+
+
+@pytest.mark.parametrize(
+    ("word", "abridged"),
+    [
+        ("Ungekürzt", False),
+        ("UNGEKÜRZT", False),
+        ("ungekuerzt", False),
+        ("Un-gekürzt", False),
+        ("Gekürzt", True),
+        ("gekuerzt", True),
+        ("Hörbuch", None),
+        ("Hoerbuch", None),
+        # The umlaut as a letter and a combining mark.
+        ("Ungeku\u0308rzt", False),
+    ],
+)
+def test_german_edition_words_are_read(word: str, abridged: bool | None) -> None:
+    for name in (f"Dune ({word}) MP3", f"Dune.{word}.MP3-GRP"):
+        assert _read(name).abridged is abridged
+        assert _unexplained(name) == "dune"
+
+
+@pytest.mark.parametrize(
+    ("stated", "minutes"),
+    [
+        ("[3h 2m]", 182),
+        ("[21h]", 1260),
+        ("[M4B 21h]", 1260),
+        ("[21 hrs / ENG]", 1260),
+        ("[21 hrs and 4 mins]", 1264),
+        ("[21 hours, 4 minutes]", 1264),
+        ("[45 min]", 45),
+        ("[21:04:30]", 1264),
+        ("- 21h.4m", 1264),
+        ("21h04m", 1264),
+        ("[21h 4m] [21h 4m]", 1264),
+    ],
+)
+def test_a_running_time_is_read(stated: str, minutes: int) -> None:
+    runtime = _read(f"Dune by Frank Herbert {stated} [M4B]").runtime
+    assert runtime is not None
+    assert runtime.minutes == minutes
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Dune by Frank Herbert [M4B]",
+        "24 Hours by Greg Iles [M4B]",
+        "Greg Iles - 24 Hours MP3",
+        "Ann Author - Rome (24 Hours in Rome) [M4B]",
+        "Ann Author - Racing (The 24 Hours of Le Mans) [M4B]",
+        "Ann Author - Tales (5 Minute Stories) [M4B]",
+        # Only the end of a number, or two answers.
+        "Dune by Frank Herbert [10.5 hours] [M4B]",
+        "Dune by Frank Herbert [10-12 hours] [M4B]",
+        "Dune by Frank Herbert [3h 2m] [21h 4m] [M4B]",
+        "Dune by Frank Herbert [0h 0m] [M4B]",
+        "Dune by Frank Herbert [21:99:00] [M4B]",
+        "Dune by Frank Herbert (10 - 12 hours) [M4B]",
+        "Dune by Frank Herbert [21 Std - 4 Min] [M4B]",
+        # An offer, a size, a sample and a time of day.
+        "Dune by Frank Herbert [48h Freeleech] [M4B]",
+        "Dune by Frank Herbert [Freeleech: 24 hours] [M4B]",
+        "Dune by Frank Herbert [M4B 57M]",
+        "Dune by Frank Herbert [Sample: 5 min] [M4B]",
+        "Dune by Frank Herbert 2024-05-01 12:30:45 [M4B]",
+    ],
+)
+def test_other_numbers_are_no_running_time(name: str) -> None:
+    assert _read(name).runtime is None
