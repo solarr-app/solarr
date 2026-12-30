@@ -3,8 +3,8 @@
 A word is *explained* when a rule here says what it is for. The rest is title,
 author or something unknown, so a rule that explains too much is the worse error.
 
-``parse()`` is for films and episodes. It does not turn an audiobook's name away but
-misreads many as a film's, so a caller has to know which it holds.
+``parse()`` is for films and episodes. It returns ``None`` for many audiobook names and
+misreads others as an episode or a film, so a caller has to know which kind it holds.
 
 This module reports facts only: which book a name means and how good its audio is
 are the caller's to decide. ``parse()`` and the other video functions know nothing of this

@@ -89,8 +89,8 @@ keep the target association outside the parser.
 `solarr_parser.audiobook` reads what an audiobook release name states. It shares
 nothing with `parse()` but languages, revisions and title keys, and the package root
 does not export it. Know which kind of name you hold, for example by the indexer's
-category: `parse()` does not turn an audiobook's name away but misreads many as a
-film's.
+category: `parse()` returns `None` for many audiobook names and misreads others as an
+episode or a film, so its result does not tell the kinds apart.
 
 ```python
 from solarr_parser.audiobook import parse_audiobook_name
@@ -119,7 +119,7 @@ in the repo.
 
 Developed against a language-neutral test corpus seeded from the Sonarr and
 Radarr parser test suites and grown from real-world reports. The corpus
-fixtures (`tests/corpus/*/*.yaml`) are plain YAML, usable by any project in
+fixtures (`tests/corpus/{sonarr,radarr}/*.yaml`) are plain YAML, usable by any project in
 any language. What a fixture leaves to the upstream method name
 (`tests/corpus_expectations.yaml`), Solarr's own regression cases
 (`tests/regressions/`) and the parser's full output for every corpus input

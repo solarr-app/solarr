@@ -426,9 +426,9 @@ def test_the_upstream_vocabulary_is_a_leaf_core_can_depend_on() -> None:
 
     assert vocabulary.is_file()
     # Checked as an allow-list of stdlib roots rather than a deny-list, and
-    # relative imports are rejected outright: `from .schema import X` reads as
-    # a root named `schema` to `_import_roots`, so a deny-list would miss the
-    # very import that would close the cycle.
+    # relative imports are rejected outright: `_import_roots` leaves them out, so
+    # it would miss `from .schema import X`, the very import that would close
+    # the cycle.
     assert not [
         node
         for node in ast.walk(ast.parse(vocabulary.read_text()))

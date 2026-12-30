@@ -27,12 +27,13 @@ helpers matching needs. `parse()` and the other video functions do not know it, 
 the package root does not export it, so the two grammars stay apart. Its public
 names are its `__all__`. The entry point is `parse_audiobook_name()`, which returns an
 `AudiobookName`: both say "audiobook" where they are used, not only in the import,
-because `parse()` misreads many audiobook names as a film's without an error. The package's purity rules apply unchanged: no
+because `parse()` misreads some audiobook names as an episode or a film without an
+error. The package's purity rules apply unchanged: no
 dependencies, no IO, no import of `solarr`.
 
 ### 2. It reports facts
 
-`AudiobookName` holds the formats and bitrates as written. The application turns
+`AudiobookName` holds the formats and bitrates the name states, each once. The application turns
 them into a quality definition and adds what the indexer says beside the name,
 both in `media/_audiobook_names.py`. Which book a name is, whether to take it and
 whether a download is complete also stay in the application.

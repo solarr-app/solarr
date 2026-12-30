@@ -149,7 +149,8 @@ deferred from the initial audiobook release.
 ## Consequences
 
 - `solarr-parser` stays zero-dependency and strictly video-focused; core
-  never calls `solarr_parser.parse()` directly.
+  never calls `solarr_parser.parse()` directly. (Amended by ADR-0095: it also has a
+  separate audiobook module.)
 - Adding an audiobook titled *Dune* cannot suppress or misroute a *Dune* movie
   RSS grab, and movies in `5070` or custom/empty categories still match.
 - Non-video quality profiles and custom formats are isolated from
