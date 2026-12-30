@@ -61,7 +61,7 @@ logger = logging.getLogger(__name__)
 class BulkEditBody(BaseModel):
     """One editorial decision for many targets.
 
-    Both edits are optional and both default to saying nothing, the same rule
+    Every edit is optional and defaults to saying nothing, the same rule
     :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
     omitting the field leaves every assignment alone, while sending it as null
     clears the assignments so those targets inherit the default profile again.
@@ -70,6 +70,9 @@ class BulkEditBody(BaseModel):
     targets: list[str]
     monitored: bool | None = None
     profile: str | None = None
+    #: How the titles are numbered (ADR-0098), as ``setTargetNumbering`` takes it.
+    #: A title whose kind has no such choice reports that as its own failure.
+    numbering: str | None = None
 
 
 class MonitoringBody(BaseModel):
@@ -118,6 +121,10 @@ class AddTargetBody(BaseModel):
     #: ``latest_season`` or ``pilot``, none of which takes the specials.
     #: Absent monitors every item. Refused for a kind that offers no choice.
     monitor: str | None = None
+    #: How release and file names number the title's items, one of the kind's own
+    #: words: ``standard``, ``daily`` or ``anime`` for a series. Absent takes
+    #: what its metadata suggests. Refused for a kind that offers no choice.
+    numbering: str | None = None
 
 
 class MediaKindBody(BaseModel):
@@ -128,6 +135,12 @@ class AvailabilityBody(BaseModel):
     """The release stage automatic acquisition waits for (ADR-0060)."""
 
     minimum: str
+
+
+class NumberingBody(BaseModel):
+    """How release and file names number a title's items (ADR-0098)."""
+
+    numbering: str
 
 
 #: A library target's artwork: content-addressed, so nothing behind one URL
@@ -182,6 +195,7 @@ def build_router() -> APIRouter:
         monitored: bool | None = None,
         missing_only: bool = False,
         cutoff_unmet: bool = False,
+        numbering_suggested: bool = False,
         tag_id: Annotated[list[int] | None, Query()] = None,
         sort: str = "title",
         descending: bool | None = None,
@@ -193,6 +207,8 @@ def build_router() -> APIRouter:
         ``missing_only`` selects targets with monitored items that have no file,
         before sorting and paging. ``cutoff_unmet`` selects monitored targets
         with a monitored, existing file below its effective profile cutoff.
+        ``numbering_suggested`` selects targets whose metadata suggests another
+        numbering than they have, which no write applies unasked.
         ``sort`` is any sortable field of ``GET /api/v1/library/fields``; the
         whole library is ordered before paging, unknown values last in either
         direction. Without ``descending`` the field's first direction applies
@@ -207,6 +223,7 @@ def build_router() -> APIRouter:
                 monitored=monitored,
                 missing_only=missing_only,
                 cutoff_unmet=cutoff_unmet,
+                numbering_suggested=numbering_suggested,
                 tag_ids=tag_id or (),
                 sort=sort,
                 descending=descending,
@@ -360,6 +377,7 @@ def build_router() -> APIRouter:
                 path=body.path,
                 availability=body.minimum_availability,
                 monitor=body.monitor,
+                numbering=body.numbering,
             )
         except ActivationError as error:
             logger.warning("%s", error)
@@ -437,6 +455,37 @@ def build_router() -> APIRouter:
         return target_presence_payload(host.reads.presence(target))
 
     @router.put(
+        "/api/v1/library/{owner}/{key}/numbering",
+        operation_id="setTargetNumbering",
+        response_model=TargetRowResponse,
+        dependencies=[LibraryManage],
+    )
+    def set_target_numbering(
+        owner: str, key: str, body: NumberingBody, host: RuntimeDep
+    ) -> dict[str, object]:
+        """Set how release and file names number a title's items (ADR-0098).
+
+        Searches, matching and the names of files imported or organized from
+        then on follow it; no file is renamed here. Answered with the
+        ``readTarget`` document. A target whose media type has no such choice
+        (a movie) refuses the write.
+        """
+
+        target = LibraryTarget(owner, key)
+        try:
+            presence = host.reads.presence(target)
+        except LookupError as error:
+            raise problem(error) from None
+        write = host.numbering_writes.get(owner)
+        if write is None:
+            raise problem(ValueError(f"{presence.presentation.title} has no choice of numbering"))
+        try:
+            host.writes.run(lambda: write(target, body.numbering))
+        except (LookupError, ValueError) as error:
+            raise problem(error) from None
+        return target_presence_payload(host.reads.presence(target))
+
+    @router.put(
         "/api/v1/library/{owner}/{key}/monitoring",
         operation_id="setTargetMonitoring",
         response_model=MonitoringResponse,
@@ -489,7 +538,7 @@ def build_router() -> APIRouter:
         dependencies=[LibraryManage],
     )
     def bulk_edit_targets(body: BulkEditBody, host: RuntimeDep) -> dict[str, object]:
-        """Apply one monitoring value or profile assignment across a selection.
+        """Apply one monitoring value, profile assignment or numbering across a selection.
 
         Answered with every target's own outcome rather than a status code for
         the batch: a client that asked for forty edits needs to know which of
@@ -503,6 +552,7 @@ def build_router() -> APIRouter:
                 monitored=body.monitored,
                 profile=body.profile,
                 unassign_profile="profile" in body.model_fields_set and body.profile is None,
+                numbering=body.numbering,
             )
         except ValueError as error:
             raise problem(error) from None

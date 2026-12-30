@@ -217,6 +217,15 @@ def target_presence_payload(presence: TargetPresence) -> dict[str, object]:
                 "dated": presence.availability.dated,
             }
         ),
+        "numbering": (
+            None
+            if presence.numbering is None
+            else {
+                "current": presence.numbering.current,
+                "choices": list(presence.numbering.choices),
+                "suggested": presence.numbering.suggested,
+            }
+        ),
         "future_items": (None if presence.future_items is None else sorted(presence.future_items)),
         "items": [item_presence_payload(item) for item in presence.items],
     }

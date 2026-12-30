@@ -53,6 +53,7 @@ from .coordinator import ClaimCoordinator
 from .movie import EXTERNAL_KIND as MOVIE_EXTERNAL_KIND
 from .movie import NAMING as MOVIE_NAMING
 from .movie import MinimumAvailability, MovieEdition, MovieModule, MovieRecord
+from .numbering import NumberedModule, Numbering, NumberingWrite
 from .presentation import (
     ItemGroup,
     ItemPresentation,
@@ -82,6 +83,7 @@ from .tv import (
     EpisodeRecord,
     SceneNumber,
     SceneNumberSource,
+    SeriesNumbering,
     TitleAlias,
     TvModule,
     TvRecord,
@@ -138,6 +140,9 @@ __all__ = [
     "NamingExample",
     "NamingField",
     "NamingScheme",
+    "NumberedModule",
+    "Numbering",
+    "NumberingWrite",
     "PartRole",
     "PresentableModule",
     "ReleaseReader",
@@ -145,6 +150,7 @@ __all__ = [
     "RequestableModule",
     "SceneNumber",
     "SceneNumberSource",
+    "SeriesNumbering",
     "TargetEvaluation",
     "TargetFacts",
     "TargetPresentation",

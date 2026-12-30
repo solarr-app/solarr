@@ -1990,12 +1990,22 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "numbering.anime"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.anime"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.variant.anime.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.numbering.hint"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2161,6 +2171,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "calendar.view"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.numbering.suggested"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3276,6 +3291,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "release.fact.formats"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "numbering.daily"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5180,6 +5200,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.numbering.unchanged"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.profile.unchanged"
 msgstr ""
 
@@ -5476,6 +5501,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.kind.metadataProvider"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.suggested"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5951,6 +5981,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "formats.editor.new"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.selection.numbering.hint"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6580,7 +6615,32 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.numbering"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.numbering"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.selection.numbering"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.episodes.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "filter.numberingSuggested"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.read"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -8920,6 +8980,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.numbering.mixed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.profile.mixed"
 msgstr ""
 
@@ -9531,6 +9596,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "stalledDownloads.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "numbering.standard"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10311,6 +10381,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "users.resetPassword.subject"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.applying"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.failed"
 msgstr ""
 
 #. js-lingui-explicit-id

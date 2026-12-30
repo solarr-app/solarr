@@ -546,6 +546,37 @@ test('titles graded in different quality domains keep monitoring but not one pro
   })
 })
 
+test('several series are numbered at once, and never together with a movie', async () => {
+  const { requests } = stubHost({
+    '/api/v1/library': json(library),
+    '/api/v1/library/bulk-edit': json({ applied: 1, failed: 0, outcomes: [] }),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+  renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
+
+  await selectEverything()
+  let editor = await openEditor()
+  expect(within(editor).getByRole('button', { name: /Numbering/ })).toBeDisabled()
+  expect(
+    within(editor).getByText('Select only series to change the numbering.'),
+  ).toBeInTheDocument()
+  await userEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Blade Runner' }))
+
+  editor = await openEditor()
+  await userEvent.click(within(editor).getByRole('button', { name: /Numbering/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Anime' }))
+  expect(within(editor).getByText(/New files are named by it/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Review the change' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Apply to 1 titles' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/library/bulk-edit')).toHaveLength(1))
+  expect(await sent(requests, 'POST', '/api/v1/library/bulk-edit')[0]?.json()).toEqual({
+    numbering: 'anime',
+    targets: ['tv/series:v1:W1sidHZkYiIsIjgxMTg5Il1d'],
+  })
+})
+
 test('a selection is offered the profiles of its own quality domain', async () => {
   stubHost({
     '/api/v1/library': json(library),

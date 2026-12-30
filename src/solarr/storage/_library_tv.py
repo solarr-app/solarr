@@ -15,10 +15,12 @@ from solarr.media import (
     MediaItem,
     SceneNumber,
     SceneNumberSource,
+    SeriesNumbering,
     TitleAlias,
     TvModule,
     TvRecord,
 )
+from solarr.media.tv import numbering_of, shape_of
 from solarr_parser import InterpretationShape, normalize_title
 
 from ._library_rows import add_items, add_target, drop_target_facts, grouped, require_available
@@ -190,6 +192,16 @@ def replace_tv(session: Session, record: TvRecord) -> None:
     session.execute(delete(TargetRow).where(TargetRow.id == target_id))
     session.flush()
     insert_tv(session, record)
+
+
+def set_numbering(session: Session, target: LibraryTarget, numbering: SeriesNumbering) -> None:
+    row = session.get(TvTargetRow, tv_target_id(session, target))
+    assert row is not None
+    held = None if row.preferred_shape is None else InterpretationShape(row.preferred_shape)
+    # Several shapes read as standard; stating what holds rewrites none of them.
+    if numbering_of(held) is not numbering:
+        shape = shape_of(numbering)
+        row.preferred_shape = None if shape is None else shape.value
 
 
 def remove_tv(session: Session, target: LibraryTarget) -> None:

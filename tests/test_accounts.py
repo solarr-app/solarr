@@ -1622,6 +1622,7 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/library"): "library.manage",
     ("PUT", "/api/v1/library/{owner}/{key}/monitoring"): "library.manage",
     ("PUT", "/api/v1/library/{owner}/{key}/availability"): "library.manage",
+    ("PUT", "/api/v1/library/{owner}/{key}/numbering"): "library.manage",
     ("POST", "/api/v1/library/bulk-edit"): "library.manage",
     ("DELETE", "/api/v1/library/{owner}/{key}"): "library.manage",
     ("POST", "/api/v1/library/remove"): "library.manage",

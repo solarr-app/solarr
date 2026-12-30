@@ -12,7 +12,7 @@ import copy
 import gc
 import os
 from contextlib import suppress
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -534,6 +534,11 @@ def _execute(
         record = _tv_record(arguments)
 
         def write_tv() -> None:
+            nonlocal record
+            if action == "update" and record.preferred_shape is None:
+                # No --preferred-shape keeps the numbering, as the route does (ADR-0098).
+                held = store.tv_record(record.target)
+                record = replace(record, preferred_shape=held.preferred_shape)
             store.add_tv(record) if action == "add" else store.replace_tv(record)
             _apply_details(arguments, details, record.target, created=action == "add")
             unmonitored = unmonitored_episodes(arguments)

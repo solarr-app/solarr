@@ -98,6 +98,8 @@ from solarr.media import (
     LibraryTarget,
     MinimumAvailability,
     MovieModule,
+    NumberingWrite,
+    SeriesNumbering,
     TvModule,
 )
 from solarr.media.cleanup import CleanupDescriptor
@@ -317,6 +319,10 @@ def _build_media_types(
                     library_writes.add_series,
                     lambda metadata: get_naming().metadata_folder("tv", metadata),
                     prepare=library_writes.prepare_series,
+                    numbering_prepares={
+                        numbering.value: partial(library_writes.prepare_series, numbering=numbering)
+                        for numbering in SeriesNumbering
+                    },
                     monitoring_choices={
                         choice.value: partial(episode_monitoring, choice)
                         for choice in EpisodeChoice
@@ -324,6 +330,10 @@ def _build_media_types(
                 ),
                 remove_target=library.remove_tv,
                 refresh_target=library_writes.refresh_series,
+                numbering_write=NumberingWrite(
+                    tuple(numbering.value for numbering in SeriesNumbering),
+                    library.set_series_numbering,
+                ),
             ),
             MediaTypeDescriptor(
                 owner="audiobook",
@@ -1011,7 +1021,9 @@ def build_services(
         # Existence is asked of the read model rather than of a store: a bulk
         # edit addresses opaque targets, and only the modules know which of
         # them are real.
-        BulkTargetEditService(details, profiles, reads.owned, writes),
+        BulkTargetEditService(
+            details, profiles, reads.owned, writes, media_types.numbering_writes()
+        ),
         {
             surface: IndexerProvisioning(
                 indexers,
@@ -1091,6 +1103,7 @@ def build_services(
             ActivityStore(engine), reads.named, hidden=media_types.disabled_owners
         ),
         availability_writes=media_types.availability_writes(),
+        numbering_writes=media_types.numbering_writes(),
         events=events,
         imports=imports,
         acquisition_removal=acquisition_removal,

@@ -963,6 +963,10 @@ export const messageDescriptors = {
     message: 'In progress or failed',
   }),
   'filter.sort': defineMessage({ id: 'filter.sort', message: 'Order' }),
+  'filter.numberingSuggested': defineMessage({
+    id: 'filter.numberingSuggested',
+    message: 'Numbering to review',
+  }),
   'filter.descending': defineMessage({ id: 'filter.descending', message: 'Descending' }),
   'library.pending': defineMessage({ id: 'library.pending', message: 'the library' }),
   'library.filesPresent': defineMessage({
@@ -1212,6 +1216,27 @@ export const messageDescriptors = {
     id: 'target.availability.failed',
     message: 'The minimum availability did not change',
   }),
+  'target.numbering': defineMessage({ id: 'target.numbering', message: 'Numbering' }),
+  'target.numbering.read': defineMessage({
+    id: 'target.numbering.read',
+    message: 'Numbering: {numbering}',
+  }),
+  'target.numbering.suggested': defineMessage({
+    id: 'target.numbering.suggested',
+    message:
+      'Metadata suggests {numbering}. Numbering decides how releases are searched and new files are named.',
+  }),
+  'target.numbering.applying': defineMessage({
+    id: 'target.numbering.applying',
+    message: 'the numbering change',
+  }),
+  'target.numbering.failed': defineMessage({
+    id: 'target.numbering.failed',
+    message: 'The numbering did not change',
+  }),
+  'numbering.standard': defineMessage({ id: 'numbering.standard', message: 'Standard' }),
+  'numbering.daily': defineMessage({ id: 'numbering.daily', message: 'Daily' }),
+  'numbering.anime': defineMessage({ id: 'numbering.anime', message: 'Anime' }),
   'availability.stage.announced': defineMessage({
     id: 'availability.stage.announced',
     message: 'Announced',
@@ -2462,6 +2487,15 @@ export const messageDescriptors = {
   'add.minimumAvailability': defineMessage({
     id: 'add.minimumAvailability',
     message: 'Minimum availability',
+  }),
+  'add.numbering': defineMessage({ id: 'add.numbering', message: 'Numbering' }),
+  'add.numbering.suggested': defineMessage({
+    id: 'add.numbering.suggested',
+    message: 'As metadata suggests',
+  }),
+  'add.numbering.hint': defineMessage({
+    id: 'add.numbering.hint',
+    message: 'Anime for a series listed as one, otherwise Standard.',
   }),
   'add.monitored.yes': defineMessage({ id: 'add.monitored.yes', message: 'Monitor it' }),
   'add.monitored.no': defineMessage({
@@ -4347,6 +4381,22 @@ export const messageDescriptors = {
   'library.selection.profile.default': defineMessage({
     id: 'library.selection.profile.default',
     message: 'Use the default profile',
+  }),
+  'library.selection.numbering': defineMessage({
+    id: 'library.selection.numbering',
+    message: 'Numbering',
+  }),
+  'library.selection.numbering.unchanged': defineMessage({
+    id: 'library.selection.numbering.unchanged',
+    message: 'Leave the numbering alone',
+  }),
+  'library.selection.numbering.hint': defineMessage({
+    id: 'library.selection.numbering.hint',
+    message: 'New files are named by it. Files you have keep their names until you organize them.',
+  }),
+  'library.selection.numbering.mixed': defineMessage({
+    id: 'library.selection.numbering.mixed',
+    message: 'Select only series to change the numbering.',
   }),
   'library.selection.preview': defineMessage({
     id: 'library.selection.preview',

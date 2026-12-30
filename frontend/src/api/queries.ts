@@ -138,6 +138,8 @@ export type LibraryFilters = {
   monitored?: boolean | undefined
   missingOnly?: boolean | undefined
   cutoffUnmet?: boolean | undefined
+  /** Only titles whose metadata suggests another numbering (ADR-0098). */
+  numberingSuggested?: boolean | undefined
   sort?: LibrarySort | undefined
   descending?: boolean | undefined
   page?: number | undefined
@@ -626,6 +628,7 @@ async function readLibraryPage(filters: LibraryFilters): Promise<PageEnvelope<Li
     ...reading(),
     query: {
       cutoff_unmet: filters.cutoffUnmet ?? false,
+      numbering_suggested: filters.numberingSuggested ?? false,
       descending: filters.descending ?? false,
       missing_only: filters.missingOnly ?? false,
       page: filters.page ?? 1,

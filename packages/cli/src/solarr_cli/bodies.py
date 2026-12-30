@@ -237,7 +237,8 @@ def series_body(arguments: argparse.Namespace) -> SeriesBody:
         title=required_string(arguments, "title"),
         aliases=[title_alias(alias) for alias in strings(arguments, "alias")],
         episodes=episodes,
-        preferred_shape=optional_string(arguments, "preferred_shape"),
+        # Unsaid, an update keeps the numbering the series has.
+        preferred_shape=optional_string(arguments, "preferred_shape") or UNSET,
         tvdb_id=optional_int(arguments, "tvdb_id"),
         tmdb_id=optional_int(arguments, "tmdb_id"),
         imdb_id=optional_string(arguments, "imdb_id"),

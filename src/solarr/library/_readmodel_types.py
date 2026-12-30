@@ -14,6 +14,7 @@ from solarr.media import (
     ItemGroup,
     ItemPresentation,
     LibraryTarget,
+    Numbering,
     TargetFacts,
     TargetPresentation,
 )
@@ -260,6 +261,8 @@ class TargetPresence:
     #: The owning module's availability policy, or ``None`` where it has
     #: none (ADR-0060).
     availability: Availability | None = None
+    #: How its items are numbered, or ``None`` where its type has no choice (ADR-0098).
+    numbering: Numbering | None = None
     #: The dates the Library states for it, or ``None`` where its module states none.
     facts: TargetFacts | None = None
     #: What the ``future`` monitoring preset would monitor today, or ``None``

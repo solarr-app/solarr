@@ -74,6 +74,19 @@ class TargetAvailabilityResponse(BaseModel):
     dated: bool
 
 
+class TargetNumberingResponse(BaseModel):
+    """How a target's items are numbered in release and file names (ADR-0098).
+
+    ``current`` is one of ``choices``, the owning module's vocabulary: for a
+    series, ``standard``, ``daily`` and ``anime``. ``suggested`` is the choice
+    its metadata speaks for where that is another one, else null.
+    """
+
+    current: str
+    choices: list[str]
+    suggested: str | None
+
+
 class TargetMetadataResponse(BaseModel):
     """What a metadata provider said about a target, as the host stored it.
 
@@ -222,6 +235,8 @@ class TargetRowResponse(BaseModel):
     aired: str | None
     #: Null where the owning media type holds nothing back (TV).
     availability: TargetAvailabilityResponse | None
+    #: Null where the owning media type has no choice of numbering (a movie).
+    numbering: TargetNumberingResponse | None
     #: The items the ``future`` monitoring preset would monitor today; null
     #: where the owning media type has no such preset.
     future_items: list[str] | None

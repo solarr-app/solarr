@@ -65,7 +65,7 @@ from solarr.library.service import (
 )
 from solarr.library.target_removal import FileRemovalOutcome, TargetRemovalService
 from solarr.library.writes import LibraryWriteService
-from solarr.media import LibraryTarget
+from solarr.media import LibraryTarget, NumberingWrite
 from solarr.media_kinds import MediaKindDisabled, MediaKindRequired, MediaKindSettings
 from solarr.plugins.download_clients import DownloadClientService
 from solarr.plugins.indexers import IndexerService
@@ -189,6 +189,8 @@ class Runtime:
     #: Each owner's store for a target's minimum availability, for owners
     #: whose module has one (ADR-0060).
     availability_writes: Mapping[str, Callable[[LibraryTarget, str], None]]
+    #: The same for how a target is numbered (ADR-0098).
+    numbering_writes: Mapping[str, NumberingWrite]
     events: EventBus
     #: Importing finished transfers (ADR-0021, ADR-0047).
     imports: ImportPlacement

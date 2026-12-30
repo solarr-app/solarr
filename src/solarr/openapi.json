@@ -549,6 +549,17 @@
             "title": "Namespace",
             "type": "string"
           },
+          "numbering": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbering"
+          },
           "path": {
             "anyOf": [
               {
@@ -1110,7 +1121,7 @@
         "type": "object"
       },
       "BulkEditBody": {
-        "description": "One editorial decision for many targets.\n\nBoth edits are optional and both default to saying nothing, the same rule\n:class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:\nomitting the field leaves every assignment alone, while sending it as null\nclears the assignments so those targets inherit the default profile again.",
+        "description": "One editorial decision for many targets.\n\nEvery edit is optional and defaults to saying nothing, the same rule\n:class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:\nomitting the field leaves every assignment alone, while sending it as null\nclears the assignments so those targets inherit the default profile again.",
         "properties": {
           "monitored": {
             "anyOf": [
@@ -1122,6 +1133,17 @@
               }
             ],
             "title": "Monitored"
+          },
+          "numbering": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbering"
           },
           "profile": {
             "anyOf": [
@@ -6861,6 +6883,16 @@
               }
             ]
           },
+          "numbering": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetNumberingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "owner": {
             "title": "Owner",
             "type": "string"
@@ -6932,6 +6964,7 @@
           "release",
           "aired",
           "availability",
+          "numbering",
           "future_items",
           "items"
         ],
@@ -7403,6 +7436,20 @@
           "muted"
         ],
         "title": "NoticePreferencesResponse",
+        "type": "object"
+      },
+      "NumberingBody": {
+        "description": "How release and file names number a title's items (ADR-0098).",
+        "properties": {
+          "numbering": {
+            "title": "Numbering",
+            "type": "string"
+          }
+        },
+        "required": [
+          "numbering"
+        ],
+        "title": "NumberingBody",
         "type": "object"
       },
       "OverviewResponse": {
@@ -12227,6 +12274,40 @@
         "title": "TargetMetadataResponse",
         "type": "object"
       },
+      "TargetNumberingResponse": {
+        "description": "How a target's items are numbered in release and file names (ADR-0098).\n\n``current`` is one of ``choices``, the owning module's vocabulary: for a\nseries, ``standard``, ``daily`` and ``anime``. ``suggested`` is the choice\nits metadata speaks for where that is another one, else null.",
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "current": {
+            "title": "Current",
+            "type": "string"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested"
+          }
+        },
+        "required": [
+          "current",
+          "choices",
+          "suggested"
+        ],
+        "title": "TargetNumberingResponse",
+        "type": "object"
+      },
       "TargetRemovalOutcomeResponse": {
         "description": "One target removal and every managed-file outcome within it.",
         "properties": {
@@ -12379,6 +12460,16 @@
             "title": "Monitored",
             "type": "boolean"
           },
+          "numbering": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetNumberingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "owner": {
             "title": "Owner",
             "type": "string"
@@ -12450,6 +12541,7 @@
           "release",
           "aired",
           "availability",
+          "numbering",
           "future_items",
           "items"
         ],
@@ -19010,7 +19102,7 @@
     },
     "/api/v1/library": {
       "get": {
-        "description": "Every media type's targets in one paged, filtered, sorted list.\n\n``missing_only`` selects targets with monitored items that have no file,\nbefore sorting and paging. ``cutoff_unmet`` selects monitored targets\nwith a monitored, existing file below its effective profile cutoff.\n``sort`` is any sortable field of ``GET /api/v1/library/fields``; the\nwhole library is ordered before paging, unknown values last in either\ndirection. Without ``descending`` the field's first direction applies\n(``descending_first``), so ``sort=missing`` alone lists the most\nmissing first. Any other ``sort`` is refused (422).",
+        "description": "Every media type's targets in one paged, filtered, sorted list.\n\n``missing_only`` selects targets with monitored items that have no file,\nbefore sorting and paging. ``cutoff_unmet`` selects monitored targets\nwith a monitored, existing file below its effective profile cutoff.\n``numbering_suggested`` selects targets whose metadata suggests another\nnumbering than they have, which no write applies unasked.\n``sort`` is any sortable field of ``GET /api/v1/library/fields``; the\nwhole library is ordered before paging, unknown values last in either\ndirection. Without ``descending`` the field's first direction applies\n(``descending_first``), so ``sort=missing`` alone lists the most\nmissing first. Any other ``sort`` is refused (422).",
         "operationId": "readLibrary",
         "parameters": [
           {
@@ -19072,6 +19164,16 @@
             "schema": {
               "default": false,
               "title": "Cutoff Unmet",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "numbering_suggested",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Numbering Suggested",
               "type": "boolean"
             }
           },
@@ -19555,7 +19657,7 @@
     },
     "/api/v1/library/bulk-edit": {
       "post": {
-        "description": "Apply one monitoring value or profile assignment across a selection.\n\nAnswered with every target's own outcome rather than a status code for\nthe batch: a client that asked for forty edits needs to know which of\nthem happened, and \"207 partial\" is not a fact it can render.",
+        "description": "Apply one monitoring value, profile assignment or numbering across a selection.\n\nAnswered with every target's own outcome rather than a status code for\nthe batch: a client that asked for forty edits needs to know which of\nthem happened, and \"207 partial\" is not a fact it can render.",
         "operationId": "bulkEditTargets",
         "requestBody": {
           "content": {
@@ -20271,6 +20373,120 @@
           }
         ],
         "summary": "Set Target Monitoring"
+      }
+    },
+    "/api/v1/library/{owner}/{key}/numbering": {
+      "put": {
+        "description": "Set how release and file names number a title's items (ADR-0098).\n\nSearches, matching and the names of files imported or organized from\nthen on follow it; no file is renamed here. Answered with the\n``readTarget`` document. A target whose media type has no such choice\n(a movie) refuses the write.",
+        "operationId": "setTargetNumbering",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumberingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetRowResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Set Target Numbering"
       }
     },
     "/api/v1/library/{owner}/{key}/poster": {

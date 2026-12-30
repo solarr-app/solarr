@@ -47,6 +47,7 @@ from ._tv_naming import (
     TvNaming,
     render_episode_layout,
 )
+from ._tv_numbering import SeriesNumbering, numbering_of, shape_of, suggested_numbering
 from ._tv_records import (
     EXTERNAL_KIND,
     GROUP_KIND,
@@ -81,6 +82,7 @@ from .claims import (
 )
 from .cleanup import CleanupDescriptor, CleanupItem
 from .content import VideoContentClassifier
+from .numbering import Numbering
 from .presentation import (
     ItemGroup,
     ItemPresentation,
@@ -111,11 +113,15 @@ __all__ = [
     "EpisodeRecord",
     "SceneNumber",
     "SceneNumberSource",
+    "SeriesNumbering",
     "TitleAlias",
     "TvModule",
     "TvNaming",
     "TvRecord",
     "chosen_episode",
+    "numbering_of",
+    "shape_of",
+    "suggested_numbering",
     "with_edited_aliases",
     "with_episodes",
 ]
@@ -333,6 +339,15 @@ class TvModule(VideoContentClassifier):
             "" if metadata is None else metadata.network,
             min(upcoming) if upcoming else None,
             max(aired) if aired else None,
+        )
+
+    def numbering(self, target: LibraryTarget, metadata: MetadataResult | None) -> Numbering:
+        current = numbering_of(self._state(target).record.preferred_shape)
+        suggested = None if metadata is None else suggested_numbering(metadata)
+        return Numbering(
+            current,
+            tuple(SeriesNumbering),
+            None if suggested is current else suggested,
         )
 
     def presentations(self) -> tuple[TargetPresentation, ...]:

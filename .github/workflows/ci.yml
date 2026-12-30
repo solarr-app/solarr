@@ -47,8 +47,11 @@ jobs:
           path: .pytest-passed
           key: ${{ steps.pytest-key.outputs.key }}
           lookup-only: true
-      - run: bash tools/git-hooks/pre-push --full
+      # The hook scans the commits Git names on stdin; here, those of the pull request or push.
+      - run: bash tools/git-hooks/pre-push --full <<<"ci $HEAD_SHA ci $BASE_SHA"
         env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           SOLARR_HOOK_PYTEST_DOCS_ONLY: ${{ steps.pytest-passed.outputs.cache-hit == 'true' && '1' || '0' }}
       # Reached only when every gate passed.
       - if: steps.pytest-passed.outputs.cache-hit != 'true'
