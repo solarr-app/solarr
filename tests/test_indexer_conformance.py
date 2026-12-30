@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from solarr.plugins import discover_indexers
+from solarr.plugins.registry import discover_indexers
 from solarr_plugin_api import IndexerQuery, Release
 
 from .conftest import QuietHandler, entry_point, serve

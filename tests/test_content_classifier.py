@@ -22,7 +22,7 @@ from solarr.media import (
     VideoContentClassifier,
     classifier_for,
 )
-from solarr.media_info import MediaFacts, UnreadableVideo
+from solarr.media.info import MediaFacts, UnreadableVideo
 from solarr.queue import AcquisitionState, ImportFailure
 
 from .test_acquisition import Seams

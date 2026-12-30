@@ -13,18 +13,18 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from solarr.acquisition import AcquisitionService
-from solarr.activity import RecentActivity
-from solarr.api import create_app
+from solarr.acquisition.search_operations import SearchOperationCoordinator, SearchTerminalError
+from solarr.acquisition.service import AcquisitionService
+from solarr.api.app import create_app
 from solarr.events import EventBus, SearchOperationChanged
-from solarr.jobs import JobService
+from solarr.library.activity import RecentActivity
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState, AutomaticResult
-from solarr.search_operations import SearchOperationCoordinator, SearchTerminalError
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.activity import ActivityCursor, ActivityStore
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.search_operations import SearchOperationStore
+from solarr.system.jobs import JobService
 from solarr_plugin_api import Release
 
 from .conftest import presented

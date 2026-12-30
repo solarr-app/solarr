@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 
 from solarr.log_text import counted
 from solarr.media import LibraryTarget
-from solarr.quality import QualityGroup, QualityProfile, QualityProfileInUseError, usable_profiles
+from solarr.quality.definitions import (
+    QualityGroup,
+    QualityProfile,
+    QualityProfileInUseError,
+    usable_profiles,
+)
 from solarr.transaction import store_session
 from solarr_parser import Language
 

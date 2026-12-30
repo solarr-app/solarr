@@ -18,20 +18,28 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-from solarr.acquisition import AcquisitionService
-from solarr.acquisition_contract import AcquirableModule, TransferLifecycle
-from solarr.acquisition_import import ImportPlacement
-from solarr.acquisition_judging import INDEXER_SLOTS, IndexerSlots, ReleaseJudge
-from solarr.api import create_app
-from solarr.availability import AvailabilityGate
-from solarr.decision import DecisionPolicy
-from solarr.download_clients import DownloadClientService
-from solarr.files import ItemFile
-from solarr.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.acquisition.availability import AvailabilityGate
+from solarr.acquisition.contract import AcquirableModule, TransferLifecycle
+from solarr.acquisition.judging import INDEXER_SLOTS, IndexerSlots, ReleaseJudge
+from solarr.acquisition.rss_sync import (
+    RSS_SYNC_TASK,
+    RssSync,
+    RssSyncConfiguration,
+    RssSyncSettings,
+)
+from solarr.acquisition.search_operations import (
+    SearchBusyError,
+    SearchOperationCoordinator,
+    SearchOperationPersistence,
+)
+from solarr.acquisition.service import AcquisitionService
+from solarr.acquisition.upgrades import ItemFileService, UpgradeService
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.jobs import JobService
-from solarr.library import LibraryDetailService
+from solarr.imports.placement import ImportPlacement
+from solarr.library.service import LibraryDetailService
 from solarr.log_text import strip_urls
 from solarr.media import (
     ClaimCoordinator,
@@ -47,26 +55,17 @@ from solarr.media import (
     TargetEvaluation,
     TvRecord,
 )
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import discover_download_clients, discover_indexers
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.provider_status import ProviderStatusService
-from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.provider_status import ProviderStatusService
+from solarr.plugins.registry import discover_download_clients, discover_indexers
+from solarr.policy.decision import DecisionPolicy
+from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.policy.season_packs import PackUpgradeRule
+from solarr.quality.definitions import QualityGroup, QualityProfile, QualityRegistry
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
-from solarr.rss_sync import (
-    RSS_SYNC_TASK,
-    RssSync,
-    RssSyncConfiguration,
-    RssSyncSettings,
-)
-from solarr.scheduler import StopSignal
-from solarr.search_operations import (
-    SearchBusyError,
-    SearchOperationCoordinator,
-    SearchOperationPersistence,
-)
-from solarr.season_packs import PackUpgradeRule
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.blocklist import BlocklistStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
@@ -80,7 +79,8 @@ from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.storage.quality import QualityProfileStore
 from solarr.storage.search_operations import SearchOperationStore
 from solarr.storage.tags import TagStore
-from solarr.upgrades import ItemFileService, UpgradeService
+from solarr.system.jobs import JobService
+from solarr.system.scheduler import StopSignal
 from solarr_parser import Revision
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
@@ -367,7 +367,11 @@ def test_a_feed_release_for_wanted_items_is_grabbed_and_others_are_ignored(
     ]
     assert summary == ("read 3 releases from 1 of 1 indexer; 2 of 2 matches judged, 2 grabbed")
     # One INFO line for the pass; each search line stays at DEBUG.
-    infos = [r for r in caplog.records if r.levelno >= logging.INFO and r.name == "solarr.rss_sync"]
+    infos = [
+        r
+        for r in caplog.records
+        if r.levelno >= logging.INFO and r.name == "solarr.acquisition.rss_sync"
+    ]
     assert [r.getMessage() for r in infos] == [f"RSS sync {summary}"]
     assert all(
         r.levelno == logging.DEBUG

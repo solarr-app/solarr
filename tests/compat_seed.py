@@ -27,7 +27,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from solarr.compat.qualities import native_definition
-from solarr.quality import DEFAULT_PROFILE, QualityRegistry
+from solarr.quality.definitions import DEFAULT_PROFILE, QualityRegistry
 
 from .compat_library import (
     CapturedEpisode,

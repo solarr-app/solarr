@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 
 from .test_compat_quality_surface import _format_body
 

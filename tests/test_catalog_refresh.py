@@ -13,19 +13,20 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from solarr import library_writes
-from solarr.api import create_app
-from solarr.catalog_refresh import (
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.events import EventBus, TargetRefreshed
+from solarr.files.records import ItemFile
+from solarr.host import WriteCoordinator
+from solarr.library import writes as library_writes
+from solarr.library.catalog_refresh import (
     CATALOG_REFRESH_TASK,
     PASS_BUDGET,
     CatalogRefreshService,
     RefreshRefusedError,
     RefreshUnavailableError,
 )
-from solarr.events import EventBus, TargetRefreshed
-from solarr.files import ItemFile
-from solarr.host import WriteCoordinator
-from solarr.library_writes import LibraryWriteService, item_key_from_external_ids
+from solarr.library.writes import LibraryWriteService, item_key_from_external_ids
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -36,9 +37,8 @@ from solarr.media import (
     with_edited_aliases,
 )
 from solarr.media.presentation import TargetPresentation
-from solarr.plugins import ActivationError
-from solarr.quality import DEFAULT_PROFILE
-from solarr.routes.kernel import Runtime
+from solarr.plugins.registry import ActivationError
+from solarr.quality.definitions import DEFAULT_PROFILE
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import (
     ItemMonitoring,
@@ -723,7 +723,7 @@ def test_a_scheduled_pass_skips_what_upstream_skips_and_isolates_failures(
     assert result["skipped"] == 1
     assert result["failed"] == [f"tv/{ongoing.key}"]
     assert [key for key, _ in host.providers.asked] == ["tvdb"]
-    lines = [r.getMessage() for r in caplog.records if r.name == "solarr.catalog_refresh"]
+    lines = [r.getMessage() for r in caplog.records if r.name == "solarr.library.catalog_refresh"]
     assert lines[-1] == "catalog refresh refreshed 0 titles, 0 new items, 1 failed, 1 not due"
     assert any(line.startswith("could not refresh") for line in lines)
 

@@ -26,13 +26,17 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr import acquisition_import, cli, import_publication
-from solarr.api import create_app
-from solarr.download_clients import DownloadClientService
+from solarr import cli
+from solarr.acquisition.stalled_downloads import StalledDownloadConfiguration, StallEntry
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.events import DomainEvent, EventBus, ImportCompleted
-from solarr.files import ItemFile, ItemFilePart, header_of
-from solarr.import_publication import PlannedPart
-from solarr.library import TargetRemovalService
+from solarr.files import publication as import_publication
+from solarr.files.publication import PlannedPart
+from solarr.files.records import ItemFile, ItemFilePart, header_of
+from solarr.imports import placement as acquisition_import
+from solarr.imports.unit import UnitPlan
+from solarr.library.service import TargetRemovalService
 from solarr.media import (
     FileFacts,
     ImportLayout,
@@ -43,15 +47,13 @@ from solarr.media import (
     UnitCompleteness,
     UnitPart,
 )
-from solarr.media_info import MediaFacts
+from solarr.media.info import MediaFacts
+from solarr.plugins.download_clients import DownloadClientService
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportUnfinishedError
-from solarr.routes.kernel import Runtime
-from solarr.stalled_downloads import StalledDownloadConfiguration, StallEntry
 from solarr.storage.database import LibraryStore, create_library_engine
 from solarr.storage.file_organization import FileOrganizationStore
 from solarr.storage.files import ItemFileStore
 from solarr.storage.import_journal import ImportJournalStore, ManualInventory
-from solarr.unit_import import UnitPlan
 from solarr_cli.commands import _detached, _failed_outcomes
 from solarr_cli.output import as_text
 from solarr_parser import Revision

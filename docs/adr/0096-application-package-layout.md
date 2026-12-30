@@ -1,6 +1,6 @@
 # ADR-0096: one package per subject, in layers
 
-- Status: accepted; the checks are in place, the modules move next ([#130](https://github.com/solarr-app/solarr/issues/130))
+- Status: implemented ([#130](https://github.com/solarr-app/solarr/issues/130))
 - Date: 2026-12-30
 - Scope: the modules in `src/solarr/` and which of them may import which
 - Builds on: [ADR-0018](0018-server-plugin-host-before-prowlarr-sync.md) (modular

@@ -16,11 +16,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-from solarr.api import create_app
-from solarr.files import ItemFile
+from solarr.accounts.preferences import LIBRARY_FIELD_IDS
+from solarr.api.app import create_app
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
-from solarr.preferences import LIBRARY_FIELD_IDS
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.storage.metadata import StoredTargetMetadata
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataRating, MetadataResult

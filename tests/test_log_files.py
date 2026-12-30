@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.diagnostics import (
+from solarr.api.app import create_app
+from solarr.log_text import REMOVED
+from solarr.system.diagnostics import (
     DiagnosticLog,
     HeldRecords,
     LogFiles,
@@ -19,7 +20,6 @@ from solarr.diagnostics import (
     LogSettings,
     Redactor,
 )
-from solarr.log_text import REMOVED
 
 SECRET = "sk-9f8e7d6c5b4a"
 HEADERS = {"X-Api-Key": "api-secret"}
@@ -83,11 +83,11 @@ def test_the_debug_level_reaches_the_file_but_not_the_ring_buffer(
     # Upstream's split: the activity file never takes debug detail, so a
     # flood of it cannot rotate the history away.
     assert [line.split("|", 3)[1:] for line in _lines(files)] == [
-        ["Info", "diagnostics", "log level set to debug"],
-        ["Info", "diagnostics", "log level set to info"],
+        ["Info", "system.diagnostics", "log level set to debug"],
+        ["Info", "system.diagnostics", "log level set to info"],
     ]
     assert [line.split("|", 3)[1:] for line in _lines(files, "solarr.debug.txt")] == [
-        ["Info", "diagnostics", "log level set to debug"],
+        ["Info", "system.diagnostics", "log level set to debug"],
         ["Debug", "test_log_files", "release X rejected: wrong quality"],
     ]
     assert [entry.name for entry in files.files()] == ["solarr.txt", "solarr.debug.txt"]
@@ -134,7 +134,7 @@ def test_a_write_failure_after_startup_is_one_warning(files: LogFiles) -> None:
     finally:
         ring.detach()
 
-    assert [entry.message for entry in ring.page(component="diagnostics").items] == [
+    assert [entry.message for entry in ring.page(component="system.diagnostics").items] == [
         "log file writes are failing: OSError"
     ]
 
@@ -152,7 +152,7 @@ def test_a_directory_that_cannot_be_written_is_a_warning_not_a_failure(tmp_path:
         unwritable.detach()
         ring.detach()
 
-    (entry,) = ring.page(component="diagnostics").items
+    (entry,) = ring.page(component="system.diagnostics").items
     assert entry.message.startswith("log files are off: ")
     assert logging.getLogger("solarr").level != logging.DEBUG
 

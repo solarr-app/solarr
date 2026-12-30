@@ -37,7 +37,7 @@ from solarr.compat.vocabulary import (
     CompatProjection,
     validated,
 )
-from solarr.quality import VIDEO_DOMAIN
+from solarr.quality.definitions import VIDEO_DOMAIN
 from solarr.transaction import store_session
 
 from .schema import CompatResourceRow

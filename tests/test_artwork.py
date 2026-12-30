@@ -24,8 +24,8 @@ import pytest
 from anyio import to_thread
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.artwork import (
+from solarr.api.app import create_app
+from solarr.library.artwork import (
     ARTWORK_RETRY_SECONDS,
     MAX_ARTWORK_BYTES,
     Artwork,
@@ -36,9 +36,9 @@ from solarr.artwork import (
     PosterDirectory,
     urlopen_artwork,
 )
-from solarr.metadata import MetadataProviderService
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import HostPlugins, discover_metadata_providers
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.metadata import MetadataProviderService
+from solarr.plugins.registry import HostPlugins, discover_metadata_providers
 
 from .conftest import entry_point
 

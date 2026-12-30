@@ -7,10 +7,10 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Protocol, cast
 
-from solarr.download_clients import DownloadClientService
 from solarr.events import EventBus, ImportCompleted
-from solarr.indexers import IndexerService
-from solarr.profiles import CustomFormatService
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.indexers import IndexerService
+from solarr.policy.profiles import CustomFormatService
 from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_plugin_api import (
     ImportNotificationPayload,

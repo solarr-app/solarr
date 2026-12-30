@@ -22,7 +22,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.provisioning import (
+from solarr.plugins.provisioning import (
     IndexerProvisioning,
     IndexerRequest,
     NameInUse,

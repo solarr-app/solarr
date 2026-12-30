@@ -13,12 +13,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from solarr.api import create_app
-from solarr.api_models import DownloadTelemetryResponse
+from solarr.api.acquisitions.models import DownloadTelemetryResponse
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import LibraryTarget
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import create_library_engine
 from solarr_plugin_api import (

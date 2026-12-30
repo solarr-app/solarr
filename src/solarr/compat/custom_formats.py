@@ -37,8 +37,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.formats import CustomFormat, Specification
-from solarr.profiles import CustomFormatService, NameTaken, name_slug
+from solarr.policy.formats import CustomFormat, Specification
+from solarr.policy.profiles import CustomFormatService, NameTaken, name_slug
 from solarr.storage.projection import CompatResourceStore
 
 from .kernel import (

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, event
 
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import (
     AudiobookEdition,
     AudiobookRecord,

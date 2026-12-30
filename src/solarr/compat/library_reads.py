@@ -32,14 +32,15 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.files import ItemFile
-from solarr.library import LibraryDetailService, RootFolderService
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.files.records import ItemFile
+from solarr.library.media_analysis import MediaAnalysisService
+from solarr.library.service import LibraryDetailService, RootFolderService
 from solarr.media import LibraryTarget, MovieRecord, TvRecord
+from solarr.media.info import MediaFacts
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, movie_available
-from solarr.media_analysis import MediaAnalysisService
-from solarr.media_info import MediaFacts
-from solarr.profiles import QualityProfileService
-from solarr.quality import QualityProfile
+from solarr.policy.profiles import QualityProfileService
+from solarr.quality.definitions import QualityProfile
 from solarr.storage.database import LibraryStore
 from solarr.storage.details import TargetDetails
 from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
@@ -55,7 +56,6 @@ from solarr.storage.projection import (
     native_target_key,
 )
 from solarr.storage.tags import CompatibilityTagStore
-from solarr.upgrades import ItemFileService
 from solarr_parser import parse_release_group
 from solarr_plugin_api import EpisodeMetadata
 

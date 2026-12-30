@@ -19,8 +19,10 @@ from time import monotonic, sleep
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from solarr.accounts import RequestAllowance
+from solarr.accounts.service import RequestAllowance
+from solarr.acquisition.search_operations import SearchBusyError
 from solarr.events import TargetAdded, TargetMonitoringChanged
+from solarr.library.media_types import MediaTypeRegistry
 from solarr.media import (
     AudiobookEdition,
     LibraryTarget,
@@ -28,18 +30,14 @@ from solarr.media import (
     MinimumAvailability,
     MovieEdition,
 )
-from solarr.media_types import MediaTypeRegistry
-from solarr.plugins import (
-    ActivationError,
-)
+from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.request_identity import HeldTitleFinder
-from solarr.search_operations import SearchBusyError
+from solarr.requests.identity import HeldTitleFinder
+from solarr.requests.service import Remaining, RequestRefused
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import LibraryStore
 from solarr.storage.details import TargetDetailStore
 from solarr.storage.requests import NewRequest, RequestStore, TitleRequest
-from solarr.title_requests import Remaining, RequestRefused
 from solarr_plugin_api import (
     MetadataIdentifier,
     MetadataKind,
@@ -70,7 +68,7 @@ def host(tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch)
 def test_a_new_movie_series_or_book_is_added_monitored_and_searched(
     host: Host, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, "solarr.title_requests")
+    caplog.set_level(logging.INFO, "solarr.requests.service")
     user, token = host.person()
     show = a_show()
     season = host.seasons(show)
@@ -551,7 +549,7 @@ def test_every_refusal_reads_the_same_and_leaves_nothing(
     if name != "source has nothing":
         SOURCE.titles[identifier] = case.result
     before = host.library_state()
-    caplog.set_level(logging.INFO, "solarr.title_requests")
+    caplog.set_level(logging.INFO, "solarr.requests.service")
     caplog.clear()
 
     with pytest.raises(RequestRefused) as refusal:
@@ -560,7 +558,7 @@ def test_every_refusal_reads_the_same_and_leaves_nothing(
     assert (str(refusal.value), refusal.value.left) == ("not_requestable", None)
     assert host.library_state() == before
     assert host.searches == []
-    (line,) = [r for r in caplog.records if r.name == "solarr.title_requests"]
+    (line,) = [r for r in caplog.records if r.name == "solarr.requests.service"]
     assert line.levelno == logging.INFO
     assert case.reason in line.getMessage()
 
@@ -799,11 +797,11 @@ def test_only_an_unexpected_failure_to_resolve_is_logged_as_an_error(
 
     monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)
     _, token = host.person()
-    caplog.set_level(logging.INFO, "solarr.title_requests")
+    caplog.set_level(logging.INFO, "solarr.requests.service")
 
     assert host.refused(token, a_film()).code == "not_requestable"
 
-    lines = [r for r in caplog.records if r.name == "solarr.title_requests"]
+    lines = [r for r in caplog.records if r.name == "solarr.requests.service"]
     errors = [r for r in lines if r.levelno >= logging.ERROR]
     assert [r.levelno for r in lines if r not in errors] == [logging.INFO]
     assert len(errors) == unexpected

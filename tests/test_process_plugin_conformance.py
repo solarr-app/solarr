@@ -8,8 +8,8 @@ from typing import cast
 
 import pytest
 
-from solarr.plugin_channel import Generation, ProcessPluginChannel
-from solarr.plugins import HostPlugins
+from solarr.plugins.channel import Generation, ProcessPluginChannel
+from solarr.plugins.registry import HostPlugins
 from solarr_plugin_api import (
     ActivitySnapshot,
     DownloadHandle,

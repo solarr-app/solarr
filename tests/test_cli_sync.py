@@ -22,11 +22,11 @@ import pytest
 
 import solarr
 from solarr import cli
-from solarr.accounts import username_key
-from solarr.api import create_app
-from solarr.formats import SpecificationKind
-from solarr.media_types import BUILTIN_OWNERS
-from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
+from solarr.accounts.service import username_key
+from solarr.api.app import create_app
+from solarr.library.media_types import BUILTIN_OWNERS
+from solarr.policy.formats import SpecificationKind
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.queue import AcquisitionState
 from solarr_cli import server
 from solarr_cli.bodies import SPECIFICATION_KINDS

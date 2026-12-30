@@ -16,7 +16,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 from urllib.parse import quote, quote_plus
 
-from solarr.plugin_discovery import (
+from solarr.plugins.discovery import (
     FactoryReference,
     InspectedPlugin,
     importable_name,
@@ -38,7 +38,7 @@ from solarr_plugin_api import (
 )
 
 if TYPE_CHECKING:
-    from solarr.plugin_channel import PluginChannel
+    from solarr.plugins.channel import PluginChannel
 
 
 INDEXER_ENTRY_POINT_GROUP = "solarr.indexers"
@@ -411,7 +411,7 @@ def _installed_failures(folders: tuple[Path, ...]) -> dict[_Inspection, BaseExce
 
 
 def _host_channel() -> PluginChannel:
-    from solarr.plugin_channel import HostPluginChannel
+    from solarr.plugins.channel import HostPluginChannel
 
     return HostPluginChannel()
 

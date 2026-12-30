@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Engine, func, select
 
-from solarr.accounts import RequestAllowance
+from solarr.accounts.service import RequestAllowance
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 from solarr_plugin_api import MetadataIdentifier

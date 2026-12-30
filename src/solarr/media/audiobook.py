@@ -9,10 +9,10 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 
-from solarr.acquisition_content import TransferNotVisible
 from solarr.managed_paths import STAGED_SUFFIX_BYTES
-from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
-from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
+from solarr.media.acquisition_content import TransferNotVisible
+from solarr.media.info import VIDEO_SUFFIXES, MediaFacts
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Language, Revision, normalize_title, parse_languages
 from solarr_plugin_api import (
     SEARCH_KIND_AUDIOBOOK,

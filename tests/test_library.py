@@ -15,9 +15,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService
+from solarr.library.service import LibraryDetailService, RootFolderService
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TvRecord
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore

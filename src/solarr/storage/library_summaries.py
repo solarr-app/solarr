@@ -12,8 +12,8 @@ from sqlalchemy import ColumnElement, Engine, case, delete, exists, func, insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from solarr.files import ItemFile, sizes_by_path
-from solarr.library_search import library_match_rank
+from solarr.files.records import ItemFile, sizes_by_path
+from solarr.library.search import library_match_rank
 from solarr.media import (
     LibraryFactsModule,
     LibraryTarget,
@@ -21,7 +21,7 @@ from solarr.media import (
     TargetPresentation,
     WantedScopedModule,
 )
-from solarr.quality import DEFAULT_PROFILE, QualityProfile
+from solarr.quality.definitions import DEFAULT_PROFILE, QualityProfile
 from solarr.transaction import acquire_write_lock, holds_uncommitted, store_session
 from solarr_plugin_api import MetadataResult
 

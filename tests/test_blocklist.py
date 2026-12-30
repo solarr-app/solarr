@@ -25,8 +25,7 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.blocklist import (
+from solarr.acquisition.blocklist import (
     BLOCK_NOT_SAVED,
     CLIENT_KEPT_TRANSFER,
     LIVE_TRANSFER,
@@ -39,10 +38,11 @@ from solarr.blocklist import (
     matching_entry,
     same_release,
 )
+from solarr.api.app import create_app
 from solarr.compat import library_reads
 from solarr.media import LibraryTarget
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import ActivationError
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionState
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, Release
 

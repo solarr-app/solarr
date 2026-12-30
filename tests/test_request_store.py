@@ -13,13 +13,14 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
-from solarr.accounts import AccountService, RequestAllowance
+from solarr.accounts.service import AccountService, RequestAllowance
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
-from solarr.library_writes import LibraryWriteService
+from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.writes import LibraryWriteService
 from solarr.media import LibraryTarget
-from solarr.profiles import QualityProfileService
-from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
+from solarr.policy.profiles import QualityProfileService
+from solarr.quality.definitions import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
@@ -27,7 +28,6 @@ from solarr.storage.files import ItemFileStore
 from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.quality import QualityProfileStore
 from solarr.storage.requests import NewRequest, RequestStore
-from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataIdentifier,

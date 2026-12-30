@@ -12,9 +12,18 @@ Sonarr/Radarr compatibility transports call shared application modules.
 Transports do not call each other through loopback HTTP. FastAPI, Starlette,
 CLI and ORM values stop at their owning adapters (ADR-0018).
 
-The application's modules are moving into one package per subject, in layers that
-import only downwards. [ADR-0096](adr/0096-application-package-layout.md) has the
-layers and where each module goes; `tests/test_architecture.py` enforces them.
+The application in `src/solarr/` is structured into one package per subject across
+ten downward-only layers (`quality/`, `accounts/` → `media/` → `files/` → `policy/`
+→ `plugins/` → `system/` → `acquisition/` → `imports/`, `library/` → `requests/`,
+`compat/` → `api/`). `storage/` is an adapter outside the layers (never importing
+`plugins/`, `imports/`, `requests/`, `compat/` past `vocabulary`, or `api/`),
+`builtins/` imports nothing from the application, and the top level holds only entry
+points (`cli.py`, `server.py`, `tracer.py`) and cross-layer shared modules. Inside
+`api/`, `app.py`, `services.py`, `lifespan.py`, and `http/` own composition and HTTP
+concerns, and each native API subject keeps its routes, response models, and payload
+projections together. Packages keep `__init__.py` free of re-exports (except `host/`
+and `media/`). [ADR-0096](adr/0096-application-package-layout.md) records the rules;
+`tests/test_architecture.py` enforces them.
 
 Compatibility adapters preserve upstream behavior within qualified surfaces,
 including authentication, error, casing and pagination quirks. Durable integer

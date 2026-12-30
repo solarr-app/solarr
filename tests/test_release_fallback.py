@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from solarr.acquisition import MAX_FAILED_LINKS
+from solarr.acquisition.search_operations import SearchOperationCoordinator
+from solarr.acquisition.service import MAX_FAILED_LINKS
 from solarr.host import WriteCoordinator
-from solarr.jobs import JobService
 from solarr.media import LibraryTarget
-from solarr.plugin_channel import ScriptedCall
+from solarr.plugins.channel import ScriptedCall
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,
@@ -23,10 +23,10 @@ from solarr.queue import (
     RejectionCategory,
     SearchFailure,
 )
-from solarr.search_operations import SearchOperationCoordinator
 from solarr.storage.database import create_library_engine
 from solarr.storage.jobs import JobStore
 from solarr.storage.search_operations import SearchOperationStore
+from solarr.system.jobs import JobService
 from solarr_plugin_api import DownloadHandle, DownloadRequest, Release, ReleaseFetchError
 from tests.test_acquisition import Pipeline, Seams, _build_pipeline
 from tests.test_search_outcomes import _only, _operations

@@ -16,9 +16,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 import solarr
-from solarr import diagnostics
-from solarr.api import create_app
-from solarr.diagnostics import (
+from solarr.api.app import create_app
+from solarr.host import WriteCoordinator
+from solarr.log_text import REMOVED
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.lifecycle import InstanceStatus
+from solarr.plugins.registry import PluginDiagnostic, discover_indexers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system import diagnostics
+from solarr.system.diagnostics import (
     CheckCategory,
     CheckResult,
     CheckStatus,
@@ -31,16 +40,7 @@ from solarr.diagnostics import (
     Redactor,
     _log_run,
 )
-from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.jobs import JobService, JobState
-from solarr.lifecycle import InstanceStatus
-from solarr.log_text import REMOVED
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import PluginDiagnostic, discover_indexers
-from solarr.storage.database import create_library_engine, migrate
-from solarr.storage.jobs import JobStore
-from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system.jobs import JobService, JobState
 from solarr_plugin_api import INDEXER_KIND, ProbeResult
 
 SECRET = "sk-9f8e7d6c5b4a"
@@ -489,7 +489,7 @@ def test_health_problems_are_written_to_the_diagnostic_log(tmp_path: Path) -> No
     finally:
         log.detach()
 
-    entries = log.page(component="diagnostics").items
+    entries = log.page(component="system.diagnostics").items
     assert any(entry.level is EntryLevel.ERROR and "Refusing" in entry.message for entry in entries)
     assert any("health checks finished" in entry.message for entry in entries)
     assert all(SECRET not in entry.message for entry in entries)
@@ -508,7 +508,7 @@ def test_health_runs_log_transitions_and_count_distinct_faults(tmp_path: Path) -
         indexers.add(key, lambda: answer, name="Torrent Downloads")
 
     def lines() -> list[tuple[EntryLevel, str]]:
-        entries = reversed(log.page(component="diagnostics", page_size=100).items)
+        entries = reversed(log.page(component="system.diagnostics", page_size=100).items)
         return [(entry.level, entry.message) for entry in entries]
 
     def run_once() -> list[tuple[EntryLevel, str]]:
@@ -677,7 +677,7 @@ def test_http_health_run_and_entries_never_expose_credentials(tmp_path: Path) ->
     assert entries.status_code == 200
     page = entries.json()
     assert page["total"] >= 1 and page["capacity"] == 1000
-    assert "diagnostics" in page["components"]
+    assert "system.diagnostics" in page["components"]
     assert all(item["level"] == "error" for item in page["items"])
     assert oversized.status_code == 422 and bad_level.status_code == 422
     for body in (report, page):
@@ -1015,7 +1015,7 @@ def test_http_host_status_states_version_start_data_directory_and_disks(tmp_path
 
 @pytest.mark.parametrize("race", [False, True])
 def test_starting_plugin_is_unknown_without_provider_failure(tmp_path: Path, race: bool) -> None:
-    from solarr.plugin_channel import PluginStarting
+    from solarr.plugins.channel import PluginStarting
 
     providers = FakeProviders()
     calls: list[str] = []

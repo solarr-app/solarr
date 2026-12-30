@@ -11,9 +11,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from solarr.jobs import TERMINAL_JOB_STATES, JobState
-from solarr.media import LibraryTarget
-from solarr.search_operations import (
+from solarr.acquisition.search_operations import (
     ACTIVE_PHASES,
     DISPATCHED_PHASES,
     PHASE_TRANSITIONS,
@@ -23,6 +21,8 @@ from solarr.search_operations import (
     SearchPhase,
     phases_into,
 )
+from solarr.media import LibraryTarget
+from solarr.system.jobs import TERMINAL_JOB_STATES, JobState
 from solarr.transaction import store_session
 
 from .jobs import UNFINISHED_JOB_STATES, end_job

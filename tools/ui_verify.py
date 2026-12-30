@@ -394,7 +394,7 @@ def _start_host(
     # host stops, so a stop is never held until the kill.
     program = (
         "import os; from pathlib import Path; from uvicorn import Config; "
-        "from solarr.api import create_app; from solarr.server import HostServer; "
+        "from solarr.api.app import create_app; from solarr.server import HostServer; "
         "app = create_app(Path(os.environ['UI_VERIFY_DATABASE']), "
         "os.environ['UI_VERIFY_API_KEY'], library_root=Path(os.environ['UI_VERIFY_LIBRARY']), "
         "frontend_root=Path(os.environ['UI_VERIFY_FRONTEND'])); "

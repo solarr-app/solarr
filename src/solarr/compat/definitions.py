@@ -24,8 +24,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.profiles import QualitySizeService, SizeTable
-from solarr.quality import QualityRegistry
+from solarr.policy.profiles import QualitySizeService, SizeTable
+from solarr.quality.definitions import QualityRegistry
 from solarr.storage.quality_sizes import QualitySize
 
 from .kernel import (

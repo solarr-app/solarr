@@ -537,11 +537,11 @@ def test_only_the_composition_root_reaches_into_compat_past_the_vocabulary() -> 
     The composition root is the exception, and it is derived rather than listed.
     Mounting the transports onto the app is exactly the job of the outermost
     layer, and what makes a module outermost is that the application does not
-    depend on it: ``api.py`` is imported only by ``cli.py``, and ``cli.py`` by
+    depend on it: ``api/app.py`` is imported only by ``cli.py``, and ``cli.py`` by
     nothing at all, so no import of theirs can be reached from inside compat and
     none of them can close a cycle. A module core depends on fails that test by
     construction, and an allow-list of names cannot go stale because there is
-    none — the day something core imports ``api.py``, it stops being the root
+    none — the day something core imports ``api/app.py``, it stops being the root
     and its compat imports are reported here.
     """
 
@@ -660,7 +660,7 @@ def test_the_emulated_versions_are_the_same_everywhere() -> None:
 def test_media_package_never_imports_host_composition_services() -> None:
     """``solarr.media`` stays a pure seam free of discovery/write/registry cycles."""
 
-    forbidden = ("solarr.discovery", "solarr.library_writes", "solarr.media_types")
+    forbidden = ("solarr.library.discovery", "solarr.library.writes", "solarr.library.media_types")
     media_root = APPLICATION_ROOT / "media"
     violations: dict[str, list[str]] = {}
     for path in sorted(media_root.rglob("*.py")):
@@ -690,106 +690,6 @@ LAYERS: Mapping[str, int] = {
     "requests": 9,
     "compat": 9,
     "api": 10,
-}
-
-# Where each top-level module that has not moved yet will go. The pull request that
-# moves one removes it here. A module named like its package needs no entry.
-NOT_MOVED: Mapping[str, frozenset[str]] = {
-    "quality": frozenset({"languages", "sizes"}),
-    "accounts": frozenset({"preferences"}),
-    "media": frozenset({"acquisition_content", "media_info"}),
-    "files": frozenset({"import_publication", "item_state", "library_folders", "subtitle_files"}),
-    "policy": frozenset({"decision", "formats", "profiles", "release_order", "season_packs"}),
-    "plugins": frozenset(
-        {
-            "adapter_deadlines",
-            "configuration_upgrade",
-            "default_sources",
-            "download_clients",
-            "indexers",
-            "lifecycle",
-            "managed_plugins",
-            "media_servers",
-            "metadata",
-            "notifications",
-            "plugin_channel",
-            "plugin_discovery",
-            "plugin_results",
-            "plugin_runtime",
-            "provider_status",
-            "provisioning",
-        }
-    ),
-    "system": frozenset({"diagnostics", "jobs", "scheduler", "update_check"}),
-    "acquisition": frozenset(
-        {
-            "acquisition_contract",
-            "acquisition_judging",
-            "acquisition_monitor",
-            "availability",
-            "blocklist",
-            "completed_downloads",
-            "rejection_retention",
-            "repairs",
-            "rss_sync",
-            "search_operations",
-            "search_sweep",
-            "search_verdict",
-            "stalled_downloads",
-            "unused_transfers",
-            "upgrades",
-        }
-    ),
-    "imports": frozenset(
-        {
-            "acquisition_import",
-            "acquisition_removal",
-            "import_proof",
-            "manual_import",
-            "unit_import",
-        }
-    ),
-    "library": frozenset(
-        {
-            "activity",
-            "artwork",
-            "catalog_refresh",
-            "catalog_repair",
-            "cleanup",
-            "discovery",
-            "file_organization",
-            "library_removals",
-            "library_search",
-            "library_writes",
-            "media_analysis",
-            "media_types",
-            "missing_files",
-            "naming",
-            "readmodel",
-            "scene_numbering",
-        }
-    ),
-    "requests": frozenset(
-        {
-            "request_browsing",
-            "request_identity",
-            "request_settings",
-            "request_status",
-            "title_requests",
-        }
-    ),
-    "api": frozenset(
-        {
-            "api_models",
-            "body_limit",
-            "compression",
-            "directory_listing",
-            "frontend_cache",
-            "import_notifications",
-            "native",
-            "routes",
-        }
-    ),
 }
 
 ENTRY_POINTS = frozenset({"cli", "server", "tracer"})
@@ -842,13 +742,9 @@ def _runtime_imports(source: str, package: str) -> tuple[_Import, ...]:
 
 
 def _owner_of(module: str) -> str:
-    """The package this module is in, or will be in; its own name when it has none."""
+    """The top-level package or shared module name inside ``solarr``."""
 
-    top = module.split(".")[1] if "." in module else ""
-    for package, waiting in NOT_MOVED.items():
-        if top in waiting:
-            return package
-    return top
+    return module.split(".")[1] if "." in module else ""
 
 
 def _may_import(importer: str, imported: str) -> bool:
@@ -909,11 +805,8 @@ def _import_cycle(imports: Mapping[str, Collection[str]]) -> tuple[str, ...]:
 def test_every_application_module_has_a_place_in_the_layout() -> None:
     placed = set(LAYERS) | set(SHARED) | ENTRY_POINTS | {"storage", "builtins"}
     modules = {_module_of(path) for path in _application_sources()}
-    tops = {module.split(".")[1] for module in modules if "." in module}
 
     assert {module for module in modules if _owner_of(module) not in placed} == set()
-    # A module that moved must leave the list, or a new one of that name is misjudged.
-    assert {name for waiting in NOT_MOVED.values() for name in waiting} - tops == set()
 
 
 def test_application_packages_import_only_from_lower_layers() -> None:
@@ -935,27 +828,27 @@ def test_application_packages_import_only_from_lower_layers() -> None:
 
 def test_the_layer_gate_rejects_each_kind_of_wrong_import() -> None:
     allowed = (
-        ("solarr.api", "solarr.compat.writes"),
-        ("solarr.library_writes", "solarr.upgrades"),
-        ("solarr.blocklist", "solarr.storage.blocklist"),
-        ("solarr.storage.blocklist", "solarr.blocklist"),
+        ("solarr.api.app", "solarr.compat.writes"),
+        ("solarr.library.writes", "solarr.acquisition.upgrades"),
+        ("solarr.acquisition.blocklist", "solarr.storage.blocklist"),
+        ("solarr.storage.blocklist", "solarr.acquisition.blocklist"),
         ("solarr.storage.projection", VOCABULARY),
         ("solarr.queue", "solarr.media"),
-        ("solarr.cli", "solarr.api"),
+        ("solarr.cli", "solarr.api.app"),
     )
     refused = (
-        ("solarr.diagnostics", "solarr.api"),
-        ("solarr.manual_import", "solarr.library"),
+        ("solarr.system.diagnostics", "solarr.api.app"),
+        ("solarr.imports.manual", "solarr.library.service"),
         ("solarr.media.tv", "solarr.storage"),
-        ("solarr.accounts", "solarr.events"),
+        ("solarr.accounts.service", "solarr.events"),
         ("solarr.storage.jobs", "solarr.plugins.registry"),
         ("solarr.storage.projection", "solarr.compat.kernel"),
         ("solarr.transaction", "solarr.storage"),
         ("solarr.transaction", "solarr.events"),
         ("solarr.media_kinds", "solarr.media"),
         ("solarr.builtins.tmdb", VOCABULARY),
-        ("solarr.library", "solarr.cli"),
-        ("solarr.library", "solarr.builtins.tmdb"),
+        ("solarr.library.service", "solarr.cli"),
+        ("solarr.library.service", "solarr.builtins.tmdb"),
     )
 
     # A name that no longer has a place would be refused for that reason alone.
@@ -983,14 +876,13 @@ def test_packages_do_not_reexport_their_modules() -> None:
     """A re-export makes importing one module of a package load all of them (ADR-0096)."""
 
     keeps_exports = {"__init__.py", "host/__init__.py", "media/__init__.py"}
-    not_emptied = {"plugins/__init__.py"}
     importing = {
         _relative(path)
         for path in _application_sources()
         if path.name == "__init__.py" and _runtime_imports(path.read_text(), _package_of(path))
     }
 
-    assert importing == keeps_exports | not_emptied
+    assert importing == keeps_exports
 
 
 def test_the_cycle_gate_counts_another_packages_init_but_not_its_own() -> None:
@@ -1000,6 +892,41 @@ def test_the_cycle_gate_counts_another_packages_init_but_not_its_own() -> None:
     assert _import_cycle({**reexporting, "a.one": ["a.two"], "b.leaf": ["a.one"]}) != ()
     # b.leaf needs nothing of a, but importing it runs b, which does.
     assert _import_cycle({**reexporting, "a.one": ["b.leaf"], "b": ["a.one"]}) != ()
+
+
+def test_api_subjects_do_not_import_another_subjects_routes() -> None:
+    """A native API subject may share models or payloads, never another's routes (ADR-0096)."""
+
+    api_root = APPLICATION_ROOT / "api"
+    infrastructure = frozenset(
+        {"app", "contract", "http", "kernel", "lifespan", "notifications", "services", "shared"}
+    )
+    route_modules = {
+        _module_of(path)
+        for path in api_root.rglob("*.py")
+        if path.name != "__init__.py"
+        and (
+            path.name == "routes.py"
+            or (path.parent == api_root and path.stem not in infrastructure)
+        )
+    }
+    assert route_modules
+
+    violations: dict[str, list[str]] = {}
+    for path in sorted(api_root.rglob("*.py")):
+        module = _module_of(path)
+        rel = path.relative_to(api_root)
+        if rel.parts[0].removesuffix(".py") in infrastructure or path.name == "__init__.py":
+            continue
+        bad = [
+            f"line {one.line}: {one.name}"
+            for one in _runtime_imports(path.read_text(), _package_of(path))
+            if (target := _module_named(one.name, route_modules)) and target != module
+        ]
+        if bad:
+            violations[_relative(path)] = bad
+
+    assert violations == {}
 
 
 def test_the_import_reader_separates_what_runs_at_import() -> None:

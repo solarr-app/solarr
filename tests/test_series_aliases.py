@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.media import LibraryTarget, TitleAlias
 from solarr.storage.database import LibraryStore
 

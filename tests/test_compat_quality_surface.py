@@ -28,11 +28,11 @@ from typing import Any, cast
 import pytest
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.qualities import QualityGroupLayout, layout, native_definition, rows, surfaces
 from solarr.host import WriteCoordinator
-from solarr.profiles import CustomFormatService, NameTaken
-from solarr.quality import QualityRegistry
+from solarr.policy.profiles import CustomFormatService, NameTaken
+from solarr.quality.definitions import QualityRegistry
 from solarr.storage.database import create_library_engine
 from solarr.storage.formats import CustomFormatStore
 
@@ -1056,7 +1056,7 @@ def test_reordering_a_shared_formats_conditions_forks_nothing(client: TestClient
 def test_non_video_quality_profile_does_not_project_to_sonarr_or_radarr(
     client: TestClient, database: Path
 ) -> None:
-    from solarr.quality import QualityGroup, QualityProfile
+    from solarr.quality.definitions import QualityGroup, QualityProfile
     from solarr.storage.quality import QualityProfileStore
 
     _profile(client, "video-hd", [["webdl-1080p"]])
@@ -1089,18 +1089,18 @@ def test_non_video_quality_profile_does_not_project_to_sonarr_or_radarr(
 def test_upstream_importer_does_not_recover_non_video_quality_profile(
     tmp_path: Path,
 ) -> None:
+    from solarr.acquisition.upgrades import ItemFileService
     from solarr.compat.importers import SONARR, UpstreamImporter
-    from solarr.library import LibraryDetailService, RootFolderService
-    from solarr.naming import NamingService
-    from solarr.profiles import QualityProfileService
-    from solarr.quality import QualityGroup, QualityProfile
+    from solarr.library.naming import NamingService
+    from solarr.library.service import LibraryDetailService, RootFolderService
+    from solarr.policy.profiles import QualityProfileService
+    from solarr.quality.definitions import QualityGroup, QualityProfile
     from solarr.storage.database import LibraryStore, migrate
     from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
     from solarr.storage.folders import RootFolderStore
     from solarr.storage.imports import ImportMappingStore
     from solarr.storage.naming import NamingSettingsStore
     from solarr.storage.quality import QualityProfileStore
-    from solarr.upgrades import ItemFileService
 
     database = tmp_path / "library.db"
     migrate(database)

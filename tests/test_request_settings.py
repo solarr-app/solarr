@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from solarr.quality import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN, QualityCatalog
-from solarr.request_settings import RequestDefaults, RequestDefaultSettings
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN, QualityCatalog
+from solarr.requests.settings import RequestDefaults, RequestDefaultSettings
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.host_settings import HostSettingsStore

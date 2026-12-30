@@ -14,7 +14,7 @@ from solarr_parser import ParsedRelease
 from .reader import ReleaseReader, ReleaseReading, require_video_detail
 
 if TYPE_CHECKING:
-    from solarr.media_info import MediaFacts
+    from solarr.media.info import MediaFacts
 
     from .content import ImportUnit
 

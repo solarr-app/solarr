@@ -17,9 +17,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 import solarr.storage.database
-from solarr.api import create_app
-from solarr.decision import DecisionPolicy
-from solarr.formats import (
+from solarr.api.app import create_app
+from solarr.host import WriteCoordinator
+from solarr.media import LibraryTarget
+from solarr.media.reader import ReleaseReading
+from solarr.policy.decision import DecisionPolicy
+from solarr.policy.formats import (
     CustomFormat,
     ReleaseContext,
     SourceSpecification,
@@ -27,11 +30,8 @@ from solarr.formats import (
     evaluate,
     specification,
 )
-from solarr.host import WriteCoordinator
-from solarr.media import LibraryTarget
-from solarr.media.reader import ReleaseReading
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import QualityGroup, QualityProfile, QualityRegistry
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.formats import CustomFormatStore
 from solarr.storage.projection import CompatResourceStore

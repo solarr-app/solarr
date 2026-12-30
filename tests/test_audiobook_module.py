@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from solarr.acquisition_contract import HostMediaModule
+from solarr.acquisition.contract import HostMediaModule
 from solarr.managed_paths import staged_name
 from solarr.media import (
     AUDIO_SUFFIXES,
@@ -36,13 +36,13 @@ from solarr.media import (
 )
 from solarr.media._naming import resolve_values
 from solarr.media.audiobook import AudiobookReading
-from solarr.media_info import (
+from solarr.media.info import (
     AudioTrack,
     FfprobeReader,
     MediaFacts,
     VideoTrack,
 )
-from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr.storage.schema import AudiobookTargetRow
 from solarr_parser import Revision
 from solarr_plugin_api import (

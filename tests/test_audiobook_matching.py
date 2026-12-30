@@ -10,8 +10,9 @@ from typing import cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.availability import AvailabilityGate
+from solarr.acquisition.availability import AvailabilityGate
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import (
     AudiobookEdition,
     AudiobookModule,
@@ -24,7 +25,6 @@ from solarr.media import (
     MovieModule,
     MovieRecord,
 )
-from solarr.routes.kernel import Runtime
 from solarr_plugin_api import Release
 
 from . import test_audiobook_host as host

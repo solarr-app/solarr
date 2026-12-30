@@ -36,10 +36,10 @@ from typing import Protocol, cast
 
 from starlette.requests import Request
 
-from solarr.acquisition import AcquisitionService
-from solarr.download_clients import DownloadClientService
-from solarr.indexers import IndexerService
+from solarr.acquisition.service import AcquisitionService
 from solarr.media import LibraryTarget
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.indexers import IndexerService
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_parser import Revision, parse

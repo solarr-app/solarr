@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.media import ClaimCoordinator, EpisodeRecord, LibraryTarget, MediaItem
 from solarr.media.tv import SceneNumber, TitleAlias, TvModule, TvRecord
 from solarr.storage.database import LibraryStore, migrate

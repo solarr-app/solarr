@@ -13,8 +13,8 @@ from typing import override
 
 import pytest
 
-from solarr.managed_plugins import sources
-from solarr.managed_plugins.sources import (
+from solarr.plugins.managed import sources
+from solarr.plugins.managed.sources import (
     Source,
     SourceError,
     child_environment,

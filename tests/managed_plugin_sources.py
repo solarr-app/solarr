@@ -20,8 +20,8 @@ from zipfile import ZipFile
 
 from packaging.utils import parse_wheel_filename
 
-from solarr.managed_plugins.records import Install, folder_name
-from solarr.managed_plugins.sources import parse_source, select
+from solarr.plugins.managed.records import Install, folder_name
+from solarr.plugins.managed.sources import parse_source, select
 
 THIS_PYTHON = f"cp{sys.version_info.major}{sys.version_info.minor}"
 #: A Python version other than the one running the tests.

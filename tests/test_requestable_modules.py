@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from solarr.library_writes import item_key_from_external_ids
+from solarr.library.writes import item_key_from_external_ids
 from solarr.media import (
     AudiobookEdition,
     AudiobookModule,

@@ -20,8 +20,7 @@ from sqlalchemy import Engine, event, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from solarr.file_organization import ManagedLocation, OrganizationEntry
-from solarr.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.library.file_organization import ManagedLocation, OrganizationEntry
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -30,7 +29,8 @@ from solarr.media import (
     MovieRecord,
     TvRecord,
 )
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate

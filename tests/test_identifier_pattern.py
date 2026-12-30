@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from solarr.library_writes import item_key_from_external_ids, target_key_from_external_ids
+from solarr.library.writes import item_key_from_external_ids, target_key_from_external_ids
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult
 
 REPOSITORY = Path(__file__).resolve().parents[1]

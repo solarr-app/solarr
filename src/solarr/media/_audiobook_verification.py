@@ -11,9 +11,9 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from itertools import groupby, pairwise
 from pathlib import Path
 
-from solarr.languages import original_language
-from solarr.media_info import MediaFacts
-from solarr.quality import AUDIOBOOK_DEFINITIONS, grade_audio_facts
+from solarr.media.info import MediaFacts
+from solarr.quality.definitions import AUDIOBOOK_DEFINITIONS, grade_audio_facts
+from solarr.quality.languages import original_language
 
 from ._audiobook_files import (
     DISC_FOLDER_RE,

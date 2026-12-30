@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from solarr.acquisition_import import UNREADABLE_SETTLE
-from solarr.files import ItemFile
-from solarr.media_info import MediaFacts, UnreadableVideo
+from solarr.files.records import ItemFile
+from solarr.imports.placement import UNREADABLE_SETTLE
+from solarr.media.info import MediaFacts, UnreadableVideo
 from solarr.queue import AcquisitionState
 
 from .test_acquisition import Pipeline, Seams

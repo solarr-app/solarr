@@ -18,10 +18,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr import __version__
-from solarr.acquisition_monitor import AcquisitionMonitor
-from solarr.activity import ActivityLog
-from solarr.api import create_app
-from solarr.diagnostics import DiagnosticEntry, DiagnosticLog, EntryLevel, Redactor
+from solarr.acquisition.monitor import AcquisitionMonitor
+from solarr.api.app import create_app
 from solarr.events import (
     AcquisitionGrabbed,
     EventBus,
@@ -31,7 +29,7 @@ from solarr.events import (
     TargetRemoved,
 )
 from solarr.host import WriteCoordinator
-from solarr.jobs import Job, JobService, JobState
+from solarr.library.activity import ActivityLog
 from solarr.log_text import REMOVED
 from solarr.media import (
     EpisodeRecord,
@@ -45,6 +43,8 @@ from solarr.media import (
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
+from solarr.system.diagnostics import DiagnosticEntry, DiagnosticLog, EntryLevel, Redactor
+from solarr.system.jobs import Job, JobService, JobState
 from solarr_plugin_api import Release
 
 from .conftest import presented
@@ -120,11 +120,11 @@ def test_grabs_and_imports_are_logged_with_their_release_and_target(log: Diagnos
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == [
+    assert _messages(log, "library.activity") == [
         "grabbed Arrival.2016.1080p.BluRay-GRP for Arrival (indexer controlled, client client)",
         "imported an upgrade Show.Name.S01E02.720p.HDTV-GRP for Show Name S01E02",
     ]
-    assert all(entry.level is EntryLevel.INFO for entry in _entries(log, "activity"))
+    assert all(entry.level is EntryLevel.INFO for entry in _entries(log, "library.activity"))
 
 
 def test_a_grab_names_its_indexer_and_client_as_configured(log: DiagnosticLog) -> None:
@@ -146,7 +146,7 @@ def test_a_grab_names_its_indexer_and_client_as_configured(log: DiagnosticLog) -
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == [
+    assert _messages(log, "library.activity") == [
         "grabbed Arrival.2016.1080p.BluRay-GRP for Arrival (indexer NZBgeek, client qBittorrent)",
         (
             "grabbed Arrival.2016.1080p.BluRay-GRP for Arrival"
@@ -173,7 +173,7 @@ def test_library_additions_removals_and_monitoring_changes_are_logged(
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == [
+    assert _messages(log, "library.activity") == [
         "added Arrival to the library",
         "monitoring changed for Show Name",
         "removed Arrival from the library",
@@ -187,7 +187,7 @@ def test_a_detached_activity_log_records_nothing(log: DiagnosticLog) -> None:
 
     events.publish(TargetMonitoringChanged(SERIES))
 
-    assert _messages(log, "activity") == []
+    assert _messages(log, "library.activity") == []
 
 
 def test_activity_text_is_redacted_at_capture(log: DiagnosticLog) -> None:
@@ -200,7 +200,7 @@ def test_activity_text_is_redacted_at_capture(log: DiagnosticLog) -> None:
     finally:
         activity.detach()
 
-    (message,) = _messages(log, "activity")
+    (message,) = _messages(log, "library.activity")
     assert SECRET not in message and REMOVED in message
 
 
@@ -244,7 +244,7 @@ def test_a_download_check_that_settled_transfers_logs_its_counts(log: Diagnostic
     )
     AcquisitionMonitor(acquisitions, acquisitions).reconcile()
 
-    entries = _entries(log, "acquisition_monitor")
+    entries = _entries(log, "acquisition.monitor")
     assert [(entry.level, entry.message) for entry in entries] == [
         (EntryLevel.WARNING, "download failed for Movie 1: download failed on the client"),
         (
@@ -279,7 +279,7 @@ def test_jobs_log_their_start_finish_and_failure(tmp_path: Path, log: Diagnostic
         assert jobs.poll(done.id, timeout=10).state is JobState.COMPLETED
         assert jobs.poll(failed.id, timeout=10).state is JobState.FAILED
 
-    lines = [(entry.level, entry.message) for entry in _entries(log, "jobs")]
+    lines = [(entry.level, entry.message) for entry in _entries(log, "system.jobs")]
     assert lines[0] == (EntryLevel.INFO, f"job {done.id} (library.refresh) started")
     assert lines[1][0] is EntryLevel.INFO
     assert lines[1][1].startswith(f"job {done.id} (library.refresh) finished in ")
@@ -304,7 +304,7 @@ def test_a_job_that_crashes_is_an_error_naming_its_exception(
 
     assert stored.state is JobState.FAILED
     assert stored.message == "KeyError: 'foo'"
-    assert [(entry.level, entry.message) for entry in _entries(log, "jobs")][-1] == (
+    assert [(entry.level, entry.message) for entry in _entries(log, "system.jobs")][-1] == (
         EntryLevel.ERROR,
         f"job {crashed.id} (library.scan) for movie/arrival failed unexpectedly (KeyError: 'foo')",
     )
@@ -370,7 +370,7 @@ def test_search_jobs_log_only_their_failure(tmp_path: Path, log: DiagnosticLog) 
         assert jobs.poll(done.id, timeout=10).state is JobState.COMPLETED
         assert jobs.poll(failed.id, timeout=10).state is JobState.FAILED
 
-    assert [(entry.level, entry.message) for entry in _entries(log, "jobs")] == [
+    assert [(entry.level, entry.message) for entry in _entries(log, "system.jobs")] == [
         (
             EntryLevel.WARNING,
             # The target stays in the log although refusals shown to people drop it.
@@ -387,7 +387,7 @@ def test_a_restart_logs_the_jobs_it_interrupted(tmp_path: Path, log: DiagnosticL
 
     JobService(store, WriteCoordinator()).shutdown()
 
-    assert [(entry.level, entry.message) for entry in _entries(log, "jobs")] == [
+    assert [(entry.level, entry.message) for entry in _entries(log, "system.jobs")] == [
         (EntryLevel.WARNING, f"job {left.id} (library.scan) interrupted by host restart")
     ]
 
@@ -416,7 +416,7 @@ def test_the_host_wires_activity_logging_to_its_event_bus(tmp_path: Path) -> Non
         assert client.post("/api/v1/series", headers=headers, json=series).status_code == 200
         assert client.delete("/api/v1/library/tv/show-name", headers=headers).status_code == 200
         entries = client.get(
-            "/api/v1/diagnostics/entries", headers=headers, params={"component": "activity"}
+            "/api/v1/diagnostics/entries", headers=headers, params={"component": "library.activity"}
         ).json()["items"]
 
     assert [entry["message"] for entry in reversed(entries)] == [
@@ -436,7 +436,7 @@ def test_a_series_pack_names_only_its_title(log: DiagnosticLog) -> None:
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == [
+    assert _messages(log, "library.activity") == [
         "added Show Name to the library",
         "grabbed Arrival.2016.1080p.BluRay-GRP for Show Name (indexer controlled, client client)",
     ]
@@ -456,7 +456,7 @@ def test_a_burst_of_monitoring_events_for_one_target_is_one_line(log: Diagnostic
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == [
+    assert _messages(log, "library.activity") == [
         "monitoring changed for Show Name",
         "monitoring changed for Arrival",
         "monitoring changed for Arrival",
@@ -481,7 +481,7 @@ def test_interleaved_monitoring_bursts_of_two_targets_are_one_line_each(
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == [
+    assert _messages(log, "library.activity") == [
         "monitoring changed for Show Name",
         "monitoring changed for Arrival",
         "monitoring changed for Show Name",
@@ -501,7 +501,7 @@ def test_a_target_the_library_cannot_name_is_logged_by_its_key(log: DiagnosticLo
     finally:
         activity.detach()
 
-    assert _messages(log, "activity") == ["monitoring changed for tv/show-name"]
+    assert _messages(log, "library.activity") == ["monitoring changed for tv/show-name"]
 
 
 LINK = "https://tracker.invalid/announce?torrent_pass=5f1c2e9aa11bb22c"
@@ -524,7 +524,7 @@ def test_a_download_failure_never_logs_a_link_the_client_echoed(log: DiagnosticL
     acquisitions = Echoing(AcquisitionState.FAILED)
     AcquisitionMonitor(acquisitions, acquisitions).reconcile()
 
-    (failure, _summary) = _messages(log, "acquisition_monitor")
+    (failure, _summary) = _messages(log, "acquisition.monitor")
     assert failure == "download failed for Movie 0: tracker refused (url)"
 
 
@@ -540,7 +540,8 @@ def test_a_job_failure_never_logs_a_link_its_error_echoed(
         assert jobs.poll(failed.id, timeout=10).state is JobState.FAILED
 
     assert (
-        _messages(log, "jobs")[-1] == f"job {failed.id} (library.scan) failed: client refused (url)"
+        _messages(log, "system.jobs")[-1]
+        == f"job {failed.id} (library.scan) failed: client refused (url)"
     )
 
 
@@ -576,7 +577,7 @@ def test_a_job_cancelled_while_it_ran_logs_its_cancellation(
         assert job_id is not None
         assert jobs.poll(job_id, timeout=10).state is JobState.CANCELLED
 
-    assert [(entry.level, entry.message) for entry in _entries(log, "jobs")] == [
+    assert [(entry.level, entry.message) for entry in _entries(log, "system.jobs")] == [
         (EntryLevel.INFO, f"job {job_id} (library.scan) started"),
         (EntryLevel.INFO, f"job {job_id} (library.scan) cancelled"),
     ]

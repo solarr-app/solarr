@@ -14,15 +14,15 @@ from time import monotonic, sleep
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.library import LibraryDetailService
-from solarr.library_removals import (
+from solarr.api.app import create_app
+from solarr.library.missing_files import MissingFileScan, UnmonitorDeletedSettings
+from solarr.library.removals import (
     LibraryRemoval,
     LibraryRemovalRunner,
     RemovalTitleState,
 )
+from solarr.library.service import LibraryDetailService
 from solarr.media import LibraryTarget
-from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.storage.database import create_library_engine
 from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
 from solarr.storage.folders import RootFolderStore
@@ -61,7 +61,7 @@ def _held_unlink(monkeypatch: pytest.MonkeyPatch, held: Path) -> tuple[Event, Ev
             release.wait(30)
         unlink(path, dir_fd=dir_fd)
 
-    monkeypatch.setattr("solarr.library.os.unlink", slow_unlink)
+    monkeypatch.setattr("solarr.library.service.os.unlink", slow_unlink)
     return reached, release
 
 
@@ -177,7 +177,7 @@ def test_an_unexpected_error_fails_one_title_and_the_rest_continue(
 
     removals, _library, _files, _writes = _service(tmp_path, {"tv": explode})
     runner = LibraryRemovalRunner(removals)
-    with caplog.at_level(logging.INFO, logger="solarr.library_removals"):
+    with caplog.at_level(logging.INFO, logger="solarr.library.removals"):
         ended = _finished(runner, runner.start((SERIES, MOVIE)))
         runner.shutdown()
 

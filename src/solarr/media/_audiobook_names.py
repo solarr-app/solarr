@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass, fields
 
-from solarr.quality import AUDIOBOOK_DEFINITIONS, grade_audio_bitrate
+from solarr.quality.definitions import AUDIOBOOK_DEFINITIONS, grade_audio_bitrate
 from solarr_parser import Language, audiobook_parser
 
 ASIN_RE = audiobook_parser.ASIN_RE

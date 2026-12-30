@@ -11,7 +11,6 @@ from urllib.error import HTTPError
 
 import pytest
 
-from solarr.adapter_deadlines import _invoke, call_with_timeout
 from solarr.builtins._http import (
     active_deadline_timer_count,
     deadline_budget,
@@ -20,6 +19,7 @@ from solarr.builtins._http import (
 )
 from solarr.builtins._newznab import NewznabIndexer
 from solarr.builtins._qbittorrent import QbittorrentClient
+from solarr.plugins.adapter_deadlines import _invoke, call_with_timeout
 from solarr_plugin_api import DownloadRequest, IndexerQuery, Release
 
 from .conftest import QuietHandler, serve

@@ -19,10 +19,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
-from solarr.managed_plugins import installer, sources
-from solarr.managed_plugins.records import (
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.managed import installer, sources
+from solarr.plugins.managed.records import (
     LIST_NAME,
     LOCK_NAME,
     Install,
@@ -31,10 +32,9 @@ from solarr.managed_plugins.records import (
     site,
     write_list,
 )
-from solarr.managed_plugins.startup import PreparedFolders, prepare
-from solarr.notifications import NotifierService
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import discover_notifiers
+from solarr.plugins.managed.startup import PreparedFolders, prepare
+from solarr.plugins.notifications import NotifierService
+from solarr.plugins.registry import discover_notifiers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import NOTIFIER_KIND
@@ -179,7 +179,7 @@ def test_nothing_is_removed_while_another_process_holds_the_lock(
             "-c",
             (
                 "import sys; from pathlib import Path\n"
-                "from solarr.managed_plugins.records import locked\n"
+                "from solarr.plugins.managed.records import locked\n"
                 "with locked(Path(sys.argv[1])):\n    print('held', flush=True); sys.stdin.read()"
             ),
             str(root),
@@ -225,7 +225,7 @@ def test_a_failure_to_prepare_starts_the_host_without_managed_plugins(
     def fail(_root: Path | None, *, environment: object) -> None:
         raise RuntimeError("unexpected")
 
-    monkeypatch.setattr("solarr.api.prepare_managed_plugins", fail)
+    monkeypatch.setattr("solarr.api.services.prepare_managed_plugins", fail)
     with TestClient(create_app(tmp_path / "library.db", KEY, plugins_dir=root)) as client:
         listed = client.get("/api/v1/plugins", headers=HEADERS, params={"kind": "notifier"})
         checks = poll_health(client)
@@ -572,7 +572,7 @@ def test_a_compiled_install_is_rebuilt_beside_the_old_folder_from_its_kept_wheel
     environment: dict[str, str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="solarr.managed_plugins")
+    caplog.set_level(logging.INFO, logger="solarr.plugins.managed")
     old_wheel = dependency_wheel(wheels, "fast-dep", "1.0", compiled=True, python=OTHER_PYTHON)
     dependency_wheel(wheels, "fast-dep", "1.0", compiled=True)
     dependency_wheel(wheels, "fast-dep", "1.1", compiled=True)  # newer, but the lock says 1.0
@@ -676,7 +676,7 @@ def test_on_a_new_python_a_locked_version_without_a_fitting_wheel_is_resolved_ag
     environment: dict[str, str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="solarr.managed_plugins")
+    caplog.set_level(logging.INFO, logger="solarr.plugins.managed")
     kept = dependency_wheel(wheels, "kept-dep", "1.0")
     dependency_wheel(wheels, "kept-dep", "1.1")
     stale = dependency_wheel(wheels, "fast-dep", "1.0", compiled=True, python=OTHER_PYTHON)
@@ -792,7 +792,7 @@ def test_a_hanging_rebuild_ends_at_the_limit_and_the_host_starts_without_the_plu
     store_connections(database, "test.slow")
     for name in ("UV_CONFIG_FILE", "TEST_HANG_BUILD"):
         monkeypatch.setenv(name, hanging[name])
-    monkeypatch.setattr("solarr.api.prepare_managed_plugins", partial(prepare, budget=1))
+    monkeypatch.setattr("solarr.api.services.prepare_managed_plugins", partial(prepare, budget=1))
     with TestClient(create_app(database, KEY, plugins_dir=root)) as client:
         checks = poll_health(client)
         listed = client.get("/api/v1/notifiers", headers=HEADERS)
