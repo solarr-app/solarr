@@ -45,7 +45,7 @@ from solarr.system.diagnostics import Redactor
 from solarr_cli import server
 from solarr_cli.parser import build_parser
 
-from .conftest import allow_writes, refuse_writes
+from .conftest import allow_writes, enable_requests, refuse_writes
 
 KEY = "api-secret"
 ORIGIN = {"Origin": "http://testserver"}
@@ -514,7 +514,9 @@ def _as(token: str | None, **headers: str) -> dict[str, str]:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(tmp_path / "library.db", KEY)) as client:
+    database = tmp_path / "library.db"
+    enable_requests(database)
+    with TestClient(create_app(database, KEY)) as client:
         yield client
 
 
@@ -533,6 +535,7 @@ def test_first_run_takes_the_setup_code_and_closes_after(client: TestClient) -> 
         "permissions": [],
         "preferences": None,
         "shows_requests": False,
+        "requests_enabled": False,
     }
     # Nothing but the first account opens before it exists.
     assert client.get("/api/v1/health").status_code == 401
@@ -1240,7 +1243,9 @@ def test_requester_holds_only_its_own_requests(client: TestClient) -> None:
 def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Path) -> None:
     """Each requirement on a bare route, apart from what a request route adds to it."""
 
-    app = create_app(tmp_path / "library.db", KEY, frontend_root=tmp_path / "no-spa")
+    database = tmp_path / "library.db"
+    enable_requests(database)
+    app = create_app(database, KEY, frontend_root=tmp_path / "no-spa")
 
     @app.get("/probe/own")
     def own(_auth: RequestsOwn) -> None:
@@ -1292,7 +1297,9 @@ def test_a_requester_is_refused_everywhere_else(tmp_path: Path) -> None:
     web = tmp_path / "web"
     (web / "assets").mkdir(parents=True)
     (web / "index.html").write_text("<html></html>")
-    with TestClient(create_app(tmp_path / "library.db", KEY, frontend_root=web)) as client:
+    database = tmp_path / "library.db"
+    enable_requests(database)
+    with TestClient(create_app(database, KEY, frontend_root=web)) as client:
         _sweep_as_a_requester(client)
 
 
@@ -1354,7 +1361,9 @@ def test_the_web_files_are_public_to_a_requester_as_to_anyone(tmp_path: Path) ->
     web = tmp_path / "web"
     web.mkdir()
     (web / "index.html").write_text("<html>shell</html>")
-    with TestClient(create_app(tmp_path / "library.db", KEY, frontend_root=web)) as client:
+    database = tmp_path / "library.db"
+    enable_requests(database)
+    with TestClient(create_app(database, KEY, frontend_root=web)) as client:
         _bootstrap(client)
         _add_user(client, "requester", "requester")
         for headers in (_as(_sign_in(client, "requester")), _as(None)):
@@ -1636,6 +1645,8 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/download-transfers/remove"): "library.manage",
     ("DELETE", "/api/v1/blocklist/{entry_id}"): "library.manage",
     ("POST", "/api/v1/blocklist/unblock"): "library.manage",
+    ("GET", "/api/v1/requests/enabled"): "settings.manage",
+    ("PUT", "/api/v1/requests/enabled"): "settings.manage",
     ("GET", "/api/v1/requests/search"): "requests.own",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): "requests.own",

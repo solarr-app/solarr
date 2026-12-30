@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import { createServer as createTlsServer } from 'node:https'
 
 import { admin, stack } from './journeys.mjs'
+import { open } from './quality.mjs'
 
 export const PASSWORD = 'verify-household-password'
 
@@ -294,6 +295,19 @@ async function until(what, ready, ms = 40_000) {
 async function build(page) {
   const library = process.env.WEB_VERIFY_LIBRARY
   if (!library) throw new Error('the requester checks need WEB_VERIFY_LIBRARY')
+  // Requests start off; turn them on through Settings → General by keyboard.
+  await open(page, `${stack.solarr}/settings/general`)
+  const toggle = page.getByRole('checkbox', { name: 'Requests (beta)', exact: true })
+  await toggle.waitFor()
+  if (await toggle.isChecked()) throw new Error('requests start switched on')
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  const save = page.getByRole('main').getByRole('button', { name: 'Save', exact: true })
+  await save.focus()
+  await page.keyboard.press('Enter')
+  await page.getByText('Setting saved.', { exact: true }).first().waitFor()
+  await page.locator('#requests').waitFor()
+
   const source = await sources(await posters(page))
   const newznab = await indexer()
   const sabnzbd = await downloadClient()

@@ -10,10 +10,13 @@ the reason is in the log (issue #106).
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
-from typing import Annotated, Any, Literal
+import inspect
+from collections.abc import Callable, Mapping, Sequence
+from functools import wraps
+from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
 
@@ -46,6 +49,8 @@ MAX_PARTS = 100
 
 #: The one sentence for whatever a requester may not learn more about.
 _REFUSED = "This could not be requested. Ask your admin."
+_REQUESTS_OFF = "Requests are switched off."
+_SWITCH_PATH = "/api/v1/requests/enabled"
 
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
 _Namespace = Annotated[str, Path(max_length=MAX_NAMESPACE_LENGTH)]
@@ -223,6 +228,18 @@ class RequestDefaultsBody(BaseModel):
     variant: str | None = None
 
 
+class RequestsEnabledBody(BaseModel):
+    """Whether requests are switched on for this host."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
+class RequestsEnabledResponse(BaseModel):
+    enabled: bool
+
+
 def _user_id(principal: RequestsOwn) -> int:
     # The requirement admits accounts only.
     assert principal.account is not None
@@ -244,7 +261,57 @@ def _unavailable() -> HTTPException:
     return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, {"code": "source_unavailable"})
 
 
+def _requests_off() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, {"code": "requests_off", "message": _REQUESTS_OFF}
+    )
+
+
+def _require_requests_enabled(host: RuntimeDep) -> None:
+    if not host.request_switch.enabled():
+        raise _requests_off()
+
+
+def _when_requests_enabled(endpoint: Callable[..., Any]) -> Callable[..., Any]:
+    """Run the enabled check after the route's permission check, before body/query parsing."""
+
+    signature = inspect.signature(endpoint)
+    guard = inspect.Parameter(
+        "_requests_enabled",
+        inspect.Parameter.KEYWORD_ONLY,
+        default=Depends(_require_requests_enabled),
+    )
+    new_signature = signature.replace(parameters=[*signature.parameters.values(), guard])
+    if inspect.iscoroutinefunction(endpoint):
+
+        @wraps(endpoint)
+        async def wrapped(*args: Any, _requests_enabled: None = None, **kwargs: Any) -> Any:
+            del _requests_enabled
+            return await endpoint(*args, **kwargs)
+
+    else:
+
+        @wraps(endpoint)
+        def wrapped(*args: Any, _requests_enabled: None = None, **kwargs: Any) -> Any:
+            del _requests_enabled
+            return endpoint(*args, **kwargs)
+
+    cast(Any, wrapped).__signature__ = new_signature
+    return wrapped
+
+
+class _RequestsRoute(APIRoute):
+    """Refuses every request route but the switch itself while requests are off."""
+
+    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
+        if path != _SWITCH_PATH:
+            endpoint = _when_requests_enabled(endpoint)
+        super().__init__(path, endpoint, **kwargs)
+
+
 def _refusal(host: Runtime, kind: str, refusal: RequestRefused) -> HTTPException:
+    if refusal.code == "requests_off":
+        return _requests_off()
     messages: Mapping[RefusalCode, str] = {
         "not_requestable": _REFUSED,
         "kind_not_allowed": _REFUSED,
@@ -367,7 +434,22 @@ def _defaults(host: Runtime) -> list[RequestDefaultsResponse]:
 
 
 def build_router() -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(route_class=_RequestsRoute)
+
+    @router.get(_SWITCH_PATH, operation_id="readRequestsEnabled")
+    def read_requests_enabled(_auth: SettingsManage, host: RuntimeDep) -> RequestsEnabledResponse:
+        """Whether requests are switched on for this host."""
+
+        return RequestsEnabledResponse(enabled=host.request_switch.enabled())
+
+    @router.put(_SWITCH_PATH, operation_id="updateRequestsEnabled")
+    def update_requests_enabled(
+        body: RequestsEnabledBody, _auth: SettingsManage, host: RuntimeDep
+    ) -> RequestsEnabledResponse:
+        """Switch requests on or off; turning them off hides them and deletes nothing."""
+
+        host.request_switch.set_enabled(body.enabled)
+        return RequestsEnabledResponse(enabled=host.request_switch.enabled())
 
     @router.get("/api/v1/requests/search", operation_id="searchRequestable")
     def search_requestable(

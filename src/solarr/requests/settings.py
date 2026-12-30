@@ -10,20 +10,76 @@ can be used; it never decides whether the type can be requested.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from threading import Lock
 from typing import Protocol
 
+from solarr.host import WriteCoordinator
 from solarr.quality.definitions import QualityProfile
 from solarr.storage.folders import RootFolder
 from solarr.system.diagnostics import SettingValues
+from solarr.transaction import after_commit
 
-__all__ = ["RequestDefaultSettings", "RequestDefaults"]
+__all__ = [
+    "REQUESTS_ENABLED_SETTING",
+    "RequestDefaultSettings",
+    "RequestDefaults",
+    "RequestSwitch",
+    "requests_saved_on",
+]
 
 logger = logging.getLogger(__name__)
 
+REQUESTS_ENABLED_SETTING = "requests.enabled"
 _FOLDER_SETTING = "requests.root_folder."
 _PROFILE_SETTING = "requests.profile."
+
+
+def requests_saved_on(settings: SettingValues) -> bool:
+    """Whether requests are saved as on; unsaved is off."""
+
+    return settings.get(REQUESTS_ENABLED_SETTING) == "true"
+
+
+class RequestSwitch:
+    """Whether requests are switched on for this host (``requests.enabled``).
+
+    Off unless saved as on, so a new and an upgraded host both start off.
+    Held in memory once read and updated on commit inside the write lock,
+    so checks never hit SQLite and a concurrent switch off is visible to
+    every write that runs after it.
+    """
+
+    def __init__(
+        self,
+        settings: SettingValues,
+        writes: WriteCoordinator,
+        switched: Callable[[], None] = lambda: None,
+    ) -> None:
+        self._settings = settings
+        self._writes = writes
+        self._switched = switched
+        self._lock = Lock()
+        self._enabled = requests_saved_on(settings)
+
+    def enabled(self) -> bool:
+        return self._enabled
+
+    def set_enabled(self, enabled: bool) -> None:
+        def save() -> None:
+            self._settings.set(REQUESTS_ENABLED_SETTING, "true" if enabled else "false")
+            if not after_commit(lambda: self._apply(enabled)):
+                self._apply(enabled)
+
+        with self._lock:
+            self._writes.run(save)
+            logger.info("requests turned %s", "on" if enabled else "off")
+        # Outside the lock, and last: whoever reads again reads all of the switch.
+        self._switched()
+
+    def _apply(self, enabled: bool) -> None:
+        self._enabled = enabled
 
 
 class _RootFolders(Protocol):

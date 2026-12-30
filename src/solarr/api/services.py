@@ -45,6 +45,7 @@ from solarr.events import (
     ImportCompleted,
     ItemFileChanged,
     MediaKindSwitched,
+    RequestsSwitched,
 )
 from solarr.files.records import paths_of
 from solarr.files.subtitle_files import ExtraFileSettings
@@ -133,7 +134,7 @@ from solarr.requests.browsing import (
 )
 from solarr.requests.identity import HeldTitleFinder
 from solarr.requests.service import RequestService
-from solarr.requests.settings import RequestDefaultSettings
+from solarr.requests.settings import RequestDefaultSettings, RequestSwitch
 from solarr.requests.status import RequestStatusService
 from solarr.storage.accounts import AccountStore
 from solarr.storage.acquisitions import AcquisitionStore
@@ -924,11 +925,19 @@ def build_services(
         require_enabled=media_types.require_enabled,
     )
     request_store = RequestStore(engine)
+    request_switch = RequestSwitch(
+        HostSettingsStore(engine),
+        writes,
+        lambda: events.publish(RequestsSwitched()),
+    )
     accounts = AccountService(
         AccountStore(engine),
         writes,
         requests=RequestPolicy(
-            request_store, media_types.request_limits(), media_types.request_defaults
+            request_store,
+            media_types.request_limits(),
+            media_types.request_defaults,
+            enabled=request_switch.enabled,
         ),
     )
     # What requesters looked up, apart from what the library asked.
@@ -958,6 +967,7 @@ def build_services(
         acquisitions.live,
         being_removed,
         answers=browsed,
+        enabled=request_switch.enabled,
     )
     request_status = RequestStatusService(
         request_store,
@@ -1076,6 +1086,7 @@ def build_services(
         cleanup=cleanup,
         accounts=accounts,
         requests=request_store,
+        request_switch=request_switch,
         title_requests=title_requests,
         request_status=request_status,
         request_browser=request_browser,

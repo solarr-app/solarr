@@ -10310,6 +10310,34 @@
         "title": "RequestableTitleResponse",
         "type": "object"
       },
+      "RequestsEnabledBody": {
+        "additionalProperties": false,
+        "description": "Whether requests are switched on for this host.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "RequestsEnabledBody",
+        "type": "object"
+      },
+      "RequestsEnabledResponse": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "RequestsEnabledResponse",
+        "type": "object"
+      },
       "ResolutionResponse": {
         "description": "What the host makes of one name: how it reads, and what it could be.\n\nTwo answers in one document, because they answer different questions.\n``neutral_interpretations`` is the parser alone, knowing nothing about this\nlibrary \u2014 the readings of the name itself. ``claims`` is what the library's\nmedia modules did with those readings, and an empty list there beside a\nfull list of interpretations is the informative case: the name parsed fine\nand nothing here matches it.\n\n``mode`` echoes whether the input was read as a release name or as a path,\nso an answer is self-describing once it is away from the request.",
         "properties": {
@@ -11634,6 +11662,10 @@
             ],
             "title": "Principal"
           },
+          "requests_enabled": {
+            "title": "Requests Enabled",
+            "type": "boolean"
+          },
           "setup_required": {
             "title": "Setup Required",
             "type": "boolean"
@@ -11660,7 +11692,8 @@
           "user",
           "permissions",
           "preferences",
-          "shows_requests"
+          "shows_requests",
+          "requests_enabled"
         ],
         "title": "SessionResponse",
         "type": "object"
@@ -25519,6 +25552,128 @@
           }
         ],
         "summary": "Update Request Defaults"
+      }
+    },
+    "/api/v1/requests/enabled": {
+      "get": {
+        "description": "Whether requests are switched on for this host.",
+        "operationId": "readRequestsEnabled",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestsEnabledResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Requests Enabled"
+      },
+      "put": {
+        "description": "Switch requests on or off; turning them off hides them and deletes nothing.",
+        "operationId": "updateRequestsEnabled",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestsEnabledBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestsEnabledResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Update Requests Enabled"
       }
     },
     "/api/v1/requests/mine": {

@@ -6071,6 +6071,28 @@ export type RequestableTitleResponse = {
 };
 
 /**
+ * RequestsEnabledBody
+ *
+ * Whether requests are switched on for this host.
+ */
+export type RequestsEnabledBody = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
+ * RequestsEnabledResponse
+ */
+export type RequestsEnabledResponse = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
  * ResolutionResponse
  *
  * What the host makes of one name: how it reads, and what it could be.
@@ -6853,6 +6875,10 @@ export type SessionResponse = {
      * Principal
      */
     principal: 'user' | 'api_key' | null;
+    /**
+     * Requests Enabled
+     */
+    requests_enabled: boolean;
     /**
      * Setup Required
      */
@@ -13935,6 +13961,72 @@ export type UpdateRequestDefaultsResponses = {
 };
 
 export type UpdateRequestDefaultsResponse = UpdateRequestDefaultsResponses[keyof UpdateRequestDefaultsResponses];
+
+export type ReadRequestsEnabledData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/enabled';
+};
+
+export type ReadRequestsEnabledErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ReadRequestsEnabledError = ReadRequestsEnabledErrors[keyof ReadRequestsEnabledErrors];
+
+export type ReadRequestsEnabledResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestsEnabledResponse;
+};
+
+export type ReadRequestsEnabledResponse = ReadRequestsEnabledResponses[keyof ReadRequestsEnabledResponses];
+
+export type UpdateRequestsEnabledData = {
+    body: RequestsEnabledBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/enabled';
+};
+
+export type UpdateRequestsEnabledErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateRequestsEnabledError = UpdateRequestsEnabledErrors[keyof UpdateRequestsEnabledErrors];
+
+export type UpdateRequestsEnabledResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestsEnabledResponse;
+};
+
+export type UpdateRequestsEnabledResponse = UpdateRequestsEnabledResponses[keyof UpdateRequestsEnabledResponses];
 
 export type ListMyRequestsData = {
     body?: never;

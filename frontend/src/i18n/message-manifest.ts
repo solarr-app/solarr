@@ -7990,6 +7990,19 @@ export const messageDescriptors = {
     id: 'users.requests.saved',
     message: 'Saved request limits for {username}.',
   }),
+  'requests.beta.label': defineMessage({
+    id: 'requests.beta.label',
+    message: 'Requests (beta)',
+  }),
+  'requests.beta.hint': defineMessage({
+    id: 'requests.beta.hint',
+    message:
+      'Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing.',
+  }),
+  'requests.off': defineMessage({
+    id: 'requests.off',
+    message: 'Requests are switched off. Ask your admin.',
+  }),
   'requests.defaults.title': defineMessage({
     id: 'requests.defaults.title',
     message: 'Requests',

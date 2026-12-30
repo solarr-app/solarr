@@ -30,6 +30,8 @@ from solarr.api.app import create_app
 from solarr.api.kernel import Runtime
 from solarr.media import LibraryTarget
 
+from .conftest import enable_requests
+
 API_KEY = "api-secret"
 HEADERS = {"X-Api-Key": API_KEY}
 
@@ -238,6 +240,7 @@ def test_open_stream_sends_nothing_after_the_session_ends(
 ) -> None:
     async def run() -> tuple[list[dict[str, Any]], bool]:
         database = tmp_path / "solarr.db"
+        enable_requests(database)
         app = create_app(database, API_KEY, frontend_root=tmp_path / "no-spa")
         async with app.router.lifespan_context(app):
             host = _host(app)
@@ -317,3 +320,21 @@ def test_disconnect_during_a_burst_closes_quietly(
     with caplog.at_level(logging.ERROR):
         asyncio.run(run())
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+def test_switching_requests_announces_on_the_change_feed(tmp_path: Path) -> None:
+    async def run() -> list[dict[str, Any]]:
+        app = create_app(tmp_path / "solarr.db", API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            host = _host(app)
+            notices, ended = await _read_after(
+                app,
+                HEADERS,
+                lambda: None,
+                lambda: host.request_switch.set_enabled(True),
+            )
+            assert not ended
+            return notices
+
+    notices = asyncio.run(run())
+    assert [notice["scope"] for notice in notices] == ["requests"]

@@ -41,6 +41,7 @@ HOUSEHOLD_CHECKS = (
     "requester-library-link",
     "requester-form",
     "requests-admin",
+    "requests-off",
 )
 CHECKS = (
     "titles",
@@ -293,11 +294,13 @@ def _account_name(role: str) -> str:
     return VERIFY_USERNAME if role == "admin" else f"{VERIFY_USERNAME}-{role}"
 
 
-def _json_request(url: str, body: object, headers: Mapping[str, str]) -> tuple[int, str]:
+def _json_request(
+    url: str, body: object, headers: Mapping[str, str], *, method: str = "POST"
+) -> tuple[int, str]:
     request = Request(
         url,
         data=json.dumps(body).encode(),
-        method="POST",
+        method=method,
         headers={"Content-Type": "application/json", **headers},
     )
     try:
@@ -310,6 +313,15 @@ def _json_request(url: str, body: object, headers: Mapping[str, str]) -> tuple[i
 def _create_account(url: str, api_key: str, role: str) -> tuple[str, str]:
     """Create a fixture account of ``role``, prove it signs in; answer its credentials."""
 
+    if role == "requester":
+        enabled, _ = _json_request(
+            f"{url}/api/v1/requests/enabled",
+            {"enabled": True},
+            {"X-Api-Key": api_key},
+            method="PUT",
+        )
+        if enabled != 200:
+            raise VerifyError(f"could not switch requests on (HTTP {enabled})")
     username = _account_name(role)
     password = secrets.token_urlsafe(24)
     created, _ = _json_request(

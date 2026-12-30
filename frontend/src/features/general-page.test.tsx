@@ -29,7 +29,11 @@ function stubHost(answers: Readonly<Record<string, Answer>>): Request[] {
     'fetch',
     vi.fn((request: Request) => {
       requests.push(request.clone())
-      const answer = answers[`${request.method} ${new URL(request.url).pathname}`]
+      const key = `${request.method} ${new URL(request.url).pathname}`
+      const answer = answers[key]
+      if (answer === undefined && key === 'GET /api/v1/requests/enabled') {
+        return Promise.resolve(Response.json({ enabled: true }))
+      }
       if (answer === undefined) return Promise.resolve(Response.json({}, { status: 404 }))
       return Promise.resolve(answer(request))
     }),
@@ -220,8 +224,8 @@ test('each optional kind has a switch, saved on request', async () => {
   const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
   expect(audiobooks).not.toBeChecked()
   expect(audiobooks).toHaveAccessibleDescription(HINT)
-  // Only what can be switched off has a switch.
-  expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  // Only what can be switched off has a switch: Audiobooks (beta) and Requests (beta).
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   const save = screen.getByRole('button', { name: 'Save' })
   expect(save).toBeDisabled()
   await expectNoAccessibilityViolations(container)
@@ -619,5 +623,86 @@ test('when TV saves and anime fails, the anime choice stays and the message name
   expect(within(region).getByRole('button', { name: folders[0] })).toHaveTextContent('/media/tv')
   expect(within(region).getByRole('button', { name: folders[1] })).toHaveTextContent(
     '/media/movies',
+  )
+})
+
+const REQUESTS_HINT =
+  'Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing.'
+
+test('requests switch sits below Audiobooks (beta) and toggles the Requests panel without a reload', async () => {
+  let enabled = false
+  const requests = stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () =>
+      Response.json([
+        {
+          kind: 'movie',
+          new_requester: { allowed: true, weekly_limit: 5 },
+          profile_key: null,
+          root_folder_key: null,
+          set_up: false,
+          variants: [],
+        },
+      ]),
+    'GET /api/v1/requests/enabled': () => Response.json({ enabled }),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/session': () =>
+      Response.json({
+        authenticated: true,
+        permissions: [
+          'library.manage',
+          'library.read',
+          'requests.view',
+          'settings.manage',
+          'users.manage',
+        ],
+        preferences: null,
+        principal: 'user',
+        requests_enabled: enabled,
+        setup_required: false,
+        shows_requests: false,
+        user: { id: 1, role: 'admin', username: 'admin' },
+      }),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/enabled': async (request) => {
+      const body = (await request.json()) as { enabled: boolean }
+      enabled = body.enabled
+      return Response.json({ enabled })
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderGeneral()
+
+  const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
+  const toggle = await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  expect(audiobooks.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(toggle).not.toBeChecked()
+  expect(toggle).toHaveAccessibleDescription(REQUESTS_HINT)
+  expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument()
+  expect(
+    requests.filter((request) => new URL(request.url).pathname === '/api/v1/requests/defaults'),
+  ).toHaveLength(0)
+  await expectNoAccessibilityViolations(container)
+
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByText('Setting saved.')).toBeInTheDocument()
+  expect(toggle).toBeChecked()
+  // The Requests defaults panel appears without a reload.
+  expect(await screen.findByRole('region', { name: 'Requests' })).toBeInTheDocument()
+  const writes = requests.filter(
+    (request) =>
+      request.method === 'PUT' && new URL(request.url).pathname === '/api/v1/requests/enabled',
+  )
+  expect(writes).toHaveLength(1)
+  expect(await writes[0]?.json()).toEqual({ enabled: true })
+
+  // Switching back off hides the panel again.
+  await user.click(toggle)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument(),
   )
 })

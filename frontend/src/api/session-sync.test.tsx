@@ -18,6 +18,7 @@ test('an identity is the account and its permissions, not its preferences', () =
   const editor = sessionFor('editor')
   expect(sessionIdentity({ ...editor, preferences: null })).toBe(sessionIdentity(editor))
   expect(sessionIdentity({ ...editor, showsRequests: true })).toBe(sessionIdentity(editor))
+  expect(sessionIdentity({ ...editor, requestsEnabled: false })).toBe(sessionIdentity(editor))
   expect(sessionIdentity({ ...editor, permissions: [...editor.permissions].reverse() })).toBe(
     sessionIdentity(editor),
   )

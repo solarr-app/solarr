@@ -94,6 +94,7 @@ import {
   readLibraryFields,
   readRemainingRequests,
   readRequestDefaults,
+  readRequestsEnabled,
   readRequestableTitle,
   listReleaseCandidates,
   listSearchOperations,
@@ -427,6 +428,8 @@ export type Session = {
   preferences: InterfacePreferences | null
   /** There is a list of everyone's requests to offer this reader. */
   showsRequests: boolean
+  /** Whether requests are switched on for this host; false when signed out. */
+  requestsEnabled: boolean
 }
 
 export function toSession(body: SessionResponse): Session {
@@ -440,6 +443,7 @@ export function toSession(body: SessionResponse): Session {
     user: body.user === null ? null : { ...body.user },
     preferences: saved === null || saved === undefined ? null : toPreferences(saved),
     showsRequests: body.shows_requests,
+    requestsEnabled: body.requests_enabled,
   }
 }
 
@@ -452,6 +456,7 @@ export const signedOut: Session = {
   user: null,
   preferences: null,
   showsRequests: false,
+  requestsEnabled: false,
 }
 
 /**
@@ -1255,4 +1260,14 @@ export const requestDefaultsQuery = () =>
     queryFn: async (): Promise<readonly RequestDefaultsRow[]> =>
       (await readRequestDefaults(reading())).data.map(toRequestDefaults),
     staleTime: 0,
+  })
+
+export const requestsEnabledKey = ['requests', 'enabled'] as const
+
+/** Whether requests are switched on for this host (`settings.manage`). */
+export const requestsEnabledQuery = () =>
+  queryOptions({
+    queryKey: requestsEnabledKey,
+    queryFn: async (): Promise<boolean> => (await readRequestsEnabled(reading())).data.enabled,
+    staleTime: Infinity,
   })

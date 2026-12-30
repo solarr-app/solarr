@@ -576,3 +576,101 @@ export function requestsAdmin(page, outDirectory) {
     return { links }
   })
 }
+
+/** While requests are switched off: admin sees only the switch; a Requester sees the one page. */
+export function requestsOff(page, outDirectory) {
+  return journey(page, outDirectory, 'alex', async ({ go, main, menu, press, shot, signIn, world }) => {
+    const held = await world.held('Harbour at Dawn')
+    await go('/settings/general')
+    const toggle = main.getByRole('checkbox', { name: 'Requests (beta)', exact: true })
+    await toggle.waitFor()
+    if (!(await toggle.isChecked())) fail('requests should be on before switching off')
+    await press(toggle, 'Space')
+    await press(main.getByRole('button', { name: 'Save', exact: true }))
+    await page.getByText('Setting saved.', { exact: true }).first().waitFor()
+    await page.locator('#requests').waitFor({ state: 'detached' })
+
+    try {
+      if (await toggle.isChecked()) fail('requests stayed on after switching off')
+      await shot('general-off')
+
+      const links = await menu()
+      if (links.includes('Requests')) fail(`an admin's menu offers Requests while off: ${links.join(', ')}`)
+
+      await go('/requests')
+      await main.getByRole('heading', { level: 1, name: 'Not found', exact: true }).waitFor()
+
+      await go('/settings/users')
+      const table = page.getByTestId('users')
+      await table.getByText('sam', { exact: true }).waitFor()
+      const dialog = page.getByRole('dialog')
+      await press(main.getByRole('button', { name: 'Add a user', exact: true }))
+      await dialog.getByRole('radio', { name: 'Viewer', exact: true }).waitFor()
+      if (await dialog.getByRole('radio', { name: 'Requester', exact: true }).count() > 0) {
+        fail('Add a user offers Requester while requests are off')
+      }
+      await press(dialog.getByRole('button', { name: 'Cancel', exact: true }))
+      await dialog.waitFor({ state: 'hidden' })
+
+      const alexPicker = table.getByRole('button', { name: /Role for alex/ })
+      await press(alexPicker)
+      await page.getByRole('option', { name: 'Admin', exact: true }).waitFor()
+      if (await page.getByRole('option', { name: 'Requester', exact: true }).count() > 0) {
+        fail('a non-Requester role picker offers Requester while off')
+      }
+      await page.keyboard.press('Escape')
+
+      const samPicker = table.getByRole('button', { name: /Role for sam/ })
+      if (!(await samPicker.innerText()).includes('Requester')) {
+        fail('an existing Requester row stopped showing Requester while off')
+      }
+      const samMore = table.getByRole('button', { name: /sam/ }).last()
+      await press(samMore)
+      await page.getByRole('menuitem', { name: 'Remove', exact: true }).waitFor()
+      if (await page.getByRole('menuitem', { name: 'Edit requests', exact: true }).count() > 0) {
+        fail('Edit requests is offered while requests are off')
+      }
+      await page.keyboard.press('Escape')
+
+      // An existing Requester keeps its session and sees the one off page everywhere but Preferences.
+      await signIn('sam')
+      const asked = []
+      const record = (request) => {
+        const { pathname } = new URL(request.url())
+        if (pathname.startsWith('/api/')) asked.push(pathname)
+      }
+      page.on('request', record)
+      try {
+        for (const path of ['/', '/calendar', `/library/${held.owner}/${held.key}`]) {
+          await go(path)
+          await main.getByText('Requests are switched off. Ask your admin.', { exact: true }).waitFor()
+          if (await main.getByRole('heading', { level: 1, name: 'Not found', exact: true }).count() > 0) {
+            fail(`a Requester got Not found at ${path} while requests are off`)
+          }
+          if (path === '/') {
+            if (await page.getByRole('link', { name: 'Requests', exact: true }).count() > 0) {
+              fail('a Requester menu offers Requests while off')
+            }
+            if (await page.getByRole('link', { name: 'Calendar', exact: true }).count() > 0) {
+              fail('a Requester menu offers Calendar while off')
+            }
+            if (await page.getByTestId('shell-search').count() > 0) {
+              fail('a Requester is offered the quick search while off')
+            }
+            await shot('off')
+          }
+        }
+      } finally {
+        page.off('request', record)
+      }
+      const requestReads = asked.filter((path) => path.startsWith('/api/v1/requests'))
+      if (requestReads.length > 0) fail(`a Requester polled ${requestReads.join(', ')} while off`)
+
+      await go('/preferences')
+      await main.getByRole('region', { name: 'Appearance' }).waitFor()
+      return { adminHidden: true, requesterOff: true }
+    } finally {
+      await admin('PUT', '/requests/enabled', { enabled: true })
+    }
+  })
+}

@@ -39,6 +39,7 @@ class SessionResponse:
             permissions (list[SessionResponsePermissionsItem]):
             preferences (InterfacePreferencesResponse | None):
             principal (None | SessionResponsePrincipalType0):
+            requests_enabled (bool):
             setup_required (bool):
             shows_requests (bool):
             user (None | SessionUserResponse):
@@ -48,6 +49,7 @@ class SessionResponse:
     permissions: list[SessionResponsePermissionsItem]
     preferences: InterfacePreferencesResponse | None
     principal: None | SessionResponsePrincipalType0
+    requests_enabled: bool
     setup_required: bool
     shows_requests: bool
     user: None | SessionUserResponse
@@ -76,6 +78,8 @@ class SessionResponse:
         else:
             principal = self.principal
 
+        requests_enabled = self.requests_enabled
+
         setup_required = self.setup_required
 
         shows_requests = self.shows_requests
@@ -94,6 +98,7 @@ class SessionResponse:
                 "permissions": permissions,
                 "preferences": preferences,
                 "principal": principal,
+                "requests_enabled": requests_enabled,
                 "setup_required": setup_required,
                 "shows_requests": shows_requests,
                 "user": user,
@@ -149,6 +154,8 @@ class SessionResponse:
 
         principal = _parse_principal(d.pop("principal"))
 
+        requests_enabled = d.pop("requests_enabled")
+
         setup_required = d.pop("setup_required")
 
         shows_requests = d.pop("shows_requests")
@@ -173,6 +180,7 @@ class SessionResponse:
             permissions=permissions,
             preferences=preferences,
             principal=principal,
+            requests_enabled=requests_enabled,
             setup_required=setup_required,
             shows_requests=shows_requests,
             user=user,

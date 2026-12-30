@@ -27,6 +27,7 @@ __all__ = [
     "ImportCompleted",
     "ItemFileChanged",
     "MediaKindSwitched",
+    "RequestsSwitched",
     "SearchOperationChanged",
     "TargetAdded",
     "TargetMonitoringChanged",
@@ -82,6 +83,11 @@ class MediaKindSwitched:
     """An optional media kind was switched on or off, and the switch is saved."""
 
     owner: str
+
+
+@dataclass(frozen=True, slots=True)
+class RequestsSwitched:
+    """Requests were switched on or off, and the switch is saved."""
 
 
 @dataclass(frozen=True, slots=True)

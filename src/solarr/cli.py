@@ -83,6 +83,7 @@ from solarr.quality.definitions import (
     QualityRegistry,
 )
 from solarr.queue import ImportUnfinishedError
+from solarr.requests.settings import requests_saved_on
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
@@ -638,6 +639,7 @@ def _offline_accounts(engine: Engine) -> AccountService:
                 for owner, pair in REQUEST_DEFAULTS.items()
                 if owner not in OPTIONAL_OWNERS or saved_on(settings, owner)
             ),
+            enabled=lambda: requests_saved_on(settings),
         ),
     )
 

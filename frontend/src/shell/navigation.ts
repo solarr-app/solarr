@@ -110,8 +110,11 @@ const requesterSections: readonly NavigationSection[] = [
 export function permittedSections(
   sections: readonly NavigationSection[],
   permissions: readonly Permission[],
+  options: { requestsEnabled?: boolean } = {},
 ): readonly NavigationSection[] {
-  if (permissions.includes('requests.own')) return requesterSections
+  if (permissions.includes('requests.own')) {
+    return options.requestsEnabled === false ? [] : requesterSections
+  }
   return sections.filter(
     (section) => section.permission === undefined || permissions.includes(section.permission),
   )

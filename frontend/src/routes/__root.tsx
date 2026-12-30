@@ -21,10 +21,11 @@ import { loadedLocale } from '../i18n/catalog-loader'
 import { I18nProvider, useTranslate } from '../i18n/i18n-context'
 import { detectLocale, sourceLocale, type LocaleTag } from '../i18n/locales'
 import type { RouterContext } from '../router'
-import { isClosedTo } from '../routing/requester-access'
+import { isClosedTo, isRequesterBlockedOff } from '../routing/requester-access'
 import { ActivityCenter } from '../shell/activity'
 import { NotFoundPage } from '../features/not-found-page'
 import { RemovalNotices } from '../features/removal-notices'
+import { RequestsOffPage } from '../features/requests/requests-off-page'
 import { AppShell, SignInFrame } from '../shell/app-shell'
 import { defaultNavigationSections, permittedSections } from '../shell/navigation'
 import { useHydrated } from '../shell/hydration'
@@ -206,7 +207,10 @@ function Shell() {
   const resolving = session.kind === 'pending'
   // The route's own gate decides on every load; this covers the moment between
   // another account answering and its load, so the page is never drawn for it.
-  const closed = signedIn !== null && isClosedTo(signedIn, matches)
+  // While requests are off, a Requester sees one page at every address except
+  // Preferences instead of not-found or another role's pages.
+  const requestsOff = signedIn !== null && isRequesterBlockedOff(signedIn, matches)
+  const closed = !requestsOff && signedIn !== null && isClosedTo(signedIn, matches)
   return (
     <>
       {resolving ? null : <RouteProgress />}
@@ -224,15 +228,16 @@ function Shell() {
         }
         back={requester ? undefined : back}
         // The splash names nothing yet; the page's heading arrives with it.
-        headingInPage={headingInPage || resolving}
+        headingInPage={requestsOff ? resolving : headingInPage || resolving}
         live={requester ? undefined : live}
-        title={closed ? t('page.notFound.title') : title}
+        title={requestsOff ? t('page.requests.title') : closed ? t('page.notFound.title') : title}
         {...(signedIn === null
           ? {}
           : {
               sections: permittedSections(
                 defaultNavigationSections({ includeRequests: signedIn.showsRequests }),
                 signedIn.permissions,
+                { requestsEnabled: signedIn.requestsEnabled },
               ),
             })}
       >
@@ -242,7 +247,7 @@ function Shell() {
           className={resolving ? 'invisible contents' : 'contents'}
           inert={resolving}
         >
-          {closed ? <NotFoundPage /> : <Outlet />}
+          {requestsOff ? <RequestsOffPage /> : closed ? <NotFoundPage /> : <Outlet />}
         </div>
       </AppShell>
     </>

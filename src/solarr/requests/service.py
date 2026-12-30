@@ -47,7 +47,12 @@ __all__ = ["RefusalCode", "Remaining", "RequestRefused", "RequestService"]
 logger = logging.getLogger(__name__)
 
 RefusalCode = Literal[
-    "not_requestable", "not_set_up", "kind_not_allowed", "limit_reached", "already_available"
+    "not_requestable",
+    "not_set_up",
+    "kind_not_allowed",
+    "limit_reached",
+    "already_available",
+    "requests_off",
 ]
 
 #: How long a request counts against its limit.
@@ -112,6 +117,7 @@ class RequestService:
         being_removed: Callable[[], Collection[LibraryTarget]],
         *,
         answers: AnswerCache,
+        enabled: Callable[[], bool] = lambda: True,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._accounts = accounts
@@ -130,6 +136,7 @@ class RequestService:
         self._being_removed = being_removed
         #: Lookups for requesters, apart from what the library asked.
         self._answers = answers
+        self._enabled = enabled
         self._clock = clock
 
     def request(
@@ -151,6 +158,8 @@ class RequestService:
         try:
             account = self._requester(token)
             who = account.username
+            if not self._enabled():
+                raise RequestRefused("requests_off", "requests are switched off")
             title = self._resolve(account, kind, identifier)
             # Decoded now, not under the write lock.
             self._held.warm()
@@ -268,6 +277,8 @@ class RequestService:
     ) -> _Outcome:
         # Read again: the source may have taken long enough for the admin to act.
         account = self._requester(token)
+        if not self._enabled():
+            raise RequestRefused("requests_off", "requests are switched off")
         kind = title.kind
         self.media_type(kind)
         metadata = title.metadata

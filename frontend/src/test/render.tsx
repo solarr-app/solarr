@@ -60,6 +60,7 @@ export function sessionFor(role: Role, username = role === 'admin' ? 'admin' : r
     user: { id: role === 'admin' ? 1 : role === 'editor' ? 2 : 3, role, username },
     preferences: { libraryLayout: null },
     showsRequests: false,
+    requestsEnabled: true,
   }
 }
 

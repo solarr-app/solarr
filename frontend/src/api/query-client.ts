@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 
-import { HostError } from './host-error'
+import { codedRefusal, HostError } from './host-error'
 import { sessionKey } from './queries'
 
 /**
@@ -12,6 +12,10 @@ import { sessionKey } from './queries'
  * so any such refusal sends the session to be read again. The root gate then
  * sees the signed-out answer and takes the reader to the sign-in page, rather
  * than leaving every panel to report its own failure.
+ *
+ * Likewise, when requests are switched off while a Requester's tab is open,
+ * the next refused poll (`requests_off`) refreshes the session so the tab
+ * follows straight away.
  */
 export function createQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({
@@ -29,7 +33,10 @@ export function createQueryClient(): QueryClient {
 }
 
 function noticeRefusal(client: QueryClient, error: unknown): void {
-  if (error instanceof HostError && error.status === 401) {
+  if (
+    error instanceof HostError &&
+    (error.status === 401 || codedRefusal(error, 'requests_off') !== null)
+  ) {
     void client.invalidateQueries({ queryKey: sessionKey })
   }
 }

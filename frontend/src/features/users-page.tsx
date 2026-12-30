@@ -265,9 +265,10 @@ export function UsersPage() {
   const t = useTranslate()
   const { formatDateTime } = useI18n()
   const canManage = usePermission('users.manage')
-  const query = useQuery({ ...usersQuery(), enabled: canManage })
-  const defaults = useQuery({ ...requestDefaultsQuery(), enabled: canManage })
   const session = useQuery(sessionQuery())
+  const requestsEnabled = session.data?.requestsEnabled ?? false
+  const query = useQuery({ ...usersQuery(), enabled: canManage })
+  const defaults = useQuery({ ...requestDefaultsQuery(), enabled: canManage && requestsEnabled })
   const self = session.data?.user?.id ?? null
   const [adding, setAdding] = useState(false)
   const [resetting, setResetting] = useState<UserRow | null>(null)
@@ -311,6 +312,7 @@ export function UsersPage() {
                   t,
                   formatDateTime,
                   self,
+                  requestsEnabled,
                   setResetting,
                   setEditingRequester,
                   announce,
@@ -327,6 +329,7 @@ export function UsersPage() {
             defaults={defaults}
             onAdded={(user) => announce(t('users.added', { username: user.username }))}
             onDone={() => setAdding(false)}
+            requestsEnabled={requestsEnabled}
           />
         ) : null}
         {editingRequester === null ? null : (
@@ -368,6 +371,7 @@ function columns(
   t: Translate,
   formatDateTime: I18nValue['formatDateTime'],
   self: number | null,
+  requestsEnabled: boolean,
   onReset: (user: UserRow) => void,
   onEditRequester: (user: UserRow) => void,
   announce: (message: string) => void,
@@ -389,6 +393,7 @@ function columns(
         <RoleControl
           announce={announce}
           onChooseRequester={() => onEditRequester(user)}
+          requestsEnabled={requestsEnabled}
           user={user}
         />
       ),
@@ -410,6 +415,7 @@ function columns(
           onEditRequests={() => onEditRequester(user)}
           onRemoved={() => announce(t('users.removed', { username: user.username }))}
           onReset={() => onReset(user)}
+          requestsEnabled={requestsEnabled}
           user={user}
         />
       ),
@@ -425,14 +431,20 @@ function columns(
 function RoleControl({
   announce,
   onChooseRequester,
+  requestsEnabled,
   user,
 }: Readonly<{
   announce: (message: string) => void
   onChooseRequester: () => void
+  requestsEnabled: boolean
   user: UserRow
 }>) {
   const t = useTranslate()
   const update = useUpdateUser()
+  const availableRoles =
+    requestsEnabled || user.role === 'requester'
+      ? roles
+      : roles.filter((role) => role !== 'requester')
   return (
     <div className="grid min-w-36 gap-1.5">
       {/* Not disabled while the write is out: the choice returns focus to
@@ -460,7 +472,7 @@ function RoleControl({
             },
           )
         }}
-        options={roles.map((role) => ({ id: role, label: t(`role.${role}`) }))}
+        options={availableRoles.map((role) => ({ id: role, label: t(`role.${role}`) }))}
         value={user.role}
       />
       <WriteState
@@ -480,12 +492,14 @@ function UserActions({
   onEditRequests,
   onRemoved,
   onReset,
+  requestsEnabled,
   user,
 }: Readonly<{
   isSelf: boolean
   onEditRequests: () => void
   onRemoved: () => void
   onReset: () => void
+  requestsEnabled: boolean
   user: UserRow
 }>) {
   const t = useTranslate()
@@ -499,7 +513,7 @@ function UserActions({
       <RowActions
         more={{
           actions: [
-            ...(user.role === 'requester'
+            ...(requestsEnabled && user.role === 'requester'
               ? [
                   {
                     icon: 'edit' as const,
@@ -562,10 +576,12 @@ function AddUserDialog({
   defaults,
   onAdded,
   onDone,
+  requestsEnabled,
 }: Readonly<{
   defaults: RequestDefaultsRead
   onAdded: (user: UserRow) => void
   onDone: () => void
+  requestsEnabled: boolean
 }>) {
   const t = useTranslate()
   const create = useCreateUser()
@@ -574,7 +590,9 @@ function AddUserDialog({
   const [secret, setSecret] = useState<NewPassword>(emptyNewPassword)
   const [currentAllowances, setAllowances] = useAllowanceDrafts(defaults, null)
   const [submitted, setSubmitted] = useState(false)
-  const awaitingDefaults = role === 'requester' && currentAllowances === null
+  const availableRoles = requestsEnabled ? roles : roles.filter((one) => one !== 'requester')
+  const activeRole: Role = !requestsEnabled && role === 'requester' ? 'viewer' : role
+  const awaitingDefaults = activeRole === 'requester' && currentAllowances === null
   return (
     <ModalDialog
       description={t('users.add.description')}
@@ -595,12 +613,12 @@ function AddUserDialog({
           setSubmitted(true)
           if (username.trim().length === 0 || !isNewPasswordValid(secret)) return
           if (awaitingDefaults) return
-          const requests = role === 'requester' ? (currentAllowances ?? []) : null
+          const requests = activeRole === 'requester' ? (currentAllowances ?? []) : null
           if (requests !== null && !areAllowanceDraftsValid(requests)) return
           create.mutate(
             {
               password: secret.password,
-              role,
+              role: activeRole,
               username: username.trim(),
               ...(requests === null ? {} : { requests: toAllowancePayload(requests) }),
             },
@@ -629,12 +647,12 @@ function AddUserDialog({
             isDisabled={create.isPending}
             label={t('users.role')}
             onChange={setRole}
-            options={roles.map((one) => ({ label: t(`role.${one}`), value: one }))}
-            value={role}
+            options={availableRoles.map((one) => ({ label: t(`role.${one}`), value: one }))}
+            value={activeRole}
           />
-          <RoleSummary role={role} />
+          <RoleSummary role={activeRole} />
         </div>
-        {role === 'requester' ? (
+        {activeRole === 'requester' ? (
           <RequesterAllowancesFields
             defaults={defaults}
             drafts={currentAllowances}

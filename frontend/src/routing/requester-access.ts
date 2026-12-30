@@ -12,6 +12,13 @@ import type { RouterContext } from '../router'
 
 type Matched = readonly { routeId: string; staticData: StaticDataRouteOption }[]
 
+/** Whether this signed-in Requester meets a host whose requests are switched off. */
+export function isRequesterBlockedOff(session: Session, matches: Matched): boolean {
+  if (!isSignedIn(session) || !isRequester(session) || session.requestsEnabled) return false
+  const page = matches.at(-1)
+  return page?.routeId !== '/preferences' && page?.routeId !== '/login'
+}
+
 /** Whether the page these matches end on is not this reader's to see. */
 export function isClosedTo(session: Session, matches: Matched): boolean {
   const page = matches.at(-1)
@@ -24,8 +31,12 @@ export function isClosedTo(session: Session, matches: Matched): boolean {
   ) {
     return false
   }
-  if (isRequester(session)) return page.staticData.requester !== true
+  if (isRequester(session)) {
+    if (!session.requestsEnabled) return page.routeId !== '/preferences'
+    return page.staticData.requester !== true
+  }
   if (page.staticData.requesterOnly === true) return true
+  if (!session.requestsEnabled && page.staticData.permission === 'requests.view') return true
   return (
     page.staticData.permission !== undefined &&
     !session.permissions.includes(page.staticData.permission)

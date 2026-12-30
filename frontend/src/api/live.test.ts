@@ -122,6 +122,13 @@ test('a media kind switching asks again for every read that depends on kinds', (
   ])
 })
 
+test('requests switching asks again for the switch and the session', () => {
+  expect(changeQueryKeys({ key: null, owner: null, scope: 'requests', seq: 2 })).toEqual([
+    ['requests', 'enabled'],
+    ['session'],
+  ])
+})
+
 test('a notice this client cannot place invalidates nothing', () => {
   // A host that grows a scope must not make an older bundle clear its cache.
   expect(changeQueryKey({ key: null, owner: null, scope: 'plugins', seq: 1 })).toBeNull()

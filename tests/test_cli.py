@@ -25,7 +25,7 @@ from solarr.storage.database import LibraryStore
 from solarr_cli import CliUsageError, server
 from solarr_cli.server import http_json
 
-from .conftest import QuietHandler, run_cli, serve
+from .conftest import QuietHandler, enable_requests, run_cli, serve
 
 
 def _run(database: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -1450,6 +1450,7 @@ def test_an_offline_requester_is_stored_as_the_host_stores_it(
     from solarr import cli
 
     database = tmp_path / "library.db"
+    enable_requests(database)
 
     def offline(*arguments: str) -> tuple[int, Any]:
         monkeypatch.setattr(sys, "stdin", io.StringIO("correct horse\n"))

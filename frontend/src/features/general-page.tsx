@@ -1,13 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import { apiKeyQuery, useRegenerateApiKey, type ApiKey } from '../api/api-key'
-import { useSwitchMediaKind, useUpdateRequestDefaults } from '../api/mutations'
+import { useSwitchMediaKind, useSwitchRequests, useUpdateRequestDefaults } from '../api/mutations'
 import {
   allMediaKindsQuery,
   mediaKindsQuery,
   qualityProfilesQuery,
   requestDefaultsQuery,
+  requestsEnabledQuery,
   rootFoldersQuery,
 } from '../api/queries'
 import type {
@@ -23,7 +24,6 @@ import { Button, Checkbox, ConfirmAction, Icon, Panel, Select, Toast } from '../
 import { ReadState } from './read-state'
 import { requestKindSwitchLabel } from './requests/request-status'
 import { RoleRefusal } from './role-refusal'
-import { useSavedDraft } from './saved-draft'
 import { WriteState } from './write-state'
 
 /** As long as a generated key, so the mask says nothing about a custom one. */
@@ -40,11 +40,12 @@ export function GeneralPage() {
   const t = useTranslate()
   const canManage = usePermission('settings.manage')
   const query = useQuery({ ...apiKeyQuery(), enabled: canManage })
+  const requestsEnabled = useQuery({ ...requestsEnabledQuery(), enabled: canManage })
   if (!canManage) return <RoleRefusal title={t('settings.section.general')} />
   return (
     <div className="grid gap-4">
-      <OptionalKinds />
-      <RequestDefaultsPanel />
+      <OptionalFeatures requestsEnabled={requestsEnabled} />
+      {requestsEnabled.data === true ? <RequestDefaultsPanel /> : null}
       <Panel description={t('apiKey.description')} title={t('apiKey.title')}>
         <ReadState
           data={query.data}
@@ -60,66 +61,174 @@ export function GeneralPage() {
   )
 }
 
-/** One switch for each kind that can be off; nothing on a host with none. */
-function OptionalKinds() {
+type FeatureOption = {
+  id: string
+  label: string
+  hint: string
+  enabled: boolean
+  save: (enabled: boolean) => Promise<unknown>
+}
+
+/** One panel for optional features that can be switched on or off. */
+function OptionalFeatures({
+  requestsEnabled,
+}: Readonly<{ requestsEnabled: UseQueryResult<boolean> }>) {
   const t = useTranslate()
-  const query = useQuery(allMediaKindsQuery())
-  const optional = query.data?.filter((kind) => kind.optional)
-  if (optional?.length === 0) return null
+  const kindsQuery = useQuery(allMediaKindsQuery())
+  const switchKind = useSwitchMediaKind()
+  const switchRequests = useSwitchRequests()
+  const error = kindsQuery.error ?? requestsEnabled.error
+  const isPending = kindsQuery.isPending || requestsEnabled.isPending
+  const options: readonly FeatureOption[] | undefined =
+    kindsQuery.data !== undefined && requestsEnabled.data !== undefined
+      ? [
+          ...kindsQuery.data
+            .filter((kind) => kind.optional)
+            .map((kind) => ({
+              enabled: kind.enabled,
+              hint: optionalKindHint(t, kind.id),
+              id: `kind:${kind.id}`,
+              label: optionalKindLabel(t, kind.id),
+              save: (enabled: boolean) => switchKind.mutateAsync({ enabled, owner: kind.id }),
+            })),
+          {
+            enabled: requestsEnabled.data,
+            hint: t('requests.beta.hint'),
+            id: 'requests',
+            label: t('requests.beta.label'),
+            save: (enabled: boolean) => switchRequests.mutateAsync(enabled),
+          },
+        ]
+      : undefined
   return (
     <Panel title={t('settings.section.general')} titleHidden>
       <ReadState
-        data={optional}
-        error={query.error}
-        isPending={query.isPending}
-        onRetry={() => void query.refetch()}
+        data={options}
+        error={error}
+        isPending={isPending}
+        onRetry={() => {
+          void kindsQuery.refetch()
+          void requestsEnabled.refetch()
+        }}
         subject={t('mediaKind.pending')}
       >
-        {(kinds) => kinds.map((kind) => <KindSwitch key={kind.id} kind={kind} />)}
+        {(loaded) => <FeatureSwitchesForm options={loaded} />}
       </ReadState>
     </Panel>
   )
 }
 
-function KindSwitch({ kind }: Readonly<{ kind: MediaKindRow }>) {
-  const t = useTranslate()
-  const save = useSwitchMediaKind()
+function FeatureSwitch({
+  hint,
+  isDisabled,
+  isSelected,
+  label,
+  onChange,
+}: Readonly<{
+  hint: string
+  isDisabled: boolean
+  isSelected: boolean
+  label: string
+  onChange: (enabled: boolean) => void
+}>) {
   const described = useId()
-  const [enabled, setEnabled] = useSavedDraft(kind.enabled)
-  const changed = enabled !== kind.enabled
+  return (
+    <div className="grid gap-1">
+      <Checkbox
+        aria-describedby={described}
+        isDisabled={isDisabled}
+        isSelected={isSelected}
+        label={label}
+        onChange={onChange}
+      />
+      <p className="text-body-sm text-fg-muted" id={described}>
+        {hint}
+      </p>
+    </div>
+  )
+}
+
+function FeatureSwitchesForm({ options }: Readonly<{ options: readonly FeatureOption[] }>) {
+  const t = useTranslate()
+  const [drafts, setDrafts] = useState<Readonly<Record<string, boolean>>>({})
+  const [isPending, setIsPending] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
+  const [isSuccess, setIsSuccess] = useState(false)
+
+  const changed = options.filter((option) => {
+    const draft = drafts[option.id]
+    return draft !== undefined && draft !== option.enabled
+  })
+  const hasChanges = changed.length > 0
+
+  const toggle = (id: string, saved: boolean, next: boolean) => {
+    setError(null)
+    setIsSuccess(false)
+    setDrafts((current) => {
+      if (next === saved) {
+        const { [id]: _, ...rest } = current
+        return rest
+      }
+      return { ...current, [id]: next }
+    })
+  }
+
   return (
     <form
       className="grid max-w-md gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (save.isPending || !changed) return
-        save.mutate({ enabled, owner: kind.id })
+        if (isPending || !hasChanges) return
+        setIsPending(true)
+        setError(null)
+        setIsSuccess(false)
+        void (async () => {
+          try {
+            for (const option of changed) {
+              const next = drafts[option.id]
+              if (next === undefined) continue
+              await option.save(next)
+              setDrafts((current) => {
+                const { [option.id]: _, ...rest } = current
+                return rest
+              })
+            }
+            setIsSuccess(true)
+          } catch (caught) {
+            setError(caught instanceof Error ? caught : new Error(String(caught)))
+          } finally {
+            setIsPending(false)
+          }
+        })()
       }}
     >
-      <div className="grid gap-1">
-        <Checkbox
-          aria-describedby={described}
-          isDisabled={save.isPending}
-          isSelected={enabled}
-          label={optionalKindLabel(t, kind.id)}
-          onChange={setEnabled}
-        />
-        <p className="text-body-sm text-fg-muted" id={described}>
-          {optionalKindHint(t, kind.id)}
-        </p>
+      <div className="grid gap-4">
+        {options.map((option) => (
+          <FeatureSwitch
+            hint={option.hint}
+            isDisabled={isPending}
+            isSelected={drafts[option.id] ?? option.enabled}
+            key={option.id}
+            label={option.label}
+            onChange={(next) => toggle(option.id, option.enabled, next)}
+          />
+        ))}
       </div>
       <WriteState
-        error={save.error}
-        failedTitle={t('mediaKind.save.failed')}
+        error={error}
         errorInPlace
+        failedTitle={t('mediaKind.save.failed')}
         floating
-        isPending={save.isPending}
-        onDismiss={() => save.reset()}
-        outcome={save.isSuccess ? t('mediaKind.saved') : null}
+        isPending={isPending}
+        onDismiss={() => {
+          setError(null)
+          setIsSuccess(false)
+        }}
+        outcome={isSuccess ? t('mediaKind.saved') : null}
         subject={t('mediaKind.save.subject')}
       />
       <div className="flex">
-        <Button isDisabled={!changed} isPending={save.isPending} type="submit" variant="primary">
+        <Button isDisabled={!hasChanges} isPending={isPending} type="submit" variant="primary">
           {t('mediaKind.save')}
         </Button>
       </div>

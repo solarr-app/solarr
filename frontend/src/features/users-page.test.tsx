@@ -55,7 +55,9 @@ const adminSession = {
   authenticated: true,
   permissions: ['library.manage', 'library.read', 'settings.manage', 'users.manage'],
   principal: 'user',
+  requests_enabled: true,
   setup_required: false,
+  shows_requests: false,
   user: { id: 1, role: 'admin', username: 'ada' },
 }
 
@@ -813,4 +815,54 @@ test('making oneself a Requester says so in one’s own words and reads only the
   await waitFor(() => expect(reads('/api/v1/session')).toBeGreaterThan(before.session))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(reads('/api/v1/users')).toBe(before.users)
+})
+
+test('while requests are off, pickers hide Requester and Edit requests, but an existing Requester keeps its role and can be changed', async () => {
+  const mia = account(3, 'mia', 'requester')
+  let requestsEnabled = false
+  const requests = stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
+    'GET /api/v1/session': () =>
+      Response.json({
+        ...adminSession,
+        requests_enabled: requestsEnabled,
+        shows_requests: false,
+      }),
+    'GET /api/v1/users': () => Response.json([ada, bob, mia]),
+    'PUT /api/v1/users/3': async (request) => {
+      const body = (await request.json()) as { role: string }
+      return Response.json({ ...mia, role: body.role })
+    },
+  })
+  const user = userEvent.setup()
+  renderApp(<UsersPage />, {
+    session: { ...sessionFor('admin', 'ada'), requestsEnabled: false },
+  })
+
+  await screen.findByTestId('users')
+  expect(sent(requests, 'GET', '/api/v1/requests/defaults')).toHaveLength(0)
+
+  // Add a user dialog omits Requester.
+  await user.click(screen.getByRole('button', { name: 'Add a user' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByRole('radio', { name: 'Requester' })).not.toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+  // A non-Requester's role picker omits Requester.
+  await user.click(screen.getByRole('button', { name: /Role for bob/ }))
+  expect(await screen.findByRole('option', { name: 'Viewer' })).toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'Requester' })).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+
+  // An existing Requester still shows its role, has no Edit requests, and can be changed to another role.
+  expect(screen.getByRole('button', { name: /Role for mia/ })).toHaveTextContent('Requester')
+  await user.click(screen.getByRole('button', { name: 'More actions for mia' }))
+  expect(await screen.findByRole('menuitem', { name: 'Remove' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Edit requests' })).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+
+  await user.click(screen.getByRole('button', { name: /Role for mia/ }))
+  await user.click(await screen.findByRole('option', { name: 'Viewer' }))
+  expect(await screen.findByText('mia is now Viewer.')).toBeInTheDocument()
+  expect(await sent(requests, 'PUT', '/api/v1/users/3')[0]?.json()).toEqual({ role: 'viewer' })
 })

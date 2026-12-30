@@ -5220,6 +5220,11 @@ msgstr "Leave without saving"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.beta.hint"
+msgstr "Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.log.filter.level"
 msgstr "Level"
 
@@ -8072,6 +8077,16 @@ msgstr "Requests"
 #: src/i18n/message-manifest.ts
 msgid "requests.all.pending"
 msgstr "Requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.beta.label"
+msgstr "Requests (beta)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.off"
+msgstr "Requests are switched off. Ask your admin."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

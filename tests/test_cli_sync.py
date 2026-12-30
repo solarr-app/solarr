@@ -133,7 +133,9 @@ HAND_WRITTEN = _routes(
 #: The API key's routes print a credential to a shell that already holds it, or replace
 #: the one that shell and every connected app runs with, so they stay in Settings > General.
 #: Asking for titles and following one's requests need a signed-in Requester, which
-#: the CLI's API key is not.
+#: the CLI's API key is not. Reading ``/api/v1/requests/enabled`` is for Settings >
+#: General; from a shell ``request enable`` and ``request disable`` print the state
+#: and ``request list`` / ``request defaults`` say when requests are off.
 NO_COMMAND = _routes(
     "GET /api/v1/activity",
     "GET /api/v1/events",
@@ -143,6 +145,7 @@ NO_COMMAND = _routes(
     "GET /api/v1/library/{owner}/{key}/poster",
     "GET /api/v1/metadata/{namespace}/{identifier}/poster",
     "GET /api/v1/requests/calendar",
+    "GET /api/v1/requests/enabled",
     "GET /api/v1/requests/mine",
     "GET /api/v1/requests/remaining",
     "GET /api/v1/requests/search",
@@ -271,6 +274,8 @@ _SHAPED_INVOCATIONS: dict[tuple[str, ...], tuple[str, ...]] = {
     ("naming", "set"): ("movie", "--value", "field=value"),
     ("media-kind", "enable"): ("audiobook",),
     ("media-kind", "disable"): ("audiobook",),
+    ("request", "enable"): (),
+    ("request", "disable"): (),
     ("cleanup", "exclude"): ("tv/title",),
     ("cleanup", "include"): ("tv/title",),
     ("series", "set-aliases"): ("title", "--alias", "2=Second Arc"),

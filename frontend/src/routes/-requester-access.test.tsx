@@ -20,6 +20,7 @@ type Account = {
   role: Role
   permissions: readonly Permission[]
   showsRequests?: boolean
+  requestsEnabled?: boolean
 }
 
 const requester: Account = { id: 3, permissions: ['requests.own'], role: 'requester' }
@@ -38,7 +39,13 @@ const admin: Account = {
 
 const marked = ['/', '/calendar', '/preferences', '/requests/', '/requests/$kind/$namespace/$value']
 
-function sessionBody({ id, permissions, role, showsRequests = false }: Account) {
+function sessionBody({
+  id,
+  permissions,
+  requestsEnabled = true,
+  role,
+  showsRequests = false,
+}: Account) {
   return {
     authenticated: true,
     permissions,
@@ -56,6 +63,7 @@ function sessionBody({ id, permissions, role, showsRequests = false }: Account) 
       version: 1,
     },
     principal: 'user',
+    requests_enabled: requestsEnabled,
     setup_required: false,
     shows_requests: showsRequests,
     user: { id, role, username: `account-${id}` },
@@ -439,6 +447,7 @@ const signedOut = {
   permissions: [],
   preferences: null,
   principal: null,
+  requests_enabled: false,
   setup_required: false,
   shows_requests: false,
   user: null,
@@ -542,4 +551,77 @@ test('the way back from a result shows the search it came from', async () => {
 
   expect(await screen.findByRole('link', { name: 'Dune (2021)' })).toBeInTheDocument()
   expect(router.state.location.search).toEqual({ kind: 'movie', query: 'dune' })
+})
+
+test('while requests are off, an admin finds /requests not found and turning them on reveals it without a reload', async () => {
+  const state = host({ ...admin, requestsEnabled: false, showsRequests: false })
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/requests')
+  await notFound()
+  expect(state.asked).not.toContain('/api/v1/requests')
+  const menu = () => screen.getByRole('navigation', { name: 'Sections' })
+  expect(within(menu()).queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
+
+  state.account = { ...admin, requestsEnabled: true, showsRequests: true }
+  await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Requests' })).toBeInTheDocument()
+  expect(await within(menu()).findByRole('link', { name: 'Requests' })).toBeInTheDocument()
+})
+
+test.each(['/', '/calendar', '/library/movie/dune'])(
+  'while requests are off, a Requester at %s sees only the off page and polls no request route',
+  async (path) => {
+    const state = host({ ...requester, requestsEnabled: false })
+    setMedia({ [wideLayoutQuery]: true })
+    const router = open(path)
+
+    expect(
+      await screen.findByText('Requests are switched off. Ask your admin.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Not found' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Calendar' })).not.toBeInTheDocument()
+    expect(beyondSession(state.asked)).toEqual([])
+
+    // Switching requests back on makes their pages appear without a reload.
+    state.account = { ...requester, requestsEnabled: true }
+    await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Requests are switched off. Ask your admin.'),
+      ).not.toBeInTheDocument(),
+    )
+    if (path === '/library/movie/dune') {
+      await notFound()
+    } else if (path === '/calendar') {
+      expect(await screen.findByRole('heading', { level: 1, name: 'Calendar' })).toBeInTheDocument()
+    } else {
+      await waitFor(() => expect(router.state.location.pathname).toBe('/requests'))
+      expect(await screen.findByRole('heading', { level: 1, name: 'Requests' })).toBeInTheDocument()
+    }
+  },
+)
+
+test('while requests are off, a Requester can still open Preferences', async () => {
+  const state = host({ ...requester, requestsEnabled: false })
+  open('/preferences')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Preferences' })).toBeInTheDocument()
+  expect(screen.queryByText('Requests are switched off. Ask your admin.')).not.toBeInTheDocument()
+  expect(beyondSession(state.asked)).toEqual([])
+})
+
+test('a Requester tab whose poll is refused with requests_off switches to the off page', async () => {
+  const state = host({ ...requester, requestsEnabled: true })
+  const router = open('/requests')
+  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+
+  state.account = { ...requester, requestsEnabled: false }
+  state.answer = () =>
+    Response.json(
+      { detail: { code: 'requests_off', message: 'Requests are switched off.' } },
+      { status: 403 },
+    )
+  await act(() => queryClientOf(router).refetchQueries({ queryKey: ['requests', 'mine'] }))
+
+  expect(await screen.findByText('Requests are switched off. Ask your admin.')).toBeInTheDocument()
 })

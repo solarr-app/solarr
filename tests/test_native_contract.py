@@ -340,6 +340,7 @@ def test_the_change_feed_declares_the_event_it_streams(tmp_path: Path) -> None:
         "target",
         "activity",
         "media-kinds",
+        "requests",
     }
 
 

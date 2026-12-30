@@ -48,7 +48,7 @@ from solarr_plugin_api import (
     ProbeResult,
 )
 
-from .conftest import enable_audiobooks, entry_point
+from .conftest import enable_audiobooks, enable_requests, entry_point
 
 HEADERS = {"X-Api-Key": "api-secret"}
 PASSWORD = "correct horse battery"
@@ -317,6 +317,7 @@ def running_host(
 ) -> Generator[Host]:
     SOURCE.reset()
     enable_audiobooks(tmp_path / "library.db")
+    enable_requests(tmp_path / "library.db")
     plugins = HostPlugins(
         metadata_providers=discover_metadata_providers(
             (

@@ -27,7 +27,7 @@ import { hostBaseUrl } from './deployment'
 import { readChangeFeed } from './generated/sdk.gen'
 import type { ChangeEventResponse } from './generated/types.gen'
 import { activityKey } from './activity'
-import { sessionKey } from './queries'
+import { requestsEnabledKey, sessionKey } from './queries'
 
 /**
  * What the reader is told about the stream itself.
@@ -71,6 +71,11 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
       // A nudge: the recent-activity read moved past this reader's cursor,
       // and asking it again is how the events arrive.
       return ['activity']
+    case 'requests':
+      // Only the switch itself and the session are always readable; other
+      // request queries mount and fetch once enabled, and must not fire 403s
+      // while off.
+      return requestsEnabledKey
     case 'calendar':
     case 'history':
     case 'media-kinds':
@@ -104,6 +109,8 @@ const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
     ['quality-profiles'],
     ['providers', 'metadata-provider'],
   ],
+  // Switching requests on or off changes session.requestsEnabled and showsRequests.
+  requests: [sessionKey],
 }
 
 /**

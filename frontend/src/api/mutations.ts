@@ -14,6 +14,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { hostBaseUrl } from './deployment'
 import { codedRefusal, installHostErrors, retryTransient } from './host-error'
 import { changeQueryKeys } from './live'
+import { requestsEnabledKey } from './queries'
 
 import { recordSubmittedSearch } from './submitted-searches'
 import { providerOperations, type ProviderKind } from './providers'
@@ -108,6 +109,7 @@ import {
   updateCustomFormat,
   updateQualityProfile,
   updateRequestDefaults,
+  updateRequestsEnabled,
   createTag,
   updateQualitySizes,
   removeTag,
@@ -1975,6 +1977,32 @@ export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, Med
         kinds?.map((kind) => (kind.id === saved.id ? saved : kind)),
       )
       const notice = { key: null, owner: null, scope: 'media-kinds', seq: 0 }
+      for (const queryKey of changeQueryKeys(notice))
+        void queryClient.invalidateQueries({ queryKey })
+    },
+    retry: false,
+  })
+}
+
+/**
+ * Switch requests on or off for this host.
+ *
+ * Invalidates the same keys the change-feed notice names, so the current tab
+ * updates immediately even when the feed is down.
+ */
+export function useSwitchRequests(): UseMutationResult<boolean, Error, boolean> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (enabled: boolean): Promise<boolean> =>
+      (await updateRequestsEnabled({ ...writing(), body: { enabled } })).data.enabled,
+    onSuccess: (saved) => {
+      queryClient.setQueryData<boolean>(requestsEnabledKey, saved)
+      if (!saved) {
+        queryClient.removeQueries({
+          predicate: (query) => query.queryKey[0] === 'requests' && query.queryKey[1] !== 'enabled',
+        })
+      }
+      const notice = { key: null, owner: null, scope: 'requests', seq: 0 }
       for (const queryKey of changeQueryKeys(notice))
         void queryClient.invalidateQueries({ queryKey })
     },

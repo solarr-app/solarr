@@ -24,6 +24,7 @@ import {
   requesterLibraryLink,
   requests,
   requestsAdmin,
+  requestsOff,
   requestTitle,
 } from './requester.mjs'
 import { UNAVAILABLE_READ } from './requester-fixture.mjs'
@@ -3771,6 +3772,7 @@ async function runSmoke(page) {
     'requester-library-link': () => requesterLibraryLink(page, outDirectory),
     'requester-form': () => requesterForm(page, outDirectory),
     'requests-admin': () => requestsAdmin(page, outDirectory),
+    'requests-off': () => requestsOff(page, outDirectory),
     keyboard: () => {
       if (!process.env.WEB_VERIFY_LIBRARY) throw new Error('smoke keyboard needs WEB_VERIFY_LIBRARY')
       return keyboard(page, `${process.env.WEB_VERIFY_LIBRARY}/keyboard-only`)

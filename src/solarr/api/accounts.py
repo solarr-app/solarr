@@ -462,6 +462,8 @@ class SessionResponse(BaseModel):
     #: For ``requests.view``: an account is a requester or a request exists, so
     #: there is a list of requests to offer. False for everybody else.
     shows_requests: bool
+    #: Whether requests are switched on for this host; false when signed out.
+    requests_enabled: bool
 
 
 class PasswordChangeBody(BaseModel):
@@ -569,6 +571,7 @@ def build_router() -> APIRouter:
 
     def session_payload(host: Runtime, principal: Principal | None) -> SessionResponse:
         account = None if principal is None else principal.account
+        requests_on = host.request_switch.enabled()
         return SessionResponse(
             authenticated=principal is not None,
             setup_required=host.accounts.setup_required(),
@@ -587,10 +590,12 @@ def build_router() -> APIRouter:
                 else preferences_payload(host.preferences.get(account.id), principal)
             ),
             shows_requests=(
-                principal is not None
+                requests_on
+                and principal is not None
                 and principal.allows("requests.view")
                 and host.requests.anything_to_show()
             ),
+            requests_enabled=principal is not None and requests_on,
         )
 
     def preferences_payload(

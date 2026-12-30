@@ -39,6 +39,7 @@ export function useSessionSync(): number {
   const queryClient = useQueryClient()
   const router = useRouter()
   const known = useRef<string | null>(null)
+  const knownRequestsEnabled = useRef<boolean | null>(null)
   const [generation, setGeneration] = useState(0)
 
   useEffect(() => {
@@ -49,12 +50,19 @@ export function useSessionSync(): number {
       if (session === undefined || !isSignedIn(session)) return
       const identity = sessionIdentity(session)
       const previous = known.current
+      const previousRequests = knownRequestsEnabled.current
       known.current = identity
-      if (previous === null || previous === identity) return
-      // A removed query takes no late answer: one still in flight under the old
-      // account lands nowhere.
-      forgetReads(queryClient)
-      setGeneration((count) => count + 1)
+      knownRequestsEnabled.current = session.requestsEnabled
+      const identityChanged = previous !== null && previous !== identity
+      const requestsToggled =
+        previousRequests !== null && previousRequests !== session.requestsEnabled
+      if (!identityChanged && !requestsToggled) return
+      if (identityChanged) {
+        // A removed query takes no late answer: one still in flight under the old
+        // account lands nowhere.
+        forgetReads(queryClient)
+        setGeneration((count) => count + 1)
+      }
       // The page may now be closed, or newly open. The sign-in page sends its
       // reader on by itself.
       if (router.latestLocation.pathname !== '/login') {

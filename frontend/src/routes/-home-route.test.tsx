@@ -138,6 +138,7 @@ test('a host with no account sends every page to sign-in, which keeps it for the
     principal: null,
     setupRequired: true,
     showsRequests: false,
+    requestsEnabled: false,
     user: null,
   }
   const context = { queryClient: { ensureQueryData: () => Promise.resolve(setup) } }

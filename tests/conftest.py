@@ -502,3 +502,17 @@ def enable_audiobooks(database: Path) -> None:
         HostSettingsStore(engine).set("media_kind.enabled.audiobook", "true")
     finally:
         engine.dispose()
+
+
+def enable_requests(database: Path) -> None:
+    """Switch requests on, as an admin does; a host reads it when it starts."""
+
+    from solarr.storage.database import create_library_engine
+    from solarr.storage.host_settings import HostSettingsStore
+
+    solarr.storage.database.migrate(database)
+    engine = create_library_engine(database)
+    try:
+        HostSettingsStore(engine).set("requests.enabled", "true")
+    finally:
+        engine.dispose()
