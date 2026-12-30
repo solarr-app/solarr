@@ -40,6 +40,11 @@ export function notSetUpMessage(t: Translate, kind: string): string {
   return t('requests.notSetUp', { kind: requestKindWord(t, kind) })
 }
 
+/** Fixed sentence when one media type is not enabled for this Requester. */
+export function kindNotAllowedMessage(t: Translate, kind: string): string {
+  return t('requests.kindNotAllowed', { kind: requestKindWord(t, kind) })
+}
+
 /** How many requests remain this week for one allowed media type. */
 export function remainingLabel(t: Translate, remaining: RemainingRequests): string {
   if (remaining.weeklyLimit === null || remaining.left === null) {

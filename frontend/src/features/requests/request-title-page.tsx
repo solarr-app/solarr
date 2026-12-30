@@ -23,6 +23,7 @@ import {
   HoldingMark,
   isCompleteHolding,
   isSourceUnavailable,
+  kindNotAllowedMessage,
   notSetUpMessage,
   refusalMessage,
   remainingLabel,
@@ -120,6 +121,7 @@ function TitleDetail({
 
   const kindRemaining = remaining?.find((entry) => entry.kind === title.kind)
   const remainingKnown = remaining !== undefined
+  const anyAllowed = remaining !== undefined && remaining.length > 0
   const kindAllowed = !remainingKnown || kindRemaining !== undefined
   const kindSetUp = kindRemaining?.setUp ?? true
   const left = kindRemaining?.left ?? null
@@ -220,6 +222,7 @@ function TitleDetail({
       {title.parts === null ? (
         <WholeTitleAction
           activeRequest={activeRequests[0]}
+          anyAllowed={anyAllowed}
           isPending={requestMutation.isPending}
           kindAllowed={kindAllowed}
           kindRemaining={kindRemaining}
@@ -231,6 +234,7 @@ function TitleDetail({
       ) : (
         <DividedTitleActions
           activeRequests={activeRequests}
+          anyAllowed={anyAllowed}
           isPending={requestMutation.isPending}
           kindAllowed={kindAllowed}
           kindRemaining={kindRemaining}
@@ -259,6 +263,7 @@ function wholeRequestLabel(t: Translate, kind: string): string {
 
 function WholeTitleAction({
   activeRequest,
+  anyAllowed,
   isPending,
   kindAllowed,
   kindRemaining,
@@ -268,6 +273,7 @@ function WholeTitleAction({
   title,
 }: Readonly<{
   activeRequest: OwnRequest | undefined
+  anyAllowed: boolean
   isPending: boolean
   kindAllowed: boolean
   kindRemaining: RemainingRequests | undefined
@@ -290,7 +296,9 @@ function WholeTitleAction({
   if (!kindAllowed) {
     return (
       <Panel title={t('page.request.title')}>
-        <p className="text-body text-fg-secondary">{t('requests.noneAllowed')}</p>
+        <p className="text-body text-fg-secondary">
+          {anyAllowed ? kindNotAllowedMessage(t, title.kind) : t('requests.noneAllowed')}
+        </p>
       </Panel>
     )
   }
@@ -323,6 +331,7 @@ function WholeTitleAction({
 
 function DividedTitleActions({
   activeRequests,
+  anyAllowed,
   isPending,
   kindAllowed,
   kindRemaining,
@@ -335,6 +344,7 @@ function DividedTitleActions({
   title,
 }: Readonly<{
   activeRequests: readonly OwnRequest[]
+  anyAllowed: boolean
   isPending: boolean
   kindAllowed: boolean
   kindRemaining: RemainingRequests | undefined
@@ -405,7 +415,9 @@ function DividedTitleActions({
       </ul>
 
       {!kindAllowed ? (
-        <p className="text-body text-fg-secondary">{t('requests.noneAllowed')}</p>
+        <p className="text-body text-fg-secondary">
+          {anyAllowed ? kindNotAllowedMessage(t, title.kind) : t('requests.noneAllowed')}
+        </p>
       ) : !kindSetUp ? (
         <p className="text-body text-fg-secondary">{notSetUpMessage(t, title.kind)}</p>
       ) : canChoose ? (

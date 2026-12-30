@@ -123,6 +123,7 @@ afterEach(() => {
     configurable: true,
     value: 'visible',
   })
+  fireEvent(document, new Event('visibilitychange'))
 })
 
 test('request flow for a film moves focus to status and shows the new request status', async () => {
@@ -194,9 +195,12 @@ test('request flow for a film moves focus to status and shows the new request st
   expect(screen.getByText(/Science Fiction/)).toBeInTheDocument()
   expect(screen.getByText('3 of 5 movies left this week')).toBeInTheDocument()
 
-  // Keyboard order: back link -> request button.
+  // Keyboard order: tabbing from the back link reaches the request button.
+  const backLink = screen.getByRole('link', { name: 'Back to requests' })
   const button = screen.getByRole('button', { name: 'Request movie' })
-  button.focus()
+  backLink.focus()
+  await userEvent.tab()
+  expect(document.activeElement).toBe(button)
   await userEvent.keyboard('{Enter}')
 
   await waitFor(() => expect(screen.getByText('Searching')).toBeInTheDocument())
@@ -206,8 +210,12 @@ test('request flow for a film moves focus to status and shows the new request st
     parts: [],
     value: '329865',
   })
-  // Focus does not fall to <body> after the button disappears.
-  expect(document.activeElement).not.toBe(document.body)
+  // Focus moves to the status announcement region rather than falling to <body>.
+  await waitFor(() => {
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Requested Arrival.')
+    expect(document.activeElement).toBe(status)
+  })
 })
 
 test('request flow for two TV seasons respects complete/requested marks and limit edges', async () => {
@@ -285,16 +293,24 @@ test('request flow for two TV seasons respects complete/requested marks and limi
   // Button disabled with 0 chosen.
   expect(screen.getByRole('button', { name: 'Request seasons' })).toBeDisabled()
 
-  // 1 chosen -> singular.
-  await userEvent.click(season2)
+  // Keyboard order: back link -> Season 2 checkbox -> Season 3 checkbox -> submit button.
+  const backLink = screen.getByRole('link', { name: 'Back to requests' })
+  backLink.focus()
+  await userEvent.tab()
+  expect(document.activeElement).toBe(season2)
+  await userEvent.keyboard(' ')
   expect(screen.getByRole('button', { name: 'Request 1 season' })).toBeEnabled()
 
-  // 2 chosen -> plural.
-  await userEvent.click(season3)
+  await userEvent.tab()
+  expect(document.activeElement).toBe(season3)
+  await userEvent.keyboard(' ')
   const submit = screen.getByRole('button', { name: 'Request 2 seasons' })
   expect(submit).toBeEnabled()
 
-  await userEvent.click(submit)
+  await userEvent.tab()
+  expect(document.activeElement).toBe(submit)
+  await userEvent.keyboard('{Enter}')
+
   await waitFor(() =>
     expect(host.calls.find((call) => call.method === 'POST')?.body).toEqual({
       kind: 'series',
@@ -306,7 +322,34 @@ test('request flow for two TV seasons respects complete/requested marks and limi
   await waitFor(() =>
     expect(screen.queryByRole('checkbox', { name: /Season 2/ })).not.toBeInTheDocument(),
   )
-  expect(document.activeElement).not.toBe(document.body)
+  await waitFor(() => {
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Requested 2 seasons of Severance.')
+    expect(document.activeElement).toBe(status)
+  })
+})
+
+test('a revoked media type while another kind remains allowed shows the per-kind message', async () => {
+  stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      return Response.json([{ kind: 'series', left: 3, set_up: true, weekly_limit: 3 }])
+    }
+    if (url.pathname === '/api/v1/requests/titles/movie/tmdb/329865') {
+      return Response.json(movieTitle())
+    }
+    return Response.json([], { status: 404 })
+  })
+
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('requester'),
+  })
+
+  await screen.findByRole('heading', { level: 1, name: 'Arrival (2016)' })
+  expect(screen.queryByRole('button', { name: /Request/ })).not.toBeInTheDocument()
+  expect(screen.getByText('Movie requests are not enabled for your account.')).toBeInTheDocument()
+  expect(
+    screen.queryByText('Your admin has not switched on any requests for you.'),
+  ).not.toBeInTheDocument()
 })
 
 test('selecting more seasons than are left disables the button and explains the limit', async () => {

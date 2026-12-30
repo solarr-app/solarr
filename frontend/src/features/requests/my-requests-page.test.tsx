@@ -47,6 +47,7 @@ afterEach(() => {
     configurable: true,
     value: 'visible',
   })
+  fireEvent(document, new Event('visibilitychange'))
 })
 
 test('shows allowed media types only, what is left (singular and plural), and the list with status', async () => {
@@ -97,6 +98,48 @@ test('shows allowed media types only, what is left (singular and plural), and th
   // Switch to TV: singular season limit.
   await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
   expect(screen.getByText('1 of 1 season left this week')).toBeInTheDocument()
+})
+
+test('shows No weekly limit when an allowed media type has no limit', async () => {
+  stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      return Response.json([{ kind: 'audiobook', left: null, set_up: true, weekly_limit: null }])
+    }
+    if (url.pathname === '/api/v1/requests/mine') return Response.json([])
+    return Response.json([], { status: 404 })
+  })
+
+  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+  expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
+})
+
+test('a failure reading remaining requests shows an error state with retry and keeps the list usable', async () => {
+  let failRemaining = true
+  stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      if (failRemaining) {
+        return Response.json({ detail: 'internal stack trace' }, { status: 500 })
+      }
+      return Response.json([{ kind: 'movie', left: 4, set_up: true, weekly_limit: 5 }])
+    }
+    if (url.pathname === '/api/v1/requests/mine') {
+      return Response.json([ownRequestWire({ title: 'Still Usable', year: 2024 })])
+    }
+    return Response.json([], { status: 404 })
+  })
+
+  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+
+  const alert = await screen.findByRole('alert')
+  expect(alert).toBeInTheDocument()
+  expect(screen.queryByText(/internal stack trace/i)).not.toBeInTheDocument()
+  // The list remains usable below the error.
+  expect(screen.getByRole('link', { name: 'Still Usable (2024)' })).toBeInTheDocument()
+
+  // Retrying recovers the search bar and remaining count.
+  failRemaining = false
+  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('4 of 5 movies left this week')).toBeInTheDocument()
 })
 
 test('a media type not set up shows the fixed message in place of its search', async () => {

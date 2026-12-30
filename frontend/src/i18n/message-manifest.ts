@@ -7583,6 +7583,10 @@ export const messageDescriptors = {
     id: 'requests.noneAllowed',
     message: 'Your admin has not switched on any requests for you.',
   }),
+  'requests.kindNotAllowed': defineMessage({
+    id: 'requests.kindNotAllowed',
+    message: '{kind} requests are not enabled for your account.',
+  }),
   'requests.search.label': defineMessage({
     id: 'requests.search.label',
     message: 'Search',

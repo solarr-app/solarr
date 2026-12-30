@@ -370,17 +370,17 @@ msgstr "{count, plural, one {# release} other {# releases}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.search.count"
-msgstr "{count, plural, one {# result} other {# results}}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "cleanup.total"
 msgstr "{count, plural, one {# result} other {# results}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.resultCount"
+msgstr "{count, plural, one {# result} other {# results}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.search.count"
 msgstr "{count, plural, one {# result} other {# results}}"
 
 #. js-lingui-explicit-id
@@ -722,6 +722,11 @@ msgstr "{item}: {error}"
 #: src/i18n/message-manifest.ts
 msgid "add.unavailable"
 msgstr "{kind} could not be searched"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kindNotAllowed"
+msgstr "{kind} requests are not enabled for your account."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2215,11 +2220,6 @@ msgstr "Audio: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.kind.word.audiobook"
-msgstr "Audiobook"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "qualityDomain.audiobook"
 msgstr "Audiobook"
 
@@ -2230,13 +2230,13 @@ msgstr "Audiobook"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "kind.audiobook.plural"
-msgstr "audiobooks"
+msgid "requests.kind.word.audiobook"
+msgstr "Audiobook"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.kind.switch.audiobook"
-msgstr "Audiobooks"
+msgid "kind.audiobook.plural"
+msgstr "audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2251,6 +2251,11 @@ msgstr "Audiobooks"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "mediaKind.audiobook"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.switch.audiobook"
 msgstr "Audiobooks"
 
 #. js-lingui-explicit-id
@@ -2315,12 +2320,12 @@ msgstr "Automatic search, retry and upgrades will skip it for this title. Blocki
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.status.available"
+msgid "providers.status.available"
 msgstr "Available"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "providers.status.available"
+msgid "requests.status.available"
 msgstr "Available"
 
 #. js-lingui-explicit-id
@@ -3675,12 +3680,12 @@ msgstr "Downloaded · awaiting import"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.status.downloading"
+msgid "state.grabbed"
 msgstr "Downloading"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "state.grabbed"
+msgid "requests.status.downloading"
 msgstr "Downloading"
 
 #. js-lingui-explicit-id
@@ -5360,17 +5365,17 @@ msgstr "media type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.kind.label"
-msgstr "Media type"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "filter.kind"
 msgstr "Media type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "library.column.kind"
+msgstr "Media type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.label"
 msgstr "Media type"
 
 #. js-lingui-explicit-id
@@ -5700,17 +5705,17 @@ msgstr "Moved"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.kind.word.movie"
-msgstr "Movie"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "kind.movie"
 msgstr "Movie"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.example.movie"
+msgstr "Movie"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.word.movie"
 msgstr "Movie"
 
 #. js-lingui-explicit-id
@@ -5740,11 +5745,6 @@ msgstr "movies"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.kind.switch.movie"
-msgstr "Movies"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr "Movies"
 
@@ -5761,6 +5761,11 @@ msgstr "Movies"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.scheme.movie"
+msgstr "Movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.switch.movie"
 msgstr "Movies"
 
 #. js-lingui-explicit-id
@@ -6280,12 +6285,12 @@ msgstr "Not monitored"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.status.notOutYet"
+msgid "target.item.unreleased"
 msgstr "Not out yet"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.item.unreleased"
+msgid "requests.status.notOutYet"
 msgstr "Not out yet"
 
 #. js-lingui-explicit-id
@@ -7810,12 +7815,12 @@ msgstr "Replace illegal characters"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.title.request.other"
+msgid "page.request.title"
 msgstr "Request"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "page.request.title"
+msgid "requests.title.request.other"
 msgstr "Request"
 
 #. js-lingui-explicit-id
@@ -8335,16 +8340,6 @@ msgstr "Score too low"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.search.label"
-msgstr "Search"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.search.submit"
-msgstr "Search"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "wanted.search"
 msgstr "Search"
 
@@ -8366,6 +8361,16 @@ msgstr "Search"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.search"
+msgstr "Search"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.search.label"
+msgstr "Search"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.search.submit"
 msgstr "Search"
 
 #. js-lingui-explicit-id
@@ -8500,17 +8505,17 @@ msgstr "Searches continue on the host when you leave this page."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.status.searching"
-msgstr "Searching"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "wanted.search.running"
 msgstr "Searching"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "searchOperation.state.running"
+msgstr "Searching"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.searching"
 msgstr "Searching"
 
 #. js-lingui-explicit-id
@@ -8600,12 +8605,12 @@ msgstr "Season part"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.title.seasons"
+msgid "parse.field.seasons"
 msgstr "Seasons"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "parse.field.seasons"
+msgid "requests.title.seasons"
 msgstr "Seasons"
 
 #. js-lingui-explicit-id
@@ -9380,11 +9385,6 @@ msgstr "status"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.column.status"
-msgstr "Status"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.column.status"
 msgstr "Status"
 
@@ -9406,6 +9406,11 @@ msgstr "Status"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.column.status"
+msgstr "Status"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.column.status"
 msgstr "Status"
 
 #. js-lingui-explicit-id
@@ -10795,11 +10800,6 @@ msgstr "title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.column.title"
-msgstr "Title"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "cleanup.sort.title"
 msgstr "Title"
 
@@ -10851,6 +10851,11 @@ msgstr "Title"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.aliases.title"
+msgstr "Title"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.column.title"
 msgstr "Title"
 
 #. js-lingui-explicit-id

@@ -61,7 +61,17 @@ export function MyRequestsPage() {
   return (
     <div className="grid gap-4">
       <Panel title={t('requests.list.title')}>
-        {remaining.data === undefined ? null : allowed.length === 0 ? (
+        {remaining.error !== null ? (
+          <ErrorState
+            action={
+              <Button onPress={() => void remaining.refetch()} variant="secondary">
+                {t('state.error.retry')}
+              </Button>
+            }
+            description={t('requests.refusal.generic')}
+            title={t('state.error.title')}
+          />
+        ) : remaining.data === undefined ? null : allowed.length === 0 ? (
           <p className="text-body text-fg-secondary" role="status">
             {t('requests.noneAllowed')}
           </p>

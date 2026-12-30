@@ -41,6 +41,7 @@ afterEach(() => {
     configurable: true,
     value: 'visible',
   })
+  fireEvent(document, new Event('visibilitychange'))
 })
 
 test('renders requester dates including audiobooks, with availability and without search buttons or library calls', async () => {
