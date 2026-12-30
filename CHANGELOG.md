@@ -5,6 +5,58 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.11.0] - 2026-12-30
+
+### Added
+
+- Turn on **Requests (beta)** under Settings → General to let people at home request
+  movies, TV seasons and audiobooks without browsing your library. Requesters can
+  check availability and follow their own requests. The beta is off by default.
+  See [Let others request titles](docs/setup.md#let-others-request-titles).
+- Admins can see everyone's requests on the **Requests** page. Set permissions and
+  weekly limits under Settings → Users. Choose default root folders and quality
+  profiles under Settings → General → Requests, with separate defaults for anime.
+  You can also manage requests through `solarr request` and `/api/v1/requests`.
+- Choose **Standard**, **Daily** or **Anime** numbering when adding a series, on
+  its page or in bulk in the Library. Numbering affects indexer categories and
+  new filenames. The CLI supports `solarr library numbering` and `--numbering`
+  on `library add` and `library bulk-edit`.
+- **Numbering to review** lists existing series whose metadata suggests a
+  different numbering scheme. Solarr leaves the choice to you.
+- Audiobook searches and feeds use the author, title and language supplied by
+  indexers, even when the release name omits the author. Solarr also recognises
+  more narrator credits in English, German, French and Spanish.
+- Solarr checks an audiobook's advertised running time before downloading it.
+  If the release is clearly too short or too long, the rejection shows both times.
+
+### Changed
+
+- After a lookup or refresh, TVmaze animation titles show the Animation genre
+  in the library and Sonarr-compatible API. Japanese animation also qualifies
+  for suggested Anime numbering.
+- Sonarr-compatible clients can set `seriesType` when adding or updating a series.
+  Omitting it selects `standard`, as in Sonarr.
+- Conflicting author, title or language information stops automatic audiobook
+  downloads. You can still grab the release manually unless every stated
+  language differs from the book's.
+- Solarr matches dramatised and full-cast releases to the corresponding production
+  and rejects them for single-narrator readings. For a production, an unmarked
+  release needs a matching narrator or ASIN for automatic download.
+- Audiobook matching recognises possessive author names and equivalent numbers
+  such as `11`, `XI` and `Eleven`. Rejections explain when a release contains
+  several books or only part of one.
+
+### Fixed
+
+- Anime added or requested in Solarr now uses anime numbering and searches,
+  just like anime imported from Sonarr.
+- Updates through the native API or `solarr series update` preserve numbering
+  when you omit it.
+- Audiobook matching recognises `DEU` (German) and `ROM` (Romanian). It no longer
+  treats sizes, bitrates, disc counts, running times or part numbers as title
+  numbers. For example, `Station [11 CD MP3]` no longer matches *Station Eleven*.
+- Days from adjacent months are easier to read in the calendar's month view.
+
 ## [0.10.0] - 2026-12-29
 
 Mostly improvements to audiobooks, which are still a beta that starts switched off. The change
