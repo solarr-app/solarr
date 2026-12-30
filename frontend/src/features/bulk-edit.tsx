@@ -5,6 +5,7 @@ import { useBulkEdit, type BulkEditInput } from '../api/mutations'
 import { useStartRemoval } from '../api/removals'
 import { profilesFor, useDomainOfOwner, useShownProfiles } from './media-kinds'
 import { WriteState } from './write-state'
+import { numberingLabel, seriesNumberings } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import {
   Button,
@@ -26,7 +27,7 @@ import {
  * what it can and reports each target's own outcome, so a stale row in the
  * selection is named afterwards instead of silently failing the whole edit.
  *
- * "Leave it alone" is a real choice for both edits, and the default one: an
+ * "Leave it alone" is a real choice for every edit, and the default one: an
  * unsaid field is not sent, which is what lets a person change monitoring
  * across a selection without also rewriting profiles they never looked at.
  */
@@ -40,6 +41,7 @@ export type BulkEditPanelProps = {
 type Monitoring = 'unchanged' | 'on' | 'off'
 /** `default` clears the assignment; the host reads that as "inherit". */
 type ProfileChoice = 'unchanged' | 'default' | (string & {})
+type NumberingChoice = 'unchanged' | (string & {})
 
 export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelProps) {
   const t = useTranslate()
@@ -48,6 +50,7 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
   const removal = useStartRemoval()
   const [monitoring, setMonitoring] = useState<Monitoring>('unchanged')
   const [profile, setProfile] = useState<ProfileChoice>('unchanged')
+  const [numbering, setNumbering] = useState<NumberingChoice>('unchanged')
   const [reviewing, setReviewing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
@@ -55,8 +58,16 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
   const domainOfOwner = useDomainOfOwner()
   const domains = [...new Set(selection.map((row) => domainOfOwner(row.owner)))]
   const mixed = domains.length > 1
+  // Only a series can be numbered in several ways (ADR-0098).
+  const series = selection.filter((row) => row.kind === 'series').length
+  const numbered = series > 0 && series === selection.length
 
-  const change = input(selection, monitoring, mixed ? 'unchanged' : profile)
+  const change = input(
+    selection,
+    monitoring,
+    mixed ? 'unchanged' : profile,
+    numbered ? numbering : 'unchanged',
+  )
   const states = change === null ? 0 : 1
   // The panel outlives the selection whenever it still has something to report.
   // An edit the host applied to everything clears what was selected, and going
@@ -90,6 +101,7 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
               onPress={() => {
                 setMonitoring('unchanged')
                 setProfile('unchanged')
+                setNumbering('unchanged')
                 setReviewing(false)
                 edit.reset()
                 setEditing(true)
@@ -218,6 +230,28 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
               )}
               value={profile}
             />
+            {series === 0 ? null : (
+              <Select
+                description={
+                  numbered
+                    ? numbering === 'unchanged'
+                      ? undefined
+                      : t('library.selection.numbering.hint')
+                    : t('library.selection.numbering.mixed')
+                }
+                isDisabled={!numbered}
+                label={t('library.selection.numbering')}
+                onChange={setNumbering}
+                options={[
+                  { id: 'unchanged', label: t('library.selection.numbering.unchanged') },
+                  ...seriesNumberings.map((choice) => ({
+                    id: choice,
+                    label: numberingLabel(t, choice),
+                  })),
+                ]}
+                value={numbered ? numbering : 'unchanged'}
+              />
+            )}
             {states === 0 ? (
               <p className="text-body-sm text-fg-muted">{t('library.selection.preview.nothing')}</p>
             ) : null}
@@ -280,7 +314,7 @@ export function BulkEditPanel({ onClear, onStarted, selection }: BulkEditPanelPr
 }
 
 /**
- * The request the two choices describe, or `null` when they describe none.
+ * The request the choices describe, or `null` when they describe none.
  *
  * `profile` is omitted when it is unchanged and sent as null when the default
  * is chosen, because the host distinguishes "say nothing" from "clear the
@@ -290,12 +324,15 @@ function input(
   selection: readonly LibraryRow[],
   monitoring: Monitoring,
   profile: ProfileChoice,
+  numbering: NumberingChoice,
 ): BulkEditInput | null {
-  if (monitoring === 'unchanged' && profile === 'unchanged') return null
+  if (monitoring === 'unchanged' && profile === 'unchanged' && numbering === 'unchanged')
+    return null
   return {
     targets: selection.map((row) => ({ target: row.target, title: row.title })),
     ...(monitoring === 'unchanged' ? {} : { monitored: monitoring === 'on' }),
     ...(profile === 'unchanged' ? {} : { profile: profile === 'default' ? null : profile }),
+    ...(numbering === 'unchanged' ? {} : { numbering }),
   }
 }
 

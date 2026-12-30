@@ -87,8 +87,14 @@ export function resolveLibrary(
 ): LibrarySearch {
   // The URL's own question: any filter, the search text or a tag.
   const asked =
-    stated(link.kind, link.monitored, link.missingOnly, link.cutoffUnmet, link.query) ||
-    (link.tagIds ?? []).length > 0
+    stated(
+      link.kind,
+      link.monitored,
+      link.missingOnly,
+      link.cutoffUnmet,
+      link.numberingSuggested,
+      link.query,
+    ) || (link.tagIds ?? []).length > 0
   return {
     ...link,
     sort: link.sort ?? or(views.sort, 'title'),

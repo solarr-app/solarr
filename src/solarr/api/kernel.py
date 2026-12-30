@@ -189,6 +189,8 @@ class Runtime:
     #: Each owner's store for a target's minimum availability, for owners
     #: whose module has one (ADR-0060).
     availability_writes: Mapping[str, Callable[[LibraryTarget, str], None]]
+    #: The same for how a target is numbered (ADR-0098).
+    numbering_writes: Mapping[str, Callable[[LibraryTarget, str], None]]
     events: EventBus
     #: Importing finished transfers (ADR-0021, ADR-0047).
     imports: ImportPlacement

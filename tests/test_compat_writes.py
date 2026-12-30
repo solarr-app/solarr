@@ -678,7 +678,9 @@ def _missing_search(host: _Host, **body: object) -> Mapping[str, Any]:
     return cast("Mapping[str, Any]", settled["result"])
 
 
-def _seerr_add_series(host: _Host, seasons: list[int], *, search: bool) -> Mapping[str, Any]:
+def _seerr_add_series(
+    host: _Host, seasons: list[int], *, search: bool, **extra: object
+) -> Mapping[str, Any]:
     """Exactly the body `SonarrAPI.addSeries` POSTs for a title Sonarr lacks."""
 
     (looked_up,) = _ok(
@@ -701,6 +703,7 @@ def _seerr_add_series(host: _Host, seasons: list[int], *, search: bool) -> Mappi
         "rootFolderPath": str(host.tv_root),
         "seriesType": "standard",
         "addOptions": {"ignoreEpisodesWithFiles": True, "searchForMissingEpisodes": search},
+        **extra,
     }
     return cast(
         "Mapping[str, Any]",
@@ -885,6 +888,39 @@ def test_a_movie_s_minimum_availability_is_stored_answered_and_edited(
     omitted = {key: value for key, value in read.items() if key != "minimumAvailability"}
     _ok(host.client.put(url, headers=AUTH, json=omitted), 202)
     assert _ok(host.client.get(url, headers=AUTH))["minimumAvailability"] == "released"
+
+
+def test_a_series_type_is_stored_answered_and_edited(host: _Host) -> None:
+    """Sonarr's `seriesType`, which Seerr sends as `anime` for a series it takes for one."""
+
+    created = _seerr_add_series(host, [1], search=False, seriesType="anime")
+    url = f"/sonarr/api/v3/series/{created['id']}"
+    read = _ok(host.client.get(url, headers=AUTH))
+    assert (created["seriesType"], read["seriesType"]) == ("anime", "anime")
+
+    edited = _ok(host.client.put(url, headers=AUTH, json={**read, "seriesType": "Daily"}), 202)
+    assert edited["seriesType"] == "daily"
+
+    refused = host.client.put(url, headers=AUTH, json={**read, "seriesType": "cartoon"})
+    assert refused.status_code == 400
+    assert refused.json()[0]["propertyName"] == "seriesType"
+    assert _ok(host.client.get(url, headers=AUTH))["seriesType"] == "daily"
+
+    # A PUT that leaves it out stores upstream's resource default.
+    omitted = {key: value for key, value in read.items() if key != "seriesType"}
+    _ok(host.client.put(url, headers=AUTH, json=omitted), 202)
+    assert _ok(host.client.get(url, headers=AUTH))["seriesType"] == "standard"
+
+
+def test_an_add_that_states_a_series_type_is_not_numbered_by_its_metadata(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upstream detects no anime: what the client sends, or `standard`, is stored."""
+
+    show = replace(_seerr_series(), genres=("Anime",))
+    monkeypatch.setattr(sys.modules[__name__], "_seerr_series", lambda *_args: show)
+
+    assert _seerr_add_series(host, [1], search=False)["seriesType"] == "standard"
 
 
 @pytest.mark.parametrize("stage", ("announced", "inCinemas", "tba"))

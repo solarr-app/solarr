@@ -131,6 +131,7 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
             Number(search.monitored !== undefined) +
             Number(search.missingOnly ?? false) +
             Number(search.cutoffUnmet ?? false) +
+            Number(search.numberingSuggested ?? false) +
             (search.tagIds ?? []).length,
         }}
         chips={
@@ -145,6 +146,21 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
               selected={search.tagIds ?? []}
               tags={tags}
             />
+            {/* Only a series can be numbered in several ways; a filter in force always shows. */}
+            {(search.numberingSuggested ?? false) ||
+            (canManage && (search.kind === undefined || search.kind === 'series')) ? (
+              <Button
+                isSelected={search.numberingSuggested ?? false}
+                onPress={() =>
+                  update({
+                    numberingSuggested: search.numberingSuggested === true ? undefined : true,
+                  })
+                }
+                variant="secondary"
+              >
+                {t('filter.numberingSuggested')}
+              </Button>
+            ) : null}
           </>
         }
         view={
@@ -235,6 +251,7 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
               search.monitored !== undefined ||
               (search.missingOnly ?? false) ||
               (search.cutoffUnmet ?? false) ||
+              (search.numberingSuggested ?? false) ||
               (search.tagIds ?? []).length > 0
             }
             anchor={anchor}

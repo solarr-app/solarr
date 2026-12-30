@@ -21,6 +21,7 @@ export function validateLibrarySearch(search: Record<string, unknown>): LibraryL
     monitored: optionalFlag(search.monitored),
     missingOnly: optionalFlag(search.missingOnly),
     cutoffUnmet: optionalFlag(search.cutoffUnmet),
+    numberingSuggested: optionalFlag(search.numberingSuggested),
     query: optionalText(search.query),
     sort: memberOf(librarySorts, search.sort),
     // Absent (or unreadable) is not a layout: the route fills in the one the

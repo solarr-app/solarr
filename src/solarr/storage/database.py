@@ -21,6 +21,7 @@ from solarr.media import (
     MinimumAvailability,
     MovieModule,
     MovieRecord,
+    SeriesNumbering,
     TvModule,
     TvRecord,
 )
@@ -206,6 +207,16 @@ class LibraryStore:
         stage = MinimumAvailability(value)
         with store_session(self._engine) as session, session.begin():
             _library_movie.set_minimum_availability(session, target, stage)
+
+    def set_series_numbering(self, target: LibraryTarget, value: str) -> None:
+        """Store how one series is numbered; an unknown word is a ValueError."""
+
+        try:
+            numbering = SeriesNumbering(value)
+        except ValueError:
+            raise ValueError(f"numbering must be one of: {', '.join(SeriesNumbering)}") from None
+        with store_session(self._engine) as session, session.begin():
+            _library_tv.set_numbering(session, target, numbering)
 
     def remove_movie(self, target: LibraryTarget) -> None:
         with store_session(self._engine) as session, session.begin():

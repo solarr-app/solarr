@@ -18,6 +18,8 @@ export type LibrarySearch = {
   monitored: boolean | undefined
   missingOnly?: boolean
   cutoffUnmet?: boolean
+  /** Titles whose metadata suggests another numbering; a review, so never remembered. */
+  numberingSuggested?: boolean | undefined
   sort: LibrarySortValue
   descending: boolean
   /**
@@ -59,6 +61,7 @@ export function libraryHostFilters(search: LibrarySearch): {
   monitored: boolean | undefined
   missingOnly: boolean
   cutoffUnmet: boolean
+  numberingSuggested: boolean
   sort: LibrarySortValue
   descending: boolean
 } {
@@ -69,6 +72,7 @@ export function libraryHostFilters(search: LibrarySearch): {
     monitored: search.monitored,
     missingOnly: search.missingOnly ?? false,
     cutoffUnmet: search.cutoffUnmet ?? false,
+    numberingSuggested: search.numberingSuggested ?? false,
     query: search.query,
     sort: search.sort,
   }

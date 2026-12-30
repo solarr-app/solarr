@@ -436,6 +436,8 @@ export type TargetDetail = {
   aired: string | null
   /** Null where the media type holds nothing back from automatic grabs. */
   availability: TargetAvailability | null
+  /** Null where the media type has no choice of numbering. */
+  numbering: TargetNumbering | null
   /** What the `future` monitoring preset would monitor; null where there is none. */
   futureItems: readonly string[] | null
   items: readonly ItemRow[]
@@ -450,6 +452,15 @@ export type TargetAvailability = {
   stages: readonly string[]
   /** False when the provider dates no release at all: it waits on no known date. */
   dated: boolean
+}
+
+/** How a target's items are numbered in release and file names (ADR-0098). */
+export type TargetNumbering = {
+  /** One of `choices`, in the host's vocabulary. */
+  current: string
+  choices: readonly string[]
+  /** What its metadata speaks for, where that is another choice. */
+  suggested: string | null
 }
 
 export type CalendarRow = {
@@ -1044,6 +1055,7 @@ export function toTargetDetail(row: TargetRowResponse): TargetDetail {
             stages: row.availability.stages,
           },
     effectiveProfile: row.effective_profile,
+    numbering: row.numbering ?? null,
     fileCount: row.file_count,
     futureItems: row.future_items,
     itemCount: row.item_count,

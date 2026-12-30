@@ -90,6 +90,7 @@ import {
   retryAcquisition,
   retryFileOrganization,
   setTargetAvailability,
+  setTargetNumbering,
   setTargetMonitoring,
   setCleanupExclusion,
   startCleanupScan,
@@ -291,6 +292,8 @@ export type AddTargetInput = {
   monitor?: string
   /** A movie's release stage; omitted takes the host's default (ADR-0060). */
   minimumAvailability?: string
+  /** How a series is numbered; omitted takes what its metadata suggests (ADR-0098). */
+  numbering?: string
 }
 
 /**
@@ -322,6 +325,7 @@ export function useAddTarget(): UseMutationResult<AddedTarget, Error, AddTargetI
           ...(input.minimumAvailability === undefined
             ? {}
             : { minimum_availability: input.minimumAvailability }),
+          ...(input.numbering === undefined ? {} : { numbering: input.numbering }),
         },
       })
       return toAddedTarget(result.data)
@@ -485,6 +489,28 @@ export function useSetAvailability(): UseMutationResult<TargetDetail, Error, Ava
       const result = await setTargetAvailability({
         ...writing(),
         body: { minimum: input.minimum },
+        path: { key: input.key, owner: input.owner },
+      })
+      return toTargetDetail(result.data)
+    },
+    onSuccess: (detail) => invalidateTarget(queryClient, detail),
+    retry: retryTransient,
+  })
+}
+
+export type NumberingInput = TargetRef & {
+  /** One of the target's own choices. */
+  numbering: string
+}
+
+/** Set how a title's items are numbered (ADR-0098); retried as `useSetAvailability` is. */
+export function useSetNumbering(): UseMutationResult<TargetDetail, Error, NumberingInput> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: NumberingInput): Promise<TargetDetail> => {
+      const result = await setTargetNumbering({
+        ...writing(),
+        body: { numbering: input.numbering },
         path: { key: input.key, owner: input.owner },
       })
       return toTargetDetail(result.data)
@@ -1744,6 +1770,8 @@ export type BulkEditInput = {
    * whether the field was sent, so this mutation must too.
    */
   profile?: string | null
+  /** Omitted leaves how each title is numbered alone (ADR-0098). */
+  numbering?: string
 }
 
 /**
@@ -1764,6 +1792,7 @@ export function useBulkEdit(): UseMutationResult<BulkEditResult, Error, BulkEdit
               targets: input.targets.map((entry) => entry.target),
               ...(input.monitored === undefined ? {} : { monitored: input.monitored }),
               ...('profile' in input ? { profile: input.profile ?? null } : {}),
+              ...(input.numbering === undefined ? {} : { numbering: input.numbering }),
             },
           })
         ).data,

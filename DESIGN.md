@@ -500,7 +500,7 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   questions on the leading edge and presentation on the trailing edge. Row one
   holds search and facet selects, aligned on their control edge. Row two holds
   on/off refinements as chips (checkbox semantics) at the start; occasional ones
-  (Library's files and tags) are a select or button there instead. Order, layout
+  (Library's files, tags and numbering review) are a select or button there instead. Order, layout
   and column controls go at the end of that row. Without chips, they share row one;
   a lone toggle may also join row one beside its facet.
   A facet away from its "any" value draws in the accent, so active filters
@@ -659,7 +659,7 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   the ⋯ menu beside it, removal last with its named confirmation, because they
   are the rarest things done there. An unresolved organization keeps a visible
   button naming its state, so trouble is found without opening the menu.
-  Monitoring, profile, availability and tags share one row; path, added, ids,
+  Monitoring, profile, availability, numbering and tags share one row; path, added, ids,
   alternative titles and scene numbering are under *Details*. A zero runtime,
   score or vote count is a provider's unknown and is left out, never shown as 0.
 - Destructive confirmations: every action that removes, forgets,

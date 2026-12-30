@@ -30,7 +30,9 @@ import {
   kindLabel,
   kindPlural,
   movieStages,
+  numberingLabel,
   profileNeededLabel,
+  seriesNumberings,
   sourceName,
   stageLabel,
 } from '../i18n/host-words'
@@ -654,6 +656,8 @@ type Choices = {
   profile: string
   monitor: string
   minimumAvailability: string
+  /** One of the host's words, or `suggested` to leave it to the metadata. */
+  numbering: string
   search: boolean
 }
 
@@ -679,12 +683,17 @@ function startingChoices(
     // Radarr's default for a new movie; a series has no such stage (ADR-0060).
     minimumAvailability:
       movieStages.find((stage) => stage === remembered?.minimumAvailability) ?? 'released',
+    // About this one title, unlike the rest, so never remembered.
+    numbering: SUGGESTED,
     monitor: remembered?.monitor === 'none' ? 'none' : offered(remembered?.monitor),
     profile: profile?.key ?? '',
     rootFolder: folder?.path ?? '',
     search: remembered?.search ?? false,
   }
 }
+
+/** Leave the numbering out of the add: the host reads it off the metadata (ADR-0098). */
+const SUGGESTED = 'suggested'
 
 /** A choice this client offers; a newer host may have remembered one it does not. */
 function offered(monitor: string | null | undefined): string {
@@ -733,10 +742,13 @@ function AddFields({
             rootFolder: choices.rootFolder,
             ...(isMovie ? { minimumAvailability: choices.minimumAvailability } : {}),
             ...(isSeries && monitored ? { monitor: choices.monitor } : {}),
+            ...(isSeries && choices.numbering !== SUGGESTED
+              ? { numbering: choices.numbering }
+              : {}),
           })
           .then(
             (added) => {
-              const { minimumAvailability, ...shared } = choices
+              const { minimumAvailability, numbering: _oneTitles, ...shared } = choices
               remember(
                 {
                   kinds: {
@@ -807,6 +819,22 @@ function AddFields({
               label: stageLabel(t, stage),
             }))}
             value={choices.minimumAvailability}
+          />
+        ) : null}
+        {isSeries ? (
+          <Select
+            description={choices.numbering === SUGGESTED ? t('add.numbering.hint') : undefined}
+            isPending={add.isPending}
+            label={t('add.numbering')}
+            onChange={(numbering) => choose({ numbering })}
+            options={[
+              { id: SUGGESTED, label: t('add.numbering.suggested') },
+              ...seriesNumberings.map((numbering) => ({
+                id: numbering,
+                label: numberingLabel(t, numbering),
+              })),
+            ]}
+            value={choices.numbering}
           />
         ) : null}
       </div>

@@ -91,6 +91,8 @@ class MediaTypeDescriptor:
     #: What a requester calls requests of this kind, as in "Movie requests".
     request_word: str
     availability_write: Callable[[LibraryTarget, str], None] | None = None
+    #: Stores how a title of this kind is numbered; absent where it has no choice.
+    numbering_write: Callable[[LibraryTarget, str], None] | None = None
     acquisition_enabled: bool = True
     #: A person may switch this kind off, and it starts off.
     optional: bool = False
@@ -224,6 +226,13 @@ class MediaTypeRegistry:
             descriptor.owner: descriptor.availability_write
             for descriptor in self._descriptors
             if descriptor.availability_write is not None
+        }
+
+    def numbering_writes(self) -> Mapping[str, Callable[[LibraryTarget, str], None]]:
+        return {
+            descriptor.owner: descriptor.numbering_write
+            for descriptor in self._descriptors
+            if descriptor.numbering_write is not None
         }
 
     def module_for(self, owner: str, key: str | None = None) -> HostMediaModule | None:

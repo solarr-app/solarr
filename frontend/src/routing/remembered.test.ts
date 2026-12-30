@@ -45,6 +45,12 @@ test('a bare library link opens on the remembered arrangement, filters and layou
   })
 })
 
+test('a link to the numbering review is not narrowed by remembered filters, nor remembered', () => {
+  const review = resolveLibrary(link({ numberingSuggested: true }), library, 'table')
+  expect(review).toMatchObject({ kind: undefined, missingOnly: false, numberingSuggested: true })
+  expect(rememberLibrary(review).view).not.toHaveProperty('numberingSuggested')
+})
+
 test('with nothing remembered a bare link is the built-in view', () => {
   expect(resolveLibrary(link())).toMatchObject({
     descending: false,

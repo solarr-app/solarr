@@ -7,10 +7,11 @@ import {
   useSaveQualityProfileAssignment,
   useSaveTargetTags,
   useSetAvailability,
+  useSetNumbering,
 } from '../api/mutations'
 import { qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
-import type { TargetAvailability, TargetDetail } from '../api/reads'
-import { stageLabel } from '../i18n/host-words'
+import type { TargetAvailability, TargetDetail, TargetNumbering } from '../api/reads'
+import { numberingLabel, stageLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../shell/page-title'
 import { usePermission } from '../shell/permissions'
@@ -130,6 +131,9 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
             <ProfileControl detail={detail} />
             {detail.availability === null ? null : (
               <AvailabilityControl availability={detail.availability} detail={detail} />
+            )}
+            {detail.numbering === null ? null : (
+              <NumberingControl detail={detail} numbering={detail.numbering} />
             )}
             <TargetTags key={`${detail.target}/tags`} detail={detail} />
           </div>
@@ -408,6 +412,58 @@ function AvailabilityControl({
         isPending={save.isPending}
         onDismiss={() => save.reset()}
         subject={t('target.availability.applying')}
+      />
+    </>
+  )
+}
+
+/**
+ * How the title's items are numbered in release and file names (ADR-0098).
+ *
+ * Its metadata may speak for another choice than the one in force. That is
+ * said and never applied: it also changes how files are named from then on.
+ */
+function NumberingControl({
+  detail,
+  numbering,
+}: Readonly<{ detail: TargetDetail; numbering: TargetNumbering }>) {
+  const t = useTranslate()
+  const canManage = usePermission('library.manage')
+  const save = useSetNumbering()
+  return (
+    <>
+      {canManage ? (
+        <Select
+          isPending={save.isPending}
+          label={t('target.numbering')}
+          onChange={(next) => {
+            save.mutate({ key: detail.key, numbering: next, owner: detail.owner })
+          }}
+          options={numbering.choices.map((choice) => ({
+            id: choice,
+            label: numberingLabel(t, choice),
+          }))}
+          value={numbering.current}
+        />
+      ) : (
+        <p className="text-label text-fg-secondary">
+          {t('target.numbering.read', { numbering: numberingLabel(t, numbering.current) })}
+        </p>
+      )}
+      {!canManage || numbering.suggested === null ? null : (
+        // On a line of its own, so the controls stay level.
+        <p className="order-last col-span-2 basis-full text-body-sm text-fg-secondary">
+          {t('target.numbering.suggested', {
+            numbering: numberingLabel(t, numbering.suggested),
+          })}
+        </p>
+      )}
+      <WriteState
+        error={save.error}
+        failedTitle={t('target.numbering.failed')}
+        isPending={save.isPending}
+        onDismiss={() => save.reset()}
+        subject={t('target.numbering.applying')}
       />
     </>
   )

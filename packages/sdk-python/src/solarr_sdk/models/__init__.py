@@ -232,6 +232,7 @@ from .notice_preferences_patch_muted_type_0_item import (
 )
 from .notice_preferences_response import NoticePreferencesResponse
 from .notice_preferences_response_muted_item import NoticePreferencesResponseMutedItem
+from .numbering_body import NumberingBody
 from .overview_response import OverviewResponse
 from .own_request_response import OwnRequestResponse
 from .own_request_response_status import OwnRequestResponseStatus
@@ -367,6 +368,7 @@ from .tag_response import TagResponse
 from .target_availability_response import TargetAvailabilityResponse
 from .target_details_response import TargetDetailsResponse
 from .target_metadata_response import TargetMetadataResponse
+from .target_numbering_response import TargetNumberingResponse
 from .target_removal_outcome_response import TargetRemovalOutcomeResponse
 from .target_row_response import TargetRowResponse
 from .tested_release_response import TestedReleaseResponse
@@ -616,6 +618,7 @@ __all__ = (
     "NoticePreferencesPatchMutedType0Item",
     "NoticePreferencesResponse",
     "NoticePreferencesResponseMutedItem",
+    "NumberingBody",
     "OverviewResponse",
     "OwnRequestResponse",
     "OwnRequestResponseStatus",
@@ -743,6 +746,7 @@ __all__ = (
     "TargetAvailabilityResponse",
     "TargetDetailsResponse",
     "TargetMetadataResponse",
+    "TargetNumberingResponse",
     "TargetRemovalOutcomeResponse",
     "TargetRowResponse",
     "TestedReleaseResponse",

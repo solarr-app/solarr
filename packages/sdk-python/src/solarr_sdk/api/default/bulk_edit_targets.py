@@ -99,7 +99,7 @@ def sync_detailed(
 ) -> Response[BulkEditResponse | HTTPValidationError | Problem | Problem | str]:
     """Bulk Edit Targets
 
-     Apply one monitoring value or profile assignment across a selection.
+     Apply one monitoring value, profile assignment or numbering across a selection.
 
     Answered with every target's own outcome rather than a status code for
     the batch: a client that asked for forty edits needs to know which of
@@ -108,7 +108,7 @@ def sync_detailed(
     Args:
         body (BulkEditBody): One editorial decision for many targets.
 
-            Both edits are optional and both default to saying nothing, the same rule
+            Every edit is optional and defaults to saying nothing, the same rule
             :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
             omitting the field leaves every assignment alone, while sending it as null
             clears the assignments so those targets inherit the default profile again.
@@ -139,7 +139,7 @@ def sync(
 ) -> BulkEditResponse | HTTPValidationError | Problem | Problem | str | None:
     """Bulk Edit Targets
 
-     Apply one monitoring value or profile assignment across a selection.
+     Apply one monitoring value, profile assignment or numbering across a selection.
 
     Answered with every target's own outcome rather than a status code for
     the batch: a client that asked for forty edits needs to know which of
@@ -148,7 +148,7 @@ def sync(
     Args:
         body (BulkEditBody): One editorial decision for many targets.
 
-            Both edits are optional and both default to saying nothing, the same rule
+            Every edit is optional and defaults to saying nothing, the same rule
             :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
             omitting the field leaves every assignment alone, while sending it as null
             clears the assignments so those targets inherit the default profile again.
@@ -174,7 +174,7 @@ async def asyncio_detailed(
 ) -> Response[BulkEditResponse | HTTPValidationError | Problem | Problem | str]:
     """Bulk Edit Targets
 
-     Apply one monitoring value or profile assignment across a selection.
+     Apply one monitoring value, profile assignment or numbering across a selection.
 
     Answered with every target's own outcome rather than a status code for
     the batch: a client that asked for forty edits needs to know which of
@@ -183,7 +183,7 @@ async def asyncio_detailed(
     Args:
         body (BulkEditBody): One editorial decision for many targets.
 
-            Both edits are optional and both default to saying nothing, the same rule
+            Every edit is optional and defaults to saying nothing, the same rule
             :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
             omitting the field leaves every assignment alone, while sending it as null
             clears the assignments so those targets inherit the default profile again.
@@ -212,7 +212,7 @@ async def asyncio(
 ) -> BulkEditResponse | HTTPValidationError | Problem | Problem | str | None:
     """Bulk Edit Targets
 
-     Apply one monitoring value or profile assignment across a selection.
+     Apply one monitoring value, profile assignment or numbering across a selection.
 
     Answered with every target's own outcome rather than a status code for
     the batch: a client that asked for forty edits needs to know which of
@@ -221,7 +221,7 @@ async def asyncio(
     Args:
         body (BulkEditBody): One editorial decision for many targets.
 
-            Both edits are optional and both default to saying nothing, the same rule
+            Every edit is optional and defaults to saying nothing, the same rule
             :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
             omitting the field leaves every assignment alone, while sending it as null
             clears the assignments so those targets inherit the default profile again.

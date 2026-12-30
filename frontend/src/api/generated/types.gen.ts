@@ -346,6 +346,10 @@ export type AddTargetBody = {
      */
     namespace: string;
     /**
+     * Numbering
+     */
+    numbering?: string | null;
+    /**
      * Path
      */
     path?: string | null;
@@ -705,7 +709,7 @@ export type BlocklistPageViewModel = {
  *
  * One editorial decision for many targets.
  *
- * Both edits are optional and both default to saying nothing, the same rule
+ * Every edit is optional and defaults to saying nothing, the same rule
  * :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
  * omitting the field leaves every assignment alone, while sending it as null
  * clears the assignments so those targets inherit the default profile again.
@@ -715,6 +719,10 @@ export type BulkEditBody = {
      * Monitored
      */
     monitored?: boolean | null;
+    /**
+     * Numbering
+     */
+    numbering?: string | null;
     /**
      * Profile
      */
@@ -4075,6 +4083,7 @@ export type MonitoringResponse = {
      */
     monitored: boolean;
     monitoring?: MonitoringActionResponse | null;
+    numbering: TargetNumberingResponse | null;
     /**
      * Owner
      */
@@ -4369,6 +4378,18 @@ export type NoticePreferencesResponse = {
      * Muted
      */
     muted: Array<'grabbed' | 'imported'>;
+};
+
+/**
+ * NumberingBody
+ *
+ * How release and file names number a title's items (ADR-0098).
+ */
+export type NumberingBody = {
+    /**
+     * Numbering
+     */
+    numbering: string;
 };
 
 /**
@@ -7197,6 +7218,30 @@ export type TargetMetadataResponse = {
 };
 
 /**
+ * TargetNumberingResponse
+ *
+ * How a target's items are numbered in release and file names (ADR-0098).
+ *
+ * ``current`` is one of ``choices``, the owning module's vocabulary: for a
+ * series, ``standard``, ``daily`` and ``anime``. ``suggested`` is the choice
+ * its metadata speaks for where that is another one, else null.
+ */
+export type TargetNumberingResponse = {
+    /**
+     * Choices
+     */
+    choices: Array<string>;
+    /**
+     * Current
+     */
+    current: string;
+    /**
+     * Suggested
+     */
+    suggested: string | null;
+};
+
+/**
  * TargetRemovalOutcomeResponse
  *
  * One target removal and every managed-file outcome within it.
@@ -7281,6 +7326,7 @@ export type TargetRowResponse = {
      * Monitored
      */
     monitored: boolean;
+    numbering: TargetNumberingResponse | null;
     /**
      * Owner
      */
@@ -10704,6 +10750,10 @@ export type ReadLibraryData = {
          */
         cutoff_unmet?: boolean;
         /**
+         * Numbering Suggested
+         */
+        numbering_suggested?: boolean;
+        /**
          * Tag Id
          */
         tag_id?: Array<number> | null;
@@ -11273,6 +11323,56 @@ export type SetTargetMonitoringResponses = {
 };
 
 export type SetTargetMonitoringResponse = SetTargetMonitoringResponses[keyof SetTargetMonitoringResponses];
+
+export type SetTargetNumberingData = {
+    body: NumberingBody;
+    path: {
+        /**
+         * Owner
+         */
+        owner: string;
+        /**
+         * Key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/v1/library/{owner}/{key}/numbering';
+};
+
+export type SetTargetNumberingErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type SetTargetNumberingError = SetTargetNumberingErrors[keyof SetTargetNumberingErrors];
+
+export type SetTargetNumberingResponses = {
+    /**
+     * Successful Response
+     */
+    200: TargetRowResponse;
+};
+
+export type SetTargetNumberingResponse = SetTargetNumberingResponses[keyof SetTargetNumberingResponses];
 
 export type ReadTargetPosterData = {
     body?: never;
