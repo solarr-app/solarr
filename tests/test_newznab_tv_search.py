@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -84,7 +85,12 @@ def _indexer(
 def _season(season: int = 1, episode: int | None = None) -> IndexerQuery:
     title = "The Show: Name"
     return IndexerQuery(
-        f"{title} S{season:02d}", title=title, season=season, episode=episode, identifiers=_IDS
+        f"{title} S{season:02d}",
+        title=title,
+        search_title="Show Name",
+        season=season,
+        episode=episode,
+        identifiers=_IDS,
     )
 
 
@@ -102,7 +108,7 @@ def test_the_title_tier_runs_only_when_the_ids_find_nothing() -> None:
     caps = _caps('<tv-search available="yes" supportedParams="q,season,ep,tvdbid"/>')
     with _indexer(caps, found_by="q") as (adapter, requests):
         releases = adapter.search(_season())
-    # Upstream's sphinx text engine: `GetCleanSceneTitle`, `+` read as spaces.
+    # Upstream's sphinx text engine sends the host's cleaned search_title.
     assert requests == [
         {"t": "tvsearch", "tvdbid": "81189", "season": "1", "limit": "100"},
         {"t": "tvsearch", "q": "Show Name", "season": "1", "limit": "100"},
@@ -157,6 +163,72 @@ def test_a_search_the_caps_cannot_serve_falls_back_to_free_text(tv_search: str) 
     with _indexer(_caps(tv_search)) as (adapter, requests):
         adapter.search(_season())
     assert requests == [{"t": "search", "q": "The Show: Name S01", "limit": "100"}]
+
+
+def test_another_spelling_is_searched_only_where_the_text_is_sent() -> None:
+    written = _season()
+    spelled = replace(written, query="Show Name S01", respelled=True)
+    with _indexer(_caps('<tv-search available="no"/>')) as (adapter, requests):
+        adapter.search(written)
+        adapter.search(spelled)
+    assert [request["q"] for request in requests] == ["The Show: Name S01", "Show Name S01"]
+    # Structured ID or exact-title searches already ran on the first query.
+    with _indexer(_caps('<tv-search available="yes" supportedParams="q,season,tvdbid"/>')) as (
+        adapter,
+        requests,
+    ):
+        adapter.search(written)
+        assert adapter.search(spelled) == ()
+    assert requests == [
+        {"t": "tvsearch", "tvdbid": "81189", "season": "1", "limit": "100"},
+        {"t": "tvsearch", "q": "Show Name", "season": "1", "limit": "100"},
+    ]
+    with _indexer(_caps('<tv-search available="yes" supportedParams="q,title,season"/>')) as (
+        adapter,
+        requests,
+    ):
+        adapter.search(written)
+        assert adapter.search(spelled) == ()
+    assert requests == [{"t": "tvsearch", "title": "The Show: Name", "season": "1", "limit": "100"}]
+    # On q-only tvsearch, the second query sends the other spelling (as written).
+    with _indexer(_caps('<tv-search available="yes" supportedParams="q,season"/>')) as (
+        adapter,
+        requests,
+    ):
+        adapter.search(written)
+        adapter.search(spelled)
+    assert requests == [
+        {"t": "tvsearch", "q": "Show Name", "season": "1", "limit": "100"},
+        {"t": "tvsearch", "q": "The Show: Name", "season": "1", "limit": "100"},
+    ]
+
+
+def test_raw_engine_keeps_title_as_written_and_blank_search_title_falls_back() -> None:
+    written = IndexerQuery(
+        "C++: The Show S01",
+        title="C++: The Show",
+        search_title="C The Show",
+        season=1,
+    )
+    spelled = replace(written, query="C The Show S01", respelled=True)
+    with _indexer(
+        _caps('<tv-search available="yes" supportedParams="q,season" searchEngine="raw"/>')
+    ) as (adapter, requests):
+        adapter.search(written)
+        adapter.search(spelled)
+    assert requests == [
+        {"t": "tvsearch", "q": "C++: The Show", "season": "1", "limit": "100"},
+        {"t": "tvsearch", "q": "C The Show", "season": "1", "limit": "100"},
+    ]
+
+    uncleaned = IndexerQuery("C++ S01", title="C++", season=1)
+    with _indexer(_caps('<tv-search available="yes" supportedParams="q,season"/>')) as (
+        adapter,
+        requests,
+    ):
+        adapter.search(uncleaned)
+        assert adapter.search(replace(uncleaned, respelled=True)) == ()
+    assert requests == [{"t": "tvsearch", "q": "C++", "season": "1", "limit": "100"}]
 
 
 def test_an_episode_search_needs_ep_in_the_caps() -> None:

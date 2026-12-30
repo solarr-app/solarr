@@ -344,6 +344,7 @@ def test_audiobook_searching_is_additive() -> None:
 
     assert SEARCH_KIND_AUDIOBOOK == "audiobook"
     assert IndexerQuery("Dune").author == ""
+    assert (IndexerQuery("Dune").search_title, IndexerQuery("Dune").respelled) == ("", False)
     assert FeedRequest().kind == ""
     assert FeedRequest((3030,), 100, SEARCH_KIND_AUDIOBOOK).kind == "audiobook"
     assert IndexerQuery("Dune", author="Frank Herbert").author == "Frank Herbert"

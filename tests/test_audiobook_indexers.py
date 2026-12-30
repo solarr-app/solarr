@@ -165,7 +165,7 @@ def test_an_author_the_title_names_is_searched_once(author: str, title: str, tex
     record = replace(_book(title=title), authors=(author,))
     module = AudiobookModule("audiobook", (record,))
 
-    (query,) = module.search_queries((MediaItem(record.target, "default"),))
+    query, *_ = module.search_queries((MediaItem(record.target, "default"),))
 
     assert (query.query, query.title, query.author) == (text, title, author)
 

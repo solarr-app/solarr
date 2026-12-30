@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -192,9 +190,20 @@ class NewznabIndexer:
         if caps is None or not set(scope) <= caps.parameters:
             return self._read(text, categories, query.limit)
         identifiers = caps.identifiers(query)
-        titled = caps.titled(query.title)
+        titled = caps.titled(query)
         if not identifiers and not titled:
             return self._read(text, categories, query.limit)
+        if query.respelled:
+            # Structured identifier or exact-title searches already ran on the
+            # first query. A q-only tvsearch sends the other spelling (cleaned
+            # on a raw engine, as written on a cleaned engine) so neither misses
+            # releases spelled the other way.
+            if identifiers or "title" in caps.parameters:
+                return ()
+            other = caps.titled(query, alternate=True)
+            if not other or other == titled:
+                return ()
+            return self._read({"t": "tvsearch", **other, **scope}, categories, query.limit)
         if identifiers:
             releases = self._read(
                 {"t": "tvsearch", **identifiers, **scope}, categories, query.limit
@@ -340,9 +349,6 @@ _IDENTIFIER_PARAMETERS = (
     ("tvmaze", "tvmazeid"),
     ("tmdb", "tmdbid"),
 )
-_SPECIAL_CHARACTER = re.compile(r"['.\u0060\u00B4\u2018\u2019]")
-_NON_WORD = re.compile(r"\W")
-_BEGINNING_THE = re.compile(r"^the\s", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,12 +373,14 @@ class _TvSearch:
             return dict(usable)
         return dict(usable[:1])
 
-    def titled(self, title: str) -> dict[str, str]:
+    def titled(self, query: IndexerQuery, *, alternate: bool = False) -> dict[str, str]:
+        title = query.title
         if not title.strip():
             return {}
         if "title" in self.parameters:
             return {"title": title}
-        text = (title if self.engine == "raw" else _clean_title(title)).replace("+", " ").strip()
+        use_raw = (self.engine == "raw") ^ alternate
+        text = (title if use_raw else query.search_title or title).strip()
         return {"q": text} if "q" in self.parameters and text else {}
 
 
@@ -431,17 +439,6 @@ def _describe(error: Exception) -> str:
     if isinstance(error, (OSError, ValueError)):
         return f"{type(error).__name__}: {error}"
     return type(error).__name__
-
-
-def _clean_title(title: str) -> str:
-    """Upstream's ``SearchCriteriaBase.GetCleanSceneTitle``."""
-
-    cleaned = _BEGINNING_THE.sub("", title).replace("&", "and")
-    cleaned = _NON_WORD.sub("+", _SPECIAL_CHARACTER.sub("", cleaned))
-    cleaned = re.sub(r"\+{2,}", "+", cleaned)
-    decomposed = unicodedata.normalize("NFD", cleaned)
-    cleaned = "".join(char for char in decomposed if unicodedata.category(char) != "Mn")
-    return cleaned.strip("+ ")
 
 
 #: The configuration field holding each search kind's Newznab categories.

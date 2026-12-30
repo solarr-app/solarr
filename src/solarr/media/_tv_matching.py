@@ -12,6 +12,7 @@ from solarr_parser import Episodes, InterpretationShape, ParsedRelease, normaliz
 from solarr_plugin_api import SEARCH_KIND_ANIME, SEARCH_KIND_TV, IndexerQuery, MetadataIdentifier
 
 from ._matching import BindingIndex, release_title_keys
+from ._search_text import clean_search_title, respelled
 from ._tv_records import (
     SPECIALS_SEASON,
     WHOLE_SERIES,
@@ -29,7 +30,8 @@ from .reader import ReleaseReading, video_detail
 # Bounds indexer fan-out: each title is one request per indexer (ADR-0054).
 _MAX_SEARCH_TITLES = 8
 # Alternate-title queries stop once a search holds this many queries per
-# indexer; every scope's canonical-title query is always sent.
+# indexer; every scope's canonical-title query is always sent. A second
+# spelling of each may follow.
 _MAX_SEARCH_QUERIES = 16
 # How far ahead of today a release's air date may be before it is read as a
 # misparse: the limit newer upstream (4cfd439cb) chose, wider than the emulated
@@ -272,7 +274,11 @@ def build_search_queries(
     episodes: tuple[EpisodeRecord, ...],
     feed_categories: tuple[int, ...],
 ) -> tuple[IndexerQuery, ...]:
-    """Upstream's season and episode searches, each under every title."""
+    """Upstream's season and episode searches, each under every title.
+
+    Titles worth a second spelling follow in the same order, so they take
+    nothing from the searches above them.
+    """
 
     seasons = {episode.season for episode in episodes}
     titles = [(record.title, WHOLE_SERIES)]
@@ -308,9 +314,10 @@ def build_search_queries(
     )
     queries = [
         IndexerQuery(
-            f"{title} S{season:02d}" + ("" if number is None else f"E{number:02d}"),
+            _scoped_text(title, season, number),
             feed_categories,
             title=title,
+            search_title=clean_search_title(title),
             season=season,
             episode=number,
             identifiers=() if index else identifiers,
@@ -319,7 +326,20 @@ def build_search_queries(
         for index, (title, scope) in enumerate(titles)
         for season, number in scopes(scope)
     ]
-    return tuple(queries[: max(len(scopes(WHOLE_SERIES)), _MAX_SEARCH_QUERIES)])
+    del queries[max(len(scopes(WHOLE_SERIES)), _MAX_SEARCH_QUERIES) :]
+    asked = {query.query.casefold() for query in queries}
+    for query in tuple(queries):
+        spelling = respelled(query.title)
+        if spelling and query.season is not None:
+            text = _scoped_text(spelling, query.season, query.episode)
+            if text.casefold() not in asked:
+                asked.add(text.casefold())
+                queries.append(replace(query, query=text, respelled=True))
+    return tuple(queries)
+
+
+def _scoped_text(title: str, season: int, number: int | None) -> str:
+    return f"{title} S{season:02d}" + ("" if number is None else f"E{number:02d}")
 
 
 def check_claim_refusal(

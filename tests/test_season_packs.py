@@ -99,9 +99,17 @@ def test_several_episodes_of_a_season_are_one_season_query_per_title() -> None:
     ids = (MetadataIdentifier("tvdb", "4242"), MetadataIdentifier("imdb", "tt0000042"))
     assert queries == (
         IndexerQuery(
-            "Pack Show S01", (5000,), title="Pack Show", season=1, identifiers=ids, kind="tv"
+            "Pack Show S01",
+            (5000,),
+            title="Pack Show",
+            search_title="Pack Show",
+            season=1,
+            identifiers=ids,
+            kind="tv",
         ),
-        IndexerQuery("Paquete S01", (5000,), title="Paquete", season=1, kind="tv"),
+        IndexerQuery(
+            "Paquete S01", (5000,), title="Paquete", search_title="Paquete", season=1, kind="tv"
+        ),
     )
     assert module.search_query(_items("s01e02")) == "Pack Show S01E02"
     assert module.search_queries(_items("s01e02"))[0].episode == 2

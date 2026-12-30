@@ -32,6 +32,16 @@ class IndexerQuery:
     keeps its own categories per kind, as upstream's indexer settings do,
     searches those instead, and answers nothing for a kind it is not
     configured to search (additive, contract version 1).
+
+    ``search_title`` is ``title`` with its punctuation and accents cleaned for
+    a search engine, for an adapter that sends the title alone. Blank when the
+    host did not state one (additive, contract version 1).
+    ``respelled`` marks the previous request again with only ``query`` spelled
+    another way (``Oceans Eleven`` for ``Ocean's Eleven``). An adapter that
+    ignores it searches the text; one that searched the first request by
+    identifiers or an exact title answers nothing, while a ``q``-only
+    structured search may send the other spelling (additive, contract
+    version 1).
     """
 
     query: str
@@ -43,6 +53,8 @@ class IndexerQuery:
     identifiers: tuple[MetadataIdentifier, ...] = ()
     kind: str = ""
     author: str = ""
+    search_title: str = ""
+    respelled: bool = False
 
     def __post_init__(self) -> None:
         non_blank(self.query, "query")
