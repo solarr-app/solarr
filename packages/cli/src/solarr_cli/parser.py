@@ -138,7 +138,12 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     defaults.add_argument(
         "--variant",
         help="set the pair of one sort of title, such as anime for series; a choice "
-        "left out is the media kind's own",
+        "left out keeps what is saved, and one never set is the media kind's own",
+    )
+    defaults.add_argument(
+        "--clear",
+        action="store_true",
+        help="with --variant, clear both choices, so that the media kind's own are used",
     )
     defaults.add_argument("--root-folder", metavar="KEY", help="a path root-folder list shows")
     defaults.add_argument("--profile", metavar="KEY", help="a key quality-profile list shows")

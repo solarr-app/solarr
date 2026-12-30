@@ -577,3 +577,47 @@ test('anime has a pair of its own under TV that saves, clears and falls back to 
   expect(folder).toHaveTextContent('Same as TV')
   expect(profile).toHaveTextContent('Same as TV')
 })
+
+test('when TV saves and anime fails, the anime choice stays and the message names it', async () => {
+  const unset = { profile_key: null, root_folder_key: null }
+  let series = {
+    kind: 'series',
+    new_requester: { allowed: true, weekly_limit: 3 },
+    set_up: false,
+    variants: [{ ...unset, variant: 'anime' }],
+    ...(unset as { profile_key: string | null; root_folder_key: string | null }),
+  }
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
+    'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
+    'GET /api/v1/requests/defaults': () => Response.json([series]),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/settings/api-key': apiKey,
+    'PUT /api/v1/requests/defaults': async (request) => {
+      const body = (await request.json()) as { root_folder_key: string | null; variant?: string }
+      if (body.variant === 'anime') {
+        return Response.json({ detail: 'the host said no' }, { status: 500 })
+      }
+      series = { ...series, root_folder_key: body.root_folder_key }
+      return Response.json([series])
+    },
+  })
+  const user = userEvent.setup()
+  renderGeneral()
+  const region = await screen.findByRole('region', { name: 'Requests' })
+  const folders = [/Root folder for TV/, /Root folder for anime/] as const
+  for (const [index, name] of folders.entries()) {
+    await user.click(await within(region).findByRole('button', { name }))
+    await user.click(
+      await screen.findByRole('option', { name: index === 0 ? /media\/tv/ : /media\/movies/ }),
+    )
+  }
+  await user.click(within(region).getByRole('button', { name: 'Save request defaults' }))
+
+  expect(await screen.findByText('Request defaults not saved for anime')).toBeInTheDocument()
+  expect(screen.queryByText('Request defaults saved.')).not.toBeInTheDocument()
+  expect(within(region).getByRole('button', { name: folders[0] })).toHaveTextContent('/media/tv')
+  expect(within(region).getByRole('button', { name: folders[1] })).toHaveTextContent(
+    '/media/movies',
+  )
+})

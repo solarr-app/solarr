@@ -1152,3 +1152,16 @@ def test_the_anime_pair_alone_sets_nothing_up(host: Host) -> None:
 
     assert host.refused(token, show, host.seasons(show)[1]).code == "not_set_up"
     assert host.held_titles() == []
+
+
+def test_every_variant_a_module_answers_is_declared(host: Host) -> None:
+    samples = [
+        replace(a_show(), genres=genres, original_language=language)
+        for genres in ((), ("Anime",), ("Animation",), ("Drama",))
+        for language in ("", "en", "ja")
+    ]
+
+    for descriptor in host.runtime.media_types.descriptors:
+        assert descriptor.requestable is not None
+        answers = {descriptor.requestable.request_variant(sample) for sample in samples}
+        assert answers - {None} == set(descriptor.request_variants), descriptor.owner

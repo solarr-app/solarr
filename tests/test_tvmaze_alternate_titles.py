@@ -23,6 +23,7 @@ from solarr.media import (
     TvRecord,
     with_edited_aliases,
 )
+from solarr.media.tv_anime import looks_like_anime
 from solarr.policy.profiles import DEFAULT_PROFILE
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.folders import RootFolder, RootFolderStore
@@ -228,3 +229,25 @@ def test_a_refresh_without_titles_or_that_fails_keeps_the_stored_ones(
     with pytest.raises(HTTPError):
         library.refresh()
     assert library.record.aliases == held
+
+
+@pytest.mark.parametrize(
+    ("show_type", "genres", "expected"),
+    [
+        ("Animation", ["Action"], ("Action", "Animation")),
+        ("Animation", ["animation"], ("animation",)),
+        ("Scripted", ["Action"], ("Action",)),
+    ],
+)
+def test_a_show_of_type_animation_has_that_genre(
+    provider: TvmazeMetadataProvider,
+    show_type: str,
+    genres: list[str],
+    expected: tuple[str, ...],
+) -> None:
+    _Handler.show = {**(_Handler.show or {}), "type": show_type, "genres": genres}
+
+    result = provider.lookup(_LOOKUP)
+
+    assert result is not None and result.genres == expected
+    assert looks_like_anime(result) is (show_type == "Animation")

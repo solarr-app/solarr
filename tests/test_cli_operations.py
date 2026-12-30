@@ -2126,16 +2126,39 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         listed = host.json("request", "defaults", *arguments)
         return next(entry for entry in listed if entry["kind"] == "series")["variants"]
 
-    both = anime("series", "--variant", "anime", "--root-folder", root, "--profile", "hd")
-    assert both == [{"variant": "anime", "root_folder_key": root, "profile_key": "hd"}]
+    def of_anime(folder: str | None, profile: str | None) -> list[dict[str, str | None]]:
+        return [{"variant": "anime", "root_folder_key": folder, "profile_key": profile}]
+
+    def text() -> list[list[str]]:
+        answer = host.cli("request", "defaults", "--output", "text")
+        assert answer.returncode == 0, answer.stderr
+        return [line.split() for line in answer.stdout.splitlines()]
+
+    one = anime("series", "--variant", "anime", "--profile", "hd")
+    assert one == of_anime(None, "hd")
+    same = ["same", "as", "series"]
+    assert text() == [
+        ["KIND", "VARIANT", "ROOT_FOLDER_KEY", "PROFILE_KEY", "SET_UP", "NEW_REQUESTER"],
+        ["movie", "-", root, "hd", "yes", "5"],
+        ["series", "-", "-", "-", "no", "3"],
+        ["series", "anime", *same, "hd", "-", "-"],
+    ]
+    # A choice left out keeps what is stored.
+    both = of_anime(root, "hd")
+    assert anime("series", "--variant", "anime", "--root-folder", root) == both
     assert anime() == both
-    # One left out is the type's own again.
-    assert anime("series", "--variant", "anime", "--profile", "hd") == [
-        {"variant": "anime", "root_folder_key": None, "profile_key": "hd"}
-    ]
-    assert anime("series", "--variant", "anime") == [
-        {"variant": "anime", "root_folder_key": None, "profile_key": None}
-    ]
-    assert host.cli("request", "defaults", "--variant", "anime").returncode == 1
-    assert host.cli("request", "defaults", "movie", "--variant", "anime").returncode == 1
+
+    for refused in (
+        ("series", "--variant", "anime"),
+        ("series", "--variant", "anime", "--clear", "--profile", "hd"),
+        ("series", "--clear"),
+        ("--variant", "anime", "--clear"),
+        ("movie", "--variant", "anime", "--profile", "hd"),
+        ("movie", "--variant", "anime", "--clear"),
+    ):
+        assert host.cli("request", "defaults", *refused).returncode == 1, refused
+    assert anime() == both
+
+    assert anime("series", "--variant", "anime", "--clear") == of_anime(None, None)
+    assert text()[-1] == ["series", "anime", *same, *same, "-", "-"]
     assert host.json("request", "list") == []
