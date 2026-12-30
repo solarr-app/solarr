@@ -1,0 +1,43 @@
+# What a caller gets who says which kind of name it holds.
+#
+# One name can read as an episode and as a film. A film's name often holds
+# numbers that also read as an episode, so the TV parser reads nothing in a name
+# that reads best as a film's, though the weak reading stays among its
+# candidates. The film parser finds the film where the shared parse ranks an
+# episode first.
+source:
+  project: solarr
+assertion: kinds
+cases:
+  # Numbers of a film that read as an episode.
+  - postTitle: 1776.1979.EXTENDED.720p.BluRay.X264-AMIABLE
+    tv: null
+    tvCandidates: 1
+    movie: {title: '1776', year: 1979, edition: EXTENDED}
+  - postTitle: 'Movie Name (2016) {tmdb-43074}'
+    tv: null
+    tvCandidates: 1
+    movie: {title: Movie Name, year: 2016, tmdbId: 43074}
+  # The shared parse ranks the episode first; the film parser finds the film.
+  - postTitle: Movie Title (2018) Telugu DVDScr X264 AAC 700 MB
+    tvCandidates: 1
+    movie: {title: Movie Title, year: 2018, edition: null}
+  # An episode that also reads as a film: the caller has to know the kind.
+  - postTitle: Fireworks.Series.S01E01.2023.V2.1080p.WEB-DL.H264.AAC-SeeWEB
+    tv: {title: Fireworks Series, seasonNumbers: [1], episodeNumbers: [1], absoluteEpisodeNumbers: []}
+    movie: {title: Fireworks Series S01E01, year: 2023}
+  # Anime is TV: absolute numbers are one way to number episodes.
+  - postTitle: '[Hatsuyuki] Movie Title - 07 [v2][848x480][23D8F455].avi'
+    tv: {title: Movie Title, seasonNumbers: [], episodeNumbers: [], absoluteEpisodeNumbers: [7]}
+  - postTitle: Movie Name S02E01 HDTV XviD 2HD
+    tv: {title: Movie Name, seasonNumbers: [2], episodeNumbers: [1]}
+    movie: null
+  # Neither numbering nor a year: a film only when the caller knows its title.
+  - postTitle: Alien.Directors.Cut.1080p.BluRay-GRP
+    tv: null
+    tvCandidates: 0
+    movie: null
+  - postTitle: Alien.Directors.Cut.1080p.BluRay-GRP
+    contextTitle: Alien
+    tv: null
+    movie: {title: Alien, year: null, edition: Directors Cut}

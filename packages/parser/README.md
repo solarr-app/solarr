@@ -1,7 +1,7 @@
 # solarr-parser
 
-Release-name parser for movies and TV episodes, with a separate module for
-[audiobooks](#audiobooks). Pure functions, no IO, no dependencies, no framework.
+Release-name parser for TV episodes, movies and [audiobooks](#audiobooks). Pure
+functions, no IO, no dependencies, no framework.
 
 > **Status:** implemented and corpus-tested. The corpus is 2,586 cases
 > extracted from the Sonarr and Radarr parser test suites; 2,505 of the 2,507
@@ -9,37 +9,49 @@ Release-name parser for movies and TV episodes, with a separate module for
 > from upstream is enumerated case-by-case in
 > [`docs/divergences.md`](https://github.com/solarr-app/solarr/blob/main/docs/divergences.md).
 
+Use the parser of the kind of name you hold. You have to know the kind, for example
+from the indexer's category or the library item: a name does not reliably tell.
+
 ```python
-from solarr_parser import TitleContext, parse, parse_candidates
+from solarr_parser import audiobook_parser, movie_parser, tv_parser
 
-release = parse("Show.Name.S01E02.1080p.WEB-DL.DDP5.1.H.264-GROUP")
-if release is None:
-    ...  # not a release name
+episode = tv_parser.parse("Show.Name.S01E02.1080p.WEB-DL.DDP5.1.H.264-GROUP")
+if episode is not None:  # None: no TV release, or one that reads best as a film
+    episode.title  # "Show Name"
+    episode.episodes.seasons, episode.episodes.numbers  # (1,), (2,)
+    episode.quality  # Quality(source, resolution, modifier, revision, ...)
+    episode.languages  # tuple[Language, ...], (Language.UNKNOWN,) if none found
+    episode.release_group  # "GROUP"
 
-release.title  # "Show Name"
-release.year  # int | None (title year)
-release.quality  # Quality(source, resolution, modifier, revision, ...)
-release.languages  # tuple[Language, ...] — (Language.UNKNOWN,) if none found
-release.release_group  # str | None (group-only parsing: parse_release_group)
-release.episodes  # Episodes facet (None for releases without TV numbering)
-release.edition  # "Director's Cut" etc. (movies)
-release.tmdb_id, release.imdb_id
-
-# Whole-library intake keeps every justified interpretation. Neutral
-# discovery passes no context:
-candidates = parse_candidates("Series.2009.416.HDTV-LOL")
-
-# A library-backed caller supplies one target at a time. The context can
-# add/rank that target's candidates, but never remove one.
-for target in library.plausible_targets(name):
-    for interpretation in parse_candidates(name, context=TitleContext(target.title)):
-        ...  # the module that built the context decides whether to claim it
+film = movie_parser.parse("Movie.Title.2021.Directors.Cut.1080p.BluRay.x264-GROUP")
+if film is not None:
+    film.title, film.year, film.edition  # "Movie Title", 2021, "Directors Cut"
+    film.tmdb_id, film.imdb_id
 ```
 
-There is no movie-vs-TV discriminator: shared facts are flat, TV numbering
-lives in the optional self-contained `episodes` facet, movie-specific scalars
-are nullable fields. Consumers claim the facts they need instead of branching
-on media kind. Rationale: `docs/adr/0001-parser-public-api.md` in the repo.
+Both also have `parse_candidates` for every reading of their kind, and `parse_path` and
+`parse_path_candidates` for a file's path. Anime is TV: absolute numbers are in
+`episodes.absolute_numbers`. `tv_parser.parse_season_title` reads a whole season named
+only by its own title. For audiobooks see [below](#audiobooks).
+
+A caller with a library gives one target at a time. The context can add and rank that
+target's readings, but never remove one.
+
+```python
+from solarr_parser import TitleContext
+
+for target in library.plausible_series(name):
+    for reading in tv_parser.parse_candidates(name, context=TitleContext(target.title)):
+        ...  # decide whether this target claims the reading
+```
+
+## Films and episodes together
+
+`parse()` and `parse_candidates()` read both kinds at once and return `ParsedRelease`,
+whose `episodes` is `None` for a film. Use them when you do not know the kind, or when
+a reading of the other kind should count as evidence, as Solarr's matching does.
+Rationale: `docs/adr/0096-parsers-of-one-kind.md` and
+`docs/adr/0001-parser-public-api.md` in the repo.
 
 Companion functions (the independently tested seams):
 

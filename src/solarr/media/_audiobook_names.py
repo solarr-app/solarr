@@ -42,7 +42,7 @@ class Stated:
 
 
 @dataclass(frozen=True, slots=True)
-class ReleaseName(audiobook_parser.AudiobookName):
+class ReleaseName(audiobook_parser.AudiobookRelease):
     """What a release's name states, with what the indexer says beside it."""
 
     stated: Stated = Stated()

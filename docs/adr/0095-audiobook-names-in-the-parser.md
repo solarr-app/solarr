@@ -25,7 +25,7 @@ other project could use it, and its cases were Python tests.
 ```python
 from solarr_parser import audiobook_parser
 
-name = audiobook_parser.parse(title)  # AudiobookName | None
+name = audiobook_parser.parse(title)  # AudiobookRelease | None
 ```
 
 `audiobook_parser` reads what an audiobook release name states, and offers the word
@@ -39,7 +39,7 @@ unchanged: no dependencies, no IO, no import of `solarr`.
 
 ### 2. It reports facts
 
-`AudiobookName` holds the formats and bitrates the name states, each once. The application turns
+`AudiobookRelease` holds the formats and bitrates the name states, each once. The application turns
 them into a quality definition and adds what the indexer says beside the name,
 both in `media/_audiobook_names.py`. Which book a name is, whether to take it and
 whether a download is complete also stay in the application.
@@ -52,7 +52,7 @@ parser's list holds only what upstream strips from a name and is shorter.
 `media/_audiobook_productions.py` tells dramatized and full-cast productions apart.
 It reads the library's titles, publishers and credits as much as names, says what
 one production implies about another, and words the refusals. Its word list is
-only used together with those rules, and no field of `AudiobookName` depends on it.
+only used together with those rules, and no field of `AudiobookRelease` depends on it.
 
 ### 4. The application still imports only from the root
 
@@ -84,7 +84,7 @@ upstream harness and golden file read only those.
 5. **A package of its own.** Rejected: it would still need `solarr-parser` for
    languages and normalization, and add a version to release.
 6. **Move the production word list too.** Rejected for now: it would split one rule
-   set over two packages. It can follow when `AudiobookName` reports productions.
+   set over two packages. It can follow when `AudiobookRelease` reports productions.
 7. **Keep the quality id in the parser.** Rejected: the definitions and their
    bitrate limits are Solarr's policy.
 

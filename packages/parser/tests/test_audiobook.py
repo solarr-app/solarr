@@ -19,7 +19,7 @@ Case = dict[str, Any]
 _FIXTURES = CORPUS_DIR / "audiobook"
 
 
-def _facts(name: audiobook_parser.AudiobookName) -> dict[str, object]:
+def _facts(name: audiobook_parser.AudiobookRelease) -> dict[str, object]:
     return {
         "reads": True,
         "formats": list(name.formats),

@@ -25,6 +25,9 @@ The parser's type design is where that rule is won or lost.
 
 ## Decision 1: flat `ParsedRelease` + optional `Episodes` facet, no media-kind discriminator
 
+> Amended by ADR-0096: `tv_parser` and `movie_parser` return a type of their own to a
+> caller that knows the kind. `parse()` and `ParsedRelease` stay as described here.
+
 One frozen dataclass carries every fact shared by movies and TV (title,
 year, quality, languages, release group, hash, ids, edition, hardcoded
 subs). TV numbering lives in a single optional, self-contained
