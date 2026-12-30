@@ -99,26 +99,33 @@ def test_a_context_reaches_both_kinds() -> None:
     assert (release.title, release.episodes.absolute_numbers) == ("3x3 Eyes", (1,))
     assert release in tv_parser.parse_candidates(name, context=eyes)
     path = f"Downloads/{name}"
-    assert tv_parser.parse_path(path, context=eyes) in tv_parser.parse_path_candidates(
-        path, context=eyes
-    )
+    assert tv_parser.parse_path(path, context=eyes) == release
+    assert release in tv_parser.parse_path_candidates(path, context=eyes)
+    assert release not in tv_parser.parse_path_candidates(path)
     film, alien = "Alien.Directors.Cut.1080p.BluRay-GRP.mkv", sp.TitleContext("Alien")
     found = movie_parser.parse_path(film, context=alien)
     assert found is not None
     assert found.title == "Alien"
 
 
-def test_a_series_title_as_context_loses_no_episode() -> None:
+@pytest.mark.parametrize(
+    ("shared_parse", "parse"),
+    [(sp.parse, tv_parser.parse), (sp.parse_path, tv_parser.parse_path)],
+)
+def test_a_series_title_as_context_loses_no_episode(
+    shared_parse: Callable[..., sp.ParsedRelease | None],
+    parse: Callable[..., tv_parser.TvRelease | None],
+) -> None:
     # The film reading often states that title and the episode's keeps the year.
     promoted = 0
     for name in golden_inputs():
-        best = sp.parse(name)
+        best = shared_parse(name)
         if best is None or best.episodes is None or not best.title_without_year.strip():
             continue
         context = sp.TitleContext(best.title_without_year)
-        shared = sp.parse(name, context=context)
+        shared = shared_parse(name, context=context)
         promoted += shared is not None and shared.episodes is None
-        assert tv_parser.parse(name, context=context) is not None, name
+        assert parse(name, context=context) is not None, name
     assert promoted
 
 
@@ -134,9 +141,19 @@ def test_a_film_is_named_by_its_file_before_its_folder() -> None:
     release = movie_parser.parse_path(path)
     assert release is not None
     assert (release.title, release.year) == ("Zulu", 2018)
-    folder = movie_parser.parse_path(path, context=sp.TitleContext("Movies"))
-    assert folder is not None
-    assert folder.title == "Movies"
+    # The path rules write ``S02 01`` as ``S02E01`` before they read it.
+    spaced = movie_parser.parse_path("Alpha (2018)/Zulu 2018 S02 01 1080p.mkv")
+    assert spaced is not None
+    assert spaced.title.startswith("Zulu")
+
+
+def test_a_title_given_as_context_comes_before_the_file() -> None:
+    path = "Show (2018)/Show.S01E02.2019.1080p.mkv"
+    own = movie_parser.parse_path(path)
+    named = movie_parser.parse_path(path, context=sp.TitleContext("Show"))
+    assert own is not None
+    assert named is not None
+    assert (own.year, named.title, named.year) == (2019, "Show", 2018)
 
 
 def test_a_season_named_by_its_title_alone_is_asked_for() -> None:

@@ -33,7 +33,8 @@ def parse(name: str, *, context: TitleContext | None = None) -> TvRelease | None
     title reads "Dark 2017".
     """
 
-    return _best(api.parse(name), parse_candidates(name, context=context))
+    readings = api.parse_candidates(name, context=context)
+    return _best(readings if context is None else api.parse_candidates(name), readings)
 
 
 def parse_candidates(name: str, *, context: TitleContext | None = None) -> tuple[TvRelease, ...]:
@@ -45,7 +46,8 @@ def parse_candidates(name: str, *, context: TitleContext | None = None) -> tuple
 def parse_path(path: str, *, context: TitleContext | None = None) -> TvRelease | None:
     """:func:`parse` for a file's path, reading its folder too."""
 
-    return _best(api.parse_path(path), parse_path_candidates(path, context=context))
+    readings = api.parse_path_candidates(path, context=context)
+    return _best(readings if context is None else api.parse_path_candidates(path), readings)
 
 
 def parse_path_candidates(
@@ -69,10 +71,12 @@ def parse_season_title(name: str) -> TvRelease | None:
     return None if release is None else tv_release(release)
 
 
-def _best(neutral: ParsedRelease | None, readings: tuple[TvRelease, ...]) -> TvRelease | None:
-    if neutral is not None and neutral.episodes is None:
+def _best(
+    neutral: tuple[ParsedRelease, ...], readings: tuple[ParsedRelease, ...]
+) -> TvRelease | None:
+    if neutral and neutral[0].episodes is None:
         return None
-    return next(iter(readings), None)
+    return next(iter(_every(readings)), None)
 
 
 def _every(releases: tuple[ParsedRelease, ...]) -> tuple[TvRelease, ...]:

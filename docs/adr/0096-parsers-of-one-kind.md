@@ -32,7 +32,8 @@ from solarr_parser import audiobook_parser, movie_parser, tv_parser
 
 Both offer `parse`, `parse_candidates`, `parse_path` and `parse_path_candidates`, and
 return `TvRelease` and `MovieRelease`. `tv_parser` adds `parse_season_title`. They pick
-from the readings `parse_candidates()` finds and hold no rule of their own.
+from the readings the shared functions find and read nothing themselves. Which one they
+pick is decided in sections 2 and 3.
 
 The shared functions and `ParsedRelease` stay as they are, for released callers and
 for one that weighs both kinds.
@@ -67,7 +68,7 @@ already reads as an episode or a film.
 ### 4. Anime is TV
 
 Absolute numbering is a way to number episodes, not a kind of media. One show is
-released as both `Title - 13` and `Title S02E01`, 113 names in the golden file have both
+released as both `Title - 13` and `Title S02E01`, 109 names in the golden file have both
 readings, other series use absolute numbers too, and an anime film is a film. A series'
 numbering stays a hint, `TitleContext.preferred_shape`.
 
@@ -76,8 +77,12 @@ numbering stays a hint, `TitleContext.preferred_shape`.
 `MovieModule` and `TvModule` each claim only readings of their kind, but both go on
 seeing all of them, through the shared reader of ADR-0090. The other kind's reading is
 evidence. Given only its own, `TvModule` claimed `1776.1979.EXTENDED.720p` as S17E76 of a
-series called "1776": the film reading that names the title was gone. In a comparison
-over the golden names no claim was lost and some wrong ones were added.
+series called "1776": the film reading that names the title was gone.
+
+Comparing both ways over the golden names, no claim was lost and claims were added for
+107 names. Most of the added ones are right, and were held back only because the
+comparison's library also had a series titled like the weak film reading. A few are
+wrong like `1776`. A wrong claim can replace a good file, so matching stays as it is.
 
 `TvModule` uses `tv_parser` where a folder's name alone is asked for its season.
 

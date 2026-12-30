@@ -11,7 +11,7 @@ from __future__ import annotations
 from . import api
 from ._anchor import candidate_title_keys, context_title_keys
 from ._kinds import MovieRelease, movie_release
-from ._path import split_path
+from ._path import mark_spaced_episode, split_path
 from .types import ParsedRelease, TitleContext
 
 __all__ = [
@@ -51,7 +51,7 @@ def parse_path_candidates(
         # Only the first shared reading is ranked, and it is an episode's. Of the
         # films, one of the context's title comes first, then what the file states.
         keys = context_title_keys(context)
-        own = api.parse_candidates(split_path(path)[1], context=context)
+        own = api.parse_candidates(mark_spaced_episode(split_path(path)[1]), context=context)
         readings = tuple(
             sorted(readings, key=lambda one: (not candidate_title_keys(one) & keys, one not in own))
         )
