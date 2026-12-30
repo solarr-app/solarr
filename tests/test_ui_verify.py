@@ -10,7 +10,7 @@ import sys
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Self
 
 import pytest
 from tools import ui_verify
@@ -259,7 +259,7 @@ def test_isolated_host_gets_an_admin_that_signs_in_with_a_password(tmp_path: Pat
         library,
         "verify-key",
         port,
-        {"PATH": os.environ["PATH"]},
+        {"PATH": os.environ["PATH"], "PYTHONPATH": os.environ["PYTHONPATH"]},
         tmp_path,
         (),
     )
@@ -279,3 +279,33 @@ def test_isolated_host_gets_an_admin_that_signs_in_with_a_password(tmp_path: Pat
     assert viewer == "ui-verify-viewer" and viewer_password != password
     # The key never opens a browser session (ADR-0066): the body is refused.
     assert key_status == 422
+
+
+def test_a_health_probe_answered_late_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A busy machine accepts the connection, then answers after the probe gave up."""
+
+    class Answer:
+        status = 200
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_error: object) -> None:
+            return None
+
+    probes = iter((TimeoutError("timed out"), Answer()))
+
+    def probe(_request: object, *, timeout: float) -> Answer:
+        del timeout
+        answer = next(probes)
+        if isinstance(answer, TimeoutError):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(ui_verify, "urlopen", probe)
+    process = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        ui_verify._wait_for_health("http://127.0.0.1:1", "key", process)
+    finally:
+        process.communicate()
+    assert next(probes, None) is None

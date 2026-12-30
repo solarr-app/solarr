@@ -279,7 +279,8 @@ def _wait_for_health(url: str, api_key: str, process: subprocess.Popen[bytes]) -
             with urlopen(request, timeout=0.5) as response:
                 if response.status == 200:
                     return
-        except URLError:
+        except (URLError, TimeoutError):
+            # A host still finishing its startup may accept a probe and answer late.
             time.sleep(0.05)
     raise VerifyError(f"host did not become healthy within {STARTUP_TIMEOUT_SECONDS:g} seconds")
 
