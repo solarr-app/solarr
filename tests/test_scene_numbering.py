@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from solarr.api import create_app
 from solarr.media import ClaimCoordinator, EpisodeRecord, LibraryTarget, MediaItem
 from solarr.media.tv import SceneNumber, TitleAlias, TvModule, TvRecord
-from solarr.storage import LibraryStore, migrate
+from solarr.storage.database import LibraryStore, migrate
 
 SERIES = LibraryTarget("tv", "show")
 

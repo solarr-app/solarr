@@ -13,7 +13,8 @@ from solarr.lifecycle import InstanceStatus, PluginInstanceService, PreparedPlug
 from solarr.plugin_channel import PluginChannel, PluginUnavailable
 from solarr.plugins import ActivationError, PluginRegistry
 from solarr.provider_status import ProviderStatusService
-from solarr.storage import PluginInstance, PluginInstanceStore, ProviderStatus
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.provider_status import ProviderStatus
 from solarr_plugin_api import (
     FeedRequest,
     Indexer,

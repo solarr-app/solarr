@@ -21,7 +21,7 @@ from solarr.log_text import may_be_secret, redact_credentials, strip_urls
 from solarr.plugin_channel import Generation, HostPluginChannel, PluginChannel, PluginStarting
 from solarr.plugins import ActivationError, ConfigurationError, PluginDiagnostic, PluginRegistry
 from solarr.profiles import comparable_name
-from solarr.storage import PluginInstance, PluginInstanceStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.transaction import commit_pending
 from solarr_plugin_api import PluginManifest, ProbeResult, http_origin
 

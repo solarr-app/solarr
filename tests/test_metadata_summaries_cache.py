@@ -8,12 +8,8 @@ from pathlib import Path
 import pytest
 
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    StoredTargetMetadata,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
 from solarr.transaction import write_scope
 
 from .compat_metadata import captured_blade_runner

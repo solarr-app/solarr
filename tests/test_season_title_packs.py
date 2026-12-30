@@ -22,7 +22,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.queue import AcquisitionState
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
 
 from .test_acquisition import Pipeline, _build_pipeline
 

@@ -20,7 +20,8 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.storage import AcquisitionStore, create_library_engine
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine
 
 from .conftest import pipeline_plugins
 

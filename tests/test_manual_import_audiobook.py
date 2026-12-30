@@ -29,8 +29,8 @@ from solarr.media import AudiobookModule, LibraryTarget
 from solarr.media_info import AudioTrack, FfprobeReader, MediaFacts, UnreadableVideo
 from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
-from solarr.storage import RootFolder
 from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder
 from solarr.unit_import import UnitImports
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult

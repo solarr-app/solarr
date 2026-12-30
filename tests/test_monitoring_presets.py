@@ -15,7 +15,7 @@ from solarr.files import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.library import TargetMonitoringService
 from solarr.media import LibraryTarget, PresentableModule, TargetPresentation
-from solarr.storage import create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
 from tests.conftest import refuse_writes
 
 HEADERS = {"X-Api-Key": "api-secret"}

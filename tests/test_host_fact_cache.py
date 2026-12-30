@@ -8,15 +8,14 @@ from sqlalchemy import Engine
 
 from solarr.files import ItemFile
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    ItemFileStore,
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.details import (
     ItemMonitoring,
     ItemMonitoringStore,
     TargetDetails,
     TargetDetailStore,
-    create_library_engine,
-    migrate,
 )
+from solarr.storage.files import ItemFileStore
 from solarr_parser import Revision
 
 SERIES = LibraryTarget("tv", "one-piece")

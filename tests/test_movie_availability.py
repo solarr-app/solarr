@@ -25,13 +25,9 @@ from solarr.media import (
 from solarr.media.movie import movie_available
 from solarr.routes.kernel import Runtime
 from solarr.search_sweep import SearchSweep, SearchSweepSettings, SweepConfiguration
-from solarr.storage import (
-    HostSettingsStore,
-    LibraryStore,
-    SearchSweepStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.scheduled_tasks import SearchSweepStore
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult
 
 from .test_search_sweep import FakeAcquisitions, FakeModule, FakeUnmet, grab

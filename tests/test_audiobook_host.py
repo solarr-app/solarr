@@ -26,14 +26,9 @@ from solarr.plugins import (
 )
 from solarr.quality import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
 from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    RootFolder,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.folders import RootFolder
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
     INDEXER_KIND,

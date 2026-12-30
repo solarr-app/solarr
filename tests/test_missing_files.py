@@ -27,19 +27,13 @@ from solarr.media import LibraryTarget, MediaItem, MovieEdition
 from solarr.media.presentation import TargetPresentation
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.quality import DEFAULT_PROFILE
-from solarr.storage import (
-    HostSettingsStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetailStore,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.metadata import TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.upgrades import ItemFileService
 from solarr_parser import Revision
 from solarr_plugin_api import (

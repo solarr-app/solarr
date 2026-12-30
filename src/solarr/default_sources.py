@@ -15,7 +15,9 @@ from solarr.metadata import DEFAULT_PROVENANCE, MetadataProviderService
 from solarr.plugins import ActivationError, ConfigurationError
 from solarr.profiles import QualityProfileService
 from solarr.quality import QualityProfile
-from solarr.storage import HostSettingsStore, PluginInstance, is_new_host
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.new_host import is_new_host
+from solarr.storage.plugins import PluginInstance
 
 __all__ = [
     "DEFAULT_SOURCES_MARKER",

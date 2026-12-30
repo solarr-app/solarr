@@ -197,42 +197,35 @@ from solarr.search_operations import SearchOperationCoordinator
 from solarr.search_sweep import SearchSweep, SearchSweepSettings
 from solarr.season_packs import SeasonPackSettings
 from solarr.stalled_downloads import StallClock, StalledDownloads, StalledDownloadSettings
-from solarr.storage import (
-    AccountStore,
-    AcquisitionStore,
-    ActivityStore,
-    BlocklistStore,
-    CleanupStore,
-    CompatibilityIndexerStore,
-    CompatibilityTagStore,
-    CompatResourceStore,
-    CustomFormatStore,
-    FileOrganizationStore,
-    HostSettingsStore,
-    ImportJournalStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    JobStore,
-    LibraryStore,
-    LibrarySummaryStore,
-    MediaInfoStore,
-    PluginInstanceStore,
-    ProviderStatusStore,
-    QualityProfileStore,
-    QualitySizeStore,
-    RequestStore,
-    RootFolderStore,
-    ScheduledTaskStore,
-    SearchOperationStore,
-    SearchSweepStore,
-    TagStore,
-    TargetDetailStore,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.accounts import AccountStore
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.activity import ActivityStore
+from solarr.storage.blocklist import BlocklistStore
+from solarr.storage.cleanup import CleanupStore
+from solarr.storage.compat import CompatibilityIndexerStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.file_organization import FileOrganizationStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.import_journal import ImportJournalStore
+from solarr.storage.jobs import JobStore
+from solarr.storage.library_summaries import LibrarySummaryStore
+from solarr.storage.media_info import MediaInfoStore
+from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.plugins import PluginInstanceStore
 from solarr.storage.preferences import InterfacePreferenceStore
+from solarr.storage.projection import CompatResourceStore
+from solarr.storage.provider_status import ProviderStatusStore
+from solarr.storage.quality import QualityProfileStore
+from solarr.storage.quality_sizes import QualitySizeStore
+from solarr.storage.requests import RequestStore
+from solarr.storage.scheduled_tasks import ScheduledTaskStore, SearchSweepStore
+from solarr.storage.search_operations import SearchOperationStore
+from solarr.storage.tags import CompatibilityTagStore, TagStore
 from solarr.subtitle_files import ExtraFileSettings
 from solarr.title_requests import RequestService
 from solarr.unit_import import unfinished_import

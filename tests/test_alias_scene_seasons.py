@@ -22,7 +22,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media.tv import SceneNumber
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
 
 from .conftest import downgrade_to
 

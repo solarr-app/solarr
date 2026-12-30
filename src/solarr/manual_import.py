@@ -61,8 +61,7 @@ from solarr.media import (
 from solarr.media_info import MediaFacts, UnreadableVideo
 from solarr.media_kinds import MediaKindDisabled
 from solarr.queue import AcquisitionRecord, ImportUnfinishedError
-from solarr.storage import JournalEntry, ManualInventory
-from solarr.storage.import_journal import path_key
+from solarr.storage.import_journal import JournalEntry, ManualInventory, path_key
 from solarr.subtitle_files import (
     ExtraFileConfiguration,
     is_regular_file,

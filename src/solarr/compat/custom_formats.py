@@ -39,7 +39,7 @@ from starlette.routing import Route
 
 from solarr.formats import CustomFormat, Specification
 from solarr.profiles import CustomFormatService, NameTaken, name_slug
-from solarr.storage import CompatResourceStore
+from solarr.storage.projection import CompatResourceStore
 
 from .kernel import (
     SURFACES,

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from solarr import api_models as wire
 from solarr.media import LibraryTarget
 from solarr.routes.kernel import LibraryManage, LibraryRead, RuntimeDep, SettingsManage, problem
-from solarr.storage import TagReferencedError
+from solarr.storage.tags import TagReferencedError
 
 
 class TagBody(BaseModel):

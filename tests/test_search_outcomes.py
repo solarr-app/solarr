@@ -25,7 +25,9 @@ from solarr.search_operations import (
     SearchOperationCoordinator,
     SearchTerminalError,
 )
-from solarr.storage import JobStore, SearchOperationStore, create_library_engine
+from solarr.storage.database import create_library_engine
+from solarr.storage.jobs import JobStore
+from solarr.storage.search_operations import SearchOperationStore
 from solarr_plugin_api import ReleaseFetchError
 from tests.test_acquisition import Pipeline, _build_pipeline, _keyed_release
 

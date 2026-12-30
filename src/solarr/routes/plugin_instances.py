@@ -17,7 +17,7 @@ from solarr.native import plugin_manifest_payload
 from solarr.plugins import ActivationError
 from solarr.provider_status import status_payload
 from solarr.routes.kernel import LibraryRead, Runtime, RuntimeDep, SettingsManage, problem
-from solarr.storage import PluginInstance
+from solarr.storage.plugins import PluginInstance
 from solarr_plugin_api import PluginManifest
 
 

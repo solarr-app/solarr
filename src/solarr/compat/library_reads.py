@@ -40,22 +40,21 @@ from solarr.media_analysis import MediaAnalysisService
 from solarr.media_info import MediaFacts
 from solarr.profiles import QualityProfileService
 from solarr.quality import QualityProfile
-from solarr.storage import (
+from solarr.storage.database import LibraryStore
+from solarr.storage.details import TargetDetails
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.projection import (
     EPISODE,
     EPISODE_FILE,
     MOVIE,
     MOVIE_FILE,
     SERIES,
-    CompatibilityTagStore,
     CompatProjection,
     CompatResourceStore,
-    LibraryStore,
-    StoredTargetMetadata,
-    TargetDetails,
-    TargetMetadataStore,
     native_item_key,
     native_target_key,
 )
+from solarr.storage.tags import CompatibilityTagStore
 from solarr.upgrades import ItemFileService
 from solarr_parser import parse_release_group
 from solarr_plugin_api import EpisodeMetadata

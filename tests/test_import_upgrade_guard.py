@@ -27,7 +27,7 @@ from sqlalchemy.exc import OperationalError
 from solarr.api import create_app
 from solarr.events import DomainEvent, EventBus, ImportCompleted
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import AcquisitionStore
+from solarr.storage.acquisitions import AcquisitionStore
 
 from .conftest import pipeline_plugins
 

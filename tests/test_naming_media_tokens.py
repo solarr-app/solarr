@@ -43,12 +43,9 @@ from solarr.media_info import (
     read_probe,
 )
 from solarr.queue import AcquisitionState
-from solarr.storage import (
-    ItemFileStore,
-    MediaInfoReading,
-    MediaInfoStore,
-    create_library_engine,
-)
+from solarr.storage.database import create_library_engine
+from solarr.storage.files import ItemFileStore
+from solarr.storage.media_info import MediaInfoReading, MediaInfoStore
 from solarr_parser import InterpretationShape
 
 from .test_acquisition import Pipeline, Seams

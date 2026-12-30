@@ -21,14 +21,10 @@ from solarr.jobs import JobService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState, AutomaticResult
 from solarr.search_operations import SearchOperationCoordinator, SearchTerminalError
-from solarr.storage import (
-    AcquisitionStore,
-    ActivityCursor,
-    ActivityStore,
-    SearchOperationStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.activity import ActivityCursor, ActivityStore
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.search_operations import SearchOperationStore
 from solarr_plugin_api import Release
 
 from .conftest import presented

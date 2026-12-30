@@ -42,14 +42,10 @@ from solarr.queue import SearchFailure
 from solarr.routes.kernel import Runtime
 from solarr.rss_sync import RssSync, RssSyncSettings
 from solarr.search_sweep import SearchSweep, SearchSweepSettings, SweepConfiguration
-from solarr.storage import (
-    HostSettingsStore,
-    PluginInstance,
-    PluginInstanceStore,
-    SearchSweepStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.scheduled_tasks import SearchSweepStore
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import (
     INDEXER_KIND,

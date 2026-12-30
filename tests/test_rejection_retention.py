@@ -23,7 +23,8 @@ from solarr.rejection_retention import (
 )
 from solarr.routes.kernel import Runtime
 from solarr.scheduler import StopSignal
-from solarr.storage import AcquisitionStore, create_library_engine, migrate
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.schema import AcquisitionHistoryRow
 from solarr_plugin_api import Release
 

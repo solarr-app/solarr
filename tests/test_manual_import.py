@@ -26,7 +26,7 @@ from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import AudiobookModule, LibraryTarget
 from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
 from solarr.routes.kernel import Runtime
-from solarr.storage import RootFolder
+from solarr.storage.folders import RootFolder
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
 
 from .conftest import run_cli

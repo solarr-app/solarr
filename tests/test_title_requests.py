@@ -35,7 +35,9 @@ from solarr.plugins import (
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.request_identity import HeldTitleFinder
 from solarr.search_operations import SearchBusyError
-from solarr.storage import AcquisitionStore, LibraryStore, TargetDetailStore
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import LibraryStore
+from solarr.storage.details import TargetDetailStore
 from solarr.storage.requests import NewRequest, RequestStore, TitleRequest
 from solarr.title_requests import Remaining, RequestRefused
 from solarr_plugin_api import (

@@ -23,7 +23,7 @@ from solarr.media import (
     TvModule,
 )
 from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
-from solarr.storage import LibraryStore, migrate
+from solarr.storage.database import LibraryStore, migrate
 from solarr_plugin_api import MetadataKind, MetadataResult
 
 

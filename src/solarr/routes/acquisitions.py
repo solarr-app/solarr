@@ -21,7 +21,7 @@ from solarr.native import (
 )
 from solarr.routes.kernel import LibraryManage, LibraryRead, RuntimeDep, parse_target, problem
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
-from solarr.storage import SupersededAcquisitionError
+from solarr.storage.acquisitions import SupersededAcquisitionError
 
 
 class TransferBody(BaseModel):

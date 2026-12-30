@@ -47,13 +47,10 @@ from solarr.naming import NamingService
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import VIDEO_DOMAIN, QualityGroup, QualityProfile
 from solarr.scene_numbering import merge_scene_numbers, select_differing_scene_numbers
-from solarr.storage import (
-    ImportMappingStore,
-    LibraryStore,
-    RootFolder,
-    TargetDetails,
-    normalize_root_path,
-)
+from solarr.storage.database import LibraryStore
+from solarr.storage.details import TargetDetails
+from solarr.storage.folders import RootFolder, normalize_root_path
+from solarr.storage.imports import ImportMappingStore
 from solarr.upgrades import ItemFileService
 from solarr_parser import InterpretationShape, Revision, normalize_title
 

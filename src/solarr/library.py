@@ -33,15 +33,13 @@ from solarr.managed_paths import open_directory_no_follow
 from solarr.media import FutureScopedModule, LibraryTarget, PresentableModule
 from solarr.profiles import QualityProfileService
 from solarr.queue import ImportUnfinishedError, UnfinishedImport
-from solarr.storage import (
+from solarr.storage.details import (
     ItemMonitoring,
     ItemMonitoringStore,
-    RootFolder,
-    RootFolderStore,
     TargetDetails,
     TargetDetailStore,
-    normalize_root_path,
 )
+from solarr.storage.folders import RootFolder, RootFolderStore, normalize_root_path
 from solarr.storage.schema import ItemFileRow
 from solarr.subtitle_files import subtitles_of
 from solarr.transaction import commit_pending, store_session

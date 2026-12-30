@@ -26,7 +26,7 @@ from starlette.routing import Route
 
 from solarr.profiles import QualitySizeService, SizeTable
 from solarr.quality import QualityRegistry
-from solarr.storage import QualitySize
+from solarr.storage.quality_sizes import QualitySize
 
 from .kernel import (
     SURFACES,

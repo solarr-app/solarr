@@ -25,7 +25,7 @@ from solarr.events import (
     TargetRemoved,
 )
 from solarr.media import LibraryTarget, TargetPresentation, describe_items, item_summary
-from solarr.storage import ActivityCursor, ActivityKind, ActivityRow, ActivityStore
+from solarr.storage.activity import ActivityCursor, ActivityKind, ActivityRow, ActivityStore
 
 logger = logging.getLogger(__name__)
 

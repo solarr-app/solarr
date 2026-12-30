@@ -21,7 +21,8 @@ from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
 from solarr.queue import RejectionCategory
-from solarr.storage import ItemFileStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
 from solarr.upgrades import ItemFileService
 from solarr_parser import ParsedRelease, Revision, parse
 

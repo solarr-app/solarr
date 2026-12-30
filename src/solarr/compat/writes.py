@@ -38,15 +38,9 @@ from solarr.queue import (
     RemovedEntry,
     SearchFailure,
 )
-from solarr.storage import (
-    EPISODE,
-    MOVIE,
-    SERIES,
-    TargetDetails,
-    native_item_key,
-    native_target_key,
-    normalize_root_path,
-)
+from solarr.storage.details import TargetDetails
+from solarr.storage.folders import normalize_root_path
+from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataIdentifier,

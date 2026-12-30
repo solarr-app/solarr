@@ -21,13 +21,11 @@ from solarr.media import (
     MovieRecord,
     TvRecord,
 )
-from solarr.storage import (
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
+from solarr.storage.projection import (
     CompatResource,
     CompatResourceStore,
-    ItemFileStore,
-    LibraryStore,
-    create_library_engine,
-    migrate,
     native_item_key,
     native_target_key,
 )

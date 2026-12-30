@@ -17,7 +17,7 @@ from sqlalchemy import Engine, select
 from solarr.discovery import normalized_name
 from solarr.media import LibraryTarget
 from solarr.media.audiobook import parse_audible_identifier
-from solarr.storage import TargetMetadataStore
+from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.schema import AudiobookTargetRow, MovieTargetRow, TargetRow, TvTargetRow
 from solarr.transaction import store_session
 from solarr_plugin_api import MetadataResult

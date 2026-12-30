@@ -39,13 +39,10 @@ from solarr.queue import (
     AcquisitionTransition,
     SearchFailure,
 )
-from solarr.storage import (
-    AcquisitionStore,
-    CompatResourceStore,
-    LibraryStore,
-    StoredTargetMetadata,
-    create_library_engine,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import LibraryStore, create_library_engine
+from solarr.storage.metadata import StoredTargetMetadata
+from solarr.storage.projection import CompatResourceStore
 from solarr_parser import Revision
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,

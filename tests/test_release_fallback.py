@@ -24,7 +24,9 @@ from solarr.queue import (
     SearchFailure,
 )
 from solarr.search_operations import SearchOperationCoordinator
-from solarr.storage import JobStore, SearchOperationStore, create_library_engine
+from solarr.storage.database import create_library_engine
+from solarr.storage.jobs import JobStore
+from solarr.storage.search_operations import SearchOperationStore
 from solarr_plugin_api import DownloadHandle, DownloadRequest, Release, ReleaseFetchError
 from tests.test_acquisition import Pipeline, Seams, _build_pipeline
 from tests.test_search_outcomes import _only, _operations

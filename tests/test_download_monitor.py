@@ -19,7 +19,8 @@ from solarr.media import LibraryTarget
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.routes.kernel import Runtime
-from solarr.storage import AcquisitionStore, create_library_engine
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine
 from solarr_plugin_api import (
     DownloadHandle,
     DownloadState,

@@ -48,7 +48,8 @@ from solarr.media_info import (
 )
 from solarr.routes.kernel import Runtime
 from solarr.scheduler import StopSignal
-from solarr.storage import MediaInfoReading, MediaInfoStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.media_info import MediaInfoReading, MediaInfoStore
 
 from .test_file_organization_safety import HEADERS
 from .test_manual_import import SERIES, Host

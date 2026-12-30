@@ -478,7 +478,8 @@ def serve(handler: type[BaseHTTPRequestHandler]) -> Generator[str]:
 def enable_audiobooks(database: Path) -> None:
     """Switch audiobooks on, as a person does; a host reads it when it starts."""
 
-    from solarr.storage import HostSettingsStore, create_library_engine
+    from solarr.storage.database import create_library_engine
+    from solarr.storage.host_settings import HostSettingsStore
 
     solarr.storage.database.migrate(database)
     engine = create_library_engine(database)

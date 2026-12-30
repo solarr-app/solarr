@@ -98,24 +98,17 @@ from solarr.quality import (
     QualityRegistry,
 )
 from solarr.queue import ImportUnfinishedError
-from solarr.storage import (
-    AccountStore,
-    CustomFormatStore,
-    HostSettingsStore,
-    ImportJournalStore,
-    ImportMappingStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.accounts import AccountStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.import_journal import ImportJournalStore
+from solarr.storage.imports import ImportMappingStore
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.storage.requests import RequestStore
 from solarr.unit_import import unfinished_import
 from solarr.upgrades import ItemFileService

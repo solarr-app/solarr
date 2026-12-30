@@ -32,13 +32,10 @@ from solarr.media import LibraryTarget
 from solarr.media.reader import ReleaseReading
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
-from solarr.storage import (
-    CompatResourceStore,
-    CustomFormatStore,
-    QualityProfileStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.projection import CompatResourceStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_parser import Language, Revision, Source
 
 HEADERS = {"X-Api-Key": "api-secret"}

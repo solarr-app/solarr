@@ -25,7 +25,8 @@ from solarr.plugins import (
     discover_metadata_providers,
     discover_notifiers,
 )
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND
 from tests import fake_indexer_plugin
 

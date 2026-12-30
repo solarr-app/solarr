@@ -38,13 +38,9 @@ from solarr.lifecycle import InstanceStatus
 from solarr.log_text import REMOVED
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import PluginDiagnostic, discover_indexers
-from solarr.storage import (
-    JobStore,
-    PluginInstance,
-    PluginInstanceStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND, ProbeResult
 
 SECRET = "sk-9f8e7d6c5b4a"

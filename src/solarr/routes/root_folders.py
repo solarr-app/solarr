@@ -11,7 +11,7 @@ from solarr import api_models as wire
 from solarr.directory_listing import InvalidDirectoryPath
 from solarr.native import root_folder_payload
 from solarr.routes.kernel import LibraryManage, LibraryRead, RuntimeDep, SettingsManage, problem
-from solarr.storage import RootFolder
+from solarr.storage.folders import RootFolder
 
 
 class RootFolderBody(BaseModel):

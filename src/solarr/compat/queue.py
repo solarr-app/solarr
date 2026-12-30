@@ -41,7 +41,7 @@ from solarr.download_clients import DownloadClientService
 from solarr.indexers import IndexerService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
+from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_parser import Revision, parse
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 

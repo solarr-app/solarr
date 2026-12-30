@@ -42,7 +42,10 @@ from solarr.readmodel import (
     WantedTitle,
 )
 from solarr.search_operations import SearchOperation
-from solarr.storage import MediaInfoReading, RootFolder, StoredTargetMetadata, TargetDetails
+from solarr.storage.details import TargetDetails
+from solarr.storage.folders import RootFolder
+from solarr.storage.media_info import MediaInfoReading
+from solarr.storage.metadata import StoredTargetMetadata
 from solarr.timestamps import format_instant
 from solarr.upgrades import UpgradeCandidate
 from solarr_parser import Detection, Modifier, ParsedRelease, Resolution, Source, normalize_title

@@ -32,7 +32,7 @@ from solarr.plugins import HostPlugins, discover_indexers
 from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.routes.kernel import Runtime
-from solarr.storage import RootFolder
+from solarr.storage.folders import RootFolder
 from solarr.storage.schema import AcquisitionItemRow
 from solarr.transaction import store_session
 from solarr.unit_import import UnitImports, UnitPlan

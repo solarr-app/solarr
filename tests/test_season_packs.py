@@ -35,7 +35,7 @@ from solarr.media import (
 from solarr.plugin_channel import ScriptedCall
 from solarr.queue import AcquisitionState
 from solarr.sizes import SizeLimit
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr_parser import InterpretationShape, ParsedRelease, parse
 from solarr_plugin_api import (
     IndexerQuery,

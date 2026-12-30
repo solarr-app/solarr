@@ -83,8 +83,13 @@ from solarr.queue import (
     ImportFailure,
     ImportUnfinishedError,
 )
-from solarr.storage import AcquisitionStore, ImportJournalStore, ItemFileStore, JournalEntry
-from solarr.storage.import_journal import ImportJournalConflictError
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.import_journal import (
+    ImportJournalConflictError,
+    ImportJournalStore,
+    JournalEntry,
+)
 from solarr.subtitle_files import (
     ExtraFileConfiguration,
     is_regular_file,

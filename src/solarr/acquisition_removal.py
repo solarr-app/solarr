@@ -27,12 +27,9 @@ from solarr.queue import (
     ImportUnfinishedError,
     QueueEntryNotDropped,
 )
-from solarr.storage import (
-    AcquisitionStore,
-    ItemFileStore,
-    JournalEntry,
-    SupersededAcquisitionError,
-)
+from solarr.storage.acquisitions import AcquisitionStore, SupersededAcquisitionError
+from solarr.storage.files import ItemFileStore
+from solarr.storage.import_journal import JournalEntry
 from solarr.unit_import import UnitImports, waiting
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus
 

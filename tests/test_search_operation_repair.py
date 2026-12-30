@@ -24,7 +24,9 @@ from solarr.jobs import JobService, JobState
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState, AutomaticResult
 from solarr.search_operations import SearchOperationCoordinator
-from solarr.storage import JobStore, SearchOperationStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
+from solarr.storage.search_operations import SearchOperationStore
 
 from .conftest import allow_writes, refuse_writes
 

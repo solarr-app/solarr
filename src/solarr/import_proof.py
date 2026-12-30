@@ -33,7 +33,7 @@ from solarr.media import (
 )
 from solarr.media_info import MediaFacts
 from solarr.queue import AcquisitionRecord, ImportFailure
-from solarr.storage import JournalEntry
+from solarr.storage.import_journal import JournalEntry
 
 # The pre-split name, which the diagnostic log shows as the component.
 logger = logging.getLogger("solarr.acquisition")

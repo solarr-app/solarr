@@ -46,7 +46,9 @@ from solarr.jobs import TERMINAL_JOB_STATES
 from solarr.media import EpisodeRecord, LibraryTarget, TvRecord, with_episodes
 from solarr.media.tv_catalog import catalog_numbering, item_key_namespaces, refresh_duplicates
 from solarr.queue import AcquisitionState
-from solarr.storage import ItemMonitoring, ItemMonitoringStore, LibraryStore, TargetMetadataStore
+from solarr.storage.database import LibraryStore
+from solarr.storage.details import ItemMonitoring, ItemMonitoringStore
+from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.schema import (
     AcquisitionHistoryRow,
     AcquisitionItemRow,

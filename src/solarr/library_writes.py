@@ -39,17 +39,19 @@ from solarr.scene_numbering import (
     merge_scene_numbers,
     resolve_xem_scene_numbers,
 )
-from solarr.storage import (
+from solarr.storage.database import LibraryStore
+from solarr.storage.details import (
     ItemMonitoring,
     ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    StoredTargetMetadata,
     TargetDetails,
     TargetDetailStore,
-    TargetMetadataStore,
 )
-from solarr.storage.metadata import validate_metadata_result
+from solarr.storage.metadata import (
+    StoredTargetMetadata,
+    TargetMetadataStore,
+    validate_metadata_result,
+)
+from solarr.storage.quality import QualityProfileStore
 from solarr.storage.schema import (
     AudiobookEditionRow,
     ItemRow,

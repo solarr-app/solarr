@@ -38,13 +38,9 @@ from solarr.search_sweep import (
     SweepConfiguration,
     backoff_after,
 )
-from solarr.storage import (
-    HostSettingsStore,
-    ScheduledTaskStore,
-    SearchSweepStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.scheduled_tasks import ScheduledTaskStore, SearchSweepStore
 from solarr.upgrades import UpgradeCandidate
 from solarr_plugin_api import Release
 

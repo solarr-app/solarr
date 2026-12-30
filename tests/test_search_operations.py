@@ -24,13 +24,10 @@ from solarr.search_operations import (
     SearchOutcome,
     SearchPhase,
 )
-from solarr.storage import (
-    AcquisitionStore,
-    JobStore,
-    SearchOperationStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
+from solarr.storage.search_operations import SearchOperationStore
 
 from .conftest import refuse_writes
 

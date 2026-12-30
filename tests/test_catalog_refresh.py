@@ -39,21 +39,17 @@ from solarr.media.presentation import TargetPresentation
 from solarr.plugins import ActivationError
 from solarr.quality import DEFAULT_PROFILE
 from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    ItemFileStore,
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import (
     ItemMonitoring,
     ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    StoredTargetMetadata,
     TargetDetails,
     TargetDetailStore,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
 )
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_parser import Revision
 from solarr_plugin_api import (
     EpisodeMetadata,

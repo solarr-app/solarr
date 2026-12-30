@@ -43,7 +43,8 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import JobStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
 from solarr_plugin_api import Release
 
 from .conftest import presented

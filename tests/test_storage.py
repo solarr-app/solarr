@@ -30,14 +30,9 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectedRelease
-from solarr.storage import (
-    AcquisitionStore,
-    ItemFileStore,
-    LibraryStore,
-    create_library_engine,
-    migrate,
-)
-from solarr.storage.acquisitions import AcquisitionTransitionError
+from solarr.storage.acquisitions import AcquisitionStore, AcquisitionTransitionError
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
 from solarr.storage.schema import Base
 from solarr.tracer import run
 from solarr_parser import InterpretationShape, TitleContext

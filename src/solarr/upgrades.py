@@ -21,7 +21,7 @@ from solarr.media import LibraryTarget, MediaTypeModule, WantedExclusions, Wante
 from solarr.profiles import QualityProfileService
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.repairs import IncompleteCheck
-from solarr.storage import ItemFileStore
+from solarr.storage.files import ItemFileStore
 
 if TYPE_CHECKING:
     from solarr.library import LibraryDetailService

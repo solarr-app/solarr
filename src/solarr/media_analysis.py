@@ -30,7 +30,7 @@ from solarr.media_info import (
     find_ffprobe,
 )
 from solarr.scheduler import ScheduledTask, StopSignal
-from solarr.storage import MediaInfoReading
+from solarr.storage.media_info import MediaInfoReading
 from solarr.subtitle_files import SettingValues
 
 __all__ = [

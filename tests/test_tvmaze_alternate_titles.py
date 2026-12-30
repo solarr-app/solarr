@@ -24,14 +24,9 @@ from solarr.media import (
     with_edited_aliases,
 )
 from solarr.profiles import DEFAULT_PROFILE
-from solarr.storage import (
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataLookup, MetadataResult
 
 from .conftest import QuietHandler, serve

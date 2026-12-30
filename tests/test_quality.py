@@ -22,7 +22,8 @@ from solarr.quality import (
     QualityRegistry,
 )
 from solarr.queue import RejectionCategory
-from solarr.storage import QualityProfileStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.quality import QualityProfileStore
 from solarr_parser import (
     Language,
     ParsedRelease,
@@ -328,7 +329,7 @@ class _DomainReader:
 def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
     from solarr.library import BulkTargetEditService, LibraryDetailService
     from solarr.quality import VIDEO_DOMAIN, QualityCatalog
-    from solarr.storage import ItemMonitoringStore, TargetDetailStore
+    from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
 
     database = tmp_path / "library.db"
     migrate(database)

@@ -12,7 +12,8 @@ from solarr.host import WriteCoordinator
 from solarr.library_writes import LibraryWriteService
 from solarr.media import AudiobookModule, AudiobookRecord
 from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE
-from solarr.storage import LibraryStore, QualityProfileStore
+from solarr.storage.database import LibraryStore
+from solarr.storage.quality import QualityProfileStore
 
 from .test_audiobook_matching import (
     _book,

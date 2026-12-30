@@ -22,7 +22,8 @@ from solarr.changefeed import ChangeScope
 from solarr.media import LibraryTarget
 from solarr.native import acquisition_payload
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import AcquisitionStore, create_library_engine, migrate
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine, migrate
 
 HEADERS = {"X-Api-Key": "api-secret"}
 

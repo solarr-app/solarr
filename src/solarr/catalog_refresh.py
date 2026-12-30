@@ -29,7 +29,7 @@ from solarr.media.presentation import ItemPresentation, TargetPresentation
 from solarr.missing_files import ScanOutcome
 from solarr.plugins import ActivationError
 from solarr.scheduler import ScheduledTask, StopSignal
-from solarr.storage import StoredTargetMetadata
+from solarr.storage.metadata import StoredTargetMetadata
 from solarr_plugin_api import (
     MetadataIdentifier,
     MetadataKind,

@@ -22,13 +22,10 @@ from solarr.quality import (
     usable_profiles,
 )
 from solarr.sizes import SizeLimit
-from solarr.storage import (
-    CustomFormatStore,
-    QualityProfileStore,
-    QualitySize,
-    QualitySizeStore,
-    TargetMetadataStore,
-)
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.metadata import TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
+from solarr.storage.quality_sizes import QualitySize, QualitySizeStore
 from solarr_parser import Language
 
 __all__ = [
