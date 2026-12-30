@@ -45,7 +45,18 @@ _TECHNICAL_SPANS = (
 )
 # ``24 Hours`` is a title; alone, a running time counts only inside brackets.
 _BRACKETED_DURATION_RE = _spans(rf"{_DURATION}|{_MINUTES}")
-_UNABRIDGED_RE = _spans(r"un[ ._-]?abridged")
+# The same with their values. Behind "10." or "10-" the number is only the end
+# of one: ``10.5 hours``. Behind a date, a clock is a time of day.
+_RUNTIME_RE = re.compile(
+    r"(?<![^\W_])(?<!\d[.,:-])(?<!\d[-./]\d\d[ T_])(?:"
+    r"(?P<hours>\d{1,3})[ ._]?(?:h|hrs?|hours?)"
+    r"(?:(?:[ ._,]*|[ ._,]*(?:and|&)[ ._]*)(?P<minutes>[0-5]?\d)[ ._]?(?:m|mins?|minutes?))?"
+    r"|(?P<clock>\d{1,3}:[0-5]\d):[0-5]\d"
+    r"|(?P<alone>\d{1,2})[ ._]?(?:mins?|minutes?)"
+    r")(?![^\W_])",
+    re.IGNORECASE,
+)
+_UNABRIDGED_RE = _spans(r"un[ ._-]?(?:abridged|gek(?:ü|ue)rzt)")
 
 #: Audio formats a release states, by the container they grade as.
 _FORMATS = {
@@ -62,17 +73,48 @@ _FORMATS = {
 _CONTEXT_FORMATS = {"opus": "aac", "ogg": "aac", "wav": ""}
 _CONTEXT_MODES = frozenset({"mono", "stereo"})
 _MODES = frozenset({"vbr", "cbr", "abr", "kbps"})
-_TAGS = frozenset(
-    {
-        "audiobook",
+_AUDIOBOOK = frozenset({"audiobook", "hörbuch", "hoerbuch"})
+_ABRIDGED = frozenset({"abridged", "gekürzt", "gekuerzt"})
+_TAGS = (
+    _AUDIOBOOK
+    | _ABRIDGED
+    | {
         "unabridged",
-        "abridged",
+        "ungekürzt",
+        "ungekuerzt",
         "retail",
         "audible",
         "vip",
         "freeleech",
         "chapterized",
     }
+)
+#: What stands before a narrator's name, with the "and" of its language.
+_CREDITS = {
+    ("read", "by"): "and",
+    ("narrated", "by"): "and",
+    ("performed", "by"): "and",
+    ("gelesen", "von"): "und",
+    ("lu", "par"): "et",
+    ("leído", "por"): "y",
+    ("leido", "por"): "y",
+}
+# "Gelesen von der Autorin" and "lu par l'auteur" give no name. Inside a name
+# such a word is part of it: "Jan van der Berg".
+_ARTICLE_RE = re.compile(
+    r"d(?:er|ie|en|em)|(?:ein|sein|ihr)e[mr]|l(?:[ea]s?|os)?|l['’].+|une?|una|el|s(?:on|a|es|us?)"
+)
+# Also title words ("The Narrator", "Der Narr"), so they credit someone only as
+# a label: at the start of a bracket or behind a dash or comma, and punctuated.
+_LABELS = frozenset({"narrator", "narr"})
+_LABEL_START_RE = re.compile(r"[-–—,;|/(\[{]")
+_LABEL_END_RE = re.compile(r"\.?:|\.[\s_]")
+#: The same as a release name's words, the labels last.
+CREDIT_PHRASES = tuple(
+    dict.fromkeys(
+        tuple(map(normalize_title, words))
+        for words in (*_CREDITS, *((label,) for label in sorted(_LABELS)))
+    )
 )
 _NOISE = frozenset({"by"})
 # Explained anywhere but at the head of the title, where a library keeps them.
@@ -84,6 +126,9 @@ _SOURCES = frozenset({"web", "cd", "dvd"})
 _DISCS = frozenset({"cd", "dvd"})
 _NUMBER_GAP_RE = re.compile(r"[\s._#-]*")
 _REVISION_RE = re.compile(r"proper|(?:repack|rerip)\d*|v\d")
+# Codes trackers use for books that the parser does not read: film and episode
+# names share its table.
+_LANGUAGE_CODES = {"DEU": Language.GERMAN, "ROM": Language.ROMANIAN}
 _EBOOKS = frozenset({"epub", "azw", "azw3", "mobi", "pdf", "cbz", "kfx", "fb2", "djvu"})
 # ``CBR`` is also a bitrate mode and ``Lit`` a word.
 _CONTEXT_EBOOKS = frozenset({"cbr", "lit"})
@@ -123,17 +168,27 @@ class NameWord:
 
 
 @dataclass(frozen=True, slots=True)
+class StatedRuntime:
+    """A running time a name gives, in minutes."""
+
+    minutes: int
+    rounding: int  # how far the real one may be from it: ``21h`` drops the minutes
+    words: tuple[int, int]  # the first of the name's words that state it, and past the last
+
+
+@dataclass(frozen=True, slots=True)
 class ReleaseName:
     words: tuple[NameWord, ...]
     quality: str  # an AUDIOBOOK_DEFINITIONS id, "unknown" when unstated
     revision: Revision
     languages: tuple[Language, ...]
     abridged: bool | None
-    narrators: tuple[str, ...]  # only what "read by" / "narrated by" states
+    narrators: tuple[str, ...]  # only what "read by" and the like state
     year: int | None
     asin: str | None
     isbn: str | None
     group: str | None
+    runtime: StatedRuntime | None = None
 
 
 @dataclass(slots=True)
@@ -145,6 +200,7 @@ class _Token:
     initials: bool = False
     technical: bool = False
     explained: bool = False
+    disc_rom: bool = False  # the "ROM" of "CD-ROM"
 
     @property
     def folded(self) -> str:
@@ -177,6 +233,12 @@ def _tokenize(text: str) -> list[_Token]:
             previous.end = token.end
             previous.initials = True
             continue
+        token.disc_rom = (
+            previous is not None
+            and token.folded == "rom"
+            and previous.folded in _DISCS
+            and _NUMBER_GAP_RE.fullmatch(text, previous.end, token.start) is not None
+        )
         tokens.append(token)
     return tokens
 
@@ -240,14 +302,20 @@ def _completes_abridgement(text: str, tokens: list[_Token], index: int) -> bool:
         for further in _beside(text, tokens, tokens.index(other))
     ]
     return any(
-        other.folded == "abridged" or _UNABRIDGED_RE.match(text, other.start) for other in beside
+        other.folded in _ABRIDGED or _UNABRIDGED_RE.match(text, other.start) for other in beside
     )
+
+
+def _named_language(token: _Token) -> Language:
+    if token.disc_rom:
+        return Language.UNKNOWN
+    return _LANGUAGE_CODES.get(token.raw) or parse_languages(token.raw)[0]
 
 
 def _language(token: _Token) -> Language | None:
     """The language a word names; a code must be spelled in capitals."""
 
-    found = parse_languages(token.raw)[0]
+    found = _named_language(token)
     if found in (Language.UNKNOWN, Language.ORIGINAL):
         return None
     if len(token.raw) <= 3 and not (token.raw.isupper() or token.raw == "eng"):
@@ -348,6 +416,26 @@ def _narrator(text: str, words: list[_Token]) -> str:
     return name
 
 
+# A second credit ends the first one's name.
+_CREDIT_WORDS = _LABELS | {"complete", "read", "narrated", "performed", "gelesen"}
+
+
+def _credit(text: str, tokens: list[_Token], index: int) -> tuple[int, str] | None:
+    """The last word of the narrator credit that starts here, and its "and"."""
+
+    token, after = tokens[index], tokens[index + 1 : index + 2]
+    if after and (joiner := _CREDITS.get((token.folded, after[0].folded))):
+        return index + 1, joiner
+    if (
+        index
+        and token.folded in _LABELS
+        and _LABEL_START_RE.search(text, tokens[index - 1].end, token.start)
+        and _LABEL_END_RE.match(text, token.end)
+    ):
+        return index, "and"
+    return None
+
+
 def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     """Whether a word cannot be part of a narrator's name."""
 
@@ -357,12 +445,12 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
     if (
         token.technical
         or _is_contextual(token)
-        or token.folded in _COMMON | _NOISE | _SOURCES | {"complete", "read", "narrated"}
+        or token.folded in _COMMON | _NOISE | _SOURCES | _CREDIT_WORDS
         or any(character.isdigit() for character in token.raw)
     ):
         return True
     if len(token.raw) <= 3:
-        return token.raw.isupper() and parse_languages(token.raw)[0] is not Language.UNKNOWN
+        return token.raw.isupper() and _named_language(token) is not Language.UNKNOWN
     # ``Dawn French`` is a name, ``GERMAN.MP3`` is not.
     return _language(token) is not None and any(
         other.technical for other in _beside(text, tokens, index)
@@ -370,28 +458,33 @@ def _ends_narrator(text: str, tokens: list[_Token], index: int) -> bool:
 
 
 def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], set[int]]:
-    """The narrators "read by" states, and which words are their names."""
+    """The narrators the name credits, and which words are their names."""
 
     narrators: list[str] = []
     narrated: set[int] = set()
     tail = _GROUP_RE.search(text)
-    for index in range(len(tokens) - 1):
-        first, by = tokens[index], tokens[index + 1]
-        if first.folded not in {"read", "narrated"} or by.folded != "by":
+    for index in range(len(tokens)):
+        credit = _credit(text, tokens, index)
+        if credit is None:
             continue
-        first.explained = True
+        last, joiner = credit
+        for token in tokens[index : last + 1]:
+            token.explained = True
+        by = tokens[last]
         names: list[list[int]] = [[]]
+        joiners: list[tuple[_Token, list[int]]] = []
         previous = by
-        position = index + 2
+        position = last + 1
         while position < len(tokens):
             token = tokens[position]
             gap = text[previous.end : token.start]
             # A full stop behind initials belongs to them.
-            allowed = r":?[\s._]*" if previous is by else r"[\s._]*|-|\s*&\s*"
+            allowed = r"\.?:?[\s._]*" if previous is by else r"[\s._]*|-|\s*&\s*"
             if re.fullmatch(allowed, gap) is None or token.bracket != by.bracket:
                 break
-            if token.folded == "and":
+            if token.folded in {"and", joiner}:
                 names.append([])
+                joiners.append((token, names[-1]))
                 previous = token
                 position += 1
                 continue
@@ -400,6 +493,8 @@ def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], s
             if _ends_narrator(text, tokens, position):
                 break
             name = names[-1]
+            if not name and joiner != "and" and _ARTICLE_RE.fullmatch(token.folded):
+                break
             if name and tail is not None and tail.start("group") == token.start:
                 # ``Scott.Brick-Tribe`` ends in a group. Spaced, ``Robinette-Kowal``
                 # may be the name itself: which it is cannot be told.
@@ -418,9 +513,52 @@ def _read_narrators(text: str, tokens: list[_Token]) -> tuple[tuple[str, ...], s
             if name:
                 narrators.append(_narrator(text, [tokens[i] for i in name]))
                 narrated.update(name)
+        for token, name in joiners:
+            token.explained = token.explained or bool(name)
     for index in narrated:
         tokens[index].explained = True
     return tuple(narrators), narrated
+
+
+def _read_runtime(text: str, tokens: list[_Token]) -> StatedRuntime | None:
+    """The running time the name states; None when it states two."""
+
+    found: list[StatedRuntime] = []
+    # Words that normalize to nothing are not among the name's.
+    places = [i for i, token in enumerate(tokens) if normalize_title(token.raw)]
+    for match in _RUNTIME_RE.finditer(text):
+        within = [
+            i for i, t in enumerate(tokens) if match.start() <= t.start and t.end <= match.end()
+        ]
+        if not within:
+            continue
+        if match["clock"]:
+            hours, minutes = map(int, match["clock"].split(":"))
+        else:
+            hours, minutes = int(match["hours"] or 0), int(match["minutes"] or match["alone"] or 0)
+        whole = match["clock"] is not None or match["minutes"] is not None
+        if not whole:
+            # ``24 Hours`` and ``(5 Minute Stories)`` are titles, ``[48h Freeleech]``
+            # an offer: nothing unknown may share the bracket.
+            bracket = tokens[within[0]].bracket
+            if bracket is None or any(
+                not t.explained or t.folded in _COMMON | _NOISE | {"freeleech"}
+                for i, t in enumerate(tokens)
+                if t.bracket == bracket and i not in within
+            ):
+                continue
+        if total := hours * 60 + minutes:
+            found.append(
+                StatedRuntime(
+                    total,
+                    60 if match["hours"] and not whole else 1,
+                    (
+                        sum(i < within[0] for i in places),
+                        sum(i <= within[-1] for i in places),
+                    ),
+                )
+            )
+    return found[0] if len({one.minutes for one in found}) == 1 else None
 
 
 def read_release_name(name: str) -> ReleaseName | None:
@@ -478,8 +616,8 @@ def read_release_name(name: str) -> ReleaseName | None:
     }
     unabridged = _UNABRIDGED_RE.search(text) is not None
     # ``un abridged`` spells the opposite in two words.
-    abridged = any(t.folded == "abridged" for t in stated) and not re.search(
-        r"un[ ._-]abridged", text, re.IGNORECASE
+    abridged = any(t.folded in _ABRIDGED for t in stated) and not re.search(
+        r"un[ ._-](?:abridged|gek(?:ü|ue)rzt)", text, re.IGNORECASE
     )
     ebook = any(
         t.folded in _EBOOKS
@@ -488,7 +626,7 @@ def read_release_name(name: str) -> ReleaseName | None:
     )
     audio = (
         (containers or bitrates or narrators or unabridged or abridged)
-        or any(t.folded == "audiobook" for t in stated)
+        or any(t.folded in _AUDIOBOOK for t in stated)
         or re.search(r"audio[ ._-]book", text, re.IGNORECASE)
     )
     if ebook and not audio:
@@ -513,6 +651,7 @@ def read_release_name(name: str) -> ReleaseName | None:
         asin=asin,
         isbn=isbn,
         group=group,
+        runtime=_read_runtime(text, tokens),
     )
 
 

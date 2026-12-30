@@ -33,8 +33,11 @@ position, fits as well.
 
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another
-  narrator, another language). A name that omits one of these contradicts
-  nothing. A narrator is stated by "read by" or "narrated by". Between
+  narrator, another language, a running time outside the limits of "What counts
+  as a whole book" once rounding is allowed for). A name that omits one of these contradicts
+  nothing. A narrator is stated by "read by" and the like: "narrated by",
+  "performed by", "Narrator:", "Narr.", "gelesen von", "lu par", "leído por".
+  Between
   recordings of one title and author, a narrator's full name anywhere else in
   the name, as Solarr's own `{Narrator}` naming writes it, also states which one,
   unless those words are the title's or the author's, or both recordings have
