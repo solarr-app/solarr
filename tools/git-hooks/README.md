@@ -15,9 +15,11 @@ tools/git-hooks/pre-push          # fast checks
 tools/git-hooks/pre-push --full   # also run tests and builds
 ```
 
-Manual and CI invocations without pushed refs have no commit range to scan.
-CI runs `--full` on pull requests and pushes to main in `solarr-app/solarr`.
-Run it locally for equivalent coverage in other clones. The full command runs
+A manual run has no pushed refs, so it scans no commits. CI runs `--full` on pull
+requests and pushes to main in `solarr-app/solarr`, and scans their commits too: a
+push from a clone without the hook is caught there. By then a secret is public, so
+replace it as well as removing it.
+Run `--full` locally for equivalent coverage in other clones. The full command runs
 frontend tests, builds and validates browser assets before the Python host tests
 use them, then builds the application wheel.
 
