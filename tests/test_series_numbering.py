@@ -270,3 +270,34 @@ def test_a_refresh_and_a_full_update_keep_the_choice(host: Host) -> None:
     assert _current(host, target) == "daily"
     update(preferred_shape="absolute-episode")
     assert _current(host, target) == "anime"
+    update(preferred_shape=None)
+    assert _current(host, target) == "standard"
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    (
+        (
+            {"numbering": "anime", "profile": "gone"},
+            "unknown quality profile: 'gone'; video quality profiles: 'web'",
+        ),
+        (
+            {"numbering": "weekly", "profile": None},
+            "numbering must be one of: standard, daily, anime",
+        ),
+    ),
+)
+def test_a_title_a_bulk_edit_reports_as_failed_is_left_as_it_was(
+    host: Host, change: dict[str, object], reason: str
+) -> None:
+    target = _added(host, a_show())
+    before = _read(host, target)
+
+    edit = host.client.post(
+        "/api/v1/library/bulk-edit",
+        headers=HEADERS,
+        json={"targets": [target], "monitored": False, **change},
+    ).json()
+
+    assert edit["outcomes"] == [{"target": target, "applied": False, "error": reason}]
+    assert _read(host, target) == before

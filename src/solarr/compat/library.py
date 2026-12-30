@@ -474,7 +474,12 @@ def _series_type(record: TvRecord) -> str:
 def parse_series_type(value: object) -> SeriesNumbering | None:
     """A Sonarr ``seriesType`` value, or ``None`` for one it does not name."""
 
-    return _SERIES_NUMBERINGS.get(value.strip().lower()) if isinstance(value, str) else None
+    if isinstance(value, str):
+        return _SERIES_NUMBERINGS.get(value.strip().lower())
+    # Upstream's enum converter reads its numbers too: 0, 1 and 2 in this order.
+    if isinstance(value, int) and not isinstance(value, bool):
+        return dict(enumerate(_SERIES_NUMBERINGS.values())).get(value)
+    return None
 
 
 def episode_payload(

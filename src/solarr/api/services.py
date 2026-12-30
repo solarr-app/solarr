@@ -98,6 +98,7 @@ from solarr.media import (
     LibraryTarget,
     MinimumAvailability,
     MovieModule,
+    NumberingWrite,
     SeriesNumbering,
     TvModule,
 )
@@ -328,7 +329,10 @@ def _build_media_types(
                 ),
                 remove_target=library.remove_tv,
                 refresh_target=library_writes.refresh_series,
-                numbering_write=library.set_series_numbering,
+                numbering_write=NumberingWrite(
+                    tuple(numbering.value for numbering in SeriesNumbering),
+                    library.set_series_numbering,
+                ),
             ),
             MediaTypeDescriptor(
                 owner="audiobook",

@@ -901,6 +901,11 @@ def test_a_series_type_is_stored_answered_and_edited(host: _Host) -> None:
     edited = _ok(host.client.put(url, headers=AUTH, json={**read, "seriesType": "Daily"}), 202)
     assert edited["seriesType"] == "daily"
 
+    # Upstream's enum converter reads the number as well.
+    numbered = _ok(host.client.put(url, headers=AUTH, json={**read, "seriesType": 2}), 202)
+    assert numbered["seriesType"] == "anime"
+    _ok(host.client.put(url, headers=AUTH, json=edited), 202)
+
     refused = host.client.put(url, headers=AUTH, json={**read, "seriesType": "cartoon"})
     assert refused.status_code == 400
     assert refused.json()[0]["propertyName"] == "seriesType"

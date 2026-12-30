@@ -15,6 +15,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from solarr.acquisition.service import AcquisitionService
+from solarr.host import WriteCoordinator
 from solarr.library.catalog_refresh import CatalogRefreshService
 from solarr.library.naming import NamingService
 from solarr.library.writes import LibraryWriteService, item_key_from_external_ids
@@ -85,6 +86,7 @@ class CompatWrites(CompatQueue, Protocol):
     acquisitions: AcquisitionService
     jobs: JobService
     naming: NamingService
+    writes: WriteCoordinator
 
 
 Resolve = Callable[[Request], CompatWrites]
@@ -786,18 +788,24 @@ def _monitor_target(
     minimum = _minimum_availability(payload) if surface == MOVIE.surface else None
     # Sonarr's does the same with `seriesType`, whose default is `standard` (ADR-0098).
     numbering = _series_type(payload) if surface == SERIES.surface else None
-    writes.details.record(
-        TargetDetails(target, existing.path, monitored, existing.added, existing.root_folder),
-        created=False,
-    )
-    writes.details.set_monitoring(target, items=seasons)
-    if new_items is not None:
-        writes.details.set_monitor_new_items(target, new_items == "all")
-    if minimum is not None:
-        writes.library.set_minimum_availability(target, minimum.value)
-    if numbering is not None:
-        writes.library.set_series_numbering(target, numbering.value)
-    writes.compat_tags.replace_assignments(surface, target, tag_ids)
+
+    def store() -> None:
+        writes.details.record(
+            TargetDetails(target, existing.path, monitored, existing.added, existing.root_folder),
+            created=False,
+        )
+        writes.details.set_monitoring(target, items=seasons)
+        if new_items is not None:
+            writes.details.set_monitor_new_items(target, new_items == "all")
+        if minimum is not None:
+            writes.library.set_minimum_availability(target, minimum.value)
+        if numbering is not None:
+            writes.library.set_series_numbering(target, numbering.value)
+        writes.compat_tags.replace_assignments(surface, target, tag_ids)
+
+    # One write: a refresh reads and replaces the whole series, and must not
+    # do so around half of this.
+    writes.writes.run(store)
     return (
         _movie(writes, remote_id) if surface == MOVIE.surface else _series_by_id(writes, remote_id)
     )

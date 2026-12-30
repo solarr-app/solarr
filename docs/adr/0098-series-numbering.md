@@ -37,7 +37,7 @@ anime. Seerr detects it by a TMDB keyword and sends the type with its add.
   its metadata suggests, `GET /api/v1/library?numbering_suggested=true` lists every
   such series, and the bulk edit changes several at once.
 - **A write that states no numbering keeps it**: `PUT /api/v1/series/{key}` and
-  `solarr series update` without a shape used to clear it.
+  `solarr series update` without a shape used to clear it. An explicit null is standard.
 - **The Sonarr surface follows upstream**: `seriesType` is stored on add and
   `PUT`, absent is `standard`, and nothing is detected there.
 

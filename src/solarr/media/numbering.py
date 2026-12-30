@@ -7,6 +7,7 @@ several ways states the one in force for a target through
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -27,6 +28,24 @@ class Numbering:
     current: str
     choices: tuple[str, ...]
     suggested: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NumberingWrite:
+    """How one media type stores a chosen numbering, and the words it takes."""
+
+    choices: tuple[str, ...]
+    store: Callable[[LibraryTarget, str], None]
+
+    def check(self, numbering: str) -> None:
+        """Refuse an unknown word, before anything is written."""
+
+        if numbering not in self.choices:
+            raise ValueError(f"numbering must be one of: {', '.join(self.choices)}")
+
+    def __call__(self, target: LibraryTarget, numbering: str) -> None:
+        self.check(numbering)
+        self.store(target, numbering)
 
 
 @runtime_checkable

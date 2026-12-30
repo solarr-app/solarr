@@ -21,7 +21,7 @@ from sqlalchemy import Engine, select
 
 from solarr.events import EventBus, TargetMonitoringChanged
 from solarr.host import WriteCoordinator
-from solarr.media import FutureScopedModule, LibraryTarget, PresentableModule
+from solarr.media import FutureScopedModule, LibraryTarget, NumberingWrite, PresentableModule
 from solarr.policy.profiles import QualityProfileService
 from solarr.queue import ImportUnfinishedError, UnfinishedImport
 from solarr.storage.details import (
@@ -388,7 +388,7 @@ class BulkTargetEditService:
         profiles: QualityProfileService,
         owned: Callable[[LibraryTarget], bool],
         writes: WriteCoordinator,
-        numbering_writes: Mapping[str, Callable[[LibraryTarget, str], None]] | None = None,
+        numbering_writes: Mapping[str, NumberingWrite] | None = None,
     ) -> None:
         self._details = details
         self._profiles = profiles
@@ -465,16 +465,19 @@ class BulkTargetEditService:
         if not self._owned(target):
             return BulkEditOutcome(target, False, f"no media module owns {target.owner} titles")
         try:
+            # What can refuse comes before the first write that stays: the
+            # numbering is checked, then the profile assigned, then both stand.
+            write = self._numbering_writes.get(target.owner)
             if numbering is not None:
-                # First: a refused numbering leaves the title's other settings alone.
-                write = self._numbering_writes.get(target.owner)
                 if write is None:
                     raise ValueError("this title has no choice of numbering")
-                write(target, numbering)
+                write.check(numbering)
             if profile is not None:
                 self._profiles.assign(target, profile)
             elif unassign_profile:
                 self._profiles.unassign(target)
+            if numbering is not None and write is not None:
+                write(target, numbering)
             if monitored is not None:
                 self._details.set_monitoring(target, monitored=monitored)
         except (LookupError, ValueError) as error:

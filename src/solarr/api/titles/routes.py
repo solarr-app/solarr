@@ -398,9 +398,9 @@ def build_router(*, events: EventBus) -> APIRouter:
         def write() -> None:
             nonlocal record
             _require_root_folder(host, body.details, _auth)
-            if record.preferred_shape is None:
-                # As with a movie's minimum availability, a body that states no
-                # numbering keeps the reader's choice (ADR-0098).
+            if "preferred_shape" not in body.model_fields_set:
+                # A body that states no numbering keeps the reader's choice; a
+                # null one states standard (ADR-0098).
                 held = host.library.tv_record(record.target)
                 record = replace(record, preferred_shape=held.preferred_shape)
             host.library.replace_tv(record)
