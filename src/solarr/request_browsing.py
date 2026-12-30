@@ -3,7 +3,7 @@
 Nothing here looks at the library, so an answer is the same whether or not a
 title is held, and the reader's own requests are all it adds to what the
 sources say. What was looked up is remembered apart from the library's, so
-neither does an answer come faster for a title the library asked about.
+requesters cannot fill its caches.
 """
 
 from __future__ import annotations

@@ -196,8 +196,8 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
         Tries each capable instance in order until one returns a match, falling
         back to ``(keys[0], None)`` when none do. May repeat an answer of the
         last few minutes. A refresh asks through ``lookup``, which always goes
-        to the source. A caller that must not learn from its speed what others
-        asked passes ``answers`` of its own: only those are then read and filled.
+        to the source. A caller kept apart from the library's lookups passes
+        ``answers`` of its own: only those are then read and filled.
         """
 
         required = frozenset({"lookup", request.kind.value, request.identifier.namespace})

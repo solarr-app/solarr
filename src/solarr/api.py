@@ -1147,7 +1147,7 @@ def create_app(
                 title_requests,
                 metadata_providers,
                 browsed,
-                # A cache of its own: a held title's poster would load faster.
+                # A cache of its own, kept within a size: anyone may walk ids.
                 ArtworkService(
                     database.parent / "request-artwork",
                     fetch=artwork_fetch,

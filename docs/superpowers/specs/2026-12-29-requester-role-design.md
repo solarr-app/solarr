@@ -12,8 +12,8 @@ anybody seeing titles they keep private.
 **Goals**
 
 - Requesting is direct: what is asked for is added and searched for at once.
-- A Requester learns nothing about the library beyond their own requests, and can change
-  nothing but by requesting.
+- A Requester is shown nothing about the library beyond their own requests, and can change
+  nothing but by requesting. How long an answer takes is not guarded.
 - The admin decides, per person, which media types may be requested and how many a week,
   and sees plainly what the role shows and hides.
 
@@ -21,9 +21,8 @@ anybody seeing titles they keep private.
 Jellyfin, "Already available" in search, trending pages, a message when something is ready,
 cancelling a request, a folder or quality profile per person.
 
-**It has failed if** a Requester can find out, other than by requesting it, that the library
-holds a title; or if a request starts downloads for seasons, episodes or editions nobody asked
-for.
+**It has failed if** a Requester is shown, other than by requesting it, that the library holds
+a title; or if a request starts downloads for seasons, episodes or editions nobody asked for.
 
 ## What a Requester sees
 
@@ -218,7 +217,7 @@ These existing behaviours would leak, and must not be reused as they are:
   from adding can state a path. A Requester gets fixed sentences, and the log keeps the reason.
 - The candidate poster lookup tries every media type and answers from what others searched.
   The Requester's poster call names a media type they may request or have requested, and caches
-  apart from the library, since a held title's poster would otherwise load noticeably faster.
+  apart from the library, so that Requesters cannot fill the library's cache.
 - Library posters may stay in a browser for a year. They gain `Vary: Cookie`, so that another
   account signing in to the same browser does not get them without asking the host. Copies a
   browser kept from before this version stay until they expire or its cache is cleared; they

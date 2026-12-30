@@ -23,10 +23,9 @@ keeps private.
   needs a signed-in account. `requests.view` lists everyone's requests.
 - **One write.** The source is asked first, with no lock held. Permission,
   limit, the title, its monitoring and the rows then change in one host write.
-  What needs no look at the library is decided first, media type, defaults and
-  limit included, so such a refusal says nothing, by its speed either. Whatever
-  the held title itself rules out, such as one that is ambiguous, numbered
-  differently or being removed, is refused after that look, uncounted.
+  Media type, defaults and limit are decided before the library is looked at.
+  Whatever the held title itself rules out, such as one that is ambiguous,
+  numbered differently or being removed, is refused after that look, uncounted.
   Accepted: the answer is the same for all of them.
 - **Plain columns.** A request keeps the title's owner and key, not a foreign
   key to its row, which every refresh replaces. It also keeps the source ids,
@@ -36,8 +35,10 @@ keeps private.
 - **Statuses are not stored.** They are read from library, download and import
   state each time.
 - **Apart from the library.** Search, title and poster answers come from the
-  sources alone and are cached apart from the library's, the posters within
-  256 MB, so neither content nor speed says what is held.
+  sources alone, so they never say what is held. They are cached apart from the
+  library's, the posters within 256 MB, so requesters cannot fill its caches.
+  How long an answer takes is not guarded: whoever measures it may learn
+  something, which a household can live with.
 
 ## Alternatives considered
 
@@ -50,5 +51,4 @@ keeps private.
 
 - The role has pages and models of its own to keep.
 - A request for a title in a private folder answers "available".
-- Two requesters may notice each other's recent lookups by speed. Accepted.
 - The Sonarr and Radarr compatible APIs are unchanged.

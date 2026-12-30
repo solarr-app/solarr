@@ -4,8 +4,7 @@ A request changes the library on behalf of someone who may not see it. The
 source is asked first, with no lock held. Permission, limit, the title itself,
 its monitoring and the recorded rows then change in one host write, so that all
 of it happens or none. Inside it, whatever needs nothing of the library beyond
-the person's own requests is decided before the library is first looked at, so
-that a refusal made there says nothing about a title, by its speed either:
+the person's own requests is decided before the library is first looked at:
 permission and media type, the parts by the source's list, the parts
 already requested, allowance, defaults and limit; only then the held title and
 what stands against it. Every refusal about a title reads the same to the
@@ -124,7 +123,7 @@ class RequestService:
         self._availability = availability
         self._live = live
         self._being_removed = being_removed
-        #: Lookups for requesters, so none is faster for what the library asked.
+        #: Lookups for requesters, apart from what the library asked.
         self._answers = answers
         self._clock = clock
 
