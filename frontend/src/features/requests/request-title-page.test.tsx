@@ -459,7 +459,10 @@ test('each refusal code shows its exact text, and already_available refetches th
       session: sessionFor('requester'),
     })
     await userEvent.click(await screen.findByRole('button', { name: 'Request movie' }))
-    expect((await screen.findByRole('alert')).textContent).toMatch(refusal.expected)
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(refusal.expected)
+    // A refusal is not a failed page load.
+    expect(alert.textContent).toContain('Not requested')
     if (refusal.code === 'already_available') {
       await waitFor(() => expect(titleReads).toBeGreaterThanOrEqual(2))
       expect(await screen.findByText('Available')).toBeInTheDocument()

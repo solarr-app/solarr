@@ -350,7 +350,7 @@ function RequestDefaultsForm({
       <div className="grid gap-4">
         {rows.map((row) => (
           <fieldset className="grid gap-2 border-0 p-0" key={row.own.kind}>
-            <legend className="text-label font-medium text-fg">{row.kindName}</legend>
+            <legend className="mb-2 text-label font-medium text-fg">{row.kindName}</legend>
             {selects(
               row.own,
               t('requests.defaults.rootFolder.label', { kind: row.kindName }),
@@ -358,7 +358,7 @@ function RequestDefaultsForm({
             )}
             {row.variants.map((pair) => (
               <fieldset className="mt-1 grid gap-2 border-0 p-0" key={pair.draftKey}>
-                <legend className="text-label text-fg-secondary">{t(pair.words.title)}</legend>
+                <legend className="mb-2 text-label text-fg-secondary">{t(pair.words.title)}</legend>
                 {selects(pair, t(pair.words.folder), t(pair.words.profile))}
               </fieldset>
             ))}

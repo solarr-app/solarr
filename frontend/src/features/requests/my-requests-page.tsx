@@ -95,7 +95,7 @@ export function MyRequestsPage() {
               {current !== null && current.setUp ? (
                 <form
                   aria-label={t('requests.search.label')}
-                  className="min-w-0 flex-1 sm:max-w-[32rem]"
+                  className="min-w-[16rem] flex-1 sm:max-w-[32rem]"
                   onSubmit={(event) => {
                     event.preventDefault()
                     const trimmed = draft.trim()

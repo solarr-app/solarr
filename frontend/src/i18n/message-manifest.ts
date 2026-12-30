@@ -7087,6 +7087,10 @@ export const messageDescriptors = {
     id: 'page.preferences.title',
     message: 'Preferences',
   }),
+  'interface.description.requester': defineMessage({
+    id: 'interface.description.requester',
+    message: 'Saved to your account, so these follow you to every browser you sign in from.',
+  }),
   'interface.description': defineMessage({
     id: 'interface.description',
     message:
@@ -7751,6 +7755,10 @@ export const messageDescriptors = {
     id: 'requests.title.requested.seasons',
     message:
       '{count, plural, one {Requested # season of {title}.} other {Requested # seasons of {title}.}}',
+  }),
+  'requests.refusal.title': defineMessage({
+    id: 'requests.refusal.title',
+    message: 'Not requested',
   }),
   'requests.refusal.generic': defineMessage({
     id: 'requests.refusal.generic',

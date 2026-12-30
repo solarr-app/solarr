@@ -48,7 +48,10 @@ export function InterfacePage() {
   const session = useQuery(sessionQuery()).data
   const requester = session !== undefined && isRequester(session)
   return (
-    <Panel description={t('interface.description')} title={t('interface.title')}>
+    <Panel
+      description={t(requester ? 'interface.description.requester' : 'interface.description')}
+      title={t('interface.title')}
+    >
       {preferences === null ? (
         <EmptyState description={t('interface.noAccount')} title={t('interface.title')} />
       ) : (

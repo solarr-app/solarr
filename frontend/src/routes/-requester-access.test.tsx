@@ -293,6 +293,8 @@ test('Preferences shows password, date and appearance, without start page and no
   expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Start page/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Notices' })).not.toBeInTheDocument()
+  // Nor does it speak of library pages a Requester lacks.
+  expect(screen.queryByText(/filters you last chose/)).not.toBeInTheDocument()
 })
 
 test('the request pages are not found for anyone else', async () => {

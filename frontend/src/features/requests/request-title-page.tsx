@@ -215,7 +215,7 @@ function TitleDetail({
       {requestMutation.error === null ? null : (
         <ErrorState
           description={refusalMessage(t, title.kind, requestMutation.error)}
-          title={t('state.error.title')}
+          title={t('requests.refusal.title')}
         />
       )}
 

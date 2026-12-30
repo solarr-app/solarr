@@ -17,6 +17,7 @@ import { AppShell, SignInFrame } from './app-shell'
 import { PageActions, usePageTabTitle } from './page-title'
 import { navigationSections, permittedSections } from './navigation'
 import { sidebarStorageKey } from './sidebar-preference'
+import { sectionIcons } from './nav'
 
 beforeAll(() => loadCatalog('en-XA'))
 
@@ -1209,4 +1210,9 @@ test('the palette tells two recordings of a book apart by who reads them', async
 
   expect(await screen.findByRole('option', { name: /Read by Scott Brick/ })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: /Read by Simon Vance/ })).toBeInTheDocument()
+})
+
+test('no two menu entries share an icon', () => {
+  const icons = Object.values(sectionIcons).filter((name) => name !== 'settings')
+  expect(new Set(icons).size).toBe(icons.length)
 })

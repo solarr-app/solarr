@@ -32,7 +32,7 @@ export const sectionIcons: Record<string, IconName> = {
   'component-states': 'settings',
   import: 'folder',
   library: 'library',
-  requests: 'add',
+  requests: 'bookmark',
   settings: 'settings',
   system: 'server',
   wanted: 'wanted',

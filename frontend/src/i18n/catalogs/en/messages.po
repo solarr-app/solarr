@@ -6390,6 +6390,11 @@ msgstr "Not reported"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.refusal.title"
+msgstr "Not requested"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.options.failed"
 msgstr "Not saved: {message}"
 
@@ -8372,6 +8377,11 @@ msgstr "Saved on this browser only, so each browser you use can look its own way
 #: src/i18n/message-manifest.ts
 msgid "users.requests.saved"
 msgstr "Saved request limits for {username}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "interface.description.requester"
+msgstr "Saved to your account, so these follow you to every browser you sign in from."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

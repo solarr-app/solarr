@@ -543,11 +543,10 @@ function DayCell<TEntry>({
         <span
           className={[
             'text-label',
-            isToday ? 'font-semibold text-accent' : 'text-fg-muted',
-            outside ? 'opacity-60' : '',
-          ]
-            .join(' ')
-            .trimEnd()}
+            // A day of a neighbouring month is quieter, not faded: faded text
+            // falls below text contrast.
+            isToday ? 'font-semibold text-accent' : outside ? 'text-fg-muted' : 'text-fg-secondary',
+          ].join(' ')}
         >
           {formatDateTime(new Date(`${date}T00:00:00`), { day: 'numeric', month: 'short' })}
         </span>
