@@ -279,7 +279,7 @@ def test_video_only_specifications_return_false_for_non_video_readings() -> None
 def test_decision_and_coordinator_do_not_call_solarr_parser_parse_directly() -> None:
     app_root = Path(solarr.__file__).parent
     targets = (
-        app_root / "decision.py",
+        app_root / "policy" / "decision.py",
         app_root / "media" / "coordinator.py",
     )
     violations: list[str] = []

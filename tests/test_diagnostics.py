@@ -489,7 +489,7 @@ def test_health_problems_are_written_to_the_diagnostic_log(tmp_path: Path) -> No
     finally:
         log.detach()
 
-    entries = log.page(component="diagnostics").items
+    entries = log.page(component="system.diagnostics").items
     assert any(entry.level is EntryLevel.ERROR and "Refusing" in entry.message for entry in entries)
     assert any("health checks finished" in entry.message for entry in entries)
     assert all(SECRET not in entry.message for entry in entries)
@@ -508,7 +508,7 @@ def test_health_runs_log_transitions_and_count_distinct_faults(tmp_path: Path) -
         indexers.add(key, lambda: answer, name="Torrent Downloads")
 
     def lines() -> list[tuple[EntryLevel, str]]:
-        entries = reversed(log.page(component="diagnostics", page_size=100).items)
+        entries = reversed(log.page(component="system.diagnostics", page_size=100).items)
         return [(entry.level, entry.message) for entry in entries]
 
     def run_once() -> list[tuple[EntryLevel, str]]:
@@ -677,7 +677,7 @@ def test_http_health_run_and_entries_never_expose_credentials(tmp_path: Path) ->
     assert entries.status_code == 200
     page = entries.json()
     assert page["total"] >= 1 and page["capacity"] == 1000
-    assert "diagnostics" in page["components"]
+    assert "system.diagnostics" in page["components"]
     assert all(item["level"] == "error" for item in page["items"])
     assert oversized.status_code == 422 and bad_level.status_code == 422
     for body in (report, page):
