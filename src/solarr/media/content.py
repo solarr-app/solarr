@@ -14,8 +14,8 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal, Protocol, override, runtime_checkable
 
-from solarr.acquisition_content import content_files
-from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
+from solarr.media.acquisition_content import content_files
+from solarr.media.info import VIDEO_SUFFIXES, MediaFacts
 from solarr_parser import Revision, parse_candidates, parse_path_candidates
 
 from ._naming import FileFacts

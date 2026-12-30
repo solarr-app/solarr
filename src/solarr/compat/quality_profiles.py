@@ -24,10 +24,10 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from solarr.formats import CustomFormat
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import VIDEO_DOMAIN, QualityGroup, QualityProfile, QualityRegistry
-from solarr.storage import CompatResourceStore
+from solarr.policy.formats import CustomFormat
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import VIDEO_DOMAIN, QualityGroup, QualityProfile, QualityRegistry
+from solarr.storage.projection import CompatResourceStore
 
 from .custom_formats import RESOURCE as CUSTOM_FORMAT
 from .custom_formats import upstream_expressible

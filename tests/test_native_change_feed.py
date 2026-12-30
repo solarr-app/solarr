@@ -26,9 +26,9 @@ import pytest
 from fastapi import FastAPI
 from starlette.types import Message, Scope
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import LibraryTarget
-from solarr.routes.kernel import Runtime
 
 API_KEY = "api-secret"
 HEADERS = {"X-Api-Key": API_KEY}

@@ -11,12 +11,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
-from solarr.notifications import NotifierService
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import discover_notifiers
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.notifications import NotifierService
+from solarr.plugins.registry import discover_notifiers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import NotificationEvent
 from tests.test_storage import _migrate_to
 

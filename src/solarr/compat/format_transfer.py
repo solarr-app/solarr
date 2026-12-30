@@ -44,8 +44,8 @@ from dataclasses import dataclass, field
 from dataclasses import replace as with_fields
 from typing import Any, cast
 
-from solarr.formats import DEFAULT_VIDEO_KINDS, CustomFormat, Specification
-from solarr.profiles import CustomFormatService, comparable_name, name_slug
+from solarr.policy.formats import DEFAULT_VIDEO_KINDS, CustomFormat, Specification
+from solarr.policy.profiles import CustomFormatService, comparable_name, name_slug
 
 from .kernel import SURFACES
 from .specifications import (

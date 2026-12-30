@@ -19,16 +19,13 @@ import pytest
 from sqlalchemy import Engine
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.formats import CustomFormat, ReleaseTitleSpecification
-from solarr.quality import QualityGroup, QualityProfile
-from solarr.storage import (
-    CompatResourceStore,
-    CustomFormatStore,
-    QualityProfileStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.api.app import create_app
+from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification
+from solarr.quality.definitions import QualityGroup, QualityProfile
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.projection import CompatResourceStore
+from solarr.storage.quality import QualityProfileStore
 
 from .conftest import downgrade_to
 

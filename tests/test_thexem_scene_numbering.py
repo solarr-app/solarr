@@ -20,24 +20,12 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from solarr._version import __version__
-from solarr.api import create_app
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.api.app import create_app
 from solarr.compat.importers import UpstreamImporter
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService
-from solarr.library_writes import LibraryWriteService, item_key_from_external_ids
-from solarr.media import (
-    ClaimCoordinator,
-    EpisodeRecord,
-    LibraryTarget,
-    MediaItem,
-    SceneNumber,
-    TvModule,
-    TvRecord,
-)
-from solarr.naming import NamingService
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import DEFAULT_PROFILE, QualityRegistry
-from solarr.scene_numbering import (
+from solarr.library.naming import NamingService
+from solarr.library.scene_numbering import (
     BACKOFF_BASE,
     HAVEMAP_TTL,
     SceneNumberingSettings,
@@ -51,22 +39,28 @@ from solarr.scene_numbering import (
     resolve_xem_scene_numbers,
     urlopen_thexem,
 )
-from solarr.storage import (
-    CustomFormatStore,
-    HostSettingsStore,
-    ImportMappingStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.writes import LibraryWriteService, item_key_from_external_ids
+from solarr.media import (
+    ClaimCoordinator,
+    EpisodeRecord,
+    LibraryTarget,
+    MediaItem,
+    SceneNumber,
+    TvModule,
+    TvRecord,
 )
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import DEFAULT_PROFILE, QualityRegistry
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.imports import ImportMappingStore
 from solarr.storage.naming import NamingSettingsStore
-from solarr.upgrades import ItemFileService
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataIdentifier,
@@ -902,7 +896,10 @@ def test_cli_scene_numbering_setting_and_offline_refusal(tmp_path: Path) -> None
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    # Uvicorn would set up its loggers for this whole process and mute later tests'.
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, access_log=False)
+    )
     thread = Thread(target=server.run, daemon=True)
     thread.start()
     try:
@@ -940,7 +937,7 @@ def test_a_thexem_answer_that_drips_is_given_up_at_the_deadline(
 
     from time import monotonic, sleep
 
-    from solarr import scene_numbering
+    from solarr.library import scene_numbering
 
     from .conftest import QuietHandler, serve
 

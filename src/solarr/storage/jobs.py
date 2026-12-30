@@ -9,7 +9,7 @@ from typing import cast
 from sqlalchemy import CursorResult, Engine, case, select, update
 from sqlalchemy.orm import Session
 
-from solarr.jobs import TERMINAL_JOB_STATES, Job, JobState
+from solarr.system.jobs import TERMINAL_JOB_STATES, Job, JobState
 from solarr.transaction import store_session
 
 from .schema import JobRow

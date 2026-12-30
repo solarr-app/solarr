@@ -11,11 +11,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from solarr.acquisition_judging import Graded, _ordered
+from solarr.acquisition.judging import Graded, _ordered
 from solarr.builtins._newznab import NewznabIndexer
-from solarr.decision import ReleaseGrade
-from solarr.quality import QualityDefinition, QualityGroup, QualityProfile
-from solarr.release_order import age_rank, peer_rank, protocol_rank
+from solarr.policy.decision import ReleaseGrade
+from solarr.policy.release_order import age_rank, peer_rank, protocol_rank
+from solarr.quality.definitions import QualityDefinition, QualityGroup, QualityProfile
 from solarr_parser import Resolution, Revision, Source
 from solarr_plugin_api import IndexerQuery, Release
 

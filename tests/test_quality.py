@@ -8,12 +8,12 @@ from typing import override
 
 import pytest
 
-from solarr.decision import DecisionPolicy, ReleaseGrade
-from solarr.formats import ReleaseContext
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
-from solarr.profiles import QualityProfileService
-from solarr.quality import (
+from solarr.policy.decision import DecisionPolicy, ReleaseGrade
+from solarr.policy.formats import ReleaseContext
+from solarr.policy.profiles import QualityProfileService
+from solarr.quality.definitions import (
     DEFAULT_DEFINITIONS,
     DEFAULT_PROFILE,
     QualityDefinition,
@@ -22,7 +22,8 @@ from solarr.quality import (
     QualityRegistry,
 )
 from solarr.queue import RejectionCategory
-from solarr.storage import QualityProfileStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.quality import QualityProfileStore
 from solarr_parser import (
     Language,
     ParsedRelease,
@@ -326,9 +327,9 @@ class _DomainReader:
 
 
 def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
-    from solarr.library import BulkTargetEditService, LibraryDetailService
-    from solarr.quality import VIDEO_DOMAIN, QualityCatalog
-    from solarr.storage import ItemMonitoringStore, TargetDetailStore
+    from solarr.library.service import BulkTargetEditService, LibraryDetailService
+    from solarr.quality.definitions import VIDEO_DOMAIN, QualityCatalog
+    from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
 
     database = tmp_path / "library.db"
     migrate(database)
@@ -390,7 +391,7 @@ def test_assign_refuses_profile_of_wrong_domain(tmp_path: Path) -> None:
 
 
 def test_effective_uses_per_domain_default_profile(tmp_path: Path) -> None:
-    from solarr.quality import VIDEO_DOMAIN, QualityCatalog
+    from solarr.quality.definitions import VIDEO_DOMAIN, QualityCatalog
 
     database = tmp_path / "library.db"
     migrate(database)
@@ -440,7 +441,7 @@ def test_effective_uses_per_domain_default_profile(tmp_path: Path) -> None:
 
 
 def test_quality_catalog_default_exposes_video_and_audiobook_domains() -> None:
-    from solarr.quality import (
+    from solarr.quality.definitions import (
         AUDIOBOOK_DEFINITIONS,
         AUDIOBOOK_DOMAIN,
         DEFAULT_AUDIOBOOK_PROFILE,
@@ -475,7 +476,7 @@ def test_quality_catalog_default_exposes_video_and_audiobook_domains() -> None:
 
 
 def test_default_audiobook_profile_ranks_unknown_lowest() -> None:
-    from solarr.quality import AUDIOBOOK_DEFINITIONS, DEFAULT_AUDIOBOOK_PROFILE
+    from solarr.quality.definitions import AUDIOBOOK_DEFINITIONS, DEFAULT_AUDIOBOOK_PROFILE
 
     assert DEFAULT_AUDIOBOOK_PROFILE.rank("unknown") == 0
     assert DEFAULT_AUDIOBOOK_PROFILE.definition_ids == {
@@ -484,7 +485,7 @@ def test_default_audiobook_profile_ranks_unknown_lowest() -> None:
 
 
 def test_a_saved_audiobook_profile_is_left_as_it_was(tmp_path: Path) -> None:
-    from solarr.quality import AUDIOBOOK_DOMAIN, DEFAULT_AUDIOBOOK_PROFILE
+    from solarr.quality.definitions import AUDIOBOOK_DOMAIN, DEFAULT_AUDIOBOOK_PROFILE
 
     database = tmp_path / "library.db"
     migrate(database)
@@ -505,8 +506,12 @@ def test_a_saved_audiobook_profile_is_left_as_it_was(tmp_path: Path) -> None:
 
 
 def test_grade_audio_facts_ranks_flac_m4b_aac_and_mp3_bitrates() -> None:
-    from solarr.media_info import AudioTrack, MediaFacts
-    from solarr.quality import AUDIOBOOK_DEFINITIONS, AUDIOBOOK_DOMAIN, grade_audio_facts
+    from solarr.media.info import AudioTrack, MediaFacts
+    from solarr.quality.definitions import (
+        AUDIOBOOK_DEFINITIONS,
+        AUDIOBOOK_DOMAIN,
+        grade_audio_facts,
+    )
 
     registry = QualityRegistry(AUDIOBOOK_DEFINITIONS, domain=AUDIOBOOK_DOMAIN)
 

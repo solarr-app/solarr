@@ -15,8 +15,6 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 import solarr.storage.database
-from solarr.decision import DecisionPolicy
-from solarr.formats import CustomFormat, ReleaseTitleSpecification, SizeSpecification
 from solarr.media import (
     EpisodeRecord,
     FileFacts,
@@ -26,8 +24,10 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media._naming import Cleaning, clean_value, render_template, text_value
-from solarr.quality import DEFAULT_PROFILE, QualityRegistry
-from solarr.storage import migrate
+from solarr.policy.decision import DecisionPolicy
+from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification, SizeSpecification
+from solarr.quality.definitions import DEFAULT_PROFILE, QualityRegistry
+from solarr.storage.database import migrate
 from solarr_parser import InterpretationShape, Revision
 
 _SHOW = LibraryTarget("tv", "the-show")

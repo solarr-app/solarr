@@ -91,6 +91,9 @@ def parse(release_title: str, *, context: TitleContext | None = None) -> ParsedR
     Never raises on malformed string data: every release shape the corpus
     states is implemented, so there is no deferral arm left.
 
+    Reads films and episodes together. A caller that knows which it holds uses
+    ``tv_parser``, ``movie_parser`` or ``audiobook_parser`` instead.
+
     This is the common-caller compatibility projection of
     :func:`parse_candidates`: it returns exactly that function's first value,
     or ``None`` for an empty candidate tuple. Whole-library intake should use

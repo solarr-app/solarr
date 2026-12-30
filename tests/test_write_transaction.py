@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 from solarr.events import EventBus, TargetRefreshed
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
-from solarr.storage import TagStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.schema import NativeTagRow
+from solarr.storage.tags import TagStore
 from solarr.transaction import (
     LostTransactionError,
     commit_pending,

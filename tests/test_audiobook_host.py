@@ -13,27 +13,22 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.cli import _on_database
+from solarr.library.media_types import MediaTypeDescriptor
 from solarr.media import ClaimCoordinator, ClaimScopedModule, LibraryTarget
-from solarr.media_types import MediaTypeDescriptor
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,
     discover_metadata_providers,
 )
-from solarr.quality import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
-from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    RootFolder,
-    create_library_engine,
-    migrate,
-)
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.folders import RootFolder
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
     INDEXER_KIND,
@@ -324,7 +319,7 @@ def _opt_out_of_acquisition(monkeypatch: pytest.MonkeyPatch) -> None:
         built = MediaTypeDescriptor(owner=owner, **bindings)
         return replace(built, acquisition_enabled=False) if owner == "audiobook" else built
 
-    monkeypatch.setattr("solarr.api.MediaTypeDescriptor", descriptor)
+    monkeypatch.setattr("solarr.api.services.MediaTypeDescriptor", descriptor)
 
 
 def _reset_recordings() -> None:

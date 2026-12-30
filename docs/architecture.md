@@ -12,6 +12,19 @@ Sonarr/Radarr compatibility transports call shared application modules.
 Transports do not call each other through loopback HTTP. FastAPI, Starlette,
 CLI and ORM values stop at their owning adapters (ADR-0018).
 
+The application in `src/solarr/` is structured into one package per subject across
+ten downward-only layers (`quality/`, `accounts/` → `media/` → `files/` → `policy/`
+→ `plugins/` → `system/` → `acquisition/` → `imports/`, `library/` → `requests/`,
+`compat/` → `api/`). `storage/` is an adapter outside the layers (never importing
+`plugins/`, `imports/`, `requests/`, `compat/` past `vocabulary`, or `api/`),
+`builtins/` imports nothing from the application, and the top level holds only entry
+points (`cli.py`, `server.py`, `tracer.py`) and cross-layer shared modules. Inside
+`api/`, `app.py`, `services.py`, `lifespan.py`, and `http/` own composition and HTTP
+concerns, and each native API subject keeps its routes, response models, and payload
+projections together. Packages keep `__init__.py` free of re-exports (except `host/`
+and `media/`). [ADR-0096](adr/0096-application-package-layout.md) records the rules;
+`tests/test_architecture.py` enforces them.
+
 Compatibility adapters preserve upstream behavior within qualified surfaces,
 including authentication, error, casing and pagination quirks. Durable integer
 IDs are surface-scoped, allocated on writes and never reused (ADR-0025).
@@ -55,6 +68,12 @@ covers, and a manifest naming none means films and series (ADR-0053).
 The independently versioned `solarr-parser` package has a pure function core,
 zero runtime dependencies and no IO or application imports. Corpus fixtures
 are language-neutral YAML/JSON; other consumers can use them directly.
+Audiobook names are read by the separate `audiobook_parser` its root exports, which
+reports facts; the application grades and matches them (ADR-0095).
+
+A caller that knows its kind uses `tv_parser` or `movie_parser` (ADR-0097). The shared
+functions below read both kinds together. Matching uses them, since a reading of the
+other kind is evidence of which title a name means.
 
 `parse()` / `parse_path()` return primary interpretations;
 `parse_candidates()` / `parse_path_candidates()` preserve alternatives.

@@ -17,25 +17,19 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from solarr.builtins._tvdb import TvdbMetadataProvider
-from solarr.catalog_refresh import CatalogRefreshService, RefreshUnavailableError
 from solarr.host import WriteCoordinator
-from solarr.library_writes import LibraryWriteService
+from solarr.library.catalog_refresh import CatalogRefreshService, RefreshUnavailableError
+from solarr.library.writes import LibraryWriteService
 from solarr.media import LibraryTarget, TvRecord, with_edited_aliases
-from solarr.metadata import MetadataProviderService
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import discover_metadata_providers
-from solarr.quality import DEFAULT_PROFILE
-from solarr.storage import (
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.metadata import MetadataProviderService
+from solarr.plugins.registry import discover_metadata_providers
+from solarr.quality.definitions import DEFAULT_PROFILE
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.metadata import TargetMetadataStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     MetadataIdentifier,

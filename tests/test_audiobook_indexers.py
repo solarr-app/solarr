@@ -15,10 +15,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from solarr.api import create_app
+from solarr.acquisition.rss_sync import RssSync, RssSyncSettings
+from solarr.acquisition.search_sweep import SearchSweep, SearchSweepSettings, SweepConfiguration
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.builtins._newznab import NewznabIndexer
 from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
 from solarr.media import (
     AudiobookModule,
     EpisodeRecord,
@@ -30,26 +32,20 @@ from solarr.media import (
     TvModule,
     TvRecord,
 )
-from solarr.plugin_channel import (
+from solarr.plugins.channel import (
     PluginStarting,
     PluginUnavailable,
     ProcessPluginChannel,
     ScriptedCall,
 )
-from solarr.plugins import discover_indexers
-from solarr.provisioning import IndexerRequest
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.provisioning import IndexerRequest
+from solarr.plugins.registry import discover_indexers
 from solarr.queue import SearchFailure
-from solarr.routes.kernel import Runtime
-from solarr.rss_sync import RssSync, RssSyncSettings
-from solarr.search_sweep import SearchSweep, SearchSweepSettings, SweepConfiguration
-from solarr.storage import (
-    HostSettingsStore,
-    PluginInstance,
-    PluginInstanceStore,
-    SearchSweepStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.scheduled_tasks import SearchSweepStore
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import (
     INDEXER_KIND,

@@ -24,22 +24,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.exc import DatabaseError
 
-import solarr.file_organization
-import solarr.manual_import
-from solarr.api import create_app
-from solarr.file_organization import ManagedLocation, OrganizationEntry
-from solarr.files import ItemFile, ItemFilePart, header_of
+import solarr.imports.manual
+import solarr.library.file_organization
+from solarr.api.app import create_app
+from solarr.files.records import ItemFile, ItemFilePart, header_of
+from solarr.library.file_organization import ManagedLocation, OrganizationEntry
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    FileOrganizationStore,
-    ItemFileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.details import TargetDetails, TargetDetailStore
+from solarr.storage.file_organization import FileOrganizationStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.schema import FileOrganizationEntryRow
 
 from .conftest import allow_writes, downgrade_to, refuse_writes
@@ -253,7 +248,7 @@ def test_source_swap_during_link_preserves_ambiguous_names_without_recording_the
         original = host.seed(client)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization.os, "link", swap_then_link)
+        monkeypatch.setattr(solarr.library.file_organization.os, "link", swap_then_link)
         _apply(client, operation)
         finished = _terminal(client, operation["id"])
 
@@ -270,10 +265,12 @@ def test_source_swap_after_record_commit_preserves_both_the_managed_bytes_and_in
 ) -> None:
     managed = b"managed episode pack"
     replacement = b"external replacement after commit"
-    original_unlink = solarr.file_organization._unlink_no_follow
+    original_unlink = solarr.library.file_organization._unlink_no_follow
     swapped = False
 
-    def swap_before_unlink(path: Path, identity: solarr.file_organization.FileIdentity) -> None:
+    def swap_before_unlink(
+        path: Path, identity: solarr.library.file_organization.FileIdentity
+    ) -> None:
         nonlocal swapped
         if not swapped and path == host.source:
             swapped = True
@@ -285,7 +282,9 @@ def test_source_swap_after_record_commit_preserves_both_the_managed_bytes_and_in
         original = host.seed(client, managed)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_unlink_no_follow", swap_before_unlink)
+        monkeypatch.setattr(
+            solarr.library.file_organization, "_unlink_no_follow", swap_before_unlink
+        )
         _apply(client, operation)
         finished = _terminal(client, operation["id"])
 
@@ -347,13 +346,13 @@ def test_restart_reconciles_publication_before_the_grouped_record_commit(
     host: SafetyHost, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     published = Event()
-    original_publish = solarr.file_organization._link_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
 
     def publish_then_lose_process(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         original_publish(source, destination, target_root, identity)
         published.set()
@@ -363,7 +362,9 @@ def test_restart_reconciles_publication_before_the_grouped_record_commit(
         original = host.seed(client)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_lose_process)
+        monkeypatch.setattr(
+            solarr.library.file_organization, "_link_no_follow", publish_then_lose_process
+        )
         _apply(client, operation)
         assert published.wait(30), "worker never reached publication"
         assert host.source.exists() and destination.exists()
@@ -391,13 +392,13 @@ def test_a_destination_touched_before_cleanup_still_frees_the_old_name(
 ) -> None:
     """Both names are one inode, so the edit shows through both."""
 
-    original_publish = solarr.file_organization._link_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
 
     def publish_then_edit(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         original_publish(source, destination, target_root, identity)
         _touch(destination)
@@ -406,7 +407,7 @@ def test_a_destination_touched_before_cleanup_still_frees_the_old_name(
         original = host.seed(client)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_edit)
+        monkeypatch.setattr(solarr.library.file_organization, "_link_no_follow", publish_then_edit)
         _apply(client, operation)
         finished = _terminal(client, operation["id"])
 
@@ -421,13 +422,13 @@ def test_restart_frees_the_old_name_of_a_destination_touched_while_down(
     host: SafetyHost, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     published = Event()
-    original_publish = solarr.file_organization._link_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
 
     def publish_then_lose_process(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         original_publish(source, destination, target_root, identity)
         published.set()
@@ -437,7 +438,9 @@ def test_restart_frees_the_old_name_of_a_destination_touched_while_down(
         original = host.seed(client)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_lose_process)
+        monkeypatch.setattr(
+            solarr.library.file_organization, "_link_no_follow", publish_then_lose_process
+        )
         _apply(client, operation)
         assert published.wait(30), "worker never reached publication"
     _touch(destination)
@@ -455,13 +458,13 @@ def test_a_destination_replaced_before_cleanup_keeps_the_old_name(
 ) -> None:
     """The same-file rule's other side: another inode at the destination is refused."""
 
-    original_publish = solarr.file_organization._link_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
 
     def publish_then_replace(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         original_publish(source, destination, target_root, identity)
         replacement = destination.with_name("replacement.tmp")
@@ -471,7 +474,9 @@ def test_a_destination_replaced_before_cleanup_keeps_the_old_name(
     with host.start() as client:
         host.seed(client)
         operation = _preview(client)
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_replace)
+        monkeypatch.setattr(
+            solarr.library.file_organization, "_link_no_follow", publish_then_replace
+        )
         _apply(client, operation)
         finished = _terminal(client, operation["id"])
 
@@ -490,31 +495,33 @@ def test_a_repath_committed_at_restart_stays_committed_when_cleanup_fails(
     """A failed entry keeps the phase it reached, not the one read before."""
 
     published = Event()
-    original_publish = solarr.file_organization._link_no_follow
-    original_unlink = solarr.file_organization._unlink_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
+    original_unlink = solarr.library.file_organization._unlink_no_follow
 
     def publish_then_lose_process(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         original_publish(source, destination, target_root, identity)
         published.set()
         raise _SimulatedProcessLoss
 
-    def refuse_unlink(path: Path, identity: solarr.file_organization.FileIdentity) -> None:
+    def refuse_unlink(path: Path, identity: solarr.library.file_organization.FileIdentity) -> None:
         # As the real one starts: what precedes the effect is durable.
-        solarr.file_organization.commit_pending()
+        solarr.library.file_organization.commit_pending()
         raise PermissionError(f"cannot unlink {path}")
 
     with host.start() as client:
         host.seed(client)
         operation = _preview(client)
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_lose_process)
+        monkeypatch.setattr(
+            solarr.library.file_organization, "_link_no_follow", publish_then_lose_process
+        )
         _apply(client, operation)
         assert published.wait(30), "worker never reached publication"
-    monkeypatch.setattr(solarr.file_organization, "_unlink_no_follow", refuse_unlink)
+    monkeypatch.setattr(solarr.library.file_organization, "_unlink_no_follow", refuse_unlink)
 
     with host.start() as restarted:
         recovered = _operation(restarted, operation["id"])
@@ -527,7 +534,7 @@ def test_a_repath_committed_at_restart_stays_committed_when_cleanup_fails(
     # records already at the destination: a retry still completes it.
     with create_library_engine(host.database).begin() as connection:
         connection.execute(update(FileOrganizationEntryRow).values(phase="publishing"))
-    monkeypatch.setattr(solarr.file_organization, "_unlink_no_follow", original_unlink)
+    monkeypatch.setattr(solarr.library.file_organization, "_unlink_no_follow", original_unlink)
     with host.start() as client:
         response = client.post(
             f"/api/v1/file-organization/{operation['id']}/retry", headers=HEADERS
@@ -567,13 +574,13 @@ def test_target_removal_waits_for_publication_and_grouped_record_commit(
 ) -> None:
     entered = Event()
     release = Event()
-    original_publish = solarr.file_organization._link_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
 
     def paused_publish(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         entered.set()
         assert release.wait(30), "test did not release publication"
@@ -583,7 +590,7 @@ def test_target_removal_waits_for_publication_and_grouped_record_commit(
         host.seed(client)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", paused_publish)
+        monkeypatch.setattr(solarr.library.file_organization, "_link_no_follow", paused_publish)
         _apply(client, operation)
         assert entered.wait(30), "worker never reached publication"
         with ThreadPoolExecutor(max_workers=1) as executor:
@@ -611,14 +618,14 @@ def test_manual_import_publication_waits_for_organization_record_commit(
     organizer_entered = Event()
     release_organizer = Event()
     import_staged = Event()
-    original_publish = solarr.file_organization._link_no_follow
-    original_stage = solarr.manual_import._stage
+    original_publish = solarr.library.file_organization._link_no_follow
+    original_stage = solarr.imports.manual._stage
 
     def paused_publish(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         organizer_entered.set()
         assert release_organizer.wait(30), "test did not release organization"
@@ -637,8 +644,8 @@ def test_manual_import_publication_waits_for_organization_record_commit(
         incoming.mkdir()
         candidate = incoming / "third.mkv"
         candidate.write_bytes(b"third episode")
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", paused_publish)
-        monkeypatch.setattr(solarr.manual_import, "_stage", observed_stage)
+        monkeypatch.setattr(solarr.library.file_organization, "_link_no_follow", paused_publish)
+        monkeypatch.setattr(solarr.imports.manual, "_stage", observed_stage)
         _apply(client, operation)
         assert organizer_entered.wait(30), "worker never reached publication"
         with ThreadPoolExecutor(max_workers=1) as executor:
@@ -685,27 +692,29 @@ def _unfinished(
 ) -> tuple[dict[str, Any], tuple[ItemFile, ...]]:
     """An operation whose one entry failed while in ``phase``."""
 
-    original_publish = solarr.file_organization._link_no_follow
+    original_publish = solarr.library.file_organization._link_no_follow
 
     def publish_then_fail(
         source: Path,
         destination: Path,
         target_root: Path,
-        identity: solarr.file_organization.FileIdentity,
+        identity: solarr.library.file_organization.FileIdentity,
     ) -> None:
         original_publish(source, destination, target_root, identity)
         raise OSError(errno.EIO, "simulated publication failure")
 
-    def fail_unlink(path: Path, identity: solarr.file_organization.FileIdentity) -> None:
+    def fail_unlink(path: Path, identity: solarr.library.file_organization.FileIdentity) -> None:
         raise OSError(errno.EIO, "simulated cleanup failure")
 
     with host.start() as client:
         original = host.seed(client)
         operation = _preview(client)
         if phase == "publishing":
-            monkeypatch.setattr(solarr.file_organization, "_link_no_follow", publish_then_fail)
+            monkeypatch.setattr(
+                solarr.library.file_organization, "_link_no_follow", publish_then_fail
+            )
         else:
-            monkeypatch.setattr(solarr.file_organization, "_unlink_no_follow", fail_unlink)
+            monkeypatch.setattr(solarr.library.file_organization, "_unlink_no_follow", fail_unlink)
         _apply(client, operation)
         finished = _terminal(client, operation["id"])
     monkeypatch.undo()
@@ -784,7 +793,7 @@ def huge_inodes() -> Iterator[None]:
     # No filesystem at hand gives such numbers, so the syscalls answer them. Its
     # own patcher, because ``_unfinished`` undoes the test's.
     with pytest.MonkeyPatch.context() as mount:
-        mount.setattr(solarr.file_organization, "os", _HugeInodeOs())
+        mount.setattr(solarr.library.file_organization, "os", _HugeInodeOs())
         yield
 
 
@@ -945,7 +954,7 @@ def test_file_organization_commit_repath_updates_header_and_part_path_atomically
             "ready",
             "",
             tuple(record.id for record in records if record.id is not None),
-            tuple(solarr.file_organization._record_snapshot(record) for record in records),
+            tuple(solarr.library.file_organization._record_snapshot(record) for record in records),
         )
         operation = store.create(TARGET, ManagedLocation("/tv/show", "/tv", "/tv"), (entry,)).id
         store.mark_publishing(operation, "entry")

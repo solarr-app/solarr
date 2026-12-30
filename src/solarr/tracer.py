@@ -16,7 +16,7 @@ from solarr.media import (
     MovieRecord,
     TvRecord,
 )
-from solarr.storage import LibraryStore, migrate
+from solarr.storage.database import LibraryStore, migrate
 
 
 def _movie_fixture() -> MovieRecord:

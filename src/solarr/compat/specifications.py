@@ -24,7 +24,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
-from solarr.formats import Specification, SpecificationKind, specification
+from solarr.policy.formats import Specification, SpecificationKind, specification
 from solarr_parser import Language
 
 __all__ = [

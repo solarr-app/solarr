@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from solarr.acquisition.upgrades import ItemFileService
 from solarr.changefeed import ChangeEvent, ChangeFeed, ChangeScope, publish_changes
 from solarr.events import (
     AcquisitionGrabbed,
@@ -35,24 +36,20 @@ from solarr.events import (
     TargetRefreshed,
     TargetRemoved,
 )
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
-from solarr.library import LibraryDetailService, RootFolderService, TargetRemovalService
+from solarr.library.service import LibraryDetailService, RootFolderService
+from solarr.library.target_removal import TargetRemovalService
 from solarr.media import LibraryTarget, MediaItem, MovieEdition, MovieRecord
-from solarr.profiles import CustomFormatService, QualityProfileService
-from solarr.quality import QualityRegistry
+from solarr.policy.profiles import CustomFormatService, QualityProfileService
+from solarr.quality.definitions import QualityRegistry
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import (
-    CustomFormatStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    QualityProfileStore,
-    RootFolderStore,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
-from solarr.upgrades import ItemFileService
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.quality import QualityProfileStore
 
 TARGET = LibraryTarget("movie", "arrival")
 

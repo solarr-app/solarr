@@ -8,21 +8,22 @@ from pathlib import Path
 
 import pytest
 
-from solarr.decision import (
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.files.records import ItemFile
+from solarr.host import WriteCoordinator
+from solarr.media import LibraryTarget
+from solarr.policy.decision import (
     DecisionPolicy,
     ReleaseAssessment,
     ReleaseGrade,
     feed_since,
     revision_key,
 )
-from solarr.files import ItemFile
-from solarr.formats import CustomFormat, ReleaseContext, ReleaseTitleSpecification
-from solarr.host import WriteCoordinator
-from solarr.media import LibraryTarget
-from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
+from solarr.policy.formats import CustomFormat, ReleaseContext, ReleaseTitleSpecification
+from solarr.quality.definitions import QualityGroup, QualityProfile, QualityRegistry
 from solarr.queue import RejectionCategory
-from solarr.storage import ItemFileStore, create_library_engine, migrate
-from solarr.upgrades import ItemFileService
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
 from solarr_parser import ParsedRelease, Revision, parse
 
 from .conftest import calls_of

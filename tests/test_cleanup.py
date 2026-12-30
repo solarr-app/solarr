@@ -14,32 +14,28 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.cleanup import (
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.files.records import ItemFile, ItemFilePart, header_of
+from solarr.host import WriteCoordinator
+from solarr.library.cleanup import (
     CleanupConflictError,
     CleanupInventory,
     CleanupService,
     IdentityRelation,
     _inventory_identity,
 )
-from solarr.files import ItemFile, ItemFilePart, header_of
-from solarr.host import WriteCoordinator
-from solarr.jobs import JobService, JobState
 from solarr.media import CleanupDescriptor, CleanupItem, LibraryTarget, MediaItem
 from solarr.media.movie import MovieEdition, MovieRecord
 from solarr.media.tv import EpisodeRecord, TvRecord
 from solarr.media_kinds import MediaKindDisabled
-from solarr.plugin_channel import InProcessPluginChannel, ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import HostPlugins
-from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    CleanupStore,
-    ItemFileStore,
-    JobStore,
-    LibraryStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.plugins.channel import InProcessPluginChannel, ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.registry import HostPlugins
+from solarr.storage.cleanup import CleanupStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
+from solarr.storage.jobs import JobStore
+from solarr.system.jobs import JobService, JobState
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import (
     ActivityItem,
@@ -386,7 +382,7 @@ def test_a_scan_compares_each_title_only_with_works_sharing_a_provider_id(
     """Every title was compared with every remote work, twice, so a
     scan grew with the square of the library."""
 
-    import solarr.cleanup as cleanup_module
+    import solarr.library.cleanup as cleanup_module
 
     compared: list[tuple[str, str]] = []
     relation = cleanup_module._identity_relation

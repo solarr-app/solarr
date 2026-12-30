@@ -19,29 +19,26 @@ from typing import Any, get_args
 
 import pytest
 
-from solarr import import_publication
-from solarr.files import ItemFile, ItemFilePart, header_of
-from solarr.host import WriteCoordinator
-from solarr.import_publication import (
+from solarr.files import publication as import_publication
+from solarr.files.publication import (
     ImportPublisher,
     PlannedPart,
     PublicationRefusedError,
     RootUnavailableError,
 )
+from solarr.files.records import ItemFile, ItemFilePart, header_of
+from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import (
-    AcquisitionStore,
-    ImportJournalStore,
-    ItemFileStore,
-    JournalEntry,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
 from solarr.storage.import_journal import (
     CLOSED_PHASES,
     OPEN_PHASES,
     ImportJournalConflictError,
+    ImportJournalStore,
+    JournalEntry,
     JournalPhase,
 )
 from solarr.transaction import commit_pending

@@ -10,12 +10,12 @@ from typing import Any, cast, override
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.jobs import JobState
-from solarr.plugin_channel import Generation, InProcessPluginChannel
-from solarr.plugins import HostPlugins
-from solarr.profiles import name_slug
-from solarr.routes.kernel import Runtime
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.plugins.channel import Generation, InProcessPluginChannel
+from solarr.plugins.registry import HostPlugins
+from solarr.policy.profiles import name_slug
+from solarr.system.jobs import JobState
 from solarr_plugin_api import NotificationEvent
 
 
@@ -175,7 +175,7 @@ def test_host_closes_plugin_channel_if_startup_fails(
         raise OSError("startup fault")
 
     # Inject a startup failure after the plugin services have been constructed.
-    monkeypatch.setattr("solarr.api.DiagnosticLog", fail_before_runtime)
+    monkeypatch.setattr("solarr.api.services.DiagnosticLog", fail_before_runtime)
     app = create_app(tmp_path / "library.db", "api-secret", plugins=HostPlugins(channel=channel))
     with pytest.raises(OSError, match="startup fault"), TestClient(app):
         pytest.fail("startup should not succeed")

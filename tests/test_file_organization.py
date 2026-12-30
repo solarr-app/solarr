@@ -11,19 +11,16 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-import solarr.file_organization
+import solarr.library.file_organization
 from solarr.events import ItemFileChanged
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    CompatResourceStore,
-    ItemFileStore,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-)
+from solarr.storage.database import create_library_engine
+from solarr.storage.details import TargetDetails, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolderStore
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.projection import CompatResourceStore
 from tests.conftest import allow_writes, refuse_writes
 
 from .test_file_organization_safety import (
@@ -212,14 +209,14 @@ def test_cross_filesystem_and_symlink_sources_fail_without_changing_records(
         original = host.seed(client)
         operation = _preview(client)
 
-        original_link = solarr.file_organization._link_no_follow
+        original_link = solarr.library.file_organization._link_no_follow
         fail_once = True
 
         def cross_device_once(
             source: Path,
             destination: Path,
             target_root: Path,
-            identity: solarr.file_organization.FileIdentity,
+            identity: solarr.library.file_organization.FileIdentity,
         ) -> None:
             nonlocal fail_once
             if fail_once:
@@ -227,7 +224,7 @@ def test_cross_filesystem_and_symlink_sources_fail_without_changing_records(
                 raise OSError(errno.EXDEV, "cross-device link")
             original_link(source, destination, target_root, identity)
 
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", cross_device_once)
+        monkeypatch.setattr(solarr.library.file_organization, "_link_no_follow", cross_device_once)
         _apply(client, operation)
         failed = _terminal(client, operation["id"])
         assert failed["state"] == "partial"
@@ -326,10 +323,12 @@ def test_target_folder_change_and_frozen_retry_preserve_identity_and_compat_ids(
     retry_root = tmp_path / "retry"
     retry_root.mkdir()
     host = SafetyHost.create(retry_root)
-    original_unlink = solarr.file_organization._unlink_no_follow
+    original_unlink = solarr.library.file_organization._unlink_no_follow
     fail_once = True
 
-    def interrupted_unlink(path: Path, identity: solarr.file_organization.FileIdentity) -> None:
+    def interrupted_unlink(
+        path: Path, identity: solarr.library.file_organization.FileIdentity
+    ) -> None:
         nonlocal fail_once
         if fail_once:
             fail_once = False
@@ -349,7 +348,9 @@ def test_target_folder_change_and_frozen_retry_preserve_identity_and_compat_ids(
             engine.dispose()
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_unlink_no_follow", interrupted_unlink)
+        monkeypatch.setattr(
+            solarr.library.file_organization, "_unlink_no_follow", interrupted_unlink
+        )
         _apply(client, operation)
         partial = _terminal(client, operation["id"])
         assert partial["state"] == "partial"
@@ -400,7 +401,7 @@ def test_startup_root_mismatch_preserves_phase_for_later_frozen_retry(
         host.seed(client)
         operation = _preview(client)
         destination = Path(operation["entries"][0]["destination"])
-        monkeypatch.setattr(solarr.file_organization, "_link_no_follow", lose_process)
+        monkeypatch.setattr(solarr.library.file_organization, "_link_no_follow", lose_process)
         _apply(client, operation)
         assert attempted.wait(30), "organization never entered publication"
 

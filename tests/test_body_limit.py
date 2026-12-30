@@ -8,7 +8,7 @@ from typing import cast
 
 from starlette.types import Message, Receive, Scope, Send
 
-from solarr.body_limit import MAX_BODY_BYTES, BodyLimit
+from solarr.api.http.body_limit import MAX_BODY_BYTES, BodyLimit
 
 
 def _call(
@@ -67,7 +67,7 @@ def test_a_body_within_the_limit_reaches_the_route() -> None:
 def test_the_host_caps_bodies_at_the_upstream_default(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
-    from solarr.api import create_app
+    from solarr.api.app import create_app
 
     assert MAX_BODY_BYTES == 30_000_000
     with TestClient(

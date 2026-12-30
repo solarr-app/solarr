@@ -16,9 +16,19 @@ import pytest
 from fastapi.testclient import TestClient
 
 import solarr
-from solarr import diagnostics
-from solarr.api import create_app
-from solarr.diagnostics import (
+from solarr.api.app import create_app
+from solarr.host import WriteCoordinator
+from solarr.log_text import REMOVED
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.indexers import IndexerService
+from solarr.plugins.lifecycle import InstanceStatus
+from solarr.plugins.registry import PluginDiagnostic, discover_indexers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.system import _diagnostics_checks
+from solarr.system._diagnostics_checks import log_run
+from solarr.system.diagnostics import (
     CheckCategory,
     CheckResult,
     CheckStatus,
@@ -29,22 +39,8 @@ from solarr.diagnostics import (
     EntryLevel,
     ProviderSource,
     Redactor,
-    _log_run,
 )
-from solarr.host import WriteCoordinator
-from solarr.indexers import IndexerService
-from solarr.jobs import JobService, JobState
-from solarr.lifecycle import InstanceStatus
-from solarr.log_text import REMOVED
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import PluginDiagnostic, discover_indexers
-from solarr.storage import (
-    JobStore,
-    PluginInstance,
-    PluginInstanceStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.system.jobs import JobService, JobState
 from solarr_plugin_api import INDEXER_KIND, ProbeResult
 
 SECRET = "sk-9f8e7d6c5b4a"
@@ -493,7 +489,7 @@ def test_health_problems_are_written_to_the_diagnostic_log(tmp_path: Path) -> No
     finally:
         log.detach()
 
-    entries = log.page(component="diagnostics").items
+    entries = log.page(component="system.diagnostics").items
     assert any(entry.level is EntryLevel.ERROR and "Refusing" in entry.message for entry in entries)
     assert any("health checks finished" in entry.message for entry in entries)
     assert all(SECRET not in entry.message for entry in entries)
@@ -512,7 +508,7 @@ def test_health_runs_log_transitions_and_count_distinct_faults(tmp_path: Path) -
         indexers.add(key, lambda: answer, name="Torrent Downloads")
 
     def lines() -> list[tuple[EntryLevel, str]]:
-        entries = reversed(log.page(component="diagnostics", page_size=100).items)
+        entries = reversed(log.page(component="system.diagnostics", page_size=100).items)
         return [(entry.level, entry.message) for entry in entries]
 
     def run_once() -> list[tuple[EntryLevel, str]]:
@@ -607,7 +603,7 @@ def test_an_instance_joining_a_fault_starts_it_and_a_filling_disk_stays_one_faul
         ),
     )
 
-    _log_run(before, after)
+    log_run(before, after)
 
     assert [entry.getMessage() for entry in caplog.records] == [
         "provider check started failing for Torrent Downloads (sonarr-12, radarr-11): "
@@ -681,7 +677,7 @@ def test_http_health_run_and_entries_never_expose_credentials(tmp_path: Path) ->
     assert entries.status_code == 200
     page = entries.json()
     assert page["total"] >= 1 and page["capacity"] == 1000
-    assert "diagnostics" in page["components"]
+    assert "system.diagnostics" in page["components"]
     assert all(item["level"] == "error" for item in page["items"])
     assert oversized.status_code == 422 and bad_level.status_code == 422
     for body in (report, page):
@@ -840,7 +836,7 @@ def test_disk_space_lists_each_filesystem_once_with_the_locations_on_it(
     hung = tmp_path / "hung"
     for folder in (films, shows, hung):
         folder.mkdir()
-    real_usage = diagnostics.shutil.disk_usage
+    real_usage = _diagnostics_checks.shutil.disk_usage
     hung_reads: list[float] = []
 
     def usage(path: str | Path) -> Any:
@@ -849,7 +845,7 @@ def test_disk_space_lists_each_filesystem_once_with_the_locations_on_it(
             sleep(5)
         return real_usage(path)
 
-    monkeypatch.setattr(diagnostics.shutil, "disk_usage", usage)
+    monkeypatch.setattr(_diagnostics_checks.shutil, "disk_usage", usage)
     folders = [
         Folder("films", str(films)),
         Folder("gone", str(tmp_path / "unmounted")),
@@ -889,7 +885,7 @@ def test_concurrent_disk_space_reads_share_one_read_per_path(
 ) -> None:
     films = tmp_path / "films"
     films.mkdir()
-    real_usage = diagnostics.shutil.disk_usage
+    real_usage = _diagnostics_checks.shutil.disk_usage
     calls: list[str] = []
     calls_lock = Lock()
 
@@ -899,7 +895,7 @@ def test_concurrent_disk_space_reads_share_one_read_per_path(
         sleep(0.2)
         return real_usage(path)
 
-    monkeypatch.setattr(diagnostics.shutil, "disk_usage", slow_usage)
+    monkeypatch.setattr(_diagnostics_checks.shutil, "disk_usage", slow_usage)
     # A root folder at the data directory's own path is one read, not two.
     folders = [Folder("films", str(films)), Folder("here", str(tmp_path))]
     with _jobs(tmp_path) as jobs:
@@ -945,7 +941,7 @@ def test_disk_space_gives_each_filesystem_its_own_row_in_first_seen_order(
     shows = tmp_path / "shows"
     for folder in (films, usb, shows):
         folder.mkdir()
-    real_stat = diagnostics.os.stat
+    real_stat = _diagnostics_checks.os.stat
 
     @dataclass(frozen=True)
     class OtherDevice:
@@ -956,7 +952,7 @@ def test_disk_space_gives_each_filesystem_its_own_row_in_first_seen_order(
             return OtherDevice(real_stat(path).st_dev + 1)
         return real_stat(path, *args, **kwargs)
 
-    monkeypatch.setattr(diagnostics.os, "stat", stat)
+    monkeypatch.setattr(_diagnostics_checks.os, "stat", stat)
     folders = [Folder("films", str(films)), Folder("usb", str(usb)), Folder("shows", str(shows))]
     with _jobs(tmp_path) as jobs:
         disks = _service(jobs, tmp_path, {}, folders).disk_space()
@@ -1019,7 +1015,7 @@ def test_http_host_status_states_version_start_data_directory_and_disks(tmp_path
 
 @pytest.mark.parametrize("race", [False, True])
 def test_starting_plugin_is_unknown_without_provider_failure(tmp_path: Path, race: bool) -> None:
-    from solarr.plugin_channel import PluginStarting
+    from solarr.plugins.channel import PluginStarting
 
     providers = FakeProviders()
     calls: list[str] = []

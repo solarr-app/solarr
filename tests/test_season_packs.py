@@ -20,7 +20,7 @@ from typing import cast
 
 import pytest
 
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -32,10 +32,10 @@ from solarr.media import (
     TvModule,
     TvRecord,
 )
-from solarr.plugin_channel import ScriptedCall
+from solarr.plugins.channel import ScriptedCall
+from solarr.quality.sizes import SizeLimit
 from solarr.queue import AcquisitionState
-from solarr.sizes import SizeLimit
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr_parser import InterpretationShape, ParsedRelease, parse
 from solarr_plugin_api import (
     IndexerQuery,

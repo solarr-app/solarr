@@ -19,20 +19,21 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.default_sources import DEFAULT_SOURCES_MARKER
-from solarr.media_analysis import MediaAnalysisService
-from solarr.media_info import AudioTrack, MediaFacts
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.library.media_analysis import MediaAnalysisService
+from solarr.media.info import AudioTrack, MediaFacts
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.default_sources import DEFAULT_SOURCES_MARKER
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,
     discover_metadata_providers,
 )
 from solarr.queue import AcquisitionState
-from solarr.routes.kernel import Runtime
-from solarr.storage import HostSettingsStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.host_settings import HostSettingsStore
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
     DownloadClientDefinition,

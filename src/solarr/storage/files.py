@@ -13,7 +13,7 @@ from typing import Any, cast
 from sqlalchemy import ColumnElement, CursorResult, Engine, delete, select
 from sqlalchemy.orm import Session, aliased
 
-from solarr.files import ItemFile, ItemFilePart, PartRole, header_of
+from solarr.files.records import ItemFile, ItemFilePart, PartRole, header_of
 from solarr.media import LibraryTarget
 from solarr.transaction import store_session
 from solarr_parser import Revision

@@ -15,17 +15,19 @@ from pathlib import Path
 
 import pytest
 
-from solarr.host import WriteCoordinator
-from solarr.jobs import JobService
-from solarr.media import LibraryTarget
-from solarr.plugin_channel import PluginCallInterrupted, ScriptedCall
-from solarr.queue import AcquisitionState, SearchFailure
-from solarr.search_operations import (
+from solarr.acquisition.search_operations import (
     SearchOperation,
     SearchOperationCoordinator,
     SearchTerminalError,
 )
-from solarr.storage import JobStore, SearchOperationStore, create_library_engine
+from solarr.host import WriteCoordinator
+from solarr.media import LibraryTarget
+from solarr.plugins.channel import PluginCallInterrupted, ScriptedCall
+from solarr.queue import AcquisitionState, SearchFailure
+from solarr.storage.database import create_library_engine
+from solarr.storage.jobs import JobStore
+from solarr.storage.search_operations import SearchOperationStore
+from solarr.system.jobs import JobService
 from solarr_plugin_api import ReleaseFetchError
 from tests.test_acquisition import Pipeline, _build_pipeline, _keyed_release
 

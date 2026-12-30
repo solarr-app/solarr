@@ -9,9 +9,17 @@ from pathlib import Path
 import pytest
 
 import solarr
-from solarr.decision import DecisionPolicy
-from solarr.files import ItemFile
-from solarr.formats import (
+from solarr.files.records import ItemFile
+from solarr.media import (
+    ClaimCoordinator,
+    LibraryTarget,
+    MediaClaim,
+    MediaItem,
+    TargetEvaluation,
+)
+from solarr.media.reader import ReleaseReader, ReleaseReading, VideoReleaseReader
+from solarr.policy.decision import DecisionPolicy
+from solarr.policy.formats import (
     CustomFormat,
     EditionSpecification,
     LanguageSpecification,
@@ -23,15 +31,12 @@ from solarr.formats import (
     SourceSpecification,
     SubtitleLanguageSpecification,
 )
-from solarr.media import (
-    ClaimCoordinator,
-    LibraryTarget,
-    MediaClaim,
-    MediaItem,
-    TargetEvaluation,
+from solarr.quality.definitions import (
+    QualityDefinition,
+    QualityGroup,
+    QualityProfile,
+    QualityRegistry,
 )
-from solarr.media.reader import ReleaseReader, ReleaseReading, VideoReleaseReader
-from solarr.quality import QualityDefinition, QualityGroup, QualityProfile, QualityRegistry
 from solarr_parser import (
     Language,
     Modifier,
@@ -274,7 +279,7 @@ def test_video_only_specifications_return_false_for_non_video_readings() -> None
 def test_decision_and_coordinator_do_not_call_solarr_parser_parse_directly() -> None:
     app_root = Path(solarr.__file__).parent
     targets = (
-        app_root / "decision.py",
+        app_root / "policy" / "decision.py",
         app_root / "media" / "coordinator.py",
     )
     violations: list[str] = []
@@ -314,9 +319,10 @@ def test_quality_profile_service_injects_owner_reader_into_policy_and_policies(
     tmp_path: Path,
 ) -> None:
     from solarr.host import WriteCoordinator
-    from solarr.profiles import QualityProfileService
-    from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
-    from solarr.storage import QualityProfileStore, create_library_engine, migrate
+    from solarr.policy.profiles import QualityProfileService
+    from solarr.quality.definitions import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
+    from solarr.storage.database import create_library_engine, migrate
+    from solarr.storage.quality import QualityProfileStore
 
     database = tmp_path / "profiles.db"
     migrate(database)

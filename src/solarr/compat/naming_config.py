@@ -34,6 +34,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
+from solarr.library.naming import NamingRejectedError, NamingService
 from solarr.media import NamingExample, TokenRule
 from solarr.media._naming import (
     COLON_REPLACEMENT,
@@ -44,7 +45,6 @@ from solarr.media._naming import (
     check_template,
     token_key,
 )
-from solarr.naming import NamingRejectedError, NamingService
 
 from .kernel import Authenticate, UpstreamError, answer, bare, document, guarded, integer
 

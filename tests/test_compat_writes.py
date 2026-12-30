@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.metadata import series_lookup_payload
 from solarr.compat.writes import (
     _history_payload,
@@ -28,24 +28,21 @@ from solarr.compat.writes import (
     _lookup,
     routes,
 )
-from solarr.files import ItemFile
-from solarr.jobs import Job, JobState
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
-from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import ActivationError, HostPlugins, discover_metadata_providers
+from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
+from solarr.plugins.registry import ActivationError, HostPlugins, discover_metadata_providers
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,
     AcquisitionTransition,
     SearchFailure,
 )
-from solarr.storage import (
-    AcquisitionStore,
-    CompatResourceStore,
-    LibraryStore,
-    StoredTargetMetadata,
-    create_library_engine,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import LibraryStore, create_library_engine
+from solarr.storage.metadata import StoredTargetMetadata
+from solarr.storage.projection import CompatResourceStore
+from solarr.system.jobs import Job, JobState
 from solarr_parser import Revision
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
@@ -1211,7 +1208,7 @@ def test_a_post_for_a_title_held_under_another_key_is_already_added(host: _Host)
 
 
 def test_a_key_collision_with_a_different_title_is_not_called_already_added(host: _Host) -> None:
-    from solarr.library_writes import target_key_from_external_ids
+    from solarr.library.writes import target_key_from_external_ids
 
     taken = host.client.post(
         "/api/v1/movies",
@@ -1745,7 +1742,7 @@ def test_held_title_lookups_answer_from_stored_metadata_without_asking_the_sourc
 ) -> None:
     # Disable the 5-minute in-memory answer cache so this test proves held-title
     # lookups answer from target_metadata rather than from _Answers.
-    monkeypatch.setattr("solarr.metadata.ANSWER_LIFETIME", 0.0)
+    monkeypatch.setattr("solarr.plugins.metadata.ANSWER_LIFETIME", 0.0)
     runtime = cast(Any, host.client.app).state.runtime
     asked: list[MetadataLookup] = []
 

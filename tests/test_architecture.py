@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import ast
-from dataclasses import fields
+import sys
+from collections.abc import Collection, Iterator, Mapping
+from dataclasses import dataclass, fields
+from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
 from pathlib import Path
 
@@ -18,7 +21,14 @@ from solarr.media import LibraryTarget
 APPLICATION_ROOT = Path(solarr.__file__).parent
 REPOSITORY = Path(__file__).parents[1]
 PLUGIN_API_ROOT = Path(solarr_plugin_api.__file__).parent
+PARSER_ROOT = Path(solarr_parser.__file__).parent
 PUBLIC_PARSER_NAMES = frozenset(solarr_parser.__all__)
+# Parsers of one kind, which the root exports as modules (ADR-0095).
+PUBLIC_PARSER_MODULES = {
+    "audiobook_parser": frozenset(solarr_parser.audiobook_parser.__all__),
+    "movie_parser": frozenset(solarr_parser.movie_parser.__all__),
+    "tv_parser": frozenset(solarr_parser.tv_parser.__all__),
+}
 
 # Media-type modules own the TV/movie differences, so they alone may decide on
 # owner values. Every other application source is core and must stay neutral.
@@ -38,7 +48,7 @@ def _relative(path: Path) -> str:
 def _parser_import_violations(source: str) -> tuple[str, ...]:
     violations: list[str] = []
 
-    def report(node: ast.stmt, detail: str) -> None:
+    def report(node: ast.stmt | ast.expr, detail: str) -> None:
         violations.append(f"line {node.lineno}: {detail}")
 
     for node in ast.walk(ast.parse(source)):
@@ -55,6 +65,10 @@ def _parser_import_violations(source: str) -> tuple[str, ...]:
                         report(node, f"non-public parser name {alias.name!r}")
             elif node.module.startswith("solarr_parser."):
                 report(node, f"private parser module {node.module!r}")
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            public = PUBLIC_PARSER_MODULES.get(node.value.id)
+            if public is not None and node.attr not in public:
+                report(node, f"non-public parser name '{node.value.id}.{node.attr}'")
 
     return tuple(violations)
 
@@ -164,6 +178,10 @@ import solarr_parser
 from solarr_parser import *
 from solarr_parser import NotPublic
 from solarr_parser.types import ParsedRelease
+from solarr_parser.audiobook_parser import parse
+from solarr_parser import audiobook_parser
+audiobook_parser._tokenize("")
+audiobook_parser.parse("")
 """
 
     assert _parser_import_violations(invalid) == (
@@ -171,6 +189,8 @@ from solarr_parser.types import ParsedRelease
         "line 3: star import",
         "line 4: non-public parser name 'NotPublic'",
         "line 5: private parser module 'solarr_parser.types'",
+        "line 6: private parser module 'solarr_parser.audiobook_parser'",
+        "line 8: non-public parser name 'audiobook_parser._tokenize'",
     )
 
 
@@ -214,13 +234,26 @@ match target.owner:
 
 
 def _import_roots(path: Path) -> frozenset[str]:
+    """The packages a source imports from, its own by relative import aside."""
+
     roots: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             roots.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+        elif isinstance(node, ast.ImportFrom) and node.module is not None and not node.level:
             roots.add(node.module.split(".")[0])
     return frozenset(roots)
+
+
+def test_parser_package_imports_only_the_standard_library() -> None:
+    allowed = sys.stdlib_module_names | {"solarr_parser"}
+    violations = {
+        path.relative_to(PARSER_ROOT).as_posix(): sorted(found)
+        for path in sorted(PARSER_ROOT.rglob("*.py"))
+        if (found := _import_roots(path) - allowed)
+    }
+
+    assert not violations
 
 
 def test_plugin_contract_package_has_no_application_or_framework_dependencies() -> None:
@@ -399,9 +432,9 @@ def test_the_upstream_vocabulary_is_a_leaf_core_can_depend_on() -> None:
 
     assert vocabulary.is_file()
     # Checked as an allow-list of stdlib roots rather than a deny-list, and
-    # relative imports are rejected outright: `from .schema import X` reads as
-    # a root named `schema` to `_import_roots`, so a deny-list would miss the
-    # very import that would close the cycle.
+    # relative imports are rejected outright: `_import_roots` leaves them out, so
+    # it would miss `from .schema import X`, the very import that would close
+    # the cycle.
     assert not [
         node
         for node in ast.walk(ast.parse(vocabulary.read_text()))
@@ -437,21 +470,27 @@ def _imported_names(source: str, package: str) -> tuple[tuple[int, str], ...]:
 
     named: list[tuple[int, str]] = []
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            named.extend((node.lineno, alias.name) for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            parts = package.split(".")
-            base = ".".join(parts[: len(parts) - node.level + 1]) if node.level else ""
-            module = ".".join(part for part in (base, node.module) if part)
-            named.extend((node.lineno, f"{module}.{alias.name}") for alias in node.names)
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            named.extend((node.lineno, name) for name in _names_of(node, package))
     return tuple(named)
 
 
+def _names_of(node: ast.Import | ast.ImportFrom, package: str) -> tuple[str, ...]:
+    if isinstance(node, ast.Import):
+        return tuple(alias.name for alias in node.names)
+    parts = package.split(".")
+    base = ".".join(parts[: len(parts) - node.level + 1]) if node.level else ""
+    module = ".".join(part for part in (base, node.module) if part)
+    return tuple(f"{module}.{alias.name}" for alias in node.names)
+
+
+def _package_of(path: Path) -> str:
+    module = _module_of(path)
+    return module if path.name == "__init__.py" else module.rpartition(".")[0]
+
+
 def _names_imported_by(path: Path) -> tuple[tuple[int, str], ...]:
-    package = _module_of(path)
-    if path.name != "__init__.py":
-        package = package.rpartition(".")[0]
-    return _imported_names(path.read_text(), package)
+    return _imported_names(path.read_text(), _package_of(path))
 
 
 def _compat_import_violations(names: tuple[tuple[int, str], ...]) -> tuple[str, ...]:
@@ -498,11 +537,11 @@ def test_only_the_composition_root_reaches_into_compat_past_the_vocabulary() -> 
     The composition root is the exception, and it is derived rather than listed.
     Mounting the transports onto the app is exactly the job of the outermost
     layer, and what makes a module outermost is that the application does not
-    depend on it: ``api.py`` is imported only by ``cli.py``, and ``cli.py`` by
+    depend on it: ``api/app.py`` is imported only by ``cli.py``, and ``cli.py`` by
     nothing at all, so no import of theirs can be reached from inside compat and
     none of them can close a cycle. A module core depends on fails that test by
     construction, and an allow-list of names cannot go stale because there is
-    none — the day something core imports ``api.py``, it stops being the root
+    none — the day something core imports ``api/app.py``, it stops being the root
     and its compat imports are reported here.
     """
 
@@ -621,7 +660,7 @@ def test_the_emulated_versions_are_the_same_everywhere() -> None:
 def test_media_package_never_imports_host_composition_services() -> None:
     """``solarr.media`` stays a pure seam free of discovery/write/registry cycles."""
 
-    forbidden = ("solarr.discovery", "solarr.library_writes", "solarr.media_types")
+    forbidden = ("solarr.library.discovery", "solarr.library.writes", "solarr.library.media_types")
     media_root = APPLICATION_ROOT / "media"
     violations: dict[str, list[str]] = {}
     for path in sorted(media_root.rglob("*.py")):
@@ -634,3 +673,280 @@ def test_media_package_never_imports_host_composition_services() -> None:
             violations[_relative(path)] = bad
 
     assert not violations
+
+
+# The layout of ADR-0096. A package imports only from a lower layer number.
+LAYERS: Mapping[str, int] = {
+    "quality": 1,
+    "accounts": 1,
+    "media": 2,
+    "files": 3,
+    "policy": 4,
+    "plugins": 5,
+    "system": 6,
+    "acquisition": 7,
+    "imports": 8,
+    "library": 8,
+    "requests": 9,
+    "compat": 9,
+    "api": 10,
+}
+
+ENTRY_POINTS = frozenset({"cli", "server", "tracer"})
+#: Shared modules that import ``solarr.media``, so not for the layers at or below it.
+MEDIA_AWARE = frozenset({"changefeed", "events", "queue"})
+SHARED = MEDIA_AWARE | {
+    "",
+    "_version",
+    "bounded_fetch",
+    "host",
+    "log_text",
+    "managed_paths",
+    "media_kinds",
+    "reserved_paths",
+    "timestamps",
+    "transaction",
+}
+#: What ``storage`` never needs a record or a port from.
+CLOSED_TO_STORAGE = frozenset({"plugins", "imports", "requests", "compat", "api"})
+VOCABULARY = "solarr.compat.vocabulary"
+
+
+@dataclass(frozen=True, slots=True)
+class _Import:
+    line: int
+    name: str
+    deferred: bool
+    """Inside a function, so it does not run when the module is imported."""
+
+
+def _runtime_imports(source: str, package: str) -> tuple[_Import, ...]:
+    """Every import that can run: those for the type checker alone are left out."""
+
+    def under(node: ast.AST, deferred: bool) -> Iterator[_Import]:
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            for name in _names_of(node, package):
+                yield _Import(node.lineno, name, deferred)
+            return
+        children: Collection[ast.AST] = tuple(ast.iter_child_nodes(node))
+        if isinstance(node, ast.If) and ast.unparse(node.test) in {
+            "TYPE_CHECKING",
+            "typing.TYPE_CHECKING",
+        }:
+            children = node.orelse
+        inner = deferred or isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        for child in children:
+            yield from under(child, inner)
+
+    return tuple(under(ast.parse(source), False))
+
+
+def _owner_of(module: str) -> str:
+    """The top-level package or shared module name inside ``solarr``."""
+
+    return module.split(".")[1] if "." in module else ""
+
+
+def _may_import(importer: str, imported: str) -> bool:
+    """Whether ADR-0096 lets one application module import another."""
+
+    source, target = _owner_of(importer), _owner_of(imported)
+    if source == target or source in ENTRY_POINTS:
+        return True
+    if source == "builtins":
+        return False
+    if imported == VOCABULARY:
+        return True
+    if source in MEDIA_AWARE:
+        return target in SHARED or target == "media"
+    if source in SHARED:
+        return target in SHARED - MEDIA_AWARE
+    if source == "storage":
+        return target in SHARED or (target in LAYERS and target not in CLOSED_TO_STORAGE)
+    layer = LAYERS[source]
+    above_media = layer > LAYERS["media"]
+    if target == "storage" or target in MEDIA_AWARE:
+        return above_media
+    return target in SHARED or (target in LAYERS and LAYERS[target] < layer)
+
+
+def _module_named(name: str, modules: Collection[str]) -> str:
+    """The module that answers for a dotted name, or an empty string outside this package."""
+
+    while name and name not in modules:
+        name = name.rpartition(".")[0]
+    return name
+
+
+def _import_cycle(imports: Mapping[str, Collection[str]]) -> tuple[str, ...]:
+    """One cycle in what importing each module runs, or nothing.
+
+    Importing ``solarr.a.b`` first runs ``solarr.a``, so an import from another
+    package depends on that package's ``__init__`` too. A module's own package is
+    already running by then, and re-exporting from it is no cycle.
+    """
+
+    graph: dict[str, set[str]] = {}
+    for module, targets in imports.items():
+        needed = graph.setdefault(module, set())
+        for target in targets:
+            name = target
+            while name:
+                if name in imports and not f"{module}.".startswith(f"{name}."):
+                    needed.add(name)
+                name = name.rpartition(".")[0]
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as error:
+        return tuple(error.args[1])
+    return ()
+
+
+def test_every_application_module_has_a_place_in_the_layout() -> None:
+    placed = set(LAYERS) | set(SHARED) | ENTRY_POINTS | {"storage", "builtins"}
+    modules = {_module_of(path) for path in _application_sources()}
+
+    assert {module for module in modules if _owner_of(module) not in placed} == set()
+
+
+def test_application_packages_import_only_from_lower_layers() -> None:
+    modules = {_module_of(path): path for path in _application_sources()}
+    violations = {
+        _relative(path): found
+        for module, path in modules.items()
+        if (
+            found := tuple(
+                f"line {one.line}: {one.name}"
+                for one in _runtime_imports(path.read_text(), _package_of(path))
+                if (target := _module_named(one.name, modules)) and not _may_import(module, target)
+            )
+        )
+    }
+
+    assert violations == {}
+
+
+def test_the_layer_gate_rejects_each_kind_of_wrong_import() -> None:
+    allowed = (
+        ("solarr.api.app", "solarr.compat.writes"),
+        ("solarr.library.writes", "solarr.acquisition.upgrades"),
+        ("solarr.acquisition.blocklist", "solarr.storage.blocklist"),
+        ("solarr.storage.blocklist", "solarr.acquisition.blocklist"),
+        ("solarr.storage.projection", VOCABULARY),
+        ("solarr.queue", "solarr.media"),
+        ("solarr.cli", "solarr.api.app"),
+    )
+    refused = (
+        ("solarr.system.diagnostics", "solarr.api.app"),
+        ("solarr.imports.manual", "solarr.library.service"),
+        ("solarr.media.tv", "solarr.storage"),
+        ("solarr.accounts.service", "solarr.events"),
+        ("solarr.storage.jobs", "solarr.plugins.registry"),
+        ("solarr.storage.projection", "solarr.compat.kernel"),
+        ("solarr.transaction", "solarr.storage"),
+        ("solarr.transaction", "solarr.events"),
+        ("solarr.media_kinds", "solarr.media"),
+        ("solarr.builtins.tmdb", VOCABULARY),
+        ("solarr.library.service", "solarr.cli"),
+        ("solarr.library.service", "solarr.builtins.tmdb"),
+    )
+
+    # A name that no longer has a place would be refused for that reason alone.
+    placed = set(LAYERS) | SHARED | ENTRY_POINTS | {"storage", "builtins"}
+    assert {_owner_of(name) for pair in allowed + refused for name in pair} <= placed
+    assert [pair for pair in allowed if not _may_import(*pair)] == []
+    assert [pair for pair in refused if _may_import(*pair)] == []
+
+
+def test_no_application_modules_import_each_other_in_a_cycle() -> None:
+    modules = {_module_of(path): path for path in _application_sources()}
+    imports = {
+        module: {
+            _module_named(one.name, modules)
+            for one in _runtime_imports(path.read_text(), _package_of(path))
+            if not one.deferred
+        }
+        for module, path in modules.items()
+    }
+
+    assert _import_cycle(imports) == ()
+
+
+def test_packages_do_not_reexport_their_modules() -> None:
+    """A re-export makes importing one module of a package load all of them (ADR-0096)."""
+
+    keeps_exports = {"__init__.py", "host/__init__.py", "media/__init__.py"}
+    importing = {
+        _relative(path)
+        for path in _application_sources()
+        if path.name == "__init__.py" and _runtime_imports(path.read_text(), _package_of(path))
+    }
+
+    assert importing == keeps_exports
+
+
+def test_the_cycle_gate_counts_another_packages_init_but_not_its_own() -> None:
+    reexporting = {"a": ["a.one"], "a.one": [], "a.two": ["b.leaf"], "b": [], "b.leaf": []}
+
+    assert _import_cycle(reexporting) == ()
+    assert _import_cycle({**reexporting, "a.one": ["a.two"], "b.leaf": ["a.one"]}) != ()
+    # b.leaf needs nothing of a, but importing it runs b, which does.
+    assert _import_cycle({**reexporting, "a.one": ["b.leaf"], "b": ["a.one"]}) != ()
+
+
+def test_api_subjects_do_not_import_another_subjects_routes() -> None:
+    """A native API subject may share models or payloads, never another's routes (ADR-0096)."""
+
+    api_root = APPLICATION_ROOT / "api"
+    infrastructure = frozenset(
+        {"app", "contract", "http", "kernel", "lifespan", "notifications", "services", "shared"}
+    )
+    route_modules = {
+        _module_of(path)
+        for path in api_root.rglob("*.py")
+        if path.name != "__init__.py"
+        and (
+            path.name == "routes.py"
+            or (path.parent == api_root and path.stem not in infrastructure)
+        )
+    }
+    assert route_modules
+
+    violations: dict[str, list[str]] = {}
+    for path in sorted(api_root.rglob("*.py")):
+        module = _module_of(path)
+        rel = path.relative_to(api_root)
+        if rel.parts[0].removesuffix(".py") in infrastructure or path.name == "__init__.py":
+            continue
+        bad = [
+            f"line {one.line}: {one.name}"
+            for one in _runtime_imports(path.read_text(), _package_of(path))
+            if (target := _module_named(one.name, route_modules)) and target != module
+        ]
+        if bad:
+            violations[_relative(path)] = bad
+
+    assert violations == {}
+
+
+def test_the_import_reader_separates_what_runs_at_import() -> None:
+    source = """
+from typing import TYPE_CHECKING
+from .near import one
+if TYPE_CHECKING:
+    from solarr.types_only import two
+else:
+    from solarr.otherwise import three
+def late():
+    from solarr.late import four
+class Body:
+    import solarr.body
+"""
+
+    assert [(one.name, one.deferred) for one in _runtime_imports(source, "solarr.pkg")] == [
+        ("typing.TYPE_CHECKING", False),
+        ("solarr.pkg.near.one", False),
+        ("solarr.otherwise.three", False),
+        ("solarr.late.four", True),
+        ("solarr.body", False),
+    ]

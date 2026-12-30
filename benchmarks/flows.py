@@ -201,8 +201,8 @@ def started(
 
     from fastapi.testclient import TestClient
 
-    from solarr.accounts import InitialAdmin
-    from solarr.api import create_app
+    from solarr.accounts.service import InitialAdmin
+    from solarr.api.app import create_app
 
     with _serve_collection():
         app = create_app(

@@ -9,10 +9,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.acquisition import AcquisitionState
+from solarr.acquisition.service import AcquisitionState
 from solarr.compat.import_events import CompatImportEvents
 from solarr.events import ImportCompleted
-from solarr.notifications import NotifierService
+from solarr.plugins.notifications import NotifierService
 from solarr_plugin_api import (
     ImportNotificationPayload,
     NotificationEvent,

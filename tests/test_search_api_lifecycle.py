@@ -10,18 +10,18 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.jobs import JobState
-from solarr.media import LibraryTarget
-from solarr.queue import AcquisitionRecord
-from solarr.routes.kernel import Runtime
-from solarr.search_operations import (
+from solarr.acquisition.search_operations import (
     SearchBusyError,
     SearchOperation,
     SearchOutcome,
     SearchPhase,
     SearchTerminalError,
 )
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.media import LibraryTarget
+from solarr.queue import AcquisitionRecord
+from solarr.system.jobs import JobState
 
 HEADERS = {"X-Api-Key": "api-secret"}
 

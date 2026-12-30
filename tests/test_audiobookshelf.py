@@ -17,10 +17,11 @@ import pytest
 
 from solarr.builtins import _audiobookshelf
 from solarr.host import WriteCoordinator
-from solarr.media_servers import MediaServerService
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import ConfigurationError, PluginRegistry, discover_media_servers
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.media_servers import MediaServerService
+from solarr.plugins.registry import ConfigurationError, PluginRegistry, discover_media_servers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     ActivityTarget,
     MediaServer,
@@ -628,7 +629,7 @@ def test_a_refused_number_is_logged_with_its_field_and_row(
     world.progress["root"] = [unnamed if place == "unnamed" else named]
     world.sessions = [session]
 
-    with caplog.at_level(logging.INFO, logger="solarr.media_servers"):
+    with caplog.at_level(logging.INFO, logger="solarr.plugins.media_servers"):
         _snapshot_through_the_host(tmp_path, url)
 
     assert f"invalid number: {name} of {where}" in caplog.text

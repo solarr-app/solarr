@@ -5,9 +5,7 @@ calls each resource, and which projection a given kind of library record earns
 all live in :mod:`solarr.compat.vocabulary`, because they are upstream's facts
 rather than storage's (ADR-0018 Decision 5). That module imports nothing, which
 is what lets this one depend on it without closing a cycle back through the
-compatibility surfaces. ``solarr.storage`` re-exports the pieces a compatibility
-mapper needs so it can name a surface and a resource without reaching into a
-storage module.
+compatibility surfaces.
 
 The native-key spelling *is* storage's own and stays here: it is how a library
 record is addressed in this database, and upstream has no opinion about it.
@@ -39,7 +37,7 @@ from solarr.compat.vocabulary import (
     CompatProjection,
     validated,
 )
-from solarr.quality import VIDEO_DOMAIN
+from solarr.quality.definitions import VIDEO_DOMAIN
 from solarr.transaction import store_session
 
 from .schema import CompatResourceRow

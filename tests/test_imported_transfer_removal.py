@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.events import AcquisitionUpdated, EventBus
-from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
 

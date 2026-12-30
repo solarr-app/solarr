@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from tools import prod_snapshot
 
-from solarr.storage import migrate
+from solarr.storage.database import migrate
 
 
 def _seed(database: Path) -> None:

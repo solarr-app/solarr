@@ -14,14 +14,16 @@ from typing import cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.files import ItemFile
-from solarr.indexers import IndexerService
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.plugins.indexers import IndexerService
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
-from solarr.routes.kernel import Runtime
-from solarr.storage import AcquisitionStore, RootFolder, create_library_engine
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine
+from solarr.storage.folders import RootFolder
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult, Release
 
 from . import test_audiobook_host as host

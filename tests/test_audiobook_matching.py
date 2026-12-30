@@ -10,8 +10,9 @@ from typing import cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.availability import AvailabilityGate
+from solarr.acquisition.availability import AvailabilityGate
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import (
     AudiobookEdition,
     AudiobookModule,
@@ -24,7 +25,6 @@ from solarr.media import (
     MovieModule,
     MovieRecord,
 )
-from solarr.routes.kernel import Runtime
 from solarr_plugin_api import Release
 
 from . import test_audiobook_host as host
@@ -664,6 +664,105 @@ def test_a_different_title_is_not_found_by_its_number(title: str, name: str) -> 
     assert _discovered(module, release) == []
     claim = _scoped(module, release)
     assert claim is None or _refusal(module, release) is not None
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Station Eleven", "Station [11 CD MP3]"),
+        ("Station Eleven", "Station 11 CD MP3"),
+        ("Station Eleven", "Station 11-CD MP3"),
+        ("Station Eleven", "Station 11-12 CD MP3"),
+        ("Station Eleven", "Station 11 CDs MP3"),
+        ("Station Eleven", "Station [11 CD 64 kbps MP3]"),
+        ("Station Eleven", "Station [11 MB M4B]"),
+        ("Station Eleven", "Station 11 MB M4B"),
+        ("Station Eleven", "Station [11 Hours Freeleech] M4B"),
+        ("Station Eleven", "Station [11-12 hours] M4B"),
+        ("Station Eleven", "Station [11 - 12 hours] M4B"),
+        ("Station Eleven", "Station [11 hours] [10 hrs 40 min] M4B"),
+        ("Station Eleven", "Station 11-12 hrs 30 min M4B"),
+        ("Station Ten", "Station [10.25 GB] M4B"),
+        ("Station Ten", "Station [10,5 hours] M4B"),
+        ("Station One", "Station 1,024 MB M4B"),
+        ("Station XI", "Station [11 CD MP3]"),
+        ("Station Eleven", "Station [11 MP3 CD]"),
+        ("Station Eleven", "Station [11 Unabridged CD]"),
+        ("Station Eleven", "Station [11+ CD MP3]"),
+        ("Station Eleven", "Station [11.25 hrs] M4B"),
+        ("Station Eleven", "Station [11:30 hours] M4B"),
+        ("Station Eleven", "Station [11/12 hours] M4B"),
+        ("Station Five", "Station [5-12 hours] M4B"),
+        ("Nintendo Sixty-Four", "Nintendo [64 VBR MP3]"),
+        ("Nintendo Sixty-Four", "Nintendo [64/128 kbps MP3]"),
+        ("The Jungle Book Two", "The Jungle Book [2 CD MP3]"),
+        ("The Jungle Book 2", "The Jungle Book [2 MB M4B]"),
+        # Written with the same digits, but in a bracket of their own or measured.
+        ("Station 11", "Station 11 MB M4B"),
+        ("Nintendo 64", "Nintendo 64 kbps MP3"),
+        ("Station 11", "Station [11 CD MP3]"),
+        ("Station 11", "Station [11-12 hours] M4B"),
+        ("Nintendo Sixty-Four", "Nintendo [64 kbps] MP3"),
+        ("Nintendo Sixty-Four", "Nintendo 64 kbps MP3"),
+        ("Nintendo Sixty-Four", "Nintendo [64-kbps] MP3"),
+        ("Nintendo Sixty-Four", "Nintendo 64-128 kbps MP3"),
+        ("Nintendo 64", "Nintendo [64 kbps] MP3"),
+    ],
+)
+def test_a_measured_number_does_not_complete_a_title(title: str, name: str) -> None:
+    release = f"Frank Herbert - {name}"
+    module = _module(_book(title=title))
+
+    assert _discovered(module, release) == []
+    assert _scoped(module, release) is None
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Station Eleven", "Station 11 [10h 5m]"),
+        ("Station Eleven", "Station 11 [CD MP3]"),
+        ("Station Eleven", "Station 11 - CD MP3"),
+        ("Station Eleven", "Station (11) MP3"),
+        ("Station Eleven", "Station (11, Unabridged) MP3"),
+        ("Station Eleven", "Station (11 Unabridged) MP3"),
+        ("Station Eleven", "Station [11 64kbps] MP3"),
+        ("Station Eleven", "[Station 11 MP3]"),
+        ("Station Eleven", "Station Eleven CD MP3"),
+        ("Station Eleven", "Station 11 (2014) [M4B 64 kbps]"),
+        ("Station 11", "Station 11 CD MP3"),
+        ("Station, Book 11", "Station Book 11 CD MP3"),
+        ("Station XI", "Station Book 11 CD MP3"),
+        ("Station, Part Two", "Station Part 2 CD MP3"),
+        ("Slaughterhouse-Five", "Slaughterhouse 5 MP3"),
+        ("Room Twenty-One", "Room 21 64kbps"),
+        ("Room Twenty-One", "Room 21 64 kbps MP3"),
+        ("Room Twenty-One", "Room 21 - 64 kbps MP3"),
+        ("Room Twenty-One", "Room.21.64.kbps.MP3"),
+        ("Room Twenty-One", "Room 21-64 kbps MP3"),
+        ("Room Twenty-One", "Room 21-350 MB M4B"),
+        ("Room Twenty-One", "Room 21 VBR MP3"),
+        ("Nintendo 64", "Nintendo 64 64 kbps MP3"),
+        ("Slaughterhouse 5", "Slaughterhouse.5.96.MB.MP3"),
+        ("The Jungle Book Two", "The Jungle Book 2 MP3"),
+        ("Twenty-Four Hours", "[24 Hours] M4B"),
+        ("Twenty-Four Hours", "[24 Hours] [64 kbps MP3]"),
+        ("Station Eleven", "Station [11 CD MP3] B002V1OF70"),
+    ],
+)
+def test_a_number_beside_a_measure_still_completes_a_title(title: str, name: str) -> None:
+    release = f"Frank Herbert - {name}"
+    module = _module(_book(title=title, asin="B002V1OF70" if "B002" in name else None))
+
+    assert _discovered(module, release) == ["dune"]
+    assert _refusal(module, release) is None
+
+
+def test_a_measured_number_leaves_a_release_to_the_shorter_title() -> None:
+    module = _module(_book(title="Station Eleven"), _book("short", "Station"))
+
+    for measure in ("[11 hours]", "[11 MB M4B]", "[11 Hours Freeleech]"):
+        assert _discovered(module, f"Frank Herbert - Station {measure} MP3") == ["short"]
 
 
 def test_a_title_as_written_wins_over_one_that_fits_by_number() -> None:
@@ -1318,3 +1417,14 @@ def test_a_number_does_not_choose_between_books_of_two_stated_authors() -> None:
     assert _offered(
         _module(one, chosen), "The Chosen 1 [M4B]", key="one", author="Ann Lee, Bob Ray"
     ) == (None, "the library has another book whose title fits the name as well")
+
+
+def test_the_books_asin_also_settles_a_number_in_a_stated_title() -> None:
+    module = _module(_book(title="Station Eleven", asin="B002V1OF70"))
+    name = "Frank Herbert - Station 11 CD MP3"
+
+    assert _offered(module, f"{name} B002V1OF70", title="Station 11 CD MP3") == (None, None)
+    assert _offered(module, "Frank Herbert - Station Eleven MP3", title="Station 11 CD MP3") == (
+        None,
+        "the indexer calls it Station 11 CD MP3",
+    )

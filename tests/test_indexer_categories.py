@@ -21,7 +21,7 @@ import pytest
 from solarr.builtins._newznab import NewznabIndexer
 from solarr.compat.indexers import _translate  # pyright: ignore[reportPrivateUsage]
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TvModule, TvRecord
-from solarr.storage import migrate
+from solarr.storage.database import migrate
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import (
     SEARCH_KIND_ANIME,

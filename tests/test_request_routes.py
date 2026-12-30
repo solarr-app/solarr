@@ -13,7 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from solarr.accounts import RequestAllowance
+from solarr.accounts.service import RequestAllowance
 from solarr_plugin_api import (
     MetadataCandidate,
     MetadataCredit,

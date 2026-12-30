@@ -17,10 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TvRecord
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr_parser import InterpretationShape
 
 from .test_acquisition import Pipeline, _build_pipeline

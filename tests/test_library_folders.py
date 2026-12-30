@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from solarr.cli import main
-from solarr.library_folders import library_umask, make_folders
+from solarr.files.library_folders import library_umask, make_folders
 
 
 @pytest.fixture(autouse=True)

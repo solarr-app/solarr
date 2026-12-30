@@ -168,7 +168,7 @@ class _Counted:
 def _stamp(value: datetime | None) -> str:
     """One instant in the shape every recorded body carries, or ``""``.
 
-    Not ``native.format_instant`` under another name, though the two agree on
+    Not ``timestamps.format_instant`` under another name, though the two agree on
     every aware-UTC value: this one formats the clock it is handed, so a value
     carrying another offset — or none — is rendered as-is with a ``Z`` on it,
     where the native one converts first. Both callers here read from

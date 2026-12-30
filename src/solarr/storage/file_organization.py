@@ -12,7 +12,8 @@ from uuid import uuid4
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
-from solarr.file_organization import (
+from solarr.files.records import header_of
+from solarr.library.file_organization import (
     EntryPhase,
     EntryStatus,
     FileIdentity,
@@ -22,9 +23,8 @@ from solarr.file_organization import (
     OrganizationEntry,
     OrganizationOperation,
 )
-from solarr.files import header_of
-from solarr.jobs import JobState
 from solarr.media import LibraryTarget
+from solarr.system.jobs import JobState
 from solarr.transaction import store_session
 
 from .files import holds_path, read_parts

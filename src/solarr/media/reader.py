@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Protocol, runtime_checkable
 
-from solarr.quality import VIDEO_DOMAIN, QualityRegistry
+from solarr.quality.definitions import VIDEO_DOMAIN, QualityRegistry
 from solarr_parser import (
     Language,
     ParsedRelease,

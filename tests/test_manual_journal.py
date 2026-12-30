@@ -18,15 +18,15 @@ from typing import Any, cast, override
 
 import pytest
 
-from solarr import import_publication
-from solarr.acquisition_contract import TransferLifecycle
+from solarr.acquisition.contract import TransferLifecycle
 from solarr.events import EventBus, ItemFileChanged
+from solarr.files import publication as import_publication
+from solarr.files.publication import ImportPublisher, PublicationRefusedError
 from solarr.host import WriteCoordinator
-from solarr.import_publication import ImportPublisher, PublicationRefusedError
+from solarr.imports.unit import UnitImports, UnitPlan, unfinished_import, waiting
 from solarr.queue import AcquisitionState, ImportUnfinishedError
-from solarr.storage import JournalEntry, ManualInventory, database
-from solarr.storage.import_journal import ImportJournalConflictError
-from solarr.unit_import import UnitImports, UnitPlan, unfinished_import, waiting
+from solarr.storage import database
+from solarr.storage.import_journal import ImportJournalConflictError, JournalEntry, ManualInventory
 from solarr_parser import Revision
 
 from .conftest import downgrade_to

@@ -27,9 +27,9 @@ import pytest
 from sqlalchemy import Engine
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.blocklist import BlocklistEntry, ReleaseIdentity
-from solarr.files import ItemFile
+from solarr.acquisition.blocklist import BlocklistEntry, ReleaseIdentity
+from solarr.api.app import create_app
+from solarr.files.records import ItemFile
 from solarr.media import (
     EpisodeRecord,
     LibraryTarget,
@@ -38,19 +38,14 @@ from solarr.media import (
     MovieRecord,
     TvRecord,
 )
-from solarr.quality import QualityGroup, QualityProfile
-from solarr.storage import (
-    BlocklistStore,
-    CleanupStore,
-    CompatResourceStore,
-    ItemFileStore,
-    LibraryStore,
-    QualityProfileStore,
-    StoredTargetMetadata,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.quality.definitions import QualityGroup, QualityProfile
+from solarr.storage.blocklist import BlocklistStore
+from solarr.storage.cleanup import CleanupStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.projection import CompatResourceStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataKind
 

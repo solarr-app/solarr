@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
-from solarr.media_info import (
+from solarr.media.info import (
     AudioTrack,
     MediaFacts,
     SubtitleTrack,

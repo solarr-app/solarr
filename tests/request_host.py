@@ -14,25 +14,25 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from solarr.accounts import RequestAllowance
-from solarr.api import create_app
-from solarr.artwork import Fetch, urlopen_artwork
-from solarr.files import ItemFile, ItemFilePart
+from solarr.accounts.service import RequestAllowance
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
+from solarr.files.records import ItemFile, ItemFilePart
+from solarr.library.artwork import Fetch, urlopen_artwork
 from solarr.media import (
     LibraryTarget,
 )
 from solarr.media.presentation import presented_items
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,
     discover_metadata_providers,
 )
-from solarr.routes.kernel import Runtime
-from solarr.storage import create_library_engine
+from solarr.requests.service import RequestRefused
+from solarr.storage.database import create_library_engine
 from solarr.storage.requests import RequestStore, TitleRequest
-from solarr.title_requests import RequestRefused
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     EpisodeMetadata,

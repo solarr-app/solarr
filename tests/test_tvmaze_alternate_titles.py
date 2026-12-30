@@ -13,7 +13,7 @@ import pytest
 
 from solarr.builtins._tvmaze import TvmazeMetadataProvider
 from solarr.host import WriteCoordinator
-from solarr.library_writes import LibraryWriteService, NativeCheck, ResultCheck
+from solarr.library.writes import LibraryWriteService, NativeCheck, ResultCheck
 from solarr.media import (
     ClaimCoordinator,
     LibraryTarget,
@@ -23,15 +23,10 @@ from solarr.media import (
     TvRecord,
     with_edited_aliases,
 )
-from solarr.profiles import DEFAULT_PROFILE
-from solarr.storage import (
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.policy.profiles import DEFAULT_PROFILE
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataLookup, MetadataResult
 
 from .conftest import QuietHandler, serve

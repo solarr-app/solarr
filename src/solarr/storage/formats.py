@@ -9,7 +9,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, Engine, delete, select
 from sqlalchemy.orm import Session
 
-from solarr.formats import CustomFormat, Specification, SpecificationKind, specification
+from solarr.policy.formats import CustomFormat, Specification, SpecificationKind, specification
 from solarr.transaction import store_session
 
 from .projection import (

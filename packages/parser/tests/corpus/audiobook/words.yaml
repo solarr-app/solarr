@@ -1,0 +1,32 @@
+source:
+  project: solarr
+check: words
+groups:
+  words:
+    note: Text split and folded as a release name's words are.
+    cases:
+    - text: The Hobbit, or There and Back Again
+      words: [the, hobbit, or, there, and, back, again]
+      initials: []
+    - text: J.R.R. Tolkien
+      words: [jrr, tolkien]
+      initials: [jrr]
+    - text: J R R Tolkien
+      words: [jrr, tolkien]
+      initials: [jrr]
+    - text: JRR Tolkien
+      words: [jrr, tolkien]
+      initials: []
+    - text: Philosopher's Stone
+      words: [philosophers, stone]
+      initials: []
+    - text: ''
+      words: []
+      initials: []
+  written:
+    note: How each word is written, and what stands between it and the word before.
+    cases:
+    - text: Dune-Messiah [M4B]
+      words: [dune, messiah, m4b]
+      written: [Dune, Messiah, M4B]
+      gaps: ['', '-', ' [']

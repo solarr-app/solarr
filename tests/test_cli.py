@@ -19,9 +19,9 @@ from urllib.request import Request
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.media import ClaimCoordinator
-from solarr.storage import LibraryStore
+from solarr.storage.database import LibraryStore
 from solarr_cli import CliUsageError, server
 from solarr_cli.server import http_json
 

@@ -11,7 +11,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from solarr.host import WriteCoordinator
-from solarr.storage import CompatibilityTag, CompatibilityTagStore, TagStore
+from solarr.storage.tags import CompatibilityTag, CompatibilityTagStore, TagStore
 
 from .kernel import SURFACES, Authenticate, UpstreamError, answer, bare, document, guarded
 

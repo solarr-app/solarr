@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, event
 
-from solarr.files import ItemFile
+from solarr.files.records import ItemFile
 from solarr.media import (
     AudiobookEdition,
     AudiobookRecord,
@@ -28,16 +28,14 @@ from solarr.media import (
     TitleAlias,
     TvRecord,
 )
-from solarr.storage import (
-    ItemFileStore,
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import (
     ItemMonitoring,
     ItemMonitoringStore,
-    LibraryStore,
     TargetDetails,
     TargetDetailStore,
-    create_library_engine,
-    migrate,
 )
+from solarr.storage.files import ItemFileStore
 from solarr.storage.generation import PATCH_LIMIT
 from solarr.transaction import write_scope
 from solarr_parser import Revision
@@ -230,7 +228,7 @@ def _fresh(database: Path) -> tuple[object, ...]:
 def host(tmp_path: Path) -> Iterator[_Host]:
     from datetime import UTC, datetime
 
-    from solarr.storage import StoredTargetMetadata, TargetMetadataStore
+    from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
     from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult
 
     database = tmp_path / "library.db"

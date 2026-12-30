@@ -20,23 +20,23 @@ import pytest
 from anyio import to_thread
 from sqlalchemy import Engine, event
 
-from solarr.accounts import RequestAllowance
-from solarr.artwork import Artwork
-from solarr.library import LibraryDetailService
+from solarr.accounts.service import RequestAllowance
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.library.artwork import Artwork
+from solarr.library.media_types import MediaTypeRegistry
+from solarr.library.service import LibraryDetailService
 from solarr.media import AudiobookEdition, LibraryTarget, MediaItem
 from solarr.media.movie import MovieModule
-from solarr.media_types import MediaTypeRegistry
-from solarr.request_browsing import (
+from solarr.requests.browsing import (
     POSTER_LOOKUPS,
     FoundTitle,
     RequestableTitle,
     RequestBrowser,
     SourceUnavailable,
 )
-from solarr.request_status import Holding
+from solarr.requests.status import Holding
 from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.requests import NewRequest, TitleRequest
-from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
     MetadataCandidate,
     MetadataIdentifier,
@@ -478,7 +478,7 @@ def test_a_type_switched_off_hides_its_requested_titles(host: Host) -> None:
 
 
 def test_a_failing_source_says_nothing_of_why(host: Host, caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, "solarr.request_browsing")
+    caplog.set_level(logging.INFO, "solarr.requests.browsing")
     user, _ = host.person()
     film = a_film()
     known(film)
@@ -496,7 +496,7 @@ def test_a_failing_source_says_nothing_of_why(host: Host, caplog: pytest.LogCapt
     assert not any("abc123" in text for text in refusals)
     assert search.value.__cause__ is None and search.value.__suppress_context__
     assert any(
-        "abc123" in record.getMessage() and record.name == "solarr.request_browsing"
+        "abc123" in record.getMessage() and record.name == "solarr.requests.browsing"
         for record in caplog.records
     )
 
@@ -693,7 +693,7 @@ def test_a_remembered_poster_still_needs_permission(host: Host) -> None:
 def test_only_so_many_poster_addresses_are_remembered(
     host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("solarr.request_browsing.POSTERS_HELD", 1)
+    monkeypatch.setattr("solarr.requests.browsing.POSTERS_HELD", 1)
     SOURCE.candidates = [_listed(1), _listed(2)]
     user, _ = host.person()
     _browser(host).search(user, "movie", "film")
@@ -730,7 +730,7 @@ def test_a_hanging_source_leaves_the_shared_threads_alone(host: Host) -> None:
 def test_the_request_side_artwork_is_bounded(
     tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("solarr.api.BROWSED_ARTWORK_BYTES", 0)
+    monkeypatch.setattr("solarr.api.services.BROWSED_ARTWORK_BYTES", 0)
     with browsing(tmp_path, monkeypatch) as host:
         known(a_film(images=(POSTER,)))
         user, _ = host.person()

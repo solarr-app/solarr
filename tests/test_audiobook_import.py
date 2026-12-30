@@ -19,23 +19,24 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr import acquisition_import, import_publication
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.builtins._sabnzbd import _contents
-from solarr.download_clients import DownloadClientService
-from solarr.files import ItemFile, ItemFilePart, header_of
+from solarr.files import publication as import_publication
+from solarr.files.records import ItemFile, ItemFilePart, header_of
+from solarr.imports import placement as acquisition_import
+from solarr.imports.unit import UnitImports, UnitPlan
+from solarr.library.media_analysis import MediaAnalysisService
 from solarr.media import LibraryTarget, MediaItem
 from solarr.media.audiobook import AudiobookModule
-from solarr.media_analysis import MediaAnalysisService
-from solarr.media_info import AudioTrack, MediaFacts, UnreadableVideo
-from solarr.plugins import HostPlugins, discover_indexers
-from solarr.quality import QualityGroup, QualityProfile
+from solarr.media.info import AudioTrack, MediaFacts, UnreadableVideo
+from solarr.plugins.download_clients import DownloadClientService
+from solarr.plugins.registry import HostPlugins, discover_indexers
+from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
-from solarr.storage import RootFolder
+from solarr.storage.folders import RootFolder
 from solarr.storage.schema import AcquisitionItemRow
 from solarr.transaction import store_session
-from solarr.unit_import import UnitImports, UnitPlan
 from solarr_plugin_api import (
     DownloadState,
     MetadataCredit,

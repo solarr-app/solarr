@@ -12,11 +12,13 @@ import pytest
 from sqlalchemy import Engine
 
 from solarr.host import WriteCoordinator
-from solarr.library_writes import LibraryWriteService
+from solarr.library.writes import LibraryWriteService
 from solarr.media import AudiobookEdition, LibraryTarget, MediaItem, MovieEdition, MovieRecord
-from solarr.quality import DEFAULT_AUDIOBOOK_PROFILE, DEFAULT_PROFILE
-from solarr.request_identity import CannotTell, HeldTitleFinder
-from solarr.storage import LibraryStore, QualityProfileStore, TargetMetadataStore
+from solarr.quality.definitions import DEFAULT_AUDIOBOOK_PROFILE, DEFAULT_PROFILE
+from solarr.requests.identity import CannotTell, HeldTitleFinder
+from solarr.storage.database import LibraryStore
+from solarr.storage.metadata import TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult
 from tests.test_library_writes import _audiobook_result, _engine, _series
 

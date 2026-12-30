@@ -1,6 +1,6 @@
 """Runs every Solarr regression fixture in ``regressions/``.
 
-The fixtures are language-neutral and state one of five contracts, named by
+The fixtures are language-neutral and state one of six contracts, named by
 their ``assertion`` key and documented in ``regressions/README.md``. A new
 fixture file is picked up here without new test code.
 """
@@ -114,12 +114,51 @@ def _assert_subtitles(case: Case) -> None:
         assert release.languages == tuple(sp.Language(language) for language in case["languages"])
 
 
+def _states(found: dict[str, object], expected: dict[str, object]) -> None:
+    assert {key: found[key] for key in expected} == expected
+
+
+def _assert_kinds(case: Case) -> None:
+    name, context = case["postTitle"], _context(case)
+    episode = sp.tv_parser.parse(name, context=context)
+    film = sp.movie_parser.parse(name, context=context)
+    if "tvCandidates" in case:
+        assert len(sp.tv_parser.parse_candidates(name, context=context)) == case["tvCandidates"]
+    if "tv" in case and case["tv"] is None:
+        assert episode is None
+    elif "tv" in case:
+        assert episode is not None
+        _states(
+            {
+                "title": episode.title,
+                "seasonNumbers": list(episode.episodes.seasons),
+                "episodeNumbers": list(episode.episodes.numbers),
+                "absoluteEpisodeNumbers": list(episode.episodes.absolute_numbers),
+            },
+            case["tv"],
+        )
+    if "movie" in case and case["movie"] is None:
+        assert film is None
+    elif "movie" in case:
+        assert film is not None
+        _states(
+            {
+                "title": film.title,
+                "year": film.year,
+                "edition": film.edition,
+                "tmdbId": film.tmdb_id,
+            },
+            case["movie"],
+        )
+
+
 _ASSERTIONS: dict[str, Callable[[Case], None]] = {
     "primary": _assert_primary,
     "movie": _assert_movie,
     "reading": _assert_reading,
     "candidate-titles": _assert_candidate_titles,
     "subtitles": _assert_subtitles,
+    "kinds": _assert_kinds,
 }
 
 

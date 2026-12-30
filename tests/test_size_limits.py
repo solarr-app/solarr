@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import tests.discovery_provider
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.definitions import size_table
 from solarr.compat.qualities import definition_ids
 from solarr.media import (
@@ -29,8 +29,8 @@ from solarr.media import (
     TvModule,
     TvRecord,
 )
-from solarr.quality import QualityRegistry
-from solarr.sizes import MEGABYTE, SIZE_STEP, SizeLimit, check_size, size_rank
+from solarr.quality.definitions import QualityRegistry
+from solarr.quality.sizes import MEGABYTE, SIZE_STEP, SizeLimit, check_size, size_rank
 from solarr_plugin_api import EpisodeMetadata, MetadataIdentifier, MetadataKind, MetadataResult
 
 from .conftest import pipeline_plugins

@@ -13,15 +13,16 @@ from typing import ClassVar, cast
 import pytest
 
 from solarr.host import WriteCoordinator
-from solarr.notifications import NotifierService
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.notifications import NotifierService
+from solarr.plugins.registry import (
     ActivationError,
     ConfigurationError,
     PluginRegistry,
     discover_notifiers,
 )
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     NOTIFIER_KIND,
     ConfigField,
@@ -621,7 +622,7 @@ def test_lifecycle_broadcast_and_failure_containment(
         )
     )
 
-    with caplog.at_level(logging.WARNING, logger="solarr.notifications"):
+    with caplog.at_level(logging.WARNING, logger="solarr.plugins.notifications"):
         assert service.broadcast(_event("radarr")) == ("webhook",)
     # The failed notifier is named in the line itself.
     assert [record.getMessage() for record in caplog.records] == [

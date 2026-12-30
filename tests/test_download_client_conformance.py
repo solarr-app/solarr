@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from solarr.plugins import discover_download_clients
+from solarr.plugins.registry import discover_download_clients
 from solarr_plugin_api import (
     DownloadClient,
     DownloadHandle,

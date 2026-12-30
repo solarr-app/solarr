@@ -16,10 +16,16 @@ from typing import cast, override
 import pytest
 
 from solarr import cli
-from solarr.managed_plugins.commands import _explained
-from solarr.managed_plugins.compatibility import stranded
-from solarr.managed_plugins.installer import ProvidedPlugin
-from solarr.managed_plugins.records import (
+from solarr.plugins.channel import (
+    ChannelLimits,
+    Generation,
+    PluginUnavailable,
+    ProcessPluginChannel,
+)
+from solarr.plugins.managed.commands import _explained
+from solarr.plugins.managed.compatibility import stranded
+from solarr.plugins.managed.installer import ProvidedPlugin
+from solarr.plugins.managed.records import (
     LIST_NAME,
     ManagedPlugin,
     locked,
@@ -27,9 +33,8 @@ from solarr.managed_plugins.records import (
     site,
     write_list,
 )
-from solarr.managed_plugins.startup import PreparedFolders, prepare
-from solarr.plugin_channel import ChannelLimits, Generation, PluginUnavailable, ProcessPluginChannel
-from solarr.plugins import discover_notifiers
+from solarr.plugins.managed.startup import PreparedFolders, prepare
+from solarr.plugins.registry import discover_notifiers
 from solarr_cli import CliUsageError
 from solarr_plugin_api import NOTIFIER_KIND, ConfigField, PluginManifest, ProbeResult
 from tests.conftest import run_cli
@@ -457,7 +462,7 @@ def test_serve_refuses_a_relative_plugin_folder(
     def started(*_: object, **__: object) -> None:
         raise AssertionError("the host started")
 
-    monkeypatch.setattr("solarr.api.create_app", started)
+    monkeypatch.setattr("solarr.api.app.create_app", started)
 
     result = run_cli(
         "--database",
@@ -1227,7 +1232,7 @@ def test_check_builds_a_needed_sibling_that_the_next_start_uses_without_building
     def built(*_: object, **__: object) -> None:
         raise AssertionError("the start built the plugin again")
 
-    monkeypatch.setattr("solarr.managed_plugins.startup.rebuild", built)
+    monkeypatch.setattr("solarr.plugins.managed.startup.rebuild", built)
     prepared = prepare(root, environment=environment)
 
     assert prepared == PreparedFolders((sibling / "site",), ())

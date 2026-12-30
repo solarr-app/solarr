@@ -11,9 +11,10 @@ from typing import cast
 
 import pytest
 
-from solarr.acquisition_contract import HostMediaModule
-from solarr.discovery import KindBinding, MetadataAdd
-from solarr.library_writes import RefreshOutcome
+from solarr.acquisition.contract import HostMediaModule
+from solarr.library.discovery import KindBinding, MetadataAdd
+from solarr.library.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
+from solarr.library.writes import RefreshOutcome
 from solarr.media import (
     DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
@@ -22,8 +23,7 @@ from solarr.media import (
     MovieModule,
     TvModule,
 )
-from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
-from solarr.storage import LibraryStore, migrate
+from solarr.storage.database import LibraryStore, migrate
 from solarr_plugin_api import MetadataKind, MetadataResult
 
 
@@ -190,10 +190,10 @@ def test_importing_discovery_and_media_types_has_no_circular_import() -> None:
             sys.executable,
             "-c",
             (
-                "import solarr.discovery; "
-                "import solarr.library_writes; "
-                "import solarr.media_types; "
-                "assert hasattr(solarr.media_types, 'MediaTypeRegistry')"
+                "import solarr.library.discovery; "
+                "import solarr.library.writes; "
+                "import solarr.library.media_types; "
+                "assert hasattr(solarr.library.media_types, 'MediaTypeRegistry')"
             ),
         ],
         check=False,

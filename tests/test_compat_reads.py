@@ -22,7 +22,8 @@ import pytest
 from starlette.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
-from solarr.api import create_app
+from solarr.acquisition.upgrades import ItemFileService
+from solarr.api.app import create_app
 from solarr.compat.kernel import NormalizedPaths
 from solarr.compat.library import (
     PresentFile,
@@ -30,10 +31,9 @@ from solarr.compat.library import (
     movie_file_payload,
 )
 from solarr.compat.qualities import row as quality_row
-from solarr.files import ItemFile
-from solarr.library import LibraryDetailService
+from solarr.files.records import ItemFile
+from solarr.library.service import LibraryDetailService
 from solarr.media import LibraryTarget
-from solarr.upgrades import ItemFileService
 
 API_KEY = "0123456789abcdef0123456789abcdef"
 AUTH = {"X-Api-Key": API_KEY}

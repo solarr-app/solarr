@@ -8,9 +8,10 @@ from typing import NoReturn, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr import api, directory_listing
-from solarr.directory_listing import DirectoryBrowser
-from solarr.routes import kernel
+from solarr.api import app as api
+from solarr.api import kernel
+from solarr.api.root_folders import directory_listing
+from solarr.api.root_folders.directory_listing import DirectoryBrowser
 
 HEADERS = {"X-Api-Key": "api-secret"}
 

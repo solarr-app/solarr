@@ -19,7 +19,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media.movie import MOVIE_FOLDER, MinimumAvailability
-from solarr.storage import LibraryStore, create_library_engine, migrate
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.transaction import write_scope
 
 from .conftest import calls_of

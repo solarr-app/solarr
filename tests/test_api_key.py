@@ -17,8 +17,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from solarr import cli
-from solarr.accounts import InitialAdmin
-from solarr.api import create_app
+from solarr.accounts.service import InitialAdmin
+from solarr.api.app import create_app
 from solarr.host import CONFIG_FILE_NAME, HostApiKey
 from solarr.log_text import redact_credentials
 

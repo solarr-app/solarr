@@ -14,10 +14,11 @@ import pytest
 
 from solarr.builtins import _jellyfin
 from solarr.host import WriteCoordinator
-from solarr.media_servers import MediaServerService
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import ConfigurationError, PluginRegistry, discover_media_servers
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.media_servers import MediaServerService
+from solarr.plugins.registry import ConfigurationError, PluginRegistry, discover_media_servers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
     ActivitySnapshot,
@@ -429,7 +430,7 @@ def test_media_server_service_sanitizes_failures_and_stamps_secret_configuration
     first = service.identity("jellyfin")
 
     with (
-        caplog.at_level(logging.WARNING, logger="solarr.media_servers"),
+        caplog.at_level(logging.WARNING, logger="solarr.plugins.media_servers"),
         pytest.raises(RuntimeError, match="^media server snapshot failed$") as caught,
     ):
         service.snapshot("jellyfin")

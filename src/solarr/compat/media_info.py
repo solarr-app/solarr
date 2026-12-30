@@ -9,7 +9,7 @@ run time's whole hours where Sonarr's wrap at a day.
 
 from __future__ import annotations
 
-from solarr.media_info import (
+from solarr.media.info import (
     MediaFacts,
     audio_channels,
     audio_codec,

@@ -17,14 +17,15 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.discovery import MAX_SEARCH_RESULTS, DiscoveryService, KindBinding
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
+from solarr.library.discovery import MAX_SEARCH_RESULTS, DiscoveryService, KindBinding
 from solarr.media import EpisodeChoice, LibraryTarget, chosen_episode
-from solarr.metadata import MetadataProviderService, NoMetadataSource
-from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import HostPlugins, discover_metadata_providers
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.plugins.channel import InProcessPluginChannel
+from solarr.plugins.metadata import MetadataProviderService, NoMetadataSource
+from solarr.plugins.registry import HostPlugins, discover_metadata_providers
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     EpisodeMetadata,
