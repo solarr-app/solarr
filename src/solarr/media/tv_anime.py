@@ -1,4 +1,4 @@
-"""Which series metadata describes as anime."""
+"""Whether a series is anime, from its metadata alone."""
 
 from __future__ import annotations
 
@@ -6,14 +6,13 @@ from solarr.quality.languages import original_language
 from solarr_parser import Language
 from solarr_plugin_api import MetadataResult
 
+__all__ = ["looks_like_anime"]
+
 
 def looks_like_anime(metadata: MetadataResult) -> bool:
-    """Whether metadata names the series anime, or an animation made in Japanese.
+    """The genre "Anime", or "Animation" made in Japanese."""
 
-    TVDB and TVmaze have a genre "Anime"; TMDB only says "Animation".
-    """
-
-    genres = {genre.strip().casefold() for genre in metadata.genres}
+    genres = {genre.casefold() for genre in metadata.genres}
     return "anime" in genres or (
         "animation" in genres and original_language(metadata.original_language) is Language.JAPANESE
     )
