@@ -190,10 +190,10 @@ def test_importing_discovery_and_media_types_has_no_circular_import() -> None:
             sys.executable,
             "-c",
             (
-                "import solarr.discovery; "
-                "import solarr.library_writes; "
-                "import solarr.media_types; "
-                "assert hasattr(solarr.media_types, 'MediaTypeRegistry')"
+                "import solarr.library.discovery; "
+                "import solarr.library.writes; "
+                "import solarr.library.media_types; "
+                "assert hasattr(solarr.library.media_types, 'MediaTypeRegistry')"
             ),
         ],
         check=False,

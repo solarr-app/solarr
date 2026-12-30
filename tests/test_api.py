@@ -175,7 +175,7 @@ def test_host_closes_plugin_channel_if_startup_fails(
         raise OSError("startup fault")
 
     # Inject a startup failure after the plugin services have been constructed.
-    monkeypatch.setattr("solarr.api.app.DiagnosticLog", fail_before_runtime)
+    monkeypatch.setattr("solarr.api.services.DiagnosticLog", fail_before_runtime)
     app = create_app(tmp_path / "library.db", "api-secret", plugins=HostPlugins(channel=channel))
     with pytest.raises(OSError, match="startup fault"), TestClient(app):
         pytest.fail("startup should not succeed")

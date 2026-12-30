@@ -319,7 +319,7 @@ def _opt_out_of_acquisition(monkeypatch: pytest.MonkeyPatch) -> None:
         built = MediaTypeDescriptor(owner=owner, **bindings)
         return replace(built, acquisition_enabled=False) if owner == "audiobook" else built
 
-    monkeypatch.setattr("solarr.api.app.MediaTypeDescriptor", descriptor)
+    monkeypatch.setattr("solarr.api.services.MediaTypeDescriptor", descriptor)
 
 
 def _reset_recordings() -> None:

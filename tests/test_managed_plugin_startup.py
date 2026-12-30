@@ -179,7 +179,7 @@ def test_nothing_is_removed_while_another_process_holds_the_lock(
             "-c",
             (
                 "import sys; from pathlib import Path\n"
-                "from solarr.managed_plugins.records import locked\n"
+                "from solarr.plugins.managed.records import locked\n"
                 "with locked(Path(sys.argv[1])):\n    print('held', flush=True); sys.stdin.read()"
             ),
             str(root),
@@ -225,7 +225,7 @@ def test_a_failure_to_prepare_starts_the_host_without_managed_plugins(
     def fail(_root: Path | None, *, environment: object) -> None:
         raise RuntimeError("unexpected")
 
-    monkeypatch.setattr("solarr.api.app.prepare_managed_plugins", fail)
+    monkeypatch.setattr("solarr.api.services.prepare_managed_plugins", fail)
     with TestClient(create_app(tmp_path / "library.db", KEY, plugins_dir=root)) as client:
         listed = client.get("/api/v1/plugins", headers=HEADERS, params={"kind": "notifier"})
         checks = poll_health(client)
@@ -792,7 +792,7 @@ def test_a_hanging_rebuild_ends_at_the_limit_and_the_host_starts_without_the_plu
     store_connections(database, "test.slow")
     for name in ("UV_CONFIG_FILE", "TEST_HANG_BUILD"):
         monkeypatch.setenv(name, hanging[name])
-    monkeypatch.setattr("solarr.api.app.prepare_managed_plugins", partial(prepare, budget=1))
+    monkeypatch.setattr("solarr.api.services.prepare_managed_plugins", partial(prepare, budget=1))
     with TestClient(create_app(database, KEY, plugins_dir=root)) as client:
         checks = poll_health(client)
         listed = client.get("/api/v1/notifiers", headers=HEADERS)
