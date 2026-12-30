@@ -3,7 +3,7 @@ import type { OwnRequest, RemainingRequests, RequestHolding, RequestStatus } fro
 import type { MessageKey } from '../../i18n/catalog'
 import { kindLabel } from '../../i18n/host-words'
 import { type Translate, useI18n, useTranslate } from '../../i18n/i18n-context'
-import { StatusLabel, type StatusTone } from '../../ui'
+import { StatusLabel, StatusPill, type StatusTone } from '../../ui'
 
 const switchKeys: Readonly<Record<string, MessageKey>> = {
   audiobook: 'requests.kind.switch.audiobook',
@@ -168,6 +168,73 @@ export function HoldingMark({
       tone={holding.status === 'available' ? 'ok' : 'attention'}
     />
   )
+}
+
+// First match wins, as the host rolls up the requests on a search result.
+const rollUpOrder: readonly RequestStatus[] = [
+  'downloading',
+  'searching',
+  'on_hold',
+  'partly_available',
+  'not_found_yet',
+  'not_out_yet',
+  'available',
+]
+
+/** Where several requests for one title stand, taken together. */
+export function rollUpRequests(
+  requests: readonly Pick<OwnRequest, 'status'>[],
+): RequestStatus | null {
+  return rollUpOrder.find((status) => requests.some((row) => row.status === status)) ?? null
+}
+
+/**
+ * The one mark a title carries in the feed. Only the title's own holding makes
+ * it available: one season that arrived does not. Work under way is said before
+ * what is partly here, and a title with nothing to say has no mark.
+ */
+export function TitleStateBadge({
+  holding,
+  requestStatus,
+}: Readonly<{ holding: RequestHolding | null; requestStatus: RequestStatus | null }>) {
+  const t = useTranslate()
+  const state = titleState(holding, requestStatus)
+  if (state === null) return null
+  const [key, tone] = state
+  return (
+    <StatusPill isPulsing={tone === 'active'} tone={tone}>
+      {t(key)}
+    </StatusPill>
+  )
+}
+
+function titleState(
+  holding: RequestHolding | null,
+  requestStatus: RequestStatus | null,
+): readonly [MessageKey, StatusTone] | null {
+  if (holding?.status === 'available') {
+    return [holding.soFar ? 'requests.status.availableSoFar' : 'requests.status.available', 'ok']
+  }
+  if (requestStatus === 'downloading') return ['requests.status.downloading', 'active']
+  if (requestStatus === 'searching') return ['requests.status.searching', 'active']
+  if (requestStatus === 'on_hold') return ['requests.status.onHoldShort', 'attention']
+  if (holding !== null || requestStatus === 'partly_available') {
+    return ['requests.status.partlyAvailable', 'attention']
+  }
+  if (requestStatus === 'not_found_yet' || requestStatus === 'not_out_yet') {
+    return ['requests.status.requested', 'idle']
+  }
+  return null
+}
+
+/** Whether the host has no such title. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof HostError && error.status === 404
+}
+
+/** What a Requester reads when one title did not load. */
+export function titleLoadFailure(t: Translate, error: unknown): string | undefined {
+  return isNotFound(error) ? t('requests.title.notFound') : loadFailure(t, error)
 }
 
 /** Whether a host error indicates the metadata source is unavailable (503). */

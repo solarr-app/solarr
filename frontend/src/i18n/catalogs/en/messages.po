@@ -2555,6 +2555,11 @@ msgstr "Can request"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.inspect.notRequestable"
+msgstr "Can't be requested yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.available.cantFind"
 msgstr "Can't find it? Ask your admin."
 
@@ -2752,6 +2757,11 @@ msgstr "Choose all items in {group}"
 #: src/i18n/message-manifest.ts
 msgid "formats.import.mediaKind.hint"
 msgstr "Choose one kind to keep each application's guide formats apart under the same names."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.inspect.chooseSeasons"
+msgstr "Choose seasons"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3965,6 +3975,11 @@ msgstr "Episode numbers"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.inspect.fullPage.seriesShort"
+msgstr "Episodes & info"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.monitor.recent"
 msgstr "Episodes from the last 90 days and later"
 
@@ -4472,6 +4487,21 @@ msgstr "From TheXEM"
 #: src/i18n/message-manifest.ts
 msgid "target.scene.source.mixed"
 msgstr "From TheXEM, with manual overrides"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.inspect.fullPage.other"
+msgstr "Full details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.inspect.fullPage.series"
+msgstr "Full page & episode guide"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.inspect.fullPage.movie"
+msgstr "Full page & release dates"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6665,6 +6695,11 @@ msgstr "On"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.status.onHoldShort"
+msgstr "On hold"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.status.onHold"
 msgstr "On hold · Ask your admin."
 
@@ -6762,6 +6797,11 @@ msgstr "Open in Downloads: {title}"
 #: src/i18n/message-manifest.ts
 msgid "system.guidance.openIndexers"
 msgstr "Open indexer settings"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.trailer.openExternal"
+msgstr "Open on YouTube"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7032,6 +7072,16 @@ msgstr "Person"
 #: src/i18n/message-manifest.ts
 msgid "providers.field.label.pin"
 msgstr "PIN"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.trailer.play"
+msgstr "Play trailer"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.trailer.privacy"
+msgstr "Playing loads the video from youtube-nocookie.com."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7362,6 +7412,11 @@ msgstr "Rank equally with {other}"
 #: src/i18n/message-manifest.ts
 msgid "profiles.qualities.split"
 msgstr "Rank on its own"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.rating"
+msgstr "Rated {rating}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7995,6 +8050,11 @@ msgstr "Request"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.inspect.requestPart"
+msgstr "Request {part}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.title.request.audiobook"
 msgstr "Request audiobook"
 
@@ -8041,6 +8101,11 @@ msgstr "Request seasons"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.list.column.requested"
+msgstr "Requested"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.requested"
 msgstr "Requested"
 
 #. js-lingui-explicit-id
@@ -11265,6 +11330,11 @@ msgstr "Tracker hosts"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.trailer.title"
+msgstr "Trailer: {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "download.column"
 msgstr "Transfer"
 
@@ -11727,6 +11797,11 @@ msgstr "Warning"
 #: src/i18n/message-manifest.ts
 msgid "system.log.filter.warning"
 msgstr "Warnings and errors"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.inspect.trailer"
+msgstr "Watch trailer"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

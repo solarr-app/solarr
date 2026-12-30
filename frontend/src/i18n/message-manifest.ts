@@ -7838,6 +7838,66 @@ export const messageDescriptors = {
     id: 'requests.sourceUnavailable',
     message: 'The metadata source is unavailable right now. Try again later.',
   }),
+  'requests.status.onHoldShort': defineMessage({
+    id: 'requests.status.onHoldShort',
+    message: 'On hold',
+  }),
+  'requests.status.requested': defineMessage({
+    id: 'requests.status.requested',
+    message: 'Requested',
+  }),
+  'requests.rating': defineMessage({
+    id: 'requests.rating',
+    message: 'Rated {rating}',
+  }),
+  'requests.inspect.trailer': defineMessage({
+    id: 'requests.inspect.trailer',
+    message: 'Watch trailer',
+  }),
+  'requests.inspect.notRequestable': defineMessage({
+    id: 'requests.inspect.notRequestable',
+    message: "Can't be requested yet",
+  }),
+  'requests.inspect.chooseSeasons': defineMessage({
+    id: 'requests.inspect.chooseSeasons',
+    message: 'Choose seasons',
+  }),
+  'requests.inspect.requestPart': defineMessage({
+    id: 'requests.inspect.requestPart',
+    message: 'Request {part}',
+  }),
+  'requests.inspect.fullPage.series': defineMessage({
+    id: 'requests.inspect.fullPage.series',
+    message: 'Full page & episode guide',
+  }),
+  'requests.inspect.fullPage.movie': defineMessage({
+    id: 'requests.inspect.fullPage.movie',
+    message: 'Full page & release dates',
+  }),
+  'requests.inspect.fullPage.other': defineMessage({
+    id: 'requests.inspect.fullPage.other',
+    message: 'Full details',
+  }),
+  'requests.inspect.fullPage.seriesShort': defineMessage({
+    id: 'requests.inspect.fullPage.seriesShort',
+    message: 'Episodes & info',
+  }),
+  'requests.trailer.title': defineMessage({
+    id: 'requests.trailer.title',
+    message: 'Trailer: {title}',
+  }),
+  'requests.trailer.privacy': defineMessage({
+    id: 'requests.trailer.privacy',
+    message: 'Playing loads the video from youtube-nocookie.com.',
+  }),
+  'requests.trailer.play': defineMessage({
+    id: 'requests.trailer.play',
+    message: 'Play trailer',
+  }),
+  'requests.trailer.openExternal': defineMessage({
+    id: 'requests.trailer.openExternal',
+    message: 'Open on YouTube',
+  }),
   'requests.calendar.notAvailable': defineMessage({
     id: 'requests.calendar.notAvailable',
     message: 'Not available yet',

@@ -1,10 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
-import { codedRefusal, HostError } from '../../api/host-error'
-import { useRequestTitle } from '../../api/mutations'
 import { remainingRequestsQuery, requestableTitleQuery } from '../../api/queries'
 import type {
   OwnRequest,
@@ -13,22 +11,21 @@ import type {
   RequestableTitle,
 } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
-import { type Translate, useI18n, useTranslate } from '../../i18n/i18n-context'
+import { useI18n, useTranslate } from '../../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../../shell/page-title'
-import { Button, Checkbox, ErrorState, Fact, FactLine, Panel, Poster } from '../../ui'
+import { Button, Checkbox, Fact, FactLine, Panel, Poster } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
 import {
   HoldingMark,
   isCompleteHolding,
-  kindNotAllowedMessage,
-  loadFailure,
-  notSetUpMessage,
-  refusalMessage,
+  isNotFound,
   remainingLabel,
   RequestStatusLabel,
+  titleLoadFailure,
 } from './request-status'
+import { TitleRequestOutcome, useTitleRequest, wholeRequestLabel } from './title-request'
 
 export type RequestTitlePageProps = {
   kind: string
@@ -59,9 +56,7 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
       {data === undefined ? <PageHeader title={t('page.request.title')} /> : null}
       <ReadState
         data={data}
-        describe={(error) =>
-          isNotFound(error) ? t('requests.title.notFound') : loadFailure(t, error)
-        }
+        describe={(error) => titleLoadFailure(t, error)}
         error={titleQuery.error}
         isPending={titleQuery.isPending}
         onRetry={isNotFound(titleQuery.error) ? undefined : () => void titleQuery.refetch()}
@@ -81,10 +76,6 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   )
 }
 
-function isNotFound(error: unknown): boolean {
-  return error instanceof HostError && error.status === 404
-}
-
 function TitleDetail({
   heading,
   remaining,
@@ -95,27 +86,10 @@ function TitleDetail({
   title: RequestableTitle
 }>) {
   const { formatNumber, t } = useI18n()
-  const requestMutation = useRequestTitle()
   const [selected, setSelected] = useState<readonly string[]>([])
-  const [announcement, setAnnouncement] = useState<string | null>(null)
-  const statusRef = useRef<HTMLDivElement>(null)
+  const request = useTitleRequest(title, remaining)
+  const { activeRequests, blocked, isPending, kindRemaining, left } = request
 
-  const kindRemaining = remaining?.find((entry) => entry.kind === title.kind)
-  const remainingKnown = remaining !== undefined
-  const anyAllowed = remaining !== undefined && remaining.length > 0
-  const kindAllowed = !remainingKnown || kindRemaining !== undefined
-  // Why nothing of this title can be requested; what is already asked for or
-  // complete is said instead.
-  const blocked = !kindAllowed
-    ? anyAllowed
-      ? kindNotAllowedMessage(t, title.kind)
-      : t('requests.noneAllowed')
-    : !(kindRemaining?.setUp ?? true)
-      ? notSetUpMessage(t, title.kind)
-      : null
-  const left = kindRemaining?.left ?? null
-
-  const activeRequests = title.requests.filter((row) => row.status !== 'removed')
   const hasAnyAvailable =
     isCompleteHolding(title.holding) ||
     (title.parts?.some((part) => isCompleteHolding(part.holding)) ?? false) ||
@@ -129,42 +103,6 @@ function TitleDetail({
     title.rating !== null && title.rating > 0 ? formatNumber(title.rating) : '',
     title.genres.join(t('target.metadata.separator')),
   ].filter((fact) => fact.length > 0)
-
-  // Asked from a page gone stale: good news, so it is told as such.
-  const arrived =
-    requestMutation.error !== null &&
-    codedRefusal(requestMutation.error, 'already_available') !== null
-  // Keep keyboard focus off <body> when controls are replaced by status.
-  const focusStatus = () => requestAnimationFrame(() => statusRef.current?.focus())
-
-  const submit = (parts: readonly string[]) => {
-    setAnnouncement(null)
-    requestMutation.mutate(
-      {
-        kind: title.kind,
-        namespace: title.namespace,
-        parts,
-        value: title.value,
-      },
-      {
-        onSuccess: () => {
-          setSelected([])
-          setAnnouncement(
-            parts.length === 0
-              ? t('requests.title.requested.whole', { title: title.title })
-              : t('requests.title.requested.seasons', {
-                  count: parts.length,
-                  title: title.title,
-                }),
-          )
-          focusStatus()
-        },
-        onError: (error) => {
-          if (codedRefusal(error, 'already_available') !== null) focusStatus()
-        },
-      },
-    )
-  }
 
   return (
     <div className="grid gap-4">
@@ -204,44 +142,26 @@ function TitleDetail({
         </div>
       </Panel>
 
-      <div className="outline-none" ref={statusRef} role="status" tabIndex={-1}>
-        {announcement === null && !arrived ? null : (
-          <p className="text-body font-medium text-status-ok">
-            {announcement ??
-              t(
-                (requestMutation.variables?.parts.length ?? 0) > 1
-                  ? 'requests.refusal.alreadyAvailableSeveral'
-                  : 'requests.refusal.alreadyAvailable',
-              )}
-          </p>
-        )}
-      </div>
-
-      {requestMutation.error === null || arrived ? null : (
-        <ErrorState
-          description={refusalMessage(t, title.kind, requestMutation.error)}
-          title={t('requests.refusal.title')}
-        />
-      )}
+      <TitleRequestOutcome request={request} />
 
       {title.parts === null ? (
         <WholeTitleAction
           activeRequest={activeRequests[0]}
           blocked={blocked}
-          isPending={requestMutation.isPending}
+          isPending={isPending}
           kindRemaining={kindRemaining}
           left={left}
-          onRequest={() => submit([])}
+          onRequest={() => request.submit([])}
           title={title}
         />
       ) : (
         <DividedTitleActions
           activeRequests={activeRequests}
           blocked={blocked}
-          isPending={requestMutation.isPending}
+          isPending={isPending}
           kindRemaining={kindRemaining}
           left={left}
-          onRequest={submit}
+          onRequest={(parts) => request.submit(parts, () => setSelected([]))}
           onSelect={setSelected}
           parts={title.parts}
           selected={selected}
@@ -253,12 +173,6 @@ function TitleDetail({
       ) : null}
     </div>
   )
-}
-
-function wholeRequestLabel(t: Translate, kind: string): string {
-  if (kind === 'movie') return t('requests.title.request.movie')
-  if (kind === 'audiobook') return t('requests.title.request.audiobook')
-  return t('requests.title.request.other')
 }
 
 function WholeTitleAction({
