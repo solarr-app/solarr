@@ -32,7 +32,8 @@ issues; a change's evidence belongs in its pull request.
 
 - `src/solarr/` — the application (FastAPI, core engine). Phase 1+.
 - `packages/parser/` — `solarr-parser`, standalone package (distributed from git only). Pure functions,
-  zero dependencies, no IO.
+  zero dependencies, no IO. Reads video names, and audiobook names through the separate
+  `audiobook_parser` its root exports (ADR-0095).
 - `packages/plugin-api/` — `solarr-plugin-api`, the plugin contract package
   (ADR-0018). Same purity rules as the parser.
 - `packages/sdk-python/` — `solarr-sdk-python`, generated from `src/solarr/openapi.json`

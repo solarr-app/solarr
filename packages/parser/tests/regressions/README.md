@@ -1,8 +1,8 @@
 # Solarr regression fixtures
 
 Language-neutral cases from Solarr's own bug reports. They live outside
-`../corpus/`, which is a byte-faithful extraction of the upstream Sonarr and
-Radarr fixtures and never gains Solarr cases.
+`../corpus/sonarr/` and `../corpus/radarr/`, which are byte-faithful extractions of
+the upstream fixtures and never gain Solarr cases.
 
 Every file has the same top level:
 

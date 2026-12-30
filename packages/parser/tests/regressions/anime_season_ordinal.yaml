@@ -1,7 +1,7 @@
 # Solarr parser regression fixture: anime "Nth Season" titles.
 #
 # Language-neutral on purpose, so other parsers can consume it as-is. It lives
-# outside tests/corpus/ because that tree is a byte-faithful extraction of
+# outside the upstream tests/corpus/ trees because each is byte-faithful to
 # upstream's Sonarr/Radarr fixtures and never gains Solarr cases
 # (docs/divergences.md section 6).
 #

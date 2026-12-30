@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import sys
 from dataclasses import fields
 from itertools import pairwise
 from pathlib import Path
@@ -18,7 +19,10 @@ from solarr.media import LibraryTarget
 APPLICATION_ROOT = Path(solarr.__file__).parent
 REPOSITORY = Path(__file__).parents[1]
 PLUGIN_API_ROOT = Path(solarr_plugin_api.__file__).parent
+PARSER_ROOT = Path(solarr_parser.__file__).parent
 PUBLIC_PARSER_NAMES = frozenset(solarr_parser.__all__)
+# Parsers of one kind, which the root exports as modules (ADR-0095).
+PUBLIC_PARSER_MODULES = {"audiobook_parser": frozenset(solarr_parser.audiobook_parser.__all__)}
 
 # Media-type modules own the TV/movie differences, so they alone may decide on
 # owner values. Every other application source is core and must stay neutral.
@@ -38,7 +42,7 @@ def _relative(path: Path) -> str:
 def _parser_import_violations(source: str) -> tuple[str, ...]:
     violations: list[str] = []
 
-    def report(node: ast.stmt, detail: str) -> None:
+    def report(node: ast.stmt | ast.expr, detail: str) -> None:
         violations.append(f"line {node.lineno}: {detail}")
 
     for node in ast.walk(ast.parse(source)):
@@ -55,6 +59,10 @@ def _parser_import_violations(source: str) -> tuple[str, ...]:
                         report(node, f"non-public parser name {alias.name!r}")
             elif node.module.startswith("solarr_parser."):
                 report(node, f"private parser module {node.module!r}")
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            public = PUBLIC_PARSER_MODULES.get(node.value.id)
+            if public is not None and node.attr not in public:
+                report(node, f"non-public parser name '{node.value.id}.{node.attr}'")
 
     return tuple(violations)
 
@@ -164,6 +172,10 @@ import solarr_parser
 from solarr_parser import *
 from solarr_parser import NotPublic
 from solarr_parser.types import ParsedRelease
+from solarr_parser.audiobook_parser import parse
+from solarr_parser import audiobook_parser
+audiobook_parser._tokenize("")
+audiobook_parser.parse("")
 """
 
     assert _parser_import_violations(invalid) == (
@@ -171,6 +183,8 @@ from solarr_parser.types import ParsedRelease
         "line 3: star import",
         "line 4: non-public parser name 'NotPublic'",
         "line 5: private parser module 'solarr_parser.types'",
+        "line 6: private parser module 'solarr_parser.audiobook_parser'",
+        "line 8: non-public parser name 'audiobook_parser._tokenize'",
     )
 
 
@@ -214,13 +228,26 @@ match target.owner:
 
 
 def _import_roots(path: Path) -> frozenset[str]:
+    """The packages a source imports from, its own by relative import aside."""
+
     roots: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             roots.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+        elif isinstance(node, ast.ImportFrom) and node.module is not None and not node.level:
             roots.add(node.module.split(".")[0])
     return frozenset(roots)
+
+
+def test_parser_package_imports_only_the_standard_library() -> None:
+    allowed = sys.stdlib_module_names | {"solarr_parser"}
+    violations = {
+        path.relative_to(PARSER_ROOT).as_posix(): sorted(found)
+        for path in sorted(PARSER_ROOT.rglob("*.py"))
+        if (found := _import_roots(path) - allowed)
+    }
+
+    assert not violations
 
 
 def test_plugin_contract_package_has_no_application_or_framework_dependencies() -> None:
@@ -399,9 +426,9 @@ def test_the_upstream_vocabulary_is_a_leaf_core_can_depend_on() -> None:
 
     assert vocabulary.is_file()
     # Checked as an allow-list of stdlib roots rather than a deny-list, and
-    # relative imports are rejected outright: `from .schema import X` reads as
-    # a root named `schema` to `_import_roots`, so a deny-list would miss the
-    # very import that would close the cycle.
+    # relative imports are rejected outright: `_import_roots` leaves them out, so
+    # it would miss `from .schema import X`, the very import that would close
+    # the cycle.
     assert not [
         node
         for node in ast.walk(ast.parse(vocabulary.read_text()))
