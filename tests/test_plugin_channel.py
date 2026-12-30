@@ -20,7 +20,7 @@ from solarr.plugin_channel import (
     PluginUnavailable,
     ProcessPluginChannel,
 )
-from solarr.plugins import ActivationError, ConfigurationError
+from solarr.plugins.registry import ActivationError, ConfigurationError
 from solarr_plugin_api import ProbeResult, ReleaseFetchError
 from tests.channel_plugins import factory
 

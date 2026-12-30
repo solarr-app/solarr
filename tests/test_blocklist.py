@@ -42,7 +42,7 @@ from solarr.blocklist import (
 from solarr.compat import library_reads
 from solarr.media import LibraryTarget
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionState
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, Release
 

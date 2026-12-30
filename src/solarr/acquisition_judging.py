@@ -43,7 +43,7 @@ from solarr.media import (
     presented_items,
 )
 from solarr.plugin_channel import PluginStarting, PluginUnavailable
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.quality import VIDEO_DOMAIN, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory, RemovedEntry
 from solarr.release_order import age_rank, peer_rank, protocol_rank

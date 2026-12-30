@@ -10,7 +10,7 @@ from solarr.builtins._sabnzbd import SabnzbdClient
 from solarr.download_clients import DownloadClientService
 from solarr.host import WriteCoordinator
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import PluginRegistry
+from solarr.plugins.registry import PluginRegistry
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (

@@ -8,7 +8,7 @@ import pytest
 
 from solarr.acquisition_monitor import AcquisitionMonitor, ClientReachability
 from solarr.media import LibraryTarget
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState
 
 

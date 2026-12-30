@@ -31,7 +31,8 @@ from solarr.plugin_channel import (
     PluginStarting,
     ThreadPluginChannel,
 )
-from solarr.plugins import ActivationError, ConfigurationError, registry
+from solarr.plugins import registry
+from solarr.plugins.registry import ActivationError, ConfigurationError
 from solarr_plugin_api import (
     DownloadRequest,
     IndexerQuery,

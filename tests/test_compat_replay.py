@@ -22,7 +22,7 @@ from tools.render_compat_matrix import TOOL_SCENARIOS
 
 from solarr.api import create_app
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import HostPlugins, discover_metadata_providers
+from solarr.plugins.registry import HostPlugins, discover_metadata_providers
 
 from . import compat_seed
 from .compat_library import (

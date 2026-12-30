@@ -19,7 +19,7 @@ from solarr.plugin_channel import (
     ProcessPluginChannel,
 )
 from solarr.plugin_discovery import FactoryReference
-from solarr.plugins import HostPlugins, discover_notifiers
+from solarr.plugins.registry import HostPlugins, discover_notifiers
 from solarr_plugin_api import ProbeResult
 from tests.managed_plugin_sources import write_plugin
 

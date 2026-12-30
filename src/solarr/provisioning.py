@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
 from solarr.lifecycle import InstanceConflict, PreparedPlugin
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.storage.compat import CompatibilityIndexer, CompatibilityIndexerStore
 from solarr.storage.plugins import PluginInstance
 

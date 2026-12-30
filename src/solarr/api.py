@@ -139,7 +139,7 @@ from solarr.metadata import AnswerCache, MetadataProviderService
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.naming import NamingService
 from solarr.notifications import NotifierService
-from solarr.plugins import HostPlugins, PluginDiagnostic
+from solarr.plugins.registry import HostPlugins, PluginDiagnostic
 from solarr.preferences import InterfacePreferenceService
 from solarr.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.provider_status import ProviderStatusService

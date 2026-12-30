@@ -29,7 +29,7 @@ from solarr.managed_plugins.records import (
 )
 from solarr.managed_plugins.startup import PreparedFolders, prepare
 from solarr.plugin_channel import ChannelLimits, Generation, PluginUnavailable, ProcessPluginChannel
-from solarr.plugins import discover_notifiers
+from solarr.plugins.registry import discover_notifiers
 from solarr_cli import CliUsageError
 from solarr_plugin_api import NOTIFIER_KIND, ConfigField, PluginManifest, ProbeResult
 from tests.conftest import run_cli

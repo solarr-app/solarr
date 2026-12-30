@@ -12,7 +12,7 @@ from solarr.host import WriteCoordinator
 from solarr.lifecycle import PreparedPlugin
 from solarr.media_kinds import saved_on
 from solarr.metadata import DEFAULT_PROVENANCE, MetadataProviderService
-from solarr.plugins import ActivationError, ConfigurationError
+from solarr.plugins.registry import ActivationError, ConfigurationError
 from solarr.profiles import QualityProfileService
 from solarr.quality import QualityProfile
 from solarr.storage.host_settings import HostSettingsStore

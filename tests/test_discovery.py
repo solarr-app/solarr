@@ -23,7 +23,7 @@ from solarr.host import WriteCoordinator
 from solarr.media import EpisodeChoice, LibraryTarget, chosen_episode
 from solarr.metadata import MetadataProviderService, NoMetadataSource
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import HostPlugins, discover_metadata_providers
+from solarr.plugins.registry import HostPlugins, discover_metadata_providers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (

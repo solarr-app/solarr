@@ -14,7 +14,7 @@ from solarr.host import WriteCoordinator
 from solarr.media.movie import MinimumAvailability, movie_available
 from solarr.metadata import MetadataProviderService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import ActivationError, ConfigurationError, discover_metadata_providers
+from solarr.plugins.registry import ActivationError, ConfigurationError, discover_metadata_providers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (

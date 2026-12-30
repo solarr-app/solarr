@@ -37,7 +37,7 @@ from solarr.plugin_runtime import (
     error_frame,
     worker_main,
 )
-from solarr.plugins import ActivationError, ConfigurationError
+from solarr.plugins.registry import ActivationError, ConfigurationError
 from solarr_plugin_api import ReleaseFetchError, call_deadline
 
 logger = logging.getLogger(__name__)

@@ -24,7 +24,7 @@ from solarr.default_sources import DEFAULT_SOURCES_MARKER
 from solarr.media_analysis import MediaAnalysisService
 from solarr.media_info import AudioTrack, MediaFacts
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,

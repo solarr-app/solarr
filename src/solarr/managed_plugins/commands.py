@@ -43,7 +43,6 @@ from solarr.managed_plugins.records import (
     write_list,
 )
 from solarr.managed_plugins.sources import Selected, Source, parse_source, select
-from solarr.plugins import HostPlugins
 from solarr.plugins.registry import (
     CONTRACT_VERSION,
     DOWNLOAD_CLIENT_ENTRY_POINT_GROUP,
@@ -52,6 +51,7 @@ from solarr.plugins.registry import (
     MEDIA_SERVER_ENTRY_POINT_GROUP,
     METADATA_PROVIDER_ENTRY_POINT_GROUP,
     NOTIFIER_ENTRY_POINT_GROUP,
+    HostPlugins,
     PluginRegistry,
     contract_support,
     ships_with_solarr,

@@ -19,7 +19,12 @@ from solarr.configuration_upgrade import current_configuration
 from solarr.host import WriteCoordinator
 from solarr.log_text import may_be_secret, redact_credentials, strip_urls
 from solarr.plugin_channel import Generation, HostPluginChannel, PluginChannel, PluginStarting
-from solarr.plugins import ActivationError, ConfigurationError, PluginDiagnostic, PluginRegistry
+from solarr.plugins.registry import (
+    ActivationError,
+    ConfigurationError,
+    PluginDiagnostic,
+    PluginRegistry,
+)
 from solarr.profiles import comparable_name
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.transaction import commit_pending

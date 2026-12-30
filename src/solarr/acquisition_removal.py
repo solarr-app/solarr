@@ -20,7 +20,7 @@ from solarr.download_clients import DownloadClientService
 from solarr.events import AcquisitionRemoved, AcquisitionUpdated, EventBus
 from solarr.files import paths_of
 from solarr.host import WriteCoordinator
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,

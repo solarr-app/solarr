@@ -36,7 +36,7 @@ from solarr.media import (
     with_edited_aliases,
 )
 from solarr.media.presentation import TargetPresentation
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.quality import DEFAULT_PROFILE
 from solarr.routes.kernel import Runtime
 from solarr.storage.database import LibraryStore, create_library_engine, migrate

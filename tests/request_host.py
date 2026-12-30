@@ -23,7 +23,7 @@ from solarr.media import (
 )
 from solarr.media.presentation import presented_items
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,

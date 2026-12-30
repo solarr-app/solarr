@@ -23,7 +23,7 @@ from solarr.library_writes import LibraryWriteService
 from solarr.media import LibraryTarget, TvRecord, with_edited_aliases
 from solarr.metadata import MetadataProviderService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import discover_metadata_providers
+from solarr.plugins.registry import discover_metadata_providers
 from solarr.quality import DEFAULT_PROFILE
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.folders import RootFolder, RootFolderStore

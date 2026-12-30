@@ -38,7 +38,7 @@ from solarr.artwork import (
 )
 from solarr.metadata import MetadataProviderService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import HostPlugins, discover_metadata_providers
+from solarr.plugins.registry import HostPlugins, discover_metadata_providers
 
 from .conftest import entry_point
 

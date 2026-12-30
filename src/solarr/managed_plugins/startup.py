@@ -44,7 +44,7 @@ from solarr.managed_plugins.records import (
     write_list,
 )
 from solarr.plugin_discovery import describe
-from solarr.plugins import PluginDiagnostic
+from solarr.plugins.registry import PluginDiagnostic
 
 logger = logging.getLogger(__name__)
 

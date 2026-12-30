@@ -15,7 +15,7 @@ import pytest
 from solarr.host import WriteCoordinator
 from solarr.notifications import NotifierService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.registry import (
     ActivationError,
     ConfigurationError,
     PluginRegistry,

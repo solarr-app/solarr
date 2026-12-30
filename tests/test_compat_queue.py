@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 import solarr.compat.queue as compat_queue
 from solarr.api import create_app
 from solarr.plugin_channel import ScriptedPluginChannel
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import ImportFailure
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import create_library_engine

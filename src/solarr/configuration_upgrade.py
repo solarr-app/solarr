@@ -15,7 +15,7 @@ from urllib.parse import quote, quote_plus
 
 from solarr.log_text import may_be_secret, redact_credentials, strip_urls
 from solarr.plugin_discovery import UpgradeFailed, run_upgrade
-from solarr.plugins import ConfigurationError, PluginRegistry
+from solarr.plugins.registry import ConfigurationError, PluginRegistry
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 
 #: How every refusal ends: nothing else brings the connection back.

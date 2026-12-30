@@ -28,7 +28,7 @@ from solarr.media import LibraryTarget, MediaItem
 from solarr.media.audiobook import AudiobookModule
 from solarr.media_analysis import MediaAnalysisService
 from solarr.media_info import AudioTrack, MediaFacts, UnreadableVideo
-from solarr.plugins import HostPlugins, discover_indexers
+from solarr.plugins.registry import HostPlugins, discover_indexers
 from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.routes.kernel import Runtime

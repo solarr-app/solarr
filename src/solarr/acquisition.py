@@ -44,7 +44,7 @@ from solarr.media import (
     classifier_for,
 )
 from solarr.plugin_channel import PluginCallInterrupted
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import (
     REUSED_TRANSFER,
     AcquisitionRecord,

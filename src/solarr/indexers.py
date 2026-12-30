@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from solarr.host import WriteCoordinator
 from solarr.lifecycle import InstanceStatus, PluginInstanceService, PreparedPlugin
 from solarr.plugin_channel import PluginChannel, PluginUnavailable
-from solarr.plugins import ActivationError, PluginRegistry
+from solarr.plugins.registry import ActivationError, PluginRegistry
 from solarr.provider_status import ProviderStatusService
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.storage.provider_status import ProviderStatus

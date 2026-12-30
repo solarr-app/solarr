@@ -37,7 +37,7 @@ from solarr.jobs import JobService, JobState
 from solarr.lifecycle import InstanceStatus
 from solarr.log_text import REMOVED
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import PluginDiagnostic, discover_indexers
+from solarr.plugins.registry import PluginDiagnostic, discover_indexers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore

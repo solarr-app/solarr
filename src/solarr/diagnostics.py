@@ -30,7 +30,7 @@ from solarr.jobs import TERMINAL_JOB_STATES, Job, JobService, JobState
 from solarr.lifecycle import InstanceStatus
 from solarr.log_text import REMOVED, counted, redact_credentials, strip_urls
 from solarr.plugin_channel import PluginStarting
-from solarr.plugins import PluginDiagnostic
+from solarr.plugins.registry import PluginDiagnostic
 from solarr.timestamps import format_instant
 from solarr_plugin_api import ProbeResult
 

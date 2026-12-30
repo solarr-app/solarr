@@ -29,9 +29,7 @@ from solarr.media import (
     MovieEdition,
 )
 from solarr.media_types import MediaTypeRegistry
-from solarr.plugins import (
-    ActivationError,
-)
+from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.request_identity import HeldTitleFinder
 from solarr.search_operations import SearchBusyError

@@ -19,7 +19,7 @@ from solarr.builtins import _audiobookshelf
 from solarr.host import WriteCoordinator
 from solarr.media_servers import MediaServerService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import ConfigurationError, PluginRegistry, discover_media_servers
+from solarr.plugins.registry import ConfigurationError, PluginRegistry, discover_media_servers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (

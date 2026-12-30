@@ -40,7 +40,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from anyio import CapacityLimiter, to_thread
 
 from solarr.metadata import MetadataProviderService
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr_plugin_api import (
     MetadataCandidate,
     MetadataIdentifier,

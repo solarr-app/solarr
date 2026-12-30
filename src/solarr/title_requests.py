@@ -32,7 +32,7 @@ from solarr.media import LibraryTarget, RequestableModule, requestable_module
 from solarr.media.presentation import presented_items
 from solarr.media_types import MediaKindDisabled, MediaTypeDescriptor, MediaTypeRegistry
 from solarr.metadata import AnswerCache
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord
 from solarr.request_identity import CannotTell, HeldTitleFinder
 from solarr.request_settings import RequestDefaults, RequestDefaultSettings

@@ -36,7 +36,7 @@ from solarr.plugin_channel import (
     ProcessPluginChannel,
     ScriptedCall,
 )
-from solarr.plugins import discover_indexers
+from solarr.plugins.registry import discover_indexers
 from solarr.provisioning import IndexerRequest
 from solarr.queue import SearchFailure
 from solarr.routes.kernel import Runtime

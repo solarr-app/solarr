@@ -15,7 +15,7 @@ from solarr.api import create_app
 from solarr.host import WriteCoordinator
 from solarr.notifications import NotifierService
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import discover_notifiers
+from solarr.plugins.registry import discover_notifiers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import NotificationEvent

@@ -30,7 +30,7 @@ from solarr.media import (
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, movie_available
 from solarr.metadata import MetadataProviderService
 from solarr.naming import NamingService
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,

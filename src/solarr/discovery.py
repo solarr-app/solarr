@@ -26,7 +26,7 @@ from typing import Protocol
 from solarr.library import RootFolderService
 from solarr.media import AudiobookRecord, LibraryTarget, MovieRecord, TvRecord
 from solarr.metadata import AnswerCache, MetadataProviderService, NoMetadataSource
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr_plugin_api import (
     MetadataCandidate,
     MetadataIdentifier,

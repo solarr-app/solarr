@@ -76,7 +76,7 @@ from solarr.media import (
     presented_items,
 )
 from solarr.media_info import MediaFacts, UnreadableVideo
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,

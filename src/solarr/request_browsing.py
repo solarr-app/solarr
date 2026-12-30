@@ -23,7 +23,7 @@ from solarr.log_text import strip_urls
 from solarr.media import ItemGroup, requestable_module
 from solarr.media_types import MediaTypeDescriptor
 from solarr.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.storage.requests import RequestStore, TitleRequest, sharing_an_id
 from solarr.title_requests import RequestRefused, RequestService
 from solarr_plugin_api import (

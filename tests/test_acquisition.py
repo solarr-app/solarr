@@ -40,7 +40,7 @@ from solarr.media import (
 )
 from solarr.media_info import MediaFacts
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import ActivationError, discover_download_clients, discover_indexers
+from solarr.plugins.registry import ActivationError, discover_download_clients, discover_indexers
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.provider_status import ProviderStatusService
 from solarr.quality import QualityGroup, QualityProfile, QualityRegistry

@@ -34,7 +34,7 @@ from solarr.managed_plugins.records import (
 from solarr.managed_plugins.startup import PreparedFolders, prepare
 from solarr.notifications import NotifierService
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import discover_notifiers
+from solarr.plugins.registry import discover_notifiers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import NOTIFIER_KIND

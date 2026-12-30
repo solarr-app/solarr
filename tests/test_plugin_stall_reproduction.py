@@ -18,7 +18,7 @@ from solarr.media_servers import MediaServerService
 from solarr.metadata import MetadataProviderService
 from solarr.notifications import NotifierService
 from solarr.plugin_channel import ChannelLimits, ProcessPluginChannel
-from solarr.plugins import ActivationError, PluginRegistry
+from solarr.plugins.registry import ActivationError, PluginRegistry
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (

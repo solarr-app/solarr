@@ -22,7 +22,7 @@ from solarr.metadata import MetadataProviderService
 from solarr.missing_files import ScanOutcome
 from solarr.plugin_channel import ChannelLimits, ProcessPluginChannel
 from solarr.plugin_runtime import AdapterRuntime
-from solarr.plugins import ActivationError, HostPlugins, discover_metadata_providers
+from solarr.plugins.registry import ActivationError, HostPlugins, discover_metadata_providers
 from solarr.scheduler import StopSignal
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.metadata import StoredTargetMetadata

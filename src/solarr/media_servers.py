@@ -9,7 +9,7 @@ import logging
 from solarr.host import WriteCoordinator
 from solarr.lifecycle import PluginInstanceService
 from solarr.plugin_channel import PluginChannel
-from solarr.plugins import PluginRegistry
+from solarr.plugins.registry import PluginRegistry
 from solarr.storage.plugins import PluginInstanceStore
 from solarr_plugin_api import ActivitySnapshot, MediaServer
 

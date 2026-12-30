@@ -14,9 +14,14 @@ from sqlalchemy import Engine, event
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
 from solarr.plugin_channel import Factory, Generation, InProcessPluginChannel
-from solarr.plugins import ActivationError, ConfigurationError, discover_indexers
 from solarr.plugins import registry as registry_module
-from solarr.plugins.registry import CONTRACT_VERSION, contract_support
+from solarr.plugins.registry import (
+    CONTRACT_VERSION,
+    ActivationError,
+    ConfigurationError,
+    contract_support,
+    discover_indexers,
+)
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.storage.tags import TagStore

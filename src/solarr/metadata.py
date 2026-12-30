@@ -14,7 +14,7 @@ from typing import cast, override
 from solarr.host import WriteCoordinator
 from solarr.lifecycle import InstanceStatus, PluginInstanceService
 from solarr.plugin_channel import PluginChannel
-from solarr.plugins import ActivationError, PluginRegistry
+from solarr.plugins.registry import ActivationError, PluginRegistry
 from solarr.storage.plugins import PluginInstanceStore
 from solarr_plugin_api import (
     MetadataCandidate,

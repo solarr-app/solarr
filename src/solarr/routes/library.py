@@ -25,7 +25,7 @@ from solarr.native import (
     page_payload,
     target_presence_payload,
 )
-from solarr.plugins import ActivationError
+from solarr.plugins.registry import ActivationError
 from solarr.readmodel import DEFAULT_PAGE_SIZE, LIBRARY_FIELDS, UnknownSortError
 from solarr.routes.kernel import (
     ARTWORK_RESPONSES,

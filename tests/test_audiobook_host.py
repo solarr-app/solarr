@@ -18,7 +18,7 @@ from solarr.cli import _on_database
 from solarr.media import ClaimCoordinator, ClaimScopedModule, LibraryTarget
 from solarr.media_types import MediaTypeDescriptor
 from solarr.plugin_channel import InProcessPluginChannel
-from solarr.plugins import (
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,

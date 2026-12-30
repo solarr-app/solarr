@@ -42,7 +42,7 @@ import solarr.update_check
 from solarr.media import ItemPresentation, LibraryTarget, MediaItem, TargetPresentation
 from solarr.media_info import FFPROBE_ENVIRONMENT
 from solarr.plugin_channel import ScriptedPluginChannel
-from solarr.plugins import (
+from solarr.plugins.registry import (
     HostPlugins,
     discover_download_clients,
     discover_indexers,

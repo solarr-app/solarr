@@ -32,7 +32,7 @@ from solarr.files import ItemFile
 from solarr.jobs import Job, JobState
 from solarr.media import LibraryTarget
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import ActivationError, HostPlugins, discover_metadata_providers
+from solarr.plugins.registry import ActivationError, HostPlugins, discover_metadata_providers
 from solarr.queue import (
     AcquisitionRecord,
     AcquisitionState,

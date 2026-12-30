@@ -48,7 +48,7 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
-from solarr.plugins import discover_download_clients, discover_indexers
+from solarr.plugins.registry import discover_download_clients, discover_indexers
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.provider_status import ProviderStatusService
 from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
