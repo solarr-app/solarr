@@ -13,7 +13,9 @@
 ### Changed
 
 - TVmaze titles of its type "Animation" now list the genre "Animation", in the library and
-  in the Sonarr-compatible API, from the next lookup or refresh.
+  in the Sonarr-compatible API, from the next lookup or refresh. Japanese ones now also count
+  as anime for the proposed numbering, so series you already have can appear under
+  **Numbering to review**.
 
 ### Fixed
 
