@@ -43,6 +43,12 @@ library.
   They never answer an address, folder, profile or person, nor list what is held.
 - **Apart from the library's caches.** What requesters look up is cached apart,
   the posters within 256 MB, so they cannot fill the library's caches.
+- **Beta behind a host switch.** `requests.enabled` starts off on new and
+  upgraded hosts alike. While off, every `/api/v1/requests` route except
+  `GET`/`PUT /api/v1/requests/enabled` refuses with 403 (`requests_off`) after
+  its permission check, no account can be made a Requester, and existing
+  Requesters keep their data and session while seeing only that requests are
+  switched off.
 
 ## Alternatives considered
 

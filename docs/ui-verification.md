@@ -30,7 +30,8 @@ seeded `/library/tv/bounded-series` with titles, accessibility, layout and keybo
 With `--role requester` they cover `/requests` with titles, accessibility and layout.
 
 The `requests`, `request-*`, `requester-*` checks share one made-up household
-(`specs/requester-fixture.mjs`): accounts, requests in every state and stubbed
+(`specs/requester-fixture.mjs`): it turns Requests (beta) on through Settings → General by
+keyboard, then seeds accounts, requests in every state and stubbed
 TMDB, TVmaze, Audible, Newznab and SABnzbd on loopback. The host fetches cover art
 over HTTPS only, so the command makes a throwaway certificate with `openssl` and the
 host trusts it for that run. Each check signs in as the person it needs, whatever
@@ -63,6 +64,7 @@ axe finding in any state it pictures.
 | `requester-library-link` | Pasted library, settings and add addresses show one "Not found" and send no read beyond the session and request routes |
 | `requester-form` | Adding a Requester, each role's summary, making a Viewer one (their session ends), editing limits, with focus kept |
 | `requests-admin` | The admin's menu entry, everyone's requests with no buttons and no link for a removed title, and the request defaults with the anime pair |
+| `requests-off` | With Requests (beta) switched off, an admin sees only the switch (no Requests panel, menu entry, `/requests` page, Requester picker option or Edit requests), and an existing Requester sees only "Requests are switched off. Ask your admin." without polling any request route, while still reaching Preferences |
 | `health-grouping` | With a fixture health read (three failing indexers, one failing download client), System status shows one "3 indexers failing" row beside the lone client's own row; Enter opens its Details to each indexer's message without document overflow |
 | `loading-language` | With reads held back, client navigation draws the thin top route bar and a poster, table-row or title-header skeleton announced as a status; reduced motion keeps the skeleton still with no bar; an immediate read flashes no loader; a reload with the session held back shows the logo splash |
 | `remembered-views` | Switching the Library layout and the calendar view remembers each on the signed-in account; a bare link opens on it after reload; a link naming a layout wins and saves nothing; neither page overflows (ADR-0068) |

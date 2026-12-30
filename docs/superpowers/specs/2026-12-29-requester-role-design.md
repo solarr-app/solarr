@@ -1,7 +1,8 @@
 # Requester role: design
 
 Status: approved 2026-12-29; amended 2026-12-30: search and title pages say what is available,
-as Seerr does, instead of hiding it. Issue: [#106](https://github.com/solarr-app/solarr/issues/106).
+as Seerr does, instead of hiding it, and the feature sits behind a beta switch that starts off.
+Issue: [#106](https://github.com/solarr-app/solarr/issues/106).
 
 ## Intent
 
@@ -198,6 +199,17 @@ Editors and Viewers are unchanged. Titles they or admins add are not requests.
 **When something goes away:** removing a title leaves the request in the list as "Removed", for
 good: adding the title again later does not revive it. Removing an account removes its requests;
 the titles stay. Changing a Requester to another role keeps their requests and settings, unused.
+
+### Beta switch
+
+Requests start switched off (`requests.enabled`) on both new and upgraded hosts until an admin
+turns **Requests (beta)** on under Settings → General (or runs `solarr request enable`). While
+off, the role pickers omit Requester, the Requests panel and menu entry are hidden, every
+`/api/v1/requests` route other than `GET`/`PUT /api/v1/requests/enabled` refuses with 403
+(`requests_off`) after its permission check, and no account can be made a Requester. Turning it
+off deletes nothing: existing titles keep monitoring and downloading, and an existing Requester
+keeps their account, limits, requests and session while seeing only "Requests are switched off.
+Ask your admin." at every address but Preferences.
 Making someone a Requester ends all their sessions. Taking a media type away from someone stops
 new requests; what they already requested stays in their list, with its page, poster and dates.
 While a media type is switched off for the whole host, its requests are hidden.

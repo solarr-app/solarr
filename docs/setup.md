@@ -51,15 +51,22 @@ minute. **Wanted** lists what is still missing, and why.
 
 ## Let others request titles
 
+Requests are a beta and start switched off. Turn **Requests (beta)** on under
+Settings → General first. Switching it off again hides the role and pages without deleting
+anything: existing Requester accounts keep their role, limits and requests, already
+requested titles keep monitoring and downloading, and a signed-in Requester sees a single
+page saying requests are switched off.
+
 A **Requester** is an account for someone at home. They search, ask for movies, TV seasons
 and audiobooks, and follow their own requests. What they ask for is added and searched for
 at once, without your approval. Set up your library first (above): a request is found and
 downloaded with the same sources, indexers and download clients.
 
-1. **Choose where requests go.** Settings → General → **Requests**. For each media type pick
+1. **Switch requests on.** Settings → General → **Requests (beta)**, then **Save**.
+2. **Choose where requests go.** Settings → General → **Requests**. For each media type pick
    **Root folder for …** and **Quality profile for …**, then **Save request defaults**. Both
    start as **Not set**, and nobody can request a type until both are set.
-2. **Add the person.** Settings → Users → **Add a user**. Enter a **Username**, choose the
+3. **Add the person.** Settings → Users → **Add a user**. Enter a **Username**, choose the
    role **Requester**, set what they **Can request**, and give them the password.
 
    | Can request | A new Requester | Limit counts |
@@ -70,9 +77,9 @@ downloaded with the same sources, indexers and download clients.
 
    Audiobooks are listed only while they are [switched on](#audiobooks). Tick **No limit**
    to lift a limit.
-3. **They request.** They sign in, pick **Movies**, **TV** or **Audiobooks**, search, open a
+4. **They request.** They sign in, pick **Movies**, **TV** or **Audiobooks**, search, open a
    title and press **Request movie** or **Request audiobook**. For TV they tick seasons.
-4. **You follow.** **Requests** in your menu lists everyone's requests. It appears once an
+5. **You follow.** **Requests** in your menu lists everyone's requests. It appears once an
    account is a Requester or a request exists. It only shows; open the title to act on it.
 
 To make an existing account a Requester, pick **Requester** under its role. This signs that
