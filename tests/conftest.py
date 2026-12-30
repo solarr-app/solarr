@@ -50,6 +50,21 @@ from solarr.plugins.registry import (
     discover_metadata_providers,
 )
 
+from .offline import sitecustomize
+
+# Processes the tests start load the same refusal, by Python's own startup hook.
+_OFFLINE = str(Path(sitecustomize.__file__).parent)
+if _OFFLINE not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        filter(None, (_OFFLINE, os.environ.get("PYTHONPATH")))
+    )
+
+# Plugins start through Python's fork server, whose socket adds 32 characters to the
+# temporary folder. Linux allows 107 in all; a longer folder fails every activation.
+if len(tempfile.gettempdir()) > 75:
+    os.environ["TMPDIR"] = "/tmp"
+    tempfile.tempdir = None
+
 _real_migrate = solarr.storage.database.migrate
 _migrated_template: Path | None = None
 _use_migrated_template = True

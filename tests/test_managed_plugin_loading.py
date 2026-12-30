@@ -129,7 +129,7 @@ def test_managed_wins_over_environment(tmp_path: Path, monkeypatch: pytest.Monke
     environment = install(tmp_path, name="in-environment", plugin_id="org.example.both")
     managed = install(tmp_path, name="managed", plugin_id="org.example.both")
     monkeypatch.syspath_prepend(str(environment))
-    monkeypatch.setenv("PYTHONPATH", str(environment))
+    monkeypatch.setenv("PYTHONPATH", str(environment), prepend=os.pathsep)
 
     notifiers = discover_notifiers(folders=[managed])
 
