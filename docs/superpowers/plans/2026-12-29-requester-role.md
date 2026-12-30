@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A household member with the Requester role searches, requests movies, TV seasons and audiobooks within limits the admin sets, and follows their own requests, without learning anything else about the library.
+**Goal:** A household member with the Requester role searches, requests movies, TV seasons and audiobooks within limits the admin sets, sees which titles are already available, and follows their own requests, without being able to browse the library.
 
 **Architecture:** A separate area. The role holds one permission, `requests.own`, which no existing route accepts; every route it may call lives under `/api/v1/requests` with response models of its own. A request resolves metadata outside any lock, then checks, adds, monitors and records in one write on the host's `WriteCoordinator`. Statuses are computed on read. Core learns about seasons and default editions through one new media protocol.
 
@@ -11,13 +11,13 @@
 **Spec:** `docs/superpowers/specs/2026-12-29-requester-role-design.md`. Issue [#106](https://github.com/solarr-app/solarr/issues/106).
 
 **PR split (mandatory):** two sequential PRs from `main`, no release between them.
-- **PR 1 (Tasks 1–8):** permissions, storage, service, routes, CLI, ADR.
-- **PR 2 (Tasks 9–12):** pages, the role in Settings → Users, setup guide, changelog. It closes #106.
+- **PR 1 (Tasks 1–8, merged as #127):** permissions, storage, service, routes, CLI, ADR.
+- **PR 2 (Tasks 9–13):** what is available, pages, the role in Settings → Users, setup guide, changelog. It closes #106.
 
 ## Global Constraints
 
 - **Refused unless listed.** A Requester reaches only `/api/v1/requests/*` marked `requests.own`, their session and preferences routes, and the API description. No existing route gains an exception.
-- **Nothing about unrequested titles leaks.** Search, title, poster and calendar answers about a title the person did not request are byte for byte the same whether or not the library holds it. No provider error text, path, folder or profile name reaches a Requester; the reason goes to the log at info level.
+- **Of a title the person did not request, only its availability is shown** (amended 2026-12-30; PR 1 was built to hide that too): the marks "Available" and "Partly available" of the spec's "What is already there", in search and on the title page. No owner, key, monitoring, file, path, folder, profile, other person or provider error text reaches a Requester; the reason goes to the log at info level.
 - **`requests.own` belongs to the Requester alone** and needs a signed-in account. Admin and API key do not hold it; both hold `requests.view`.
 - **No media-type branch in core** (`tests/test_architecture.py`). Core never asks "is this TV?".
 - **Name and year never decide identity.** Ids do; when they cannot, the request is refused.
@@ -418,11 +418,76 @@ Refusals: 409 with `{"code": RefusalCode, "message": …, "left": …}`; 404 for
 
 ## PR 2: pages
 
-Read `DESIGN.md` and `docs/ui-verification.md` first. Texts are short; all go through Lingui.
+Tasks 10–13: read `DESIGN.md` and `docs/ui-verification.md` first. Texts are short; all go through Lingui.
 
-### Task 9: A shell that is closed to a Requester by default
+### Task 9: Say what is already available
+
+**Files:**
+- Modify: `src/solarr/{request_status,request_browsing,title_requests,discovery,api}.py`, `src/solarr/routes/requests.py`; `tests/{test_request_status,test_request_browsing,test_title_requests,test_request_routes}.py`; regenerate OpenAPI, SDK and frontend client.
+
+**Interfaces — Produces:**
+```python
+# request_status.py
+@dataclass(frozen=True, slots=True)
+class Holding:
+    status: Literal["available", "partly_available"]
+    so_far: bool  # available, and listed items are still to come
+    files: int  # items with a whole file
+    items: int  # all listed items that can be requested
+
+
+class RequestStatusService:
+    def holdings(
+        self, asked: Mapping[LibraryTarget, Collection[str | None]]
+    ) -> Mapping[tuple[LibraryTarget, str | None], Holding]:
+        ...
+        # Per title and part; part None is the whole title: the items of every part it
+        # can be requested by. Left out: no whole file, a title that cannot be read, not held.
+
+
+# title_requests.py
+RefusalCode = Literal[
+    "not_requestable", "not_set_up", "kind_not_allowed", "limit_reached", "already_available"
+]
+
+
+# request_browsing.py
+class RequestBrowser:
+    def search(self, user_id: int, kind: str, term: str) -> tuple[FoundTitle, ...]:
+        ...
+        # FoundTitle(candidate: MetadataCandidate, holding: Holding | None)
+
+
+# RequestableTitle gains holding: Holding | None and part_holdings: Mapping[str, Holding]
+
+# routes/requests.py: RequestHoldingResponse(status, so_far, files, items);
+# RequestCandidateResponse, RequestableTitleResponse and RequestablePartResponse
+# gain holding: RequestHoldingResponse | None
+```
+
+**Rules:**
+- One rule decides "available", in `request_status.py`, shared by `RequestState` and `Holding`: files exist and nothing released is missing one. `so_far` is available with fewer files than items. "Partly available" for a holding is any other case with at least one whole file, whatever is downloading.
+- The whole title's items are `requested_items(target, None)` and those of each group its module presents, so specials never count. No media-type branch.
+- **Search** finds held titles the way `DiscoveryService.search` does, by the result's id, in one read for all results, and passes them to `once_per_title`, so that a title two sources list is offered as the held one. Where the type divides nothing and `request_refusal` names a reason for the result's own id (another edition), there is no mark. Holdings are read once per search, and only when a result is held.
+- **The title page** uses `HeldTitleFinder.find`; `CannotTell`, a title being removed, or a `request_refusal` for no parts gives no marks.
+- **Requesting:** after what the person already requested is taken out, and after allowance and defaults, a new part all of whose items have a whole file refuses the whole request with `already_available`, "This is already available.", before the limit; nothing is recorded, counted, monitored or searched. A part that is available so far, or partly, is requested as before. Where it cannot be told which title is meant, the order stays limit, then `not_requestable`.
+- Posters, the calendar and "my requests" do not change. Admins, Editors and Viewers see no difference.
+
+- [ ] **Step 1: Failing tests**
+  - `test_request_status.py::test_holdings_follow_the_same_rule_as_requests`, parametrized over a film, a book and a season: complete; one of several missing; released complete with a future episode (`so_far`); no file; an incomplete multi-file book (no mark); only specials on disk (no mark); a file before the release date; the numbers.
+  - `test_request_browsing.py`: `test_search_marks_what_is_available` (held complete, partly, without files, not held); `test_two_sources_naming_one_title_show_the_held_one`; `test_a_result_naming_another_edition_is_not_marked`; `test_a_title_marks_each_season`; `test_an_ambiguous_title_is_not_marked`; `test_search_reads_holdings_once` (statement count does not grow with the number of held results). `test_answers_do_not_depend_on_the_library` becomes `test_only_the_marks_depend_on_the_library`: equal once the holdings are taken out, and the library's artwork is not read.
+  - `test_title_requests.py`: `test_what_is_complete_is_refused_and_costs_nothing` (each kind; also at the limit, which must not answer `limit_reached`); `test_one_complete_season_refuses_the_whole_request`; `test_a_season_available_so_far_can_be_requested`; `test_repeating_an_own_request_that_became_available_still_answers_it`. Tests that requested a complete held title change to the refusal; name each in the report.
+  - `test_request_routes.py`: `test_request_answers_hold_no_library_facts` stays, with the marks present; `test_unrequested_titles_answer_the_same_bytes` keeps poster, calendar and "mine" only; the new code and its sentence.
+- [ ] **Step 2: RED**, **Step 3: Implement**, regenerate. Module docstrings that say nothing looks at the library are corrected.
+- [ ] **Step 4: GREEN**, commit `feat(requests): say what is already available`.
+
+---
+
+### Task 10: A shell that is closed to a Requester by default
 
 **Files:** Modify `frontend/src/router.tsx`, `frontend/src/routes/{__root,index,calendar,preferences}.tsx`, `frontend/src/shell/{navigation.ts,app-shell.tsx,command-palette.tsx,start-link.tsx,session-gate.tsx}`, `frontend/src/api/{accounts,queries}.ts`, `frontend/src/features/interface-page.tsx`; tests beside them; create `frontend/src/routes/-requester-access.test.tsx`, `frontend/src/api/session-sync.ts` and its test.
+
+The two request route files that Task 11 fills are created here as thin placeholders, so that the marked set can be tested.
 
 **Interfaces — Produces:** `StaticDataRouteOption.requester?: true` marks a route a Requester may open; `isRequester(session): boolean` (`requests.own` held); `sessionIdentity(session): string` from account id and sorted permissions; `announceSignIn()` and `useSessionSync()` in `session-sync.ts` over a `BroadcastChannel('solarr-session')`.
 
@@ -435,38 +500,38 @@ Read `DESIGN.md` and `docs/ui-verification.md` first. Texts are short; all go th
 
 ---
 
-### Task 10: The Requester's pages
+### Task 11: The Requester's pages
 
 **Files:** Create `frontend/src/features/requests/{my-requests-page,request-title-page,request-calendar,request-status}.tsx` with tests, `frontend/src/routes/requests.index{,.lazy}.tsx`, `frontend/src/routes/requests.$kind.$namespace.$value{,.lazy}.tsx`; modify `frontend/src/routes/calendar{,.lazy}.tsx`, `frontend/src/api/{reads,queries}.ts`, the message manifest.
 
-- **Requests:** the media type switch (allowed types only), search, what is left, and the list with status. Results replace the list while a term is entered. A type not set up shows "Movie requests are not set up yet. Ask your admin." in place of its search. No allowed type: the list only, with "Your admin has not switched on any requests for you."
-- **Title:** what the spec's table names. TV: season checkboxes; those already requested show their status instead of a box; the button says how many are chosen, and is off with none or more than are left. Others: one button.
+- **Requests:** the media type switch (allowed types only), search, what is left, and the list with status. Results replace the list while a term is entered; each says "Available", "Available so far" or "Partly available" where the host does. A type not set up shows "Movie requests are not set up yet. Ask your admin." in place of its search. No allowed type: the list only, with "Your admin has not switched on any requests for you."
+- **Title:** what the spec's table names. TV: season checkboxes; those already requested show their status instead of a box, and those that are complete show "Available" instead of one; the button says how many are chosen, and is off with none or more than are left. Others: one button, or "Available" in its place when complete. Under "Available" stands "Can't find it? Ask your admin." once per page.
 - **Status:** "Available", "Available so far", "On hold · Ask your admin.", "Downloading", "Searching", "Partly available", "Not out yet · 4 March 2027", "Not found yet", "Removed"; a season adds "6 of 10 episodes". Never by colour alone.
 - **Calendar:** the existing calendar components over `listMyRequestDates`, without search buttons.
 - All three poll every 15 seconds while visible.
 
-- [ ] **Step 1: Failing tests:** each status text; the request flow for a film and for two seasons; the limit's edge and singular/plural; each refusal code's text; a source that is unavailable leaves the list usable; no polling in a hidden tab; a title with no year, poster or description; keyboard order and focus after requesting.
+- [ ] **Step 1: Failing tests:** each status text; the request flow for a film and for two seasons; the limit's edge and singular/plural; each refusal code's text, where `already_available` also reads the title again; the marks in search and on the page, and that nothing complete can be chosen; a source that is unavailable leaves the list usable; no polling in a hidden tab; a title with no year, poster or description; keyboard order and focus after requesting.
 - [ ] **Step 2: RED**, **Step 3: Implement** by reusing the poster, search-result and calendar components (split a component where it reads the library itself), **Step 4: GREEN**, commit `feat(web): pages for requesting and following titles`.
 
 ---
 
-### Task 11: The admin's side
+### Task 12: The admin's side
 
 **Files:** Modify `frontend/src/features/{users-page,general-page}.tsx`, `frontend/src/shell/navigation.ts`, `frontend/src/routes/requests.index.lazy.tsx`; create `frontend/src/features/requests/all-requests-page.tsx`; tests beside them.
 
 - [ ] **Step 1: Failing tests**
-  - Users: Requester in both role pickers; the three-column form with the defaults filled in; "No limit" disables its number; media types that are off are not listed; the "They can see / can't see" summary for **each** role; a link to Settings → General → Requests while a ticked type is not set up; changing someone to Requester says that it signs them out.
+  - Users: Requester in both role pickers; the three-column form with the defaults filled in; "No limit" disables its number; media types that are off are not listed; the "They can see / can't see" summary for **each** role; a link to Settings → General → Requests while a ticked type is not set up; changing someone to Requester says that it signs them out; the role's summary has the spec's words.
   - General → Requests: folder and profile per enabled type, both unset at first, profiles of the type's own quality domain only; a deleted choice reads as unset.
   - All requests: person, title and part, status, date, newest first, each linking to the title; a removed title has no link; nothing to press. In the menu only with `requests.view` and once a Requester or a request exists.
 - [ ] **Step 2: RED**, **Step 3: Implement**, **Step 4: GREEN**, commit `feat(web): manage Requesters and see their requests`.
 
 ---
 
-### Task 12: Browser checks, guide, changelog
+### Task 13: Browser checks, guide, changelog
 
 **Files:** Modify `tools/ui_verify.py` and its checks, `docs/{ui-verification,setup}.md`, `PLAN.md` if its scope text excludes requests; create `docs/changelog/requester-role.md`.
 
 - [ ] **Step 1:** `--role requester`, and checks `requests`, `request-title`, `request-calendar`, `requester-library-link`, `requester-form`, `requests-admin`, each at desktop and phone width and by keyboard; `role-access` covers the fourth role. `tools/check_web_verify_labels.py` is green.
 - [ ] **Step 2:** Run them; look at every screenshot against `DESIGN.md`.
-- [ ] **Step 3:** Setup guide: how to add a Requester, the full shown/not shown table, the defaults, the limits, that a requested title in a private folder reads "Available", that season packs may replace worse episodes, and that posters a browser cached before this version stay until its cache is cleared. Changelog entry in the README's format.
-- [ ] **Step 4: PR 2 closing** — read-only `/simplify` over Tasks 9–12; whole-branch review on Opus 5.6 high, one fix wave, one re-review; full checks. Report; push and open the PR only when the user says so.
+- [ ] **Step 3:** Setup guide: how to add a Requester, the full shown/not shown table, the defaults, the limits, that search says what is available, also for a title in a folder the person may not open in the media server, and that further seasons of a series stay in its folder, that season packs may replace worse episodes, and that posters a browser cached before this version stay until its cache is cleared. Changelog entry in the README's format.
+- [ ] **Step 4: PR 2 closing** — read-only `/simplify` over Tasks 9–13; whole-branch review on Opus 5.6 high, one fix wave, one re-review; full checks. Report; push and open the PR only when the user says so.
