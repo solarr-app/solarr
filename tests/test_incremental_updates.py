@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlparse
 
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.builtins._tvdb import _MAX_UPDATE_PAGES, TvdbMetadataProvider
 from solarr.host import WriteCoordinator
 from solarr.library.catalog_refresh import CatalogRefreshService

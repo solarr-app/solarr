@@ -14,7 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import LibraryTarget, MediaItem
 from solarr.plugins.channel import PluginCallInterrupted, PluginUnavailable, ScriptedCall
 from solarr.plugins.provider_status import (
@@ -24,7 +25,6 @@ from solarr.plugins.provider_status import (
     backoff_state,
 )
 from solarr.queue import AcquisitionState
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.provider_status import ProviderStatus, ProviderStatusStore
 from solarr.system.diagnostics import CheckStatus

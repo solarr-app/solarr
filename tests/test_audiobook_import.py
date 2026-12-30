@@ -19,7 +19,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.builtins._sabnzbd import _contents
 from solarr.files import publication as import_publication
 from solarr.files.records import ItemFile, ItemFilePart, header_of
@@ -33,7 +34,6 @@ from solarr.plugins.download_clients import DownloadClientService
 from solarr.plugins.registry import HostPlugins, discover_indexers
 from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
 from solarr.storage.folders import RootFolder
 from solarr.storage.schema import AcquisitionItemRow
 from solarr.transaction import store_session

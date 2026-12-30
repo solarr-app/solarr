@@ -22,6 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import solarr.imports.manual
+from solarr.api.kernel import Runtime
 from solarr.files import publication as import_publication
 from solarr.files.records import ItemFile, ItemFilePart
 from solarr.imports.manual import ImportRequest, ManualImportService
@@ -29,7 +30,6 @@ from solarr.imports.unit import UnitImports
 from solarr.media import AudiobookModule, LibraryTarget
 from solarr.media.info import AudioTrack, FfprobeReader, MediaFacts, UnreadableVideo
 from solarr.quality.definitions import DEFAULT_AUDIOBOOK_PROFILE
-from solarr.routes.kernel import Runtime
 from solarr.storage.files import ItemFileStore
 from solarr.storage.folders import RootFolder
 from solarr_parser import Revision

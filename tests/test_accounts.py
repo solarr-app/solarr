@@ -35,10 +35,10 @@ from solarr.accounts.service import (
     validate_password,
     verify_password,
 )
-from solarr.api import create_app
+from solarr.api import change_feed
+from solarr.api.app import create_app
+from solarr.api.kernel import RequestsOwn, RequestsView, Runtime, access_of
 from solarr.host import WriteCoordinator
-from solarr.routes import change_feed
-from solarr.routes.kernel import RequestsOwn, RequestsView, Runtime, access_of
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import create_library_engine, migrate
 from solarr.system.diagnostics import Redactor

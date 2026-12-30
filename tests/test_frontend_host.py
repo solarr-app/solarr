@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 
 
 def _frontend(root: Path) -> Path:

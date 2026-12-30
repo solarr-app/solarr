@@ -13,7 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.events import EventBus, TargetRefreshed
 from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
@@ -38,7 +39,6 @@ from solarr.media import (
 from solarr.media.presentation import TargetPresentation
 from solarr.plugins.registry import ActivationError
 from solarr.quality.definitions import DEFAULT_PROFILE
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import (
     ItemMonitoring,

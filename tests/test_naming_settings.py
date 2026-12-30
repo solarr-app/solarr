@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
 

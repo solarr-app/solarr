@@ -19,7 +19,7 @@ from solarr.acquisition.search_operations import (
     SearchPhase,
 )
 from solarr.acquisition.service import AcquisitionService
-from solarr.api_models import SearchOperationResponse
+from solarr.api.acquisitions.models import SearchOperationResponse
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState

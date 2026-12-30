@@ -14,7 +14,8 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.host import WriteCoordinator
 from solarr.library.cleanup import (
@@ -30,7 +31,6 @@ from solarr.media.tv import EpisodeRecord, TvRecord
 from solarr.media_kinds import MediaKindDisabled
 from solarr.plugins.channel import InProcessPluginChannel, ScriptedCall, ScriptedPluginChannel
 from solarr.plugins.registry import HostPlugins
-from solarr.routes.kernel import Runtime
 from solarr.storage.cleanup import CleanupStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.files import ItemFileStore

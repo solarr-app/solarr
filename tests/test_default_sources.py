@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.accounts.service import AccountService, InitialAdmin
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import create_library_engine, migrate

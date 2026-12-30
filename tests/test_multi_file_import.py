@@ -28,7 +28,8 @@ from fastapi.testclient import TestClient
 
 from solarr import cli
 from solarr.acquisition.stalled_downloads import StalledDownloadConfiguration, StallEntry
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.events import DomainEvent, EventBus, ImportCompleted
 from solarr.files import publication as import_publication
 from solarr.files.publication import PlannedPart
@@ -49,7 +50,6 @@ from solarr.media import (
 from solarr.media.info import MediaFacts
 from solarr.plugins.download_clients import DownloadClientService
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportUnfinishedError
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import LibraryStore, create_library_engine
 from solarr.storage.file_organization import FileOrganizationStore
 from solarr.storage.files import ItemFileStore

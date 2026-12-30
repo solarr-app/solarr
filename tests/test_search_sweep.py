@@ -31,12 +31,12 @@ from solarr.acquisition.search_sweep import (
     backoff_after,
 )
 from solarr.acquisition.upgrades import UpgradeCandidate
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget, MediaItem
 from solarr.media.presentation import ItemPresentation, TargetPresentation
 from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.host_settings import HostSettingsStore
 from solarr.storage.scheduled_tasks import ScheduledTaskStore, SearchSweepStore

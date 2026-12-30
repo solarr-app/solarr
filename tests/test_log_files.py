@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.log_text import REMOVED
 from solarr.system.diagnostics import (
     DiagnosticLog,

@@ -19,7 +19,7 @@ from urllib.request import Request
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.media import ClaimCoordinator
 from solarr.storage.database import LibraryStore
 from solarr_cli import CliUsageError, server

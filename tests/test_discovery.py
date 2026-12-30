@@ -17,7 +17,7 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.library.discovery import MAX_SEARCH_RESULTS, DiscoveryService, KindBinding
 from solarr.media import EpisodeChoice, LibraryTarget, chosen_episode

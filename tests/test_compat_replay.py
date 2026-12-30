@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tools.render_compat_matrix import TOOL_SCENARIOS
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.plugins.channel import InProcessPluginChannel
 from solarr.plugins.registry import HostPlugins, discover_metadata_providers
 

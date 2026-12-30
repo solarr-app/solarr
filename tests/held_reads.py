@@ -1,6 +1,6 @@
 """Warm the whole-library reads a store holds between writes."""
 
-from solarr.routes.kernel import Runtime
+from solarr.api.kernel import Runtime
 
 
 def warm_held_reads(runtime: Runtime) -> None:

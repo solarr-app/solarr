@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.library.service import TargetMonitoringService

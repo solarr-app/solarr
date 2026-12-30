@@ -23,7 +23,7 @@ import pytest
 import solarr
 from solarr import cli
 from solarr.accounts.service import username_key
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.library.media_types import BUILTIN_OWNERS
 from solarr.policy.formats import SpecificationKind
 from solarr.quality.definitions import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN

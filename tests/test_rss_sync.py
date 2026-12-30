@@ -34,7 +34,8 @@ from solarr.acquisition.search_operations import (
 )
 from solarr.acquisition.service import AcquisitionService
 from solarr.acquisition.upgrades import ItemFileService, UpgradeService
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.imports.placement import ImportPlacement
@@ -65,7 +66,6 @@ from solarr.policy.profiles import CustomFormatService, QualityProfileService
 from solarr.policy.season_packs import PackUpgradeRule
 from solarr.quality.definitions import QualityGroup, QualityProfile, QualityRegistry
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.blocklist import BlocklistStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate

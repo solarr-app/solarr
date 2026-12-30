@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.metadata import apply_series_metadata
 from solarr.files.records import ItemFile
 from solarr.host import WriteCoordinator

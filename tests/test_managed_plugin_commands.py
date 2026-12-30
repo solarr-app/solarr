@@ -462,7 +462,7 @@ def test_serve_refuses_a_relative_plugin_folder(
     def started(*_: object, **__: object) -> None:
         raise AssertionError("the host started")
 
-    monkeypatch.setattr("solarr.api.create_app", started)
+    monkeypatch.setattr("solarr.api.app.create_app", started)
 
     result = run_cli(
         "--database",

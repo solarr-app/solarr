@@ -24,7 +24,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.events import DomainEvent, EventBus, ImportCompleted
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.storage.acquisitions import AcquisitionStore

@@ -17,7 +17,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from solarr.accounts.preferences import LIBRARY_FIELD_IDS
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile
 from solarr.media import LibraryTarget
 from solarr.quality.definitions import QualityGroup, QualityProfile

@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.metadata import series_lookup_payload
 from solarr.compat.writes import (
     _history_payload,

@@ -19,6 +19,7 @@ from functools import wraps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 from importlib.metadata import EntryPoint
+from importlib.util import find_spec
 from pathlib import Path
 from pkgutil import iter_modules
 from threading import Thread
@@ -33,10 +34,10 @@ import pytest
 from fastapi import APIRouter
 from fastapi.routing import APIRoute
 
+import solarr.api
 import solarr.builtins._tmdb_shared
 import solarr.builtins._tvdb_shared
 import solarr.library.scene_numbering
-import solarr.routes
 import solarr.storage.database
 import solarr.system.update_check
 from solarr.media import ItemPresentation, LibraryTarget, MediaItem, TargetPresentation
@@ -153,8 +154,22 @@ def _share_route_analysis() -> None:
     keeps state, like the sign-in throttle, is still built for each.
     """
 
-    for found in iter_modules(solarr.routes.__path__):
-        module = import_module(f"solarr.routes.{found.name}")
+    for found in iter_modules(solarr.api.__path__):
+        name = f"solarr.api.{found.name}.routes" if found.ispkg else f"solarr.api.{found.name}"
+        if found.ispkg:
+            if find_spec(name) is None:
+                continue
+        elif found.name in {
+            "app",
+            "contract",
+            "kernel",
+            "lifespan",
+            "notifications",
+            "services",
+            "shared",
+        }:
+            continue
+        module = import_module(name)
         build = getattr(module, "build_router", None)
         if build is not None and not inspect.signature(build).parameters:
             module.__dict__["build_router"] = _shared_when_stateless(build)

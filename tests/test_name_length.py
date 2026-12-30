@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
-from solarr.routes.kernel import MAX_NAME_LENGTH
+from solarr.api.app import create_app
+from solarr.api.kernel import MAX_NAME_LENGTH
 
 HEADERS = {"X-Api-Key": "api-secret"}
 NAME = "Show.S01E01.1080p.WEB-DL-GROUP"

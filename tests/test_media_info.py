@@ -26,7 +26,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.compat.media_info import audio_codec, media_info_resource, video_codec
 from solarr.files.records import ItemFile, ItemFilePart
 from solarr.library.media_analysis import MediaAnalysisService, MediaAnalysisSettings
@@ -46,7 +47,6 @@ from solarr.media.info import (
     primary_video,
     read_probe,
 )
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.media_info import MediaInfoReading, MediaInfoStore
 from solarr.system.scheduler import StopSignal

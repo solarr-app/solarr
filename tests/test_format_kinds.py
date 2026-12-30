@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import solarr.storage.database
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.media.reader import ReleaseReading

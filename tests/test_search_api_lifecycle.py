@@ -17,10 +17,10 @@ from solarr.acquisition.search_operations import (
     SearchPhase,
     SearchTerminalError,
 )
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord
-from solarr.routes.kernel import Runtime
 from solarr.system.jobs import JobState
 
 HEADERS = {"X-Api-Key": "api-secret"}

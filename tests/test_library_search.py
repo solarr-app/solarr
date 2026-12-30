@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile
 from solarr.library.search import damerau_within, library_match_rank, normalize_query
 from solarr.media import LibraryTarget

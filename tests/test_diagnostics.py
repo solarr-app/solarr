@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import solarr
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.log_text import REMOVED
 from solarr.plugins.channel import InProcessPluginChannel

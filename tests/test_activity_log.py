@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from solarr import __version__
 from solarr.acquisition.monitor import AcquisitionMonitor
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.events import (
     AcquisitionGrabbed,
     EventBus,

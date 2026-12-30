@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import Engine
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.policy.formats import CustomFormat, ReleaseTitleSpecification
 from solarr.quality.definitions import QualityGroup, QualityProfile
 from solarr.storage.database import create_library_engine, migrate

@@ -19,6 +19,7 @@ from typing import Any, override
 
 import pytest
 
+from solarr.api.plugin_instances.routes import _instance_payload
 from solarr.host import WriteCoordinator
 from solarr.plugins import discovery as plugin_discovery
 from solarr.plugins import registry
@@ -35,7 +36,6 @@ from solarr.plugins.discovery import (
 from solarr.plugins.indexers import IndexerService
 from solarr.plugins.managed.installer import provided
 from solarr.plugins.registry import ConfigurationError, PluginRegistry
-from solarr.routes.plugin_instances import _instance_payload
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND, ConfigurationUpgrade

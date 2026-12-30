@@ -23,10 +23,10 @@ from solarr.acquisition.stalled_downloads import (
     StalledDownloads,
     StalledDownloadSettings,
 )
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.routes.kernel import Runtime
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, DownloadTelemetry
 
 from .conftest import pipeline_plugins

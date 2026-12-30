@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.plugins.channel import InProcessPluginChannel
 from solarr.plugins.managed import installer, sources
@@ -225,7 +225,7 @@ def test_a_failure_to_prepare_starts_the_host_without_managed_plugins(
     def fail(_root: Path | None, *, environment: object) -> None:
         raise RuntimeError("unexpected")
 
-    monkeypatch.setattr("solarr.api.prepare_managed_plugins", fail)
+    monkeypatch.setattr("solarr.api.app.prepare_managed_plugins", fail)
     with TestClient(create_app(tmp_path / "library.db", KEY, plugins_dir=root)) as client:
         listed = client.get("/api/v1/plugins", headers=HEADERS, params={"kind": "notifier"})
         checks = poll_health(client)
@@ -792,7 +792,7 @@ def test_a_hanging_rebuild_ends_at_the_limit_and_the_host_starts_without_the_plu
     store_connections(database, "test.slow")
     for name in ("UV_CONFIG_FILE", "TEST_HANG_BUILD"):
         monkeypatch.setenv(name, hanging[name])
-    monkeypatch.setattr("solarr.api.prepare_managed_plugins", partial(prepare, budget=1))
+    monkeypatch.setattr("solarr.api.app.prepare_managed_plugins", partial(prepare, budget=1))
     with TestClient(create_app(database, KEY, plugins_dir=root)) as client:
         checks = poll_health(client)
         listed = client.get("/api/v1/notifiers", headers=HEADERS)

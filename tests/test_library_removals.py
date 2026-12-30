@@ -14,7 +14,7 @@ from time import monotonic, sleep
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.library.missing_files import MissingFileScan, UnmonitorDeletedSettings
 from solarr.library.removals import (
     LibraryRemoval,

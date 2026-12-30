@@ -31,6 +31,15 @@ from solarr.accounts.service import (
     validate_password,
 )
 from solarr.acquisition.upgrades import ItemFileService
+from solarr.api.quality.payloads import custom_format_payload as _format_json
+from solarr.api.quality.payloads import quality_assignment_payload as _assignment_json
+from solarr.api.quality.payloads import quality_definition_payload as _definition_json
+from solarr.api.quality.payloads import quality_profile_payload as _profile_json
+from solarr.api.resolve import interpretation_payload as _interpretation_json
+from solarr.api.resolve import resolution_payload as _resolution_json
+from solarr.api.root_folders.payloads import root_folder_payload as _root_folder_json
+from solarr.api.titles.payloads import movie_payload as _movie_json
+from solarr.api.titles.payloads import series_payload as _series_json
 from solarr.compat.importers import (
     RADARR,
     SONARR,
@@ -57,33 +66,6 @@ from solarr.media import (
     TvRecord,
 )
 from solarr.media_kinds import saved_on
-from solarr.native import (
-    custom_format_payload as _format_json,
-)
-from solarr.native import (
-    interpretation_payload as _interpretation_json,
-)
-from solarr.native import (
-    movie_payload as _movie_json,
-)
-from solarr.native import (
-    quality_assignment_payload as _assignment_json,
-)
-from solarr.native import (
-    quality_definition_payload as _definition_json,
-)
-from solarr.native import (
-    quality_profile_payload as _profile_json,
-)
-from solarr.native import (
-    resolution_payload as _resolution_json,
-)
-from solarr.native import (
-    root_folder_payload as _root_folder_json,
-)
-from solarr.native import (
-    series_payload as _series_json,
-)
 from solarr.plugins.managed.commands import (
     PLUGIN_ACTIONS,
     add_plugin_actions,
@@ -297,13 +279,13 @@ def _execute_local(arguments: argparse.Namespace) -> Local | None:
 def _movie_record(arguments: argparse.Namespace) -> MovieRecord:
     """The record this invocation states, read the way the route reads the same body."""
 
-    from solarr.routes.titles import MovieBody, _movie
+    from solarr.api.titles.routes import MovieBody, _movie
 
     return _movie(MovieBody.model_validate(movie_body(arguments).to_dict()))
 
 
 def _tv_record(arguments: argparse.Namespace) -> TvRecord:
-    from solarr.routes.titles import SeriesBody, _series
+    from solarr.api.titles.routes import SeriesBody, _series
 
     return _series(SeriesBody.model_validate(series_body(arguments).to_dict()))
 
@@ -311,7 +293,7 @@ def _tv_record(arguments: argparse.Namespace) -> TvRecord:
 def _quality_profile(
     arguments: argparse.Namespace, *, default_domain: str = VIDEO_DOMAIN
 ) -> QualityProfile:
-    from solarr.routes.quality import ProfileBody, _profile
+    from solarr.api.quality.routes import ProfileBody, _profile
 
     body = ProfileBody.model_validate(profile_body(arguments).to_dict())
     return _profile(body, required_string(arguments, "key"), default_domain=default_domain)
@@ -328,7 +310,7 @@ def _media_kinds() -> tuple[str, ...]:
 def _custom_format(
     arguments: argparse.Namespace, kept: frozenset[str] = DEFAULT_VIDEO_KINDS
 ) -> CustomFormat:
-    from solarr.routes.quality import FormatBody, _format
+    from solarr.api.quality.routes import FormatBody, _format
 
     body = FormatBody.model_validate(format_body(arguments).to_dict())
     return _format(body, required_string(arguments, "key"), kept)
@@ -796,7 +778,7 @@ def _serve(arguments: argparse.Namespace, database: Path) -> int:
     from uvicorn import Config
     from uvicorn.config import LOGGING_CONFIG
 
-    from solarr.api import create_app
+    from solarr.api.app import create_app
     from solarr.changefeed import ChangeFeed
     from solarr.files.library_folders import library_umask
     from solarr.server import HostServer

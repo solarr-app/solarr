@@ -26,7 +26,7 @@ from sqlalchemy.exc import DatabaseError
 
 import solarr.imports.manual
 import solarr.library.file_organization
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.library.file_organization import ManagedLocation, OrganizationEntry
 from solarr.media import LibraryTarget

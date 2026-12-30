@@ -22,7 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tools.extract_compat_indexer_schema import trim
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat import schema
 
 from .conftest import QuietHandler, serve

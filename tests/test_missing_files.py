@@ -17,7 +17,7 @@ from sqlalchemy import Engine, event
 
 import solarr.library.missing_files
 from solarr.acquisition.upgrades import ItemFileService
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.events import EventBus, ItemFileChanged
 from solarr.files.records import ItemFile, ItemFilePart, PartRole, header_of
 from solarr.host import WriteCoordinator

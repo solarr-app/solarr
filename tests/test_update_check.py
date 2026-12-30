@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr import __version__
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.bounded_fetch import FetchError
 from solarr.system.update_check import RETRY_AFTER, REUSE_FOR, UpdateChecker, UpdateCheckSettings
 

@@ -526,7 +526,7 @@ def test_a_hanging_source_leaves_the_shared_threads_alone(host: Host) -> None:
 def test_the_request_side_artwork_is_bounded(
     tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("solarr.api.BROWSED_ARTWORK_BYTES", 0)
+    monkeypatch.setattr("solarr.api.app.BROWSED_ARTWORK_BYTES", 0)
     with browsing(tmp_path, monkeypatch) as host:
         known(a_film(images=(POSTER,)))
         user, _ = host.person()

@@ -694,20 +694,7 @@ LAYERS: Mapping[str, int] = {
 
 # Where each top-level module that has not moved yet will go. The pull request that
 # moves one removes it here. A module named like its package needs no entry.
-NOT_MOVED: Mapping[str, frozenset[str]] = {
-    "api": frozenset(
-        {
-            "api_models",
-            "body_limit",
-            "compression",
-            "directory_listing",
-            "frontend_cache",
-            "import_notifications",
-            "native",
-            "routes",
-        }
-    ),
-}
+NOT_MOVED: Mapping[str, frozenset[str]] = {}
 
 ENTRY_POINTS = frozenset({"cli", "server", "tracer"})
 #: Shared modules that import ``solarr.media``, so not for the layers at or below it.
@@ -852,16 +839,16 @@ def test_application_packages_import_only_from_lower_layers() -> None:
 
 def test_the_layer_gate_rejects_each_kind_of_wrong_import() -> None:
     allowed = (
-        ("solarr.api", "solarr.compat.writes"),
+        ("solarr.api.app", "solarr.compat.writes"),
         ("solarr.library.writes", "solarr.acquisition.upgrades"),
         ("solarr.acquisition.blocklist", "solarr.storage.blocklist"),
         ("solarr.storage.blocklist", "solarr.acquisition.blocklist"),
         ("solarr.storage.projection", VOCABULARY),
         ("solarr.queue", "solarr.media"),
-        ("solarr.cli", "solarr.api"),
+        ("solarr.cli", "solarr.api.app"),
     )
     refused = (
-        ("solarr.system.diagnostics", "solarr.api"),
+        ("solarr.system.diagnostics", "solarr.api.app"),
         ("solarr.imports.manual", "solarr.library.service"),
         ("solarr.media.tv", "solarr.storage"),
         ("solarr.accounts.service", "solarr.events"),

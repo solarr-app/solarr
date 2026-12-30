@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 
 API_KEY = "0123456789abcdef0123456789abcdef"
 AUTH = {"X-Api-Key": API_KEY}

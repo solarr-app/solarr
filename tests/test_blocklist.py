@@ -38,7 +38,7 @@ from solarr.acquisition.blocklist import (
     matching_entry,
     same_release,
 )
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat import library_reads
 from solarr.media import LibraryTarget
 from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel

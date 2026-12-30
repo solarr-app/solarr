@@ -21,11 +21,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import solarr.imports.manual
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.media import AudiobookModule, LibraryTarget
 from solarr.quality.definitions import DEFAULT_AUDIOBOOK_PROFILE
-from solarr.routes.kernel import Runtime
 from solarr.storage.folders import RootFolder
 from solarr_plugin_api import MetadataCredit, MetadataIdentifier, MetadataKind, MetadataResult
 

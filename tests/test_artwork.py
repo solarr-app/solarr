@@ -24,7 +24,7 @@ import pytest
 from anyio import to_thread
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.library.artwork import (
     ARTWORK_RETRY_SECONDS,
     MAX_ARTWORK_BYTES,

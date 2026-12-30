@@ -23,7 +23,7 @@ from starlette.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
 from solarr.acquisition.upgrades import ItemFileService
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.kernel import NormalizedPaths
 from solarr.compat.library import (
     PresentFile,

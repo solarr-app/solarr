@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.builtins import _http, qbittorrent, torznab, tvmaze
 from solarr.builtins._http import deadline_budget, remaining_timeout
 from solarr.compat import webhook

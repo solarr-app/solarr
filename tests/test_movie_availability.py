@@ -13,7 +13,8 @@ from sqlalchemy import Engine
 from solarr.acquisition.availability import AvailabilityGate
 from solarr.acquisition.contract import AcquirableModule
 from solarr.acquisition.search_sweep import SearchSweep, SearchSweepSettings, SweepConfiguration
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.media import (
     LibraryTarget,
     MediaItem,
@@ -24,7 +25,6 @@ from solarr.media import (
     TvModule,
 )
 from solarr.media.movie import movie_available
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.host_settings import HostSettingsStore
 from solarr.storage.scheduled_tasks import SearchSweepStore

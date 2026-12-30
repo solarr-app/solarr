@@ -28,7 +28,7 @@ from typing import Any, cast
 import pytest
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.qualities import QualityGroupLayout, layout, native_definition, rows, surfaces
 from solarr.host import WriteCoordinator
 from solarr.policy.profiles import CustomFormatService, NameTaken

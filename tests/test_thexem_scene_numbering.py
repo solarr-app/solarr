@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from solarr._version import __version__
 from solarr.acquisition.upgrades import ItemFileService
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.importers import UpstreamImporter
 from solarr.host import WriteCoordinator
 from solarr.library.naming import NamingService

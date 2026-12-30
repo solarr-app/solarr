@@ -28,7 +28,7 @@ from sqlalchemy import Engine
 from starlette.testclient import TestClient
 
 from solarr.acquisition.blocklist import BlocklistEntry, ReleaseIdentity
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile
 from solarr.media import (
     EpisodeRecord,

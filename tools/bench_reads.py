@@ -162,7 +162,7 @@ def _measured(
 ) -> dict[str, Reading]:
     from fastapi.testclient import TestClient
 
-    from solarr.api import create_app
+    from solarr.api.app import create_app
 
     results: dict[str, Reading] = {}
     with tempfile.TemporaryDirectory() as work:

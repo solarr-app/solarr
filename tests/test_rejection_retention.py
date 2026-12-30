@@ -17,11 +17,11 @@ from solarr.acquisition.rejection_retention import (
     REJECTION_RETENTION_TASK,
     RejectionRetention,
 )
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.host import WriteCoordinator
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectedRelease
-from solarr.routes.kernel import Runtime
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.schema import AcquisitionHistoryRow

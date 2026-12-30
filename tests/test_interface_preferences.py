@@ -21,7 +21,7 @@ from solarr.accounts.preferences import (
     QueuePageView,
     merge_patch,
 )
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.preferences import InterfacePreferenceStore

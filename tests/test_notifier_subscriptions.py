@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.host import WriteCoordinator
 from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins.notifications import NotifierService

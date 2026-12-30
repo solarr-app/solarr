@@ -14,7 +14,7 @@ from sqlalchemy import Engine, event
 
 import solarr.library.service
 from solarr.acquisition.upgrades import ItemFileService
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.files.records import ItemFile, ItemFilePart, header_of
 from solarr.host import WriteCoordinator
 from solarr.library.service import LibraryDetailService, RootFolderService, TargetRemovalService

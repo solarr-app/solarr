@@ -15,7 +15,7 @@ from sqlalchemy import Engine
 
 from solarr.acquisition.search_operations import SearchOperationCoordinator, SearchTerminalError
 from solarr.acquisition.service import AcquisitionService
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.events import EventBus, SearchOperationChanged
 from solarr.library.activity import RecentActivity
 from solarr.media import LibraryTarget

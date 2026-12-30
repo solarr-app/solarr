@@ -16,7 +16,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.cli import _on_database
 from solarr.events import MediaKindSwitched
 from solarr.library.media_types import OPTIONAL_OWNERS
@@ -29,7 +30,6 @@ from solarr.library.removals import (
 from solarr.media import LibraryTarget
 from solarr.media_kinds import MediaKindDisabled
 from solarr.quality.definitions import DEFAULT_PROFILE
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr.storage.quality import QualityProfileStore

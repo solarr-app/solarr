@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import tests.discovery_provider
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.compat.definitions import size_table
 from solarr.compat.qualities import definition_ids
 from solarr.media import (

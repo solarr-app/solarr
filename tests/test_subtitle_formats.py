@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 from solarr.policy.decision import DecisionPolicy
 from solarr.policy.formats import (
     CustomFormat,

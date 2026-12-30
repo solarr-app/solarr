@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from solarr.api import create_app
+from solarr.api.app import create_app
 
 
 def _document() -> str:

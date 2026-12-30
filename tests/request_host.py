@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
 from solarr.accounts.service import RequestAllowance
-from solarr.api import create_app
+from solarr.api.app import create_app
+from solarr.api.kernel import Runtime
 from solarr.files.records import ItemFile, ItemFilePart
 from solarr.library.artwork import Fetch, urlopen_artwork
 from solarr.media import (
@@ -30,7 +31,6 @@ from solarr.plugins.registry import (
     discover_metadata_providers,
 )
 from solarr.requests.service import RequestRefused
-from solarr.routes.kernel import Runtime
 from solarr.storage.database import create_library_engine
 from solarr.storage.requests import RequestStore, TitleRequest
 from solarr_plugin_api import (
