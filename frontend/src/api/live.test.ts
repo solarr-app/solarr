@@ -158,6 +158,7 @@ test('a burst is coalesced into one invalidation per read', async () => {
 
   expect(live.invalidate.mock.calls.map(([call]) => call?.queryKey)).toEqual([
     ['queue'],
+    ['requests'],
     ['history'],
     ['target', 'movie', 'arrival'],
   ])
@@ -174,6 +175,7 @@ test('a search starting or ending also refreshes the pages that report on it', a
   expect(live.invalidate.mock.calls.map(([call]) => call?.queryKey)).toEqual([
     ['activity'],
     ['search-operations'],
+    ['requests'],
   ])
   live.stop()
 })

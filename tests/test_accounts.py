@@ -1374,7 +1374,7 @@ def test_the_web_files_are_public_to_a_requester_as_to_anyone(tmp_path: Path) ->
             assert (served.status_code, served.text) == (200, "<html>shell</html>")
 
 
-def test_admin_and_api_key_cannot_request(client: TestClient) -> None:
+def test_only_requester_and_admin_users_can_request(client: TestClient) -> None:
     _bootstrap(client)
     for role in ("editor", "viewer", "requester"):
         _add_user(client, role, role)
@@ -1385,7 +1385,11 @@ def test_admin_and_api_key_cannot_request(client: TestClient) -> None:
 
     for caller, headers in callers.items():
         asked = client.post("/api/v1/requests", headers=headers, json=body)
-        assert asked.status_code == 403, (caller, asked.text)
+        if caller == "admin":
+            # Admin passes the permission check; this bare test host has no metadata source.
+            assert asked.status_code != 403, (caller, asked.text)
+        else:
+            assert asked.status_code == 403, (caller, asked.text)
         listed = client.get("/api/v1/requests", headers=headers)
         assert listed.status_code == (200 if caller in {"admin", "key"} else 403), caller
 
@@ -1650,17 +1654,21 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/blocklist/unblock"): "library.manage",
     ("GET", "/api/v1/requests/enabled"): "settings.manage",
     ("PUT", "/api/v1/requests/enabled"): "settings.manage",
-    ("GET", "/api/v1/requests/discover"): "requests.own",
-    ("GET", "/api/v1/requests/search"): "requests.own",
-    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own",
-    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): "requests.own",
-    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"): "requests.own",
-    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
-        "requests.own"
+    ("GET", "/api/v1/requests/discover"): "requests.own|requests.view",
+    ("GET", "/api/v1/requests/search"): "requests.own|requests.view",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own|requests.view",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): (
+        "requests.own|requests.view"
     ),
-    ("POST", "/api/v1/requests"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"): (
+        "requests.own|requests.view"
+    ),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
+        "requests.own|requests.view"
+    ),
+    ("POST", "/api/v1/requests"): "requests.own|requests.view",
     ("GET", "/api/v1/requests/mine"): "requests.own",
-    ("GET", "/api/v1/requests/remaining"): "requests.own",
+    ("GET", "/api/v1/requests/remaining"): "requests.own|requests.view",
     ("GET", "/api/v1/requests/calendar"): "requests.own",
     ("GET", "/api/v1/requests"): "requests.view",
     ("GET", "/api/v1/requests/defaults"): "settings.manage",
@@ -1723,9 +1731,9 @@ def test_every_route_answers_each_role_by_its_declared_permission(client: TestCl
         granted = ROLE_PERMISSIONS[role]
         for (method, path), route in sorted(routes.items()):
             access = access_of(route)
-            if access is None or access.permission is None:
+            if access is None or (access.permission is None and not access.any_of):
                 continue
-            allowed = access.permission in granted
+            allowed = access.permits(granted)
             if allowed and (method, path) in _NOT_SWEPT:
                 continue
             body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}

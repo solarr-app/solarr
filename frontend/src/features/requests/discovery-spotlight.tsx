@@ -9,7 +9,7 @@ import { useTranslate } from '../../i18n/i18n-context'
 import { Button, Fact, FactLine, Icon, Poster } from '../../ui'
 import { isAvailable } from './candidate-grid'
 import { Rating } from './request-cells'
-import { isCompleteHolding, TitleStateBadge } from './request-status'
+import { TitleStateBadge } from './request-status'
 import { candidateKey } from './use-discovery-feed'
 
 const SPOTLIGHT_TITLES = 5
@@ -88,11 +88,7 @@ export function DiscoverySpotlight({
           </div>
           <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
             <Button onPress={() => onSelect(candidate)} variant="primary">
-              {t(
-                isCompleteHolding(holding)
-                  ? 'requests.spotlight.details'
-                  : 'requests.spotlight.inspect',
-              )}
+              {t('requests.spotlight.details')}
             </Button>
             {titles.length < 2 ? null : (
               <SpotlightTurner index={index} onChoose={setChosen} onTurn={turn} titles={titles} />

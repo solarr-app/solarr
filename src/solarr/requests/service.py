@@ -360,7 +360,7 @@ class RequestService:
                 allowance.weekly_limit,
                 self._left(user_id, allowance),
             )
-            for allowance in self._accounts.request_allowances(account) or ()
+            for allowance in self._allowances(account)
             if allowance.allowed
         )
 
@@ -368,7 +368,11 @@ class RequestService:
 
     def _requester(self, token: str) -> Account:
         principal = self._accounts.principal(token)
-        if principal is None or principal.account is None or not principal.allows("requests.own"):
+        if (
+            principal is None
+            or principal.account is None
+            or not (principal.allows("requests.own") or principal.allows("requests.view"))
+        ):
             raise RequestRefused("kind_not_allowed", "the session may not request")
         return principal.account
 
@@ -383,10 +387,19 @@ class RequestService:
             raise RequestRefused("kind_not_allowed", f"{kind} is switched off")
         return descriptor
 
+    def _allowances(self, account: Account) -> tuple[RequestAllowance, ...]:
+        if account.role == "admin":
+            return tuple(
+                RequestAllowance(descriptor.metadata_kind.value, True, None)
+                for descriptor in self._media_types.descriptors
+                if self._media_types.enabled(descriptor.owner)
+            )
+        return self._accounts.request_allowances(account) or ()
+
     def allowance(self, account: Account, kind: str) -> RequestAllowance | None:
         """The account's allowance of a media type it may request, or None."""
 
-        for allowance in self._accounts.request_allowances(account) or ():
+        for allowance in self._allowances(account):
             if allowance.kind == kind and allowance.allowed:
                 return allowance
         return None

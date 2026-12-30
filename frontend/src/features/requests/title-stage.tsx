@@ -4,7 +4,7 @@ import { requestableBackdropUrl, requestablePosterUrl } from '../../api/artwork'
 import type { RequestableTitle } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n } from '../../i18n/i18n-context'
-import { Badge, Button, Fact, FactLine, Icon, Poster } from '../../ui'
+import { Button, Fact, FactLine, Icon, Poster } from '../../ui'
 import { Rating, runtimeLabel } from './request-cells'
 import { rollUpRequests, TitleStateBadge } from './request-status'
 import { hasEdition } from './title-details'
@@ -81,20 +81,14 @@ export function TitleStage({
         <div className="col-span-2 grid content-start gap-3 @2xl:col-start-2 @2xl:row-start-2 @5xl:col-span-1 @5xl:col-start-2">
           <StageFacts title={title} />
           {title.genres.length === 0 && collection === null ? null : (
-            <ul className="flex list-none flex-wrap gap-1.5 p-0">
-              {title.genres.map((genre) => (
-                <li key={genre}>
-                  <Badge>{genre}</Badge>
-                </li>
-              ))}
+            <FactLine className="text-body-sm text-fg-muted">
+              {title.genres.length === 0 ? null : <Fact>{title.genres.join(', ')}</Fact>}
               {collection === null ? null : (
-                <li>
-                  <Badge className="whitespace-normal" tone="accent">
-                    {t('requests.title.collection', { title: collection })}
-                  </Badge>
-                </li>
+                <Fact className="text-accent">
+                  {t('requests.title.collection', { title: collection })}
+                </Fact>
               )}
-            </ul>
+            </FactLine>
           )}
           {overview.length === 0 ? null : (
             <p className="max-w-prose text-body text-pretty text-fg-secondary">{overview}</p>

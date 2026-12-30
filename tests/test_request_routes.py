@@ -447,27 +447,49 @@ def _defaults(host: Host) -> dict[str, dict[str, Any]]:
 
 
 def test_the_session_says_when_there_are_requests_to_show(host: Host) -> None:
-    """The menu's Requests entry: for ``requests.view``, once there is something."""
+    """The menu's Requests entry: for ``requests.view`` whenever requests are on."""
 
     def shows(headers: dict[str, str]) -> bool:
         answer = host.client.get("/api/v1/session", headers=headers)
         assert answer.status_code == 200, answer.text
         return answer.json()["shows_requests"]
 
-    assert shows(HEADERS) is False
-    user, token = host.person()
-    # An account that is a requester, with nothing asked for yet.
     assert shows(HEADERS) is True
+    user, token = host.person()
     assert shows(_as(token)) is False
 
-    assert _ask(host, token, a_film()).status_code == 200
     host.runtime.accounts.update(user, role="viewer")
-    # No requester is left, but what was asked for is still listed.
-    assert shows(HEADERS) is True
     assert shows(_as(host.runtime.accounts.open_session(user))) is False
 
     host.runtime.accounts.remove(user)
-    assert shows(HEADERS) is False
+    assert shows(HEADERS) is True
+
+
+def test_admin_can_read_remaining_and_request_without_limit(host: Host) -> None:
+    admin = host.runtime.accounts.create("boss", "s3cret-password", "admin")
+    admin_token = host.runtime.accounts.open_session(admin.id)
+
+    remaining = host.client.get("/api/v1/requests/remaining", headers=_as(admin_token))
+    assert remaining.status_code == 200, remaining.text
+    by_kind = {entry["kind"]: entry for entry in remaining.json()}
+    assert by_kind["movie"] == {
+        "kind": "movie",
+        "set_up": True,
+        "weekly_limit": None,
+        "left": None,
+    }
+    assert by_kind["series"] == {
+        "kind": "series",
+        "set_up": True,
+        "weekly_limit": None,
+        "left": None,
+    }
+
+    asked = _ask(host, admin_token, a_film())
+    assert asked.status_code == 200, asked.text
+    listed = host.client.get("/api/v1/requests", headers=_as(admin_token))
+    assert listed.status_code == 200, listed.text
+    assert [row["username"] for row in listed.json()] == ["boss"]
 
 
 def test_the_defaults_say_what_a_new_requester_starts_with(host: Host) -> None:

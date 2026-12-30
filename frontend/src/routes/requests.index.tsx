@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { memberOf, optionalFlag, optionalText } from '../routing/search'
-import { discoveryFeeds, type RequestsSearch } from '../routing/state'
+import { discoveryFeeds, requestsTabs, type RequestsSearch } from '../routing/state'
 
 /** A Requester's own requests (their start page), or everyone's requests for an admin. */
 export const Route = createFileRoute('/requests/')({
@@ -10,6 +10,7 @@ export const Route = createFileRoute('/requests/')({
     hideAvailable: optionalFlag(search.hideAvailable),
     kind: optionalText(search.kind),
     query: optionalText(search.query),
+    tab: memberOf(requestsTabs, search.tab),
   }),
   staticData: { permission: 'requests.view', requester: true, titleKey: 'page.requests.title' },
 })

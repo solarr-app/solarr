@@ -318,7 +318,10 @@ test.each(['drawer', 'sheet'] as const)(
     await user.click(within(dialog).getByRole('button', { name: 'Play trailer' }))
 
     const frame = within(dialog).getByTitle('Trailer: Arrival')
-    expect(frame).toHaveAttribute('src', `https://www.youtube-nocookie.com/embed/${TRAILER}`)
+    expect(frame).toHaveAttribute(
+      'src',
+      `https://www.youtube-nocookie.com/embed/${TRAILER}?autoplay=1`,
+    )
     expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
 
     // The button that was pressed is gone; Escape must still reach the dialog.
@@ -477,4 +480,84 @@ test('missing or failed wide art leaves a plain band', async () => {
   art?.dispatchEvent(new Event('error'))
 
   await waitFor(() => expect(panel.querySelector('img')).toBeNull())
+})
+
+test('an audiobook uses its cover as the backdrop in quick inspect', async () => {
+  const book = {
+    abridged: false,
+    authors: ['Andy Weir'],
+    has_backdrop: false,
+    has_poster: true,
+    holding: null,
+    kind: 'audiobook',
+    namespace: 'audible',
+    narrators: ['Ray Porter'],
+    original_title: 'Project Hail Mary',
+    overview: 'A lone astronaut.',
+    rating: 4.9,
+    request_status: null,
+    title: 'Project Hail Mary',
+    value: 'B08G9PRS1K',
+    year: 2021,
+  }
+  stubHost(
+    wireTitle({
+      ...book,
+      genres: [],
+      parts: null,
+      requests: [],
+      runtime_minutes: 970,
+      trailer_id: null,
+    }),
+  )
+  const { panel } = await openFeed('drawer', {
+    ...book,
+    hasBackdrop: false,
+    hasPoster: true,
+    originalTitle: book.original_title,
+    requestStatus: null,
+  })
+  const art = panel.querySelector('img')
+  expect(art).toHaveAttribute(
+    'src',
+    expect.stringMatching(/\/audiobook\/audible\/B08G9PRS1K\/poster$/),
+  )
+})
+
+test('a TV show side drawer expands a season to show its episode overviews', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      if (
+        url.pathname.endsWith('/parts/season%3A1/items') ||
+        url.pathname.endsWith('/parts/season:1/items')
+      ) {
+        return Response.json([
+          {
+            air_date: '2022-02-18',
+            code: 'S01E01',
+            number: 1,
+            overview: 'Mark leads a team of office workers.',
+            runtime_minutes: 57,
+            title: 'Good News About Hell',
+          },
+        ])
+      }
+      if (url.pathname === '/api/v1/requests/remaining') {
+        return Response.json([{ kind: 'series', left: 3, set_up: true, weekly_limit: 5 }])
+      }
+      return Response.json(
+        wireSeries([
+          { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        ]),
+      )
+    }),
+  )
+  const { panel, user } = await openFeed('drawer', severance)
+  const seasonButton = await within(panel).findByRole('button', { name: 'Season 1' })
+  await user.click(seasonButton)
+
+  expect(await within(panel).findByText('Good News About Hell')).toBeInTheDocument()
+  expect(within(panel).getByText('Mark leads a team of office workers.')).toBeInTheDocument()
 })

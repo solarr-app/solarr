@@ -4,15 +4,16 @@ import { useRef, useState } from 'react'
 import { requestablePartItemsQuery } from '../../api/queries'
 import type { RequestablePart, RequestablePartItem, RequestableTitle } from '../../api/reads'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import { Button, Checkbox, EmptyState, Fact, FactLine, Icon, Panel, Tabs } from '../../ui'
+import { Button, Checkbox, EmptyState, Fact, FactLine, Icon, Panel } from '../../ui'
 import { ReadState } from '../read-state'
 import { runtimeLabel } from './request-cells'
-import { HoldingMark, loadFailure, RequestStatusLabel, TitleStateBadge } from './request-status'
+import { HoldingMark, loadFailure, RequestStatusLabel } from './request-status'
 import type { SeasonChoice } from './use-season-choice'
 
 /**
- * A series season by season: which one is looked at, what it holds, and beside
- * it the box that puts it in the request.
+ * A series season by season, Seerr-style: every season sits in one compact
+ * checklist so picking several seasons takes seconds, and any season expands
+ * inline to show its episodes and descriptions.
  */
 export function SeasonGuide({
   choice,
@@ -24,12 +25,24 @@ export function SeasonGuide({
   title: RequestableTitle
 }>) {
   const t = useTranslate()
-  // Opens where there is something to ask for.
-  const [viewed, setViewed] = useState((choice.open[0] ?? parts[0])?.key)
-  const season = parts.find((part) => part.key === viewed) ?? parts[0]
-  if (season === undefined) return null
-  const { canChoose, chosen, open, requestedByPart } = choice
+  // Open the first requestable season (or first season) so episodes are in view.
+  const initial = (choice.open[0] ?? parts[0])?.key
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () => new Set(initial === undefined ? [] : [initial]),
+  )
+  if (parts.length === 0) return null
+  const { canChoose, chosen, open } = choice
   const isAllChosen = chosen.length === open.length
+
+  const toggleExpanded = (key: string) => {
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   return (
     <Panel
       actions={
@@ -41,61 +54,59 @@ export function SeasonGuide({
       }
       title={t('requests.title.seasons')}
     >
-      <Tabs
-        items={parts.map((part) => ({
-          id: part.key,
-          label: (
-            <>
-              {part.label}
-              <TitleStateBadge
-                holding={part.holding}
-                requestStatus={requestedByPart.get(part.key)?.status ?? null}
-              />
-              {chosen.includes(part) ? (
-                <>
-                  <Icon className="-me-1 size-4 shrink-0" name="check" />
-                  <span className="sr-only">{t('requests.title.included')}</span>
-                </>
-              ) : null}
-            </>
-          ),
-        }))}
-        label={t('requests.title.seasons')}
-        onSelect={setViewed}
-        selectedId={season.key}
-      >
-        <Season choice={choice} season={season} title={title} />
-      </Tabs>
+      <ul className="grid list-none gap-2 p-0">
+        {parts.map((season) => (
+          <SeasonRow
+            choice={choice}
+            isExpanded={expanded.has(season.key)}
+            key={season.key}
+            onToggleExpand={() => toggleExpanded(season.key)}
+            season={season}
+            title={title}
+          />
+        ))}
+      </ul>
     </Panel>
   )
 }
 
-function Season({
+function SeasonRow({
   choice,
+  isExpanded,
+  onToggleExpand,
   season,
   title,
-}: Readonly<{ choice: SeasonChoice; season: RequestablePart; title: RequestableTitle }>) {
+}: Readonly<{
+  choice: SeasonChoice
+  isExpanded: boolean
+  onToggleExpand: () => void
+  season: RequestablePart
+  title: RequestableTitle
+}>) {
   const t = useTranslate()
   const heading = useRef<HTMLHeadingElement>(null)
-  const items = useQuery(
-    requestablePartItemsQuery(title.kind, title.namespace, title.value, season.key),
-  )
   const requested = choice.requestedByPart.get(season.key)
   const isChosen = choice.chosen.includes(season)
-  const retry = async () => {
-    // The button goes once this answers; the keyboard stays with the season.
-    if ((await items.refetch()).isSuccess) heading.current?.focus()
-  }
+  const canSelect = choice.canChoose && choice.open.includes(season)
+
   return (
-    <div className="@container grid grid-cols-[minmax(0,1fr)] gap-2">
-      <div
-        className={[
-          'flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-sm border px-3 py-2',
-          isChosen ? 'border-accent bg-accent-surface' : 'border-border bg-surface-sunken',
-        ].join(' ')}
-      >
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h3 className="text-title text-fg" ref={heading} tabIndex={-1}>
+    <li
+      className={[
+        'overflow-hidden rounded-sm border transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+        isChosen ? 'border-accent bg-accent-surface/50' : 'border-border bg-surface-raised',
+      ].join(' ')}
+    >
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          {canSelect ? (
+            <Checkbox
+              isSelected={isChosen}
+              label={t('requests.title.include', { part: season.label })}
+              labelHidden
+              onChange={(next) => choice.toggle(season.key, next)}
+            />
+          ) : null}
+          <h3 className="text-body font-semibold text-fg outline-none" ref={heading} tabIndex={-1}>
             {season.label}
           </h3>
           {requested === undefined ? (
@@ -104,14 +115,50 @@ function Season({
             <RequestStatusLabel request={requested} />
           )}
         </div>
-        {choice.canChoose && choice.open.includes(season) ? (
-          <Checkbox
-            isSelected={isChosen}
-            label={t('requests.title.include', { part: season.label })}
-            onChange={(next) => choice.toggle(season.key, next)}
+        <button
+          aria-expanded={isExpanded}
+          aria-label={t(
+            isExpanded ? 'requests.guide.hideEpisodes' : 'requests.guide.showEpisodes',
+            {
+              part: season.label,
+            },
+          )}
+          className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-sm px-2 text-body-sm text-fg-secondary hover:bg-surface-sunken hover:text-fg"
+          onClick={onToggleExpand}
+          type="button"
+        >
+          <span>{t('requests.guide.episodes')}</span>
+          <Icon
+            className={`size-4 transition-transform duration-[var(--solarr-duration-fast)] ${
+              isExpanded ? 'rotate-90' : ''
+            }`.trimEnd()}
+            name="chevron"
           />
-        ) : null}
+        </button>
       </div>
+      {isExpanded ? <SeasonEpisodes heading={heading} season={season} title={title} /> : null}
+    </li>
+  )
+}
+
+function SeasonEpisodes({
+  heading,
+  season,
+  title,
+}: Readonly<{
+  heading: React.RefObject<HTMLHeadingElement | null>
+  season: RequestablePart
+  title: RequestableTitle
+}>) {
+  const t = useTranslate()
+  const items = useQuery(
+    requestablePartItemsQuery(title.kind, title.namespace, title.value, season.key),
+  )
+  const retry = async () => {
+    if ((await items.refetch()).isSuccess) heading.current?.focus()
+  }
+  return (
+    <div className="@container border-t border-border bg-surface-sunken/40">
       <ReadState
         data={items.data}
         describe={(error) => loadFailure(t, error)}

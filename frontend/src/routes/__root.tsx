@@ -25,6 +25,7 @@ import { isClosedTo, isRequesterBlockedOff } from '../routing/requester-access'
 import { ActivityCenter } from '../shell/activity'
 import { NotFoundPage } from '../features/not-found-page'
 import { RemovalNotices } from '../features/removal-notices'
+import { RequestNotices } from '../features/requests/request-notices'
 import { RequestsOffPage } from '../features/requests/requests-off-page'
 import { AppShell, SignInFrame } from '../shell/app-shell'
 import { defaultNavigationSections, permittedSections } from '../shell/navigation'
@@ -219,10 +220,17 @@ function Shell() {
         key={generation}
         account={signedIn?.user}
         activity={
-          signedIn === null || requester ? null : (
+          signedIn === null ? null : requester ? (
+            signedIn.requestsEnabled ? (
+              <RequestNotices />
+            ) : null
+          ) : (
             <>
               <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
               {signedIn.permissions.includes('library.manage') ? <RemovalNotices /> : null}
+              {signedIn.requestsEnabled && signedIn.permissions.includes('requests.view') ? (
+                <RequestNotices />
+              ) : null}
             </>
           )
         }

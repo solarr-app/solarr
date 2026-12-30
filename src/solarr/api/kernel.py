@@ -251,6 +251,7 @@ class Access:
     """
 
     permission: Permission | None = None
+    any_of: tuple[Permission, ...] = ()
     first_run: bool = False
     users_only: bool = False
     anonymous: bool = False
@@ -259,8 +260,16 @@ class Access:
     def label(self) -> str:
         if self.anonymous:
             return "public"
-        base = self.permission or ("user" if self.users_only else "signed-in")
+        if self.any_of:
+            base = "|".join(self.any_of)
+        else:
+            base = self.permission or ("user" if self.users_only else "signed-in")
         return f"{base}+first-run" if self.first_run else base
+
+    def permits(self, permissions: frozenset[Permission]) -> bool:
+        if self.any_of:
+            return any(permission in permissions for permission in self.any_of)
+        return self.permission is None or self.permission in permissions
 
 
 #: Every requirement a route can declare, keyed by its dependency callable, so
@@ -336,7 +345,13 @@ def _requirement(access: Access) -> Callable[..., Principal | None]:
             _check_origin(request)
         if access.users_only and found.kind != "user":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "this requires a signed-in account")
-        if access.permission is not None and not found.allows(access.permission):
+        if access.any_of:
+            if not any(found.allows(permission) for permission in access.any_of):
+                names = " or ".join(access.any_of)
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN, f"this requires the {names} permission"
+                )
+        elif access.permission is not None and not found.allows(access.permission):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, f"this requires the {access.permission} permission"
             )
@@ -370,6 +385,10 @@ LibraryManage = Annotated[Principal, Depends(_requirement(Access("library.manage
 SettingsManage = Annotated[Principal, Depends(_requirement(Access("settings.manage")))]
 UsersManage = Annotated[Principal, Depends(_requirement(Access("users.manage")))]
 RequestsOwn = Annotated[Principal, Depends(_requirement(Access("requests.own", users_only=True)))]
+RequestsUse = Annotated[
+    Principal,
+    Depends(_requirement(Access(any_of=("requests.own", "requests.view"), users_only=True))),
+]
 RequestsView = Annotated[Principal, Depends(_requirement(Access("requests.view")))]
 UsersManageOrFirstRun = Annotated[
     Principal | None, Depends(_requirement(Access("users.manage", first_run=True)))

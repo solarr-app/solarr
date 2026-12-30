@@ -22,6 +22,7 @@ from starlette.responses import Response
 
 from solarr.api.kernel import (
     RequestsOwn,
+    RequestsUse,
     RequestsView,
     Runtime,
     RuntimeDep,
@@ -132,7 +133,7 @@ class RequestsEnabledBody(BaseModel):
     enabled: bool
 
 
-def _user_id(principal: RequestsOwn) -> int:
+def _user_id(principal: RequestsUse) -> int:
     # The requirement admits accounts only.
     assert principal.account is not None
     return principal.account.id
@@ -241,7 +242,7 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/requests/discover", operation_id="discoverRequestable")
     def discover_requestable(
-        principal: RequestsOwn,
+        principal: RequestsUse,
         host: RuntimeDep,
         feed: DiscoveryFeed = DiscoveryFeed.TRENDING,
         kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)] = "all",
@@ -266,7 +267,7 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/requests/search", operation_id="searchRequestable")
     def search_requestable(
-        principal: RequestsOwn,
+        principal: RequestsUse,
         host: RuntimeDep,
         kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)],
         term: Annotated[str, Query(max_length=MAX_TERM_LENGTH)],
@@ -288,7 +289,7 @@ def build_router() -> APIRouter:
         operation_id="readRequestableTitle",
     )
     def read_requestable_title(
-        principal: RequestsOwn,
+        principal: RequestsUse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -311,7 +312,7 @@ def build_router() -> APIRouter:
     )
     async def read_requestable_poster(
         request: Request,
-        principal: RequestsOwn,
+        principal: RequestsUse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -334,7 +335,7 @@ def build_router() -> APIRouter:
     )
     async def read_requestable_backdrop(
         request: Request,
-        principal: RequestsOwn,
+        principal: RequestsUse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -354,7 +355,7 @@ def build_router() -> APIRouter:
         operation_id="listRequestablePartItems",
     )
     def list_requestable_part_items(
-        principal: RequestsOwn,
+        principal: RequestsUse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -374,7 +375,7 @@ def build_router() -> APIRouter:
 
     @router.post("/api/v1/requests", operation_id="requestTitle")
     def request_title(
-        body: TitleRequestBody, principal: RequestsOwn, host: RuntimeDep
+        body: TitleRequestBody, principal: RequestsUse, host: RuntimeDep
     ) -> list[OwnRequestResponse]:
         """Ask for a title; one row per part asked for, the ones held before included."""
 
@@ -393,7 +394,7 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/requests/remaining", operation_id="readRemainingRequests")
     def read_remaining_requests(
-        principal: RequestsOwn, host: RuntimeDep
+        principal: RequestsUse, host: RuntimeDep
     ) -> list[RemainingRequestsResponse]:
         return [
             RemainingRequestsResponse(

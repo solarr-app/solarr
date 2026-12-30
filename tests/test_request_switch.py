@@ -119,7 +119,7 @@ def test_every_request_route_refuses_while_off_after_permission_check(
 
         for method, path, route in routes:
             access = access_of(route)
-            assert access is not None and access.permission is not None
+            assert access is not None and (access.permission is not None or access.any_of)
             body: dict[str, object] | None = (
                 None
                 if method in {"GET", "DELETE"}
@@ -131,7 +131,11 @@ def test_every_request_route_refuses_while_off_after_permission_check(
 
             for name, headers, perms, is_user in callers:
                 response = host.client.request(method, _url(path), headers=headers, json=body)
-                has_access = access.permission in perms and (not access.users_only or is_user)
+                has_access = (
+                    any(permission in perms for permission in access.any_of)
+                    if access.any_of
+                    else access.permission in perms
+                ) and (not access.users_only or is_user)
                 if path == "/api/v1/requests/enabled":
                     if has_access:
                         assert response.status_code == 200, (name, method, path, response.text)

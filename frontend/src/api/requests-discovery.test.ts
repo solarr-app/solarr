@@ -111,13 +111,22 @@ test('the requests address keeps a discovery view and drops values it does not k
   const read = Route.options.validateSearch as (search: Record<string, unknown>) => object
 
   expect(
-    read({ feed: 'upcoming', hideAvailable: 'true', kind: 'all', query: 'dune' }),
-  ).toStrictEqual({ feed: 'upcoming', hideAvailable: true, kind: 'all', query: 'dune' })
-  expect(read({ feed: 'newest', hideAvailable: 'yes', kind: '', query: 3 })).toStrictEqual({
+    read({ feed: 'upcoming', hideAvailable: 'true', kind: 'all', query: 'dune', tab: 'requests' }),
+  ).toStrictEqual({
+    feed: 'upcoming',
+    hideAvailable: true,
+    kind: 'all',
+    query: 'dune',
+    tab: 'requests',
+  })
+  expect(
+    read({ feed: 'newest', hideAvailable: 'yes', kind: '', query: 3, tab: 'unknown' }),
+  ).toStrictEqual({
     feed: undefined,
     hideAvailable: undefined,
     kind: undefined,
     query: undefined,
+    tab: undefined,
   })
 })
 

@@ -1,7 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import type { DiscoveryFeed, RemainingRequests } from '../../api/reads'
-import type { RequestsSearch } from '../../routing/state'
+import type { RequestsSearch, RequestsTab } from '../../routing/state'
 
 export type RequestsView = {
   /** The address as it stands, for the way back from a title. */
@@ -12,6 +12,8 @@ export type RequestsView = {
   kind: string
   /** The submitted search, or empty. */
   query: string
+  /** Active top-level tab (`discover` or `requests`). */
+  tab: RequestsTab
   /** Changes part of the view and keeps the rest of it. */
   show: (
     change: Partial<RequestsSearch>,
@@ -40,6 +42,7 @@ export function useRequestsView(allowed: readonly RemainingRequests[]): Requests
           ? asked.kind
           : 'all',
     query: asked.query ?? '',
+    tab: asked.tab ?? 'discover',
     show: (change, { replace = true, resetScroll = true } = {}) =>
       void navigate({
         replace,

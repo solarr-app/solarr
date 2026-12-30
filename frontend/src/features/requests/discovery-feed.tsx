@@ -34,17 +34,42 @@ export function DiscoveryFeedList({
   const { formatList, t } = useI18n()
   const read = useDiscoveryFeed(kind, feed)
   const end = useRef<HTMLParagraphElement>(null)
-  const { hasMore, items } = read
+  const more = useRef<HTMLDivElement>(null)
+  const { hasMore, isLoadingMore, items, loadMore, moreError } = read
+  const shown =
+    items === undefined
+      ? []
+      : hideAvailable
+        ? items.filter((candidate) => !isAvailable(candidate))
+        : items
+
+  // Load the next page before the reader reaches the foot; a failed load waits
+  // for Retry, and an all-hidden page waits for "Show available" or the button.
+  const watching = hasMore && !isLoadingMore && moreError === null && shown.length > 0
+  const loadMoreRef = useRef(loadMore)
+  loadMoreRef.current = loadMore
+  useEffect(() => {
+    const target = more.current
+    if (!watching || target === null || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMoreRef.current()
+      },
+      { root: scrollParent(target), rootMargin: '0px 0px 800px 0px' },
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [watching])
 
   // The button that loaded the last page is gone with it.
   const pressed = useRef(false)
   useEffect(() => {
-    if (!pressed.current || read.isLoadingMore) return
+    if (!pressed.current || isLoadingMore) return
     pressed.current = false
     if (!hasMore && document.activeElement === document.body) {
       end.current?.focus({ preventScroll: true })
     }
-  }, [hasMore, read.isLoadingMore])
+  }, [hasMore, isLoadingMore])
 
   if (items === undefined) {
     return read.error === null ? (
@@ -60,7 +85,6 @@ export function DiscoveryFeedList({
 
   const kinds = (names: readonly string[]) =>
     formatList(names.map((name) => requestKindSwitchLabel(t, name)))
-  const shown = hideAvailable ? items.filter((candidate) => !isAvailable(candidate)) : items
   const { unavailableKinds, unsupportedKinds } = read
   // With nothing at all to browse, the prompt below says it.
   const isSearchOnly =
@@ -109,19 +133,21 @@ export function DiscoveryFeedList({
         </p>
       )}
 
-      {read.moreError !== null ? (
-        <ErrorState description={loadFailure(t, read.moreError)} onRetry={read.retry} />
-      ) : hasMore || read.isLoadingMore ? (
-        <Button
-          className="min-w-40 justify-self-center"
-          isPending={read.isLoadingMore}
-          onPress={() => {
-            pressed.current = true
-            read.loadMore()
-          }}
-        >
-          {t('requests.feed.loadMore')}
-        </Button>
+      {moreError !== null ? (
+        <ErrorState description={loadFailure(t, moreError)} onRetry={read.retry} />
+      ) : hasMore || isLoadingMore ? (
+        <div className="grid justify-items-center" ref={more}>
+          <Button
+            className="min-w-40"
+            isPending={isLoadingMore}
+            onPress={() => {
+              pressed.current = true
+              loadMore()
+            }}
+          >
+            {t('requests.feed.loadMore')}
+          </Button>
+        </div>
       ) : items.length === 0 ? null : (
         <p
           className="justify-self-center text-body-sm text-fg-muted outline-none"
@@ -133,4 +159,11 @@ export function DiscoveryFeedList({
       )}
     </div>
   )
+}
+
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
+    if (/(auto|scroll)/u.test(getComputedStyle(parent).overflowY)) return parent
+  }
+  return null
 }

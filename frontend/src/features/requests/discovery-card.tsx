@@ -47,7 +47,7 @@ export function DiscoveryCard({ candidate, isSelected, onSelect }: Readonly<Disc
             src={hasPoster ? requestablePosterUrl(kind, namespace, value) : null}
           />
         </span>
-        <span className="absolute start-1.5 top-1.5 flex max-w-[calc(100%-0.75rem)]">
+        <span className="absolute start-1.5 top-1.5 flex max-w-[calc(100%-0.75rem)] drop-shadow-sm">
           <TitleStateBadge holding={holding} requestStatus={requestStatus} />
         </span>
       </span>{' '}

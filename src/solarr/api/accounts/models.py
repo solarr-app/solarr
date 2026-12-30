@@ -260,8 +260,8 @@ class SessionResponse(BaseModel):
     user: SessionUserResponse | None
     permissions: list[Permission]
     preferences: InterfacePreferencesResponse | None
-    #: For ``requests.view``: an account is a requester or a request exists, so
-    #: there is a list of requests to offer. False for everybody else.
+    #: For ``requests.view``: requests are switched on for this host, so the
+    #: Requests section is offered in navigation. False for everybody else.
     shows_requests: bool
     #: Whether requests are switched on for this host; false when signed out.
     requests_enabled: bool

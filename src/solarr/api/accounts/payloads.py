@@ -103,10 +103,7 @@ def session_payload(host: Runtime, principal: Principal | None) -> SessionRespon
             else preferences_payload(host.preferences.get(account.id), principal)
         ),
         shows_requests=(
-            requests_on
-            and principal is not None
-            and principal.allows("requests.view")
-            and host.requests.anything_to_show()
+            requests_on and principal is not None and principal.allows("requests.view")
         ),
         requests_enabled=principal is not None and requests_on,
     )
