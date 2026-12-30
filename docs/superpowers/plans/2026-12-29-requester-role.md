@@ -12,7 +12,7 @@
 
 **PR split (mandatory):** two sequential PRs from `main`, no release between them.
 - **PR 1 (Tasks 1–8, merged as #127):** permissions, storage, service, routes, CLI, ADR.
-- **PR 2 (Tasks 9–13):** what is available, pages, the role in Settings → Users, setup guide, changelog. It closes #106.
+- **PR 2 (Tasks 9–14):** what is available, pages, the role in Settings → Users, setup guide, changelog. It closes #106.
 
 ## Global Constraints
 
@@ -418,7 +418,7 @@ Refusals: 409 with `{"code": RefusalCode, "message": …, "left": …}`; 404 for
 
 ## PR 2: pages
 
-Tasks 10–13: read `DESIGN.md` and `docs/ui-verification.md` first. Texts are short; all go through Lingui.
+Tasks 10–14: read `DESIGN.md` and `docs/ui-verification.md` first. Texts are short; all go through Lingui.
 
 ### Task 9: Say what is already available
 
@@ -527,11 +527,56 @@ The two request route files that Task 11 fills are created here as thin placehol
 
 ---
 
-### Task 13: Browser checks, guide, changelog
+### Task 13: Anime goes to its own folder
+
+**Files:** Modify `src/solarr/media/{requesting,tv,movie,audiobook}.py`, `src/solarr/{media_types,request_settings,title_requests,api}.py`, `src/solarr/routes/requests.py`, `packages/cli/src/solarr_cli/{parser,server}.py`, `frontend/src/features/general-page.tsx`, `frontend/src/api/{reads,mutations}.ts`; tests beside them; regenerate OpenAPI, SDK, client and catalogs.
+
+**Interfaces — Produces:**
+```python
+# media/requesting.py, RequestableModule
+def request_variant(self, metadata: MetadataResult) -> str | None:
+    ...
+    # Which of the type's variants a title is, None for an ordinary one.
+
+
+# MediaTypeDescriptor
+request_variants: tuple[str, ...] = ()  # TV: ("anime",)
+
+
+# request_settings.py
+def get(self, kind: str, variant: str | None = None) -> RequestDefaults | None: ...
+def set(
+    self,
+    kind: str,
+    *,
+    root_folder_key: str | None,
+    profile_key: str | None,
+    variant: str | None = None,
+) -> None: ...
+
+
+# routes: RequestDefaultsResponse.variants: list[RequestVariantDefaultsResponse(variant, root_folder_key, profile_key)]
+#         RequestDefaultsBody.variant: str | None = None
+```
+
+**Rules:**
+- TV has one variant, `anime`: a series with the genre "Anime", or with the genre "Animation" and Japanese as its original language (`solarr.languages.original_language`). Genres compare without case. Movies and audiobooks have none.
+- A variant's folder and profile are each optional. One that is unset, deleted or of another quality domain falls back to the media type's own. A type is set up by its own pair alone; a variant never sets it up nor blocks it.
+- The variant decides only where a **new** title is added. A held title keeps its folder and profile. Limits, statuses and everything a Requester sees are unchanged, and no answer names the variant to them.
+- Core asks the module and never names "anime" or TV. Settings keys: `requests.root_folder.<kind>.<variant>` and `requests.profile.<kind>.<variant>`. An unknown variant is a 422.
+- The log line of a request names the folder it was added to.
+- **General → Requests:** under TV a second pair "Anime (optional)", whose empty choice reads "Same as TV". CLI: `solarr request defaults series --variant anime --root-folder KEY --profile KEY`; the listing shows variants.
+
+- [ ] **Step 1: Failing tests:** the detection table (genre in any case; animation with Japanese as "ja", "jpn", "Japanese"; animation in English; Japanese live action; no genres; no language); a requested anime series added with the anime pair, with only one of the two set, and with a deleted anime folder; an ordinary series; a further season of a held anime series kept in the TV folder; TV unset with anime set answers `not_set_up`; settings of one variant do not touch the type's pair; the API and CLI round trip; the form saves, clears and falls back; `test_request_answers_hold_no_library_facts` still holds.
+- [ ] **Step 2: RED**, **Step 3: Implement**, regenerate, **Step 4: GREEN**, commit `feat(requests): give anime a folder and profile of its own`.
+
+---
+
+### Task 14: Browser checks, guide, changelog
 
 **Files:** Modify `tools/ui_verify.py` and its checks, `docs/{ui-verification,setup}.md`, `PLAN.md` if its scope text excludes requests; create `docs/changelog/requester-role.md`.
 
 - [ ] **Step 1:** `--role requester`, and checks `requests`, `request-title`, `request-calendar`, `requester-library-link`, `requester-form`, `requests-admin`, each at desktop and phone width and by keyboard; `role-access` covers the fourth role. `tools/check_web_verify_labels.py` is green.
-- [ ] **Step 2:** Run them; look at every screenshot against `DESIGN.md`.
-- [ ] **Step 3:** Setup guide: how to add a Requester, the full shown/not shown table, the defaults, the limits, that search says what is available, also for a title in a folder the person may not open in the media server, and that further seasons of a series stay in its folder, that season packs may replace worse episodes, and that posters a browser cached before this version stay until its cache is cleared. Changelog entry in the README's format.
-- [ ] **Step 4: PR 2 closing** — read-only `/simplify` over Tasks 9–13; whole-branch review on Opus 5.6 high, one fix wave, one re-review; full checks. Report; push and open the PR only when the user says so.
+- [ ] **Step 2:** Run them; look at every screenshot against `DESIGN.md`. Keep a set for the pull request (the user asked for all of it), at 1440 and 390 px, synthetic data only. Requester: the menu; the start page with every status; search with its marks; a film that can be requested, is available, was requested; a series with complete, partial, airing, requested and open seasons; limit reached; type not set up; already available; source unavailable; calendar; a library link; preferences. Admin: the users table; adding a Requester; making someone one; editing limits; what each role sees; General → Requests with the anime pair; everyone's requests; the menu entry.
+- [ ] **Step 3:** Setup guide: how to add a Requester, the full shown/not shown table, the defaults and the anime pair, the limits, that search says what is available, also for a title in a folder the person may not open in the media server, and that further seasons of a series stay in its folder, that season packs may replace worse episodes, and that posters a browser cached before this version stay until its cache is cleared. Changelog entry in the README's format.
+- [ ] **Step 4: PR 2 closing** — read-only `/simplify` over Tasks 9–14; whole-branch review on Opus 5.6 high, one fix wave, one re-review; full checks. Report; push and open the PR only when the user says so.

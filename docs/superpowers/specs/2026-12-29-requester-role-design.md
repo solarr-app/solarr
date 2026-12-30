@@ -183,6 +183,12 @@ type. Both start unset, and until both are set nobody can request that type: the
 reads "Movie requests are not set up yet. Ask your admin.", and the Users page links the admin
 to the setting. A folder or profile deleted later counts as unset.
 
+TV has a second, optional pair for **anime**, since many keep it in a folder of its own. Left
+empty, each of the two is the same as for TV. Solarr takes a series for anime when its source lists
+the genre "Anime", or "Animation" with Japanese as the original language. This decides only where
+a new series is added: one already held stays where it is. Requesters see nothing of it, and anime
+counts as TV. How anime is numbered and searched is [#140](https://github.com/solarr-app/solarr/issues/140).
+
 **Requests**, a page for admins, lists everyone's requests with person, title, status and date,
 newest first, each linking to the title. It appears in the menu once an account is a Requester
 or a request exists. It is read-only; the title's own page does the rest.
