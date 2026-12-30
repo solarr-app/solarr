@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
-from typing import IO, Any, cast
+from typing import IO, Any, cast, override
 
 import httpx2
 import pytest
@@ -1900,15 +1900,35 @@ def test_an_instance_test_that_failed_fails_the_command(host: Host) -> None:
     assert "nobody" in unknown.stderr
 
 
-@pytest.mark.parametrize(
-    "value",
-    ["no-separator", "/key", "movie/", " /key", "movie/key/tags"],
-    ids=lambda value: repr(value),
-)
-def test_a_malformed_title_is_refused_before_any_request(host: Host, value: str) -> None:
-    refused = host.cli("library", "show", value)
-    assert refused.returncode == 1
-    assert "expected OWNER/KEY" in refused.stderr
+def test_a_malformed_title_is_refused_before_any_request(
+    cli_process: CliProcess, subtests: pytest.Subtests
+) -> None:
+    requests: list[str] = []
+
+    class Recorder(QuietHandler):
+        @override
+        def parse_request(self) -> bool:
+            if not super().parse_request():
+                return False
+            requests.append(self.requestline)
+            return True
+
+        def do_GET(self) -> None:
+            self.send_error(404)
+
+    with serve(Recorder) as url:
+        environment = {**os.environ, "SOLARR_URL": url, "SOLARR_API_KEY": API_KEY}
+        for value in ("no-separator", "/key", "movie/", " /key", "movie/key/tags"):
+            with subtests.test(value=value):
+                refused = cli_process.run("library", "show", value, environment=environment)
+                assert refused.returncode == 1
+                assert "expected OWNER/KEY" in refused.stderr
+                assert requests == []
+
+        # A valid title must reach the same recorder.
+        cli_process.run("library", "show", "movie/key", environment=environment)
+        assert len(requests) == 1
+        assert requests[0].startswith("GET /api/v1/library/movie/key ")
 
 
 @pytest.mark.parametrize(

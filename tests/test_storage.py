@@ -4,14 +4,15 @@ import json
 import shutil
 import sqlite3
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from itertools import product
+from itertools import count, product
 from pathlib import Path
 
 import pytest
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, event
@@ -75,7 +76,6 @@ def _migrate_to(database: Path, revision: str) -> None:
     """
 
     from alembic import command
-    from alembic.config import Config
 
     config = Config()
     config.set_main_option(
@@ -256,7 +256,6 @@ def test_runnable_tracer_migrates_persists_reloads_and_prints_claims(tmp_path: P
 
 def test_existing_database_upgrades_onto_the_compatibility_resource_table(tmp_path: Path) -> None:
     from alembic import command
-    from alembic.config import Config
 
     database = tmp_path / "library.db"
     config = Config()
@@ -972,19 +971,41 @@ def _interrupted_at(step: int) -> Generator[list[str]]:
 def _everything(database: Path) -> dict[str, object]:
     """The schema and every table's rows."""
 
-    schema = _rows(database, "SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
-    tables = [str(name) for kind, name, _sql in schema if kind == "table"]
-    return {
-        "schema": schema,
-        **{name: sorted(map(repr, _rows(database, f"SELECT * FROM {name}"))) for name in tables},
-    }
+    # One connection: each new one parses the whole schema again.
+    with closing(sqlite3.connect(database)) as connection:
+
+        def rows(sql: str) -> list[tuple[object, ...]]:
+            return connection.execute(sql).fetchall()
+
+        schema = rows("SELECT type, name, sql FROM sqlite_master ORDER BY type, name")
+        tables = [str(name) for kind, name, _sql in schema if kind == "table"]
+        return {
+            "schema": schema,
+            **{name: sorted(map(repr, rows(f"SELECT * FROM {name}"))) for name in tables},
+        }
+
+
+@pytest.fixture
+def scripts_loaded_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have the test's many migrations share one reading of the revision files."""
+
+    read = ScriptDirectory.from_config
+    loaded: dict[str | None, ScriptDirectory] = {}
+
+    def from_config(config: Config) -> ScriptDirectory:
+        location = config.get_main_option("script_location")
+        if location not in loaded:
+            loaded[location] = read(config)
+        return loaded[location]
+
+    monkeypatch.setattr(ScriptDirectory, "from_config", from_config)
 
 
 @pytest.mark.parametrize("start", ["0060_quality_domains_and_format_scope", "0061_item_file_parts"])
 def test_a_migration_interrupted_at_any_step_after_its_first_ddl_can_be_run_again(
-    tmp_path: Path, real_migrations: None, start: str
+    tmp_path: Path, real_migrations: None, scripts_loaded_once: None, start: str
 ) -> None:
-    del real_migrations
+    del real_migrations, scripts_loaded_once
     seeded = tmp_path / "seeded.db"
     _seed_before_0061(seeded)
     _migrate_to(seeded, start)
@@ -993,7 +1014,8 @@ def test_a_migration_interrupted_at_any_step_after_its_first_ddl_can_be_run_agai
     migrate(clean)
     expected = _everything(clean)
 
-    for step in range(1, 100):
+    step = 0
+    for step in count(1):
         database = tmp_path / f"{step}.db"
         shutil.copyfile(seeded, database)
         with _interrupted_at(step):
@@ -1049,7 +1071,6 @@ def test_migration_0063_upgrade_idempotent_and_refuses_lossy_downgrade(
     tmp_path: Path, real_migrations: None
 ) -> None:
     from alembic import command
-    from alembic.config import Config
 
     del real_migrations
     database = tmp_path / "library.db"
@@ -1136,9 +1157,9 @@ def test_migration_0063_upgrade_idempotent_and_refuses_lossy_downgrade(
 
 
 def test_an_interrupted_0063_downgrade_can_be_run_again(
-    tmp_path: Path, real_migrations: None
+    tmp_path: Path, real_migrations: None, scripts_loaded_once: None
 ) -> None:
-    del real_migrations
+    del real_migrations, scripts_loaded_once
     from .conftest import downgrade_to
 
     seeded = tmp_path / "seeded.db"
@@ -1148,7 +1169,8 @@ def test_an_interrupted_0063_downgrade_can_be_run_again(
     downgrade_to(clean, "0062_import_unit_journal")
     expected = _everything(clean)
 
-    for step in range(1, 100):
+    step = 0
+    for step in count(1):
         database = tmp_path / f"{step}.db"
         shutil.copyfile(seeded, database)
         with _interrupted_at(step):
@@ -1166,9 +1188,9 @@ def test_an_interrupted_0063_downgrade_can_be_run_again(
 
 
 def test_an_interrupted_0064_migration_can_be_run_again_in_both_directions(
-    tmp_path: Path, real_migrations: None
+    tmp_path: Path, real_migrations: None, scripts_loaded_once: None
 ) -> None:
-    del real_migrations
+    del real_migrations, scripts_loaded_once
     from .conftest import downgrade_to
 
     before = "0063_audiobook_catalog"
@@ -1191,7 +1213,8 @@ def test_an_interrupted_0064_migration_can_be_run_again_in_both_directions(
         (seeded, upgrade, _everything(upgraded)),
         (upgraded, downgrade, _everything(downgraded)),
     ):
-        for step in range(1, 20):
+        step = 0
+        for step in count(1):
             database = tmp_path / f"{move.__name__}-{step}.db"
             shutil.copyfile(start, database)
             with _interrupted_at(step):

@@ -14,6 +14,7 @@ from typing import Literal
 
 from solarr_parser import Language, parse_languages
 
+from ._audiobook_files import normalize_asin
 from ._audiobook_names import (
     CREDIT_PHRASES,
     NameWord,
@@ -30,6 +31,13 @@ from ._audiobook_productions import (
     recorded_productions,
     stated_productions,
     without_productions,
+)
+from ._audiobook_records import (
+    AudiobookState,
+    default_edition,
+    edition_abridged,
+    edition_release_date,
+    record_narrators,
 )
 from ._audiobook_verification import _duration, _length_doubt
 
@@ -132,6 +140,28 @@ class Book:
     years: frozenset[int]
     publisher: str = ""
     runtime_minutes: int | None = None
+
+
+def matched_book(state: AudiobookState) -> Book:
+    record = state.record
+    default = default_edition(record)
+    asins = (record.asin, *(edition.audible_asin for edition in record.editions))
+    released = (record.release_date, edition_release_date(record, default))
+    years = {found.year for found in released if found is not None}
+    return Book(
+        key=record.target.key,
+        titles=(record.title, *record.aliases),
+        authors=record.authors,
+        narrators=record_narrators(record),
+        series=record.series,
+        series_position=record.series_position,
+        asins=frozenset(asin for value in asins if (asin := normalize_asin(value))),
+        language=default.language,
+        abridged=edition_abridged(record, default),
+        years=frozenset(years if record.year is None else {*years, record.year}),
+        publisher=record.publisher,
+        runtime_minutes=default.runtime_minutes,
+    )
 
 
 def _phrase(text: str) -> Words:

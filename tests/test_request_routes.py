@@ -404,27 +404,27 @@ def test_a_bug_answers_no_exception_text(host: Host, monkeypatch: pytest.MonkeyP
     assert (answer.status_code, answer.text) == (500, "Internal Server Error")
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"kind": "m" * 33},
-        {"namespace": "n" * 65},
-        {"value": "v" * 257},
-        {"value": " "},
-        {"parts": ["1"] * 101},
-        {"parts": ["p" * 65]},
-        {"extra": True},
-    ],
-    ids=["kind", "namespace", "value", "blank", "parts", "part", "extra"],
-)
-def test_a_request_is_bounded(host: Host, change: dict[str, object]) -> None:
+def test_a_request_is_bounded(host: Host, subtests: pytest.Subtests) -> None:
     _, token = host.person()
-    body = _body(a_film()) | change
+    body = _body(a_film())
+    changes: dict[str, dict[str, object]] = {
+        "kind": {"kind": "m" * 33},
+        "namespace": {"namespace": "n" * 65},
+        "value": {"value": "v" * 257},
+        "blank": {"value": " "},
+        "parts": {"parts": ["1"] * 101},
+        "part": {"parts": ["p" * 65]},
+        "extra": {"extra": True},
+    }
+    for case, change in changes.items():
+        with subtests.test(case=case):
+            answer = host.client.post("/api/v1/requests", headers=_as(token), json=body | change)
+            assert answer.status_code == 422, answer.text
+            assert host.store.everyone() == ()
 
-    answer = host.client.post("/api/v1/requests", headers=_as(token), json=body)
-
-    assert answer.status_code == 422, answer.text
-    assert host.store.everyone() == ()
+    accepted = host.client.post("/api/v1/requests", headers=_as(token), json=body)
+    assert accepted.status_code == 200, accepted.text
+    assert len(host.store.everyone()) == 1
 
 
 def test_what_is_read_is_bounded(host: Host) -> None:

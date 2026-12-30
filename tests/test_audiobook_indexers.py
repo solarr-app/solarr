@@ -132,6 +132,45 @@ def test_a_book_is_searched_by_its_first_author_and_main_title(title: str, text:
 
 
 @pytest.mark.parametrize(
+    ("author", "title", "text"),
+    [
+        ("George Orwell", "George Orwell’s 1984", "George Orwell 1984"),
+        ("George Orwell", "George Orwell's 1984", "George Orwell 1984"),
+        ("George Orwell", "GEORGE ORWELL - 1984", "George Orwell 1984"),
+        ("Charles Dickens", "Charles Dickens' Hard Times", "Charles Dickens Hard Times"),
+        ("J. R. R. Tolkien", "J.R.R. Tolkien's The Hobbit", "J. R. R. Tolkien The Hobbit"),
+        (
+            "Martin Luther King Jr.",
+            "Martin Luther King Jr.’s Dream",
+            "Martin Luther King Jr. Dream",
+        ),
+        ("Flannery O'Connor", "Flannery O’Connor’s Stories", "Flannery O'Connor Stories"),
+        ("Stephen King", "The Best of Stephen King: Volume 1", "Stephen King The Best of"),
+        ("Stephen King", "Who Is “Stephen King”?", "Stephen King Who Is"),
+        # Only the name: the subtitle tells the book apart, a bracketed note does not.
+        (
+            "Agatha Christie",
+            "Agatha Christie: An Autobiography",
+            "Agatha Christie An Autobiography",
+        ),
+        ("Agatha Christie", "Agatha Christie!: A Biography", "Agatha Christie A Biography"),
+        ("Agatha Christie", "Agatha Christie (Unabridged)", "Agatha Christie"),
+        ("Agatha Christie", "Agatha Christie", "Agatha Christie"),
+        # Part of a longer word, or part of the name, is not the name.
+        ("Stephen King", "Stephen Kingdom", "Stephen King Stephen Kingdom"),
+        ("Stephen King", "The King's Man", "Stephen King The King's Man"),
+    ],
+)
+def test_an_author_the_title_names_is_searched_once(author: str, title: str, text: str) -> None:
+    record = replace(_book(title=title), authors=(author,))
+    module = AudiobookModule("audiobook", (record,))
+
+    (query,) = module.search_queries((MediaItem(record.target, "default"),))
+
+    assert (query.query, query.title, query.author) == (text, title, author)
+
+
+@pytest.mark.parametrize(
     ("configuration", "sent"),
     [
         ({}, "3030"),
