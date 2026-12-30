@@ -934,6 +934,58 @@ test('a viewer reads the minimum availability without a control to change it', a
   expect(screen.queryByRole('button', { name: /Minimum availability/ })).not.toBeInTheDocument()
 })
 
+const numberings = ['standard', 'daily', 'anime']
+
+test('a series says what its metadata suggests, and is numbered only when told to', async () => {
+  let current = 'standard'
+  const series = () =>
+    target({
+      numbering: {
+        choices: numberings,
+        current,
+        suggested: current === 'anime' ? null : 'anime',
+      },
+    })
+  const { requests } = stubHost({
+    '/api/v1/library/tv/babylon-5': () => Response.json(series()),
+    '/api/v1/library/tv/babylon-5/numbering': async (request: Request) => {
+      current = ((await request.json()) as { numbering: string }).numbering
+      return Response.json(series())
+    },
+    '/api/v1/quality-profiles': profiles,
+  })
+  const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  const control = await screen.findByRole('button', { name: /Numbering/ })
+  expect(control).toHaveTextContent('Standard')
+  expect(screen.getByText(/Metadata suggests Anime/)).toBeInTheDocument()
+  const writes = () => sent(requests, 'PUT', '/api/v1/library/tv/babylon-5/numbering')
+  expect(writes()).toHaveLength(0)
+  await expectNoAccessibilityViolations(container)
+
+  await userEvent.click(control)
+  await userEvent.click(await screen.findByRole('option', { name: 'Anime' }))
+
+  await waitFor(() => expect(screen.queryByText(/Metadata suggests/)).not.toBeInTheDocument())
+  expect(control).toHaveTextContent('Anime')
+  expect(writes()).toHaveLength(1)
+  expect(await writes()[0]?.json()).toEqual({ numbering: 'anime' })
+})
+
+test('a viewer reads the numbering without a control or a suggestion to act on', async () => {
+  stubHost({
+    '/api/v1/library/tv/babylon-5': target({
+      numbering: { choices: numberings, current: 'daily', suggested: 'anime' },
+    }),
+    '/api/v1/quality-profiles': profiles,
+  })
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />, { session: sessionFor('viewer') })
+
+  expect(await screen.findByText('Numbering: Daily')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Numbering/ })).not.toBeInTheDocument()
+  expect(screen.queryByText(/Metadata suggests/)).not.toBeInTheDocument()
+})
+
 test('a movie no provider dates says so rather than reading as merely early', async () => {
   stubHost({
     '/api/v1/library/movie/arrival': movie({

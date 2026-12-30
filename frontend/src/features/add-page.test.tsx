@@ -661,6 +661,52 @@ test('the last choices for a kind are offered again, and saved with the next add
   })
 })
 
+test('a series is numbered as its metadata suggests unless the add says how', async () => {
+  const bodies: Record<string, unknown>[] = []
+  const patches: unknown[] = []
+  stubHost({
+    ...destinations,
+    '/api/v1/library': async (request) => {
+      if (request.method === 'GET') return Response.json({ detail: 'none' }, { status: 404 })
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return Response.json(addedSeries, { status: 201 })
+    },
+    '/api/v1/metadata/search': json(candidates),
+    '/api/v1/session/preferences': async (request) => {
+      patches.push(await request.json())
+      return Response.json({ detail: 'not asked for' }, { status: 422 })
+    },
+  })
+  const first = renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+
+  await choose('Add Breaking Bad (2008)')
+  expect(await screen.findByRole('button', { name: /Numbering/ })).toHaveTextContent(
+    'As metadata suggests',
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+  await waitFor(() => expect(bodies).toHaveLength(1))
+  // Left out, so that the host decides.
+  expect(bodies[0]).not.toHaveProperty('numbering')
+  first.unmount()
+
+  renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
+    initialPath: '/add',
+    session: {
+      ...sessionFor('admin'),
+      preferences: { libraryLayout: null, pages: noPageViews },
+    },
+  })
+  await choose('Add Breaking Bad (2008)')
+  await userEvent.click(await screen.findByRole('button', { name: /Numbering/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Anime' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+  await waitFor(() => expect(bodies).toHaveLength(2))
+  expect(bodies[1]).toMatchObject({ kind: 'series', numbering: 'anime' })
+  // About this one title, so the next add does not start from it.
+  await waitFor(() => expect(patches).toHaveLength(2))
+  expect(JSON.stringify(patches)).not.toContain('numbering')
+})
+
 /** One episode of the added series, as its page reads it. */
 function episode(season: number, number: number, extra: Readonly<Record<string, unknown>> = {}) {
   const key = `s${season}e${number}`

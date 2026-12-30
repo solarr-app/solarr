@@ -345,6 +345,18 @@ def test_cli_absolute_locators_are_what_an_absolute_release_claims(tmp_path: Pat
     assert _mapping(_sequence(resolved["claims"])[0])["items"] == ["s01e02"]
 
 
+def test_a_series_update_that_names_no_shape_keeps_the_stored_one(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    series = ("anime-show", "--title", "Anime Show", "--episode", "S01E01")
+    _success(database, "series", "add", *series, "--preferred-shape", "absolute-episode")
+
+    updated = _mapping(_success(database, "series", "update", *series))
+
+    assert updated["preferred_shape"] == "absolute-episode"
+    shown = _mapping(_success(database, "series", "show", "anime-show"))
+    assert shown["preferred_shape"] == "absolute-episode"
+
+
 def test_cli_episode_locators_are_optional_and_refuse_what_they_cannot_read(
     tmp_path: Path,
 ) -> None:

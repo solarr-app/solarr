@@ -1925,8 +1925,18 @@ msgstr "Analyse video files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "numbering.anime"
+msgstr "Anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.anime"
 msgstr "Anime"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.numbering.hint"
+msgstr "Anime for a series listed as one, otherwise Standard."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2092,6 +2102,11 @@ msgstr "Apps such as Prowlarr and Seerr connect to Solarr with this key. Anyone 
 #: src/i18n/message-manifest.ts
 msgid "calendar.view"
 msgstr "Arrangement"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.numbering.suggested"
+msgstr "As metadata suggests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3157,6 +3172,11 @@ msgstr "Custom formats travel as the JSON Sonarr and Radarr exchange — the doc
 #: src/i18n/message-manifest.ts
 msgid "release.fact.formats"
 msgstr "Custom formats: {formats}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "numbering.daily"
+msgstr "Daily"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5040,6 +5060,11 @@ msgstr "Leave monitoring alone"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.numbering.unchanged"
+msgstr "Leave the numbering alone"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.profile.unchanged"
 msgstr "Leave the profile alone"
 
@@ -5312,6 +5337,11 @@ msgstr "Metadata search"
 #: src/i18n/message-manifest.ts
 msgid "providers.kind.metadataProvider"
 msgstr "Metadata sources"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.suggested"
+msgstr "Metadata suggests {numbering}. Numbering decides how releases are searched and new files are named."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5772,6 +5802,11 @@ msgstr "New API key in force. Update every connected app."
 #: src/i18n/message-manifest.ts
 msgid "formats.editor.new"
 msgstr "New custom format"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.selection.numbering.hint"
+msgstr "New files are named by it. Files you have keep their names until you organize them."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6335,8 +6370,33 @@ msgstr "Now reads: {date} · {long} · {time} · {day}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "target.numbering"
+msgstr "Numbering"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "add.numbering"
+msgstr "Numbering"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.selection.numbering"
+msgstr "Numbering"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.episodes.title"
 msgstr "Numbering"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "filter.numberingSuggested"
+msgstr "Numbering to review"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.read"
+msgstr "Numbering: {numbering}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8485,6 +8545,11 @@ msgstr "Select folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.selection.numbering.mixed"
+msgstr "Select only series to change the numbering."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.profile.mixed"
 msgstr "Select titles of one quality type to change the profile."
 
@@ -9082,6 +9147,11 @@ msgstr "Stalled download settings saved."
 #: src/i18n/message-manifest.ts
 msgid "stalledDownloads.title"
 msgstr "Stalled downloads"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "numbering.standard"
+msgstr "Standard"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9842,6 +9912,16 @@ msgstr "the new library entry"
 #: src/i18n/message-manifest.ts
 msgid "users.resetPassword.subject"
 msgstr "the new password"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.applying"
+msgstr "the numbering change"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "target.numbering.failed"
+msgstr "The numbering did not change"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

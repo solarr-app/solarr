@@ -15,7 +15,7 @@ T = TypeVar("T", bound="BulkEditBody")
 class BulkEditBody:
     """One editorial decision for many targets.
 
-    Both edits are optional and both default to saying nothing, the same rule
+    Every edit is optional and defaults to saying nothing, the same rule
     :class:`MonitoringBody` follows. ``profile`` distinguishes its two absences:
     omitting the field leaves every assignment alone, while sending it as null
     clears the assignments so those targets inherit the default profile again.
@@ -23,11 +23,13 @@ class BulkEditBody:
         Attributes:
             targets (list[str]):
             monitored (bool | None | Unset):
+            numbering (None | str | Unset):
             profile (None | str | Unset):
     """
 
     targets: list[str]
     monitored: bool | None | Unset = UNSET
+    numbering: None | str | Unset = UNSET
     profile: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -39,6 +41,12 @@ class BulkEditBody:
             monitored = UNSET
         else:
             monitored = self.monitored
+
+        numbering: None | str | Unset
+        if isinstance(self.numbering, Unset):
+            numbering = UNSET
+        else:
+            numbering = self.numbering
 
         profile: None | str | Unset
         if isinstance(self.profile, Unset):
@@ -55,6 +63,8 @@ class BulkEditBody:
         )
         if monitored is not UNSET:
             field_dict["monitored"] = monitored
+        if numbering is not UNSET:
+            field_dict["numbering"] = numbering
         if profile is not UNSET:
             field_dict["profile"] = profile
 
@@ -74,6 +84,15 @@ class BulkEditBody:
 
         monitored = _parse_monitored(d.pop("monitored", UNSET))
 
+        def _parse_numbering(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        numbering = _parse_numbering(d.pop("numbering", UNSET))
+
         def _parse_profile(data: object) -> None | str | Unset:
             if data is None:
                 return data
@@ -86,6 +105,7 @@ class BulkEditBody:
         bulk_edit_body = cls(
             targets=targets,
             monitored=monitored,
+            numbering=numbering,
             profile=profile,
         )
 

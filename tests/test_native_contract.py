@@ -422,6 +422,7 @@ def test_a_declared_response_still_carries_every_field_it_did(tmp_path: Path) ->
         "release",
         "aired",
         "availability",
+        "numbering",
         "future_items",
         "items",
     }

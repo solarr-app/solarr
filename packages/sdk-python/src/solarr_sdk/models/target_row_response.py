@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from ..models.target_availability_response import TargetAvailabilityResponse
     from ..models.target_details_response import TargetDetailsResponse
     from ..models.target_metadata_response import TargetMetadataResponse
+    from ..models.target_numbering_response import TargetNumberingResponse
 
 
 T = TypeVar("T", bound="TargetRowResponse")
@@ -37,6 +38,7 @@ class TargetRowResponse:
         metadata (None | TargetMetadataResponse):
         missing_count (int):
         monitored (bool):
+        numbering (None | TargetNumberingResponse):
         owner (str):
         poster (bool):
         release (None | str):
@@ -61,6 +63,7 @@ class TargetRowResponse:
     metadata: None | TargetMetadataResponse
     missing_count: int
     monitored: bool
+    numbering: None | TargetNumberingResponse
     owner: str
     poster: bool
     release: None | str
@@ -76,6 +79,7 @@ class TargetRowResponse:
         from ..models.target_availability_response import TargetAvailabilityResponse  # noqa: PLC0415
         from ..models.target_details_response import TargetDetailsResponse  # noqa: PLC0415
         from ..models.target_metadata_response import TargetMetadataResponse  # noqa: PLC0415
+        from ..models.target_numbering_response import TargetNumberingResponse  # noqa: PLC0415
 
         aired: None | str
         aired = self.aired
@@ -127,6 +131,12 @@ class TargetRowResponse:
 
         monitored = self.monitored
 
+        numbering: dict[str, Any] | None
+        if isinstance(self.numbering, TargetNumberingResponse):
+            numbering = self.numbering.to_dict()
+        else:
+            numbering = self.numbering
+
         owner = self.owner
 
         poster = self.poster
@@ -163,6 +173,7 @@ class TargetRowResponse:
                 "metadata": metadata,
                 "missing_count": missing_count,
                 "monitored": monitored,
+                "numbering": numbering,
                 "owner": owner,
                 "poster": poster,
                 "release": release,
@@ -182,6 +193,7 @@ class TargetRowResponse:
         from ..models.target_availability_response import TargetAvailabilityResponse  # noqa: PLC0415
         from ..models.target_details_response import TargetDetailsResponse  # noqa: PLC0415
         from ..models.target_metadata_response import TargetMetadataResponse  # noqa: PLC0415
+        from ..models.target_numbering_response import TargetNumberingResponse  # noqa: PLC0415
 
         d = dict(src_dict)
 
@@ -280,6 +292,21 @@ class TargetRowResponse:
 
         monitored = d.pop("monitored")
 
+        def _parse_numbering(data: object) -> None | TargetNumberingResponse:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                numbering_type_0 = TargetNumberingResponse.from_dict(data)
+
+                return numbering_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | TargetNumberingResponse, data)
+
+        numbering = _parse_numbering(d.pop("numbering"))
+
         owner = d.pop("owner")
 
         poster = d.pop("poster")
@@ -321,6 +348,7 @@ class TargetRowResponse:
             metadata=metadata,
             missing_count=missing_count,
             monitored=monitored,
+            numbering=numbering,
             owner=owner,
             poster=poster,
             release=release,

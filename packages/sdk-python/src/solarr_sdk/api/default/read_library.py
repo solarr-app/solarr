@@ -19,6 +19,7 @@ def _get_kwargs(
     monitored: bool | None | Unset = UNSET,
     missing_only: bool | Unset = False,
     cutoff_unmet: bool | Unset = False,
+    numbering_suggested: bool | Unset = False,
     tag_id: list[int] | None | Unset = UNSET,
     sort: str | Unset = "title",
     descending: bool | None | Unset = UNSET,
@@ -47,6 +48,8 @@ def _get_kwargs(
     params["missing_only"] = missing_only
 
     params["cutoff_unmet"] = cutoff_unmet
+
+    params["numbering_suggested"] = numbering_suggested
 
     json_tag_id: list[int] | None | Unset
     if isinstance(tag_id, Unset):
@@ -151,6 +154,7 @@ def sync_detailed(
     monitored: bool | None | Unset = UNSET,
     missing_only: bool | Unset = False,
     cutoff_unmet: bool | Unset = False,
+    numbering_suggested: bool | Unset = False,
     tag_id: list[int] | None | Unset = UNSET,
     sort: str | Unset = "title",
     descending: bool | None | Unset = UNSET,
@@ -164,6 +168,8 @@ def sync_detailed(
     ``missing_only`` selects targets with monitored items that have no file,
     before sorting and paging. ``cutoff_unmet`` selects monitored targets
     with a monitored, existing file below its effective profile cutoff.
+    ``numbering_suggested`` selects targets whose metadata suggests another
+    numbering than they have, which no write applies unasked.
     ``sort`` is any sortable field of ``GET /api/v1/library/fields``; the
     whole library is ordered before paging, unknown values last in either
     direction. Without ``descending`` the field's first direction applies
@@ -176,6 +182,7 @@ def sync_detailed(
         monitored (bool | None | Unset):
         missing_only (bool | Unset):  Default: False.
         cutoff_unmet (bool | Unset):  Default: False.
+        numbering_suggested (bool | Unset):  Default: False.
         tag_id (list[int] | None | Unset):
         sort (str | Unset):  Default: 'title'.
         descending (bool | None | Unset):
@@ -196,6 +203,7 @@ def sync_detailed(
         monitored=monitored,
         missing_only=missing_only,
         cutoff_unmet=cutoff_unmet,
+        numbering_suggested=numbering_suggested,
         tag_id=tag_id,
         sort=sort,
         descending=descending,
@@ -218,6 +226,7 @@ def sync(
     monitored: bool | None | Unset = UNSET,
     missing_only: bool | Unset = False,
     cutoff_unmet: bool | Unset = False,
+    numbering_suggested: bool | Unset = False,
     tag_id: list[int] | None | Unset = UNSET,
     sort: str | Unset = "title",
     descending: bool | None | Unset = UNSET,
@@ -231,6 +240,8 @@ def sync(
     ``missing_only`` selects targets with monitored items that have no file,
     before sorting and paging. ``cutoff_unmet`` selects monitored targets
     with a monitored, existing file below its effective profile cutoff.
+    ``numbering_suggested`` selects targets whose metadata suggests another
+    numbering than they have, which no write applies unasked.
     ``sort`` is any sortable field of ``GET /api/v1/library/fields``; the
     whole library is ordered before paging, unknown values last in either
     direction. Without ``descending`` the field's first direction applies
@@ -243,6 +254,7 @@ def sync(
         monitored (bool | None | Unset):
         missing_only (bool | Unset):  Default: False.
         cutoff_unmet (bool | Unset):  Default: False.
+        numbering_suggested (bool | Unset):  Default: False.
         tag_id (list[int] | None | Unset):
         sort (str | Unset):  Default: 'title'.
         descending (bool | None | Unset):
@@ -264,6 +276,7 @@ def sync(
         monitored=monitored,
         missing_only=missing_only,
         cutoff_unmet=cutoff_unmet,
+        numbering_suggested=numbering_suggested,
         tag_id=tag_id,
         sort=sort,
         descending=descending,
@@ -280,6 +293,7 @@ async def asyncio_detailed(
     monitored: bool | None | Unset = UNSET,
     missing_only: bool | Unset = False,
     cutoff_unmet: bool | Unset = False,
+    numbering_suggested: bool | Unset = False,
     tag_id: list[int] | None | Unset = UNSET,
     sort: str | Unset = "title",
     descending: bool | None | Unset = UNSET,
@@ -293,6 +307,8 @@ async def asyncio_detailed(
     ``missing_only`` selects targets with monitored items that have no file,
     before sorting and paging. ``cutoff_unmet`` selects monitored targets
     with a monitored, existing file below its effective profile cutoff.
+    ``numbering_suggested`` selects targets whose metadata suggests another
+    numbering than they have, which no write applies unasked.
     ``sort`` is any sortable field of ``GET /api/v1/library/fields``; the
     whole library is ordered before paging, unknown values last in either
     direction. Without ``descending`` the field's first direction applies
@@ -305,6 +321,7 @@ async def asyncio_detailed(
         monitored (bool | None | Unset):
         missing_only (bool | Unset):  Default: False.
         cutoff_unmet (bool | Unset):  Default: False.
+        numbering_suggested (bool | Unset):  Default: False.
         tag_id (list[int] | None | Unset):
         sort (str | Unset):  Default: 'title'.
         descending (bool | None | Unset):
@@ -325,6 +342,7 @@ async def asyncio_detailed(
         monitored=monitored,
         missing_only=missing_only,
         cutoff_unmet=cutoff_unmet,
+        numbering_suggested=numbering_suggested,
         tag_id=tag_id,
         sort=sort,
         descending=descending,
@@ -345,6 +363,7 @@ async def asyncio(
     monitored: bool | None | Unset = UNSET,
     missing_only: bool | Unset = False,
     cutoff_unmet: bool | Unset = False,
+    numbering_suggested: bool | Unset = False,
     tag_id: list[int] | None | Unset = UNSET,
     sort: str | Unset = "title",
     descending: bool | None | Unset = UNSET,
@@ -358,6 +377,8 @@ async def asyncio(
     ``missing_only`` selects targets with monitored items that have no file,
     before sorting and paging. ``cutoff_unmet`` selects monitored targets
     with a monitored, existing file below its effective profile cutoff.
+    ``numbering_suggested`` selects targets whose metadata suggests another
+    numbering than they have, which no write applies unasked.
     ``sort`` is any sortable field of ``GET /api/v1/library/fields``; the
     whole library is ordered before paging, unknown values last in either
     direction. Without ``descending`` the field's first direction applies
@@ -370,6 +391,7 @@ async def asyncio(
         monitored (bool | None | Unset):
         missing_only (bool | Unset):  Default: False.
         cutoff_unmet (bool | Unset):  Default: False.
+        numbering_suggested (bool | Unset):  Default: False.
         tag_id (list[int] | None | Unset):
         sort (str | Unset):  Default: 'title'.
         descending (bool | None | Unset):
@@ -392,6 +414,7 @@ async def asyncio(
             monitored=monitored,
             missing_only=missing_only,
             cutoff_unmet=cutoff_unmet,
+            numbering_suggested=numbering_suggested,
             tag_id=tag_id,
             sort=sort,
             descending=descending,

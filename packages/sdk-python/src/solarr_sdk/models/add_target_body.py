@@ -28,6 +28,7 @@ class AddTargetBody:
             minimum_availability (None | str | Unset):
             monitor (None | str | Unset):
             monitored (bool | Unset):  Default: True.
+            numbering (None | str | Unset):
             path (None | str | Unset):
     """
 
@@ -39,6 +40,7 @@ class AddTargetBody:
     minimum_availability: None | str | Unset = UNSET
     monitor: None | str | Unset = UNSET
     monitored: bool | Unset = True
+    numbering: None | str | Unset = UNSET
     path: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -67,6 +69,12 @@ class AddTargetBody:
 
         monitored = self.monitored
 
+        numbering: None | str | Unset
+        if isinstance(self.numbering, Unset):
+            numbering = UNSET
+        else:
+            numbering = self.numbering
+
         path: None | str | Unset
         if isinstance(self.path, Unset):
             path = UNSET
@@ -90,6 +98,8 @@ class AddTargetBody:
             field_dict["monitor"] = monitor
         if monitored is not UNSET:
             field_dict["monitored"] = monitored
+        if numbering is not UNSET:
+            field_dict["numbering"] = numbering
         if path is not UNSET:
             field_dict["path"] = path
 
@@ -130,6 +140,15 @@ class AddTargetBody:
 
         monitored = d.pop("monitored", UNSET)
 
+        def _parse_numbering(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        numbering = _parse_numbering(d.pop("numbering", UNSET))
+
         def _parse_path(data: object) -> None | str | Unset:
             if data is None:
                 return data
@@ -148,6 +167,7 @@ class AddTargetBody:
             minimum_availability=minimum_availability,
             monitor=monitor,
             monitored=monitored,
+            numbering=numbering,
             path=path,
         )
 

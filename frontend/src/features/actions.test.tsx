@@ -118,6 +118,7 @@ function detail(extra: Readonly<Record<string, unknown>> = {}) {
     kind: 'series',
     metadata: null,
     availability: null,
+    numbering: null,
     missing_count: 2,
     monitored: true,
     owner: 'tv',

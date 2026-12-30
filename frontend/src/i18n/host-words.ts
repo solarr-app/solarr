@@ -192,6 +192,20 @@ export function stageLabel(t: Translate, stage: string): string {
 /** The stages a new movie can wait for, in the host's order; Radarr defaults to released. */
 export const movieStages = ['announced', 'in_cinemas', 'released'] as const
 
+/** How a series is numbered, in the host's words and order (ADR-0098). */
+const numberingKeys = {
+  standard: 'numbering.standard',
+  daily: 'numbering.daily',
+  anime: 'numbering.anime',
+} as const satisfies Readonly<Record<string, MessageKey>>
+
+export const seriesNumberings: readonly string[] = Object.keys(numberingKeys)
+
+export function numberingLabel(t: Translate, numbering: string): string {
+  const key = (numberingKeys as Readonly<Record<string, MessageKey>>)[numbering]
+  return key === undefined ? numbering : t(key)
+}
+
 /** Which episodes a new series is watched for, in the host's words. */
 const episodeChoiceKeys = {
   all: 'add.monitor.all',

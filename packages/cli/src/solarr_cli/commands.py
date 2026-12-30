@@ -38,6 +38,7 @@ from solarr_sdk.models import (
     MediaKindBody,
     MonitoringBody,
     NamingBody,
+    NumberingBody,
     RemoveTransfersBody,
     RssSyncBody,
     SceneNumberingBody,
@@ -837,6 +838,12 @@ COMMANDS = (
             Argument("--missing-only", "query", "only titles with missing items", flag=True),
             Argument("--cutoff-unmet", "query", "only titles below their cutoff", flag=True),
             Argument(
+                "--numbering-suggested",
+                "query",
+                "only titles whose metadata suggests another numbering; library show names it",
+                flag=True,
+            ),
+            Argument(
                 "--tag-id",
                 "query",
                 "only titles with this tag, as tag list shows it; repeat for several",
@@ -915,6 +922,13 @@ COMMANDS = (
                 "the release stage automatic acquisition waits for",
                 metavar="STAGE",
             ),
+            Argument(
+                "--numbering",
+                "body",
+                "how a series' releases and files are numbered: standard, daily or anime; "
+                "the default is what its metadata suggests",
+                metavar="CHOICE",
+            ),
         ),
         wait=PLUGIN_WAIT_SECONDS,
         model=AddTargetBody,
@@ -937,6 +951,19 @@ COMMANDS = (
             Argument("minimum", "body", "the stage, as library show lists them", metavar="STAGE"),
         ),
         model=AvailabilityBody,
+    ),
+    HttpCommand(
+        ("library", "numbering"),
+        "PUT",
+        "/api/v1/library/{owner}/{key}/numbering",
+        "set how a series' releases and files are numbered; renames no file",
+        (
+            _TITLE,
+            Argument(
+                "numbering", "body", "standard, daily or anime, as library show lists", "CHOICE"
+            ),
+        ),
+        model=NumberingBody,
     ),
     HttpCommand(
         ("library", "monitoring"),
@@ -975,7 +1002,7 @@ COMMANDS = (
         ("library", "bulk-edit"),
         "POST",
         "/api/v1/library/bulk-edit",
-        "apply one monitoring value or profile to many titles; exits 1 and names any it "
+        "apply one monitoring value, profile or numbering to many titles; exits 1 and names any it "
         "did not reach",
         (
             Argument(
@@ -991,6 +1018,12 @@ COMMANDS = (
             Argument("--profile", "body", "assign this quality profile", metavar="KEY"),
             Argument(
                 "--clear-profile", "body", "go back to the default quality profile", flag=True
+            ),
+            Argument(
+                "--numbering",
+                "body",
+                "number these series as standard, daily or anime",
+                metavar="CHOICE",
             ),
         ),
         wait=PLUGIN_WAIT_SECONDS,

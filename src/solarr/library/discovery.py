@@ -112,6 +112,9 @@ class KindBinding:
     #: that it can run inside a write; absent where ``add`` asks for nothing.
     #: An availability choice replaces the prepared add with its own.
     prepare: Callable[[MetadataResult], MetadataAdd] | None = None
+    #: ``prepare`` for each way its module can number a new target (ADR-0098),
+    #: keyed by word; absent for a kind with no such choice.
+    numbering_prepares: Mapping[str, Callable[[MetadataResult], MetadataAdd]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,6 +262,7 @@ class DiscoveryService:
         path: str | None = None,
         availability: str | None = None,
         monitor: str | None = None,
+        numbering: str | None = None,
     ) -> AddedTarget:
         binding = self._binding(kind)
         self._require_enabled(binding.owner)
@@ -269,6 +273,7 @@ class DiscoveryService:
                 if choices
                 else f"a {kind} has no choice of items to monitor"
             )
+        self._prepare(binding, kind, numbering)
         # What a search marks as held is what an add answers with: a title from
         # an upstream host has a key its ids would not build again.
         held = self._held(binding.owner, (identifier,)).get(identifier)
@@ -284,7 +289,7 @@ class DiscoveryService:
             add = stages.get(availability)
             if add is None:
                 raise ValueError(f"minimum availability must be one of: {', '.join(stages)}")
-        title = self.resolve(kind, identifier)
+        title = self.resolve(kind, identifier, numbering=numbering)
         if add is not None:
             title = replace(title, add=add)
         item_monitoring = (
@@ -299,22 +304,45 @@ class DiscoveryService:
             path=path,
         )
 
+    @staticmethod
+    def _prepare(
+        binding: KindBinding, kind: str, numbering: str | None
+    ) -> Callable[[MetadataResult], MetadataAdd] | None:
+        """What readies the kind's add, for the numbering if one is stated."""
+
+        if numbering is None:
+            return binding.prepare
+        choices = binding.numbering_prepares or {}
+        if not choices:
+            raise ValueError(f"a {kind} has no choice of numbering")
+        prepare = choices.get(numbering)
+        if prepare is None:
+            raise ValueError(f"numbering must be one of: {', '.join(choices)}")
+        return prepare
+
     def resolve(
-        self, kind: str, identifier: MetadataIdentifier, *, answers: AnswerCache | None = None
+        self,
+        kind: str,
+        identifier: MetadataIdentifier,
+        *,
+        answers: AnswerCache | None = None,
+        numbering: str | None = None,
     ) -> ResolvedTitle:
         """Look a title up and fetch all its add needs; nothing is written.
 
+        Without a ``numbering`` the kind's own proposal from metadata applies.
         ``answers`` is as for ``MetadataProviderService.resolve_with_provider``.
         """
 
         binding = self._binding(kind)
         self._require_enabled(binding.owner)
+        prepare = self._prepare(binding, kind, numbering)
         provider_key, metadata = self._providers.resolve_with_provider(
             MetadataLookup(MetadataKind(kind), identifier), answers=answers
         )
         if metadata is None:
             raise LookupError(f"no {kind} was found for {identifier.namespace}:{identifier.value}")
-        add = binding.add if binding.prepare is None else binding.prepare(metadata)
+        add = binding.add if prepare is None else prepare(metadata)
         return ResolvedTitle(kind, binding.owner, provider_key, metadata, add)
 
     def place(

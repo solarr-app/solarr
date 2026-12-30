@@ -21,7 +21,7 @@ from sqlalchemy import Engine, select
 
 from solarr.events import EventBus, TargetMonitoringChanged
 from solarr.host import WriteCoordinator
-from solarr.media import FutureScopedModule, LibraryTarget, PresentableModule
+from solarr.media import FutureScopedModule, LibraryTarget, NumberingWrite, PresentableModule
 from solarr.policy.profiles import QualityProfileService
 from solarr.queue import ImportUnfinishedError, UnfinishedImport
 from solarr.storage.details import (
@@ -388,11 +388,13 @@ class BulkTargetEditService:
         profiles: QualityProfileService,
         owned: Callable[[LibraryTarget], bool],
         writes: WriteCoordinator,
+        numbering_writes: Mapping[str, NumberingWrite] | None = None,
     ) -> None:
         self._details = details
         self._profiles = profiles
         self._owned = owned
         self._writes = writes
+        self._numbering_writes = numbering_writes or {}
 
     def apply(
         self,
@@ -401,11 +403,12 @@ class BulkTargetEditService:
         monitored: bool | None = None,
         profile: str | None = None,
         unassign_profile: bool = False,
+        numbering: str | None = None,
     ) -> tuple[BulkEditOutcome, ...]:
-        """Apply one monitoring value, one profile assignment, or both.
+        """Apply one monitoring value, profile assignment, numbering, or several of them.
 
         ``None`` says nothing, exactly as it does for a single target: omitting
-        ``monitored`` edits only the profile, and omitting both is refused
+        ``monitored`` leaves monitoring alone, and omitting all is refused
         rather than answered with a list of targets nothing happened to.
         Clearing an assignment is ``unassign_profile``, because "use the
         default again" is a different act from "leave the assignment alone".
@@ -413,7 +416,7 @@ class BulkTargetEditService:
 
         if not targets:
             raise ValueError("bulk edit needs at least one target")
-        if monitored is None and profile is None and not unassign_profile:
+        if monitored is None and profile is None and not unassign_profile and numbering is None:
             raise ValueError("bulk edit states no change")
         if profile is not None and unassign_profile:
             raise ValueError("bulk edit cannot both assign and unassign a profile")
@@ -443,7 +446,7 @@ class BulkTargetEditService:
                         checked_owners.add(target.owner)
             outcomes: list[BulkEditOutcome] = []
             for target in targets:
-                outcomes.append(self._one(target, monitored, profile, unassign_profile))
+                outcomes.append(self._one(target, monitored, profile, unassign_profile, numbering))
                 # Each target commits on its own: one reported as applied
                 # stays applied whatever a later target does (ADR-0076).
                 commit_pending()
@@ -457,14 +460,24 @@ class BulkTargetEditService:
         monitored: bool | None,
         profile: str | None,
         unassign_profile: bool,
+        numbering: str | None,
     ) -> BulkEditOutcome:
         if not self._owned(target):
             return BulkEditOutcome(target, False, f"no media module owns {target.owner} titles")
         try:
+            # What can refuse comes before the first write that stays: the
+            # numbering is checked, then the profile assigned, then both stand.
+            write = self._numbering_writes.get(target.owner)
+            if numbering is not None:
+                if write is None:
+                    raise ValueError("this title has no choice of numbering")
+                write.check(numbering)
             if profile is not None:
                 self._profiles.assign(target, profile)
             elif unassign_profile:
                 self._profiles.unassign(target)
+            if numbering is not None and write is not None:
+                write(target, numbering)
             if monitored is not None:
                 self._details.set_monitoring(target, monitored=monitored)
         except (LookupError, ValueError) as error:

@@ -1160,6 +1160,39 @@ test('missing-only URL state queries the host and can be cleared', async () => {
   expect(onSearch).toHaveBeenLastCalledWith({ cutoffUnmet: false, missingOnly: true })
 })
 
+test('the series whose numbering to review are asked of the host, and only of series', async () => {
+  const { paths } = stubHost({ '/api/v1/library': library })
+  const user = userEvent.setup()
+  function FilteredLibrary() {
+    const [search, setSearch] = useState<LibrarySearch>(librarySearch)
+    return (
+      <LibraryPage
+        onSearch={(next) => setSearch((previous) => ({ ...previous, ...next }))}
+        search={search}
+      />
+    )
+  }
+  renderApp(<FilteredLibrary />)
+  await screen.findByText('Arrival')
+  const asked = () =>
+    new URL(
+      paths.findLast((path) => path.includes('/api/v1/library?'))!,
+      location.origin,
+    ).searchParams
+  expect(asked().get('numbering_suggested')).toBe('false')
+
+  const review = screen.getByRole('button', { name: 'Numbering to review' })
+  await user.click(review)
+  await waitFor(() => expect(asked().get('numbering_suggested')).toBe('true'))
+  expect(review).toHaveAttribute('aria-pressed', 'true')
+  await user.click(review)
+  expect(review).toHaveAttribute('aria-pressed', 'false')
+
+  await user.click(screen.getByRole('button', { name: /Media type/ }))
+  await user.click(await screen.findByRole('option', { name: 'Movie' }))
+  expect(screen.queryByRole('button', { name: 'Numbering to review' })).not.toBeInTheDocument()
+})
+
 test('a link asking for missing and below cutoff is named, and either choice replaces it', async () => {
   const { paths } = stubHost({ '/api/v1/library': library })
   const user = userEvent.setup()

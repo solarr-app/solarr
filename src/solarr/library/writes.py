@@ -31,6 +31,7 @@ from solarr.media import (
     distinct_aliases,
 )
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, MinimumAvailability
+from solarr.media.tv import SeriesNumbering, shape_of, suggested_numbering
 from solarr.media.tv_catalog import catalog_numbering, foreign_listing, listing_refusal
 from solarr.quality.definitions import AUDIOBOOK_DOMAIN, VIDEO_DOMAIN
 from solarr.storage.database import LibraryStore
@@ -252,9 +253,14 @@ class LibraryWriteService:
         monitored: bool = True,
         item_monitoring: bool | Mapping[str, bool] = True,
         monitor_new_items: bool = True,
+        numbering: SeriesNumbering | None = None,
         fetch_mappings: Callable[[int], tuple[XemMapping, ...] | None] | None = None,
     ) -> TvRecord:
-        """Add a series; ``fetch_mappings`` answers for TheXEM in place of asking it."""
+        """Add a series; ``fetch_mappings`` answers for TheXEM in place of asking it.
+
+        Without a ``numbering`` its metadata decides, so an add whose caller
+        sees no such choice (a request) is numbered too (ADR-0098).
+        """
 
         validate_metadata_result(result)
         if result.kind is not MetadataKind.SERIES:
@@ -269,6 +275,9 @@ class LibraryWriteService:
             result.title,
             series_title_aliases(result),
             episodes,
+            preferred_shape=shape_of(
+                numbering or suggested_numbering(result) or SeriesNumbering.STANDARD
+            ),
             tvdb_id=numeric_id(identifiers, "tvdb"),
             tmdb_id=numeric_id(identifiers, "tmdb"),
             imdb_id=identifiers.get("imdb"),
@@ -305,7 +314,9 @@ class LibraryWriteService:
             self._events.publish(TargetAdded(record))
         return record
 
-    def prepare_series(self, result: MetadataResult) -> partial[TvRecord]:
+    def prepare_series(
+        self, result: MetadataResult, *, numbering: SeriesNumbering | None = None
+    ) -> partial[TvRecord]:
         """``add_series`` with TheXEM already asked, so the add needs no network."""
 
         # Only a TVDB-numbered catalog takes scene numbers.
@@ -315,7 +326,9 @@ class LibraryWriteService:
             else None
         )
         mappings = None if tvdb_id is None else self._fetch_scene_mappings(tvdb_id)
-        return partial(self.add_series, fetch_mappings=lambda _tvdb_id: mappings)
+        return partial(
+            self.add_series, numbering=numbering, fetch_mappings=lambda _tvdb_id: mappings
+        )
 
     def _fetch_scene_mappings(self, tvdb_id: int) -> tuple[XemMapping, ...] | None:
         if self._scene_numbers is None:

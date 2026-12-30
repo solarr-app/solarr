@@ -15,6 +15,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from solarr.acquisition.service import AcquisitionService
+from solarr.host import WriteCoordinator
 from solarr.library.catalog_refresh import CatalogRefreshService
 from solarr.library.naming import NamingService
 from solarr.library.writes import LibraryWriteService, item_key_from_external_ids
@@ -24,6 +25,7 @@ from solarr.media import (
     LibraryTarget,
     MinimumAvailability,
     MovieRecord,
+    SeriesNumbering,
     TvRecord,
     chosen_episode,
 )
@@ -60,7 +62,7 @@ from .kernel import (
     guarded,
     integer,
 )
-from .library import parse_radarr_minimum_availability
+from .library import parse_radarr_minimum_availability, parse_series_type
 from .library_reads import (
     _episode_location,
     _movie,
@@ -84,6 +86,7 @@ class CompatWrites(CompatQueue, Protocol):
     acquisitions: AcquisitionService
     jobs: JobService
     naming: NamingService
+    writes: WriteCoordinator
 
 
 Resolve = Callable[[Request], CompatWrites]
@@ -367,6 +370,7 @@ def _add(
     if not isinstance(monitored, bool):
         raise UpstreamError("monitored must be a boolean", property_name="monitored")
     minimum_availability = _minimum_availability(payload) if movie else None
+    numbering = None if movie else _series_type(payload)
     # Upstream files a new title under its root by the configured folder
     # format; so does this surface, through the owner's naming (ADR-0050).
     folder = writes.naming.metadata_folder(owner, metadata)
@@ -405,6 +409,7 @@ def _add(
                 monitored=monitored,
                 item_monitoring=item_monitoring,
                 monitor_new_items=_monitor_new_items(payload) != "none",
+                numbering=numbering,
             )
     except (FileExistsError, LookupError, TypeError, ValueError) as error:
         # A key collision past the external-id check above is a different
@@ -781,16 +786,26 @@ def _monitor_target(
     # Radarr's `MovieResource.ToModel` stores `minimumAvailability` on PUT, and
     # an absent one is the resource's default, `released` (ADR-0060).
     minimum = _minimum_availability(payload) if surface == MOVIE.surface else None
-    writes.details.record(
-        TargetDetails(target, existing.path, monitored, existing.added, existing.root_folder),
-        created=False,
-    )
-    writes.details.set_monitoring(target, items=seasons)
-    if new_items is not None:
-        writes.details.set_monitor_new_items(target, new_items == "all")
-    if minimum is not None:
-        writes.library.set_minimum_availability(target, minimum.value)
-    writes.compat_tags.replace_assignments(surface, target, tag_ids)
+    # Sonarr's does the same with `seriesType`, whose default is `standard` (ADR-0098).
+    numbering = _series_type(payload) if surface == SERIES.surface else None
+
+    def store() -> None:
+        writes.details.record(
+            TargetDetails(target, existing.path, monitored, existing.added, existing.root_folder),
+            created=False,
+        )
+        writes.details.set_monitoring(target, items=seasons)
+        if new_items is not None:
+            writes.details.set_monitor_new_items(target, new_items == "all")
+        if minimum is not None:
+            writes.library.set_minimum_availability(target, minimum.value)
+        if numbering is not None:
+            writes.library.set_series_numbering(target, numbering.value)
+        writes.compat_tags.replace_assignments(surface, target, tag_ids)
+
+    # One write: a refresh reads and replaces the whole series, and must not
+    # do so around half of this.
+    writes.writes.run(store)
     return (
         _movie(writes, remote_id) if surface == MOVIE.surface else _series_by_id(writes, remote_id)
     )
@@ -952,6 +967,19 @@ def _minimum_availability(payload: Mapping[str, Any]) -> MinimumAvailability:
         raise UpstreamError(
             "minimumAvailability must be one of tba, announced, inCinemas or released",
             property_name="minimumAvailability",
+        )
+    return parsed
+
+
+def _series_type(payload: Mapping[str, Any]) -> SeriesNumbering:
+    """A series write's ``seriesType``; absent is Sonarr's default."""
+
+    if "seriesType" not in payload:
+        return SeriesNumbering.STANDARD
+    parsed = parse_series_type(payload["seriesType"])
+    if parsed is None:
+        raise UpstreamError(
+            "seriesType must be one of standard, daily or anime", property_name="seriesType"
         )
     return parsed
 

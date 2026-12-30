@@ -36,6 +36,7 @@ from solarr.media import (
     ItemPresentation,
     LibraryFactsModule,
     LibraryTarget,
+    NumberedModule,
     PresentableModule,
     TargetPresentation,
     WantedScopedModule,
@@ -154,6 +155,7 @@ class LibraryReadModel:
         monitored: bool | None = None,
         missing_only: bool = False,
         cutoff_unmet: bool = False,
+        numbering_suggested: bool = False,
         tag_ids: Sequence[int] = (),
         sort: str = "title",
         descending: bool | None = None,
@@ -172,7 +174,7 @@ class LibraryReadModel:
         if sort not in SORTS:
             raise UnknownSortError(f"the library cannot be sorted by {sort!r}")
         order_desc = FIRST_DIRECTION[sort] if descending is None else descending
-        if self._summaries is not None and not cutoff_unmet:
+        if self._summaries is not None and not cutoff_unmet and not numbering_suggested:
             answer_page = self._summaries.page(
                 kind=kind,
                 query=query,
@@ -216,7 +218,11 @@ class LibraryReadModel:
             )
         has_query = bool(query.strip())
         ranked: list[tuple[int, LibraryEntry]] = []
-        for entry in self._entries(include_local_posters=False, cutoff_unmet_only=cutoff_unmet):
+        for entry in self._entries(
+            include_local_posters=False,
+            cutoff_unmet_only=cutoff_unmet,
+            numbering_suggested_only=numbering_suggested,
+        ):
             if not (
                 (kind is None or entry.presentation.kind == kind)
                 and (monitored is None or entry.monitored == monitored)
@@ -267,7 +273,11 @@ class LibraryReadModel:
         )
 
     def _entries(
-        self, *, include_local_posters: bool = True, cutoff_unmet_only: bool = False
+        self,
+        *,
+        include_local_posters: bool = True,
+        cutoff_unmet_only: bool = False,
+        numbering_suggested_only: bool = False,
     ) -> tuple[LibraryEntry, ...]:
         """Every target as a row, on a fixed number of host-owned reads.
 
@@ -317,6 +327,11 @@ class LibraryReadModel:
         )
         for module, presentation in owned:
             target = presentation.target
+            if numbering_suggested_only and (
+                not isinstance(module, NumberedModule)
+                or module.numbering(target, summaries.get(target)).suggested is None
+            ):
+                continue
             present = present_files.get(target, {})
             details = stored_details.get(target)
             # Unstated monitoring reads as monitored, as every write path does.
@@ -433,6 +448,11 @@ class LibraryReadModel:
                     today,
                 )
                 if isinstance(module, AvailabilityGatedModule)
+                else None
+            ),
+            numbering=(
+                module.numbering(target, None if stored is None else stored.result)
+                if isinstance(module, NumberedModule)
                 else None
             ),
             facts=(

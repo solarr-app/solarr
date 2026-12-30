@@ -105,6 +105,8 @@ uv run solarr library show TARGET                   # its items, with their keys
 
 uv run solarr library monitoring TARGET --unmonitor-item ITEM
 uv run solarr library bulk-edit --target TARGET --target OTHER --profile hd
+uv run solarr library list --numbering-suggested    # series whose metadata suggests otherwise
+uv run solarr library numbering TARGET anime        # or standard, daily; renames no file
 uv run solarr tag add keep                          # prints the tag's id
 uv run solarr library set-tags TARGET 1
 uv run solarr library remove TARGET                 # files stay without --delete-files

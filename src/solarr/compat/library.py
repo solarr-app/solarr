@@ -43,6 +43,7 @@ from solarr.media import (
     MinimumAvailability,
     MovieRecord,
     SceneNumber,
+    SeriesNumbering,
     TvRecord,
 )
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY
@@ -93,6 +94,11 @@ _SERIES_TYPES: Mapping[InterpretationShape, str] = {
     InterpretationShape.DATED_EPISODE: "daily",
 }
 _DEFAULT_SERIES_TYPE = "standard"
+_SERIES_NUMBERINGS: Mapping[str, SeriesNumbering] = {
+    "standard": SeriesNumbering.STANDARD,
+    "daily": SeriesNumbering.DAILY,
+    "anime": SeriesNumbering.ANIME,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -463,6 +469,17 @@ def _series_type(record: TvRecord) -> str:
     if shape is None:
         return _DEFAULT_SERIES_TYPE
     return _SERIES_TYPES.get(shape, _DEFAULT_SERIES_TYPE)
+
+
+def parse_series_type(value: object) -> SeriesNumbering | None:
+    """A Sonarr ``seriesType`` value, or ``None`` for one it does not name."""
+
+    if isinstance(value, str):
+        return _SERIES_NUMBERINGS.get(value.strip().lower())
+    # Upstream's enum converter reads its numbers too: 0, 1 and 2 in this order.
+    if isinstance(value, int) and not isinstance(value, bool):
+        return dict(enumerate(_SERIES_NUMBERINGS.values())).get(value)
+    return None
 
 
 def episode_payload(

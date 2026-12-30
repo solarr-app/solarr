@@ -1990,6 +1990,28 @@ def test_a_movie_update_keeps_the_availability_no_flag_states(host: Host) -> Non
     assert shown["availability"]["minimum"] == chosen
 
 
+def test_a_series_numbering_is_set_reviewed_and_kept_through_the_cli(host: Host) -> None:
+    series, _ = host.add("series", "tvdb", "81189")
+
+    def current() -> str:
+        return str(host.json("library", "show", series)["numbering"]["current"])
+
+    assert current() == "standard"
+    assert host.json("library", "numbering", series, "anime")["numbering"]["current"] == "anime"
+    assert host.cli("library", "numbering", series, "weekly").returncode == 1
+    assert current() == "anime"
+
+    host.json("library", "bulk-edit", "--target", series, "--numbering", "daily")
+    assert current() == "daily"
+    # Its metadata names no genre, so there is nothing to review.
+    assert host.json("library", "list", "--numbering-suggested")["items"] == []
+
+    # A full update that names no numbering leaves the choice alone.
+    host.json("series", "update", series.split("/")[1], "--title", "Renamed", "--episode", "S01E01")
+    assert host.json("library", "show", series)["title"] == "Renamed"
+    assert current() == "daily"
+
+
 def test_a_series_update_changes_only_the_monitoring_it_states(host: Host) -> None:
     title = ("--title", "Show")
     episodes = ("--episode", "S01E01", "--episode", "S01E02", "--episode", "S01E03")
