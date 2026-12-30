@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
@@ -47,11 +47,12 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   const data = titleQuery.data
   const heading = data === undefined ? null : titleWithYear(data.title, data.year)
   useStatePageTitle(heading, { inPage: true })
+  const cameFrom = useLocation({ select: (location) => location.state.requests })
 
   return (
     <div className="grid gap-4">
       <div>
-        <Link className="text-body-sm text-accent underline" to="/requests">
+        <Link className="text-body-sm text-accent underline" search={cameFrom ?? {}} to="/requests">
           {t('requests.title.back')}
         </Link>
       </div>

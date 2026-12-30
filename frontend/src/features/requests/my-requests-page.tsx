@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
@@ -6,6 +7,7 @@ import { myRequestsQuery, remainingRequestsQuery, searchRequestableQuery } from 
 import type { OwnRequest, RemainingRequests, RequestCandidate } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
+import type { RequestsSearch } from '../../routing/state'
 import {
   Badge,
   Button,
@@ -37,14 +39,24 @@ export function MyRequestsPage() {
   const t = useTranslate()
   const remaining = useQuery(remainingRequestsQuery())
   const mine = useQuery(myRequestsQuery())
-  const [selectedKind, setSelectedKind] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const [submittedTerm, setSubmittedTerm] = useState('')
+  // The media type and the submitted term are the address's, so that Back, a
+  // reload and a copied link show the same results.
+  const asked: RequestsSearch = useSearch({ strict: false })
+  const navigate = useNavigate()
+  const submittedTerm = asked.query ?? ''
+  const [draft, setDraft] = useState(submittedTerm)
+  const [drafted, setDrafted] = useState(submittedTerm)
+  if (drafted !== submittedTerm) {
+    setDrafted(submittedTerm)
+    setDraft(submittedTerm)
+  }
   const form = useRef<HTMLFormElement>(null)
 
   const allowed: readonly RemainingRequests[] = remaining.data ?? []
-  const current = allowed.find((entry) => entry.kind === selectedKind) ?? allowed[0] ?? null
+  const current = allowed.find((entry) => entry.kind === asked.kind) ?? allowed[0] ?? null
   const activeKind = current?.kind ?? ''
+  const show = (search: RequestsSearch, replace = false) =>
+    void navigate({ replace, search, to: '/requests' })
   const searching = current !== null && current.setUp && submittedTerm.length > 0
 
   const search = useQuery({
@@ -54,7 +66,7 @@ export function MyRequestsPage() {
 
   const backToRequests = () => {
     setDraft('')
-    setSubmittedTerm('')
+    show({ kind: asked.kind, query: undefined })
     // The button goes with the results; the search field is where it led from.
     form.current?.querySelector('input')?.focus()
   }
@@ -83,11 +95,8 @@ export function MyRequestsPage() {
                   <RadioGroup
                     label={t('requests.kind.label')}
                     labelHidden
-                    onChange={(kind) => {
-                      setSelectedKind(kind)
-                      // Switching media type clears any previous search results.
-                      setSubmittedTerm('')
-                    }}
+                    // Switching media type clears any previous search results.
+                    onChange={(kind) => show({ kind, query: undefined }, true)}
                     options={allowed.map((entry) => ({
                       label: requestKindSwitchLabel(t, entry.kind),
                       value: entry.kind,
@@ -100,8 +109,7 @@ export function MyRequestsPage() {
                       className="min-w-[16rem] flex-1 sm:max-w-[32rem]"
                       onSubmit={(event) => {
                         event.preventDefault()
-                        const trimmed = draft.trim()
-                        setSubmittedTerm(trimmed)
+                        show({ kind: activeKind, query: draft.trim() || undefined })
                       }}
                       ref={form}
                     >
@@ -116,7 +124,9 @@ export function MyRequestsPage() {
                         labelHidden
                         onChange={(value) => {
                           setDraft(value)
-                          if (value.trim().length === 0) setSubmittedTerm('')
+                          if (value.trim().length === 0 && submittedTerm !== '') {
+                            show({ kind: asked.kind, query: undefined }, true)
+                          }
                         }}
                         placeholder={t('requests.search.placeholder')}
                         type="search"
@@ -143,6 +153,7 @@ export function MyRequestsPage() {
         {searching ? (
           <SearchResults
             candidates={search.data}
+            from={{ kind: activeKind, query: submittedTerm }}
             error={search.error}
             isPending={search.isPending}
             onClear={backToRequests}
@@ -170,6 +181,7 @@ export function MyRequestsPage() {
 function SearchResults({
   candidates,
   error,
+  from,
   isPending,
   onClear,
   onRetry,
@@ -177,6 +189,7 @@ function SearchResults({
 }: Readonly<{
   candidates: readonly RequestCandidate[] | undefined
   error: Error | null
+  from: RequestsSearch
   isPending: boolean
   onClear: () => void
   onRetry: () => void
@@ -211,6 +224,7 @@ function SearchResults({
                 {list.map((candidate) => (
                   <CandidateRow
                     candidate={candidate}
+                    from={from}
                     key={`${candidate.kind}:${candidate.namespace}:${candidate.value}`}
                   />
                 ))}
@@ -223,7 +237,10 @@ function SearchResults({
   )
 }
 
-function CandidateRow({ candidate }: Readonly<{ candidate: RequestCandidate }>) {
+function CandidateRow({
+  candidate,
+  from,
+}: Readonly<{ candidate: RequestCandidate; from: RequestsSearch }>) {
   const t = useTranslate()
   const title = titleWithYear(candidate.title, candidate.year)
   return (
@@ -241,6 +258,7 @@ function CandidateRow({ candidate }: Readonly<{ candidate: RequestCandidate }>) 
         <div className="flex flex-wrap items-baseline gap-2">
           <RequestTitleLink
             className="text-title text-fg underline decoration-transparent hover:text-accent hover:decoration-current"
+            from={from}
             title={candidate}
           >
             {title}

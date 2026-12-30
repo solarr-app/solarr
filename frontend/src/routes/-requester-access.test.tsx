@@ -511,3 +511,35 @@ test.each([
   await userEvent.click(retry)
   await waitFor(() => expect(router.state.location.pathname).toBe(landing))
 })
+
+test('the way back from a result shows the search it came from', async () => {
+  const state = host(requester)
+  const dune = {
+    abridged: null,
+    authors: [],
+    has_poster: false,
+    holding: null,
+    kind: 'movie',
+    namespace: 'tmdb',
+    narrators: [],
+    original_title: 'Dune',
+    overview: '',
+    title: 'Dune',
+    value: '1',
+    year: 2021,
+  }
+  state.answer = (path) => {
+    if (path === '/api/v1/requests/remaining') {
+      return Response.json([{ kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }])
+    }
+    if (path === '/api/v1/requests/search') return Response.json([dune])
+    if (path.startsWith('/api/v1/requests/titles/')) return new Response(null, { status: 404 })
+    return Response.json([])
+  }
+  const router = open('/requests?kind=movie&query=dune')
+  await userEvent.click(await screen.findByRole('link', { name: 'Dune (2021)' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Back to requests' }))
+
+  expect(await screen.findByRole('link', { name: 'Dune (2021)' })).toBeInTheDocument()
+  expect(router.state.location.search).toEqual({ kind: 'movie', query: 'dune' })
+})

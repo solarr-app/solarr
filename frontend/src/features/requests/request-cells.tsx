@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { OwnRequest } from '../../api/reads'
 import type { Translate, useI18n } from '../../i18n/i18n-context'
+import type { RequestsSearch } from '../../routing/state'
 import type { Column } from '../../ui'
 import { RequestStatusLabel } from './request-status'
 
@@ -10,16 +11,20 @@ import { RequestStatusLabel } from './request-status'
 export function RequestTitleLink({
   children,
   className,
+  from,
   title,
 }: Readonly<{
   children: ReactNode
   className: string
+  /** The search this is a result of. */
+  from?: RequestsSearch | undefined
   title: Readonly<{ kind: string; namespace: string; value: string }>
 }>) {
   return (
     <Link
       className={className}
       params={{ kind: title.kind, namespace: title.namespace, value: title.value }}
+      {...(from === undefined ? {} : { state: { requests: from } })}
       to="/requests/$kind/$namespace/$value"
     >
       {children}

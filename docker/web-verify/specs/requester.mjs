@@ -173,7 +173,7 @@ const STATUSES = [
 
 /** The start page: the menu, every status, the search and its marks, preferences. */
 export function requests(page, outDirectory) {
-  return journey(page, outDirectory, 'sam', async ({ go, main, menu, press, shot, world }) => {
+  return journey(page, outDirectory, 'sam', async ({ focused, go, main, menu, press, shot, world }) => {
     await go('/')
     await page.waitForURL((url) => url.pathname === '/requests')
     const links = await menu('menu')
@@ -229,8 +229,29 @@ export function requests(page, outDirectory) {
     }
     await shot('search-movies')
 
+    // The search is in the address: it is there again after a result, both by
+    // the browser's Back and by the page's own way back, and after a reload.
+    const searched = async (after) => {
+      await page.waitForURL((url) => url.pathname === '/requests' && url.searchParams.get('query') === 'harbour')
+      if ((await marks('Harbour at Dawn')).join() !== 'Available') fail(`the results are gone after ${after}`)
+      if (await term.inputValue() !== 'harbour') fail(`the search field is empty after ${after}`)
+    }
+    for (const [after, back] of [
+      ["the browser's Back", () => page.goBack()],
+      ['Back to requests', () => press(main.getByRole('link', { name: 'Back to requests', exact: true }))],
+    ]) {
+      await press(results.getByRole('link', { name: /^Harbour at Dawn/ }))
+      await page.waitForURL((url) => url.pathname === titlePath(movie('dawn')))
+      await main.getByRole('heading', { level: 1, name: /^Harbour at Dawn/ }).waitFor()
+      await back()
+      await searched(after)
+    }
+    await page.reload()
+    await searched('a reload')
+
     // To another media type by keyboard: the arrows move within the switch.
     await press(main.getByRole('radio', { name: 'Movies', exact: true }), 'ArrowRight')
+    await page.waitForURL((url) => url.searchParams.get('kind') === 'series')
     if (!await main.getByRole('radio', { name: 'TV', exact: true }).isChecked()) fail('the arrow did not reach TV')
     await main.getByText(/seasons? left this week$/).waitFor()
     await search('tide')
@@ -245,6 +266,7 @@ export function requests(page, outDirectory) {
 
     // Back to the list, and from it into a title, by keyboard.
     await press(main.getByRole('button', { name: 'Back to my requests', exact: true }))
+    await focused(term, 'going back to my requests')
     const first = list.getByRole('link', { name: /^The Lighthouse Keeper/ })
     await press(first)
     await page.waitForURL((url) => url.pathname === titlePath(movie('lighthouse')))

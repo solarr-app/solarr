@@ -53,6 +53,7 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
         "Audiobookshelf",
         # The Requester checks' made-up household and titles.
         "Ellis Marlowe",
+        "Harbour at Dawn",
         "Harbour Lights",
         "jamie",
         "morgan",

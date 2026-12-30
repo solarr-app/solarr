@@ -57,7 +57,7 @@ axe finding in any state it pictures.
 | `file-organization` | Real managed files are grouped by physical path, previewed and selected by keyboard; apply preserves an unselected file and external hardlink, refuses a new collision, retains partial results after reload, and retries with unchanged bytes/record identities |
 | `cleanup-review` | A local fake Jellyfin exercises connection setup/test, all-account activity scans, movie/series/anime review, exclusions after reload, and failed-scan recovery; outbound calls are read-only and managed bytes/records remain unchanged |
 | `role-access` | The signed-in session's permissions match `--role`; Settings offers the Users section and Tags offers Add a tag only for Admin; a Requester finds Library and Settings not there |
-| `requests` | A Requester's menu has Requests and Calendar only; their list shows every status; search by keyboard marks held titles, and says when the source is unavailable; Preferences |
+| `requests` | A Requester's menu has Requests and Calendar only; their list shows every status; search by keyboard marks held titles, survives opening a result and a reload, and says when the source is unavailable; Preferences |
 | `request-title` | A film and a season requested by keyboard, with focus on the confirmation; a complete title offers no button; the weekly limit's edge; already available, not set up and source unavailable |
 | `request-calendar` | The Requester's agenda and month (a phone keeps the agenda), with no library filters or search, and neither another person's request nor a held title nobody asked for |
 | `requester-library-link` | Pasted library, settings and add addresses show one "Not found" and send no read beyond the session and request routes |

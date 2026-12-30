@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useLocation } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -339,15 +340,22 @@ test('polls every 15 seconds while visible and does not poll in a hidden tab', a
   expect(afterHidden).toBe(afterOneTick)
 })
 
-const movies = { kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }
+/** The address the page stands on, which its search writes. */
+function Address() {
+  return <output data-testid="address">{useLocation().searchStr}</output>
+}
+const address = () => decodeURIComponent(screen.getByTestId('address').textContent ?? '')
 
-function candidate(title: string) {
+const movies = { kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }
+const series = { kind: 'series', left: 3, set_up: true, weekly_limit: 3 }
+
+function candidate(title: string, kind = 'movie') {
   return {
     abridged: null,
     authors: [],
     has_poster: false,
     holding: null,
-    kind: 'movie',
+    kind,
     namespace: 'tmdb',
     narrators: [],
     original_title: title,
@@ -394,6 +402,42 @@ test('a page that never loaded says that it did not load, not that a request fai
   await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
   expect(screen.getAllByText('That did not load').length).toBeGreaterThan(0)
   expect(screen.queryByText(/private host words|could not be requested/)).not.toBeInTheDocument()
+})
+
+test('the search is read from the address and written to it on submit only', async () => {
+  const { calls } = stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') return Response.json([movies, series])
+    if (url.pathname === '/api/v1/requests/search') {
+      return Response.json([candidate(`Found ${url.searchParams.get('term')}`, 'series')])
+    }
+    return Response.json([])
+  })
+  const user = userEvent.setup()
+  renderApp(
+    <>
+      <MyRequestsPage />
+      <Address />
+    </>,
+    { initialPath: '/requests?kind=series&query=tide', session: sessionFor('requester') },
+  )
+
+  expect(await screen.findByRole('link', { name: 'Found tide (2021)' })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'TV' })).toBeChecked()
+  const field = screen.getByRole('searchbox')
+  expect(field).toHaveValue('tide')
+
+  await user.clear(field)
+  await waitFor(() => expect(address()).toBe('?kind=series'))
+  await user.type(field, 'coast')
+  expect(address()).toBe('?kind=series')
+  expect(calls.filter((call) => call.includes('term=coast'))).toEqual([])
+  await user.keyboard('{Enter}')
+  await screen.findByRole('link', { name: 'Found coast (2021)' })
+  expect(address()).toBe('?kind=series&query=coast')
+
+  // Another media type starts over.
+  await user.click(screen.getByRole('radio', { name: 'Movies' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie'))
 })
 
 test('Back to my requests puts the focus into the search field', async () => {
