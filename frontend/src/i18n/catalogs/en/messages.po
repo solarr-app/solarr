@@ -370,6 +370,11 @@ msgstr "{count, plural, one {# release} other {# releases}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.count"
+msgstr "{count, plural, one {# result} other {# results}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.total"
 msgstr "{count, plural, one {# result} other {# results}}"
 
@@ -492,6 +497,16 @@ msgstr "{count, plural, one {Remove the title} other {Remove # titles}}"
 #: src/i18n/message-manifest.ts
 msgid "library.selection.remove.question"
 msgstr "{count, plural, one {Remove this title from the library?} other {Remove these # titles from the library?}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.request.seasons.count"
+msgstr "{count, plural, one {Request # season} other {Request # seasons}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.requested.seasons"
+msgstr "{count, plural, one {Requested # season of {title}.} other {Requested # seasons of {title}.}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -630,6 +645,11 @@ msgstr "{field}: {value}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.status.episodes"
+msgstr "{files} of {items} {items, plural, one {episode} other {episodes}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.group.counts"
 msgstr "{files}/{items} with files"
 
@@ -705,6 +725,11 @@ msgstr "{kind} could not be searched"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.notSetUp"
+msgstr "{kind} requests are not set up yet. Ask your admin."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.editor.title"
 msgstr "{kind}: {quality}"
 
@@ -732,6 +757,26 @@ msgstr "{label} cannot be changed here."
 #: src/i18n/message-manifest.ts
 msgid "formats.release.languages.assumed"
 msgstr "{language} (the original language of {title}; the name states none)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remaining.audiobook"
+msgstr "{left} of {limit} {limit, plural, one {audiobook} other {audiobooks}} left this week"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remaining.movie"
+msgstr "{left} of {limit} {limit, plural, one {movie} other {movies}} left this week"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remaining.other"
+msgstr "{left} of {limit} {limit, plural, one {request} other {requests}} left this week"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remaining.series"
+msgstr "{left} of {limit} {limit, plural, one {season} other {seasons}} left this week"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2170,6 +2215,11 @@ msgstr "Audio: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.kind.word.audiobook"
+msgstr "Audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualityDomain.audiobook"
 msgstr "Audiobook"
 
@@ -2182,6 +2232,11 @@ msgstr "Audiobook"
 #: src/i18n/message-manifest.ts
 msgid "kind.audiobook.plural"
 msgstr "audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.switch.audiobook"
+msgstr "Audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2260,8 +2315,18 @@ msgstr "Automatic search, retry and upgrades will skip it for this title. Blocki
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.status.available"
+msgstr "Available"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.status.available"
 msgstr "Available"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.availableSoFar"
+msgstr "Available so far"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2287,6 +2352,16 @@ msgstr "Back"
 #: src/i18n/message-manifest.ts
 msgid "folderBrowser.back"
 msgstr "Back to folders"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.search.back"
+msgstr "Back to my requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.back"
+msgstr "Back to requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2432,6 +2507,11 @@ msgstr "Calendar"
 #: src/i18n/message-manifest.ts
 msgid "page.calendar.title"
 msgstr "Calendar"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.available.cantFind"
+msgstr "Can't find it? Ask your admin."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2832,6 +2912,11 @@ msgstr "Comfortable"
 #: src/i18n/message-manifest.ts
 msgid "calendar.title"
 msgstr "Coming up"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.calendar.legend.upcoming"
+msgstr "Coming up on a future date."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3587,6 +3672,11 @@ msgstr "Download: {speed}"
 #: src/i18n/message-manifest.ts
 msgid "download.completed"
 msgstr "Downloaded · awaiting import"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.downloading"
+msgstr "Downloading"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5270,6 +5360,11 @@ msgstr "media type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.kind.label"
+msgstr "Media type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind"
 msgstr "Media type"
 
@@ -5605,6 +5700,11 @@ msgstr "Moved"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.kind.word.movie"
+msgstr "Movie"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "kind.movie"
 msgstr "Movie"
 
@@ -5637,6 +5737,11 @@ msgstr "Movie folder"
 #: src/i18n/message-manifest.ts
 msgid "kind.movie.plural"
 msgstr "movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.switch.movie"
+msgstr "Movies"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5687,6 +5792,11 @@ msgstr "Multi-episode file"
 #: src/i18n/message-manifest.ts
 msgid "naming.field.multi_episode_style"
 msgstr "Multi-episode style"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.title"
+msgstr "My requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5847,6 +5957,11 @@ msgstr "No custom formats are stored, so nothing was tried."
 #: src/i18n/message-manifest.ts
 msgid "formats.empty"
 msgstr "No custom formats yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.calendar.empty"
+msgstr "No dates for your requests in this window."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6090,6 +6205,16 @@ msgstr "No titles match this view."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.empty"
+msgstr "No titles matched “{term}”."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remaining.unlimited"
+msgstr "No weekly limit"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "common.none"
 msgstr "None"
 
@@ -6115,6 +6240,11 @@ msgstr "Not an upgrade"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.calendar.notAvailable"
+msgstr "Not available yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.status.unknown"
 msgstr "Not checked"
 
@@ -6135,6 +6265,11 @@ msgstr "Not found"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.status.notFoundYet"
+msgstr "Not found yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.notMonitored"
 msgstr "Not monitored"
 
@@ -6145,8 +6280,18 @@ msgstr "Not monitored"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.status.notOutYet"
+msgstr "Not out yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.item.unreleased"
 msgstr "Not out yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.notOutYetDated"
+msgstr "Not out yet · {date}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6352,6 +6497,11 @@ msgstr "Older than (days)"
 #: src/i18n/message-manifest.ts
 msgid "settings.on"
 msgstr "On"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.onHold"
+msgstr "On hold · Ask your admin."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6637,6 +6787,11 @@ msgstr "Part file"
 #: src/i18n/message-manifest.ts
 msgid "naming.example.part_file"
 msgstr "Part file"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.partlyAvailable"
+msgstr "Partly available"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7120,6 +7275,11 @@ msgstr "Ready to review"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.calendar.legend.available"
+msgstr "Ready to watch or listen."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "blocklist.column.reason"
 msgstr "Reason"
 
@@ -7287,6 +7447,11 @@ msgstr "Released {date}"
 #: src/i18n/message-manifest.ts
 msgid "updates.released"
 msgstr "Released {date}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.calendar.legend.notAvailable"
+msgstr "Released, not available yet."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7550,6 +7715,11 @@ msgstr "Remove with data"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.status.removed"
+msgstr "Removed"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.remove.outcome"
 msgstr "Removed {removed} of {total} with their data."
 
@@ -7640,8 +7810,38 @@ msgstr "Replace illegal characters"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.request.other"
+msgstr "Request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.request.title"
 msgstr "Request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.request.audiobook"
+msgstr "Request audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.request.movie"
+msgstr "Request movie"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.request.seasons.none"
+msgstr "Request seasons"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.column.requested"
+msgstr "Requested"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.requested.whole"
+msgstr "Requested {title}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8135,6 +8335,16 @@ msgstr "Score too low"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.label"
+msgstr "Search"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.search.submit"
+msgstr "Search"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.search"
 msgstr "Search"
 
@@ -8210,6 +8420,11 @@ msgstr "Search for a title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.placeholder"
+msgstr "Search for a title…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.search.now"
 msgstr "Search for it now"
 
@@ -8250,6 +8465,11 @@ msgstr "Search only the selected items for missing files or upgrades allowed by 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.pending"
+msgstr "search results"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.selection.search"
 msgstr "Search selected"
 
@@ -8277,6 +8497,11 @@ msgstr "Search your configured metadata providers."
 #: src/i18n/message-manifest.ts
 msgid "searchOperation.navigation"
 msgstr "Searches continue on the host when you leave this page."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.status.searching"
+msgstr "Searching"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8372,6 +8597,11 @@ msgstr "Season packs"
 #: src/i18n/message-manifest.ts
 msgid "parse.field.seasonPart"
 msgstr "Season part"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.seasons"
+msgstr "Seasons"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9150,6 +9380,11 @@ msgstr "status"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.list.column.status"
+msgstr "Status"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.column.status"
 msgstr "Status"
 
@@ -9795,6 +10030,11 @@ msgstr "The maximum must not be below the minimum."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.sourceUnavailable"
+msgstr "The metadata source is unavailable right now. Try again later."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.availability.applying"
 msgstr "the minimum availability change"
 
@@ -10355,6 +10595,11 @@ msgstr "This build does not know its version, so it cannot be compared."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.refusal.generic"
+msgstr "This could not be requested. Ask your admin."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.unparsed.title"
 msgstr "This did not parse."
 
@@ -10415,8 +10660,28 @@ msgstr "This host was started without a log folder, so it writes no files."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.refusal.alreadyAvailable"
+msgstr "This is already available."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "schemaForm.pattern"
 msgstr "This is not in the expected form."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.refusal.limitReachedWithLeft"
+msgstr "This is over your weekly limit — {left} left this week."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.refusal.limitReachedNoneLeft"
+msgstr "This is over your weekly limit — none left this week."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.refusal.limitReached"
+msgstr "This is over your weekly limit."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10480,6 +10745,11 @@ msgstr "this title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.notFound"
+msgstr "This title could not be found."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.empty"
 msgstr "This title has no items yet."
 
@@ -10522,6 +10792,11 @@ msgstr "Timeout (seconds)"
 #: src/i18n/message-manifest.ts
 msgid "library.order.field.title"
 msgstr "title"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.column.title"
+msgstr "Title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10577,6 +10852,11 @@ msgstr "Title"
 #: src/i18n/message-manifest.ts
 msgid "target.aliases.title"
 msgstr "Title"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.pending"
+msgstr "title details"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10690,8 +10970,23 @@ msgstr "Turning this off hides it and deletes nothing."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.kind.switch.series"
+msgstr "TV"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.word.series"
+msgstr "TV"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.credits.tvmaze"
 msgstr "TV information provided by TVmaze, licensed under CC BY-SA."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.column.kind"
+msgstr "Type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -11310,8 +11605,38 @@ msgstr "You"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.title.noneLeft"
+msgstr "You have no requests left this week."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.empty"
+msgstr "You have not requested anything yet."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.leave.saving.consequence"
 msgstr "You leave this page as soon as they are saved."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.overLimit"
+msgstr "You only have {left, plural, one {# season} other {# seasons}} left this week."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.noneAllowed"
+msgstr "Your admin has not switched on any requests for you."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.caption"
+msgstr "Your requested titles and their current status"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.pending"
+msgstr "your requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

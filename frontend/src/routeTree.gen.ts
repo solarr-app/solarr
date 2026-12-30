@@ -157,7 +157,9 @@ const RequestsIndexRoute = RequestsIndexRouteImport.update({
   id: '/requests/',
   path: '/requests/',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any).lazy(() =>
+  import('./routes/requests.index.lazy').then((d) => d.Route),
+)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -309,7 +311,11 @@ const RequestsKindNamespaceValueRoute =
     id: '/requests/$kind/$namespace/$value',
     path: '/requests/$kind/$namespace/$value',
     getParentRoute: () => rootRouteImport,
-  } as any)
+  } as any).lazy(() =>
+    import('./routes/requests.$kind.$namespace.$value.lazy').then(
+      (d) => d.Route,
+    ),
+  )
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute

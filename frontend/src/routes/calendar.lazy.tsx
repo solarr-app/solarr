@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createLazyFileRoute, useNavigate } from '@tanstack/react-router'
 
 import { CalendarPage } from '../features/calendar-page'
+import { RequestCalendar } from '../features/requests/request-calendar'
 import { useI18n } from '../i18n/i18n-context'
 import { formattingLocale } from '../i18n/locales'
 import { useInterfacePreferences } from '../api/preferences'
@@ -20,10 +21,39 @@ export const Route = createLazyFileRoute('/calendar')({
   component: CalendarForRole,
 })
 
-/** A Requester's calendar is still to come; the library's is never theirs. */
+/** Requesters see their own requested dates; the library calendar is never theirs. */
 function CalendarForRole() {
   const session = useQuery(sessionQuery()).data
-  return session === undefined || isRequester(session) ? null : <CalendarRoute />
+  if (session === undefined) return null
+  return isRequester(session) ? <RequestCalendarRoute /> : <CalendarRoute />
+}
+
+function RequestCalendarRoute() {
+  const { locale } = useI18n()
+  const views = usePageViews().calendar
+  const { firstDay } = calendarFrameOf(useInterfacePreferences(), formattingLocale(locale))
+  const search = resolveCalendar(Route.useSearch(), views, firstDay)
+  const remember = useRememberPage('calendar')
+  const navigate = useNavigate({ from: '/calendar' })
+  return (
+    <RequestCalendar
+      firstDay={firstDay}
+      onSearch={(next) => {
+        void navigate({
+          search: (previous: CalendarLink): CalendarLink => {
+            const merged = { ...resolveCalendar(previous, views, firstDay), ...next }
+            return {
+              ...merged,
+              anchor: calendarAnchorOf(merged.view, merged.anchor, firstDay),
+              days: merged.view === 'agenda' ? merged.days : undefined,
+            }
+          },
+        })
+        remember(rememberCalendar({ ...search, ...next }), Object.keys(next))
+      }}
+      search={search}
+    />
+  )
 }
 
 function CalendarRoute() {

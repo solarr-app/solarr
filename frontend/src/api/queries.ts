@@ -14,6 +14,7 @@ import {
   toHistoryRow,
   toLibraryRow,
   toMediaKind,
+  toOwnRequest,
   toPage,
   toPluginInstance,
   toPluginManifest,
@@ -21,6 +22,10 @@ import {
   toQualityProfile,
   toQueueRow,
   toReleaseCandidates,
+  toRemainingRequests,
+  toRequestCandidate,
+  toRequestDate,
+  toRequestableTitle,
   toRootFolder,
   toSearchAnswer,
   toSearchOperation,
@@ -37,6 +42,7 @@ import {
   type HistoryRow,
   type LibraryRow,
   type MediaKindRow,
+  type OwnRequest,
   type PageEnvelope,
   type PluginInstanceRow,
   type PluginManifestRow,
@@ -44,6 +50,10 @@ import {
   type QualityProfileRow,
   type QueueRow,
   type ReleaseCandidateRow,
+  type RemainingRequests,
+  type RequestCandidate,
+  type RequestDate,
+  type RequestableTitle,
   type RootFolderRow,
   type SearchAnswer,
   type SearchOperation,
@@ -62,6 +72,8 @@ import {
   createSession as createSessionRequest,
   listCustomFormats,
   listMediaKinds,
+  listMyRequestDates,
+  listMyRequests,
   listPlugins,
   listQualityDefinitions,
   getSession,
@@ -75,6 +87,8 @@ import {
   readHistory,
   readLibrary,
   readLibraryFields,
+  readRemainingRequests,
+  readRequestableTitle,
   listReleaseCandidates,
   listSearchOperations,
   readQueue,
@@ -84,6 +98,7 @@ import {
   readWanted,
   readWantedTitles,
   searchMetadata,
+  searchRequestable,
 } from './generated/sdk.gen'
 import type {
   FileOrganizationOperationResponse,
@@ -1149,4 +1164,67 @@ export const directoriesQuery = (path: string | undefined) =>
     retry: false,
     staleTime: 0,
     gcTime: 0,
+  })
+
+/** Requesters poll their own pages every 15 seconds while the tab is visible. */
+export const REQUESTER_POLL_MS = 15_000
+
+/** The signed-in Requester's own requests, polled while visible. */
+export const myRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'mine'] as const,
+    queryFn: async (): Promise<readonly OwnRequest[]> =>
+      (await listMyRequests(reading())).data.map(toOwnRequest),
+    refetchInterval: REQUESTER_POLL_MS,
+    refetchIntervalInBackground: false,
+    staleTime: 0,
+  })
+
+/** Which media types the signed-in Requester may request, and how many are left. */
+export const remainingRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['requests', 'remaining'] as const,
+    queryFn: async (): Promise<readonly RemainingRequests[]> =>
+      (await readRemainingRequests(reading())).data.map(toRemainingRequests),
+    refetchInterval: REQUESTER_POLL_MS,
+    refetchIntervalInBackground: false,
+    staleTime: 0,
+  })
+
+/** Metadata search for one allowed media type under the Requester's own area. */
+export const searchRequestableQuery = (kind: string, term: string) =>
+  queryOptions({
+    queryKey: ['requests', 'search', kind, term] as const,
+    queryFn: async (): Promise<readonly RequestCandidate[]> =>
+      (await searchRequestable({ ...reading(), query: { kind, term } })).data.map(
+        toRequestCandidate,
+      ),
+    meta: { routeProgress: false },
+    retry: false,
+    staleTime: 60_000,
+  })
+
+/** One title as a Requester sees it, polled while visible. */
+export const requestableTitleQuery = (kind: string, namespace: string, value: string) =>
+  queryOptions({
+    queryKey: ['requests', 'title', kind, namespace, value] as const,
+    queryFn: async (): Promise<RequestableTitle> =>
+      toRequestableTitle(
+        (await readRequestableTitle({ ...reading(), path: { kind, namespace, value } })).data,
+      ),
+    refetchInterval: REQUESTER_POLL_MS,
+    refetchIntervalInBackground: false,
+    retry: false,
+    staleTime: 0,
+  })
+
+/** The dates of the signed-in Requester's requests inside an inclusive window. */
+export const myRequestDatesQuery = (start: string, end: string) =>
+  queryOptions({
+    queryKey: ['requests', 'calendar', start, end] as const,
+    queryFn: async (): Promise<readonly RequestDate[]> =>
+      (await listMyRequestDates({ ...reading(), query: { end, start } })).data.map(toRequestDate),
+    refetchInterval: REQUESTER_POLL_MS,
+    refetchIntervalInBackground: false,
+    staleTime: 0,
   })

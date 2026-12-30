@@ -12,7 +12,7 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 
 import { hostBaseUrl } from './deployment'
-import { installHostErrors, retryTransient } from './host-error'
+import { codedRefusal, installHostErrors, retryTransient } from './host-error'
 import { changeQueryKeys } from './live'
 
 import { recordSubmittedSearch } from './submitted-searches'
@@ -28,6 +28,7 @@ import {
   toFormatTest,
   toInstanceTest,
   toMediaKind,
+  toOwnRequest,
   toPluginInstance,
   toQualityProfile,
   toQueueRow,
@@ -48,6 +49,7 @@ import {
   type InstanceTestResult,
   type MediaKindRow,
   type MetadataCandidate,
+  type OwnRequest,
   type PluginInstanceRow,
   type QualityProfileRow,
   type QueueRow,
@@ -86,6 +88,7 @@ import {
   previewManualImport,
   previewFileOrganization,
   refreshTarget,
+  requestTitle,
   runManualImport,
   retryAcquisition,
   retryFileOrganization,
@@ -1943,6 +1946,59 @@ export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, Med
       const notice = { key: null, owner: null, scope: 'media-kinds', seq: 0 }
       for (const queryKey of changeQueryKeys(notice))
         void queryClient.invalidateQueries({ queryKey })
+    },
+    retry: false,
+  })
+}
+
+export type TitleRequestInput = {
+  kind: string
+  namespace: string
+  value: string
+  parts: readonly string[]
+}
+
+/**
+ * Ask for a movie, audiobook or one or more TV seasons as a Requester.
+ *
+ * On `already_available` (a stale page), the title read is invalidated so the
+ * page refreshes to show what is already there.
+ */
+export function useRequestTitle(): UseMutationResult<
+  readonly OwnRequest[],
+  Error,
+  TitleRequestInput
+> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: TitleRequestInput): Promise<readonly OwnRequest[]> =>
+      (
+        await requestTitle({
+          ...writing(),
+          body: {
+            kind: input.kind,
+            namespace: input.namespace,
+            parts: [...input.parts],
+            value: input.value,
+          },
+        })
+      ).data.map(toOwnRequest),
+    onError: (error, input) => {
+      if (codedRefusal(error, 'already_available') !== null) {
+        void queryClient.invalidateQueries({
+          queryKey: ['requests', 'title', input.kind, input.namespace, input.value],
+        })
+        void queryClient.invalidateQueries({ queryKey: ['requests', 'mine'] })
+        void queryClient.invalidateQueries({ queryKey: ['requests', 'remaining'] })
+      }
+    },
+    onSuccess: (_rows, input) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['requests', 'title', input.kind, input.namespace, input.value],
+      })
+      void queryClient.invalidateQueries({ queryKey: ['requests', 'mine'] })
+      void queryClient.invalidateQueries({ queryKey: ['requests', 'remaining'] })
+      void queryClient.invalidateQueries({ queryKey: ['requests', 'calendar'] })
     },
     retry: false,
   })

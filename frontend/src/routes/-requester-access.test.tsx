@@ -75,6 +75,9 @@ function host(account: Account) {
 const beyondSession = (asked: readonly string[]) =>
   asked.filter((path) => path !== '/api/v1/session')
 
+const outsideRequesterArea = (asked: readonly string[]) =>
+  asked.filter((path) => path !== '/api/v1/session' && !path.startsWith('/api/v1/requests/'))
+
 function open(path: string) {
   window.history.replaceState({}, '', path)
   const router = getRouter()
@@ -114,6 +117,7 @@ test('every route is closed unless marked', async () => {
   )
   expect(closed.length).toBeGreaterThan(20)
   for (const route of closed) {
+    const before = state.asked.length
     await act(() => router.navigate({ href: route.fullPath.replace(/\$\w+/g, 'x') }))
     await notFound()
     // Its chunk was not fetched either.
@@ -121,8 +125,9 @@ test('every route is closed unless marked', async () => {
       lazy: undefined,
       path: route.fullPath,
     })
+    expect(beyondSession(state.asked.slice(before))).toEqual([])
   }
-  expect(beyondSession(state.asked)).toEqual([])
+  expect(outsideRequesterArea(state.asked)).toEqual([])
 })
 
 test('a library link shows the ordinary not-found page, for a held title and an unknown one', async () => {
@@ -176,6 +181,7 @@ test('preloading a link reads nothing', async () => {
   const state = host(requester)
   const router = open('/requests')
   await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  const before = state.asked.length
 
   await act(async () => {
     await router.preloadRoute({
@@ -185,7 +191,7 @@ test('preloading a link reads nothing', async () => {
     })
     await router.preloadRoute({ to: '/settings/users' })
   })
-  expect(beyondSession(state.asked)).toEqual([])
+  expect(beyondSession(state.asked.slice(before))).toEqual([])
 })
 
 test('the menu holds Requests and Calendar only, and the start page opens Requests', async () => {
@@ -208,12 +214,12 @@ test('the menu holds Requests and Calendar only, and the start page opens Reques
   await userEvent.keyboard('{Control>}k{/Control}/')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-  // No library calendar, for now an empty page.
+  // Requester calendar reads only its own dates, never the library calendar.
   await act(() => router.navigate({ href: '/calendar' }))
   await screen.findByRole('heading', { level: 1, name: 'Calendar' })
   await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
-  // Neither change feed nor activity notices.
-  expect(beyondSession(state.asked)).toEqual([])
+  // Neither change feed, library calendar nor activity notices.
+  expect(outsideRequesterArea(state.asked)).toEqual([])
 })
 
 test('quick search and its shortcuts are absent while the session is still pending', async () => {
@@ -260,7 +266,7 @@ test('quick search and its shortcuts are absent while the session is still pendi
   answerSession(Response.json(sessionBody(requester)))
   await screen.findByRole('heading', { level: 1, name: 'Requests' })
   expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
-  expect(beyondSession(asked)).toEqual([])
+  expect(outsideRequesterArea(asked)).toEqual([])
 })
 
 test('Preferences shows password, date and appearance, without start page and notices', async () => {

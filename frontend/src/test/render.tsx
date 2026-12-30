@@ -125,6 +125,8 @@ export function renderApp(ui: ReactNode, options: RenderOptions = {}): RenderRes
     '/login',
     '/preferences',
     '/queue',
+    '/requests',
+    '/requests/$kind/$namespace/$value',
     '/settings',
     '/settings/connect',
     '/settings/download-clients',
