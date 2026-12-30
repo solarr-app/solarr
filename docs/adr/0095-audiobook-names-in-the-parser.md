@@ -65,11 +65,20 @@ upstream harness and golden file read only those.
 1. **Export the names from the package root.** Rejected: `name_words` and
    `CREDIT_PHRASES` say nothing of audiobooks there, and the video API would grow by
    grammar it does not use.
-2. **A package of its own.** Rejected: it would still need `solarr-parser` for
+2. **A factory or parser objects, `create_parser(kind).parse(name)`.** Rejected:
+   parsing has no state or settings to hold, the kinds share few operations (video
+   has candidates, title contexts and paths; audiobooks have word helpers), and a
+   parser held in a variable hides the kind at the call. The application's
+   `ReleaseReader` is the common interface, over readings already made alike.
+3. **One `parse(name, kind=...)`.** Rejected: it takes arguments that hold for one
+   kind only, and returns a union whenever the kind is not a literal.
+4. **`audiobook.parse(name)`, the module name saying the kind.** Rejected: the
+   application imports names, not modules, and `parse(name)` would then say nothing.
+5. **A package of its own.** Rejected: it would still need `solarr-parser` for
    languages and normalization, and add a version to release.
-3. **Move the production word list too.** Rejected for now: it would split one rule
+6. **Move the production word list too.** Rejected for now: it would split one rule
    set over two packages. It can follow when `AudiobookName` reports productions.
-4. **Keep the quality id in the parser.** Rejected: the definitions and their
+7. **Keep the quality id in the parser.** Rejected: the definitions and their
    bitrate limits are Solarr's policy.
 
 ## Consequences
