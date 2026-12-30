@@ -896,7 +896,10 @@ def test_cli_scene_numbering_setting_and_offline_refusal(tmp_path: Path) -> None
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    # Uvicorn would set up its loggers for this whole process and mute later tests'.
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, access_log=False)
+    )
     thread = Thread(target=server.run, daemon=True)
     thread.start()
     try:
