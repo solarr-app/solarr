@@ -6827,6 +6827,10 @@ export const messageDescriptors = {
     id: 'role.viewer',
     message: 'Viewer',
   }),
+  'role.requester': defineMessage({
+    id: 'role.requester',
+    message: 'Requester',
+  }),
   'role.admin.description': defineMessage({
     id: 'role.admin.description',
     message: 'Everything, including settings and accounts.',
@@ -6838,6 +6842,10 @@ export const messageDescriptors = {
   'role.viewer.description': defineMessage({
     id: 'role.viewer.description',
     message: 'Reads the library, queue and history without changing them.',
+  }),
+  'role.requester.description': defineMessage({
+    id: 'role.requester.description',
+    message: 'Requests movies, TV seasons and audiobooks, and follows only those requests.',
   }),
   'login.admin.title': defineMessage({
     id: 'login.admin.title',

@@ -12,6 +12,10 @@ from ..models.user_update_body_role_type_0 import (
 )
 from ..types import UNSET, Unset
 
+if TYPE_CHECKING:
+    from ..models.request_allowance_body import RequestAllowanceBody
+
+
 T = TypeVar("T", bound="UserUpdateBody")
 
 
@@ -21,19 +25,35 @@ class UserUpdateBody:
 
     Attributes:
         password (None | str | Unset):
+        requests (list[RequestAllowanceBody] | None | Unset):
         role (None | Unset | UserUpdateBodyRoleType0):
     """
 
     password: None | str | Unset = UNSET
+    requests: list[RequestAllowanceBody] | None | Unset = UNSET
     role: None | Unset | UserUpdateBodyRoleType0 = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.request_allowance_body import RequestAllowanceBody  # noqa: PLC0415
+
         password: None | str | Unset
         if isinstance(self.password, Unset):
             password = UNSET
         else:
             password = self.password
+
+        requests: list[dict[str, Any]] | None | Unset
+        if isinstance(self.requests, Unset):
+            requests = UNSET
+        elif isinstance(self.requests, list):
+            requests = []
+            for requests_type_0_item_data in self.requests:
+                requests_type_0_item = requests_type_0_item_data.to_dict()
+                requests.append(requests_type_0_item)
+
+        else:
+            requests = self.requests
 
         role: None | str | Unset
         if isinstance(self.role, Unset):
@@ -48,6 +68,8 @@ class UserUpdateBody:
         field_dict.update({})
         if password is not UNSET:
             field_dict["password"] = password
+        if requests is not UNSET:
+            field_dict["requests"] = requests
         if role is not UNSET:
             field_dict["role"] = role
 
@@ -55,6 +77,8 @@ class UserUpdateBody:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.request_allowance_body import RequestAllowanceBody  # noqa: PLC0415
+
         d = dict(src_dict)
 
         def _parse_password(data: object) -> None | str | Unset:
@@ -65,6 +89,30 @@ class UserUpdateBody:
             return cast(None | str | Unset, data)
 
         password = _parse_password(d.pop("password", UNSET))
+
+        def _parse_requests(data: object) -> list[RequestAllowanceBody] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                requests_type_0 = []
+                _requests_type_0 = data
+                for requests_type_0_item_data in _requests_type_0:
+                    requests_type_0_item = RequestAllowanceBody.from_dict(
+                        requests_type_0_item_data
+                    )
+
+                    requests_type_0.append(requests_type_0_item)
+
+                return requests_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[RequestAllowanceBody] | None | Unset, data)
+
+        requests = _parse_requests(d.pop("requests", UNSET))
 
         def _parse_role(data: object) -> None | Unset | UserUpdateBodyRoleType0:
             if data is None:
@@ -85,6 +133,7 @@ class UserUpdateBody:
 
         user_update_body = cls(
             password=password,
+            requests=requests,
             role=role,
         )
 

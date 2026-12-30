@@ -739,6 +739,41 @@ class TvModule(VideoContentClassifier):
             ),
         )
 
+    def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
+        """The seasons the metadata lists an episode in, specials never."""
+
+        seasons = {episode.season for episode in metadata.episodes} - {SPECIALS_SEASON}
+        return tuple(_season_group(season) for season in sorted(seasons))
+
+    def requested_items(self, target: LibraryTarget, part: str | None) -> tuple[str, ...]:
+        """The season's episodes; a series has no default edition to stand for it."""
+
+        return tuple(
+            episode.item.key
+            for episode in self._state(target).record.episodes
+            if episode.season != SPECIALS_SEASON and _season_group(episode.season).key == part
+        )
+
+    def request_refusal(
+        self, target: LibraryTarget, metadata: MetadataResult, parts: Collection[str]
+    ) -> str | None:
+        """Refused where "season 2" may not mean the episodes the series holds."""
+
+        # Imported here: the catalog rules are written over this module's records.
+        from .tv_catalog import listing_refusal
+
+        record = self._state(target).record
+        try:
+            refusal = listing_refusal(record, metadata)
+        except ValueError as error:
+            return str(error)
+        if refusal is not None:
+            return refusal
+        unheld = sorted(part for part in parts if not self.requested_items(target, part))
+        if unheld:
+            return f"the series' episode catalog has no {', '.join(unheld)}"
+        return None
+
     def future_items(self, target: LibraryTarget, today: date) -> frozenset[str]:
         """The episodes ``EpisodeChoice.FUTURE`` monitors, as when adding a series."""
 

@@ -6,7 +6,7 @@ import ipaddress
 import logging
 import re
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Annotated, Literal, cast
 
@@ -25,12 +25,14 @@ from starlette.responses import Response
 from solarr.accounts import (
     SESSION_IDLE_LIFETIME,
     Account,
+    AllowanceChoice,
     LastAdminError,
     LoginAttempt,
     LoginThrottle,
     Permission,
     Principal,
     Role,
+    Unstated,
     setup_code_matches,
     username_key,
 )
@@ -464,6 +466,22 @@ class PasswordChangeBody(BaseModel):
     new_password: str
 
 
+class RequestAllowanceBody(BaseModel):
+    """Whether a requester may ask for one media type, and how many in seven days."""
+
+    kind: str
+    allowed: bool
+    #: Null is no limit. Left out, the stored limit stays, or else the media
+    #: type's default. No default in the schema: a client must not fill in null.
+    weekly_limit: int | None = Field(default_factory=lambda: None)
+
+
+class RequestAllowanceResponse(BaseModel):
+    kind: str
+    allowed: bool
+    weekly_limit: int | None
+
+
 class UserBody(BaseModel):
     """``setup_code`` is the one-time code from the log that a caller without
     a credential needs to create the first administrator (ADR-0066)."""
@@ -472,6 +490,8 @@ class UserBody(BaseModel):
     password: str
     role: Role
     setup_code: str | None = None
+    #: For a requester only; a media type left out gets its default.
+    requests: list[RequestAllowanceBody] | None = None
 
 
 class UserUpdateBody(BaseModel):
@@ -479,6 +499,8 @@ class UserUpdateBody(BaseModel):
 
     role: Role | None = None
     password: str | None = None
+    #: For a requester only; a media type left out keeps its allowance.
+    requests: list[RequestAllowanceBody] | None = None
 
 
 class UserResponse(BaseModel):
@@ -487,6 +509,8 @@ class UserResponse(BaseModel):
     role: Role
     created_at: datetime
     updated_at: datetime
+    #: A requester's allowances for the media types that are on; null otherwise.
+    requests: list[RequestAllowanceResponse] | None
 
 
 class RemovedUserResponse(BaseModel):
@@ -500,6 +524,21 @@ def _listed(value: tuple[LibraryFieldId, ...] | None) -> list[LibraryFieldId] | 
 
 def _tupled(value: list[LibraryFieldId] | None) -> tuple[LibraryFieldId, ...] | None:
     return None if value is None else tuple(value)
+
+
+def _allowances(
+    bodies: list[RequestAllowanceBody] | None,
+) -> list[AllowanceChoice] | None:
+    if bodies is None:
+        return None
+    return [
+        AllowanceChoice(
+            body.kind,
+            body.allowed,
+            body.weekly_limit if "weekly_limit" in body.model_fields_set else Unstated.LIMIT,
+        )
+        for body in bodies
+    ]
 
 
 def _forwarded_hosts(header: str) -> set[str]:
@@ -539,12 +578,21 @@ def build_router() -> APIRouter:
             ),
             permissions=[] if principal is None else sorted(principal.permissions),
             preferences=(
-                None if account is None else preferences_payload(host.preferences.get(account.id))
+                None
+                if principal is None or account is None
+                else preferences_payload(host.preferences.get(account.id), principal)
             ),
         )
 
-    def preferences_payload(preferences: InterfacePreferences) -> InterfacePreferencesResponse:
+    def preferences_payload(
+        preferences: InterfacePreferences, principal: Principal
+    ) -> InterfacePreferencesResponse:
         views = preferences.library_views
+        pages = preferences.pages
+        # Add choices name folders and profiles. They stay saved, and are
+        # answered again once the account may read the library.
+        if not principal.allows("library.read"):
+            pages = replace(pages, add=AddPageView())
         return InterfacePreferencesResponse(
             version=PREFERENCES_VERSION,
             library=LibraryPreferencesResponse(
@@ -558,7 +606,7 @@ def build_router() -> APIRouter:
                 ),
             ),
             notices=NoticePreferencesResponse(muted=list(preferences.muted_notices)),
-            pages=_page_views_payload(preferences.pages),
+            pages=_page_views_payload(pages),
             shell=ShellPreferencesModel(start_page=preferences.start_page),
             display=DisplayPreferencesModel.model_validate(asdict(preferences.display)),
         )
@@ -712,7 +760,7 @@ def build_router() -> APIRouter:
         account = principal.account
         if account is None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "this requires a signed-in account")
-        return preferences_payload(host.preferences.get(account.id))
+        return preferences_payload(host.preferences.get(account.id), principal)
 
     def strict_preferences(document: object) -> InterfacePreferences:
         if isinstance(document, dict):
@@ -757,25 +805,43 @@ def build_router() -> APIRouter:
                 account.id, body.model_dump(exclude_unset=True), strict_preferences
             )
         except ValidationError as error:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+            # The error quotes the saved document, which may hold folder and
+            # profile choices made in a role that could read the library.
+            detail = (
+                str(error)
+                if principal.allows("library.read")
+                else "these preferences could not be saved"
+            )
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
         except LookupError:
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED, "this account no longer exists"
             ) from None
-        return preferences_payload(saved)
+        return preferences_payload(saved, principal)
 
-    def user_payload(account: Account) -> UserResponse:
+    def user_payload(host: Runtime, account: Account) -> UserResponse:
+        allowances = host.accounts.request_allowances(account)
         return UserResponse(
             id=account.id,
             username=account.username,
             role=account.role,
             created_at=account.created_at,
             updated_at=account.updated_at,
+            requests=(
+                None
+                if allowances is None
+                else [
+                    RequestAllowanceResponse(
+                        kind=entry.kind, allowed=entry.allowed, weekly_limit=entry.weekly_limit
+                    )
+                    for entry in allowances
+                ]
+            ),
         )
 
     @router.get("/api/v1/users", operation_id="listUsers", dependencies=[UsersManage])
     def list_users(host: RuntimeDep) -> list[UserResponse]:
-        return [user_payload(account) for account in host.accounts.list()]
+        return [user_payload(host, account) for account in host.accounts.list()]
 
     @router.post("/api/v1/users", operation_id="createUser", status_code=status.HTTP_201_CREATED)
     def create_user(
@@ -794,7 +860,11 @@ def build_router() -> APIRouter:
             check_setup_code(request, body.setup_code)
         try:
             account = host.accounts.create(
-                body.username, body.password, body.role, first_only=first_run
+                body.username,
+                body.password,
+                body.role,
+                first_only=first_run,
+                requests=_allowances(body.requests),
             )
         except FileExistsError as error:
             raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
@@ -812,7 +882,7 @@ def build_router() -> APIRouter:
                 host.accounts.open_session(account.id),
                 lifetime=SESSION_IDLE_LIFETIME.total_seconds(),
             )
-        return user_payload(account)
+        return user_payload(host, account)
 
     def own_token(principal: Principal, user_id: int) -> str | None:
         account = principal.account
@@ -830,6 +900,7 @@ def build_router() -> APIRouter:
                 role=body.role,
                 password=body.password,
                 keeping=own_token(principal, user_id),
+                requests=_allowances(body.requests),
             )
         except LastAdminError as error:
             raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
@@ -837,7 +908,7 @@ def build_router() -> APIRouter:
             raise problem(error) from None
         except ValueError as error:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
-        return user_payload(account)
+        return user_payload(host, account)
 
     @router.delete("/api/v1/users/{user_id}", operation_id="removeUser", dependencies=[UsersManage])
     def remove_user(user_id: int, host: RuntimeDep) -> RemovedUserResponse:

@@ -9,6 +9,10 @@ from attrs import field as _attrs_field
 from ..models.user_body_role import UserBodyRole, check_user_body_role
 from ..types import UNSET, Unset
 
+if TYPE_CHECKING:
+    from ..models.request_allowance_body import RequestAllowanceBody
+
+
 T = TypeVar("T", bound="UserBody")
 
 
@@ -21,21 +25,37 @@ class UserBody:
             password (str):
             role (UserBodyRole):
             username (str):
+            requests (list[RequestAllowanceBody] | None | Unset):
             setup_code (None | str | Unset):
     """
 
     password: str
     role: UserBodyRole
     username: str
+    requests: list[RequestAllowanceBody] | None | Unset = UNSET
     setup_code: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.request_allowance_body import RequestAllowanceBody  # noqa: PLC0415
+
         password = self.password
 
         role: str = self.role
 
         username = self.username
+
+        requests: list[dict[str, Any]] | None | Unset
+        if isinstance(self.requests, Unset):
+            requests = UNSET
+        elif isinstance(self.requests, list):
+            requests = []
+            for requests_type_0_item_data in self.requests:
+                requests_type_0_item = requests_type_0_item_data.to_dict()
+                requests.append(requests_type_0_item)
+
+        else:
+            requests = self.requests
 
         setup_code: None | str | Unset
         if isinstance(self.setup_code, Unset):
@@ -52,6 +72,8 @@ class UserBody:
                 "username": username,
             }
         )
+        if requests is not UNSET:
+            field_dict["requests"] = requests
         if setup_code is not UNSET:
             field_dict["setup_code"] = setup_code
 
@@ -59,12 +81,38 @@ class UserBody:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.request_allowance_body import RequestAllowanceBody  # noqa: PLC0415
+
         d = dict(src_dict)
         password = d.pop("password")
 
         role = check_user_body_role(d.pop("role"))
 
         username = d.pop("username")
+
+        def _parse_requests(data: object) -> list[RequestAllowanceBody] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                requests_type_0 = []
+                _requests_type_0 = data
+                for requests_type_0_item_data in _requests_type_0:
+                    requests_type_0_item = RequestAllowanceBody.from_dict(
+                        requests_type_0_item_data
+                    )
+
+                    requests_type_0.append(requests_type_0_item)
+
+                return requests_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[RequestAllowanceBody] | None | Unset, data)
+
+        requests = _parse_requests(d.pop("requests", UNSET))
 
         def _parse_setup_code(data: object) -> None | str | Unset:
             if data is None:
@@ -79,6 +127,7 @@ class UserBody:
             password=password,
             role=role,
             username=username,
+            requests=requests,
             setup_code=setup_code,
         )
 

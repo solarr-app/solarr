@@ -26,12 +26,15 @@ class Availability:
     a reader chooses among them; core passes both through without reading them.
     ``dated`` is whether the provider dates the title at all, so a title held
     back for want of any date reads apart from one waiting for a known date.
+    ``available_from`` is the date ``available`` was decided by, None where no
+    date decides it.
     """
 
     minimum: str
     available: bool
     stages: tuple[str, ...]
     dated: bool
+    available_from: date | None = None
 
 
 @runtime_checkable

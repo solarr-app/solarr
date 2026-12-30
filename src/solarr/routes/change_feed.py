@@ -60,16 +60,22 @@ def build_router(*, changes: ChangeFeed, host_key: HostApiKey) -> APIRouter:
             # from here, which is the one teardown the transport finishes
             # cleanly.
             while not subscription.closed and not await request.is_disconnected():
-                for event in await subscription.next(CHANGE_FEED_IDLE_SECONDS):
-                    yield wire.ChangeEventResponse.model_validate(change_event_payload(event))
+                events = await subscription.next(CHANGE_FEED_IDLE_SECONDS)
                 # A stream outlives the request that authorized it, so a
-                # session signed out, revoked or expired since then ends it.
+                # session signed out, revoked or expired since then, or one
+                # that may no longer read the library, ends it. Checked before
+                # sending, so nothing published after that reaches the reader.
                 if opened_with is not None and opened_with != host_key.value:
                     return
-                if token is not None and monotonic() - checked >= CHANGE_FEED_IDLE_SECONDS:
+                if token is not None and (
+                    events or monotonic() - checked >= CHANGE_FEED_IDLE_SECONDS
+                ):
                     checked = monotonic()
                     accounts = runtime_of(request).accounts
-                    if await run_in_threadpool(accounts.principal, token) is None:
+                    principal = await run_in_threadpool(accounts.principal, token)
+                    if principal is None or not principal.allows("library.read"):
                         return
+                for event in events:
+                    yield wire.ChangeEventResponse.model_validate(change_event_payload(event))
 
     return router

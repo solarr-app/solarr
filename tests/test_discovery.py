@@ -8,6 +8,8 @@ because the generated client is generated from the routes.
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -57,6 +59,12 @@ def _provider() -> Any:
 def client(tmp_path: Path, any_root_folder: None) -> Any:
     """A host whose only metadata provider is the controlled two-kind one."""
 
+    with _host(tmp_path) as started:
+        yield started
+
+
+@contextmanager
+def _host(tmp_path: Path, **app: Any) -> Generator[TestClient]:
     provider = _provider()
     enable_audiobooks(tmp_path / "library.db")
     with TestClient(
@@ -67,6 +75,7 @@ def client(tmp_path: Path, any_root_folder: None) -> Any:
                 metadata_providers=discover_metadata_providers((provider,)),
                 channel=InProcessPluginChannel(),
             ),
+            **app,
         )
     ) as started:
         assert (
@@ -638,3 +647,19 @@ def test_a_source_that_is_not_running_is_a_failed_source_not_a_missing_one(tmp_p
     with pytest.raises(LookupError) as refused:
         providers.discover(search)
     assert not isinstance(refused.value, NoMetadataSource)
+
+
+def test_the_app_asks_thexem_while_resolving_a_series(
+    tmp_path: Path, any_root_folder: None
+) -> None:
+    asked: list[str] = []
+
+    def fetch(url: str) -> bytes:
+        asked.append(url)
+        return b'{"result": "success", "data": []}'
+
+    with _host(tmp_path, scene_numbering_fetch=fetch) as started:
+        runtime = cast("Any", started.app).state.runtime
+        runtime.discovery.resolve("series", MetadataIdentifier("tvdb", "81189"))
+
+    assert any("havemap" in url for url in asked)

@@ -7,7 +7,8 @@ import hashlib
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, override
@@ -21,6 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from solarr import accounts as accounts_module
 from solarr import cli
 from solarr.accounts import (
+    ADMIN_PERMISSIONS,
     ROLE_PERMISSIONS,
     SESSION_IDLE_LIFETIME,
     AccountService,
@@ -35,8 +37,9 @@ from solarr.accounts import (
 from solarr.api import create_app
 from solarr.diagnostics import Redactor
 from solarr.host import WriteCoordinator
+from solarr.preferences import MAX_ADD_KINDS
 from solarr.routes import change_feed
-from solarr.routes.kernel import Runtime, access_of
+from solarr.routes.kernel import RequestsOwn, RequestsView, Runtime, access_of
 from solarr.storage import AccountStore, create_library_engine, migrate
 from solarr_cli import server
 from solarr_cli.parser import build_parser
@@ -758,6 +761,7 @@ def test_the_api_key_keeps_every_permission(client: TestClient) -> None:
     assert session["permissions"] == [
         "library.manage",
         "library.read",
+        "requests.view",
         "settings.manage",
         "users.manage",
     ]
@@ -1217,6 +1221,230 @@ def test_passwords_never_reach_the_diagnostic_log(client: TestClient) -> None:
         assert secret not in redact(line)
 
 
+# --- the Requester role --------------------------------------------------------
+
+
+def test_requester_holds_only_its_own_requests(client: TestClient) -> None:
+    assert ROLE_PERMISSIONS["requester"] == {"requests.own"}
+    assert ROLE_PERMISSIONS["admin"] == ADMIN_PERMISSIONS
+    assert "requests.own" not in ADMIN_PERMISSIONS
+    assert "requests.view" in ADMIN_PERMISSIONS
+    assert ROLE_PERMISSIONS["editor"] == {"library.read", "library.manage"}
+    assert ROLE_PERMISSIONS["viewer"] == {"library.read"}
+    session = client.get("/api/v1/session", headers={"X-Api-Key": KEY}).json()
+    assert set(session["permissions"]) == ADMIN_PERMISSIONS
+
+
+def test_request_access_needs_its_permission_and_its_own_an_account(tmp_path: Path) -> None:
+    """Each requirement on a bare route, apart from what a request route adds to it."""
+
+    app = create_app(tmp_path / "library.db", KEY, frontend_root=tmp_path / "no-spa")
+
+    @app.get("/probe/own")
+    def own(_auth: RequestsOwn) -> None:
+        return None
+
+    @app.get("/probe/view")
+    def view(_auth: RequestsView) -> None:
+        return None
+
+    with TestClient(app) as client:
+        _bootstrap(client)
+        allowed = {"own": {"requester"}, "view": {"admin", "key"}}
+        for role in ("editor", "viewer", "requester"):
+            _add_user(client, role, role)
+        callers = {"key": {"X-Api-Key": KEY}} | {
+            role: _as(_sign_in(client, role)) for role in ("admin", "editor", "viewer", "requester")
+        }
+        for probe, expected in allowed.items():
+            for caller, headers in callers.items():
+                status = client.get(f"/probe/{probe}", headers=headers).status_code
+                assert status == (200 if caller in expected else 403), (probe, caller)
+
+
+#: Everything a requester is answered on: asking for titles, its own session and
+#: the API description, which names none. Any route not listed must refuse.
+_REQUESTER_REACHES = {
+    ("GET", "/api/v1/requests/search"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"),
+    ("POST", "/api/v1/requests"),
+    ("GET", "/api/v1/requests/mine"),
+    ("GET", "/api/v1/requests/remaining"),
+    ("GET", "/api/v1/requests/calendar"),
+    ("GET", "/api/v1/session"),
+    ("POST", "/api/v1/session"),
+    ("DELETE", "/api/v1/session"),
+    ("GET", "/api/v1/session/preferences"),
+    ("PATCH", "/api/v1/session/preferences"),
+    ("PUT", "/api/v1/session/password"),
+    ("GET", "/openapi.json"),
+}
+
+
+def _surface_path(path: str) -> bool:
+    return path.startswith(("/sonarr", "/radarr"))
+
+
+def test_a_requester_is_refused_everywhere_else(tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<html></html>")
+    with TestClient(create_app(tmp_path / "library.db", KEY, frontend_root=web)) as client:
+        _sweep_as_a_requester(client)
+
+
+def _sweep_as_a_requester(client: TestClient) -> None:
+    _bootstrap(client)
+    _add_user(client, "requester", "requester")
+    token = _sign_in(client, "requester")
+    assert isinstance(client.app, FastAPI)
+    entries = list(iter_route_contexts(client.app.routes))
+    # What is no API route takes no credential, so only the web files may be
+    # one: a websocket or a plain route added later fails here. FastAPI lists
+    # its frontend apart, and has no public way to read it.
+    assert {
+        (type(context.original_route).__name__, path)
+        for context in entries
+        if not isinstance(context.original_route, APIRoute)
+        and not _surface_path(path := str(context.path))
+    } == {("Mount", "/assets"), ("Route", "/assets/{unrouted:anything}")}
+    assert [type(one).__name__ for one in client.app.router._low_priority_routes] == [
+        "_FrontendRouteGroup"
+    ]
+    # Every API route the app holds, but for the compatibility surfaces and the
+    # fallback that answers 404 for what no native route serves.
+    routes = {
+        (method, route.path)
+        for context in entries
+        if isinstance(route := context.original_route, APIRoute)
+        and not _surface_path(route.path)
+        and not route.path.startswith("/api/{")
+        for method in route.methods or ()
+    }
+    assert routes >= _REQUESTER_REACHES
+
+    # Signing out last: it ends the session the sweep uses.
+    for method, path in sorted(routes, key=lambda one: (one == ("DELETE", "/api/v1/session"), one)):
+        body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}
+        response = client.request(method, _url(path), headers=_as(token), json=body)
+        if (method, path) in _REQUESTER_REACHES:
+            assert response.status_code not in {401, 403}, (method, path, response.text)
+        else:
+            assert response.status_code == 403, (method, path, response.text)
+
+
+@pytest.mark.parametrize("surface", ["sonarr", "radarr"])
+def test_a_requester_session_opens_no_compat_surface(client: TestClient, surface: str) -> None:
+    _bootstrap(client)
+    _add_user(client, "requester", "requester")
+    token = _sign_in(client, "requester")
+    path = f"/{surface}/api/v3/system/status"
+
+    refused = client.get(path, headers=_as(token))
+
+    assert refused.status_code == 401, refused.text
+    # Positive control: the path is served, to the key.
+    assert client.get(path, headers={"X-Api-Key": KEY}).status_code == 200
+
+
+def test_the_web_files_are_public_to_a_requester_as_to_anyone(tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<html>shell</html>")
+    with TestClient(create_app(tmp_path / "library.db", KEY, frontend_root=web)) as client:
+        _bootstrap(client)
+        _add_user(client, "requester", "requester")
+        for headers in (_as(_sign_in(client, "requester")), _as(None)):
+            served = client.get("/", headers=headers)
+            assert (served.status_code, served.text) == (200, "<html>shell</html>")
+
+
+def test_admin_and_api_key_cannot_request(client: TestClient) -> None:
+    _bootstrap(client)
+    for role in ("editor", "viewer", "requester"):
+        _add_user(client, role, role)
+    callers = {"key": {"X-Api-Key": KEY}} | {
+        role: _as(_sign_in(client, role)) for role in ("admin", "editor", "viewer")
+    }
+    body = {"kind": "movie", "namespace": "tmdb", "value": "78"}
+
+    for caller, headers in callers.items():
+        asked = client.post("/api/v1/requests", headers=headers, json=body)
+        assert asked.status_code == 403, (caller, asked.text)
+        listed = client.get("/api/v1/requests", headers=headers)
+        assert listed.status_code == (200 if caller in {"admin", "key"} else 403), caller
+
+
+def test_becoming_a_requester_ends_every_session(client: TestClient) -> None:
+    _bootstrap(client)
+    other = _add_user(client, "other", "admin")
+    admin = _sign_in(client, "admin")
+    first, second = _sign_in(client, "other"), _sign_in(client, "other")
+
+    changed = client.put(f"/api/v1/users/{other}", headers=_as(admin), json={"role": "requester"})
+
+    assert changed.status_code == 200, changed.text
+    for token in (first, second):
+        assert client.get("/api/v1/health", headers=_as(token)).status_code == 401
+
+    # Demoting oneself signs out the session making the change too.
+    another = _add_user(client, "another", "admin")
+    own, elsewhere = _sign_in(client, "another"), _sign_in(client, "another")
+    changed = client.put(f"/api/v1/users/{another}", headers=_as(own), json={"role": "requester"})
+    assert changed.status_code == 200, changed.text
+    for token in (own, elsewhere):
+        assert client.get("/api/v1/health", headers=_as(token)).status_code == 401
+
+
+def test_another_role_change_keeps_the_own_session(client: TestClient) -> None:
+    _bootstrap(client)
+    other = _add_user(client, "other", "admin")
+    own, elsewhere = _sign_in(client, "other"), _sign_in(client, "other")
+
+    changed = client.put(f"/api/v1/users/{other}", headers=_as(own), json={"role": "editor"})
+
+    assert changed.status_code == 200, changed.text
+    assert client.get("/api/v1/health", headers=_as(own)).status_code == 200
+    assert client.get("/api/v1/health", headers=_as(elsewhere)).status_code == 401
+
+
+def test_a_requester_preferences_answer_omits_add_choices(client: TestClient) -> None:
+    _bootstrap(client)
+    member = _add_user(client, "member", "editor")
+    url = "/api/v1/session/preferences"
+    chosen = {"root_folder": "/srv/movies", "profile": "web"}
+    saved = client.patch(
+        url,
+        headers=_as(_sign_in(client, "member")),
+        json={"pages": {"add": {"kinds": {"movie": chosen}}}},
+    )
+    assert saved.status_code == 200, saved.text
+
+    def become(role: str) -> str:
+        changed = client.put(
+            f"/api/v1/users/{member}", headers={"X-Api-Key": KEY}, json={"role": role}
+        )
+        assert changed.status_code == 200, changed.text
+        return _sign_in(client, "member")
+
+    token = become("requester")
+    answers = [
+        client.get(url, headers=_as(token)),
+        client.patch(url, headers=_as(token), json={"shell": {"start_page": "calendar"}}),
+    ]
+    signed_in = client.get("/api/v1/session", headers=_as(token)).json()["preferences"]
+    for document in [*(answer.json() for answer in answers), signed_in]:
+        assert document["pages"]["add"] == {"kinds": {}}
+    for answer in answers:
+        assert answer.status_code == 200, answer.text
+        assert chosen["root_folder"] not in answer.text
+
+    restored = client.get(url, headers=_as(become("editor"))).json()
+    kept = restored["pages"]["add"]["kinds"]["movie"]
+    assert {key: kept[key] for key in chosen} == chosen
+
+
 # --- every route declares what it needs ----------------------------------------
 
 #: The permission every native route requires (ADR-0054). ``public`` answers
@@ -1405,6 +1633,16 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/download-transfers/remove"): "library.manage",
     ("DELETE", "/api/v1/blocklist/{entry_id}"): "library.manage",
     ("POST", "/api/v1/blocklist/unblock"): "library.manage",
+    ("GET", "/api/v1/requests/search"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): "requests.own",
+    ("POST", "/api/v1/requests"): "requests.own",
+    ("GET", "/api/v1/requests/mine"): "requests.own",
+    ("GET", "/api/v1/requests/remaining"): "requests.own",
+    ("GET", "/api/v1/requests/calendar"): "requests.own",
+    ("GET", "/api/v1/requests"): "requests.view",
+    ("GET", "/api/v1/requests/defaults"): "settings.manage",
+    ("PUT", "/api/v1/requests/defaults"): "settings.manage",
 }
 
 #: The only native route that takes no credential: it is how one is obtained.
@@ -1498,3 +1736,253 @@ def test_signed_out_callers_are_refused_with_401(client: TestClient) -> None:
         body: dict[str, object] | None = None if method in {"GET", "DELETE"} else {}
         response = client.request(method, _url(path), headers=ORIGIN, json=body)
         assert response.status_code == 401, (method, path, response.text)
+
+
+# --- what a requester may ask for --------------------------------------------
+
+
+def _allowance(kind: str, allowed: bool, weekly_limit: int | None) -> dict[str, object]:
+    return {"kind": kind, "allowed": allowed, "weekly_limit": weekly_limit}
+
+
+def _account(client: TestClient, user_id: int) -> dict[str, Any]:
+    users = client.get("/api/v1/users", headers={"X-Api-Key": KEY}).json()
+    return next(user for user in users if user["id"] == user_id)
+
+
+def _change(client: TestClient, user_id: int, body: Mapping[str, object]) -> int:
+    response = client.put(f"/api/v1/users/{user_id}", headers={"X-Api-Key": KEY}, json=body)
+    return response.status_code
+
+
+def _audiobooks(client: TestClient, on: bool) -> None:
+    switched = client.put(
+        "/api/v1/media-kinds/audiobook", headers={"X-Api-Key": KEY}, json={"enabled": on}
+    )
+    assert switched.status_code == 200, switched.text
+
+
+def _requests(client: TestClient, user_id: int) -> dict[str, tuple[bool, int | None]]:
+    return {
+        entry["kind"]: (entry["allowed"], entry["weekly_limit"])
+        for entry in _account(client, user_id)["requests"]
+    }
+
+
+def test_a_limit_left_out_keeps_the_stored_one(client: TestClient) -> None:
+    _bootstrap(client)
+    sam = _add_user(client, "sam", "requester")
+
+    def put(kind: str, allowed: bool, **limit: int | None) -> None:
+        assert (
+            _change(client, sam, {"requests": [{"kind": kind, "allowed": allowed, **limit}]}) == 200
+        )
+
+    put("movie", True, weekly_limit=2)
+    put("movie", False)
+    assert _requests(client, sam)["movie"] == (False, 2)
+    put("movie", True)
+    assert _requests(client, sam)["movie"] == (True, 2)
+    # Null said out loud is no limit, and that is kept too.
+    put("movie", True, weekly_limit=None)
+    put("movie", False)
+    assert _requests(client, sam)["movie"] == (False, None)
+
+    # A type that is off for the host has its stored limit all the same.
+    put("audiobook", True, weekly_limit=2)
+    put("audiobook", False)
+    _audiobooks(client, True)
+    assert _requests(client, sam)["audiobook"] == (False, 2)
+
+
+def test_a_limit_left_out_with_nothing_stored_is_the_types_default(client: TestClient) -> None:
+    _bootstrap(client)
+    created = client.post(
+        "/api/v1/users",
+        headers={"X-Api-Key": KEY},
+        json={
+            "username": "sam",
+            "password": PASSWORD,
+            "role": "requester",
+            "requests": [
+                {"kind": "movie", "allowed": False},
+                {"kind": "audiobook", "allowed": False},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    _audiobooks(client, True)
+
+    kept = _requests(client, created.json()["id"])
+
+    assert (kept["movie"], kept["audiobook"]) == ((False, 5), (False, 5))
+
+
+@pytest.mark.parametrize("limit", [0, -1, 2**31, 10**30])
+def test_a_limit_out_of_range_is_refused_in_one_sentence(client: TestClient, limit: int) -> None:
+    _bootstrap(client)
+    sam = _add_user(client, "sam", "requester")
+
+    refused = client.put(
+        f"/api/v1/users/{sam}",
+        headers={"X-Api-Key": KEY},
+        json={"requests": [_allowance("movie", True, limit)]},
+    )
+
+    assert (refused.status_code, refused.json()) == (
+        422,
+        {"detail": "a weekly limit is 1 to 2147483647, or null for no limit"},
+    )
+
+
+def test_a_new_requester_gets_the_defaults(client: TestClient, tmp_path: Path) -> None:
+    admin = _bootstrap(client)
+    assert admin["requests"] is None
+    defaults = [_allowance("movie", True, 5), _allowance("series", True, 3)]
+
+    early = _add_user(client, "early", "requester")
+
+    assert _account(client, early)["requests"] == defaults
+    # A media type switched on later was never stored: not allowed until given.
+    _audiobooks(client, True)
+    assert _account(client, early)["requests"] == [*defaults, _allowance("audiobook", False, 5)]
+    with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
+        stored = connection.execute("SELECT kind FROM request_allowances ORDER BY kind")
+        assert stored.fetchall() == [("movie",), ("series",)]
+    late = _add_user(client, "late", "requester")
+    assert _account(client, late)["requests"] == [*defaults, _allowance("audiobook", False, 5)]
+
+
+def test_a_requester_is_created_with_what_was_chosen(client: TestClient) -> None:
+    _bootstrap(client)
+
+    created = client.post(
+        "/api/v1/users",
+        headers={"X-Api-Key": KEY},
+        json={
+            "username": "ada",
+            "password": PASSWORD,
+            "role": "requester",
+            "requests": [_allowance("series", True, None)],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["requests"] == [
+        _allowance("movie", True, 5),
+        _allowance("series", True, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "requests",
+    [
+        [_allowance("podcast", True, 1)],
+        [_allowance("movie", True, 0)],
+        [_allowance("movie", True, -1)],
+        [_allowance("movie", True, 2**63)],
+        [_allowance("movie", True, 1), _allowance("movie", False, 1)],
+    ],
+    ids=["unknown", "zero", "negative", "huge", "twice"],
+)
+def test_allowances_that_make_no_sense_are_refused(
+    client: TestClient, requests: list[dict[str, object]]
+) -> None:
+    _bootstrap(client)
+    user = _add_user(client, "ada", "requester")
+    before = _account(client, user)["requests"]
+    body = {"username": "bob", "password": PASSWORD, "role": "requester", "requests": requests}
+
+    assert client.post("/api/v1/users", headers={"X-Api-Key": KEY}, json=body).status_code == 422
+    assert _change(client, user, {"requests": requests}) == 422
+    assert _account(client, user)["requests"] == before
+    assert len(client.get("/api/v1/users", headers={"X-Api-Key": KEY}).json()) == 2
+
+
+def test_allowances_are_only_for_a_requester(client: TestClient) -> None:
+    admin = _bootstrap(client)
+    viewer = _add_user(client, "vera", "viewer")
+    requester = _add_user(client, "ada", "requester")
+    requests = [_allowance("movie", True, 1)]
+    body = {"username": "bob", "password": PASSWORD, "role": "viewer", "requests": requests}
+
+    assert client.post("/api/v1/users", headers={"X-Api-Key": KEY}, json=body).status_code == 422
+    assert _change(client, viewer, {"requests": requests}) == 422
+    assert _change(client, requester, {"role": "viewer", "requests": requests}) == 422
+    assert _account(client, requester)["role"] == "requester"
+    assert _change(client, admin["id"], {"requests": []}) == 422
+
+
+def test_a_refused_allowance_write_creates_no_account(client: TestClient, tmp_path: Path) -> None:
+    _bootstrap(client)
+    body = {"username": "ada", "password": PASSWORD, "role": "requester"}
+
+    refuse_writes(tmp_path / "library.db", "request_allowances", "no room")
+    with pytest.raises(SQLAlchemyError):
+        client.post("/api/v1/users", headers={"X-Api-Key": KEY}, json=body)
+    allow_writes(tmp_path / "library.db", "request_allowances")
+
+    assert len(client.get("/api/v1/users", headers={"X-Api-Key": KEY}).json()) == 1
+
+
+def test_allowances_change_with_the_role_or_not_at_all(client: TestClient, tmp_path: Path) -> None:
+    admin = _bootstrap(client)
+
+    # Refused: the last admin keeps the role and gets no allowances.
+    demoted = {"role": "requester", "requests": [_allowance("movie", True, 1)]}
+    assert _change(client, admin["id"], demoted) == 409
+    with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
+        assert connection.execute("SELECT * FROM request_allowances").fetchall() == []
+
+    # An existing account gets the defaults when it becomes a requester.
+    user = _add_user(client, "vera", "viewer")
+    assert _account(client, user)["requests"] is None
+    refuse_writes(tmp_path / "library.db", "request_allowances", "no room")
+    with pytest.raises(SQLAlchemyError):
+        _change(client, user, {"role": "requester"})
+    allow_writes(tmp_path / "library.db", "request_allowances")
+    assert _account(client, user)["role"] == "viewer"
+    assert _change(client, user, {"role": "requester"}) == 200
+    assert _account(client, user)["requests"] == [
+        _allowance("movie", True, 5),
+        _allowance("series", True, 3),
+    ]
+
+    # A change of some media types leaves the others, and the sessions.
+    token = _sign_in(client, "vera")
+    assert _change(client, user, {"requests": [_allowance("movie", False, None)]}) == 200
+    chosen = [_allowance("movie", False, None), _allowance("series", True, 3)]
+    assert _account(client, user)["requests"] == chosen
+    assert client.get("/api/v1/session", headers=_as(token)).status_code == 200
+    assert client.get("/api/v1/session", headers=_as(token)).json()["authenticated"]
+
+    # Another role and back keeps them.
+    assert _change(client, user, {"role": "viewer"}) == 200
+    assert _account(client, user)["requests"] is None
+    assert _change(client, user, {"role": "requester"}) == 200
+    assert _account(client, user)["requests"] == chosen
+
+
+def test_a_requester_preferences_refusal_says_nothing_stored(client: TestClient) -> None:
+    _bootstrap(client)
+    member = _add_user(client, "member", "editor")
+    url = "/api/v1/session/preferences"
+    chosen = {"root_folder": "/srv/movies", "profile": "web"}
+    saved = client.patch(
+        url,
+        headers=_as(_sign_in(client, "member")),
+        json={"pages": {"add": {"kinds": {f"k{n}": chosen for n in range(MAX_ADD_KINDS)}}}},
+    )
+    assert saved.status_code == 200, saved.text
+    # One kind more than is remembered: the merged document is refused as a whole.
+    invalid = {"pages": {"add": {"kinds": {"more": {"search": True}}}}}
+    changed = client.put(
+        f"/api/v1/users/{member}", headers={"X-Api-Key": KEY}, json={"role": "requester"}
+    )
+    assert changed.status_code == 200, changed.text
+
+    answer = client.patch(url, headers=_as(_sign_in(client, "member")), json=invalid)
+
+    assert answer.status_code == 422
+    assert answer.json()["detail"] == "these preferences could not be saved"
+    assert chosen["root_folder"] not in answer.text

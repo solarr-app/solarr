@@ -22,7 +22,7 @@ from solarr.media import (
     MovieModule,
     TvModule,
 )
-from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry
+from solarr.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
 from solarr.storage import LibraryStore, migrate
 from solarr_plugin_api import MetadataKind, MetadataResult
 
@@ -81,6 +81,8 @@ def _descriptor(
         discovery=KindBinding(owner, cast(MetadataAdd, _noop_add)),
         remove_target=_noop_remove,
         refresh_target=_noop_refresh,
+        request_default=RequestDefault(True, 1),
+        request_word=owner,
         availability_write=availability_write,
     )
 

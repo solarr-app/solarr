@@ -1,0 +1,475 @@
+"""Asking for titles, following what was asked, and the admin's side of it.
+
+A requester may not see the library, so these answers have models of their own
+and none of them is the library's with fields blanked. Titles are named by the
+ids of their sources, never by owner and key, and a refusal is its code and a
+fixed sentence: the reason is in the log (issue #106).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from starlette.responses import Response
+
+from solarr.artwork import poster_url_of
+from solarr.media import ItemGroup
+from solarr.media.presentation import credits_for_role
+from solarr.readmodel import first_rating
+from solarr.request_browsing import SourceUnavailable
+from solarr.request_status import RequestState, RequestStatus
+from solarr.routes.kernel import (
+    RequestsOwn,
+    RequestsView,
+    Runtime,
+    RuntimeDep,
+    SettingsManage,
+    image_response,
+    problem,
+)
+from solarr.storage.requests import TitleRequest
+from solarr.title_requests import RefusalCode, RequestRefused
+from solarr_plugin_api import MetadataCandidate, MetadataIdentifier
+
+#: Bounds on what a requester sends: all of it can reach a source or the log.
+MAX_KIND_LENGTH = 32
+MAX_TERM_LENGTH = 200
+MAX_NAMESPACE_LENGTH = 64
+MAX_VALUE_LENGTH = 256
+MAX_PART_LENGTH = 64
+MAX_PARTS = 100
+
+#: The one sentence for whatever a requester may not learn more about.
+_REFUSED = "This could not be requested. Ask your admin."
+
+_Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
+_Namespace = Annotated[str, Path(max_length=MAX_NAMESPACE_LENGTH)]
+_Value = Annotated[str, Path(max_length=MAX_VALUE_LENGTH)]
+_KindPath = Annotated[str, Path(max_length=MAX_KIND_LENGTH)]
+
+_POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/*": {}}, "description": "The cover art."},
+    404: {"description": "No such title, or it has no cover art."},
+    503: {"description": "The source is not available."},
+}
+
+
+class TitleRequestBody(BaseModel):
+    """One title to ask for, by a source's id; ``parts`` for a divided one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: _Kind
+    namespace: str = Field(max_length=MAX_NAMESPACE_LENGTH)
+    value: str = Field(max_length=MAX_VALUE_LENGTH)
+    parts: list[Annotated[str, StringConstraints(max_length=MAX_PART_LENGTH)]] = Field(
+        default_factory=list[str], max_length=MAX_PARTS
+    )
+
+
+class OwnRequestResponse(BaseModel):
+    """One requested title, or one part of it, and what became of it."""
+
+    id: int
+    kind: str
+    #: The first stored id, which opens the title's page.
+    namespace: str
+    value: str
+    title: str
+    year: int | None
+    part: str | None
+    part_label: str | None
+    requested_at: dt.datetime
+    status: RequestStatus
+    #: Available, and listed items are still to come.
+    so_far: bool
+    files: int
+    items: int
+    #: With ``not_out_yet``, when known.
+    expected: dt.date | None
+
+
+class ListedRequestResponse(OwnRequestResponse):
+    """A request as an admin reads it."""
+
+    username: str
+    #: The library title; null once it was removed.
+    owner: str | None
+    key: str | None
+
+
+class RequestCandidateResponse(BaseModel):
+    kind: str
+    namespace: str
+    value: str
+    title: str
+    year: int | None
+    original_title: str
+    overview: str
+    authors: list[str]
+    narrators: list[str]
+    abridged: bool | None
+    #: The poster route serves it; a source's address is not sent (ADR-0038).
+    has_poster: bool
+
+
+class RequestablePartResponse(BaseModel):
+    key: str
+    kind: str
+    number: int | None
+    label: str
+
+
+class RequestableTitleResponse(BaseModel):
+    kind: str
+    namespace: str
+    value: str
+    title: str
+    year: int | None
+    overview: str
+    genres: list[str]
+    runtime_minutes: int | None
+    rating: float | None
+    authors: list[str]
+    narrators: list[str]
+    has_poster: bool
+    #: Null for a title that is requested as a whole.
+    parts: list[RequestablePartResponse] | None
+    #: The reader's own.
+    requests: list[OwnRequestResponse]
+
+
+class RemainingRequestsResponse(BaseModel):
+    kind: str
+    set_up: bool
+    #: Null is no limit.
+    weekly_limit: int | None
+    left: int | None
+
+
+class RequestDateResponse(BaseModel):
+    kind: str
+    namespace: str
+    value: str
+    title: str
+    year: int | None
+    part: str | None
+    part_label: str | None
+    date: dt.date
+    #: The item in its module's words, for a divided title.
+    label: str | None
+    available: bool
+
+
+class RequestDefaultsResponse(BaseModel):
+    """What titles requested of one media type are added with."""
+
+    kind: str
+    #: As saved, whether or not they still exist.
+    root_folder_key: str | None
+    profile_key: str | None
+    set_up: bool
+
+
+class RequestDefaultsBody(BaseModel):
+    """Both choices of one media type; null clears the one it names."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    root_folder_key: str | None
+    profile_key: str | None
+
+
+def _user_id(principal: RequestsOwn) -> int:
+    # The requirement admits accounts only.
+    assert principal.account is not None
+    return principal.account.id
+
+
+def _identifier(namespace: str, value: str) -> MetadataIdentifier:
+    try:
+        return MetadataIdentifier(namespace, value)
+    except ValueError as error:
+        raise problem(error) from None
+
+
+def _not_found(error: LookupError) -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, str(error))
+
+
+def _unavailable() -> HTTPException:
+    return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, {"code": "source_unavailable"})
+
+
+def _refusal(host: Runtime, kind: str, refusal: RequestRefused) -> HTTPException:
+    messages: Mapping[RefusalCode, str] = {
+        "not_requestable": _REFUSED,
+        "kind_not_allowed": _REFUSED,
+        "limit_reached": "This is over your weekly limit.",
+        "not_set_up": "{} requests are not set up yet. Ask your admin.",
+    }
+    message = messages[refusal.code]
+    if refusal.code == "not_set_up":
+        # Only a media type the host has gets as far as its defaults.
+        message = message.format(host.media_types.of_kind(kind).request_word)
+    detail: dict[str, object] = {"code": refusal.code, "message": message}
+    if refusal.left is not None:
+        detail["left"] = refusal.left
+    return HTTPException(status.HTTP_409_CONFLICT, detail)
+
+
+def _title_fields(request: TitleRequest) -> dict[str, Any]:
+    """What names a requested title, or one part of it."""
+
+    identifier = request.identifiers[0]
+    return {
+        "kind": request.kind,
+        "namespace": identifier.namespace,
+        "value": identifier.value,
+        "title": request.title,
+        "year": request.year,
+        "part": request.part,
+        "part_label": request.part_label,
+    }
+
+
+def _own_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
+    return {
+        **_title_fields(request),
+        "id": request.id,
+        "requested_at": request.requested_at,
+        "status": state.status,
+        "so_far": state.so_far,
+        "files": state.files,
+        "items": state.items,
+        "expected": state.expected,
+    }
+
+
+def _own(host: Runtime, requests: Sequence[TitleRequest]) -> list[OwnRequestResponse]:
+    states = host.request_status.of(requests)
+    # A media type that is off has no state, and its requests are not shown.
+    return [
+        OwnRequestResponse(**_own_fields(request, states[request.id]))
+        for request in requests
+        if request.id in states
+    ]
+
+
+def _candidate(found: MetadataCandidate) -> RequestCandidateResponse:
+    return RequestCandidateResponse(
+        kind=found.kind.value,
+        namespace=found.identifier.namespace,
+        value=found.identifier.value,
+        title=found.title,
+        year=found.year,
+        original_title=found.original_title,
+        overview=found.overview,
+        authors=list(found.authors),
+        narrators=list(found.narrators),
+        abridged=found.abridged,
+        has_poster=bool(found.poster_url),
+    )
+
+
+def _part(group: ItemGroup) -> RequestablePartResponse:
+    return RequestablePartResponse(
+        key=group.key, kind=group.kind, number=group.number, label=group.label
+    )
+
+
+def _defaults(host: Runtime) -> list[RequestDefaultsResponse]:
+    settings = host.title_requests.defaults
+    stored = settings.stored()
+    answer: list[RequestDefaultsResponse] = []
+    for descriptor in host.media_types.descriptors:
+        if not host.media_types.enabled(descriptor.owner):
+            continue
+        kind = descriptor.metadata_kind.value
+        folder, profile = stored[kind]
+        answer.append(
+            RequestDefaultsResponse(
+                kind=kind,
+                root_folder_key=folder,
+                profile_key=profile,
+                set_up=settings.get(kind) is not None,
+            )
+        )
+    return answer
+
+
+def build_router() -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/api/v1/requests/search", operation_id="searchRequestable")
+    def search_requestable(
+        principal: RequestsOwn,
+        host: RuntimeDep,
+        kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)],
+        term: Annotated[str, Query(max_length=MAX_TERM_LENGTH)],
+    ) -> list[RequestCandidateResponse]:
+        try:
+            found = host.request_browser.search(_user_id(principal), kind, term)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except ValueError as error:
+            raise problem(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return [_candidate(one) for one in found]
+
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}",
+        operation_id="readRequestableTitle",
+    )
+    def read_requestable_title(
+        principal: RequestsOwn,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+    ) -> RequestableTitleResponse:
+        identifier = _identifier(namespace, value)
+        try:
+            title = host.request_browser.title(_user_id(principal), kind, identifier)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        metadata = title.metadata
+        return RequestableTitleResponse(
+            kind=title.kind,
+            namespace=namespace,
+            value=value,
+            title=metadata.title,
+            year=metadata.year,
+            overview=metadata.overview,
+            genres=list(metadata.genres),
+            runtime_minutes=metadata.runtime_minutes,
+            rating=first_rating(metadata),
+            authors=list(credits_for_role(metadata, "author")),
+            narrators=list(credits_for_role(metadata, "narrator")),
+            has_poster=bool(poster_url_of(metadata)),
+            parts=None if title.parts is None else [_part(group) for group in title.parts],
+            requests=_own(host, title.requests),
+        )
+
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster",
+        operation_id="readRequestablePoster",
+        response_class=Response,
+        responses=_POSTER_RESPONSES,
+    )
+    async def read_requestable_poster(
+        request: Request,
+        principal: RequestsOwn,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+    ) -> Response:
+        identifier = _identifier(namespace, value)
+        try:
+            artwork = await host.request_browser.poster(_user_id(principal), kind, identifier)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return image_response(artwork, request, cache_control="private")
+
+    @router.post("/api/v1/requests", operation_id="requestTitle")
+    def request_title(
+        body: TitleRequestBody, principal: RequestsOwn, host: RuntimeDep
+    ) -> list[OwnRequestResponse]:
+        """Ask for a title; one row per part asked for, the ones held before included."""
+
+        identifier = _identifier(body.namespace, body.value)
+        # A request comes from a signed-in browser only.
+        assert principal.token is not None
+        try:
+            rows = host.title_requests.request(principal.token, body.kind, identifier, body.parts)
+        except RequestRefused as refusal:
+            raise _refusal(host, body.kind, refusal) from None
+        return _own(host, rows)
+
+    @router.get("/api/v1/requests/mine", operation_id="listMyRequests")
+    def list_my_requests(principal: RequestsOwn, host: RuntimeDep) -> list[OwnRequestResponse]:
+        return _own(host, host.requests.of_user(_user_id(principal)))
+
+    @router.get("/api/v1/requests/remaining", operation_id="readRemainingRequests")
+    def read_remaining_requests(
+        principal: RequestsOwn, host: RuntimeDep
+    ) -> list[RemainingRequestsResponse]:
+        return [
+            RemainingRequestsResponse(
+                kind=one.kind, set_up=one.set_up, weekly_limit=one.weekly_limit, left=one.left
+            )
+            for one in host.title_requests.remaining(_user_id(principal))
+        ]
+
+    @router.get("/api/v1/requests/calendar", operation_id="listMyRequestDates")
+    def list_my_request_dates(
+        principal: RequestsOwn, host: RuntimeDep, start: dt.date, end: dt.date
+    ) -> list[RequestDateResponse]:
+        """The dates of the reader's requests inside an inclusive window."""
+
+        try:
+            entries = host.request_status.calendar(_user_id(principal), start, end)
+        except ValueError as error:
+            raise problem(error) from None
+        return [
+            RequestDateResponse(
+                **_title_fields(entry.request),
+                date=entry.on,
+                label=entry.label,
+                available=entry.available,
+            )
+            for entry in entries
+        ]
+
+    @router.get("/api/v1/requests", operation_id="listRequests")
+    def list_requests(_auth: RequestsView, host: RuntimeDep) -> list[ListedRequestResponse]:
+        """Everyone's requests, newest first."""
+
+        everyone = host.requests.everyone()
+        states = host.request_status.of([request for request, _ in everyone])
+        return [
+            ListedRequestResponse(
+                **_own_fields(request, states[request.id]),
+                username=username,
+                owner=None if request.target is None else request.target.owner,
+                key=None if request.target is None else request.target.key,
+            )
+            for request, username in everyone
+            if request.id in states
+        ]
+
+    @router.get("/api/v1/requests/defaults", operation_id="readRequestDefaults")
+    def read_request_defaults(
+        _auth: SettingsManage, host: RuntimeDep
+    ) -> list[RequestDefaultsResponse]:
+        return _defaults(host)
+
+    @router.put("/api/v1/requests/defaults", operation_id="updateRequestDefaults")
+    def update_request_defaults(
+        body: RequestDefaultsBody, _auth: SettingsManage, host: RuntimeDep
+    ) -> list[RequestDefaultsResponse]:
+        try:
+            host.writes.run(
+                lambda: host.title_requests.defaults.set(
+                    body.kind,
+                    root_folder_key=body.root_folder_key,
+                    profile_key=body.profile_key,
+                )
+            )
+        except (LookupError, ValueError) as error:
+            # An unknown media type, folder or profile is a mistake in the body.
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return _defaults(host)
+
+    return router

@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
-from solarr.discovery import DiscoveryService, KindBinding
+from solarr.discovery import DiscoveryService, FolderTaken, KindBinding
 from solarr.events import EventBus, TargetAdded
 from solarr.files import ItemFile
 from solarr.host import WriteCoordinator
@@ -29,6 +29,7 @@ from solarr.quality import (
     DEFAULT_PROFILE,
     QualityCatalog,
 )
+from solarr.scene_numbering import XemLocator, XemMapping
 from solarr.storage import (
     ItemFileStore,
     ItemMonitoringStore,
@@ -435,7 +436,10 @@ class _StubProviders:
     def __init__(self, answers: dict[tuple[str, str], MetadataResult]) -> None:
         self._answers = answers
 
-    def resolve_with_provider(self, lookup: MetadataLookup) -> tuple[str, MetadataResult | None]:
+    def resolve_with_provider(
+        self, lookup: MetadataLookup, *, answers: object = None
+    ) -> tuple[str, MetadataResult | None]:
+        del answers
         key = (lookup.identifier.namespace, lookup.identifier.value)
         return f"audible-{lookup.identifier.value.split(':', 1)[0]}", self._answers.get(key)
 
@@ -785,3 +789,127 @@ def test_an_authors_name_with_a_comma_stays_one_author(tmp_path: Path) -> None:
             assert stored.authors == (authors,)
     finally:
         engine.dispose()
+
+
+def _discovery(
+    engine: Engine,
+    service: LibraryWriteService,
+    writes: WriteCoordinator,
+    answer: MetadataResult,
+    kind: KindBinding,
+) -> DiscoveryService:
+    identifier = answer.identifiers[0]
+    providers = _StubProviders({(identifier.namespace, identifier.value): answer})
+    return DiscoveryService(
+        cast("Any", providers),
+        RootFolderService(RootFolderStore(engine), writes),
+        {answer.kind: kind},
+        service.held,
+        path_in_use=TargetDetailStore(engine).path_in_use,
+    )
+
+
+def test_place_uses_no_network(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    offline = False
+
+    class _Scene:
+        def fetch_mappings(self, tvdb_id: int | None) -> tuple[XemMapping, ...]:
+            assert not offline, "place asked TheXEM"
+            assert tvdb_id == 123
+            return (
+                XemMapping(
+                    tvdb=XemLocator(1, 1, 1),
+                    scene=XemLocator(2, 1, 10),
+                ),
+            )
+
+    writes = WriteCoordinator()
+    service = LibraryWriteService(engine, writes, scene_numbers=_Scene())
+    discovery = _discovery(
+        engine,
+        service,
+        writes,
+        _series(),
+        KindBinding("tv", service.add_series, prepare=service.prepare_series),
+    )
+
+    title = discovery.resolve("series", _series().identifiers[0])
+    offline = True
+    placed = writes.run(
+        lambda: discovery.place(title, root_folder_key="/media", profile_key=DEFAULT_PROFILE.key)
+    )
+
+    assert placed.created
+    assert title.metadata == _series()
+    assert LibraryStore(engine=engine).tv_record(placed.target).scene_numbers
+    again = discovery.place(title, root_folder_key="/media", profile_key=DEFAULT_PROFILE.key)
+    assert (again.target, again.created) == (placed.target, False)
+    engine.dispose()
+
+
+def test_a_taken_folder_is_refused_only_when_asked(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    writes = WriteCoordinator()
+    service = LibraryWriteService(engine, writes)
+
+    def place(tmdb: str, *, only_free_folder: bool, path: str | None = None) -> str:
+        answer = replace(_movie(), identifiers=(MetadataIdentifier("tmdb", tmdb),))
+        discovery = _discovery(
+            engine,
+            service,
+            writes,
+            answer,
+            KindBinding(
+                "movie",
+                service.add_movie,
+                disambiguated_folders=lambda _metadata: ("Alternate",),
+            ),
+        )
+        placed = discovery.place(
+            discovery.resolve("movie", answer.identifiers[0]),
+            root_folder_key="/media",
+            profile_key=DEFAULT_PROFILE.key,
+            path=path,
+            only_free_folder=only_free_folder,
+        )
+        details = TargetDetailStore(engine).get(placed.target)
+        assert details is not None and details.path is not None
+        return details.path
+
+    assert place("1", only_free_folder=True) == "/media/Blade Runner (1982)"
+    assert place("2", only_free_folder=True) == "/media/Alternate"
+    with pytest.raises(FolderTaken, match="/media/Alternate"):
+        place("3", only_free_folder=True)
+    with pytest.raises(FolderTaken, match="/media/Blade Runner"):
+        place("4", only_free_folder=True, path="/media/Blade Runner (1982)")
+    assert len(LibraryStore(engine=engine).movie_records("movie")) == 2
+    # An ordinary add files it there all the same.
+    assert place("3", only_free_folder=False) == "/media/Alternate"
+    engine.dispose()
+
+
+def test_place_does_not_ask_again_after_an_outage(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    asked: list[int | None] = []
+
+    class _Scene:
+        def fetch_mappings(self, tvdb_id: int | None) -> None:
+            asked.append(tvdb_id)
+
+    writes = WriteCoordinator()
+    service = LibraryWriteService(engine, writes, scene_numbers=_Scene())
+    discovery = _discovery(
+        engine,
+        service,
+        writes,
+        _series(),
+        KindBinding("tv", service.add_series, prepare=service.prepare_series),
+    )
+
+    title = discovery.resolve("series", _series().identifiers[0])
+    placed = discovery.place(title, root_folder_key="/media", profile_key=DEFAULT_PROFILE.key)
+
+    assert asked == [123]
+    assert LibraryStore(engine=engine).tv_record(placed.target).scene_numbers == ()
+    engine.dispose()
