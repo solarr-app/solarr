@@ -1,0 +1,289 @@
+"""Native API models for sessions, preferences, and users."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
+
+from solarr.accounts.preferences import (
+    HOST_WORD_PATTERN,
+    MAX_ADD_KINDS,
+    MAX_CHOICE_LENGTH,
+    AgendaDays,
+    CalendarView,
+    CleanupPresetChoice,
+    CleanupSort,
+    CleanupStatusChoice,
+    DateStyle,
+    HourCycle,
+    LibraryFieldId,
+    LibraryLayout,
+    LongDateStyle,
+    MutableNotice,
+    PageSize,
+    PosterSize,
+    SortDirection,
+    StartPage,
+    Weekday,
+)
+from solarr.accounts.service import (
+    Permission,
+    Role,
+)
+
+
+class SessionUserResponse(BaseModel):
+    id: int
+    username: str
+    role: Role
+
+
+class TableViewResponse(BaseModel):
+    #: The shown columns after the title, in order; null is the built-in set.
+    columns: list[LibraryFieldId] | None
+
+
+class ListViewResponse(BaseModel):
+    #: The facts under each title, in order; null is the built-in set.
+    facts: list[LibraryFieldId] | None
+
+
+class PosterViewResponse(BaseModel):
+    facts: list[LibraryFieldId] | None
+    size: PosterSize | None
+
+
+class LibraryViewsResponse(BaseModel):
+    """Each Library layout's view options."""
+
+    table: TableViewResponse
+    list: ListViewResponse
+    poster: PosterViewResponse
+
+
+class LibraryPreferencesResponse(BaseModel):
+    default_layout: LibraryLayout | None
+    views: LibraryViewsResponse
+
+
+#: A media kind, acquisition state or history event, as a page remembers it.
+HostWord = Annotated[str, StringConstraints(pattern=HOST_WORD_PATTERN)]
+
+
+AddChoice = Annotated[str, StringConstraints(min_length=1, max_length=MAX_CHOICE_LENGTH)]
+
+
+def _not_a_flag(value: object) -> object:
+    # JSON's true equals 1, which a numeric Literal would otherwise take as Monday.
+    if isinstance(value, bool):
+        raise ValueError("a day of the week is a number, not true or false")  # noqa: TRY004 - pydantic answers ValueError as a 422; TypeError would be a 500
+    return value
+
+
+FirstWeekday = Annotated[Weekday, BeforeValidator(_not_a_flag)]
+
+
+# Each page's remembered arrangement and filters (ADR-0068). One model per page
+# serves as the answer, the whole document and a merge patch: every key is
+# optional and null is "not remembered".
+
+
+class LibraryPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sort: LibraryFieldId | None = None
+    descending: bool | None = None
+    kind: HostWord | None = None
+    monitored: bool | None = None
+    missing_only: bool | None = None
+    cutoff_unmet: bool | None = None
+
+
+class CalendarPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    view: CalendarView | None = None
+    kind: HostWord | None = None
+    monitored: bool | None = None
+    days: AgendaDays | None = None
+
+
+class QueuePageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: HostWord | None = None
+    page_size: PageSize | None = None
+
+
+class HistoryPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: HostWord | None = None
+    page_size: PageSize | None = None
+
+
+class BlocklistPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    page_size: PageSize | None = None
+
+
+class WantedPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: HostWord | None = None
+    missing_only: bool | None = None
+    cutoff_unmet: bool | None = None
+    page_size: PageSize | None = None
+
+
+class CleanupPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    preset: CleanupPresetChoice | None = None
+    status: CleanupStatusChoice | None = None
+    sort: CleanupSort | None = None
+    direction: SortDirection | None = None
+    page_size: PageSize | None = None
+
+
+class AddChoicesModel(BaseModel):
+    """What the last title of one media kind was added with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    root_folder: AddChoice | None = None
+    profile: AddChoice | None = None
+    monitor: HostWord | None = None
+    minimum_availability: HostWord | None = None
+    search: bool | None = None
+
+
+def _host_word_keys(value: dict[str, AddChoicesModel]) -> dict[str, AddChoicesModel]:
+    if any(re.match(HOST_WORD_PATTERN, kind) is None for kind in value):
+        raise ValueError("a media kind is a lower-case word")
+    return value
+
+
+# Keys checked here rather than typed: a pattern on them makes the generated
+# clients lose the values' type.
+KindChoices = Annotated[
+    dict[str, AddChoicesModel], Field(max_length=MAX_ADD_KINDS), AfterValidator(_host_word_keys)
+]
+
+
+class AddPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: By media kind.
+    kinds: KindChoices | None = None
+
+
+class PageViewsModel(BaseModel):
+    """What each page reopens with (ADR-0068)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    library: LibraryPageViewModel | None = None
+    calendar: CalendarPageViewModel | None = None
+    queue: QueuePageViewModel | None = None
+    history: HistoryPageViewModel | None = None
+    blocklist: BlocklistPageViewModel | None = None
+    wanted: WantedPageViewModel | None = None
+    cleanup: CleanupPageViewModel | None = None
+    add: AddPageViewModel | None = None
+
+
+class ShellPreferencesModel(BaseModel):
+    """Choices about the application frame rather than one page."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_page: StartPage | None = None
+
+
+class DisplayPreferencesModel(BaseModel):
+    """How dates and weeks are drawn everywhere."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    first_day_of_week: FirstWeekday | None = None
+    date_style: DateStyle | None = None
+    long_date_style: LongDateStyle | None = None
+    hour_cycle: HourCycle | None = None
+    relative_dates: bool | None = None
+
+
+class NoticePreferencesResponse(BaseModel):
+    """Routine activity notices the reader silenced; failures always show."""
+
+    muted: list[MutableNotice]
+
+
+class InterfacePreferencesResponse(BaseModel):
+    """The signed-in account's interface preferences document (ADR-0062).
+
+    A null value is "not chosen": the client uses its built-in default.
+    """
+
+    version: Literal[1]
+    library: LibraryPreferencesResponse
+    notices: NoticePreferencesResponse
+    pages: PageViewsModel
+    shell: ShellPreferencesModel
+    display: DisplayPreferencesModel
+
+
+class SessionResponse(BaseModel):
+    """Who this caller is to the host; answered to signed-out callers too.
+
+    ``setup_required`` is true while the host has no account, which is what
+    sends every page to creating the first administrator (ADR-0066).
+    ``preferences`` is the signed-in account's own document, answered with the
+    session so the first page drawn already knows the reader's defaults; null
+    for any principal that is not an account.
+    """
+
+    authenticated: bool
+    setup_required: bool
+    principal: Literal["user", "api_key"] | None
+    user: SessionUserResponse | None
+    permissions: list[Permission]
+    preferences: InterfacePreferencesResponse | None
+    #: For ``requests.view``: an account is a requester or a request exists, so
+    #: there is a list of requests to offer. False for everybody else.
+    shows_requests: bool
+    #: Whether requests are switched on for this host; false when signed out.
+    requests_enabled: bool
+
+
+class RequestAllowanceResponse(BaseModel):
+    kind: str
+    allowed: bool
+    weekly_limit: int | None
+
+
+class UserResponse(BaseModel):
+    id: int
+    username: str
+    role: Role
+    created_at: datetime
+    updated_at: datetime
+    #: The allowances for the media types that are on: a requester's, or what a
+    #: former requester kept, which is not in use. Null if it never was one.
+    requests: list[RequestAllowanceResponse] | None
+
+
+class RemovedUserResponse(BaseModel):
+    id: int
+    removed: bool
