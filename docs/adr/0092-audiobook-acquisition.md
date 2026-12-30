@@ -26,6 +26,11 @@ the name; the name is never split into fields first. A release found without a
 search is a book's when the name states its ASIN, or its title and an author.
 A release found by searching for a book must state that book's title or ASIN.
 
+A number in a title or in the book's own series position may be written in
+digits, Roman numerals or English words, with or without "book" before it. A
+title that fits only this way loses to another book whose title, with its series
+position, fits as well.
+
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another
   narrator, another language, a running time outside the limits of "What counts
