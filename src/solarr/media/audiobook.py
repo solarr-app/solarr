@@ -139,8 +139,7 @@ def _search_text(title: str, author: str) -> str:
 
     An indexer that wants every word finds little for a name sent twice, and
     many index neither ``Orwell's`` nor its ``s`` as ``Orwell``, so the
-    possessive goes with the name: ``George Orwell 1984``. Readarr's
-    ``SplitBookTitle`` removes the name only from ``Author: Title``.
+    possessive goes with the name: ``George Orwell 1984``.
     """
 
     main = _main_title(title) or title
