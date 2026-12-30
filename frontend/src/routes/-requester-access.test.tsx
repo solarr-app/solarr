@@ -433,3 +433,81 @@ test('a viewer has no /requests page', async () => {
   await notFound()
   expect(state.asked).not.toContain('/api/v1/requests')
 })
+
+const signedOut = {
+  authenticated: false,
+  permissions: [],
+  preferences: null,
+  principal: null,
+  setup_required: false,
+  shows_requests: false,
+  user: null,
+}
+
+/** Signs in at `/login?redirect=…` to the given account and says where that lands. */
+async function signInTo(account: Account, redirect: string) {
+  let signedIn = false
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname !== '/api/v1/session') return Promise.resolve(Response.json([]))
+      if (request.method === 'POST') signedIn = true
+      return Promise.resolve(Response.json(signedIn ? sessionBody(account) : signedOut))
+    }),
+  )
+  const router = open(`/login?redirect=${encodeURIComponent(redirect)}`)
+  await userEvent.type(await screen.findByLabelText(/Username/), 'kid')
+  await userEvent.type(screen.getByLabelText(/Password/), 'password')
+  await userEvent.click(screen.getByRole('button', { name: /Sign in/ }))
+  await waitFor(() => expect(router.state.location.pathname).not.toBe('/login'))
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  return router.state.location.pathname
+}
+
+test.each([
+  // A viewer made a Requester is not sent back to a page now closed.
+  [requester, '/library', '/requests'],
+  [requester, '/library/movie/held?view=table', '/requests'],
+  [requester, '/settings/users', '/requests'],
+  [requester, '/requests/movie/tmdb/1', '/requests/movie/tmdb/1'],
+  [requester, '/calendar', '/calendar'],
+  [admin, '/settings/users', '/settings/users'],
+])('signing in as %o to %s ends on %s', async (account, target, landing) => {
+  expect(await signInTo(account, target)).toBe(landing)
+})
+
+test.each([
+  [requester, '/library', '/requests'],
+  [requester, '/calendar', '/calendar'],
+  [viewer, '/settings/users', '/settings/users'],
+])('%o already signed in, sent to login with %s, lands on %s', async (account, target, landing) => {
+  host(account)
+  const router = open(`/login?redirect=${encodeURIComponent(target)}`)
+  await waitFor(() => expect(router.state.location.pathname).toBe(landing))
+})
+
+test.each([
+  [requester, '/requests'],
+  // Its start page, as before.
+  [viewer, '/queue'],
+])('with the host down, / waits, then sends %o to %s', async (account, landing) => {
+  let down = true
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      if (down) return Promise.reject(new TypeError('Failed to fetch'))
+      const { pathname } = new URL(request.url)
+      return Promise.resolve(
+        Response.json(pathname === '/api/v1/session' ? sessionBody(account) : []),
+      )
+    }),
+  )
+  const router = open('/')
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  expect(router.state.location.pathname).toBe('/')
+
+  down = false
+  await userEvent.click(retry)
+  await waitFor(() => expect(router.state.location.pathname).toBe(landing))
+})

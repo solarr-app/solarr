@@ -8,19 +8,24 @@ import { routeTree } from './routeTree.gen'
 import { deploymentBasePath } from './api/deployment'
 import { createQueryClient } from './api/query-client'
 import { sessionKey, type Permission, type Session } from './api/queries'
-import { closeToRequesters } from './routing/requester-access'
+import { closeToRequesters, landingFor } from './routing/requester-access'
 import { scrollRestorationKey } from './routing/library-return'
 import { pageScrollSelector } from './shell/app-shell'
 
 export type RouterContext = {
   queryClient: QueryClient
+  /** Where signing in leads this reader; see `landingFor`. */
+  landing: (session: Session, target: string) => string
 }
 
 export function getRouter() {
   const queryClient = createQueryClient()
   const router = createRouter({
     basepath: deploymentBasePath(),
-    context: { queryClient },
+    context: {
+      landing: (session: Session, target: string): string => landingFor(router, session, target),
+      queryClient,
+    },
     defaultNotFoundComponent: NotFoundPage,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,

@@ -1,6 +1,8 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { useEffect } from 'react'
 
-import { isRequester, sessionKey, type Session, type StartPage } from '../api/queries'
+import { isRequester, sessionKey, sessionQuery, type Session, type StartPage } from '../api/queries'
 import { isLocaleTag, type LocaleTag } from '../i18n/locales'
 import { librarySearchDefaults } from '../routing/state'
 
@@ -29,12 +31,14 @@ export const Route = createFileRoute('/')({
   },
   staticData: { requester: true },
   beforeLoad: ({ context, search }) => {
-    // The root gate has already read the session.
-    const session = context?.queryClient.getQueryData<Session>(sessionKey)
-    if (session !== undefined && isRequester(session)) {
+    // The root gate has already read the session, unless the host was silent.
+    // Whose start page this is cannot be told then, so nobody is sent anywhere.
+    const session = context.queryClient.getQueryData<Session>(sessionKey)
+    if (session === undefined) return
+    if (isRequester(session)) {
       throw redirect({ href: `/requests${localeQuery(search.locale)}`, replace: true })
     }
-    const start = session?.preferences?.startPage ?? 'library'
+    const start = session.preferences?.startPage ?? 'library'
     if (start === 'library') {
       throw redirect({
         replace: true,
@@ -45,4 +49,15 @@ export const Route = createFileRoute('/')({
     // Every other start page asks no question of its URL but the locale.
     throw redirect({ href: `${startPaths[start]}${localeQuery(search.locale)}`, replace: true })
   },
+  component: Waiting,
 })
+
+/** Stands while the session is unknown, and runs the route again once it answers. */
+function Waiting() {
+  const known = useQuery(sessionQuery()).data !== undefined
+  const router = useRouter()
+  useEffect(() => {
+    if (known) void router.invalidate()
+  }, [known, router])
+  return null
+}

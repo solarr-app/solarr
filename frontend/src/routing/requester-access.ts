@@ -32,6 +32,16 @@ export function isClosedTo(session: Session, matches: Matched): boolean {
   )
 }
 
+/**
+ * Where signing in leads: the address asked for, or the start page where that is
+ * a page a Requester may not open, as after being made one.
+ */
+export function landingFor(router: AnyRouter, session: Session, target: string): string {
+  if (!isRequester(session)) return target
+  const { pathname } = new URL(target, 'http://solarr.invalid')
+  return isClosedTo(session, router.matchRoutes(pathname, {})) ? '/' : target
+}
+
 /** What the check reads of a `beforeLoad`'s argument. */
 type Loading = { matches: Matched; context: RouterContext }
 

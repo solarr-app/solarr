@@ -66,7 +66,8 @@ async function thrownBy(run: () => unknown): Promise<unknown> {
 test('the root address, old bookmarks included, is answered by the library', async () => {
   const beforeLoad = IndexRoute.options.beforeLoad
   if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
-  const thrown = await thrownBy(() => beforeLoad({} as never))
+  const context = { queryClient: { getQueryData: () => sessionFor('viewer') } }
+  const thrown = await thrownBy(() => beforeLoad({ context, search: {} } as never))
   expect(isRedirect(thrown)).toBe(true)
   // Replace, so Back from the library does not bounce through the redirect.
   expect(thrown).toMatchObject({ options: { replace: true, to: '/library' } })
@@ -91,7 +92,8 @@ test('a shared pseudo-locale link to the root keeps its locale in the library', 
     throw new Error('the root route neither validates nor redirects')
   }
   const search = validateSearch({ locale: 'en-XA' })
-  const thrown = await thrownBy(() => beforeLoad({ search } as never))
+  const context = { queryClient: { getQueryData: () => sessionFor('viewer') } }
+  const thrown = await thrownBy(() => beforeLoad({ context, search } as never))
   expect(thrown).toMatchObject({ options: { search: { locale: 'en-XA' }, to: '/library' } })
   // An unknown locale is not carried along.
   expect(validateSearch({ locale: 'xx-YY' })).toEqual({})
@@ -115,7 +117,11 @@ test.each([
 ])('a signed-in reader sent to login with %s lands on %s', async (target, landing) => {
   const beforeLoad = LoginRoute.options.beforeLoad
   if (beforeLoad === undefined) throw new Error('the login route redirects nowhere')
-  const context = { queryClient: { ensureQueryData: () => Promise.resolve(sessionFor('viewer')) } }
+  const context = {
+    // A viewer is led where the address says; `landingFor` owns the other case.
+    landing: (_session: unknown, address: string) => address,
+    queryClient: { ensureQueryData: () => Promise.resolve(sessionFor('viewer')) },
+  }
   const thrown = await thrownBy(() =>
     beforeLoad({ context, search: { redirect: target } } as never),
   )
