@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Amended: 2026-12-29, a recording's production is derived (section 1)
+- Amended by: [ADR-0096](0096-application-package-layout.md), which moves
+  `media_types.py` into `library/`
 - Date: 2026-12-27
 - Scope: audiobook identity (`LibraryTarget` / `MediaItem`), edition matching policy,
   and first-party `MediaTypeRegistry` boundary
