@@ -7647,7 +7647,7 @@ export const messageDescriptors = {
   }),
   'requests.search.back': defineMessage({
     id: 'requests.search.back',
-    message: 'Back to my requests',
+    message: 'Back to discovery',
   }),
   'requests.search.count': defineMessage({
     id: 'requests.search.count',
@@ -7897,6 +7897,146 @@ export const messageDescriptors = {
   'requests.trailer.openExternal': defineMessage({
     id: 'requests.trailer.openExternal',
     message: 'Open on YouTube',
+  }),
+  'requests.discover.title': defineMessage({
+    id: 'requests.discover.title',
+    message: 'Discover',
+  }),
+  'requests.kind.all': defineMessage({
+    id: 'requests.kind.all',
+    message: 'All',
+  }),
+  'requests.notSetUp.none': defineMessage({
+    id: 'requests.notSetUp.none',
+    message: 'Requests are not set up yet. Ask your admin.',
+  }),
+  'requests.quota.kind': defineMessage({
+    id: 'requests.quota.kind',
+    message: '{kind} {left}/{limit}',
+  }),
+  'requests.quota.week': defineMessage({
+    id: 'requests.quota.week',
+    message: 'left',
+  }),
+  'requests.mine.button': defineMessage({
+    id: 'requests.mine.button',
+    message: 'My requests · {count}',
+  }),
+  'requests.mine.full': defineMessage({
+    id: 'requests.mine.full',
+    message: 'Show full list',
+  }),
+  'requests.mine.short': defineMessage({
+    id: 'requests.mine.short',
+    message: 'Show short list',
+  }),
+  'requests.feed.label': defineMessage({
+    id: 'requests.feed.label',
+    message: 'Feed',
+  }),
+  'requests.feed.trending': defineMessage({
+    id: 'requests.feed.trending',
+    message: 'Trending',
+  }),
+  'requests.feed.popular': defineMessage({
+    id: 'requests.feed.popular',
+    message: 'Popular',
+  }),
+  'requests.feed.upcoming': defineMessage({
+    id: 'requests.feed.upcoming',
+    message: 'Coming soon',
+  }),
+  'requests.feed.top_rated': defineMessage({
+    id: 'requests.feed.top_rated',
+    message: 'Top rated',
+  }),
+  'requests.feed.pending': defineMessage({
+    id: 'requests.feed.pending',
+    message: 'titles',
+  }),
+  'requests.feed.loadMore': defineMessage({
+    id: 'requests.feed.loadMore',
+    message: 'Load more',
+  }),
+  'requests.feed.end': defineMessage({
+    id: 'requests.feed.end',
+    message: 'That is everything in this list.',
+  }),
+  'requests.feed.empty': defineMessage({
+    id: 'requests.feed.empty',
+    message: 'Nothing here right now.',
+  }),
+  'requests.feed.hideAvailable': defineMessage({
+    id: 'requests.feed.hideAvailable',
+    message: 'Hide available',
+  }),
+  'requests.feed.allHidden': defineMessage({
+    id: 'requests.feed.allHidden',
+    message: 'Everything loaded so far is already available.',
+  }),
+  'requests.search.allHidden': defineMessage({
+    id: 'requests.search.allHidden',
+    message: 'Every result is already available.',
+  }),
+  'requests.feed.showAvailable': defineMessage({
+    id: 'requests.feed.showAvailable',
+    message: 'Show available titles',
+  }),
+  'requests.feed.searchOnly': defineMessage({
+    id: 'requests.feed.searchOnly',
+    message: 'Search to find a title',
+  }),
+  'requests.feed.searchOnly.detail': defineMessage({
+    id: 'requests.feed.searchOnly.detail',
+    message: 'There is no list to browse here.',
+  }),
+  'requests.feed.unsupported': defineMessage({
+    id: 'requests.feed.unsupported',
+    message: '{kinds} can only be searched.',
+  }),
+  'requests.feed.unavailable': defineMessage({
+    id: 'requests.feed.unavailable',
+    message: '{kinds} did not load.',
+  }),
+  'requests.feed.swipeHint': defineMessage({
+    id: 'requests.feed.swipeHint',
+    message: 'Swipe left for {feed}',
+  }),
+  'requests.filters.title': defineMessage({
+    id: 'requests.filters.title',
+    message: 'Filters',
+  }),
+  'requests.filters.active': defineMessage({
+    id: 'requests.filters.active',
+    message: 'active',
+  }),
+  'requests.filters.done': defineMessage({
+    id: 'requests.filters.done',
+    message: 'Done',
+  }),
+  'requests.spotlight.title': defineMessage({
+    id: 'requests.spotlight.title',
+    message: 'Spotlight',
+  }),
+  'requests.spotlight.inspect': defineMessage({
+    id: 'requests.spotlight.inspect',
+    message: 'Inspect & request',
+  }),
+  'requests.spotlight.previous': defineMessage({
+    id: 'requests.spotlight.previous',
+    message: 'Previous',
+  }),
+  'requests.spotlight.next': defineMessage({
+    id: 'requests.spotlight.next',
+    message: 'Next',
+  }),
+  'requests.spotlight.show': defineMessage({
+    id: 'requests.spotlight.show',
+    message: 'Show {title}',
+  }),
+  'requests.inspect.noParts': defineMessage({
+    id: 'requests.inspect.noParts',
+    message: 'No seasons to request yet.',
   }),
   'requests.calendar.notAvailable': defineMessage({
     id: 'requests.calendar.notAvailable',

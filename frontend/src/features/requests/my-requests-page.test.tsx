@@ -3,25 +3,20 @@ import { useLocation } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
+import { narrowDataQuery, wideLayoutQuery } from '../../design/use-media-query'
+import { expectNoAccessibilityViolations } from '../../test/axe'
+import { setMedia } from '../../test/media'
 import { renderApp, sessionFor } from '../../test/render'
 import { MyRequestsPage } from './my-requests-page'
 
-type HostHandler = (url: URL, init?: RequestInit) => Response | Promise<Response>
+type Wire = Readonly<Record<string, unknown>>
+type Answer = (url: URL) => unknown
 
-function stubHost(handler: HostHandler) {
-  const calls: string[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((request: Request) => {
-      const url = new URL(request.url)
-      calls.push(`${request.method} ${url.pathname}${url.search}`)
-      return Promise.resolve(handler(url))
-    }),
-  )
-  return { calls }
-}
+const movies = { kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }
+const series = { kind: 'series', left: 1, set_up: true, weekly_limit: 3 }
+const audiobooks = { kind: 'audiobook', left: null, set_up: true, weekly_limit: null }
 
-function ownRequestWire(overrides: Readonly<Record<string, unknown>> = {}) {
+function ownRequestWire(overrides: Wire = {}) {
   return {
     expected: null,
     files: 1,
@@ -41,304 +36,61 @@ function ownRequestWire(overrides: Readonly<Record<string, unknown>> = {}) {
   }
 }
 
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-  Object.defineProperty(document, 'visibilityState', {
-    configurable: true,
-    value: 'visible',
-  })
-  fireEvent(document, new Event('visibilitychange'))
-})
+function candidate(title: string, overrides: Wire = {}) {
+  return {
+    abridged: null,
+    authors: [],
+    has_backdrop: false,
+    has_poster: false,
+    holding: null,
+    kind: 'movie',
+    namespace: 'tmdb',
+    narrators: [],
+    original_title: title,
+    overview: '',
+    rating: null,
+    request_status: null,
+    title,
+    value: title,
+    year: 2021,
+    ...overrides,
+  }
+}
 
-test('shows allowed media types only, what is left (singular and plural), and the list with status', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      return Response.json([
-        { kind: 'movie', left: 3, set_up: true, weekly_limit: 5 },
-        { kind: 'series', left: 1, set_up: true, weekly_limit: 1 },
-      ])
-    }
-    if (url.pathname === '/api/v1/requests/mine') {
-      return Response.json([
-        ownRequestWire({ id: 1, status: 'available', title: 'Dune: Part Two', year: 2024 }),
-        ownRequestWire({
-          files: 6,
-          id: 2,
-          items: 10,
-          kind: 'series',
-          namespace: 'tvdb',
-          part: 'season:2',
-          part_label: 'Season 2',
-          status: 'downloading',
-          title: 'Severance',
-          value: '371980',
-          year: 2022,
-        }),
-      ])
-    }
-    return Response.json({ detail: 'unexpected' }, { status: 404 })
-  })
+const held = (status: string, soFar = false) => ({ files: 1, items: 2, so_far: soFar, status })
 
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+function feedPage(items: readonly unknown[], overrides: Wire = {}) {
+  return { has_more: false, items, unavailable_kinds: [], unsupported_kinds: [], ...overrides }
+}
 
-  // Allowed types only: Movies and TV, not Audiobooks.
-  expect(await screen.findByRole('radio', { name: 'Movies' })).toBeInTheDocument()
-  expect(screen.getByRole('radio', { name: 'TV' })).toBeInTheDocument()
-  expect(screen.queryByRole('radio', { name: 'Audiobooks' })).not.toBeInTheDocument()
-
-  expect(screen.getByText('3 of 5 movies left this week')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Dune: Part Two (2024)' })).toHaveAttribute(
-    'href',
-    '/requests/movie/tmdb/693134',
+/** A host whose reads answer as told; what is left out is empty. A `Response` is sent as it is. */
+function stubHost(
+  answers: Readonly<
+    Partial<Record<'discover' | 'mine' | 'remaining' | 'search' | 'title', Answer>>
+  >,
+) {
+  const calls: string[] = []
+  const reads: Readonly<Record<string, readonly [Answer | undefined, unknown]>> = {
+    '/api/v1/requests/discover': [answers.discover, feedPage([])],
+    '/api/v1/requests/mine': [answers.mine, []],
+    '/api/v1/requests/remaining': [answers.remaining, [movies]],
+    '/api/v1/requests/search': [answers.search, []],
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      calls.push(`${request.method} ${url.pathname}${url.search}`)
+      const [answer, otherwise] = reads[url.pathname] ?? [
+        answers.title,
+        Response.json({ detail: 'no such title' }, { status: 404 }),
+      ]
+      const body = await (answer === undefined ? otherwise : answer(url))
+      return body instanceof Response ? body.clone() : Response.json(body)
+    }),
   )
-  expect(screen.getByText('Available')).toBeInTheDocument()
-  expect(screen.getByText('Downloading')).toBeInTheDocument()
-  expect(screen.getByText('6 of 10 episodes')).toBeInTheDocument()
-
-  // Switch to TV: singular season limit.
-  await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
-  expect(screen.getByText('1 of 1 season left this week')).toBeInTheDocument()
-})
-
-test('shows No weekly limit when an allowed media type has no limit', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      return Response.json([{ kind: 'audiobook', left: null, set_up: true, weekly_limit: null }])
-    }
-    if (url.pathname === '/api/v1/requests/mine') return Response.json([])
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-  expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
-})
-
-test('a failure reading remaining requests shows an error state with retry and keeps the list usable', async () => {
-  let failRemaining = true
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      if (failRemaining) {
-        return Response.json({ detail: 'internal stack trace' }, { status: 500 })
-      }
-      return Response.json([{ kind: 'movie', left: 4, set_up: true, weekly_limit: 5 }])
-    }
-    if (url.pathname === '/api/v1/requests/mine') {
-      return Response.json([ownRequestWire({ title: 'Still Usable', year: 2024 })])
-    }
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-
-  const alert = await screen.findByRole('alert')
-  expect(alert).toBeInTheDocument()
-  expect(screen.queryByText(/internal stack trace/i)).not.toBeInTheDocument()
-  // The list remains usable below the error.
-  expect(screen.getByRole('link', { name: 'Still Usable (2024)' })).toBeInTheDocument()
-
-  // Retrying recovers the search bar and remaining count.
-  failRemaining = false
-  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
-  expect(await screen.findByText('4 of 5 movies left this week')).toBeInTheDocument()
-})
-
-test('a media type not set up shows the fixed message in place of its search', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      return Response.json([
-        { kind: 'movie', left: 5, set_up: false, weekly_limit: 5 },
-        { kind: 'series', left: 3, set_up: true, weekly_limit: 3 },
-      ])
-    }
-    if (url.pathname === '/api/v1/requests/mine') {
-      return Response.json([ownRequestWire()])
-    }
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-
-  expect(
-    await screen.findByText('Movie requests are not set up yet. Ask your admin.'),
-  ).toBeInTheDocument()
-  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
-  // The list is still shown.
-  expect(screen.getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
-
-  // Switching to a set-up type shows search again.
-  await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
-  expect(screen.getByRole('searchbox')).toBeInTheDocument()
-})
-
-test('no allowed media types shows the list only with the notice', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') return Response.json([])
-    if (url.pathname === '/api/v1/requests/mine') return Response.json([ownRequestWire()])
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-
-  expect(
-    await screen.findByText('Your admin has not switched on any requests for you.'),
-  ).toBeInTheDocument()
-  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
-})
-
-test('search results replace the list, show availability marks, and clear back to the list', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      return Response.json([{ kind: 'movie', left: 4, set_up: true, weekly_limit: 5 }])
-    }
-    if (url.pathname === '/api/v1/requests/mine') {
-      return Response.json([ownRequestWire({ title: 'Existing Request', year: 2020 })])
-    }
-    if (url.pathname === '/api/v1/requests/search') {
-      return Response.json([
-        {
-          abridged: null,
-          authors: [],
-          has_poster: true,
-          holding: { files: 1, items: 1, so_far: false, status: 'available' },
-          kind: 'movie',
-          namespace: 'tmdb',
-          narrators: [],
-          original_title: 'Arrival',
-          overview: 'Linguist meets visitors.',
-          title: 'Arrival',
-          value: '329865',
-          year: 2016,
-        },
-        {
-          abridged: null,
-          authors: [],
-          has_poster: false,
-          holding: { files: 3, items: 6, so_far: true, status: 'available' },
-          kind: 'movie',
-          namespace: 'tmdb',
-          narrators: [],
-          original_title: 'Ongoing',
-          overview: '',
-          title: 'Ongoing',
-          value: '2',
-          year: 2025,
-        },
-        {
-          abridged: null,
-          authors: [],
-          has_poster: false,
-          holding: { files: 2, items: 4, so_far: false, status: 'partly_available' },
-          kind: 'movie',
-          namespace: 'tmdb',
-          narrators: [],
-          original_title: 'Partial',
-          overview: '',
-          title: 'Partial',
-          value: '3',
-          year: null,
-        },
-      ])
-    }
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-  expect(await screen.findByText('Existing Request (2020)')).toBeInTheDocument()
-
-  await userEvent.type(screen.getByRole('searchbox'), 'Arrival')
-  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
-
-  const results = await screen.findByTestId('request-search-results')
-  expect(within(results).getByRole('link', { name: 'Arrival (2016)' })).toHaveAttribute(
-    'href',
-    '/requests/movie/tmdb/329865',
-  )
-  expect(within(results).getByText('Available')).toBeInTheDocument()
-  expect(within(results).getByText('Available so far')).toBeInTheDocument()
-  expect(within(results).getByText('Partly available')).toBeInTheDocument()
-  // The list is replaced while a term is entered.
-  expect(screen.queryByText('Existing Request (2020)')).not.toBeInTheDocument()
-
-  // Clearing returns to the list.
-  await userEvent.clear(screen.getByRole('searchbox'))
-  expect(await screen.findByText('Existing Request (2020)')).toBeInTheDocument()
-})
-
-test('an unavailable metadata source shows a fixed message and leaves the list usable', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      return Response.json([{ kind: 'movie', left: 5, set_up: true, weekly_limit: 5 }])
-    }
-    if (url.pathname === '/api/v1/requests/mine') {
-      return Response.json([ownRequestWire({ title: 'My Film', year: 2024 })])
-    }
-    if (url.pathname === '/api/v1/requests/search') {
-      return Response.json(
-        { detail: { code: 'source_unavailable', message: 'secret tmdb api key failed' } },
-        { status: 503 },
-      )
-    }
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-  expect(await screen.findByText('My Film (2024)')).toBeInTheDocument()
-
-  await userEvent.type(screen.getByRole('searchbox'), 'Dune')
-  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
-
-  expect(
-    await screen.findByText('The metadata source is unavailable right now. Try again later.'),
-  ).toBeInTheDocument()
-  expect(screen.queryByText(/secret tmdb/i)).not.toBeInTheDocument()
-
-  // Returning to the list works immediately.
-  await userEvent.click(screen.getByRole('button', { name: 'Back to my requests' }))
-  expect(await screen.findByText('My Film (2024)')).toBeInTheDocument()
-})
-
-test('polls every 15 seconds while visible and does not poll in a hidden tab', async () => {
-  vi.useFakeTimers()
-  const host = stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') {
-      return Response.json([{ kind: 'movie', left: 5, set_up: true, weekly_limit: 5 }])
-    }
-    if (url.pathname === '/api/v1/requests/mine') {
-      return Response.json([ownRequestWire()])
-    }
-    return Response.json([], { status: 404 })
-  })
-
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(100)
-  })
-  const initialMine = host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
-  expect(initialMine).toBe(1)
-
-  // Visible: polls after 15 seconds.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(15_000)
-  })
-  const afterOneTick = host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
-  expect(afterOneTick).toBe(2)
-
-  // Hidden tab: no polling.
-  Object.defineProperty(document, 'visibilityState', {
-    configurable: true,
-    value: 'hidden',
-  })
-  fireEvent(document, new Event('visibilitychange'))
-
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(45_000)
-  })
-  const afterHidden = host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
-  expect(afterHidden).toBe(afterOneTick)
-})
+  return { calls, discovers: () => calls.filter((call) => call.includes('/requests/discover')) }
+}
 
 /** The address the page stands on, which its search writes. */
 function Address() {
@@ -346,36 +98,471 @@ function Address() {
 }
 const address = () => decodeURIComponent(screen.getByTestId('address').textContent ?? '')
 
-const movies = { kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }
-const series = { kind: 'series', left: 3, set_up: true, weekly_limit: 3 }
-
-function candidate(title: string, kind = 'movie') {
-  return {
-    abridged: null,
-    authors: [],
-    has_poster: false,
-    holding: null,
-    kind,
-    namespace: 'tmdb',
-    narrators: [],
-    original_title: title,
-    overview: '',
-    title,
-    value: '1',
-    year: 2021,
-  }
+function open(initialPath = '/requests') {
+  return renderApp(
+    <>
+      <MyRequestsPage />
+      <Address />
+    </>,
+    { initialPath, session: sessionFor('requester') },
+  )
 }
+
+const grid = () => screen.findByTestId('discovery-grid')
+const cardTitles = (within_: HTMLElement) =>
+  within(within_)
+    .queryAllByRole('button')
+    .map((card) => card.querySelector('.line-clamp-2')?.textContent)
+const showMine = async () =>
+  userEvent.click(await screen.findByRole('button', { name: /^My requests/ }))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+  fireEvent(document, new Event('visibilitychange'))
+})
+
+test('offers allowed media types only, with what is left of each, or of the one chosen', async () => {
+  stubHost({ remaining: () => [movies, series, audiobooks] })
+  open()
+
+  expect(await screen.findByRole('radio', { name: 'All' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'Movies' })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'Audiobooks' })).toBeInTheDocument()
+  const quota = screen.getByTestId('requests-quota')
+  expect(quota).toHaveTextContent('3 of 5 movies left this week')
+  expect(quota).toHaveTextContent('1 of 3 seasons left this week')
+  expect(quota).toHaveTextContent('Movies 3/5')
+  expect(quota).toHaveTextContent('TV 1/3')
+
+  await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
+  expect(screen.getByTestId('requests-quota').textContent).toBe('1 of 3 seasons left this week')
+  await waitFor(() => expect(address()).toBe('?kind=series'))
+})
+
+test('a single allowed media type needs no switch, and no limit is said in words', async () => {
+  const host = stubHost({ remaining: () => [audiobooks] })
+  open()
+
+  expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'All' })).not.toBeInTheDocument()
+  await waitFor(() => expect(host.discovers()[0]).toContain('kind=audiobook'))
+})
+
+test('my requests open from their button, with every status, and close again', async () => {
+  stubHost({
+    mine: () => [
+      ownRequestWire(),
+      ownRequestWire({
+        files: 6,
+        id: 2,
+        items: 10,
+        kind: 'series',
+        namespace: 'tvdb',
+        part: 'season:2',
+        part_label: 'Season 2',
+        status: 'downloading',
+        title: 'Severance',
+        value: '371980',
+        year: 2022,
+      }),
+    ],
+  })
+  open()
+
+  const toggle = await screen.findByRole('button', { name: 'My requests · 2' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText('Dune: Part Two (2024)')).not.toBeInTheDocument()
+  await userEvent.click(toggle)
+
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const panel = screen.getByRole('region', { name: 'My requests' })
+  expect(within(panel).getByRole('link', { name: 'Dune: Part Two (2024)' })).toHaveAttribute(
+    'href',
+    '/requests/movie/tmdb/693134',
+  )
+  // What is under way comes first.
+  expect(within(panel).getAllByRole('link')[0]).toHaveTextContent('Severance (2022)')
+  expect(panel).toHaveTextContent('Season 2')
+  expect(within(panel).getByText('Available')).toBeInTheDocument()
+  expect(within(panel).getByText('Downloading')).toBeInTheDocument()
+  expect(within(panel).getByText('6 of 10 episodes')).toBeInTheDocument()
+
+  await userEvent.click(within(panel).getByRole('button', { name: 'Show full list' }))
+  const table = within(panel).getByTestId('my-requests-list')
+  expect(within(table).getByText('Dune: Part Two (2024)')).toBeInTheDocument()
+
+  await userEvent.click(toggle)
+  expect(screen.queryByRole('region', { name: 'My requests' })).not.toBeInTheDocument()
+})
+
+test('a failure reading remaining requests shows an error state with retry and keeps the list usable', async () => {
+  let failing = true
+  stubHost({
+    mine: () => [ownRequestWire({ title: 'Still Usable' })],
+    remaining: () =>
+      failing
+        ? Response.json({ detail: 'internal stack trace' }, { status: 500 })
+        : [{ ...movies, left: 4 }],
+  })
+  open()
+
+  const alert = await screen.findByRole('alert')
+  expect(screen.queryByText(/internal stack trace/i)).not.toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Still Usable (2024)' })).toBeInTheDocument()
+
+  failing = false
+  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('4 of 5 movies left this week')).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toBeInTheDocument()
+})
+
+test('a media type not set up shows the fixed message in place of its search and feed', async () => {
+  const host = stubHost({
+    mine: () => [ownRequestWire()],
+    remaining: () => [{ ...movies, set_up: false }, series],
+  })
+  open('/requests?kind=movie')
+
+  expect(
+    await screen.findByText('Movie requests are not set up yet. Ask your admin.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'Trending' })).not.toBeInTheDocument()
+  // The list is still shown.
+  expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  expect(host.discovers()).toEqual([])
+
+  await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
+  expect(await screen.findByRole('searchbox')).toBeInTheDocument()
+  await waitFor(() => expect(host.discovers()[0]).toContain('kind=series'))
+})
+
+test('with nothing set up, All says so once and asks for no feed', async () => {
+  const host = stubHost({
+    remaining: () => [
+      { ...movies, set_up: false },
+      { ...series, set_up: false },
+    ],
+  })
+  open()
+
+  expect(await screen.findByText('Requests are not set up yet. Ask your admin.')).toBeVisible()
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+  expect(host.discovers()).toEqual([])
+})
+
+test('no allowed media types shows the list only with the notice', async () => {
+  const host = stubHost({ mine: () => [ownRequestWire()], remaining: () => [] })
+  open()
+
+  expect(
+    await screen.findByText('Your admin has not switched on any requests for you.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  expect(host.discovers()).toEqual([])
+})
+
+test('the feed loads page after page, each title once', async () => {
+  const host = stubHost({
+    discover: (url) =>
+      url.searchParams.get('page') === '1'
+        ? feedPage([candidate('Arrival'), candidate('Dune')], { has_more: true })
+        : feedPage([
+            candidate('Dune'),
+            candidate('Heat'),
+            // Another title that happens to have the same number elsewhere.
+            candidate('Dune', { kind: 'series', namespace: 'tvdb' }),
+          ]),
+  })
+  open()
+
+  const cards = await grid()
+  expect(cardTitles(cards)).toEqual(['Arrival', 'Dune'])
+  await userEvent.click(screen.getByRole('button', { name: 'Load more' }))
+
+  await waitFor(() => expect(cardTitles(cards)).toEqual(['Arrival', 'Dune', 'Heat', 'Dune']))
+  expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+  // The button that was pressed is gone; the reader stays where it was.
+  expect(document.activeElement).not.toBe(document.body)
+  expect(host.discovers().map((call) => call.split('?')[1])).toEqual([
+    'feed=trending&kind=movie&page=1',
+    'feed=trending&kind=movie&page=2',
+  ])
+})
+
+test('a page that did not load keeps those before it and is asked for again', async () => {
+  let down = true
+  stubHost({
+    discover: (url) => {
+      if (url.searchParams.get('page') === '1') {
+        return feedPage([candidate('Arrival')], { has_more: true })
+      }
+      return down
+        ? Response.json({ detail: 'private' }, { status: 503 })
+        : feedPage([candidate('Heat')])
+    },
+  })
+  open()
+  await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+
+  const alert = await screen.findByRole('alert')
+  expect(cardTitles(await grid())).toEqual(['Arrival'])
+  down = false
+  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Arrival', 'Heat']))
+})
+
+test('the spotlight turns through titles of the feed by hand, without reading any of them', async () => {
+  const host = stubHost({
+    discover: () =>
+      feedPage([
+        candidate('Plain'),
+        ...['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((title) =>
+          candidate(title, { has_backdrop: true, overview: `About ${title}.`, rating: 8.1 }),
+        ),
+      ]),
+  })
+  open()
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  expect(within(spotlight).getByRole('heading', { name: 'One 2021' })).toBeVisible()
+  expect(spotlight).toHaveTextContent('About One.')
+  expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(5)
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  expect(within(spotlight).getByRole('button', { name: 'Show Two' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Show Five' }))
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
+  expect(within(spotlight).getByRole('heading', { name: 'One 2021' })).toBeVisible()
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Previous' }))
+  expect(within(spotlight).getByRole('heading', { name: 'Five 2021' })).toBeVisible()
+  expect(host.calls.filter((call) => call.includes('/titles/'))).toEqual([])
+  await expectNoAccessibilityViolations(document.body)
+})
+
+test('hiding available titles goes by the title, never by one season', async () => {
+  stubHost({
+    discover: () =>
+      feedPage([
+        candidate('Whole', { holding: held('available') }),
+        candidate('Part', { holding: held('partly_available'), request_status: 'available' }),
+        candidate('Season', { request_status: 'available' }),
+        candidate('New'),
+      ]),
+  })
+  open('/requests?feed=popular')
+  expect(cardTitles(await grid())).toEqual(['Whole', 'Part', 'Season', 'New'])
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hide available' }))
+  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true'))
+  expect(cardTitles(await grid())).toEqual(['Part', 'Season', 'New'])
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hide available' }))
+  await waitFor(() => expect(address()).toBe('?feed=popular'))
+  expect(cardTitles(await grid())).toEqual(['Whole', 'Part', 'Season', 'New'])
+})
+
+test('a page hidden whole says why, and still leads on', async () => {
+  stubHost({
+    discover: (url) =>
+      url.searchParams.get('page') === '1'
+        ? feedPage([candidate('Whole', { holding: held('available') })], { has_more: true })
+        : feedPage([candidate('New')]),
+  })
+  open('/requests?hideAvailable=true')
+
+  expect(await screen.findByText('Everything loaded so far is already available.')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Load more' }))
+  expect(cardTitles(await grid())).toEqual(['New'])
+})
+
+test('a media type that cannot be browsed is a calm hint, not an error', async () => {
+  stubHost({
+    discover: () => feedPage([], { unsupported_kinds: ['movie'] }),
+  })
+  open()
+
+  expect(await screen.findByText('Search to find a title')).toBeVisible()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toBeInTheDocument()
+})
+
+test('a media type that did not load is retried without hiding the others', async () => {
+  let down = true
+  const host = stubHost({
+    discover: () =>
+      feedPage(
+        [candidate('Arrival'), ...(down ? [] : [candidate('Severance', { kind: 'series' })])],
+        { unavailable_kinds: down ? ['series'] : [], unsupported_kinds: ['audiobook'] },
+      ),
+    remaining: () => [movies, series, audiobooks],
+  })
+  open()
+
+  expect(await screen.findByText('TV did not load.')).toBeVisible()
+  expect(screen.getByText('Audiobooks can only be searched.')).toBeVisible()
+  expect(cardTitles(await grid())).toEqual(['Arrival'])
+
+  down = false
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Arrival', 'Severance']))
+  expect(screen.queryByText('TV did not load.')).not.toBeInTheDocument()
+  expect(host.discovers()).toHaveLength(2)
+})
+
+test('a feed that did not load says so and can be asked again', async () => {
+  let down = true
+  stubHost({
+    discover: () =>
+      down
+        ? Response.json({ detail: 'secret tmdb key' }, { status: 503 })
+        : feedPage([candidate('Arrival')]),
+  })
+  open()
+
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('The metadata source is unavailable right now. Try again later.')
+  expect(screen.queryByText(/secret/)).not.toBeInTheDocument()
+  down = false
+  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  expect(cardTitles(await grid())).toEqual(['Arrival'])
+})
+
+test('a card opens the inspector, and Escape closes it back onto the card', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  stubHost({ discover: () => feedPage([candidate('Arrival'), candidate('Dune')]) })
+  open('/requests?feed=popular&hideAvailable=true')
+  const card = within(await grid()).getByRole('button', { name: /Arrival/ })
+  await userEvent.click(card)
+
+  const drawer = await screen.findByRole('complementary', { name: 'Arrival' })
+  expect(card).toHaveAttribute('aria-pressed', 'true')
+  expect(within(drawer).getByRole('link', { name: 'Full page & release dates' })).toHaveAttribute(
+    'href',
+    '/requests/movie/tmdb/Arrival',
+  )
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(drawer).not.toBeInTheDocument())
+  expect(card).toHaveFocus()
+  expect(card).toHaveAttribute('aria-pressed', 'false')
+
+  // Another feed is another choice: what was open does not follow there.
+  await userEvent.click(card)
+  await screen.findByRole('complementary', { name: 'Arrival' })
+  await userEvent.click(screen.getByRole('radio', { name: 'Top rated' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('complementary', { name: 'Arrival' })).not.toBeInTheDocument(),
+  )
+})
+
+test('below the wide layout a card opens a sheet', async () => {
+  stubHost({ discover: () => feedPage([candidate('Arrival')]) })
+  open()
+  await userEvent.click(within(await grid()).getByRole('button', { name: /Arrival/ }))
+  expect(await screen.findByRole('dialog', { name: 'Arrival (2021)' })).toBeInTheDocument()
+})
+
+test('search results replace the feed, show availability marks, and clear back to it', async () => {
+  const host = stubHost({
+    discover: () => feedPage([candidate('In The Feed', { has_backdrop: true })]),
+    remaining: () => [movies, series],
+    search: () => [
+      candidate('Arrival', { holding: held('available'), year: 2016 }),
+      candidate('Ongoing', { holding: held('available', true) }),
+      candidate('Partial', { holding: held('partly_available'), year: null }),
+    ],
+  })
+  open('/requests?feed=popular')
+  await grid()
+
+  await userEvent.type(screen.getByRole('searchbox'), 'Arrival')
+  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+  const results = await screen.findByTestId('request-search-results')
+  // One search over every media type the reader has.
+  expect(host.calls.filter((call) => call.includes('/search'))).toEqual([
+    'GET /api/v1/requests/search?kind=all&term=Arrival',
+  ])
+  expect(within(results).getByRole('button', { name: /^Available\s*Arrival/ })).toBeVisible()
+  expect(within(results).getByText('Available so far')).toBeInTheDocument()
+  expect(within(results).getByText('Partly available')).toBeInTheDocument()
+  expect(screen.getByText('3 results')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'Popular' })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hide available' }))
+  await waitFor(() => expect(cardTitles(results)).toEqual(['Partial']))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hide available' }))
+
+  await userEvent.clear(screen.getByRole('searchbox'))
+  expect(cardTitles(await grid())).toEqual(['In The Feed'])
+  expect(address()).toBe('?feed=popular')
+})
+
+test('a search that finds nothing says what was searched for', async () => {
+  stubHost({})
+  open('/requests?query=qwerty')
+  expect(await screen.findByText('No titles matched “qwerty”.')).toBeVisible()
+})
+
+test('an unavailable metadata source shows a fixed message and leaves the feed usable', async () => {
+  stubHost({
+    discover: () => feedPage([candidate('In The Feed')]),
+    search: () =>
+      Response.json(
+        { detail: { code: 'source_unavailable', message: 'secret tmdb api key failed' } },
+        { status: 503 },
+      ),
+  })
+  open('/requests?query=Dune')
+
+  expect(
+    await screen.findByText('The metadata source is unavailable right now. Try again later.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/secret tmdb/i)).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  expect(cardTitles(await grid())).toEqual(['In The Feed'])
+})
+
+test('polls every 15 seconds while visible and does not poll in a hidden tab', async () => {
+  vi.useFakeTimers()
+  const host = stubHost({ mine: () => [ownRequestWire()] })
+  const reads = () => host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
+  open()
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(reads()).toBe(1)
+
+  await act(() => vi.advanceTimersByTimeAsync(15_000))
+  expect(reads()).toBe(2)
+
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+  fireEvent(document, new Event('visibilitychange'))
+  await act(() => vi.advanceTimersByTimeAsync(45_000))
+  expect(reads()).toBe(2)
+  // The feed is read once: it does not move under the reader.
+  expect(host.discovers()).toHaveLength(1)
+})
 
 test('a failed refresh keeps the typed search and its focus, and recovers', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   let down = false
-  stubHost((url) => {
-    if (down) return Response.json({ detail: 'private host words' }, { status: 500 })
-    if (url.pathname === '/api/v1/requests/remaining') return Response.json([movies])
-    return Response.json([ownRequestWire()])
+  const refused = () => Response.json({ detail: 'private host words' }, { status: 500 })
+  stubHost({
+    mine: () => (down ? refused() : [ownRequestWire()]),
+    remaining: () => (down ? refused() : [movies]),
   })
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+  open()
   const field = await screen.findByRole('searchbox')
   await user.type(field, 'arri')
 
@@ -385,7 +572,6 @@ test('a failed refresh keeps the typed search and its focus, and recovers', asyn
   expect(screen.getByRole('searchbox')).toBe(field)
   expect(field).toHaveValue('arri')
   expect(field).toHaveFocus()
-  expect(screen.getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
   expect(screen.queryByText(/private host words|could not be requested/)).not.toBeInTheDocument()
 
   down = false
@@ -396,64 +582,133 @@ test('a failed refresh keeps the typed search and its focus, and recovers', asyn
 })
 
 test('a page that never loaded says that it did not load, not that a request failed', async () => {
-  stubHost(() => Response.json({ detail: 'private host words' }, { status: 500 }))
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+  const refused = () => Response.json({ detail: 'private host words' }, { status: 500 })
+  stubHost({ mine: refused, remaining: refused })
+  open()
 
   await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
   expect(screen.getAllByText('That did not load').length).toBeGreaterThan(0)
   expect(screen.queryByText(/private host words|could not be requested/)).not.toBeInTheDocument()
 })
 
-test('the search is read from the address and written to it on submit only', async () => {
-  const { calls } = stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') return Response.json([movies, series])
-    if (url.pathname === '/api/v1/requests/search') {
-      return Response.json([candidate(`Found ${url.searchParams.get('term')}`, 'series')])
-    }
-    return Response.json([])
+test('the address holds the whole view, and each change keeps the rest of it', async () => {
+  const host = stubHost({
+    discover: () => feedPage([candidate('In The Feed')]),
+    remaining: () => [movies, series],
+    search: (url) => [candidate(`Found ${url.searchParams.get('term')}`)],
   })
   const user = userEvent.setup()
-  renderApp(
-    <>
-      <MyRequestsPage />
-      <Address />
-    </>,
-    { initialPath: '/requests?kind=series&query=tide', session: sessionFor('requester') },
-  )
+  open('/requests?kind=series&feed=popular&hideAvailable=true&query=tide')
 
-  expect(await screen.findByRole('link', { name: 'Found tide (2021)' })).toBeInTheDocument()
+  const results = await screen.findByTestId('request-search-results')
+  expect(cardTitles(results)).toEqual(['Found tide'])
   expect(screen.getByRole('radio', { name: 'TV' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Hide available' })).toBeChecked()
   const field = screen.getByRole('searchbox')
   expect(field).toHaveValue('tide')
 
   await user.clear(field)
-  await waitFor(() => expect(address()).toBe('?kind=series'))
-  await user.type(field, 'coast')
-  expect(address()).toBe('?kind=series')
-  expect(calls.filter((call) => call.includes('term=coast'))).toEqual([])
-  await user.keyboard('{Enter}')
-  await screen.findByRole('link', { name: 'Found coast (2021)' })
-  expect(address()).toBe('?kind=series&query=coast')
+  await waitFor(() => expect(address()).toBe('?kind=series&feed=popular&hideAvailable=true'))
+  expect(await screen.findByRole('radio', { name: 'Popular' })).toBeChecked()
 
-  // Another media type starts over.
+  await user.type(field, 'coast')
+  expect(address()).not.toContain('coast')
+  expect(host.calls.filter((call) => call.includes('term=coast'))).toEqual([])
+  await user.keyboard('{Enter}')
+  await waitFor(() =>
+    expect(address()).toBe('?kind=series&feed=popular&hideAvailable=true&query=coast'),
+  )
+
+  // Another media type asks the same of it.
   await user.click(screen.getByRole('radio', { name: 'Movies' }))
-  await waitFor(() => expect(address()).toBe('?kind=movie'))
+  await waitFor(() =>
+    expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true&query=coast'),
+  )
+  await user.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true'))
+  await user.click(await screen.findByRole('radio', { name: 'Coming soon' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie&feed=upcoming&hideAvailable=true'))
 })
 
-test('Back to my requests puts the focus into the search field', async () => {
-  stubHost((url) => {
-    if (url.pathname === '/api/v1/requests/remaining') return Response.json([movies])
-    if (url.pathname === '/api/v1/requests/search') return Response.json([candidate('Dune')])
-    return Response.json([])
-  })
+test.each(['/requests?kind=podcast', '/requests?kind=audiobook'])(
+  '%s, unknown or not allowed, is read as every type',
+  async (path) => {
+    const host = stubHost({ remaining: () => [movies, series] })
+    open(path)
+    expect(await screen.findByRole('radio', { name: 'All' })).toBeChecked()
+    await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
+  },
+)
+
+test('Back to discovery puts the focus into the search field', async () => {
+  stubHost({ search: () => [candidate('Dune')] })
   const user = userEvent.setup()
-  renderApp(<MyRequestsPage />, { session: sessionFor('requester') })
+  open()
   const field = await screen.findByRole('searchbox')
   await user.type(field, 'dune{Enter}')
-  const back = await screen.findByRole('button', { name: 'Back to my requests' })
+  const back = await screen.findByRole('button', { name: 'Back to discovery' })
   back.focus()
   await user.keyboard('{Enter}')
 
   await waitFor(() => expect(field).toHaveFocus())
   expect(field).toHaveValue('')
+})
+
+test('a phone has feed tabs and a dock, and one of each control', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  const host = stubHost({
+    discover: (url) => feedPage([candidate(`From ${url.searchParams.get('feed')}`)]),
+    mine: () => [ownRequestWire()],
+    remaining: () => [movies, series],
+  })
+  open('/requests?kind=movie')
+
+  const open_ = await screen.findByRole('tabpanel', { name: 'Trending' })
+  expect(await within(open_).findByRole('button', { name: /From trending/ })).toBeVisible()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Discover')
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1)
+  expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument()
+  // Only what is open and what a swipe reaches next is read.
+  expect(host.discovers().some((call) => /upcoming|top_rated/.test(call))).toBe(false)
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Popular' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular'))
+  expect(await screen.findByRole('tabpanel', { name: 'Popular' })).not.toHaveAttribute('inert')
+
+  // The filters, counted on their button.
+  const filters = screen.getByRole('button', { name: 'Filters 1 active' })
+  await userEvent.click(filters)
+  const sheet = await screen.findByRole('dialog', { name: 'Filters' })
+  await userEvent.click(within(sheet).getByRole('radio', { name: 'All' }))
+  await waitFor(() => expect(address()).toBe('?feed=popular'))
+  await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Hide available' }))
+  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true'))
+  await expectNoAccessibilityViolations(document.body)
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(sheet).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'Filters 1 active' })).toBeInTheDocument()
+
+  // My requests in a sheet of their own.
+  await showMine()
+  const mine = await screen.findByRole('dialog', { name: 'My requests' })
+  expect(within(mine).getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+})
+
+test('on a phone a search from the dock takes the place of the feeds', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  stubHost({ search: () => [candidate('Dune')] })
+  open('/requests?feed=popular')
+
+  const field = await screen.findByRole('searchbox', { name: 'Search' })
+  await userEvent.type(field, 'dune{Enter}')
+  expect(cardTitles(await screen.findByTestId('request-search-results'))).toEqual(['Dune'])
+  expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+  expect(field).toHaveValue('dune')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  expect(await screen.findByRole('tab', { name: 'Popular' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expectNoAccessibilityViolations(document.body)
 })

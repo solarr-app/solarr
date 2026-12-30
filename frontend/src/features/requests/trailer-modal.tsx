@@ -16,10 +16,23 @@ export type TrailerModalProps = {
  * A title's trailer, behind a gate: nothing is asked of YouTube until the reader
  * presses play, and closing takes the player away again.
  */
-export function TrailerModal({ isOpen, onClose, title, trailerId }: Readonly<TrailerModalProps>) {
+export function TrailerModal({ isOpen, onClose, ...asked }: Readonly<TrailerModalProps>) {
   const t = useTranslate()
   const [playing, setPlaying] = useState<string | null>(null)
-  if (!isOpen && playing !== null) setPlaying(null)
+  // The trailer last opened. The dialog is still in view while it goes away,
+  // and by then its parent may have none.
+  const [shown, setShown] = useState(asked)
+  if (isOpen && (shown.trailerId !== asked.trailerId || shown.title !== asked.title)) {
+    setShown(asked)
+    setPlaying(null)
+  }
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen)
+    // Opened again, it asks again.
+    if (isOpen) setPlaying(null)
+  }
+  const { title, trailerId } = isOpen ? asked : shown
   const name = t('requests.trailer.title', { title })
   return (
     <ModalDialog
@@ -29,7 +42,7 @@ export function TrailerModal({ isOpen, onClose, title, trailerId }: Readonly<Tra
       }}
       title={name}
     >
-      {isOpen && playing === trailerId ? (
+      {playing === trailerId ? (
         // Focus goes to the frame's box, not into the player: a key pressed
         // inside another site's frame, Escape too, never reaches this page.
         <div
@@ -37,13 +50,16 @@ export function TrailerModal({ isOpen, onClose, title, trailerId }: Readonly<Tra
           ref={focusOnMount}
           tabIndex={-1}
         >
-          <iframe
-            allow="encrypted-media; fullscreen; picture-in-picture"
-            className="size-full border-0"
-            referrerPolicy="strict-origin-when-cross-origin"
-            src={`https://www.youtube-nocookie.com/embed/${trailerId}`}
-            title={name}
-          />
+          {/* The player stops at once; its box stays until the dialog is gone. */}
+          {isOpen ? (
+            <iframe
+              allow="encrypted-media; fullscreen; picture-in-picture"
+              className="size-full border-0"
+              referrerPolicy="strict-origin-when-cross-origin"
+              src={`https://www.youtube-nocookie.com/embed/${trailerId}`}
+              title={name}
+            />
+          ) : null}
         </div>
       ) : (
         <div className="flex min-h-48 w-full flex-col items-center justify-center gap-3 rounded-md bg-surface-sunken p-4 text-center sm:aspect-video">

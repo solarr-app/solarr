@@ -725,6 +725,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.quota.kind"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.unavailable"
 msgstr ""
 
@@ -741,6 +746,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "qualitySizes.editor.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.unsupported"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.unavailable"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -1470,6 +1485,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.filters.active"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "nav.activity"
 msgstr ""
 
@@ -1771,6 +1791,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "parse.field.airDate"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.all"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2390,12 +2415,12 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "folderBrowser.back"
+msgid "requests.search.back"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.search.back"
+msgid "folderBrowser.back"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2966,6 +2991,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "appearance.density.comfortable"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.upcoming"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3610,6 +3640,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.discover.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.disk.pending"
 msgstr ""
 
@@ -3656,6 +3691,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "unusedDownloads.seeding.done"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.filters.done"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4055,6 +4095,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.allHidden"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.componentStates.intro"
 msgstr ""
 
@@ -4081,6 +4126,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.all.caption"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.allHidden"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4191,6 +4241,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "system.status.error"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.label"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4341,6 +4396,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "filter.toggle"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.filters.title"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4646,6 +4706,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "release.hideRefused"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.hideAvailable"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4970,6 +5035,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.inspect"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.guidance.hostFfprobe"
 msgstr ""
 
@@ -5250,6 +5320,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.quota.week"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.beta.hint"
 msgstr ""
 
@@ -5331,6 +5406,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "download.unavailable"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.loadMore"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5935,6 +6015,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.mine.button"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "rootFolders.name"
 msgstr ""
 
@@ -6036,6 +6121,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "tags.editor.new"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.spotlight.next"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6320,6 +6410,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.inspect.noParts"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.noSource"
 msgstr ""
 
@@ -6536,6 +6631,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "history.empty"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.empty"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7090,6 +7190,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.popular"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "release.fact.published"
 msgstr ""
 
@@ -7196,6 +7301,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "organization.empty.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.spotlight.previous"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -8150,6 +8260,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.notSetUp.none"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.off"
 msgstr ""
 
@@ -8815,6 +8930,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.searchOnly"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.search.hint"
 msgstr ""
 
@@ -9240,12 +9360,22 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.show"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "interface.notices.description"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "list.all"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.showAvailable"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -9261,6 +9391,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "list.fewer"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.mine.full"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -9281,6 +9416,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "library.more"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.mine.short"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -9640,6 +9780,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.host.sqlite"
 msgstr ""
 
@@ -9835,6 +9980,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.swipeHint"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.provenance.radarr"
 msgstr ""
 
@@ -9966,6 +10116,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "rootFolders.add.exists"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.end"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10945,6 +11100,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.searchOnly.detail"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.preview.title"
 msgstr ""
 
@@ -11275,6 +11435,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.pending"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.candidates"
 msgstr ""
 
@@ -11320,6 +11485,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.top_rated"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.test.score"
 msgstr ""
 
@@ -11346,6 +11516,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "download.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.trending"
 msgstr ""
 
 #. js-lingui-explicit-id

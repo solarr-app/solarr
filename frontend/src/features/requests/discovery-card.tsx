@@ -21,7 +21,7 @@ export function DiscoveryCard({ candidate, isSelected, onSelect }: Readonly<Disc
   return (
     <button
       aria-pressed={isSelected}
-      className="group flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-md text-start"
+      className="group flex w-full min-w-0 cursor-pointer flex-col gap-0.5 rounded-md text-start"
       onClick={(event) => {
         // Safari does not focus a pressed button, and closing returns focus here.
         event.currentTarget.focus()
@@ -31,7 +31,7 @@ export function DiscoveryCard({ candidate, isSelected, onSelect }: Readonly<Disc
     >
       <span
         className={[
-          'relative block w-full rounded-md transition-[translate,box-shadow] ease-standard',
+          'relative mb-1.5 block w-full rounded-md transition-[translate,box-shadow] ease-standard',
           'duration-[var(--solarr-duration-fast)] motion-safe:group-hover:-translate-y-0.5',
           'group-hover:shadow-overlay',
           isSelected ? 'ring-2 ring-accent' : '',
@@ -52,8 +52,8 @@ export function DiscoveryCard({ candidate, isSelected, onSelect }: Readonly<Disc
         </span>
       </span>{' '}
       <span className="line-clamp-2 text-body font-medium text-fg">{title}</span>{' '}
-      <span className="flex items-baseline justify-between gap-2 text-body-sm text-fg-muted">
-        <span className="min-w-0 tabular-nums">
+      <span className="flex flex-wrap items-baseline justify-between gap-x-1 text-body-sm text-fg-muted">
+        <span className="whitespace-nowrap tabular-nums">
           {year === null ? kindLabel(t, kind) : `${year} · ${kindLabel(t, kind)}`}
         </span>{' '}
         {rating === null || rating <= 0 ? null : <Rating value={rating} />}

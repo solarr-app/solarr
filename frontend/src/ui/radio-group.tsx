@@ -24,6 +24,11 @@ export type RadioGroupProps<TValue extends string> = {
    * page.
    */
   isPending?: boolean
+  /**
+   * `pills` draws each option as a capsule of its own, for the choices of what
+   * a page lists, which wrap where they do not fit.
+   */
+  variant?: 'segmented' | 'pills'
   className?: string
 }
 
@@ -41,6 +46,21 @@ const radioClass = [
   'data-readonly:cursor-progress',
 ].join(' ')
 
+const pillClass = [
+  'flex min-h-control cursor-default items-center justify-center rounded-full border px-3.5',
+  'border-border-strong bg-surface-raised text-body-sm font-medium text-fg-secondary',
+  'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+  'data-hovered:border-fg-muted data-hovered:text-fg',
+  'data-selected:border-accent data-selected:bg-accent-surface data-selected:text-accent',
+  'data-disabled:opacity-55 data-readonly:cursor-progress',
+].join(' ')
+
+const optionsClass = {
+  pills: 'flex flex-wrap items-center gap-2',
+  segmented:
+    'flex min-h-control w-fit max-w-full flex-wrap items-center gap-0.5 rounded-sm bg-surface-sunken p-1 ring-1 ring-border ring-inset',
+} as const
+
 /**
  * A segmented control for short, mutually exclusive choices. It is a radio
  * group rather than a row of buttons so arrow keys move between options and the
@@ -55,6 +75,7 @@ export function RadioGroup<TValue extends string>({
   onChange,
   options,
   value,
+  variant = 'segmented',
 }: RadioGroupProps<TValue>) {
   return (
     <AriaRadioGroup
@@ -65,9 +86,13 @@ export function RadioGroup<TValue extends string>({
       value={value}
     >
       <Label className={labelHidden ? 'sr-only' : 'text-label text-fg-secondary'}>{label}</Label>
-      <div className="flex min-h-control w-fit max-w-full flex-wrap items-center gap-0.5 rounded-sm bg-surface-sunken p-1 ring-1 ring-border ring-inset">
+      <div className={optionsClass[variant]}>
         {options.map((option) => (
-          <Radio className={radioClass} key={option.value} value={option.value}>
+          <Radio
+            className={variant === 'pills' ? pillClass : radioClass}
+            key={option.value}
+            value={option.value}
+          >
             {option.label}
           </Radio>
         ))}

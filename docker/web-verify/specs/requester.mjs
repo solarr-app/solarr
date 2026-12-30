@@ -171,9 +171,9 @@ const STATUSES = [
   ['Copper Valley', 'Searching'],
 ]
 
-/** The start page: the menu, every status, the search and its marks, preferences. */
+/** The start page: the menu, the feeds, every status, the search and its marks, preferences. */
 export function requests(page, outDirectory) {
-  return journey(page, outDirectory, 'sam', async ({ focused, go, main, menu, press, shot, world }) => {
+  return journey(page, outDirectory, 'sam', async ({ focused, go, main, menu, phone, press, shot, world }) => {
     await go('/')
     await page.waitForURL((url) => url.pathname === '/requests')
     const links = await menu('menu')
@@ -194,6 +194,8 @@ export function requests(page, outDirectory) {
       await world.until('the running search', async () =>
         (await world.mine()).some((row) => row.status === 'searching'))
       await go('/requests')
+      await press(main.getByRole('button', { name: /^My requests/ }))
+      await press(page.getByRole('button', { name: 'Show full list', exact: true }))
       /** The row of one title, or of one season of it: a table row, on a phone a card. */
       const row = (title, part) => {
         const titled = list.locator('tr, li[data-row-key]')
@@ -204,17 +206,30 @@ export function requests(page, outDirectory) {
         await row(title, part).getByText(status, { exact: typeof status === 'string' }).waitFor()
       }
       if (await row('Lantern Street').count() > 0) fail("sam's list shows what robin asked for")
-      await main.getByText(/movies left this week$/).waitFor()
-      await shot('start')
+      await shot('my-requests')
     } finally {
       world.newznab.release()
     }
+
+    // The feed, its marks, and another feed by keyboard.
+    await go('/requests')
+    const feed = page.getByTestId('discovery-grid').first()
+    const card = (within, title) => within.getByRole('button', { name: new RegExp(title) })
+    await card(feed, 'Night Ferry').getByText('Downloading', { exact: true }).waitFor()
+    await page.getByTestId('requests-quota').getByText(/movies left this week/).waitFor()
+    await shot('start')
+    await press(main.getByRole(phone ? 'tab' : 'radio', { name: 'Trending', exact: true }), 'ArrowRight')
+    await page.waitForURL((url) => url.searchParams.get('feed') === 'popular')
+    await press(main.getByRole(phone ? 'tab' : 'radio', { name: 'Popular', exact: true }), 'ArrowRight')
+    await page.waitForURL((url) => url.searchParams.get('feed') === 'upcoming')
+    await card(phone ? page.getByRole('tabpanel', { name: 'Coming soon' }) : feed, 'Second Summer').waitFor()
+    await go('/requests')
 
     const term = main.getByRole('searchbox', { name: 'Search', exact: true })
     const results = page.getByTestId('request-search-results')
     /** A result's row, and the marks on it. */
     const marks = async (title) => {
-      const row = results.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(`^${title} \\(`) }) })
+      const row = results.getByRole('listitem').filter({ has: page.getByRole('button', { name: new RegExp(title) }) })
       await row.waitFor()
       return (await row.innerText()).match(/Available so far|Partly available|Available/g) ?? []
     }
@@ -240,7 +255,17 @@ export function requests(page, outDirectory) {
       ["the browser's Back", () => page.goBack()],
       ['Back to requests', () => press(main.getByRole('link', { name: 'Back to requests', exact: true }))],
     ]) {
-      await press(results.getByRole('link', { name: /^Harbour at Dawn/ }))
+      await press(results.getByRole('button', { name: /Harbour at Dawn/ }))
+      const fullPage = page.getByRole('link', { name: /^Full (page|details)/ })
+      await fullPage.waitFor()
+      if (after === "the browser's Back") {
+        await shot('inspect')
+        await page.keyboard.press('Escape')
+        await fullPage.waitFor({ state: 'detached' })
+        await focused(results.getByRole('button', { name: /Harbour at Dawn/ }), 'closing the inspector')
+        await press(results.getByRole('button', { name: /Harbour at Dawn/ }))
+      }
+      await press(fullPage)
       await page.waitForURL((url) => url.pathname === titlePath(movie('dawn')))
       await main.getByRole('heading', { level: 1, name: /^Harbour at Dawn/ }).waitFor()
       await back()
@@ -249,10 +274,18 @@ export function requests(page, outDirectory) {
     await page.reload()
     await searched('a reload')
 
-    // To another media type by keyboard: the arrows move within the switch.
-    await press(main.getByRole('radio', { name: 'Movies', exact: true }), 'ArrowRight')
-    await page.waitForURL((url) => url.searchParams.get('kind') === 'series')
-    if (!await main.getByRole('radio', { name: 'TV', exact: true }).isChecked()) fail('the arrow did not reach TV')
+    // To another media type by keyboard: the arrows move within the switch,
+    // which a phone keeps in its filters.
+    if (phone) await press(main.getByRole('button', { name: /^Filters/ }))
+    await press(page.getByRole('radio', { name: 'All', exact: true }), 'ArrowRight')
+    await page.waitForURL((url) => url.searchParams.get('kind') === 'movie')
+    await press(page.getByRole('radio', { name: 'Movies', exact: true }), 'ArrowRight')
+    await page.waitForURL((url) => url.searchParams.get('kind') === 'series' && url.searchParams.get('query') === 'harbour')
+    if (!await page.getByRole('radio', { name: 'TV', exact: true }).isChecked()) fail('the arrow did not reach TV')
+    if (phone) {
+      await shot('filters')
+      await press(page.getByRole('button', { name: 'Done', exact: true }))
+    }
     await main.getByText(/seasons? left this week$/).waitFor()
     await search('tide')
     if ((await marks('Tidewater')).join() !== 'Partly available') fail('Tidewater is not Partly available')
@@ -264,9 +297,11 @@ export function requests(page, outDirectory) {
     await main.getByText('The metadata source is unavailable right now. Try again later.', { exact: true }).waitFor()
     await shot('search-unavailable')
 
-    // Back to the list, and from it into a title, by keyboard.
-    await press(main.getByRole('button', { name: 'Back to my requests', exact: true }))
-    await focused(term, 'going back to my requests')
+    // Back to the feed, and from my requests into a title, by keyboard.
+    await press(main.getByRole('button', { name: 'Back to discovery', exact: true }))
+    await focused(phone ? main.getByRole('heading', { level: 1 }) : term, 'going back to discovery')
+    await press(main.getByRole('button', { name: /^My requests/ }))
+    await press(page.getByRole('button', { name: 'Show full list', exact: true }))
     const first = list.getByRole('link', { name: /^The Lighthouse Keeper/ })
     await press(first)
     await page.waitForURL((url) => url.pathname === titlePath(movie('lighthouse')))
@@ -360,9 +395,7 @@ export function requestTitle(page, outDirectory) {
       await visit(book('tide'), 'The Long Tide')
       await unset.waitFor()
       await shot('not-set-up')
-      await go('/requests')
-      await press(main.getByRole('radio', { name: 'Movies', exact: true }), 'ArrowRight')
-      await press(main.getByRole('radio', { name: 'TV', exact: true }), 'ArrowRight')
+      await go('/requests?kind=audiobook')
       await unset.waitFor()
       if (await main.getByRole('searchbox').count() > 0) fail('a type that is not set up can be searched')
       await shot('not-set-up-start')

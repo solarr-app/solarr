@@ -725,6 +725,11 @@ msgstr "{item}: {error}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.quota.kind"
+msgstr "{kind} {left}/{limit}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.unavailable"
 msgstr "{kind} could not be searched"
 
@@ -742,6 +747,16 @@ msgstr "{kind} requests are not set up yet. Ask your admin."
 #: src/i18n/message-manifest.ts
 msgid "qualitySizes.editor.title"
 msgstr "{kind}: {quality}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.unsupported"
+msgstr "{kinds} can only be searched."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.unavailable"
+msgstr "{kinds} did not load."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1470,6 +1485,11 @@ msgstr "Actions"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.filters.active"
+msgstr "active"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "nav.activity"
 msgstr "Activity"
 
@@ -1772,6 +1792,11 @@ msgstr "Agenda"
 #: src/i18n/message-manifest.ts
 msgid "parse.field.airDate"
 msgstr "Air date"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.kind.all"
+msgstr "All"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2390,13 +2415,13 @@ msgstr "Back"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "folderBrowser.back"
-msgstr "Back to folders"
+msgid "requests.search.back"
+msgstr "Back to discovery"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.search.back"
-msgstr "Back to my requests"
+msgid "folderBrowser.back"
+msgstr "Back to folders"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2967,6 +2992,11 @@ msgstr "Combined library"
 #: src/i18n/message-manifest.ts
 msgid "appearance.density.comfortable"
 msgstr "Comfortable"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.upcoming"
+msgstr "Coming soon"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3610,6 +3640,11 @@ msgstr "Discard changes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.discover.title"
+msgstr "Discover"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.disk.pending"
 msgstr "disk space"
 
@@ -3656,6 +3691,11 @@ msgstr "done"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "unusedDownloads.seeding.done"
+msgstr "Done"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.filters.done"
 msgstr "Done"
 
 #. js-lingui-explicit-id
@@ -4055,6 +4095,11 @@ msgstr "Every kind"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.allHidden"
+msgstr "Every result is already available."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.componentStates.intro"
 msgstr "Every shared component in every state it can reach. Switch theme, density and locale to check a change before a feature page depends on it."
 
@@ -4082,6 +4127,11 @@ msgstr "Every title with a file still to find, or a better one, and how many."
 #: src/i18n/message-manifest.ts
 msgid "requests.all.caption"
 msgstr "Everyone's requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.allHidden"
+msgstr "Everything loaded so far is already available."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4192,6 +4242,11 @@ msgstr "Failed"
 #: src/i18n/message-manifest.ts
 msgid "system.status.error"
 msgstr "Failing"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.label"
+msgstr "Feed"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4341,6 +4396,11 @@ msgstr "Filters"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "filter.toggle"
+msgstr "Filters"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.filters.title"
 msgstr "Filters"
 
 #. js-lingui-explicit-id
@@ -4647,6 +4707,11 @@ msgstr "Hidden. Show the key to read it."
 #: src/i18n/message-manifest.ts
 msgid "release.hideRefused"
 msgstr "Hide {count, plural, one {# refused} other {# refused}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.hideAvailable"
+msgstr "Hide available"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4970,6 +5035,11 @@ msgstr "Inherit the default profile"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.inspect"
+msgstr "Inspect & request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.guidance.hostFfprobe"
 msgstr "Install ffmpeg on this host, or set SOLARR_FFPROBE to the path of ffprobe, then run the checks again. Turn file analysis off on Media management if it is not wanted."
 
@@ -5250,6 +5320,11 @@ msgstr "Leave without saving"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.quota.week"
+msgstr "left"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.beta.hint"
 msgstr "Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing."
 
@@ -5332,6 +5407,11 @@ msgstr "Live changes have stopped arriving. This page is refreshing on its own i
 #: src/i18n/message-manifest.ts
 msgid "download.unavailable"
 msgstr "Live transfer unavailable"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.loadMore"
+msgstr "Load more"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5935,6 +6015,11 @@ msgstr "My requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.mine.button"
+msgstr "My requests · {count}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "rootFolders.name"
 msgstr "Name"
 
@@ -6037,6 +6122,11 @@ msgstr "New profile"
 #: src/i18n/message-manifest.ts
 msgid "tags.editor.new"
 msgstr "New tag"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.spotlight.next"
+msgstr "Next"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6320,6 +6410,11 @@ msgstr "No scan yet"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.inspect.noParts"
+msgstr "No seasons to request yet."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.noSource"
 msgstr "No source for {kinds}."
 
@@ -6537,6 +6632,11 @@ msgstr "Nothing has happened to this title yet."
 #: src/i18n/message-manifest.ts
 msgid "history.empty"
 msgstr "Nothing has happened yet."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.empty"
+msgstr "Nothing here right now."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7090,6 +7190,11 @@ msgstr "Plugin"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.popular"
+msgstr "Popular"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "release.fact.published"
 msgstr "Posted {date}"
 
@@ -7197,6 +7302,11 @@ msgstr "Preview the new names"
 #: src/i18n/message-manifest.ts
 msgid "organization.empty.description"
 msgstr "Preview this title to compare its managed files with the configured names."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.spotlight.previous"
+msgstr "Previous"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8150,6 +8260,11 @@ msgstr "Requests (beta)"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.notSetUp.none"
+msgstr "Requests are not set up yet. Ask your admin."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.off"
 msgstr "Requests are switched off. Ask your admin."
 
@@ -8815,6 +8930,11 @@ msgstr "Search titles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.searchOnly"
+msgstr "Search to find a title"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.search.hint"
 msgstr "Search your configured metadata providers."
 
@@ -9240,6 +9360,11 @@ msgstr "Share ratio"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.show"
+msgstr "Show {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "interface.notices.description"
 msgstr "Show a notice when Solarr does this in the background. Everything stays in the top bar’s activity list either way. Failed downloads always show a notice, and it stays until you dismiss it."
 
@@ -9247,6 +9372,11 @@ msgstr "Show a notice when Solarr does this in the background. Everything stays 
 #: src/i18n/message-manifest.ts
 msgid "list.all"
 msgstr "Show all {count}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.showAvailable"
+msgstr "Show available titles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9262,6 +9392,11 @@ msgstr "Show failed"
 #: src/i18n/message-manifest.ts
 msgid "list.fewer"
 msgstr "Show fewer"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.mine.full"
+msgstr "Show full list"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9282,6 +9417,11 @@ msgstr "Show less"
 #: src/i18n/message-manifest.ts
 msgid "library.more"
 msgstr "Show more titles"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.mine.short"
+msgstr "Show short list"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9640,6 +9780,11 @@ msgstr "Split episode"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.spotlight.title"
+msgstr "Spotlight"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.host.sqlite"
 msgstr "SQLite"
 
@@ -9835,6 +9980,11 @@ msgstr "Subtitles: {languages}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.swipeHint"
+msgstr "Swipe left for {feed}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.provenance.radarr"
 msgstr "Synced as Radarr"
 
@@ -9967,6 +10117,11 @@ msgstr "That did not load"
 #: src/i18n/message-manifest.ts
 msgid "rootFolders.add.exists"
 msgstr "That folder is already a root folder."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.end"
+msgstr "That is everything in this list."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10945,6 +11100,11 @@ msgstr "There are no tags yet."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.searchOnly.detail"
+msgstr "There is no list to browse here."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.preview.title"
 msgstr "These titles will change"
 
@@ -11275,6 +11435,11 @@ msgstr "Title: {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.pending"
+msgstr "titles"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.candidates"
 msgstr "Titles that match this file"
 
@@ -11320,6 +11485,11 @@ msgstr "Too many failed attempts. Wait a few minutes and try again."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.feed.top_rated"
+msgstr "Top rated"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.test.score"
 msgstr "Total score: {score}"
 
@@ -11347,6 +11517,11 @@ msgstr "Transfer"
 #: src/i18n/message-manifest.ts
 msgid "download.failed"
 msgstr "Transfer failed"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.feed.trending"
+msgstr "Trending"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

@@ -175,6 +175,15 @@ async function sources(drawn) {
     const term = url.searchParams.get('query') ?? url.searchParams.get('q') ?? url.searchParams.get('keywords') ?? ''
     if (term === UNAVAILABLE_TERM || path === `/tmdb/movie/${UNAVAILABLE_ID}`) return answer({}, 503)
     if (path === '/tmdb/search/movie') return answer({ results: named(Object.values(MOVIES), term).map(tmdbMovie) })
+    // The discovery feeds: what is out, or for the coming ones what is not.
+    if (/^\/tmdb\/(trending\/tv|tv\/|discover\/tv)/.test(path)) {
+      return answer({ page: 1, total_pages: 1, results: [] })
+    }
+    if (/^\/tmdb\/(trending\/movie\/week|movie\/(popular|top_rated)|discover\/movie)$/.test(path)) {
+      const isComing = path.endsWith('discover/movie')
+      const rows = Object.values(MOVIES).filter(([, , offset]) => (offset > 0) === isComing)
+      return answer({ page: 1, total_pages: 1, results: rows.map(tmdbMovie) })
+    }
     if (path.startsWith('/tmdb/movie/')) {
       const row = Object.values(MOVIES).find(([id]) => path === `/tmdb/movie/${id}`)
       return answer(row && tmdbMovie(row))

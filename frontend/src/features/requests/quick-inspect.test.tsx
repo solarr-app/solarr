@@ -199,6 +199,7 @@ test.each([
   ['nothing asked for or held', null, null, null],
   ['a complete title', held('available'), 'available', 'Available'],
   ['all that is out so far', held('available', true), null, 'Available so far'],
+  ['a complete title still downloading', held('available'), 'downloading', 'Available'],
   ['some of it', held('partly_available'), null, 'Partly available'],
   ['a download over part of it', held('partly_available'), 'downloading', 'Downloading'],
   ['a search over part of it', held('partly_available'), 'searching', 'Searching'],
@@ -361,6 +362,52 @@ test.each(['drawer', 'sheet'] as const)(
     ).toHaveAttribute('href', '/requests/series/tmdb/95396')
   },
 )
+
+test('a series without a single season says why there is nothing to request', async () => {
+  stubHost(wireSeries([]))
+  const { panel } = await openFeed('drawer', severance)
+
+  expect(await within(panel).findByText('No seasons to request yet.')).toBeVisible()
+  expect(within(panel).queryByRole('button', { name: /Request/ })).toBeNull()
+})
+
+test('a trailer going away shows neither its gate again nor an empty address', async () => {
+  const shown = { onClose: () => undefined, title: 'Arrival' }
+  try {
+    function Closing() {
+      const [trailerId, setTrailerId] = useState<string | null>(TRAILER)
+      return (
+        <TrailerModal
+          {...shown}
+          isOpen={trailerId !== null}
+          onClose={() => setTrailerId(null)}
+          trailerId={trailerId ?? ''}
+        />
+      )
+    }
+    const user = userEvent.setup()
+    renderApp(<Closing />, { session })
+    const dialog = await screen.findByRole('dialog', { name: 'Trailer: Arrival' })
+    await user.click(within(dialog).getByRole('button', { name: 'Play trailer' }))
+    // Its way out takes a while, which jsdom has no animation for.
+    vi.stubGlobal('CSSTransition', class {})
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [{ finished: new Promise(() => undefined), playState: 'running' }],
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Dismiss' }))
+
+    await waitFor(() => expect(document.querySelectorAll('iframe')).toHaveLength(0))
+    expect(dialog).toBeInTheDocument()
+    expect(within(dialog).queryByText('Play trailer')).toBeNull()
+    expect(within(dialog).getByText('Open on YouTube')).toHaveAttribute(
+      'href',
+      `https://www.youtube.com/watch?v=${TRAILER}`,
+    )
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'getAnimations')
+  }
+})
 
 test('several open seasons are chosen on the full page, never requested from here', async () => {
   const posted = stubHost(wireSeries([season(1), season(2)]))

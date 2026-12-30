@@ -104,6 +104,8 @@ export type PendingSkeletonProps = {
   shape: SkeletonShape
   /** How many rows or posters to stand in for. */
   count?: number
+  /** The columns of the poster grid it stands in for, where they are not the Library's. */
+  gridClassName?: string
   className?: string
 }
 
@@ -120,7 +122,13 @@ const lineWidths = ['w-3/5', 'w-2/5', 'w-1/2', 'w-2/3'] as const
  * appear after `LOADER_DELAY_MS`, and for a reader who asked for less motion
  * they stand still: a skeleton that does not pulse is still the right shape.
  */
-export function PendingSkeleton({ className, count, shape, subject }: PendingSkeletonProps) {
+export function PendingSkeleton({
+  className,
+  count,
+  gridClassName,
+  shape,
+  subject,
+}: PendingSkeletonProps) {
   const t = useTranslate()
   const shown = useLoaderDelay()
   const still = useReducedMotion()
@@ -135,7 +143,9 @@ export function PendingSkeleton({ className, count, shape, subject }: PendingSke
       role="status"
     >
       <span className="sr-only">{t('state.pending', { subject })}</span>
-      {shown ? <SkeletonShapes block={block} count={count} shape={shape} /> : null}
+      {shown ? (
+        <SkeletonShapes block={block} count={count} gridClassName={gridClassName} shape={shape} />
+      ) : null}
     </div>
   )
 }
@@ -143,16 +153,32 @@ export function PendingSkeleton({ className, count, shape, subject }: PendingSke
 function SkeletonShapes({
   block,
   count,
+  gridClassName,
   shape,
-}: Readonly<{ block: string; count: number | undefined; shape: SkeletonShape }>) {
+}: Readonly<{
+  block: string
+  count: number | undefined
+  gridClassName: string | undefined
+  shape: SkeletonShape
+}>) {
   if (shape === 'posters')
     return (
       <span
         aria-hidden="true"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
+        className={
+          gridClassName ??
+          'grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]'
+        }
       >
         {Array.from({ length: count ?? 12 }, (_, index) => (
-          <span className="grid gap-2 rounded-md border border-border p-2" key={index}>
+          <span
+            className={
+              gridClassName === undefined
+                ? 'grid gap-2 rounded-md border border-border p-2'
+                : 'grid gap-2'
+            }
+            key={index}
+          >
             <span className={`${block} aspect-[2/3] w-full`} />
             <span className={`${block} h-4 ${lineWidths[index % lineWidths.length] ?? ''}`} />
             <span className={`${block} h-3 w-1/3`} />

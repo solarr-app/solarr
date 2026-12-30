@@ -89,21 +89,22 @@ function InspectDrawer(props: Readonly<Omit<QuickInspectProps, 'mode'>>) {
   return (
     <aside
       aria-labelledby={headingId}
-      className="sticky top-[calc(var(--shell-bar-h,3.5rem)+1rem)] max-h-[calc(100dvh-var(--shell-bar-h,3.5rem)-2rem)] w-80 max-w-full shrink-0 self-start overflow-y-auto rounded-lg border border-border bg-surface-raised outline-none"
+      className="sticky top-[calc(var(--shell-bar-h,3.5rem)+1rem)] max-h-[calc(100dvh-var(--shell-bar-h,3.5rem)-2rem)] w-72 max-w-full shrink-0 self-start overflow-y-auto xl:w-80 rounded-lg border border-border bg-surface-raised outline-none"
       ref={panel}
       tabIndex={-1}
     >
+      {/* Over the art, and still in reach once that has scrolled away. */}
+      <div className="sticky top-0 z-10 h-0">
+        <Button
+          aria-label={t('action.dismiss')}
+          className="absolute end-2 top-2"
+          onPress={onClose}
+          shape="icon"
+        >
+          <Icon name="close" />
+        </Button>
+      </div>
       <InspectContent
-        close={
-          <Button
-            aria-label={t('action.dismiss')}
-            className="absolute end-2 top-2"
-            onPress={onClose}
-            shape="icon"
-          >
-            <Icon name="close" />
-          </Button>
-        }
         heading={
           <h2 className="text-heading text-fg" id={headingId}>
             {candidate.title}
@@ -118,15 +119,13 @@ function InspectDrawer(props: Readonly<Omit<QuickInspectProps, 'mode'>>) {
 
 function InspectContent({
   candidate,
-  close,
   from,
   heading,
   mode,
   onWatchTrailer,
 }: Readonly<
   Omit<QuickInspectProps, 'onClose'> & {
-    /** The drawer's own; a sheet has both already. */
-    close?: ReactNode
+    /** The drawer's own; a sheet has one already. */
     heading?: ReactNode
   }
 >) {
@@ -164,7 +163,6 @@ function InspectContent({
               : null
           }
         />
-        {close}
         {trailerId === null ? null : (
           <Button className="absolute start-4 bottom-2" onPress={() => onWatchTrailer(trailerId)}>
             <Icon className="size-4" filled name="play" />
@@ -326,7 +324,9 @@ function InspectRequest({
     title.requestable === false && !isCompleteHolding(title.holding)
       ? t('requests.inspect.notRequestable')
       : settled
-        ? null
+        ? title.parts?.length === 0 && title.holding === null
+          ? t('requests.inspect.noParts')
+          : null
         : blocked
   const canRequest = !settled && title.requestable !== false && reason === null
   const atLimit = left !== null && left < 1

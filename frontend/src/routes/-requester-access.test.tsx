@@ -545,12 +545,21 @@ test('the way back from a result shows the search it came from', async () => {
     if (path.startsWith('/api/v1/requests/titles/')) return new Response(null, { status: 404 })
     return Response.json([])
   }
-  const router = open('/requests?kind=movie&query=dune')
-  await userEvent.click(await screen.findByRole('link', { name: 'Dune (2021)' }))
+  // Beside the results, not over them: a dialog's focus hangs React here, where
+  // the whole document is rendered inside its own body.
+  setMedia({ [wideLayoutQuery]: true })
+  const router = open('/requests?kind=movie&query=dune&feed=popular&hideAvailable=true')
+  await userEvent.click(await screen.findByRole('button', { name: /^Dune/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Full page & release dates' }))
   await userEvent.click(await screen.findByRole('link', { name: 'Back to requests' }))
 
-  expect(await screen.findByRole('link', { name: 'Dune (2021)' })).toBeInTheDocument()
-  expect(router.state.location.search).toEqual({ kind: 'movie', query: 'dune' })
+  expect(await screen.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
+  expect(router.state.location.search).toEqual({
+    feed: 'popular',
+    hideAvailable: true,
+    kind: 'movie',
+    query: 'dune',
+  })
 })
 
 test('while requests are off, an admin finds /requests not found and turning them on reveals it without a reload', async () => {
