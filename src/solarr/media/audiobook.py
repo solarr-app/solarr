@@ -124,8 +124,41 @@ __all__ = [
 
 #: Where a title's subtitle or series note starts.
 _MAIN_TITLE_RE = re.compile(r"[:(\[]")
+#: What joined a title to a name removed from its start or end.
+_TITLE_JOINERS = " \t.:,-–—"
 #: Folders that hold a film's or a series' music.
 _SOUND_FOLDERS = frozenset({"theme-music", "soundtrack", "soundtracks", "ost"})
+
+
+def _main_title(title: str) -> str:
+    return _MAIN_TITLE_RE.split(title, maxsplit=1)[0].strip()
+
+
+def _search_text(title: str, author: str) -> str:
+    """The author, then the main title without the author's name in it.
+
+    An indexer that wants every word finds little for a name sent twice, and
+    many index neither ``Orwell's`` nor its ``s`` as ``Orwell``, so the
+    possessive goes with the name: ``George Orwell 1984``.
+    """
+
+    main = _main_title(title) or title
+    words = author.replace(".", " ").split()
+    if not words:
+        return main
+    name = r"[\s.]+".join(re.sub("['’]", "['’]", re.escape(word)) for word in words)
+    named = re.compile(rf"(?<!\w){name}(?:\.?['’]s?)?(?!\w)", re.IGNORECASE)
+    if named.search(main) is None:
+        return f"{author} {main}"
+    rest = _without(named, main)
+    # A title that is only the name is told apart by its subtitle, if it has one.
+    rest = rest or _main_title(_without(named, title))
+    return f"{author} {rest}" if rest else author
+
+
+def _without(named: re.Pattern[str], title: str) -> str:
+    words = named.sub(" ", title).split()
+    return " ".join(word for word in words if re.search(r"\w", word)).strip(_TITLE_JOINERS)
 
 
 class AudiobookModule:
@@ -346,8 +379,7 @@ class AudiobookModule:
 
     def search_query(self, items: tuple[MediaItem, ...]) -> str:
         record = self._items_state(items).record
-        title = _MAIN_TITLE_RE.split(record.title, maxsplit=1)[0].strip() or record.title
-        return f"{record.authors[0]} {title}" if record.authors else title
+        return _search_text(record.title, record.authors[0] if record.authors else "")
 
     def search_queries(self, items: tuple[MediaItem, ...]) -> tuple[IndexerQuery, ...]:
         record = self._items_state(items).record
