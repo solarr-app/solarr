@@ -23,7 +23,6 @@ from solarr.api import (
     library_removals,
     metadata,
     naming,
-    requests,
     resolve,
     tags,
 )
@@ -40,6 +39,7 @@ from solarr.api.lifespan import build_lifespan
 from solarr.api.manual_import import routes as manual_import
 from solarr.api.plugin_instances import routes as plugin_instances
 from solarr.api.quality import routes as quality
+from solarr.api.requests import routes as requests
 from solarr.api.root_folders import routes as root_folders
 from solarr.api.services import HostOptions
 from solarr.api.settings import routes as settings
