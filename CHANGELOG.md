@@ -5,6 +5,24 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.13.0] - 2026-12-30
+
+### Added
+
+- When Requests is enabled, administrators can browse titles and make unlimited requests using the configured defaults.
+- Discover loads more titles as you scroll. You can also use **Load more** from the keyboard.
+- Progress notifications let you follow a request through search and see the outcome while you continue browsing.
+
+### Changed
+
+- **Discover** and **My requests** now have separate tabs. Filter requests by status or media type, or search by title. Administrators can also search by requester in **All requests**.
+- Select multiple TV seasons from a vertical checklist and expand seasons to read episode summaries. The preview drawer also shows episode summaries and uses audiobook covers when backdrop art is missing.
+- **View details** opens the featured title. Clicking the play icon in a trailer preview starts playback.
+
+### Fixed
+
+- Audiobook searches can use an explicit narrator credit from an indexer's release description to distinguish recordings with the same title.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added
