@@ -17,7 +17,6 @@ import {
 import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { pageScrollSelector } from '../../shell/app-shell'
-import { useStatePageTitle } from '../../shell/page-title'
 import { usePermission } from '../../shell/permissions'
 import {
   Button,
@@ -59,12 +58,9 @@ export function MyRequestsPage() {
   const remaining = useQuery(remainingRequestsQuery())
   const allowed = remaining.data
   const isDiscovering = allowed === undefined ? remaining.isPending : allowed.length > 0
-  // The page draws its own heading, in one line with the search where it fits.
-  useStatePageTitle(isDiscovering ? t('requests.discover.title') : null, { inPage: isDiscovering })
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {allowed === undefined && isDiscovering ? <DiscoverHeading /> : null}
       <ReadState
         data={allowed}
         describe={(error) => loadFailure(t, error)}
@@ -87,18 +83,6 @@ export function MyRequestsPage() {
       {/* With nothing to browse, the reader's own requests are the page. */}
       {isDiscovering ? null : <WholeList />}
     </div>
-  )
-}
-
-function DiscoverHeading({ className }: Readonly<{ className?: string }>) {
-  const t = useTranslate()
-  return (
-    <h1
-      className={`min-w-0 text-heading text-fg outline-none ${className ?? ''}`.trimEnd()}
-      tabIndex={-1}
-    >
-      {t('page.requests.title')}
-    </h1>
   )
 }
 
@@ -271,7 +255,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4" ref={page}>
-      <DiscoverHeading />
       <Tabs
         items={[
           { id: 'discover', label: t('requests.discover.title') },

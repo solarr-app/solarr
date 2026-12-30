@@ -722,7 +722,6 @@ test('a phone has feed tabs and a dock, and one of each control', async () => {
 
   const open_ = await screen.findByRole('tabpanel', { name: 'Trending' })
   expect(await within(open_).findByRole('button', { name: /From trending/ })).toBeVisible()
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Requests')
   expect(screen.getAllByRole('searchbox')).toHaveLength(1)
   expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument()
   // Only what is open and what a swipe reaches next is read.

@@ -200,7 +200,7 @@ test('a pasted link, hydrated over the prerendered shell, loads nothing either',
 test('preloading a link reads nothing', async () => {
   const state = host(requester)
   const router = open('/requests')
-  await screen.findByRole('heading', { level: 1, name: 'Requests' })
+  await screen.findByText('You have not requested anything yet.')
   const before = state.asked.length
 
   await act(async () => {
