@@ -1,0 +1,77 @@
+name: CI runner
+
+on:
+  workflow_call:
+    inputs:
+      shard:
+        required: true
+        type: number
+    outputs:
+      key:
+        value: ${{ jobs.runner.outputs.key }}
+      collection:
+        value: ${{ jobs.runner.outputs.collection }}
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      key: ${{ steps.pytest-key.outputs.key }}
+      collection: ${{ steps.collection.outputs.value }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # hatch-vcs derives the version from the tags.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Neither the runner image nor uv is pinned in a tracked file: a new one runs the suite again.
+      - id: pytest-key
+        run: |
+          uv_version=$(uv --version | cut -d' ' -f2)
+          fingerprint=$(python3 tools/pytest_fingerprint.py)
+          echo "key=pytest-$ImageOS-$ImageVersion-uv$uv_version-$fingerprint" >> "$GITHUB_OUTPUT"
+      - id: pytest-passed
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pytest-passed
+          key: ${{ steps.pytest-key.outputs.key }}
+          lookup-only: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'
+        with:
+          node-version-file: .node-version
+      # Only the frontend job in ci.yml saves this cache. A runner must not
+      # win the race to save a build-only entry under the same key.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'
+        with:
+          path: node_modules/.vite/task-cache
+          key: vite-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vite.config.ts', 'frontend/**') }}
+          restore-keys: |
+            vite-task-${{ runner.os }}-
+      # The hook scans the commits Git names on stdin; here, those of the pull request or push.
+      - name: Run checks
+        if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'
+        run: bash tools/git-hooks/pre-push --full <<<"ci $HEAD_SHA ci $BASE_SHA"
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SOLARR_HOOK_PYTEST_DOCS_ONLY: ${{ steps.pytest-passed.outputs.cache-hit == 'true' && '1' || '0' }}
+          SOLARR_HOOK_PYTEST_SHARD: ${{ inputs.shard }}
+          SOLARR_PYTEST_COLLECTION: ${{ runner.temp }}/pytest-collection
+      - id: collection
+        run: |
+          if [[ "$HIT" == true ]]; then
+            echo "value=cached" >> "$GITHUB_OUTPUT"
+          else
+            read -r digest < "$RUNNER_TEMP/pytest-collection"
+            echo "value=$digest" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          HIT: ${{ steps.pytest-passed.outputs.cache-hit }}

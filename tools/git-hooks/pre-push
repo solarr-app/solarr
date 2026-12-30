@@ -32,6 +32,18 @@ if $full && [[ ! "$workers" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
+# CI runs the normal gates on shard 0, except the frontend check and tests,
+# which have their own job. Shard 1 only needs the locked environment and
+# validated web build. Local hooks keep the whole suite.
+shard=""
+if $full; then
+    shard=${SOLARR_HOOK_PYTEST_SHARD:-}
+    if [[ -n "$shard" && "$shard" != 0 && "$shard" != 1 ]]; then
+        echo "pre-push: SOLARR_HOOK_PYTEST_SHARD must be 0 or 1" >&2
+        exit 1
+    fi
+fi
+
 # Concurrent pushes in this checkout share dependencies, task caches and build
 # output. Keep the lock file: removing it could let callers lock different inodes.
 exec 9>"$(git rev-parse --git-path solarr-pre-push.lock)"
@@ -97,21 +109,27 @@ secret_scan() {
 run_gate "secret scan" secret_scan
 # Resolve the locked Python environment once; later checks must not resync it.
 run_gate "Python install" uv sync --locked
-run_gate "ruff format" uv run --no-sync ruff format --check .
-run_gate "ruff check" uv run --no-sync ruff check .
-run_gate "ty" uv run --no-sync ty check
-run_gate "frontend install" pnpm install --frozen-lockfile
-run_gate "native OpenAPI" uv run --no-sync python tools/export_native_openapi.py --check
-run_gate "generated client" uv run --no-sync python tools/check_frontend_generated.py
-run_gate "generated Python SDK" uv run --no-sync python tools/generate_python_sdk.py --check
-run_gate "browser spec copy" uv run --no-sync python tools/check_web_verify_labels.py
-run_gate "frontend check" vp_run check
-if ! $full; then
-    printf '\npre-push: fast checks passed. Run tools/git-hooks/pre-push --full for tests and builds.\n'
-    exit 0
+if [[ "$shard" != 1 ]]; then
+    run_gate "ruff format" uv run --no-sync ruff format --check .
+    run_gate "ruff check" uv run --no-sync ruff check .
+    run_gate "ty" uv run --no-sync ty check
 fi
+run_gate "frontend install" pnpm install --frozen-lockfile
+if [[ "$shard" != 1 ]]; then
+    run_gate "native OpenAPI" uv run --no-sync python tools/export_native_openapi.py --check
+    run_gate "generated client" uv run --no-sync python tools/check_frontend_generated.py
+    run_gate "generated Python SDK" uv run --no-sync python tools/generate_python_sdk.py --check
+    run_gate "browser spec copy" uv run --no-sync python tools/check_web_verify_labels.py
+fi
+if [[ -z "$shard" ]]; then
+    run_gate "frontend check" vp_run check
+    if ! $full; then
+        printf '\npre-push: fast checks passed. Run tools/git-hooks/pre-push --full for tests and builds.\n'
+        exit 0
+    fi
 
-run_gate "frontend test" vp_run test
+    run_gate "frontend test" vp_run test
+fi
 run_gate "frontend build" vp_run build
 run_gate "frontend output" uv run --no-sync python tools/check_frontend_artifact.py
 # A native crash takes an xdist worker down mid-test and xdist reports that
@@ -125,6 +143,8 @@ pytest_gate() {
         # CI sets this when the same code already passed (tools/pytest_fingerprint.py).
         echo "pre-push: running only the tests that read documentation"
         scope=(-m reads_docs)
+    elif [[ -n "$shard" ]]; then
+        scope=(--solarr-shard "$shard")
     fi
     log=$(mktemp) || return 1
     # A RETURN trap outlives the function unless it removes itself.
@@ -133,7 +153,9 @@ pytest_gate() {
     COLUMNS=1000 uv run --no-sync pytest -q -n "$workers" "${scope[@]}" 2>&1 | tee "$log"
     status=${PIPESTATUS[0]}
     [ "$status" -ne 0 ] && [ "$workers" -ne 0 ] || return "$status"
-    grep -q "maximum crashed workers reached" "$log" && return "$status"
+    # A worker may crash after reporting a failed subtest but before the
+    # parent test reports its failure. Never retry away that assertion.
+    grep -Eq 'maximum crashed workers reached|^SUBFAILED' "$log" && return "$status"
     crashed=$(sed -nE "s/^worker 'gw[0-9]+' crashed while running '(.+)'$/\1/p" "$log" | sort -u)
     failed=$(sed -nE 's/^(FAILED|ERROR) (.+) - .*$/\2/p' "$log" | sort -u)
     [ -n "$crashed" ] && [ "$crashed" = "$failed" ] || return "$status"
@@ -145,6 +167,8 @@ pytest_gate() {
 }
 
 run_gate "pytest" pytest_gate
-run_gate "application wheel" uv build --wheel
+if [[ "$shard" != 1 ]]; then
+    run_gate "application wheel" uv build --wheel
+fi
 
 printf '\npre-push: all gates passed\n'

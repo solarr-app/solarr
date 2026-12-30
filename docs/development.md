@@ -43,7 +43,9 @@ with an issue number or concrete request, for example
    keyboard checks, including relevant loading/empty/error states. Behavior
    changes receive one bounded independent review; a second review runs only
    when the first finds a high-severity issue, and covers that fix. Pushes run fast checks.
-   CI runs `tools/git-hooks/pre-push --full` on pull requests and main in `solarr-app/solarr`.
+   CI splits the Python tests across two runners, beside a job for the frontend
+   tests, on pull requests and main in `solarr-app/solarr`. Locally,
+   `tools/git-hooks/pre-push --full` covers all of them.
    When only documentation changed, it runs just the Python tests that read it
    ([how](../tools/git-hooks/README.md)).
    Full distribution qualification runs for releases or changes

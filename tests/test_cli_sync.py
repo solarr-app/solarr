@@ -206,8 +206,43 @@ def test_the_lists_name_only_routes_that_exist_and_each_route_once(tmp_path: Pat
             assert not sorted(lists[first] & lists[second]), f"in both {first} and {second}"
 
 
+@pytest.fixture(scope="module")
+def application_parser() -> argparse.ArgumentParser:
+    return build_parser(cli.HOST)
+
+
+@pytest.fixture(scope="module")
+def standalone_parser() -> argparse.ArgumentParser:
+    return build_parser(None)
+
+
 @pytest.mark.parametrize("command", COMMANDS, ids=lambda command: " ".join(command.words))
-def test_a_table_command_states_its_route_arguments_and_help(command: HttpCommand) -> None:
+def test_table_command_contract(
+    command: HttpCommand,
+    application_parser: argparse.ArgumentParser,
+    standalone_parser: argparse.ArgumentParser,
+    capsys: pytest.CaptureFixture[str],
+    subtests: pytest.Subtests,
+) -> None:
+    with subtests.test("route arguments"):
+        _check_arguments(command)
+    with subtests.test("rendered help"):
+        # Compare one rendering through the real entry point, which builds
+        # the same command tree afresh on every invocation.
+        with pytest.raises(SystemExit) as finished:
+            application_parser.parse_args([*command.words, "--help"])
+        assert finished.value.code == 0
+        help_text = capsys.readouterr().out
+        if command is COMMANDS[0]:
+            assert help_text == _help(capsys, *command.words)
+        shown = " ".join(help_text.split())
+        for argument in command.arguments:
+            assert " ".join(argument.help.split()) in shown
+    with subtests.test("request model"):
+        _check_body(command, standalone_parser)
+
+
+def _check_arguments(command: HttpCommand) -> None:
     assert command.help.strip()
     assert all(argument.help.strip() for argument in command.arguments)
     placeholders = set(re.findall(r"{(\w+)}", command.route))
@@ -220,18 +255,6 @@ def test_a_table_command_states_its_route_arguments_and_help(command: HttpComman
     # These name the parsed invocation itself, so an argument cannot reuse them.
     reserved = {"kind", "action", "server", "database", "output"}
     assert not reserved & {argument.dest for argument in command.arguments}
-
-
-@pytest.mark.parametrize("command", COMMANDS, ids=lambda command: " ".join(command.words))
-def test_a_table_command_is_offered_with_all_its_help(
-    command: HttpCommand, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(SystemExit) as finished:
-        cli.main([*command.words, "--help"])
-    assert finished.value.code == 0
-    shown = " ".join(capsys.readouterr().out.split())
-    for argument in command.arguments:
-        assert " ".join(argument.help.split()) in shown
 
 
 def _help(capsys: pytest.CaptureFixture[str], *words: str) -> str:
@@ -299,8 +322,7 @@ def _fields(model: type[object]) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("command", COMMANDS, ids=lambda command: " ".join(command.words))
-def test_a_table_body_is_written_against_the_model_its_route_declares(command: HttpCommand) -> None:
+def _check_body(command: HttpCommand, parser: argparse.ArgumentParser) -> None:
     if not _composes_a_body(command):
         assert command.model is None
         return
@@ -316,9 +338,7 @@ def test_a_table_body_is_written_against_the_model_its_route_declares(command: H
             if argument.where == "body"
         }
     else:
-        arguments = build_parser(None).parse_args(
-            [*command.words, *_SHAPED_INVOCATIONS[command.words]]
-        )
+        arguments = parser.parse_args([*command.words, *_SHAPED_INVOCATIONS[command.words]])
         body = request_for(command, arguments)[1]
         assert isinstance(body, dict)
         written = set(cast("dict[str, object]", body))

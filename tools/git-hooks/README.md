@@ -23,12 +23,12 @@ Run `--full` locally for equivalent coverage in other clones. The full command r
 frontend tests, builds and validates browser assets before the Python host tests
 use them, then builds the application wheel.
 
-Gates run sequentially and stop on the first failure, printing live output,
+Within a checkout, gates run sequentially and stop on the first failure, printing live output,
 elapsed time and the failing exit status. Successful Vite+ tasks still use
 their existing cache. Failures are not retried, with one exception below.
 
-Pytest runs with one worker per core, at most eight, in full mode (about one
-minute with eight, against six serially). A machine with faulty memory can crash serial runs too, so a serial run does not avoid that. When every
+Pytest runs with one worker per core, at most eight, in full mode. A machine
+with faulty memory can crash serial runs too. When every
 failure in a parallel run is an xdist worker crash, the hook reruns exactly
 those tests serially and prints that it did. A run with any assertion failure,
 a run xdist stopped at its worker-restart limit, a serial run, and any failure
@@ -40,10 +40,34 @@ SOLARR_HOOK_PYTEST_WORKERS=4 tools/git-hooks/pre-push --full
 SOLARR_HOOK_PYTEST_WORKERS=0 tools/git-hooks/pre-push --full
 ```
 
+### Python tests in CI
+
+[CI](../../.github/workflows/ci.yml) starts two [runners](../../.github/workflows/ci-runner.yml)
+in parallel, beside a `frontend` job that runs the frontend check and tests.
+Both runners build and validate the frontend from the same commit before
+pytest. The primary also runs the other checks and the wheel build. Only the
+`frontend` job saves the Vite task cache. The final `gates` job requires all
+three to pass before saving a Python pass marker.
+
+Each runner collects the entire suite. The [root conftest](../../conftest.py)
+assigns whole files by the low bit of SHA-256 of their repository-relative
+path. Files containing documentation readers always go to the primary so
+that a cache hit on the secondary cannot skip those checks. The runners
+report their shard number and a digest of the complete test ID list. A
+duplicate ID, missing shard or different full collection fails CI.
+
+To reproduce either group after building the frontend, run
+`uv run pytest --solarr-shard 0` or `uv run pytest --solarr-shard 1`.
+The hook passes this option from `SOLARR_HOOK_PYTEST_SHARD` in full mode.
+Leave it unset for normal local checks: setting it skips the frontend check
+and tests. Run pytest in the foreground so
+that interruption tests get the normal SIGINT handler.
+
 CI skips Python tests whose result is already known. `tools/pytest_fingerprint.py`
 hashes every tracked file except documentation: `docs/`, `.agents/`, the issue
 templates and the Markdown files at the root. When that hash already passed with the same runner image and uv, CI sets
-`SOLARR_HOOK_PYTEST_DOCS_ONLY=1` and only the tests marked `reads_docs` run. Any
+`SOLARR_HOOK_PYTEST_DOCS_ONLY=1` on the primary and only the tests marked
+`reads_docs` run. The secondary stops after a cache hit. Any
 other change runs the whole suite. A test that opens documentation without the
 marker fails. Mark by hand a test that reads it in a subprocess, or only checks
 that it exists. Local runs
