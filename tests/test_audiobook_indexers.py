@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
 from solarr.api import create_app
+from solarr.builtins._newznab import NewznabIndexer
 from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
 from solarr.media import (
@@ -61,7 +62,7 @@ from solarr_plugin_api import (
 )
 
 from . import test_audiobook_host as host
-from .conftest import downgrade_to, entry_point, serve
+from .conftest import QuietHandler, downgrade_to, entry_point, serve
 from .test_audiobook_matching import _book  # pyright: ignore[reportPrivateUsage]
 from .test_indexer_categories import _indexer  # pyright: ignore[reportPrivateUsage]
 from .test_prowlarr_sync import _CapsHandler  # pyright: ignore[reportPrivateUsage]
@@ -858,3 +859,52 @@ def test_books_no_indexer_searches_do_not_use_up_a_sweep(
     assert ("with no indexer for their kind" in summary) is bool(skipped)
     if skipped:
         assert f"{skipped} with no indexer for their kind" in summary
+
+
+def test_newznab_reads_what_the_indexer_states_beside_the_name() -> None:
+    namespace = "http://torznab.com/schemas/2015/feed"
+
+    def item(number: int, stated: str) -> str:
+        return (
+            f"<item><title>Dune [M4B]</title><link>http://example.invalid/{number}</link>"
+            f"{stated}</item>"
+        )
+
+    # As Prowlarr writes them: NewznabResults.ToXml.
+    prowlarr = item(
+        1,
+        '<torznab:attr name="language" value="English"/>'
+        '<torznab:attr name="language" value="German"/>'
+        '<torznab:attr name="author" value="Frank Herbert, Brian Herbert"/>'
+        '<torznab:attr name="booktitle" value=" Dune "/>',
+    )
+    element = item(2, "<language>English, French</language>")
+    split = item(
+        4,
+        '<torznab:attr name="author" value=""/>'
+        '<torznab:attr name="author" value="Brian Herbert"/>'
+        '<torznab:attr name="author" value="Frank Herbert"/>'
+        '<torznab:attr name="language" value=""/><language>German</language>',
+    )
+    payload = (
+        f'<rss xmlns:torznab="{namespace}"><channel>{prowlarr}{element}{item(3, "")}{split}'
+        "</channel></rss>"
+    ).encode()
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="torrent")
+        releases = adapter.recent(FeedRequest((3030,)), 5.0)
+
+    assert [(r.author, r.book_title, r.languages) for r in releases] == [
+        ("Frank Herbert, Brian Herbert", "Dune", ("English", "German")),
+        ("", "", ("English", "French")),
+        ("", "", ()),
+        ("Brian Herbert, Frank Herbert", "", ("German",)),
+    ]

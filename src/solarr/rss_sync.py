@@ -424,7 +424,9 @@ class RssSync:
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
         for index, (release, source) in enumerate(releases):
             try:
-                claims = coordinator.resolve(release.title, categories=release.categories)
+                claims = coordinator.resolve(
+                    release.title, categories=release.categories, offered=release
+                )
                 enabled_claims = frozenset(
                     claim
                     for claim in claims

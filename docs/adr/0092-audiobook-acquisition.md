@@ -1,7 +1,8 @@
 # ADR-0092: audiobook acquisition
 
 - Status: accepted; implemented
-- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading")
+- Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading");
+  2026-12-29, what an indexer states beside the name ("Matching")
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -26,10 +27,18 @@ the name; the name is never split into fields first. A release found without a
 search is a book's when the name states its ASIN, or its title and an author.
 A release found by searching for a book must state that book's title or ASIN.
 
+A number in a title or in the book's own series position may be written in
+digits, Roman numerals or English words, with or without "book" before it. A
+title that fits only this way loses to another book whose title, with its series
+position, fits as well.
+
 - **Refused, also for a person:** the name states the ASIN of another recording
   in the library, or contradicts the recording (abridged or unabridged, another
-  narrator, another language). A name that omits one of these contradicts
-  nothing. A narrator is stated by "read by" or "narrated by". Between
+  narrator, another language, a running time outside the limits of "What counts
+  as a whole book" once rounding is allowed for). A name that omits one of these contradicts
+  nothing. A narrator is stated by "read by" and the like: "narrated by",
+  "performed by", "Narrator:", "Narr.", "gelesen von", "lu par", "leído por".
+  Between
   recordings of one title and author, a narrator's full name anywhere else in
   the name, as Solarr's own `{Narrator}` naming writes it, also states which one,
   unless those words are the title's or the author's, or both recordings have
@@ -41,6 +50,14 @@ A release found by searching for a book must state that book's title or ASIN.
   recording in the library that fits as well. An ASIN of the book itself stands
   in for the rules on the title's standing, its subtitle and a second recording.
 - **A person may overrule** what only the strict rules refuse.
+- **What the indexer states beside the name** (`Release.author`, `book_title`,
+  `languages`) is evidence of its own. A stated author stands in for one the name
+  leaves out, in a search and in the feed. A stated language counts as one in the
+  name does. A stated title never stands in for the name's: it only confirms or
+  contradicts. The release needs a person when the stated author is not one of
+  the book's, when the stated title is another or says more than the book's, and
+  when name and indexer state different languages, whichever of them is right.
+  These values are not stored with a grab, so nothing after it relies on them.
 
 ### What counts as a whole book
 

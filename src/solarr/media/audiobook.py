@@ -13,12 +13,13 @@ from solarr.acquisition_content import TransferNotVisible
 from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
-from solarr_parser import Revision, normalize_title
+from solarr_parser import Language, Revision, normalize_title, parse_languages
 from solarr_plugin_api import (
     SEARCH_KIND_AUDIOBOOK,
     IndexerQuery,
     MetadataIdentifier,
     MetadataResult,
+    Release,
 )
 
 from ._audiobook_files import (
@@ -46,6 +47,7 @@ from ._audiobook_names import (
     ASIN_RE,
     ISBN_TAG_RE,
     ReleaseName,
+    Stated,
     extract_identifiers,
     normalize_isbn,
     read_release_name,
@@ -410,6 +412,24 @@ class AudiobookReleaseReader:
         reading = self.parse_title(release_value)
         return () if reading is None else (reading,)
 
+    def with_offer(
+        self, readings: tuple[ReleaseReading, ...], offered: Release
+    ) -> tuple[ReleaseReading, ...]:
+        # Capitals, as a two-letter code counts in no other spelling.
+        found = (
+            language for text in offered.languages for language in parse_languages(text.upper())
+        )
+        languages = dict.fromkeys(
+            language for language in found if language not in (Language.UNKNOWN, Language.ORIGINAL)
+        )
+        stated = Stated(offered.author, offered.book_title, tuple(languages))
+        return tuple(
+            replace(reading, detail=replace(detail, name=replace(detail.name, stated=stated)))
+            if isinstance(detail := reading.detail, AudiobookReading) and detail.name is not None
+            else reading
+            for reading in readings
+        )
+
     def parse_path_candidates(self, path: str) -> tuple[ReleaseReading, ...]:
         normalized = path.replace("\\", "/")
         pure = PurePosixPath(normalized)
@@ -701,6 +721,7 @@ def _matched_book(state: _AudiobookState) -> Book:
         language=default.language,
         abridged=_abridged(record, default),
         years=frozenset(years if record.year is None else {*years, record.year}),
+        runtime_minutes=default.runtime_minutes,
     )
 
 

@@ -628,7 +628,7 @@ class ReleaseJudge:
         blocked_releases = self._blocklist_for(target)
         graded: list[Graded] = []
         for release, indexer_key in candidates:
-            claims = coordinator.resolve(release.title, scope=(target,))
+            claims = coordinator.resolve(release.title, scope=(target,), offered=release)
             selected = module.select(target, claims)
             if not selected:
                 graded.append(
