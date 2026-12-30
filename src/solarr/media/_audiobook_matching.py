@@ -105,11 +105,8 @@ _RANGE_GAP_RE = re.compile(r"\s*[-–—&]\s*")
 # ``Book 1 - 3 hours`` is no range.
 _CLOSE_RANGE_GAP_RE = re.compile(r"[-–—]|\s*&\s*")
 _NUMBER_SIGN_GAP_RE = re.compile(r"[\s._#-]*")
-#: "(Part 1 of 2)", "(Part One)": the part of a production sold in several.
-_TITLE_PART_RE = re.compile(
-    r"[(\[](?:[^()\[\]]*\W)??(?:part\s+(?P<part>\w+(?:\s+of\s+\w+)?)|(?P<of>\d+\s+of\s+\d+))\b",
-    re.IGNORECASE,
-)
+_TITLE_BRACKET_RE = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+_JOINERS = frozenset({"and", "to", "through", "thru"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -401,8 +398,10 @@ class BookIndex:
                 found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
                 found = {key for key in found if self.mismatch(key, name) is None}
-                # None left would hide the release from a person.
-                found = {key for key in found if self._production_doubt(key, name) is None} or found
+                # Only for one that is taken: else a person would not see the rest.
+                fitting = {key for key in found if self._doubt(key, name) is None}
+                if any(self.refusal(key, name) is None for key in fitting):
+                    found = fitting
         return tuple(key for key in self._books if key in found)
 
     def has_asin(self, asin: str) -> bool:
@@ -479,7 +478,8 @@ class BookIndex:
         covered = _positions(words, book.series_position)
         covered |= _written_positions(name.words, book.series_position, title_spans, series)
         positioned = bool(covered) and not _in_range(name.words, covered)
-        covered |= production_words | _part_words(name.words, _part(book))
+        covered |= _whole_runs(production_words, title_spans)
+        covered |= _part_words(name.words, _part(book))
         for start, end in (*title_spans, *authors, *narrators, *series):
             covered.update(range(start, end))
         years = {str(year) for year in book.years}
@@ -500,6 +500,8 @@ class BookIndex:
             if found := _one_part(name.words, left):
                 return f"it is only one part of the book: {_quoted(name.words, found)}"
             return f"the name also says: {' '.join(words[index] for index in left)}"
+        if (other := self._other_part(key, name)) is not None:
+            return other
         if name.asin in book.asins:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
@@ -692,6 +694,7 @@ class BookIndex:
             or self.mismatch(key, read) is not None
             or (read.asin is not None and read.asin not in indexed.book.asins)
             or self._numbered_rival(key, read)
+            or self._other_part(key, read) is not None
         ):
             return False
         words = _name(read)
@@ -716,7 +719,7 @@ class BookIndex:
         covered |= _part_words(read.words, _part(indexed.book))
         productions, production_words = stated_productions(words)
         if productions <= (indexed.productions or frozenset()):
-            covered |= production_words
+            covered |= _whole_runs(production_words, titles)
         for start, end in (*titles, *others):
             covered.update(range(start, end))
         years = {str(year) for year in indexed.book.years}
@@ -758,6 +761,25 @@ class BookIndex:
             for person in narrators
         )
 
+    def _other_part(self, key: str, name: ReleaseName) -> str | None:
+        """Whether the name states a part that is neither the recording's nor in its title."""
+
+        part = _part(self._books[key].book)
+        titles = [span for spans in self._title_runs(key, name).values() for span in spans]
+        for one in _part_statements(name.words):
+            if (part and one.states(part)) or any(
+                start <= one.start and one.end <= end for start, end in titles
+            ):
+                continue
+            stated = _quoted(name.words, (one.start, one.end))
+            if not one.numbers:
+                return f"it holds several parts: {stated}"
+            return f"it is only one part of the book: {stated}"
+        return None
+
+    def _doubt(self, key: str, name: ReleaseName) -> str | None:
+        return self._production_doubt(key, name) or self._other_part(key, name)
+
     def _production_doubt(self, key: str, name: ReleaseName) -> str | None:
         """Why a person decides whether this is the recording's production.
 
@@ -774,7 +796,7 @@ class BookIndex:
             return f"the library does not say this recording is {describe(unknown)}"
         part = _part(indexed.book)
         if known and part and not _part_words(name.words, part):
-            return f"the name leaves out: part {' '.join(part).replace('#', '')}"
+            return f"the name leaves out: part {part.written}"
         if stated or not known:
             return None
         # One of its narrators in full says which recording it is, unless they
@@ -812,7 +834,7 @@ class BookIndex:
         """Whether another recording of this title and author fits the name too."""
 
         return any(
-            self.mismatch(other, name) is None and self._production_doubt(other, name) is None
+            self.mismatch(other, name) is None and self._doubt(other, name) is None
             for other in self._namesakes(key, titles)
         )
 
@@ -867,6 +889,8 @@ class BookIndex:
                 for narrator, person in zip(
                     self._books[one].book.narrators, self._books[one].narrator_words, strict=True
                 )
+                # "Full Cast" is a production, compared as one.
+                if not only_states_a_production(narrator)
                 for span in _full_name_runs(words, person)
                 if not _overlaps(span, taken)
             }
@@ -884,43 +908,101 @@ def _name(name: ReleaseName) -> Words:
     return tuple(word.text for word in name.words)
 
 
-def _part(book: Book) -> tuple[str, ...]:
-    """Which part of a production the title's bracket says a recording is, as units."""
+@dataclass(frozen=True, slots=True)
+class _PartStatement:
+    """ "Part 1", "Part 1 of 2", "(1 of 2)" or "Part 1 and 2" in a name or title."""
 
-    found = _TITLE_PART_RE.search(book.titles[0])
-    if found is None:
-        return ()
-    return tuple(unit.text for unit in _units(written_words(found["part"] or found["of"])))
+    start: int
+    end: int
+    #: The part and how many there are; nothing for several parts.
+    numbers: tuple[int, ...]
+    #: "1 of 2" without "part" or a bracket may count a series.
+    clear: bool
+
+    def states(self, part: _TitlePart) -> bool:
+        """Whether this is that part; the count may be left out of the title."""
+
+        return (
+            self.clear and bool(self.numbers) and part.numbers in (self.numbers, self.numbers[:1])
+        )
 
 
-def _part_words(words: Sequence[NameWord], part: tuple[str, ...]) -> set[int]:
-    """The words stating this part, its numbers written in any way.
+@dataclass(frozen=True, slots=True)
+class _TitlePart:
+    """Which part of a production a recording is, as its title's bracket says."""
 
-    "Part" may be left out only of a bracketed "(1 of 2)": "Book 1 of 2" counts
-    a series. A number that is a size's or a running time's states no part, and
-    "Part 1 & 2" is not part 1.
+    numbers: tuple[int, ...]
+    written: str
+
+
+def _part_statements(words: Sequence[NameWord]) -> list[_PartStatement]:
+    """Where a name says which part it is, read whole.
+
+    Its numbers are the title's or the series' only together with the rest:
+    "Rocky (2 of 2)" is not "Rocky II".
     """
 
-    found: set[int] = set()
-    units = _units(words)
-    for index in range(len(units) - len(part) + 1 if part else 0):
-        run = units[index : index + len(part)]
-        start, end = run[0].start, run[-1].end
-        if tuple(unit.text for unit in run) != part or any(
-            words[i].explained for unit in run if unit.number for i in range(unit.start, unit.end)
+    found: list[_PartStatement] = []
+    for index, word in enumerate(words):
+        named = word.text in {"part", "pt"}
+        number = _counted(words, index + named)
+        if number is None or (
+            not named and index and words[index - 1].text in {"part", "pt", *_VOLUME_WORDS}
         ):
             continue
-        named = start > 0 and words[start - 1].text == "part"
-        bracketed = len(part) > 1 and any(mark in words[start].gap for mark in "([")
-        after = words[end] if end < len(words) else None
-        if not (named or bracketed) or (
-            after
-            and not after.explained
-            and (after.text in {"and", "to", "through", "thru"} or _in_range(words, (end - 1,)))
+        numbers, end = (number.value,), number.end
+        of = end < len(words) and words[end].text == "of"
+        if (of or (end < len(words) and "/" in words[end].gap)) and (
+            count := _counted(words, end + of)
         ):
+            numbers, end = (number.value, count.value), count.end
+        if not named and len(numbers) == 1:
             continue
-        found.update(range(start - named, end))
+        joined = end < len(words) and words[end].text in _JOINERS
+        if more := _counted(words, end + joined):
+            numbers, end = (), more.end
+        clear = named or any(mark in word.gap for mark in "([")
+        found.append(_PartStatement(index, end, numbers, clear))
     return found
+
+
+def _part(book: Book) -> _TitlePart | None:
+    for bracket in _TITLE_BRACKET_RE.findall(book.titles[0]):
+        words = written_words(bracket)
+        for one in _part_statements(words):
+            named = words[one.start].text in {"part", "pt"}
+            return _TitlePart(one.numbers, _quoted(words, (one.start + named, one.end)))
+    return None
+
+
+def _part_words(words: Sequence[NameWord], part: _TitlePart | None) -> set[int]:
+    """The words stating this part."""
+
+    return {
+        index
+        for one in _part_statements(words)
+        if part and one.states(part)
+        for index in range(one.start, one.end)
+    }
+
+
+def _whole_runs(positions: Iterable[int], titles: Iterable[Span]) -> set[int]:
+    """``positions`` without a run a title takes only a part of.
+
+    "The Full Cast" is not a full-cast production of "The Cast".
+    """
+
+    of_title = {index for span in titles for index in range(*span)}
+    kept: set[int] = set()
+    run: set[int] = set()
+    for index in sorted(positions):
+        if index - 1 not in run:
+            run = set()
+        run.add(index)
+        kept -= run
+        if not run & of_title or run <= of_title:
+            kept |= run
+    return kept
 
 
 @dataclass(frozen=True, slots=True)

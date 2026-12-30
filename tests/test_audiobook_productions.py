@@ -312,15 +312,25 @@ def test_a_plain_name_with_a_dramatized_stated_title_is_taken_for_neither_of_two
 
 @pytest.mark.parametrize(
     "stated",
-    ["Part [1 hr 5 min]", "Part 1 & 2", "Part 1 and 2", "Part 1-2", "Book 1 of 2", "CD 1 of 2"],
+    [
+        "Part [1 hr 5 min]",
+        "Part 1 & 2",
+        "Part 1 and 2",
+        "Part 1-2",
+        "Part 1 + 2",
+        "Part 1, 2",
+        "(1 of 2) (2 of 2)",
+        "Book 1 of 2",
+        "CD 1 of 2",
+    ],
 )
 def test_another_number_does_not_state_the_part(stated: str) -> None:
     for bracket in ("(Part 1 of 2)", "(Part 1)"):
         record = _recording(title=f"Dune {bracket} (Dramatized)", publisher=GRAPHIC)
-        record = replace(record, series="Dune Chronicles", series_position="1")
-        assert (
-            _refusal(_module(record), f"Frank Herbert - Dune (GraphicAudio) {stated}") is not None
-        )
+        name = f"Frank Herbert - Dune (GraphicAudio) {stated}"
+        for position in ("1", "2"):
+            placed = replace(record, series="Dune Chronicles", series_position=position)
+            assert _refusal(_module(placed), name) is not None
 
 
 @pytest.mark.parametrize("stated", ["Part One of Two", "Part I of II", "Part 1 of 2"])
@@ -384,6 +394,91 @@ def test_every_credit_may_name_a_full_cast(credit: str) -> None:
 
     assert _refusal(_module(DRAMATIZED), name, "drama") is None
     assert _mismatch(_module(PLAIN), name) == "it is a full-cast production"
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Rocky II", "Rocky (2 of 2)"),
+        ("Rocky II [Dramatized Adaptation]", "Rocky (2 of 2)"),
+        ("Rocky II", "Rocky 2/2"),
+        ("The Chosen One", "The Chosen (1 of 2)"),
+        ("The Chosen One", "The Chosen 1 of 2"),
+        ("Rocky", "Rocky (2 of 2)"),
+        ("Rocky", "Rocky 2/2"),
+    ],
+)
+@pytest.mark.parametrize("publisher", ["", GRAPHIC])
+def test_one_part_is_not_the_book_its_number_would_complete(
+    title: str, name: str, publisher: str
+) -> None:
+    record = replace(
+        _recording(title=title, publisher=publisher), series="Saga", series_position="2"
+    )
+    production = " (GraphicAudio)" if publisher else ""
+
+    assert _refusal(_module(record), f"Frank Herbert - {name}{production} [M4B]") is not None
+
+
+def test_a_numbered_part_in_the_title_itself_is_the_title() -> None:
+    module = _module(_recording(title="Henry IV, Part Two"))
+
+    for name in ("Henry IV, Part Two", "Henry IV Part 2", "Henry 4 Part II"):
+        assert _refusal(module, f"Frank Herbert - {name} [M4B]") is None
+
+
+def test_a_full_cast_credit_does_not_hide_the_other_production() -> None:
+    module = _module(
+        _recording(narrators=("Full Cast",)),
+        _recording("drama", narrators=("Ann Lee", "Ben Ray"), publisher=GRAPHIC),
+    )
+    both = "Frank Herbert - Dune (GraphicAudio) (Full Cast) [M4B]"
+
+    assert _discovered(module, both) == ["drama"]
+    assert _refusal(module, both, "drama") is None
+    for key in ("dune", "drama"):
+        name = "Frank Herbert - Dune (Full Cast) [M4B]"
+        assert _mismatch(module, name, key) is None
+        assert "two recordings" in (_refusal(module, name, key) or "")
+
+
+def test_a_part_is_told_from_the_whole_production() -> None:
+    module = _module(
+        _recording(title="Dune (Part 1) [Dramatized]", publisher=GRAPHIC),
+        _recording("whole", publisher=GRAPHIC),
+    )
+    part, whole = (
+        f"Frank Herbert - Dune {one} [M4B]" for one in ("(Part 1) (Dramatized)", "(Dramatized)")
+    )
+
+    assert (_discovered(module, part), _refusal(module, part)) == (["dune"], None)
+    assert (_discovered(module, whole), _refusal(module, whole, "whole")) == (["whole"], None)
+
+
+def test_a_release_that_none_takes_is_shown_for_every_recording() -> None:
+    parts = [
+        _recording(f"part{n}", f"Dune (Part {n}) [Dramatized]", narrators=("Ann Lee", "Ben Ray"))
+        for n in (1, 2)
+    ]
+
+    assert _discovered(_module(PLAIN, *parts), "Frank Herbert - Dune {Ann Lee} [M4B]") == [
+        "dune",
+        "part1",
+        "part2",
+    ]
+
+
+def test_a_title_of_several_parts_does_not_take_one() -> None:
+    module = _module(_recording(title="Dune (Part 1 & 2) [Dramatized]", publisher=GRAPHIC))
+
+    assert _refusal(module, "Frank Herbert - Dune (Part 1) (GraphicAudio) [M4B]") is not None
+
+
+def test_a_production_word_does_not_complete_another_title() -> None:
+    module = _module(_recording(title="The Cast", publisher=GRAPHIC))
+
+    assert _refusal(module, "Frank Herbert - The Full Cast [M4B]") == "the name also says: full"
+    assert _refusal(module, "Frank Herbert - The Cast (GraphicAudio) [M4B]") is None
 
 
 def test_a_refresh_that_states_the_publisher_tells_the_production(tmp_path: Path) -> None:

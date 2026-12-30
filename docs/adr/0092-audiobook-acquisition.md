@@ -61,6 +61,9 @@ position, fits as well.
     to be one, since such a name is mostly the plain reading's. One of its
     narrators in full, or its ASIN, settles it.
   - A dramatization sold in parts needs its part in the name, or its ASIN.
+  - "Part 1", "1 of 2" and "Part 1 and 2" are read whole, for any recording. A
+    numbered title or the series position never explains only some of it:
+    "Rocky (2 of 2)" is half of "Rocky", not "Rocky II".
   - A title the indexer states may name the production and its part too. It
     agrees only when the recording is that production, and never states it for
     the name.
