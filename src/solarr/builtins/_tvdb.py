@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from itertools import count
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import Request
 
 from solarr_plugin_api import (
@@ -215,10 +216,15 @@ class TvdbMetadataProvider:
             if namespace and value:
                 identifiers.append(MetadataIdentifier(namespace, value))
         first_aired = _date(text_value(data.get("firstAired")))
-        # v4 states the series' own artwork as a single `image`. Carried here
-        # because the host serves cover art from what a lookup recorded, so a
-        # provider that resolves a series without one leaves it with no poster.
+        # v4 states the series' own artwork as a single `image`, and landscape
+        # backgrounds live under `artworks` with `type == 3`.
+        images: list[MetadataImage] = []
         poster = text_value(data.get("image"))
+        if poster:
+            images.append(MetadataImage("poster", poster))
+        fanart = _fanart(data.get("artworks"))
+        if fanart:
+            images.append(MetadataImage("fanart", fanart))
         return MetadataResult(
             MetadataKind.SERIES,
             title,
@@ -233,7 +239,8 @@ class TvdbMetadataProvider:
             status=_nested_name(data.get("status")),
             network=_network(data.get("originalNetwork")),
             original_country=_COUNTRIES.get(text_value(data.get("originalCountry")).lower(), ""),
-            images=(MetadataImage("poster", poster),) if poster else (),
+            images=tuple(images),
+            trailer_id=_trailer_id(data.get("trailers")),
             episodes=tuple(
                 episode
                 for value in objects_value(data.get("episodes"))
@@ -666,6 +673,65 @@ def _nested_name(value: object) -> str:
 def _network(value: object) -> str:
     item = object_value(value)
     return text_value(item.get("name")) if item is not None else ""
+
+
+_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_YOUTUBE_HOSTS = frozenset(
+    {
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com",
+    }
+)
+
+
+def _fanart(value: object) -> str:
+    best_url = ""
+    best_score = 0
+    for item in objects_value(value):
+        if integer_value(item.get("type")) != 3:
+            continue
+        url = text_value(item.get("image"))
+        if not url:
+            continue
+        score = integer_value(item.get("score")) or 0
+        if not best_url or score > best_score:
+            best_url = url
+            best_score = score
+    return best_url
+
+
+def _youtube_id(url: str) -> str:
+    if not url:
+        return ""
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return ""
+    hostname = (parsed.hostname or "").lower()
+    candidate = ""
+    if hostname in _YOUTUBE_HOSTS:
+        if parsed.path == "/watch":
+            candidate = parse_qs(parsed.query).get("v", [""])[0]
+        elif parsed.path.startswith("/embed/"):
+            candidate = parsed.path.removeprefix("/embed/").split("/", 1)[0]
+    elif hostname in {"youtu.be", "www.youtu.be"}:
+        candidate = parsed.path.lstrip("/").split("/", 1)[0]
+    return candidate if _YOUTUBE_ID.fullmatch(candidate) else ""
+
+
+def _trailer_id(value: object) -> str:
+    fallback = ""
+    for item in objects_value(value):
+        video_id = _youtube_id(text_value(item.get("url")))
+        if not video_id:
+            continue
+        if text_value(item.get("language")) == _ENGLISH:
+            return video_id
+        if not fallback:
+            fallback = video_id
+    return fallback
 
 
 def _date(value: str) -> date | None:

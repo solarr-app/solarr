@@ -17,10 +17,13 @@ from urllib.parse import quote
 from urllib.request import Request
 
 from solarr_plugin_api import (
+    DiscoveryFeed,
     MetadataAlternateTitle,
     MetadataCandidate,
     MetadataCollection,
     MetadataCredit,
+    MetadataDiscoveryPage,
+    MetadataDiscoveryQuery,
     MetadataIdentifier,
     MetadataImage,
     MetadataKind,
@@ -58,12 +61,19 @@ AUDIBLE_REGIONS: tuple[tuple[str, str], ...] = (
     ("com.br", "Brazil (audible.com.br)"),
 )
 _REGION_CODES = frozenset(code for code, _label in AUDIBLE_REGIONS)
-_SEARCH_GROUPS = "contributors,product_desc,product_attrs,media,series"
+_SEARCH_GROUPS = "contributors,product_desc,product_attrs,media,series,rating"
 _LOOKUP_GROUPS = (
     "contributors,product_desc,product_extended_attrs,product_attrs,"
     "media,rating,series,category_ladders,product_details"
 )
 _IMAGE_SIZES = "500,1000,2400"
+_MAX_PAGE_SIZE = 50
+_FEED_SORTS: dict[DiscoveryFeed, str] = {
+    DiscoveryFeed.TRENDING: "BestSellers",
+    DiscoveryFeed.POPULAR: "BestSellers",
+    DiscoveryFeed.UPCOMING: "PubDate",
+    DiscoveryFeed.TOP_RATED: "AvgRating",
+}
 _PODCAST_CONTENT_TYPES = frozenset({"show", "episode", "podcast"})
 _TAGS = re.compile(r"<[^>]+>")
 
@@ -109,8 +119,40 @@ class AudibleMetadataProvider:
             )
         except MetadataNotFound:
             return ()
+        candidates = self._candidates(objects_value(payload.get("products")), request.limit)
+        return candidates
+
+    def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage:
+        if request.kind is not MetadataKind.AUDIOBOOK:
+            return MetadataDiscoveryPage(())
+        sort_by = _FEED_SORTS[request.feed]
+        num_results = min(request.limit, _MAX_PAGE_SIZE)
+        api_page = request.page - 1
+        try:
+            payload = self._get(
+                "1.0/catalog/products"
+                f"?response_groups={_SEARCH_GROUPS}"
+                f"&image_sizes={_IMAGE_SIZES}"
+                f"&num_results={num_results}"
+                f"&page={api_page}"
+                f"&products_sort_by={sort_by}"
+            )
+        except MetadataNotFound:
+            return MetadataDiscoveryPage(())
+        products = objects_value(payload.get("products"))
+        total_results = integer_value(payload.get("total_results"))
+        has_more = (
+            bool(products)
+            and total_results is not None
+            and request.page * num_results < total_results
+        )
+        return MetadataDiscoveryPage(self._candidates(products, request.limit), has_more=has_more)
+
+    def _candidates(
+        self, products: tuple[JsonObject, ...], limit: int
+    ) -> tuple[MetadataCandidate, ...]:
         candidates: list[MetadataCandidate] = []
-        for product in objects_value(payload.get("products")):
+        for product in products:
             if _is_podcast(product):
                 continue
             asin = text_value(product.get("asin"))
@@ -119,6 +161,12 @@ class AudibleMetadataProvider:
                 continue
             released = _release_date(product)
             credits = _credits(product)
+            rating = _rating(product.get("rating"))
+            rating_value = (
+                rating.value
+                if rating is not None and (rating.value > 0 or rating.votes > 0)
+                else None
+            )
             candidates.append(
                 MetadataCandidate(
                     MetadataKind.AUDIOBOOK,
@@ -132,9 +180,10 @@ class AudibleMetadataProvider:
                     authors=tuple(credit.name for credit in credits if credit.role == "author"),
                     narrators=tuple(credit.name for credit in credits if credit.role == "narrator"),
                     abridged=_abridged(product.get("format_type")),
+                    rating=rating_value,
                 )
             )
-            if len(candidates) == request.limit:
+            if len(candidates) == limit:
                 break
         return tuple(candidates)
 
