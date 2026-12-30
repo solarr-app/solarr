@@ -14,7 +14,6 @@ from pathlib import Path
 from solarr.languages import original_language
 from solarr.media_info import MediaFacts
 from solarr.quality import AUDIOBOOK_DEFINITIONS, grade_audio_facts
-from solarr_parser.audiobook import ASIN_RE, name_words
 
 from ._audiobook_files import (
     DISC_FOLDER_RE,
@@ -29,6 +28,7 @@ from ._audiobook_files import (
     tag_int,
     words,
 )
+from ._audiobook_names import ASIN_RE, name_words
 from .claims import UnitVerdict
 from .content import ImportUnit, UnitCompleteness, UnitPart, _relative_posix
 

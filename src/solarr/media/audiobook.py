@@ -14,12 +14,6 @@ from solarr.managed_paths import STAGED_SUFFIX_BYTES
 from solarr.media_info import VIDEO_SUFFIXES, MediaFacts
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
 from solarr_parser import Language, Revision, normalize_title, parse_languages
-from solarr_parser.audiobook import (
-    ASIN_RE,
-    ISBN_TAG_RE,
-    extract_identifiers,
-    normalize_isbn,
-)
 from solarr_plugin_api import (
     SEARCH_KIND_AUDIOBOOK,
     IndexerQuery,
@@ -49,7 +43,15 @@ from ._audiobook_files import (
     words,
 )
 from ._audiobook_matching import Book, BookIndex
-from ._audiobook_names import ReleaseName, Stated, read_release_name
+from ._audiobook_names import (
+    ASIN_RE,
+    ISBN_TAG_RE,
+    ReleaseName,
+    Stated,
+    extract_identifiers,
+    normalize_isbn,
+    read_release_name,
+)
 from ._audiobook_verification import settle, verify
 from ._naming import (
     CLEANING_FIELDS,

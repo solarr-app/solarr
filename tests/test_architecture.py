@@ -13,7 +13,6 @@ import solarr_sdk
 import solarr
 import solarr_cli
 import solarr_parser
-import solarr_parser.audiobook
 import solarr_plugin_api
 from solarr.media import LibraryTarget
 
@@ -21,11 +20,9 @@ APPLICATION_ROOT = Path(solarr.__file__).parent
 REPOSITORY = Path(__file__).parents[1]
 PLUGIN_API_ROOT = Path(solarr_plugin_api.__file__).parent
 PARSER_ROOT = Path(solarr_parser.__file__).parent
-# The parser modules an application source may import from (ADR-0015, ADR-0095).
-PUBLIC_PARSER_NAMES = {
-    module.__name__: frozenset(module.__all__)
-    for module in (solarr_parser, solarr_parser.audiobook)
-}
+PUBLIC_PARSER_NAMES = frozenset(solarr_parser.__all__)
+# Parsers of one kind, which the root exports as modules (ADR-0095).
+PUBLIC_PARSER_MODULES = {"audiobook_parser": frozenset(solarr_parser.audiobook_parser.__all__)}
 
 # Media-type modules own the TV/movie differences, so they alone may decide on
 # owner values. Every other application source is core and must stay neutral.
@@ -45,7 +42,7 @@ def _relative(path: Path) -> str:
 def _parser_import_violations(source: str) -> tuple[str, ...]:
     violations: list[str] = []
 
-    def report(node: ast.stmt, detail: str) -> None:
+    def report(node: ast.stmt | ast.expr, detail: str) -> None:
         violations.append(f"line {node.lineno}: {detail}")
 
     for node in ast.walk(ast.parse(source)):
@@ -54,14 +51,18 @@ def _parser_import_violations(source: str) -> tuple[str, ...]:
                 if alias.name.split(".")[0] == "solarr_parser":
                     report(node, f"import {alias.name}")
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            if (public := PUBLIC_PARSER_NAMES.get(node.module)) is not None:
+            if node.module == "solarr_parser":
                 for alias in node.names:
                     if alias.name == "*":
                         report(node, "star import")
-                    elif alias.name not in public:
+                    elif alias.name not in PUBLIC_PARSER_NAMES:
                         report(node, f"non-public parser name {alias.name!r}")
             elif node.module.startswith("solarr_parser."):
                 report(node, f"private parser module {node.module!r}")
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            public = PUBLIC_PARSER_MODULES.get(node.value.id)
+            if public is not None and node.attr not in public:
+                report(node, f"non-public parser name '{node.value.id}.{node.attr}'")
 
     return tuple(violations)
 
@@ -153,7 +154,7 @@ def _owner_branch_violations(source: str) -> tuple[str, ...]:
     return tuple(f"line {line}: {label}" for line, label in sorted(violations))
 
 
-def test_application_imports_parser_only_through_its_public_modules() -> None:
+def test_application_imports_parser_only_through_public_package_root() -> None:
     sources = _application_sources()
     violations = {
         _relative(path): found
@@ -171,10 +172,10 @@ import solarr_parser
 from solarr_parser import *
 from solarr_parser import NotPublic
 from solarr_parser.types import ParsedRelease
-from solarr_parser.audiobook import _tokenize
-from solarr_parser import audiobook
-import solarr_parser.audiobook
-from solarr_parser.audiobook import parse_audiobook_name
+from solarr_parser.audiobook_parser import parse
+from solarr_parser import audiobook_parser
+audiobook_parser._tokenize("")
+audiobook_parser.parse("")
 """
 
     assert _parser_import_violations(invalid) == (
@@ -182,9 +183,8 @@ from solarr_parser.audiobook import parse_audiobook_name
         "line 3: star import",
         "line 4: non-public parser name 'NotPublic'",
         "line 5: private parser module 'solarr_parser.types'",
-        "line 6: non-public parser name '_tokenize'",
-        "line 7: non-public parser name 'audiobook'",
-        "line 8: import solarr_parser.audiobook",
+        "line 6: private parser module 'solarr_parser.audiobook_parser'",
+        "line 8: non-public parser name 'audiobook_parser._tokenize'",
     )
 
 

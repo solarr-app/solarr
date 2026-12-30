@@ -40,7 +40,7 @@ audiobooks and leak audiobook configuration onto `/sonarr/api/v3` and
 `packages/parser/` (`solarr-parser`) remains pure, zero-dependency, and strictly
 video-focused.
 
-> Amended by ADR-0095: `solarr_parser.audiobook` reads audiobook names. The video
+> Amended by ADR-0095: `solarr_parser.audiobook_parser` reads audiobook names. The video
 > API and the seam below are unchanged.
 
 Core components—`ClaimCoordinator`, `MediaClaim`, `DecisionPolicy`,

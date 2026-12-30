@@ -86,16 +86,16 @@ keep the target association outside the parser.
 
 ## Audiobooks
 
-`solarr_parser.audiobook` reads what an audiobook release name states. It shares
-nothing with `parse()` but languages, revisions and title keys, and the package root
-does not export it. Know which kind of name you hold, for example by the indexer's
-category: `parse()` returns `None` for many audiobook names and misreads others as an
-episode or a film, so its result does not tell the kinds apart.
+`audiobook_parser` reads what an audiobook release name states. It shares nothing with
+the video `parse()` but languages, revisions and title keys. Know which kind of name
+you hold, for example by the indexer's category: the video `parse()` returns `None` for
+many audiobook names and misreads others as an episode or a film, so its result does
+not tell the kinds apart.
 
 ```python
-from solarr_parser.audiobook import parse_audiobook_name
+from solarr_parser import audiobook_parser
 
-name = parse_audiobook_name("Frank.Herbert.Dune.MP3.64kbps.READ.BY.Scott.Brick-GRP")
+name = audiobook_parser.parse("Frank.Herbert.Dune.MP3.64kbps.READ.BY.Scott.Brick-GRP")
 if name is None:
     ...  # a film's, an episode's or an e-book's name
 

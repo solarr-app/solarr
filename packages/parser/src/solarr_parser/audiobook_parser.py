@@ -3,12 +3,13 @@
 A word is *explained* when a rule here says what it is for. The rest is title,
 author or something unknown, so a rule that explains too much is the worse error.
 
-``parse()`` is for films and episodes. It returns ``None`` for many audiobook names and
-misreads others as an episode or a film, so a caller has to know which kind it holds.
+The package's own ``solarr_parser.parse()`` is for films and episodes. It returns
+``None`` for many audiobook names and misreads others as an episode or a film, so a
+caller has to know which kind it holds.
 
 This module reports facts only: which book a name means and how good its audio is
-are the caller's to decide. ``parse()`` and the other video functions know nothing of this
-module, nor it of theirs beyond languages, revisions and title keys (ADR-0095).
+are the caller's to decide. The video functions know nothing of this module, nor it
+of theirs beyond languages, revisions and title keys (ADR-0095).
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ __all__ = [
     "name_parts",
     "name_words",
     "normalize_isbn",
-    "parse_audiobook_name",
+    "parse",
     "written_words",
 ]
 
@@ -583,7 +584,7 @@ def _read_runtime(text: str, tokens: list[_Token]) -> StatedRuntime | None:
     return found[0] if len({one.minutes for one in found}) == 1 else None
 
 
-def parse_audiobook_name(name: str) -> AudiobookName | None:
+def parse(name: str) -> AudiobookName | None:
     """What ``name`` states, or ``None`` for a film's, an episode's or an e-book's."""
 
     text = unicodedata.normalize("NFC", name)

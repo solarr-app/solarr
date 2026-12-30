@@ -12,7 +12,7 @@ import re
 from collections.abc import Iterable
 from enum import Enum
 
-from solarr_parser.audiobook import name_words
+from ._audiobook_names import name_words
 
 type Words = tuple[str, ...]
 type Span = tuple[int, int]

@@ -13,13 +13,13 @@ import pytest
 import yaml
 from corpus_loader import CORPUS_DIR
 
-from solarr_parser import audiobook
+from solarr_parser import audiobook_parser
 
 Case = dict[str, Any]
 _FIXTURES = CORPUS_DIR / "audiobook"
 
 
-def _facts(name: audiobook.AudiobookName) -> dict[str, object]:
+def _facts(name: audiobook_parser.AudiobookName) -> dict[str, object]:
     return {
         "reads": True,
         "formats": list(name.formats),
@@ -39,15 +39,15 @@ def _facts(name: audiobook.AudiobookName) -> dict[str, object]:
 
 
 def _release_name(case: Case) -> dict[str, object]:
-    reading = audiobook.parse_audiobook_name(case["name"])
+    reading = audiobook_parser.parse(case["name"])
     return {"name": case["name"], **({"reads": False} if reading is None else _facts(reading))}
 
 
 def _words(case: Case) -> dict[str, object]:
     text = case["text"]
-    words, initials = audiobook.name_parts(text)
-    assert audiobook.name_words(text) == words
-    written = audiobook.written_words(text)
+    words, initials = audiobook_parser.name_parts(text)
+    assert audiobook_parser.name_words(text) == words
+    written = audiobook_parser.written_words(text)
     assert tuple(word.text for word in written) == words
     return {
         "text": text,
@@ -59,7 +59,7 @@ def _words(case: Case) -> dict[str, object]:
 
 
 def _identifiers(case: Case) -> dict[str, object]:
-    asin, isbn = audiobook.extract_identifiers(case["text"])
+    asin, isbn = audiobook_parser.extract_identifiers(case["text"])
     return {"text": case["text"], "asin": asin, "isbn": isbn}
 
 
@@ -88,12 +88,12 @@ def test_audiobook_case(check: str, case: Case) -> None:
 
 
 def test_all_names_resolve() -> None:
-    for name in audiobook.__all__:
-        assert getattr(audiobook, name) is not None
+    for name in audiobook_parser.__all__:
+        assert getattr(audiobook_parser, name) is not None
 
 
 def test_normalize_isbn() -> None:
-    assert audiobook.normalize_isbn("978-0-441-01359-3") == "9780441013593"
-    assert audiobook.normalize_isbn("0-8044-2957-x") == "080442957X"
-    assert audiobook.normalize_isbn("12345") is None
-    assert audiobook.normalize_isbn(None) is None
+    assert audiobook_parser.normalize_isbn("978-0-441-01359-3") == "9780441013593"
+    assert audiobook_parser.normalize_isbn("0-8044-2957-x") == "080442957X"
+    assert audiobook_parser.normalize_isbn("12345") is None
+    assert audiobook_parser.normalize_isbn(None) is None

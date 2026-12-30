@@ -1,6 +1,6 @@
 # Audiobook release names
 
-Language-neutral cases for `solarr_parser.audiobook`. They are Solarr's own; the
+Language-neutral cases for `solarr_parser.audiobook_parser`. They are Solarr's own; the
 directories beside this one are extracted from upstream.
 
 Every file has the same top level:

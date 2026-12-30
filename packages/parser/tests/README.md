@@ -6,7 +6,7 @@ check its own parser against them without reading Python.
 | Data | States |
 | --- | --- |
 | `corpus/sonarr/`, `corpus/radarr/` | Upstream's fixtures, extracted byte-faithfully. Never edited by hand and never given Solarr cases. |
-| `corpus/audiobook/` | What `solarr_parser.audiobook` reads in audiobook names. Solarr's own cases. Format in its README. |
+| `corpus/audiobook/` | What `solarr_parser.audiobook_parser` reads in audiobook names. Solarr's own cases. Format in its README. |
 | `corpus_expectations.yaml` | What each upstream corpus group expects beyond its cases, and which groups and cases are not checked. |
 | `regressions/` | Cases from Solarr's own bug reports. Format in its README. |
 | `golden/candidates.jsonl` | Every field of every candidate for each corpus and regression input. Format in its README. |

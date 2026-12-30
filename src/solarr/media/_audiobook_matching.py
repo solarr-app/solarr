@@ -13,15 +13,16 @@ from dataclasses import dataclass
 from typing import Literal
 
 from solarr_parser import Language, parse_languages
-from solarr_parser.audiobook import (
+
+from ._audiobook_names import (
     CREDIT_PHRASES,
     NameWord,
+    ReleaseName,
     name_parts,
     name_words,
+    read_release_name,
     written_words,
 )
-
-from ._audiobook_names import ReleaseName, read_release_name
 from ._audiobook_productions import (
     Production,
     describe,

@@ -1,6 +1,7 @@
 """What Solarr adds to an audiobook release name: a quality, and the indexer's own statements.
 
-``solarr_parser.audiobook`` reads the name itself (ADR-0095).
+``audiobook_parser`` reads the name itself (ADR-0095). The other audiobook modules
+take what they need of it from here.
 """
 
 from __future__ import annotations
@@ -9,8 +10,17 @@ from collections.abc import Collection
 from dataclasses import dataclass, fields
 
 from solarr.quality import AUDIOBOOK_DEFINITIONS, grade_audio_bitrate
-from solarr_parser import Language
-from solarr_parser.audiobook import AudiobookName, parse_audiobook_name
+from solarr_parser import Language, audiobook_parser
+
+ASIN_RE = audiobook_parser.ASIN_RE
+ISBN_TAG_RE = audiobook_parser.ISBN_TAG_RE
+CREDIT_PHRASES = audiobook_parser.CREDIT_PHRASES
+NameWord = audiobook_parser.NameWord
+extract_identifiers = audiobook_parser.extract_identifiers
+name_parts = audiobook_parser.name_parts
+name_words = audiobook_parser.name_words
+normalize_isbn = audiobook_parser.normalize_isbn
+written_words = audiobook_parser.written_words
 
 #: The definition of a stated format whose bitrate does not matter.
 _GRADES = {
@@ -32,7 +42,7 @@ class Stated:
 
 
 @dataclass(frozen=True, slots=True)
-class ReleaseName(AudiobookName):
+class ReleaseName(audiobook_parser.AudiobookName):
     """What a release's name states, with what the indexer says beside it."""
 
     stated: Stated = Stated()
@@ -47,7 +57,7 @@ class ReleaseName(AudiobookName):
 def read_release_name(name: str) -> ReleaseName | None:
     """What ``name`` states, or ``None`` for a film's, an episode's or an e-book's."""
 
-    parsed = parse_audiobook_name(name)
+    parsed = audiobook_parser.parse(name)
     if parsed is None:
         return None
     return ReleaseName(**{field.name: getattr(parsed, field.name) for field in fields(parsed)})

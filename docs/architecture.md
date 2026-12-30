@@ -55,7 +55,7 @@ covers, and a manifest naming none means films and series (ADR-0053).
 The independently versioned `solarr-parser` package has a pure function core,
 zero runtime dependencies and no IO or application imports. Corpus fixtures
 are language-neutral YAML/JSON; other consumers can use them directly.
-Audiobook names are read by its separate module `solarr_parser.audiobook`, which
+Audiobook names are read by the separate `audiobook_parser` its root exports, which
 reports facts; the application grades and matches them (ADR-0095).
 
 `parse()` / `parse_path()` return primary interpretations;

@@ -5,8 +5,8 @@
 - Scope: Phase 1A media model, parser-consumer coordination, movie editions,
   episode numbering, and the public-parser import rule
 - Amends: PLAN.md §4.2 and ADR-0014 Decisions 2–3
-- Amended by: [ADR-0095](0095-audiobook-names-in-the-parser.md): the application may
-  also import from `solarr_parser.audiobook` (Decision 7)
+- Amended by: [ADR-0095](0095-audiobook-names-in-the-parser.md): the root may
+  export a module, `audiobook_parser` (Decision 7)
 - Concretizes: the application pseudocode in ADRs 0010–0011
 
 ## Context
@@ -344,8 +344,8 @@ name is present in `solarr_parser.__all__`. It rejects star imports,
 `import solarr_parser`, and every `solarr_parser.*` submodule import. A clean
 wheel is insufficient enforcement because private submodules are packaged too.
 
-> Amended by ADR-0095: names in `solarr_parser.audiobook.__all__` may be imported
-> from that module.
+> Amended by ADR-0095: a root export may be a module, `audiobook_parser`. Of it an
+> application source may use only what its own `__all__` names.
 
 A generic-coordinator test registers a third fake owner and obtains its claim
 without changing coordinator code. A second AST rule over coordinator source
