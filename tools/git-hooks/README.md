@@ -43,10 +43,11 @@ SOLARR_HOOK_PYTEST_WORKERS=0 tools/git-hooks/pre-push --full
 ### Python tests in CI
 
 [CI](../../.github/workflows/ci.yml) starts two [runners](../../.github/workflows/ci-runner.yml)
-in parallel. Both build and validate the frontend from the same commit before
-pytest. The primary also runs the other checks, the frontend tests and the
-wheel build. Only the primary saves the Vite task cache. The final `gates`
-job requires both runners to pass before saving a Python pass marker.
+in parallel, beside a `frontend` job that runs the frontend check and tests.
+Both runners build and validate the frontend from the same commit before
+pytest. The primary also runs the other checks and the wheel build. Only the
+`frontend` job saves the Vite task cache. The final `gates` job requires all
+three to pass before saving a Python pass marker.
 
 Each runner collects the entire suite. The [root conftest](../../conftest.py)
 assigns whole files by the low bit of SHA-256 of their repository-relative
@@ -58,7 +59,8 @@ duplicate ID, missing shard or different full collection fails CI.
 To reproduce either group after building the frontend, run
 `uv run pytest --solarr-shard 0` or `uv run pytest --solarr-shard 1`.
 The hook passes this option from `SOLARR_HOOK_PYTEST_SHARD` in full mode.
-Leave it unset for normal local checks. Run pytest in the foreground so
+Leave it unset for normal local checks: setting it skips the frontend check
+and tests. Run pytest in the foreground so
 that interruption tests get the normal SIGINT handler.
 
 CI skips Python tests whose result is already known. `tools/pytest_fingerprint.py`

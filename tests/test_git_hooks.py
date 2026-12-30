@@ -144,8 +144,10 @@ def test_hook_can_split_parallel_tests_across_runners(checkout: Path) -> None:
         assert [call for call in calls if "pytest" in call] == [
             f"uv run --no-sync pytest -q -n 2 --solarr-shard {shard}"
         ]
+        # CI runs the frontend check and tests in their own job.
+        assert [call for call in calls if call.startswith("vp ")] == ["vp -C frontend run build"]
         if shard == "0":
-            assert "vp -C frontend run test" in calls
+            assert "uv run --no-sync ty check" in calls
             assert calls[-1] == "uv build --wheel"
         else:
             assert calls[:-1] == [

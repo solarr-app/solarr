@@ -32,8 +32,9 @@ if $full && [[ ! "$workers" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
-# CI runs the normal gates on shard 0. Shard 1 only needs the locked
-# environment and validated web build. Local hooks keep the whole suite.
+# CI runs the normal gates on shard 0, except the frontend check and tests,
+# which have their own job. Shard 1 only needs the locked environment and
+# validated web build. Local hooks keep the whole suite.
 shard=""
 if $full; then
     shard=${SOLARR_HOOK_PYTEST_SHARD:-}
@@ -119,6 +120,8 @@ if [[ "$shard" != 1 ]]; then
     run_gate "generated client" uv run --no-sync python tools/check_frontend_generated.py
     run_gate "generated Python SDK" uv run --no-sync python tools/generate_python_sdk.py --check
     run_gate "browser spec copy" uv run --no-sync python tools/check_web_verify_labels.py
+fi
+if [[ -z "$shard" ]]; then
     run_gate "frontend check" vp_run check
     if ! $full; then
         printf '\npre-push: fast checks passed. Run tools/git-hooks/pre-push --full for tests and builds.\n'

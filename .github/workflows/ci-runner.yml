@@ -46,18 +46,15 @@ jobs:
         if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'
         with:
           node-version-file: .node-version
-      # Only the primary builds the frontend test cache. The secondary
-      # must not win the race to save a build-only entry under the same key.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.shard == 0
-        with: &vite-cache
+      # Only the frontend job in ci.yml saves this cache. A runner must not
+      # win the race to save a build-only entry under the same key.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'
+        with:
           path: node_modules/.vite/task-cache
           key: vite-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vite.config.ts', 'frontend/**') }}
           restore-keys: |
             vite-task-${{ runner.os }}-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.shard == 1 && steps.pytest-passed.outputs.cache-hit != 'true'
-        with: *vite-cache
       # The hook scans the commits Git names on stdin; here, those of the pull request or push.
       - name: Run checks
         if: inputs.shard == 0 || steps.pytest-passed.outputs.cache-hit != 'true'

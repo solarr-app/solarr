@@ -26,22 +26,48 @@ jobs:
     with:
       shard: 1
 
+  # Beside the Python runners, so a frontend change does not delay pytest.
+  # Only this job saves the Vite task cache; the Python runners restore it.
+  frontend:
+    if: github.repository == 'solarr-app/solarr'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Keep the path and keys the same as in ci-runner.yml.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vite-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vite.config.ts', 'frontend/**') }}
+          restore-keys: |
+            vite-task-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: ./node_modules/.bin/vp -C frontend run check
+      - run: ./node_modules/.bin/vp -C frontend run test
+      # Later runs replay this build from the saved cache.
+      - run: ./node_modules/.bin/vp -C frontend run build
+
   # Keep the existing required check. A failed dependency must fail it,
   # even though GitHub would normally skip a dependent job.
   gates:
     if: always() && github.repository == 'solarr-app/solarr'
-    needs: [primary, secondary]
+    needs: [primary, secondary, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require both runners and matching collections
+      - name: Require every job and matching collections
         env:
           PRIMARY: ${{ needs.primary.result }}
           SECONDARY: ${{ needs.secondary.result }}
+          FRONTEND: ${{ needs.frontend.result }}
           FIRST: ${{ needs.primary.outputs.collection }}
           SECOND: ${{ needs.secondary.outputs.collection }}
         run: |
-          [[ "$PRIMARY" == success && "$SECONDARY" == success ]]
+          [[ "$PRIMARY" == success && "$SECONDARY" == success && "$FRONTEND" == success ]]
           [[ "$FIRST" == cached || "$FIRST" =~ ^0:[0-9a-f]{64}$ ]]
           [[ "$SECOND" == cached || "$SECOND" =~ ^1:[0-9a-f]{64}$ ]]
           # A concurrent run can populate the cache between lookups.
