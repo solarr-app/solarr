@@ -53,6 +53,7 @@ from .cleanup import CleanupDescriptor, CleanupItem
 from .content import VideoContentClassifier
 from .presentation import ItemGroup, ItemPresentation, TargetFacts, TargetPresentation, sort_key
 from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
+from .requesting import RequestablePartItem
 
 #: What a reader calls one of these targets. A presentation word, not identity.
 PRESENTATION_KIND = "movie"
@@ -316,6 +317,11 @@ class MovieModule(VideoContentClassifier):
 
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         return None
+
+    def request_part_items(
+        self, metadata: MetadataResult, part_key: str
+    ) -> tuple[RequestablePartItem, ...]:
+        return ()
 
     def request_variant(self, metadata: MetadataResult) -> str | None:
         return None

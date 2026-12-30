@@ -92,6 +92,7 @@ from .presentation import (
     unreleased,
 )
 from .reader import DEFAULT_VIDEO_READER, ReleaseReader, ReleaseReading, video_detail
+from .requesting import RequestablePartItem
 from .tv_anime import looks_like_anime
 
 __all__ = [
@@ -277,6 +278,33 @@ class TvModule(VideoContentClassifier):
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         seasons = {episode.season for episode in metadata.episodes} - {SPECIALS_SEASON}
         return tuple(season_group(season) for season in sorted(seasons))
+
+    def request_part_items(
+        self, metadata: MetadataResult, part_key: str
+    ) -> tuple[RequestablePartItem, ...]:
+        matching = (
+            episode
+            for episode in metadata.episodes
+            if episode.season != SPECIALS_SEASON and season_group(episode.season).key == part_key
+        )
+        return tuple(
+            RequestablePartItem(
+                code=f"S{episode.season:02d}E{episode.number:02d}",
+                number=episode.number,
+                title=episode.title,
+                air_date=episode.air_date,
+                runtime_minutes=episode.runtime_minutes,
+                overview=episode.overview,
+            )
+            for episode in sorted(
+                matching,
+                key=lambda episode: (
+                    episode.number,
+                    episode.identifier.namespace,
+                    episode.identifier.value,
+                ),
+            )
+        )
 
     def request_variant(self, metadata: MetadataResult) -> str | None:
         return "anime" if looks_like_anime(metadata) else None

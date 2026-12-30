@@ -11,7 +11,9 @@ from solarr_plugin_api import (
     ActivitySnapshot,
     DownloadHandle,
     DownloadStatus,
+    MetadataBridgeResult,
     MetadataCandidate,
+    MetadataDiscoveryPage,
     MetadataResult,
     MetadataUpdates,
     ProbeResult,
@@ -26,6 +28,10 @@ def _codec(kind: str, method: str) -> TypeAdapter[Any]:
             return TypeAdapter(ProbeResult)
         case "lookup":
             return TypeAdapter(MetadataResult | None)
+        case "browse":
+            return TypeAdapter(MetadataDiscoveryPage)
+        case "bridge_identifier":
+            return TypeAdapter(MetadataBridgeResult | None)
         case "updated_since":
             return TypeAdapter(MetadataUpdates)
         case "search" if kind == "metadata provider":
