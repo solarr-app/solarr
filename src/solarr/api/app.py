@@ -14,7 +14,6 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from solarr.accounts.service import InitialAdmin
 from solarr.api import (
-    accounts,
     blocklist,
     change_feed,
     cleanup,
@@ -26,6 +25,7 @@ from solarr.api import (
     resolve,
     tags,
 )
+from solarr.api.accounts import routes as accounts
 from solarr.api.acquisitions import routes as acquisitions
 from solarr.api.diagnostics import routes as diagnostics
 from solarr.api.http.body_limit import BodyLimit
