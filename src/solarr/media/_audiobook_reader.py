@@ -148,7 +148,7 @@ class AudiobookReleaseReader:
         languages = dict.fromkeys(
             language for language in found if language not in (Language.UNKNOWN, Language.ORIGINAL)
         )
-        stated = Stated(offered.author, offered.book_title, tuple(languages))
+        stated = Stated(offered.author, offered.book_title, tuple(languages), offered.lead_narrator)
         return tuple(
             replace(reading, detail=replace(detail, name=replace(detail.name, stated=stated)))
             if isinstance(detail := reading.detail, AudiobookReading) and detail.name is not None

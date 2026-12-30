@@ -1105,6 +1105,7 @@ def _offered(
     author: str = "",
     title: str = "",
     languages: tuple[str, ...] = (),
+    lead_narrator: str = "",
 ) -> tuple[str | None, str | None]:
     """The mismatch and the refusal of a release its indexer says more about."""
 
@@ -1115,6 +1116,7 @@ def _offered(
         author=author,
         book_title=title,
         languages=languages,
+        lead_narrator=lead_narrator,
     )
     claims = ClaimCoordinator((module,)).resolve(
         name, scope=(LibraryTarget("audiobook", key),), offered=release
@@ -1122,6 +1124,23 @@ def _offered(
     (claim,) = claims
     items = frozenset(claim.items)
     return module.claim_mismatch(claim, items), module.claim_refusal(claim, items, TODAY)
+
+
+def test_indexer_lead_narrator_distinguishes_recordings() -> None:
+    new = _book("new-dune", narrator="Dylan Reilly Fitzpatrick")
+    edition = replace(new.editions[0], narrators=("Dylan Reilly Fitzpatrick", "Scott Brick"))
+    module = _module(DUNE, replace(new, editions=(edition,)))
+    name = "Dune by Frank Herbert [ENG / M4B]"
+
+    assert _offered(module, name, key="new-dune")[1] is not None
+    assert _offered(module, name, key="new-dune", lead_narrator="Scott Brick")[1] is not None
+    assert _offered(module, name, key="new-dune", lead_narrator="Dylan Reilly Fitzpatrick") == (
+        None,
+        None,
+    )
+    assert _offered(module, name, lead_narrator="Dylan Reilly Fitzpatrick")[0] == (
+        "the indexer credits Dylan Reilly Fitzpatrick as narrator"
+    )
 
 
 @pytest.mark.parametrize(
