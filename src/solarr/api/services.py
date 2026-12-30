@@ -968,6 +968,7 @@ def build_services(
         being_removed,
         answers=browsed,
         enabled=request_switch.enabled,
+        providers=metadata_providers,
     )
     request_status = RequestStatusService(
         request_store,
@@ -994,6 +995,7 @@ def build_services(
         discovery,
         request_status,
         being_removed,
+        bridge_cache=title_requests.bridge_cache,
     )
     return Runtime(
         library,

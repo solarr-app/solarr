@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import inspect
+import re
 from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
 from typing import Annotated, Any, Literal, cast
@@ -37,7 +38,7 @@ from solarr.requests.browsing import FoundTitle, SourceUnavailable
 from solarr.requests.service import RefusalCode, RequestRefused
 from solarr.requests.status import Holding, RequestState, RequestStatus
 from solarr.storage.requests import TitleRequest
-from solarr_plugin_api import MetadataIdentifier
+from solarr_plugin_api import DiscoveryFeed, MetadataIdentifier, MetadataResult
 
 #: Bounds on what a requester sends: all of it can reach a source or the log.
 MAX_KIND_LENGTH = 32
@@ -46,6 +47,9 @@ MAX_NAMESPACE_LENGTH = 64
 MAX_VALUE_LENGTH = 256
 MAX_PART_LENGTH = 64
 MAX_PARTS = 100
+MAX_DISCOVER_PAGE = 50
+
+_YOUTUBE_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 #: The one sentence for whatever a requester may not learn more about.
 _REFUSED = "This could not be requested. Ask your admin."
@@ -56,10 +60,17 @@ _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
 _Namespace = Annotated[str, Path(max_length=MAX_NAMESPACE_LENGTH)]
 _Value = Annotated[str, Path(max_length=MAX_VALUE_LENGTH)]
 _KindPath = Annotated[str, Path(max_length=MAX_KIND_LENGTH)]
+_PartKeyPath = Annotated[str, Path(max_length=MAX_PART_LENGTH)]
 
 _POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {"content": {"image/*": {}}, "description": "The cover art."},
     404: {"description": "No such title, or it has no cover art."},
+    503: {"description": "The source is not available."},
+}
+
+_BACKDROP_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/*": {}}, "description": "The backdrop art."},
+    404: {"description": "No such title, or it has no backdrop art."},
     503: {"description": "The source is not available."},
 }
 
@@ -129,10 +140,22 @@ class RequestCandidateResponse(BaseModel):
     authors: list[str]
     narrators: list[str]
     abridged: bool | None
+    rating: float | None
     #: The poster route serves it; a source's address is not sent (ADR-0038).
     has_poster: bool
+    #: The backdrop route serves it; a source's address is not sent (ADR-0038).
+    has_backdrop: bool
     #: Null: no mark.
     holding: RequestHoldingResponse | None
+    #: Rolled-up status of the reader's active requests for this title.
+    request_status: RequestStatus | None
+
+
+class DiscoverRequestableResponse(BaseModel):
+    items: list[RequestCandidateResponse]
+    has_more: bool
+    unsupported_kinds: list[str]
+    unavailable_kinds: list[str]
 
 
 class RequestablePartResponse(BaseModel):
@@ -141,6 +164,15 @@ class RequestablePartResponse(BaseModel):
     number: int | None
     label: str
     holding: RequestHoldingResponse | None
+
+
+class RequestablePartItemResponse(BaseModel):
+    code: str
+    number: int
+    title: str
+    air_date: dt.date | None
+    runtime_minutes: int | None
+    overview: str
 
 
 class RequestableTitleResponse(BaseModel):
@@ -153,9 +185,26 @@ class RequestableTitleResponse(BaseModel):
     genres: list[str]
     runtime_minutes: int | None
     rating: float | None
+    rating_votes: int | None
     authors: list[str]
     narrators: list[str]
+    abridged: bool | None
+    publisher: str | None
+    studio: str | None
+    network: str | None
+    certification: str | None
+    status: str | None
+    collection_title: str | None
+    #: Its place in the collection, in the source's words (``3``, ``1-3``).
+    collection_position: str | None
+    theatrical_release: dt.date | None
+    digital_release: dt.date | None
+    physical_release: dt.date | None
+    #: Strictly validated 11-character YouTube video key, or null.
+    trailer_id: str | None
+    requestable: bool
     has_poster: bool
+    has_backdrop: bool
     #: Null for a title that is requested as a whole.
     parts: list[RequestablePartResponse] | None
     #: The reader's own.
@@ -375,6 +424,17 @@ def _holding(holding: Holding | None) -> RequestHoldingResponse | None:
     )
 
 
+def _valid_trailer_id(value: str) -> str | None:
+    return value if _YOUTUBE_VIDEO_ID.fullmatch(value) else None
+
+
+def _first_rating_votes(metadata: MetadataResult) -> int | None:
+    if first_rating(metadata) is None or not metadata.ratings:
+        return None
+    votes = metadata.ratings[0].votes
+    return votes if votes > 0 else None
+
+
 def _candidate(result: FoundTitle) -> RequestCandidateResponse:
     found = result.candidate
     return RequestCandidateResponse(
@@ -388,8 +448,11 @@ def _candidate(result: FoundTitle) -> RequestCandidateResponse:
         authors=list(found.authors),
         narrators=list(found.narrators),
         abridged=found.abridged,
+        rating=found.rating,
         has_poster=bool(found.poster_url),
+        has_backdrop=bool(found.backdrop_url),
         holding=_holding(result.holding),
+        request_status=result.request_status,
     )
 
 
@@ -451,6 +514,31 @@ def build_router() -> APIRouter:
         host.request_switch.set_enabled(body.enabled)
         return RequestsEnabledResponse(enabled=host.request_switch.enabled())
 
+    @router.get("/api/v1/requests/discover", operation_id="discoverRequestable")
+    def discover_requestable(
+        principal: RequestsOwn,
+        host: RuntimeDep,
+        feed: DiscoveryFeed = DiscoveryFeed.TRENDING,
+        kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)] = "all",
+        page: Annotated[int, Query(ge=1, le=MAX_DISCOVER_PAGE)] = 1,
+    ) -> DiscoverRequestableResponse:
+        """Browse one page of a discovery feed across allowed, set-up kinds (or ``all``)."""
+
+        try:
+            browsed = host.request_browser.browse(_user_id(principal), kind, feed, page=page)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except ValueError as error:
+            raise problem(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return DiscoverRequestableResponse(
+            items=[_candidate(one) for one in browsed.items],
+            has_more=browsed.has_more,
+            unsupported_kinds=list(browsed.unsupported_kinds),
+            unavailable_kinds=list(browsed.unavailable_kinds),
+        )
+
     @router.get("/api/v1/requests/search", operation_id="searchRequestable")
     def search_requestable(
         principal: RequestsOwn,
@@ -458,6 +546,8 @@ def build_router() -> APIRouter:
         kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)],
         term: Annotated[str, Query(max_length=MAX_TERM_LENGTH)],
     ) -> list[RequestCandidateResponse]:
+        """Search one allowed kind, or ``all`` allowed, set-up kinds."""
+
         try:
             found = host.request_browser.search(_user_id(principal), kind, term)
         except LookupError as error:
@@ -497,9 +587,26 @@ def build_router() -> APIRouter:
             genres=list(metadata.genres),
             runtime_minutes=metadata.runtime_minutes,
             rating=first_rating(metadata),
+            rating_votes=_first_rating_votes(metadata),
             authors=list(credits_for_role(metadata, "author")),
             narrators=list(credits_for_role(metadata, "narrator")),
+            abridged=metadata.abridged,
+            publisher=metadata.publisher or None,
+            studio=metadata.studio or None,
+            network=metadata.network or None,
+            certification=metadata.certification or None,
+            status=metadata.status or None,
+            collection_title=None if metadata.collection is None else metadata.collection.title,
+            collection_position=None
+            if metadata.collection is None
+            else metadata.collection.position or None,
+            theatrical_release=metadata.theatrical_release,
+            digital_release=metadata.digital_release,
+            physical_release=metadata.physical_release,
+            trailer_id=_valid_trailer_id(metadata.trailer_id),
+            requestable=title.requestable,
             has_poster=bool(poster_url_of(metadata)),
+            has_backdrop=title.has_backdrop,
             parts=None
             if title.parts is None
             else [_part(group, title.part_holdings.get(group.key)) for group in title.parts],
@@ -529,6 +636,62 @@ def build_router() -> APIRouter:
         except SourceUnavailable:
             raise _unavailable() from None
         return image_response(artwork, request, cache_control="private")
+
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop",
+        operation_id="readRequestableBackdrop",
+        response_class=Response,
+        responses=_BACKDROP_RESPONSES,
+    )
+    async def read_requestable_backdrop(
+        request: Request,
+        principal: RequestsOwn,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+    ) -> Response:
+        identifier = _identifier(namespace, value)
+        try:
+            artwork = await host.request_browser.backdrop(_user_id(principal), kind, identifier)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return image_response(artwork, request, cache_control="private")
+
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items",
+        operation_id="listRequestablePartItems",
+    )
+    def list_requestable_part_items(
+        principal: RequestsOwn,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+        part_key: _PartKeyPath,
+    ) -> list[RequestablePartItemResponse]:
+        """Items inside one requestable part, fetched on demand."""
+
+        identifier = _identifier(namespace, value)
+        try:
+            items = host.request_browser.part_items(_user_id(principal), kind, identifier, part_key)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return [
+            RequestablePartItemResponse(
+                code=item.code,
+                number=item.number,
+                title=item.title,
+                air_date=item.air_date,
+                runtime_minutes=item.runtime_minutes,
+                overview=item.overview,
+            )
+            for item in items
+        ]
 
     @router.post("/api/v1/requests", operation_id="requestTitle")
     def request_title(

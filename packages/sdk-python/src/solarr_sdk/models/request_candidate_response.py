@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cas
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.request_candidate_response_request_status_type_0 import (
+    RequestCandidateResponseRequestStatusType0,
+    check_request_candidate_response_request_status_type_0,
+)
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -21,6 +25,7 @@ class RequestCandidateResponse:
     Attributes:
         abridged (bool | None):
         authors (list[str]):
+        has_backdrop (bool):
         has_poster (bool):
         holding (None | RequestHoldingResponse):
         kind (str):
@@ -28,6 +33,8 @@ class RequestCandidateResponse:
         narrators (list[str]):
         original_title (str):
         overview (str):
+        rating (float | None):
+        request_status (None | RequestCandidateResponseRequestStatusType0):
         title (str):
         value (str):
         year (int | None):
@@ -35,6 +42,7 @@ class RequestCandidateResponse:
 
     abridged: bool | None
     authors: list[str]
+    has_backdrop: bool
     has_poster: bool
     holding: None | RequestHoldingResponse
     kind: str
@@ -42,6 +50,8 @@ class RequestCandidateResponse:
     narrators: list[str]
     original_title: str
     overview: str
+    rating: float | None
+    request_status: None | RequestCandidateResponseRequestStatusType0
     title: str
     value: str
     year: int | None
@@ -54,6 +64,8 @@ class RequestCandidateResponse:
         abridged = self.abridged
 
         authors = self.authors
+
+        has_backdrop = self.has_backdrop
 
         has_poster = self.has_poster
 
@@ -73,6 +85,15 @@ class RequestCandidateResponse:
 
         overview = self.overview
 
+        rating: float | None
+        rating = self.rating
+
+        request_status: None | str
+        if isinstance(self.request_status, str):
+            request_status = self.request_status
+        else:
+            request_status = self.request_status
+
         title = self.title
 
         value = self.value
@@ -86,6 +107,7 @@ class RequestCandidateResponse:
             {
                 "abridged": abridged,
                 "authors": authors,
+                "has_backdrop": has_backdrop,
                 "has_poster": has_poster,
                 "holding": holding,
                 "kind": kind,
@@ -93,6 +115,8 @@ class RequestCandidateResponse:
                 "narrators": narrators,
                 "original_title": original_title,
                 "overview": overview,
+                "rating": rating,
+                "request_status": request_status,
                 "title": title,
                 "value": value,
                 "year": year,
@@ -115,6 +139,8 @@ class RequestCandidateResponse:
         abridged = _parse_abridged(d.pop("abridged"))
 
         authors = cast(list[str], d.pop("authors"))
+
+        has_backdrop = d.pop("has_backdrop")
 
         has_poster = d.pop("has_poster")
 
@@ -143,6 +169,32 @@ class RequestCandidateResponse:
 
         overview = d.pop("overview")
 
+        def _parse_rating(data: object) -> float | None:
+            if data is None:
+                return data
+            return cast(float | None, data)
+
+        rating = _parse_rating(d.pop("rating"))
+
+        def _parse_request_status(
+            data: object,
+        ) -> None | RequestCandidateResponseRequestStatusType0:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                request_status_type_0 = (
+                    check_request_candidate_response_request_status_type_0(data)
+                )
+
+                return request_status_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | RequestCandidateResponseRequestStatusType0, data)
+
+        request_status = _parse_request_status(d.pop("request_status"))
+
         title = d.pop("title")
 
         value = d.pop("value")
@@ -157,6 +209,7 @@ class RequestCandidateResponse:
         request_candidate_response = cls(
             abridged=abridged,
             authors=authors,
+            has_backdrop=has_backdrop,
             has_poster=has_poster,
             holding=holding,
             kind=kind,
@@ -164,6 +217,8 @@ class RequestCandidateResponse:
             narrators=narrators,
             original_title=original_title,
             overview=overview,
+            rating=rating,
+            request_status=request_status,
             title=title,
             value=value,
             year=year,

@@ -20,10 +20,13 @@ from solarr_plugin_api import (
     CapabilityCachingIndexer,
     DeadlineAwareDownloadClient,
     DeadlineAwareIndexer,
+    DiscoveryMetadataProvider,
     DownloadClientInspection,
     DownloadClientListing,
+    IdentifierBridgeProvider,
     IncrementalMetadataProvider,
     KindScopedIndexer,
+    MetadataDiscoveryPage,
     MetadataUpdates,
     ReleaseFetchError,
     SeedingIndexer,
@@ -103,6 +106,10 @@ class AdapterRuntime:
             return True
         elif method == "updated_since" and not isinstance(adapter, IncrementalMetadataProvider):
             return MetadataUpdates(None)
+        elif method == "browse" and not isinstance(adapter, DiscoveryMetadataProvider):
+            return MetadataDiscoveryPage(())
+        elif method == "bridge_identifier" and not isinstance(adapter, IdentifierBridgeProvider):
+            return None
         operation = cast(Callable[..., object], getattr(adapter, method))
         return operation(*arguments, **keywords)
 

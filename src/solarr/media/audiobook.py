@@ -99,6 +99,7 @@ from .presentation import (
     sort_key,
 )
 from .reader import ReleaseReader, ReleaseReading
+from .requesting import RequestablePartItem
 
 __all__ = [
     "AUDIO_SUFFIXES",
@@ -471,6 +472,11 @@ class AudiobookModule:
 
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         return None
+
+    def request_part_items(
+        self, metadata: MetadataResult, part_key: str
+    ) -> tuple[RequestablePartItem, ...]:
+        return ()
 
     def request_variant(self, metadata: MetadataResult) -> str | None:
         return None

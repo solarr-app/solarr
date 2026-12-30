@@ -181,3 +181,27 @@ deployment's proxy speaks is not checked here.
 The stall assumes a host that answers does so within 3 s. A host slow on
 every image (original-size posters on a saturated link) fails a cold page's
 waiting posters; the 502 is not remembered, so the next load asks again.
+
+## Amendment (2026-12-30): backdrops, and trailers on a click
+
+Requesters browse titles by their art (ADR-0094), so their area also serves
+wide backdrops, at
+`GET /api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop`. Decision 5
+is widened to that and no further: no other page asks for one.
+
+- Everything above holds for them: the host fetches, the browser is told
+  `has_backdrop` and never an address, and the same limits apply, 5 MiB
+  included. The TMDB plugin therefore asks for its 1280-pixel size, not the
+  original.
+- They share the 256 MB of disk that holds the requesters' posters, apart from
+  the library's artwork.
+
+A trailer is the one thing a page loads from another site. The content policy
+gains `frame-src https://www.youtube-nocookie.com` and nothing else; images,
+scripts and connections stay same-origin. The conditions:
+
+- Nothing is asked of YouTube until the reader presses *Play trailer*, beside a
+  sentence that says where the video comes from. Only then is the frame made,
+  and closing the dialog removes it.
+- The host passes on a video's id, never an address, and only one of eleven
+  letters, digits, `-` or `_`. Any other value is dropped.

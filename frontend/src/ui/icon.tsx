@@ -34,6 +34,7 @@ export type IconName =
   | 'merge'
   | 'split'
   | 'info'
+  | 'play'
 
 export type IconProps = {
   name: IconName
@@ -80,6 +81,7 @@ const paths: Record<IconName, string> = {
   'arrow-down': 'M12 5v14m0 0-6-6m6 6 6-6',
   merge: 'M6 4v4a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M6 20v-4a4 4 0 0 1 4-4',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-10v5.5m0-8.75v.01',
+  play: 'M8 5.5v13l10.5-6.5L8 5.5Z',
   split: 'M12 20v-6a4 4 0 0 0-4-4H5m7 4a4 4 0 0 1 4-4h3M12 20V4m-4 3 4-3 4 3',
 }
 

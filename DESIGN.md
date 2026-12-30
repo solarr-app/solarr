@@ -3,7 +3,7 @@
 ## Source of truth
 
 - Status: Active
-- Last refreshed: 2026-09-26
+- Last refreshed: 2026-12-30
 - Primary product surfaces: application shell, library, media detail, wanted,
   calendar, queue, history, add flow, and settings editors.
 - Evidence reviewed: `PLAN.md`, `frontend/README.md`,
@@ -54,7 +54,8 @@ UX walkthrough finding R11), owned by `SolarrMark` in
 - Goals: make the daily media-management loop fast to scan and safe to act on at phone
   and desktop widths; unify movies and series without flattening their real differences;
   keep configuration powerful without making every page feel like a settings form.
-- Non-goals: a visual rebrand, a streaming-catalog experience, new backend capability,
+- Non-goals: a visual rebrand, a streaming-catalog experience (a Requester's pages, who
+  come to find a title, are the exception below), new backend capability,
   or approximating host facts in the browser.
 - Success signals: no document-level horizontal overflow; primary row identity, state,
   selection, and action are available without sideways scrolling on a phone; long titles,
@@ -178,8 +179,13 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   elevation only for overlays or genuinely raised surfaces.
 - Motion: short state transitions only; all motion continues to resolve to zero under
   reduced-motion preferences.
-- Imagery/iconography: posters are the one visual anchor tying films and series together;
-  icons label controls or state and never decorate empty space.
+- Imagery/iconography: posters are the one visual anchor tying films and series together.
+  Wide backdrops belong to the Requester's pages only (the spotlight, the inspector and a
+  title's page); Library and every other operator page stay on posters. A backdrop fades
+  into the surface it sits on and is decoration: words stand below it, or on a wash solid
+  enough to read them over any picture. On a title's page and in the inspector a missing
+  one leaves an accent band, and one that fails keeps the height it had. Icons label
+  controls or state and never decorate empty space.
 
 ## Components
 
@@ -651,6 +657,15 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   accent surface, accent border and checkmark, with `aria-pressed`. This is
   separate from the transient pressed interaction and stays visible while saving.
   Failed saves retain the last confirmed selection; ordinary buttons remain unchanged.
+- A Requester's title page puts the art first, then the name, the request and the facts,
+  then what the source knows more of: seasons, release dates, or a recording's edition,
+  each only where there is something to show. Looking at a season and choosing it are two
+  things: the tabs show its episodes, a box beside its name puts it in the request, and a
+  chosen season keeps a check on its tab. Tabs in one line scroll sideways, move by the
+  arrows and open on Enter, so passing over them reads nothing. On a phone the chosen
+  seasons are requested from a bar at the foot of the screen, clear of the last row and of
+  toasts. What cannot be requested says so where the button would be.
+- A trailer loads nothing from another site until *Play trailer* is pressed (ADR-0038).
 - A title page opens with what tells the title apart and how it stands (amending the
   earlier rule that kept occasional actions visible): name with
   year; a line of kind, network or studio, status, runtime, rating, genres and

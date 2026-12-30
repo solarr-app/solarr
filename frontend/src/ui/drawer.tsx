@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Dialog, DialogTrigger, Modal, ModalOverlay } from 'react-aria-components'
 
 import { Button } from './button'
+import { scrimClass } from './overlay'
 
 export type DrawerProps = {
   /** Accessible name of the panel. */
@@ -13,11 +14,7 @@ export type DrawerProps = {
   className?: string | undefined
 }
 
-const overlayClass = [
-  'fixed inset-0 z-30 bg-scrim transition-opacity ease-standard',
-  'duration-[var(--solarr-duration-slow)]',
-  'data-entering:opacity-0 data-exiting:opacity-0',
-].join(' ')
+const overlayClass = `${scrimClass} z-30`
 
 const modalClass = [
   'fixed inset-y-0 start-0 flex w-nav max-w-[85vw] flex-col',

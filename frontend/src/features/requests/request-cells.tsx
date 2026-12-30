@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import type { OwnRequest } from '../../api/reads'
-import type { Translate, useI18n } from '../../i18n/i18n-context'
+import { type Translate, useI18n } from '../../i18n/i18n-context'
 import type { RequestsSearch } from '../../routing/state'
 import type { Column } from '../../ui'
 import { RequestStatusLabel } from './request-status'
@@ -30,6 +30,29 @@ export function RequestTitleLink({
       {children}
     </Link>
   )
+}
+
+/** A title's rating out of ten, a star to the eye and a word to the ear. */
+export function Rating({ value }: Readonly<{ value: number }>) {
+  const { formatNumber, t } = useI18n()
+  const rating = formatNumber(value, { maximumFractionDigits: 1 })
+  return (
+    <span className="tabular-nums whitespace-nowrap">
+      <span aria-hidden="true">{`${rating} ★`}</span>
+      <span className="sr-only">{t('requests.rating', { rating })}</span>
+    </span>
+  )
+}
+
+/** How long a title runs, in hours once it is an hour. Zero is a source's unknown. */
+export function runtimeLabel(t: Translate, minutes: number | null): string | null {
+  if (minutes === null || minutes <= 0) return null
+  if (minutes < 60) return t('target.metadata.runtimeValue', { count: minutes })
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0
+    ? t('requests.runtime.hours', { hours })
+    : t('requests.runtime.hoursMinutes', { hours, minutes: rest })
 }
 
 /** A title over the part of it that was asked for, if it has parts. */

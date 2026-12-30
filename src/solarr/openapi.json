@@ -2350,6 +2350,54 @@
         "title": "DirectoryListingResponse",
         "type": "object"
       },
+      "DiscoverRequestableResponse": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequestCandidateResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unavailable_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Kinds",
+            "type": "array"
+          },
+          "unsupported_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported Kinds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "unsupported_kinds",
+          "unavailable_kinds"
+        ],
+        "title": "DiscoverRequestableResponse",
+        "type": "object"
+      },
+      "DiscoveryFeed": {
+        "description": "Named discovery feeds a metadata provider can browse.",
+        "enum": [
+          "trending",
+          "popular",
+          "upcoming",
+          "top_rated"
+        ],
+        "title": "DiscoveryFeed",
+        "type": "string"
+      },
       "DiskLocationResponse": {
         "description": "A configured storage location: the data directory or a root folder.",
         "properties": {
@@ -9795,6 +9843,10 @@
             "title": "Authors",
             "type": "array"
           },
+          "has_backdrop": {
+            "title": "Has Backdrop",
+            "type": "boolean"
+          },
           "has_poster": {
             "title": "Has Poster",
             "type": "boolean"
@@ -9832,6 +9884,38 @@
             "title": "Overview",
             "type": "string"
           },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "request_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "removed",
+                  "available",
+                  "on_hold",
+                  "downloading",
+                  "searching",
+                  "partly_available",
+                  "not_out_yet",
+                  "not_found_yet"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Status"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -9863,8 +9947,11 @@
           "authors",
           "narrators",
           "abridged",
+          "rating",
           "has_poster",
-          "holding"
+          "has_backdrop",
+          "holding",
+          "request_status"
         ],
         "title": "RequestCandidateResponse",
         "type": "object"
@@ -10132,6 +10219,59 @@
         "title": "RequestVariantDefaultsResponse",
         "type": "object"
       },
+      "RequestablePartItemResponse": {
+        "properties": {
+          "air_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Air Date"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "overview": {
+            "title": "Overview",
+            "type": "string"
+          },
+          "runtime_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Minutes"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "number",
+          "title",
+          "air_date",
+          "runtime_minutes",
+          "overview"
+        ],
+        "title": "RequestablePartItemResponse",
+        "type": "object"
+      },
       "RequestablePartResponse": {
         "properties": {
           "holding": {
@@ -10180,6 +10320,17 @@
       },
       "RequestableTitleResponse": {
         "properties": {
+          "abridged": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abridged"
+          },
           "authors": {
             "items": {
               "type": "string"
@@ -10187,12 +10338,61 @@
             "title": "Authors",
             "type": "array"
           },
+          "certification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certification"
+          },
+          "collection_position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Position"
+          },
+          "collection_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Title"
+          },
+          "digital_release": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digital Release"
+          },
           "genres": {
             "items": {
               "type": "string"
             },
             "title": "Genres",
             "type": "array"
+          },
+          "has_backdrop": {
+            "title": "Has Backdrop",
+            "type": "boolean"
           },
           "has_poster": {
             "title": "Has Poster",
@@ -10223,6 +10423,17 @@
             "title": "Narrators",
             "type": "array"
           },
+          "network": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Network"
+          },
           "overview": {
             "title": "Overview",
             "type": "string"
@@ -10241,6 +10452,29 @@
             ],
             "title": "Parts"
           },
+          "physical_release": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Release"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
           "rating": {
             "anyOf": [
               {
@@ -10251,6 +10485,21 @@
               }
             ],
             "title": "Rating"
+          },
+          "rating_votes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Votes"
+          },
+          "requestable": {
+            "title": "Requestable",
+            "type": "boolean"
           },
           "requests": {
             "items": {
@@ -10270,9 +10519,54 @@
             ],
             "title": "Runtime Minutes"
           },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "studio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studio"
+          },
+          "theatrical_release": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theatrical Release"
+          },
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "trailer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailer Id"
           },
           "value": {
             "title": "Value",
@@ -10300,9 +10594,24 @@
           "genres",
           "runtime_minutes",
           "rating",
+          "rating_votes",
           "authors",
           "narrators",
+          "abridged",
+          "publisher",
+          "studio",
+          "network",
+          "certification",
+          "status",
+          "collection_title",
+          "collection_position",
+          "theatrical_release",
+          "digital_release",
+          "physical_release",
+          "trailer_id",
+          "requestable",
           "has_poster",
+          "has_backdrop",
           "parts",
           "requests",
           "holding"
@@ -25554,6 +25863,134 @@
         "summary": "Update Request Defaults"
       }
     },
+    "/api/v1/requests/discover": {
+      "get": {
+        "description": "Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).",
+        "operationId": "discoverRequestable",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "feed",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DiscoveryFeed",
+              "default": "trending"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "maxLength": 32,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverRequestableResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request conflicts with what the host holds."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Discover Requestable"
+      }
+    },
     "/api/v1/requests/enabled": {
       "get": {
         "description": "Whether requests are switched on for this host.",
@@ -25778,6 +26215,7 @@
     },
     "/api/v1/requests/search": {
       "get": {
+        "description": "Search one allowed kind, or ``all`` allowed, set-up kinds.",
         "operationId": "searchRequestable",
         "parameters": [
           {
@@ -26008,6 +26446,247 @@
           }
         ],
         "summary": "Read Requestable Title"
+      }
+    },
+    "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop": {
+      "get": {
+        "operationId": "readRequestableBackdrop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "The backdrop art."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such title, or it has no backdrop art."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The source is not available."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Requestable Backdrop"
+      }
+    },
+    "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items": {
+      "get": {
+        "description": "Items inside one requestable part, fetched on demand.",
+        "operationId": "listRequestablePartItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_key",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Part Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RequestablePartItemResponse"
+                  },
+                  "title": "Response Listrequestablepartitems",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "List Requestable Part Items"
       }
     },
     "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster": {

@@ -3,6 +3,7 @@
  * from `react-aria-components` directly, so behaviour and token use stay in one
  * reviewable place.
  */
+export { BottomSheet, type BottomSheetProps } from './bottom-sheet'
 export { Button, type ButtonProps, type ButtonVariant } from './button'
 export { Checkbox, type CheckboxProps } from './checkbox'
 export { ComboBox, type ComboBoxOption, type ComboBoxProps } from './combobox'
@@ -91,5 +92,6 @@ export {
   type SkeletonShape,
 } from './states'
 
+export { Tabs, type TabItem, type TabsProps } from './tabs'
 export { Toast, TOAST_HOST_ID, TOAST_MS, ToastCard, ToastStack, type ToastCardProps } from './toast'
 export { Tooltip, type TooltipProps } from './tooltip'

@@ -75,7 +75,7 @@ from .reader import (
     ReleaseReading,
     VideoReleaseReader,
 )
-from .requesting import RequestableModule, requestable_module
+from .requesting import RequestableModule, RequestablePartItem, requestable_module
 from .tv import EXTERNAL_KIND as TV_EXTERNAL_KIND
 from .tv import NAMING as TV_NAMING
 from .tv import (
@@ -148,6 +148,7 @@ __all__ = [
     "ReleaseReader",
     "ReleaseReading",
     "RequestableModule",
+    "RequestablePartItem",
     "SceneNumber",
     "SceneNumberSource",
     "SeriesNumbering",

@@ -66,3 +66,27 @@ library.
 - A title in a folder that not everybody may open in the media server reads
   "available" to all. Linked media server accounts could answer per person later.
 - The Sonarr and Radarr compatible APIs are unchanged.
+
+## Amendment (2026-12-30): feeds to browse
+
+People ask for what they know of, so a Requester can now browse what a source
+lists as trending, popular, coming soon or top rated, and read a title's
+seasons, episodes and release dates before asking.
+
+- **Still the source's list, not the library's.** A feed holds what the source
+  lists for everybody. Its titles carry the marks a search result does: how much
+  is there, and where the reader's own request stands. "Hide available" leaves
+  out, in the browser, what is marked available. A title held without files has
+  no mark, here as in search.
+- **The same fence.** The new routes are under `/api/v1/requests`, need
+  `requests.own` and are refused while requests are off. Answers are cached
+  apart, and backdrops share the posters' 256 MB
+  ([ADR-0038](0038-host-owned-artwork.md)).
+- **A title found at one source is asked for at another.** TMDB lists series,
+  but the series sources know their episodes. The host asks TMDB for the title's
+  other ids and reads it from the source that serves one of them, for the page
+  and for the request alike. Of TMDB's answer only a missing backdrop or trailer
+  is added; ids are never merged. With no match the title can be read about but
+  not requested.
+- **A feed that fails is said so**, by media type, and does not hide the others.
+  A source that offers no feeds can still be searched.

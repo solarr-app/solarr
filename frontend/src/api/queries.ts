@@ -24,7 +24,9 @@ import {
   toQueueRow,
   toReleaseCandidates,
   toRemainingRequests,
+  toDiscoverResult,
   toRequestCandidate,
+  toRequestablePartItem,
   toRequestDate,
   toRequestDefaults,
   toRequestableTitle,
@@ -54,7 +56,10 @@ import {
   type QueueRow,
   type ReleaseCandidateRow,
   type RemainingRequests,
+  type DiscoverResult,
+  type DiscoveryFeed,
   type RequestCandidate,
+  type RequestablePartItem,
   type RequestDate,
   type RequestDefaultsRow,
   type RequestableTitle,
@@ -74,10 +79,12 @@ import {
   listCleanupCandidates,
   listCleanupScans,
   createSession as createSessionRequest,
+  discoverRequestable,
   listCustomFormats,
   listMediaKinds,
   listMyRequestDates,
   listMyRequests,
+  listRequestablePartItems,
   listRequests,
   listPlugins,
   listQualityDefinitions,
@@ -1217,6 +1224,41 @@ export const searchRequestableQuery = (kind: string, term: string) =>
         toRequestCandidate,
       ),
     meta: { routeProgress: false },
+    retry: false,
+    staleTime: 60_000,
+  })
+
+/** One page of a discovery feed; `kind` is one media type or `all`. */
+export const discoverRequestableQuery = (kind: string, feed: DiscoveryFeed, page: number) =>
+  queryOptions({
+    queryKey: ['requests', 'discover', kind, feed, page] as const,
+    queryFn: async (): Promise<DiscoverResult> =>
+      toDiscoverResult(
+        (await discoverRequestable({ ...reading(), query: { feed, kind, page } })).data,
+      ),
+    meta: { routeProgress: false },
+    retry: false,
+    staleTime: 60_000,
+  })
+
+/** The items of one part of a title, read when the part is opened and never polled. */
+export const requestablePartItemsQuery = (
+  kind: string,
+  namespace: string,
+  value: string,
+  partKey: string,
+) =>
+  queryOptions({
+    queryKey: ['requests', 'partItems', kind, namespace, value, partKey] as const,
+    queryFn: async (): Promise<readonly RequestablePartItem[]> =>
+      (
+        await listRequestablePartItems({
+          ...reading(),
+          path: { kind, namespace, part_key: partKey, value },
+        })
+      ).data.map(toRequestablePartItem),
+    meta: { routeProgress: false },
+    refetchInterval: false,
     retry: false,
     staleTime: 60_000,
   })

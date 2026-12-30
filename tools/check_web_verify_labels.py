@@ -131,6 +131,10 @@ UNCHECKED: frozenset[str] = frozenset(
         # The Requester checks' own titles, and addresses they match.
         "^Glass Meridian",
         "^The Lighthouse Keeper",
+        r"^\/tmdb\/(trending\/tv|tv\/|discover\/tv)",
+        r"^\/tmdb\/(trending\/movie\/week|movie\/(popular|top_rated)|discover\/movie)$",
+        # What the stand-in for the trailer's player says.
+        "player",
         r"/api/v1/requests/(search\\?.*term=${UNAVAILABLE_TERM}|titles/movie/tmdb/${UNAVAILABLE_ID})",
         r"^\/api\/v1\/(session|requests)(\/|$)",
         # Host error text.

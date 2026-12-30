@@ -68,7 +68,9 @@ def test_audible_manifest_declares_capabilities_and_region_choices() -> None:
     manifest = definition.manifest
     assert manifest.plugin_id == "org.solarr.audible"
     assert manifest.kind == METADATA_PROVIDER_KIND
-    assert manifest.capabilities == frozenset({"probe", "lookup", "search", "audiobook", "audible"})
+    assert manifest.capabilities == frozenset(
+        {"probe", "lookup", "search", "audiobook", "audible", "browse:audiobook"}
+    )
     fields = {field.name: field for field in manifest.configuration}
     assert fields["region"].default == "com"
     assert [choice.value for choice in fields["region"].choices] == [

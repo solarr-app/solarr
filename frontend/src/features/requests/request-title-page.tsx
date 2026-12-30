@@ -1,34 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { requestablePosterUrl } from '../../api/artwork'
-import { codedRefusal, HostError } from '../../api/host-error'
-import { useRequestTitle } from '../../api/mutations'
 import { remainingRequestsQuery, requestableTitleQuery } from '../../api/queries'
-import type {
-  OwnRequest,
-  RemainingRequests,
-  RequestablePart,
-  RequestableTitle,
-} from '../../api/reads'
-import { kindLabel } from '../../i18n/host-words'
-import { type Translate, useI18n, useTranslate } from '../../i18n/i18n-context'
+import type { RemainingRequests, RequestableTitle } from '../../api/reads'
+import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
+import { useTranslate } from '../../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../../shell/page-title'
-import { Button, Checkbox, ErrorState, Fact, FactLine, Panel, Poster } from '../../ui'
-import { CandidateCredits } from '../add-page'
+import { Icon } from '../../ui'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
-import {
-  HoldingMark,
-  isCompleteHolding,
-  kindNotAllowedMessage,
-  loadFailure,
-  notSetUpMessage,
-  refusalMessage,
-  remainingLabel,
-  RequestStatusLabel,
-} from './request-status'
+import { isNotFound, remainingLabel, titleLoadFailure } from './request-status'
+import { SeasonGuide } from './season-guide'
+import { SeasonRequestBar, TitleAction } from './title-action'
+import { EditionDetails, ReleaseDates } from './title-details'
+import { TitleRequestOutcome, useTitleRequest } from './title-request'
+import { TitleStage } from './title-stage'
+import { TrailerModal } from './trailer-modal'
+import { useDockRoom } from './use-dock-room'
+import { useSeasonChoice } from './use-season-choice'
 
 export type RequestTitlePageProps = {
   kind: string
@@ -48,20 +38,27 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   const heading = data === undefined ? null : titleWithYear(data.title, data.year)
   useStatePageTitle(heading, { inPage: true })
   const cameFrom = useLocation({ select: (location) => location.state.requests })
+  const quota = remainingQuery.data?.find((entry) => entry.kind === kind)
 
   return (
-    <div className="grid gap-4">
-      <div>
-        <Link className="text-body-sm text-accent underline" search={cameFrom ?? {}} to="/requests">
-          {t('requests.title.back')}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <Link
+          className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+          search={cameFrom ?? {}}
+          to="/requests"
+        >
+          <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+          {t(cameFrom?.query ? 'requests.title.backToResults' : 'requests.title.back')}
         </Link>
+        {data?.requestable && quota?.setUp ? (
+          <p className="text-body-sm tabular-nums text-fg-muted">{remainingLabel(t, quota)}</p>
+        ) : null}
       </div>
       {data === undefined ? <PageHeader title={t('page.request.title')} /> : null}
       <ReadState
         data={data}
-        describe={(error) =>
-          isNotFound(error) ? t('requests.title.notFound') : loadFailure(t, error)
-        }
+        describe={(error) => titleLoadFailure(t, error)}
         error={titleQuery.error}
         isPending={titleQuery.isPending}
         onRetry={isNotFound(titleQuery.error) ? undefined : () => void titleQuery.refetch()}
@@ -70,7 +67,6 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
       >
         {(title) => (
           <TitleDetail
-            heading={heading ?? title.title}
             key={`${title.kind}:${title.namespace}:${title.value}`}
             remaining={remainingQuery.data}
             title={title}
@@ -81,348 +77,72 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   )
 }
 
-function isNotFound(error: unknown): boolean {
-  return error instanceof HostError && error.status === 404
-}
-
+/** What a title is, and beneath it whatever its source knows more of. */
 function TitleDetail({
-  heading,
   remaining,
   title,
-}: Readonly<{
-  heading: string
-  remaining: readonly RemainingRequests[] | undefined
-  title: RequestableTitle
-}>) {
-  const { formatNumber, t } = useI18n()
-  const requestMutation = useRequestTitle()
-  const [selected, setSelected] = useState<readonly string[]>([])
-  const [announcement, setAnnouncement] = useState<string | null>(null)
-  const statusRef = useRef<HTMLDivElement>(null)
+}: Readonly<{ remaining: readonly RemainingRequests[] | undefined; title: RequestableTitle }>) {
+  const request = useTitleRequest(title, remaining)
+  const choice = useSeasonChoice(title, request)
+  const isNarrow = useMediaQuery(narrowDataQuery)
+  const hasBar = isNarrow && choice.chosen.length > 0
+  useDockRoom(hasBar, '5rem')
+  const [isTrailerOpen, setIsTrailerOpen] = useState(false)
 
-  const kindRemaining = remaining?.find((entry) => entry.kind === title.kind)
-  const remainingKnown = remaining !== undefined
-  const anyAllowed = remaining !== undefined && remaining.length > 0
-  const kindAllowed = !remainingKnown || kindRemaining !== undefined
-  // Why nothing of this title can be requested; what is already asked for or
-  // complete is said instead.
-  const blocked = !kindAllowed
-    ? anyAllowed
-      ? kindNotAllowedMessage(t, title.kind)
-      : t('requests.noneAllowed')
-    : !(kindRemaining?.setUp ?? true)
-      ? notSetUpMessage(t, title.kind)
-      : null
-  const left = kindRemaining?.left ?? null
+  const outcome = useRef<HTMLDivElement>(null)
+  // Asked for from far down a season, a refusal would be said out of sight.
+  useEffect(() => {
+    if (request.refusal !== null) outcome.current?.scrollIntoView?.({ block: 'center' })
+  }, [request.refusal])
 
-  const activeRequests = title.requests.filter((row) => row.status !== 'removed')
-  const hasAnyAvailable =
-    isCompleteHolding(title.holding) ||
-    (title.parts?.some((part) => isCompleteHolding(part.holding)) ?? false) ||
-    activeRequests.some((row) => row.status === 'available' && !row.soFar)
-
-  const facts: readonly string[] = [
-    kindLabel(t, title.kind),
-    title.runtimeMinutes !== null && title.runtimeMinutes > 0
-      ? t('target.metadata.runtimeValue', { count: title.runtimeMinutes })
-      : '',
-    title.rating !== null && title.rating > 0 ? formatNumber(title.rating) : '',
-    title.genres.join(t('target.metadata.separator')),
-  ].filter((fact) => fact.length > 0)
-
-  // Asked from a page gone stale: good news, so it is told as such.
-  const arrived =
-    requestMutation.error !== null &&
-    codedRefusal(requestMutation.error, 'already_available') !== null
-  // Keep keyboard focus off <body> when controls are replaced by status.
-  const focusStatus = () => requestAnimationFrame(() => statusRef.current?.focus())
-
-  const submit = (parts: readonly string[]) => {
-    setAnnouncement(null)
-    requestMutation.mutate(
-      {
-        kind: title.kind,
-        namespace: title.namespace,
-        parts,
-        value: title.value,
-      },
-      {
-        onSuccess: () => {
-          setSelected([])
-          setAnnouncement(
-            parts.length === 0
-              ? t('requests.title.requested.whole', { title: title.title })
-              : t('requests.title.requested.seasons', {
-                  count: parts.length,
-                  title: title.title,
-                }),
-          )
-          focusStatus()
-        },
-        onError: (error) => {
-          if (codedRefusal(error, 'already_available') !== null) focusStatus()
-        },
-      },
-    )
+  const seasons = useRef<HTMLDivElement>(null)
+  const showSeasons = () => {
+    seasons.current?.scrollIntoView?.({ block: 'start' })
+    seasons.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.focus({ preventScroll: true })
   }
 
   return (
-    <div className="grid gap-4">
-      <Panel headingLevel={1} title={heading}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <Poster
-            alt={title.title}
-            size="md"
-            src={
-              title.hasPoster
-                ? requestablePosterUrl(title.kind, title.namespace, title.value)
-                : null
-            }
+    <div className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${hasBar ? 'pb-20' : ''}`.trimEnd()}>
+      <TitleStage
+        action={
+          <TitleAction
+            choice={choice}
+            hasBar={hasBar}
+            onChoose={showSeasons}
+            request={request}
+            title={title}
           />
-          <div className="grid min-w-0 flex-1 gap-3">
-            <FactLine className="text-body">
-              {facts.map((fact, index) => (
-                <Fact key={index}>{fact}</Fact>
-              ))}
-            </FactLine>
-            <CandidateCredits
-              candidate={{
-                abridged: null,
-                authors: title.authors,
-                narrators: title.narrators,
-              }}
-            />
-            {title.holding === null ? null : (
-              <div>
-                <HoldingMark holding={title.holding} />
-              </div>
-            )}
-            {title.overview.trim().length === 0 ? null : (
-              <p className="max-w-prose text-body text-fg-secondary">{title.overview}</p>
-            )}
-          </div>
-        </div>
-      </Panel>
-
-      <div className="outline-none" ref={statusRef} role="status" tabIndex={-1}>
-        {announcement === null && !arrived ? null : (
-          <p className="text-body font-medium text-status-ok">
-            {announcement ??
-              t(
-                (requestMutation.variables?.parts.length ?? 0) > 1
-                  ? 'requests.refusal.alreadyAvailableSeveral'
-                  : 'requests.refusal.alreadyAvailable',
-              )}
-          </p>
-        )}
+        }
+        onWatchTrailer={() => setIsTrailerOpen(true)}
+        title={title}
+      />
+      {/* Out of the flow while it has nothing to say, but there to announce it. */}
+      <div
+        className={
+          request.announcement === null && request.refusal === null ? 'absolute' : 'grid gap-2'
+        }
+        ref={outcome}
+      >
+        <TitleRequestOutcome request={request} />
       </div>
-
-      {requestMutation.error === null || arrived ? null : (
-        <ErrorState
-          description={refusalMessage(t, title.kind, requestMutation.error)}
-          title={t('requests.refusal.title')}
+      {title.parts === null || title.parts.length === 0 ? null : (
+        <div className="scroll-mt-20" ref={seasons}>
+          <SeasonGuide choice={choice} parts={title.parts} title={title} />
+        </div>
+      )}
+      <ReleaseDates title={title} />
+      <EditionDetails title={title} />
+      {hasBar ? <SeasonRequestBar choice={choice} request={request} /> : null}
+      {title.trailerId === null ? null : (
+        <TrailerModal
+          isOpen={isTrailerOpen}
+          onClose={() => setIsTrailerOpen(false)}
+          title={title.title}
+          trailerId={title.trailerId}
         />
       )}
-
-      {title.parts === null ? (
-        <WholeTitleAction
-          activeRequest={activeRequests[0]}
-          blocked={blocked}
-          isPending={requestMutation.isPending}
-          kindRemaining={kindRemaining}
-          left={left}
-          onRequest={() => submit([])}
-          title={title}
-        />
-      ) : (
-        <DividedTitleActions
-          activeRequests={activeRequests}
-          blocked={blocked}
-          isPending={requestMutation.isPending}
-          kindRemaining={kindRemaining}
-          left={left}
-          onRequest={submit}
-          onSelect={setSelected}
-          parts={title.parts}
-          selected={selected}
-        />
-      )}
-
-      {hasAnyAvailable ? (
-        <p className="text-body-sm text-fg-muted">{t('requests.available.cantFind')}</p>
-      ) : null}
     </div>
-  )
-}
-
-function wholeRequestLabel(t: Translate, kind: string): string {
-  if (kind === 'movie') return t('requests.title.request.movie')
-  if (kind === 'audiobook') return t('requests.title.request.audiobook')
-  return t('requests.title.request.other')
-}
-
-function WholeTitleAction({
-  activeRequest,
-  blocked,
-  isPending,
-  kindRemaining,
-  left,
-  onRequest,
-  title,
-}: Readonly<{
-  activeRequest: OwnRequest | undefined
-  blocked: string | null
-  isPending: boolean
-  kindRemaining: RemainingRequests | undefined
-  left: number | null
-  onRequest: () => void
-  title: RequestableTitle
-}>) {
-  const t = useTranslate()
-  if (activeRequest !== undefined) {
-    return (
-      <Panel title={t('requests.list.column.status')}>
-        <RequestStatusLabel request={activeRequest} />
-      </Panel>
-    )
-  }
-  if (isCompleteHolding(title.holding)) {
-    return null
-  }
-  if (blocked !== null) {
-    return (
-      <Panel title={t('page.request.title')}>
-        <p className="text-body text-fg-secondary">{blocked}</p>
-      </Panel>
-    )
-  }
-  const atLimit = left !== null && left < 1
-  return (
-    <Panel title={t('page.request.title')}>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button isDisabled={atLimit} isPending={isPending} onPress={onRequest} variant="primary">
-          {wholeRequestLabel(t, title.kind)}
-        </Button>
-        {kindRemaining === undefined ? null : (
-          <span className="tabular-nums text-body-sm text-fg-muted">
-            {remainingLabel(t, kindRemaining)}
-          </span>
-        )}
-      </div>
-      {atLimit ? (
-        <p className="text-body-sm text-fg-secondary">{t('requests.title.noneLeft')}</p>
-      ) : null}
-    </Panel>
-  )
-}
-
-function DividedTitleActions({
-  activeRequests,
-  blocked,
-  isPending,
-  kindRemaining,
-  left,
-  onRequest,
-  onSelect,
-  parts,
-  selected,
-}: Readonly<{
-  activeRequests: readonly OwnRequest[]
-  blocked: string | null
-  isPending: boolean
-  kindRemaining: RemainingRequests | undefined
-  left: number | null
-  onRequest: (parts: readonly string[]) => void
-  onSelect: (parts: readonly string[]) => void
-  parts: readonly RequestablePart[]
-  selected: readonly string[]
-}>) {
-  const t = useTranslate()
-  const requestedByPart = new Map<string, OwnRequest>()
-  for (const row of activeRequests) {
-    if (row.part !== null) requestedByPart.set(row.part, row)
-  }
-  const choosable = new Set(
-    parts
-      .filter((part) => !requestedByPart.has(part.key) && !isCompleteHolding(part.holding))
-      .map((part) => part.key),
-  )
-  const chosen = selected.filter((key) => choosable.has(key))
-  const canChoose = blocked === null && choosable.size > 0
-  const overLimit = left !== null && chosen.length > left
-  const toggle = (key: string, checked: boolean) => {
-    onSelect(checked ? [...chosen, key] : chosen.filter((item) => item !== key))
-  }
-
-  return (
-    <Panel title={t('requests.title.seasons')}>
-      <ul className="grid list-none gap-0 p-0">
-        {parts.map((part) => {
-          const requested = requestedByPart.get(part.key)
-          const complete = isCompleteHolding(part.holding)
-          return (
-            <li
-              className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border py-row last:border-b-0"
-              key={part.key}
-            >
-              {requested !== undefined ? (
-                <>
-                  <span className="text-body font-medium text-fg">{part.label}</span>
-                  <RequestStatusLabel request={requested} />
-                </>
-              ) : complete ? (
-                <>
-                  <span className="text-body font-medium text-fg">{part.label}</span>
-                  <HoldingMark holding={part.holding} />
-                </>
-              ) : blocked === null ? (
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <Checkbox
-                    isSelected={chosen.includes(part.key)}
-                    label={part.label}
-                    onChange={(checked) => toggle(part.key, checked)}
-                  />
-                  <HoldingMark holding={part.holding} showEpisodeCount />
-                </div>
-              ) : (
-                <>
-                  <span className="text-body font-medium text-fg">{part.label}</span>
-                  <HoldingMark holding={part.holding} showEpisodeCount />
-                </>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-
-      {blocked !== null ? (
-        <p className="text-body text-fg-secondary">{blocked}</p>
-      ) : canChoose ? (
-        <div className="grid gap-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              isDisabled={chosen.length === 0 || overLimit}
-              isPending={isPending}
-              onPress={() => onRequest(chosen)}
-              variant="primary"
-            >
-              {chosen.length === 0
-                ? t('requests.title.request.seasons.none')
-                : t('requests.title.request.seasons.count', { count: chosen.length })}
-            </Button>
-            {kindRemaining === undefined ? null : (
-              <span className="tabular-nums text-body-sm text-fg-muted">
-                {remainingLabel(t, kindRemaining)}
-              </span>
-            )}
-          </div>
-          {overLimit ? (
-            <p className="text-body-sm text-fg-secondary" role="status">
-              {left === 0 ? t('requests.title.noneLeft') : t('requests.title.overLimit', { left })}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-    </Panel>
   )
 }

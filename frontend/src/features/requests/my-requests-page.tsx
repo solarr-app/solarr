@@ -1,315 +1,446 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 
-import { requestablePosterUrl } from '../../api/artwork'
 import { myRequestsQuery, remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
-import type { OwnRequest, RemainingRequests, RequestCandidate } from '../../api/reads'
-import { kindLabel } from '../../i18n/host-words'
-import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import type { RequestsSearch } from '../../routing/state'
+import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
 import {
-  Badge,
+  narrowDataQuery,
+  useMediaQuery,
+  wideDataQuery,
+  wideLayoutQuery,
+} from '../../design/use-media-query'
+import { useTranslate } from '../../i18n/i18n-context'
+import { discoveryFeeds } from '../../routing/state'
+import { pageScrollSelector } from '../../shell/app-shell'
+import { useStatePageTitle } from '../../shell/page-title'
+import {
+  BottomSheet,
   Button,
-  DataTable,
   EmptyState,
+  ErrorState,
+  Icon,
   Panel,
-  Poster,
+  PendingSkeleton,
   RadioGroup,
-  TextField,
-  type Column,
 } from '../../ui'
-import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
-import { titleWithYear } from '../subject'
+import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
 import {
-  HoldingMark,
-  loadFailure,
-  notSetUpMessage,
-  remainingLabel,
-  requestKindSwitchLabel,
-} from './request-status'
-import { RequestTitleLink, statusAndDateColumns, TitleCell } from './request-cells'
+  DiscoveryDock,
+  HideAvailable,
+  KindSwitch,
+  RequestSearch,
+  WeeklyQuota,
+} from './discovery-controls'
+import { DiscoveryFeedList, feedLabelKeys } from './discovery-feed'
+import { DiscoverySpotlight } from './discovery-spotlight'
+import { MobileFeedPager } from './mobile-feed-pager'
+import { MyRequests } from './my-requests-panel'
+import { QuickInspect } from './quick-inspect'
+import { loadFailure, notSetUpMessage } from './request-status'
+import { TrailerModal } from './trailer-modal'
+import { candidateKey } from './use-discovery-feed'
+import { useDockRoom } from './use-dock-room'
+import { type RequestsView, useRequestsView } from './use-requests-view'
 
 /**
- * A Requester's start page: search allowed media types, see what is left this
- * week, and follow the status of their own requests.
+ * A Requester's start page: titles to browse or search among the media types
+ * they may request, what is left this week, and their own requests.
  */
 export function MyRequestsPage() {
   const t = useTranslate()
   const remaining = useQuery(remainingRequestsQuery())
-  const mine = useQuery(myRequestsQuery())
-  // The media type and the submitted term are the address's, so that Back, a
-  // reload and a copied link show the same results.
-  const asked: RequestsSearch = useSearch({ strict: false })
-  const navigate = useNavigate()
-  const submittedTerm = asked.query ?? ''
-  const [draft, setDraft] = useState(submittedTerm)
-  const [drafted, setDrafted] = useState(submittedTerm)
-  if (drafted !== submittedTerm) {
-    setDrafted(submittedTerm)
-    setDraft(submittedTerm)
-  }
-  const form = useRef<HTMLFormElement>(null)
-
-  const allowed: readonly RemainingRequests[] = remaining.data ?? []
-  const current = allowed.find((entry) => entry.kind === asked.kind) ?? allowed[0] ?? null
-  const activeKind = current?.kind ?? ''
-  const show = (search: RequestsSearch, replace = false) =>
-    void navigate({ replace, search, to: '/requests' })
-  const searching = current !== null && current.setUp && submittedTerm.length > 0
-
-  const search = useQuery({
-    ...searchRequestableQuery(activeKind, submittedTerm),
-    enabled: searching,
-  })
-
-  const backToRequests = () => {
-    setDraft('')
-    show({ kind: asked.kind, query: undefined })
-    // The button goes with the results; the search field is where it led from.
-    form.current?.querySelector('input')?.focus()
-  }
+  const allowed = remaining.data
+  const isDiscovering = allowed === undefined ? remaining.isPending : allowed.length > 0
+  // The page draws its own heading, in one line with the search where it fits.
+  useStatePageTitle(isDiscovering ? t('requests.discover.title') : null, { inPage: isDiscovering })
 
   return (
-    <div className="grid gap-4">
-      <Panel title={t('requests.list.title')}>
-        <ReadState
-          data={remaining.data}
-          describe={(error) => loadFailure(t, error)}
-          error={remaining.error}
-          isPending={remaining.isPending}
-          onRetry={() => void remaining.refetch()}
-          // The list below stands for the wait.
-          pending="none"
-          subject={t('requests.list.pending')}
-        >
-          {() =>
-            allowed.length === 0 ? (
-              <p className="text-body text-fg-secondary" role="status">
-                {t('requests.noneAllowed')}
-              </p>
-            ) : (
-              <div className="grid gap-3">
-                <div className="flex flex-wrap items-end gap-3">
-                  <RadioGroup
-                    label={t('requests.kind.label')}
-                    labelHidden
-                    // Switching media type clears any previous search results.
-                    onChange={(kind) => show({ kind, query: undefined }, true)}
-                    options={allowed.map((entry) => ({
-                      label: requestKindSwitchLabel(t, entry.kind),
-                      value: entry.kind,
-                    }))}
-                    value={activeKind}
-                  />
-                  {current !== null && current.setUp ? (
-                    <form
-                      aria-label={t('requests.search.label')}
-                      className="min-w-[16rem] flex-1 sm:max-w-[32rem]"
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        show({ kind: activeKind, query: draft.trim() || undefined })
-                      }}
-                      ref={form}
-                    >
-                      <TextField
-                        action={
-                          <Button type="submit" variant="primary">
-                            {t('requests.search.submit')}
-                          </Button>
-                        }
-                        className="min-w-0"
-                        label={t('requests.search.label')}
-                        labelHidden
-                        onChange={(value) => {
-                          setDraft(value)
-                          if (value.trim().length === 0 && submittedTerm !== '') {
-                            show({ kind: asked.kind, query: undefined }, true)
-                          }
-                        }}
-                        placeholder={t('requests.search.placeholder')}
-                        type="search"
-                        value={draft}
-                        variant="search"
-                      />
-                    </form>
-                  ) : null}
-                </div>
-                {current === null ? null : current.setUp ? (
-                  <p className="tabular-nums text-body-sm text-fg-muted">
-                    {remainingLabel(t, current)}
-                  </p>
-                ) : (
-                  <p className="text-body text-fg-secondary" role="status">
-                    {notSetUpMessage(t, current.kind)}
-                  </p>
-                )}
-              </div>
-            )
-          }
-        </ReadState>
-
-        {searching ? (
-          <SearchResults
-            candidates={search.data}
-            from={{ kind: activeKind, query: submittedTerm }}
-            error={search.error}
-            isPending={search.isPending}
-            onClear={backToRequests}
-            onRetry={() => void search.refetch()}
-            term={submittedTerm}
-          />
-        ) : (
-          <ReadState
-            data={mine.data}
-            describe={(error) => loadFailure(t, error)}
-            error={mine.error}
-            isPending={mine.isPending}
-            onRetry={() => void mine.refetch()}
-            pending="rows"
-            subject={t('requests.list.pending')}
-          >
-            {(rows) => <MyRequestsList rows={rows} />}
-          </ReadState>
-        )}
-      </Panel>
-    </div>
-  )
-}
-
-function SearchResults({
-  candidates,
-  error,
-  from,
-  isPending,
-  onClear,
-  onRetry,
-  term,
-}: Readonly<{
-  candidates: readonly RequestCandidate[] | undefined
-  error: Error | null
-  from: RequestsSearch
-  isPending: boolean
-  onClear: () => void
-  onRetry: () => void
-  term: string
-}>) {
-  const t = useTranslate()
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button onPress={onClear} variant="secondary">
-          {t('requests.search.back')}
-        </Button>
-      </div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {allowed === undefined && isDiscovering ? <DiscoverHeading /> : null}
       <ReadState
-        data={candidates}
-        describe={(failure) => loadFailure(t, failure)}
-        error={error}
-        isPending={isPending}
-        onRetry={onRetry}
-        pending="rows"
-        subject={t('requests.search.pending')}
+        data={allowed}
+        describe={(error) => loadFailure(t, error)}
+        error={remaining.error}
+        isPending={remaining.isPending}
+        onRetry={() => void remaining.refetch()}
+        pending="posters"
+        subject={t('requests.feed.pending')}
       >
-        {(list) =>
-          list.length === 0 ? (
-            <EmptyState title={t('requests.search.empty', { term })} />
+        {(kinds) =>
+          kinds.length > 0 ? (
+            <Discovery allowed={kinds} />
           ) : (
-            <>
-              <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
-                {t('requests.search.count', { count: list.length })}
-              </p>
-              <ul className="grid list-none gap-0 p-0" data-testid="request-search-results">
-                {list.map((candidate) => (
-                  <CandidateRow
-                    candidate={candidate}
-                    from={from}
-                    key={`${candidate.kind}:${candidate.namespace}:${candidate.value}`}
-                  />
-                ))}
-              </ul>
-            </>
+            <p className="text-body text-fg-secondary" role="status">
+              {t('requests.noneAllowed')}
+            </p>
           )
         }
       </ReadState>
+      {/* With nothing to browse, the reader's own requests are the page. */}
+      {isDiscovering ? null : <WholeList />}
     </div>
   )
 }
 
-function CandidateRow({
-  candidate,
-  from,
-}: Readonly<{ candidate: RequestCandidate; from: RequestsSearch }>) {
+function DiscoverHeading({ className }: Readonly<{ className?: string }>) {
   const t = useTranslate()
-  const title = titleWithYear(candidate.title, candidate.year)
   return (
-    <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-border py-row">
-      <Poster
-        alt={candidate.title}
-        size="sm"
-        src={
-          candidate.hasPoster
-            ? requestablePosterUrl(candidate.kind, candidate.namespace, candidate.value)
-            : null
-        }
-      />
-      <div className="grid min-w-0 gap-1">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <RequestTitleLink
-            className="text-title text-fg underline decoration-transparent hover:text-accent hover:decoration-current"
-            from={from}
-            title={candidate}
-          >
-            {title}
-          </RequestTitleLink>
-          <Badge>{kindLabel(t, candidate.kind)}</Badge>
-          <HoldingMark holding={candidate.holding} />
-        </div>
-        <CandidateCredits candidate={candidate} />
-        {candidate.overview.length === 0 ? null : (
-          <p className="text-body-sm text-fg-secondary">{candidate.overview}</p>
-        )}
-      </div>
-    </li>
+    <h1
+      className={`min-w-0 text-heading text-fg outline-none ${className ?? ''}`.trimEnd()}
+      tabIndex={-1}
+    >
+      {t('requests.discover.title')}
+    </h1>
   )
 }
 
-function MyRequestsList({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
-  const { formatDateTime, t } = useI18n()
-  if (rows.length === 0) {
-    return <EmptyState title={t('requests.list.empty')} />
-  }
-  const columns: readonly Column<OwnRequest>[] = [
-    {
-      cell: (row) => (
-        <TitleCell part={row.partLabel}>
-          <RequestTitleLink
-            className="text-body font-medium text-fg underline decoration-transparent hover:text-accent hover:decoration-current"
-            title={row}
-          >
-            {titleWithYear(row.title, row.year)}
-          </RequestTitleLink>
-        </TitleCell>
-      ),
-      header: t('requests.list.column.title'),
-      id: 'title',
-      mobilePriority: 'primary',
-    },
-    {
-      cell: (row) => <Badge>{kindLabel(t, row.kind)}</Badge>,
-      header: t('requests.list.column.kind'),
-      id: 'kind',
-    },
-    ...statusAndDateColumns<OwnRequest>(t, formatDateTime),
-  ]
+function WholeList() {
+  const t = useTranslate()
   return (
-    <DataTable
-      caption={t('requests.list.caption')}
-      columns={columns}
-      data-testid="my-requests-list"
-      rowKey={(row) => String(row.id)}
-      rows={rows}
+    <Panel title={t('requests.list.title')}>
+      <MyRequests isWhole />
+    </Panel>
+  )
+}
+
+function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[] }>) {
+  const t = useTranslate()
+  const view = useRequestsView(allowed)
+  const isNarrow = useMediaQuery(narrowDataQuery)
+  const isWide = useMediaQuery(wideLayoutQuery)
+  // Beside the sidebar there is room for the heading, the search and the rest in one line.
+  const isOneLine = !useMediaQuery(wideDataQuery)
+  const mine = useQuery(myRequestsQuery())
+  const mineId = useId()
+  const [isMineOpen, setIsMineOpen] = useState(false)
+  const page = useRef<HTMLDivElement>(null)
+  const searchForm = useRef<HTMLFormElement>(null)
+  const { hold } = useHeldPlace()
+
+  // What is inspected belongs to the list it was picked from.
+  const list = [view.kind, view.feed, view.query].join('\n')
+  const [picked, setPicked] = useState<Readonly<{
+    candidate: RequestCandidate
+    list: string
+  }> | null>(null)
+  if (
+    picked !== null &&
+    (picked.list !== list || (view.hideAvailable && isAvailable(picked.candidate)))
+  ) {
+    setPicked(null)
+  }
+  const inspected = picked?.candidate ?? null
+  const [trailer, setTrailer] = useState<string | null>(null)
+
+  const current = allowed.find((entry) => entry.kind === view.kind)
+  const canBrowse = current?.setUp ?? allowed.some((entry) => entry.setUp)
+  const isSearching = view.query !== ''
+  // The feed tabs stay at the top of the screen, and the dock at its foot.
+  useDockRoom(isNarrow && canBrowse, '7rem')
+
+  const choice: CandidateChoice = {
+    onSelect: (candidate) => {
+      hold(document.activeElement)
+      setPicked({ candidate, list })
+    },
+    selectedKey: inspected === null ? null : candidateKey(inspected),
+  }
+  const closeInspector = () => {
+    hold(page.current?.querySelector('[aria-pressed="true"]') ?? null)
+    setPicked(null)
+  }
+  const backToDiscovery = () => {
+    view.show({ query: undefined }, { replace: false })
+    // The button goes with the results. The search field is where it led from,
+    // but on a phone that would bring the keyboard up over the feed.
+    const back = isNarrow
+      ? page.current?.querySelector('h1')
+      : searchForm.current?.querySelector('input')
+    back?.focus()
+  }
+
+  const listed = isSearching ? (
+    <SearchResults
+      {...choice}
+      filters={
+        isNarrow ? null : <FilterTail allowed={isOneLine ? allowed : undefined} view={view} />
+      }
+      onBack={backToDiscovery}
+      view={view}
+    />
+  ) : isNarrow ? (
+    <MobileFeedPager
+      activeFeed={view.feed}
+      feeds={discoveryFeeds.map((feed) => ({ feed, label: t(feedLabelKeys[feed]) }))}
+      onChangeFeed={(feed) => showFeed(view, feed)}
+      renderPane={(feed, isNear) => (isNear ? <Feed {...choice} feed={feed} view={view} /> : null)}
+    />
+  ) : (
+    <Feed {...choice} feed={view.feed} view={view} />
+  )
+
+  const mineButton = (
+    <Button
+      {...(isNarrow ? {} : { 'aria-controls': mineId, 'aria-expanded': isMineOpen })}
+      className="shrink-0"
+      onPress={() => setIsMineOpen(!isMineOpen)}
+    >
+      {mine.data === undefined
+        ? t('requests.list.title')
+        : t('requests.mine.button', { count: mine.data.length })}
+    </Button>
+  )
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" ref={page}>
+      {isNarrow ? (
+        <div className="grid gap-1">
+          <div className="flex items-center justify-between gap-3">
+            <DiscoverHeading />
+            {canBrowse ? mineButton : null}
+          </div>
+          <WeeklyQuota allowed={allowed} kind={view.kind} />
+          {/* Without the dock, which is where a phone chooses it otherwise. */}
+          {canBrowse ? null : (
+            <KindSwitch allowed={allowed} className="mt-2" variant="pills" view={view} />
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          {isOneLine ? null : (
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <DiscoverHeading />
+              <WeeklyQuota allowed={allowed} kind={view.kind} />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {isOneLine ? <DiscoverHeading className="me-2" /> : null}
+            {canBrowse ? (
+              <RequestSearch
+                className="min-w-48 flex-1"
+                formRef={searchForm}
+                view={view}
+                withButton
+              />
+            ) : null}
+            <KindSwitch allowed={allowed} view={view} />
+            {canBrowse ? mineButton : null}
+          </div>
+        </div>
+      )}
+
+      {isNarrow ? (
+        <BottomSheet
+          isOpen={isMineOpen && canBrowse}
+          onOpenChange={setIsMineOpen}
+          title={t('requests.list.title')}
+        >
+          <div className="grid gap-4">
+            <MyRequests />
+          </div>
+        </BottomSheet>
+      ) : (
+        <div className="empty:hidden" id={mineId}>
+          {isMineOpen && canBrowse ? (
+            <Panel title={t('requests.list.title')}>
+              <MyRequests />
+            </Panel>
+          ) : null}
+        </div>
+      )}
+
+      {canBrowse ? (
+        <div className="flex min-w-0 items-start gap-5">
+          <div className={`@container min-w-0 flex-1 ${isNarrow ? 'pb-20' : ''}`.trimEnd()}>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+              {isSearching || isNarrow ? null : (
+                <>
+                  <DiscoverySpotlight
+                    hideAvailable={view.hideAvailable}
+                    key={view.kind}
+                    kind={view.kind}
+                    onSelect={choice.onSelect}
+                  />
+                  <FilterRow allowed={isOneLine ? allowed : undefined} view={view} />
+                </>
+              )}
+              {listed}
+            </div>
+          </div>
+          {inspected === null ? null : (
+            <QuickInspect
+              candidate={inspected}
+              from={view.asked}
+              mode={isWide ? 'drawer' : 'sheet'}
+              onClose={closeInspector}
+              onWatchTrailer={setTrailer}
+            />
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="text-body text-fg-secondary" role="status">
+            {current === undefined ? t('requests.notSetUp.none') : notSetUpMessage(t, current.kind)}
+          </p>
+          <WholeList />
+        </>
+      )}
+      <TrailerModal
+        isOpen={trailer !== null}
+        onClose={() => setTrailer(null)}
+        title={inspected?.title ?? ''}
+        trailerId={trailer ?? ''}
+      />
+      {isNarrow && canBrowse ? (
+        <DiscoveryDock allowed={allowed} formRef={searchForm} view={view} />
+      ) : null}
+    </div>
+  )
+}
+
+function showFeed(view: RequestsView, feed: DiscoveryFeed) {
+  // The default is left out of the address, and the reader stays where they are.
+  view.show({ feed: feed === 'trending' ? undefined : feed }, { resetScroll: false })
+}
+
+function Feed({
+  feed,
+  view,
+  ...choice
+}: Readonly<CandidateChoice & { feed: DiscoveryFeed; view: RequestsView }>) {
+  return (
+    <DiscoveryFeedList
+      {...choice}
+      feed={feed}
+      hideAvailable={view.hideAvailable}
+      key={`${view.kind}:${feed}`}
+      kind={view.kind}
+      onShowAvailable={() => view.show({ hideAvailable: undefined }, { resetScroll: false })}
     />
   )
+}
+
+function FilterRow({
+  allowed,
+  view,
+}: Readonly<{ allowed: readonly RemainingRequests[] | undefined; view: RequestsView }>) {
+  const t = useTranslate()
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <RadioGroup
+        label={t('requests.feed.label')}
+        labelHidden
+        onChange={(feed) => showFeed(view, feed)}
+        options={discoveryFeeds.map((feed) => ({ label: t(feedLabelKeys[feed]), value: feed }))}
+        value={view.feed}
+        variant="pills"
+      />
+      <FilterTail allowed={allowed} view={view} />
+    </div>
+  )
+}
+
+function FilterTail({
+  allowed,
+  view,
+}: Readonly<{
+  /** Left out where the page says elsewhere what is left this week. */
+  allowed: readonly RemainingRequests[] | undefined
+  view: RequestsView
+}>) {
+  return (
+    // On a line of its own its two parts go to either end of it.
+    <div className="flex grow flex-wrap items-center justify-between gap-x-3 gap-y-2 @3xl:grow-0">
+      <HideAvailable variant="chip" view={view} />
+      {allowed === undefined ? null : <WeeklyQuota allowed={allowed} kind={view.kind} />}
+    </div>
+  )
+}
+
+/** The titles a search found, in the place of the feed. */
+function SearchResults({
+  filters,
+  onBack,
+  view,
+  ...choice
+}: Readonly<
+  CandidateChoice & {
+    filters: ReactNode
+    onBack: () => void
+    view: RequestsView
+  }
+>) {
+  const t = useTranslate()
+  const search = useQuery(searchRequestableQuery(view.kind, view.query))
+  const shown = view.hideAvailable
+    ? search.data?.filter((candidate) => !isAvailable(candidate))
+    : search.data
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button className="ps-2" onPress={onBack}>
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t('requests.search.back')}
+          </Button>
+          <p aria-live="polite" className="text-body-sm tabular-nums text-fg-muted">
+            {shown === undefined ? null : t('requests.search.count', { count: shown.length })}
+          </p>
+        </div>
+        {filters}
+      </div>
+      {search.data === undefined || shown === undefined ? (
+        search.error === null ? (
+          <PendingSkeleton
+            gridClassName={posterGridClass}
+            shape="posters"
+            subject={t('requests.search.pending')}
+          />
+        ) : (
+          <ErrorState
+            description={loadFailure(t, search.error)}
+            onRetry={() => void search.refetch()}
+          />
+        )
+      ) : shown.length > 0 ? (
+        <CandidateGrid {...choice} candidates={shown} testId="request-search-results" />
+      ) : search.data.length > 0 ? (
+        <EmptyState
+          action={
+            <Button onPress={() => view.show({ hideAvailable: undefined }, { resetScroll: false })}>
+              {t('requests.feed.showAvailable')}
+            </Button>
+          }
+          title={t('requests.search.allHidden')}
+        />
+      ) : (
+        <EmptyState title={t('requests.search.empty', { term: view.query })} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Keeps one element where the reader sees it while the inspector beside the
+ * grid opens or closes: the cards change rows then, and the one that was
+ * pressed could end up far off screen.
+ */
+function useHeldPlace(): { hold: (element: Element | null) => void } {
+  const held = useRef<Readonly<{ element: Element; top: number }> | null>(null)
+  useLayoutEffect(() => {
+    const place = held.current
+    held.current = null
+    if (place === null || !place.element.isConnected) return
+    const moved = place.element.getBoundingClientRect().top - place.top
+    if (moved !== 0) place.element.closest(pageScrollSelector)?.scrollBy({ top: moved })
+  })
+  return {
+    hold: (element) => {
+      const box = element?.getBoundingClientRect()
+      const isSeen = box !== undefined && box.bottom > 0 && box.top < globalThis.innerHeight
+      held.current =
+        element !== null && box !== undefined && isSeen ? { element, top: box.top } : null
+    },
+  }
 }

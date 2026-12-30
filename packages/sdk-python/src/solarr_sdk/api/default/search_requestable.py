@@ -121,6 +121,8 @@ def sync_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | list[RequestCandidateResponse]]:
     """Search Requestable
 
+     Search one allowed kind, or ``all`` allowed, set-up kinds.
+
     Args:
         kind (str):
         term (str):
@@ -153,6 +155,8 @@ def sync(
 ) -> HTTPValidationError | Problem | Problem | list[RequestCandidateResponse] | None:
     """Search Requestable
 
+     Search one allowed kind, or ``all`` allowed, set-up kinds.
+
     Args:
         kind (str):
         term (str):
@@ -179,6 +183,8 @@ async def asyncio_detailed(
     term: str,
 ) -> Response[HTTPValidationError | Problem | Problem | list[RequestCandidateResponse]]:
     """Search Requestable
+
+     Search one allowed kind, or ``all`` allowed, set-up kinds.
 
     Args:
         kind (str):
@@ -209,6 +215,8 @@ async def asyncio(
     term: str,
 ) -> HTTPValidationError | Problem | Problem | list[RequestCandidateResponse] | None:
     """Search Requestable
+
+     Search one allowed kind, or ``all`` allowed, set-up kinds.
 
     Args:
         kind (str):

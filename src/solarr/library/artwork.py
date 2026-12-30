@@ -62,6 +62,7 @@ __all__ = [
     "ArtworkSourceDown",
     "LocalPosterIndex",
     "PosterDirectory",
+    "fanart_url_of",
     "poster_url_of",
     "urlopen_artwork",
 ]
@@ -644,6 +645,12 @@ def poster_url_of(result: MetadataResult) -> str:
     """The poster among a resolved document's images, or ``""``."""
 
     return next((image.remote_url for image in result.images if image.kind == "poster"), "")
+
+
+def fanart_url_of(result: MetadataResult) -> str:
+    """The fanart backdrop among a resolved document's images, or ``""``."""
+
+    return next((image.remote_url for image in result.images if image.kind == "fanart"), "")
 
 
 class PosterDirectory:

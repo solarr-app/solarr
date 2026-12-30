@@ -22,6 +22,8 @@ import type {
   CalendarRowResponse,
   CalendarWindowResponse,
   CustomFormatResponse,
+  DiscoverRequestableResponse,
+  DiscoveryFeed,
   FormatTestResponse,
   HistoryRowResponse,
   InstanceTestResponse,
@@ -40,6 +42,7 @@ import type {
   RequestDateResponse,
   RequestDefaultsResponse,
   RequestHoldingResponse,
+  RequestablePartItemResponse,
   RequestablePartResponse,
   RequestableTitleResponse,
   TargetMetadataResponse,
@@ -1522,8 +1525,32 @@ export type RequestCandidate = {
   authors: readonly string[]
   narrators: readonly string[]
   abridged: boolean | null
+  rating: number | null
   hasPoster: boolean
+  hasBackdrop: boolean
   holding: RequestHolding | null
+  /** Where the reader's active requests for the title stand, if it has any. */
+  requestStatus: RequestStatus | null
+}
+
+export type { DiscoveryFeed }
+
+/** One page of a discovery feed, with the media types it could not answer for. */
+export type DiscoverResult = {
+  items: readonly RequestCandidate[]
+  hasMore: boolean
+  unsupportedKinds: readonly string[]
+  unavailableKinds: readonly string[]
+}
+
+/** One item of a requestable part (e.g. an episode of a season). */
+export type RequestablePartItem = {
+  code: string
+  number: number
+  title: string
+  airDate: string | null
+  runtimeMinutes: number | null
+  overview: string
 }
 
 /** One requestable part (e.g. a TV season) on a Requester's title page. */
@@ -1549,6 +1576,24 @@ export type RequestableTitle = {
   authors: readonly string[]
   narrators: readonly string[]
   hasPoster: boolean
+  hasBackdrop: boolean
+  /** False for a title that can be looked at but not yet asked for. */
+  requestable: boolean
+  /** A YouTube video key. */
+  trailerId: string | null
+  certification: string | null
+  status: string | null
+  network: string | null
+  studio: string | null
+  publisher: string | null
+  abridged: boolean | null
+  ratingVotes: number | null
+  collectionTitle: string | null
+  /** Its place in the collection, in the source's words. */
+  collectionPosition: string | null
+  theatricalRelease: string | null
+  digitalRelease: string | null
+  physicalRelease: string | null
   parts: readonly RequestablePart[] | null
   requests: readonly OwnRequest[]
   holding: RequestHolding | null
@@ -1632,6 +1677,7 @@ export function toRequestCandidate(row: RequestCandidateResponse): RequestCandid
   return {
     abridged: row.abridged,
     authors: row.authors,
+    hasBackdrop: row.has_backdrop,
     hasPoster: row.has_poster,
     holding: toRequestHolding(row.holding),
     kind: row.kind,
@@ -1639,9 +1685,31 @@ export function toRequestCandidate(row: RequestCandidateResponse): RequestCandid
     narrators: row.narrators,
     originalTitle: row.original_title,
     overview: row.overview,
+    rating: row.rating,
+    requestStatus: row.request_status,
     title: row.title,
     value: row.value,
     year: row.year,
+  }
+}
+
+export function toDiscoverResult(body: DiscoverRequestableResponse): DiscoverResult {
+  return {
+    hasMore: body.has_more,
+    items: body.items.map(toRequestCandidate),
+    unavailableKinds: body.unavailable_kinds,
+    unsupportedKinds: body.unsupported_kinds,
+  }
+}
+
+export function toRequestablePartItem(row: RequestablePartItemResponse): RequestablePartItem {
+  return {
+    airDate: row.air_date,
+    code: row.code,
+    number: row.number,
+    overview: row.overview,
+    runtimeMinutes: row.runtime_minutes,
+    title: row.title,
   }
 }
 
@@ -1657,19 +1725,34 @@ export function toRequestablePart(row: RequestablePartResponse): RequestablePart
 
 export function toRequestableTitle(row: RequestableTitleResponse): RequestableTitle {
   return {
+    abridged: row.abridged,
     authors: row.authors,
+    certification: row.certification,
+    collectionPosition: row.collection_position,
+    collectionTitle: row.collection_title,
+    digitalRelease: row.digital_release,
     genres: row.genres,
+    hasBackdrop: row.has_backdrop,
     hasPoster: row.has_poster,
     holding: toRequestHolding(row.holding),
     kind: row.kind,
     namespace: row.namespace,
     narrators: row.narrators,
+    network: row.network,
     overview: row.overview,
     parts: row.parts === null ? null : row.parts.map(toRequestablePart),
+    physicalRelease: row.physical_release,
+    publisher: row.publisher,
     rating: row.rating,
+    ratingVotes: row.rating_votes,
+    requestable: row.requestable,
     requests: row.requests.map(toOwnRequest),
     runtimeMinutes: row.runtime_minutes,
+    status: row.status,
+    studio: row.studio,
+    theatricalRelease: row.theatrical_release,
     title: row.title,
+    trailerId: row.trailer_id,
     value: row.value,
     year: row.year,
   }

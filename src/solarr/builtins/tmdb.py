@@ -19,7 +19,18 @@ definition = MetadataProviderDefinition(
         1,
         "1.2.0",
         1,
-        frozenset({"probe", "lookup", "search", "movie", "tmdb"}),
+        frozenset(
+            {
+                "probe",
+                "lookup",
+                "search",
+                "movie",
+                "tmdb",
+                "browse:movie",
+                "browse:series",
+                "bridge:series",
+            }
+        ),
         (
             ConfigField(
                 "api_token",

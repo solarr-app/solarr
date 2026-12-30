@@ -1470,6 +1470,35 @@ export type DirectoryListingResponse = {
 };
 
 /**
+ * DiscoverRequestableResponse
+ */
+export type DiscoverRequestableResponse = {
+    /**
+     * Has More
+     */
+    has_more: boolean;
+    /**
+     * Items
+     */
+    items: Array<RequestCandidateResponse>;
+    /**
+     * Unavailable Kinds
+     */
+    unavailable_kinds: Array<string>;
+    /**
+     * Unsupported Kinds
+     */
+    unsupported_kinds: Array<string>;
+};
+
+/**
+ * DiscoveryFeed
+ *
+ * Named discovery feeds a metadata provider can browse.
+ */
+export type DiscoveryFeed = 'trending' | 'popular' | 'upcoming' | 'top_rated';
+
+/**
  * DiskLocationResponse
  *
  * A configured storage location: the data directory or a root folder.
@@ -5800,6 +5829,10 @@ export type RequestCandidateResponse = {
      */
     authors: Array<string>;
     /**
+     * Has Backdrop
+     */
+    has_backdrop: boolean;
+    /**
      * Has Poster
      */
     has_poster: boolean;
@@ -5824,6 +5857,14 @@ export type RequestCandidateResponse = {
      * Overview
      */
     overview: string;
+    /**
+     * Rating
+     */
+    rating: number | null;
+    /**
+     * Request Status
+     */
+    request_status: 'removed' | 'available' | 'on_hold' | 'downloading' | 'searching' | 'partly_available' | 'not_out_yet' | 'not_found_yet' | null;
     /**
      * Title
      */
@@ -5985,6 +6026,36 @@ export type RequestVariantDefaultsResponse = {
 };
 
 /**
+ * RequestablePartItemResponse
+ */
+export type RequestablePartItemResponse = {
+    /**
+     * Air Date
+     */
+    air_date: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Overview
+     */
+    overview: string;
+    /**
+     * Runtime Minutes
+     */
+    runtime_minutes: number | null;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * RequestablePartResponse
  */
 export type RequestablePartResponse = {
@@ -6012,13 +6083,37 @@ export type RequestablePartResponse = {
  */
 export type RequestableTitleResponse = {
     /**
+     * Abridged
+     */
+    abridged: boolean | null;
+    /**
      * Authors
      */
     authors: Array<string>;
     /**
+     * Certification
+     */
+    certification: string | null;
+    /**
+     * Collection Position
+     */
+    collection_position: string | null;
+    /**
+     * Collection Title
+     */
+    collection_title: string | null;
+    /**
+     * Digital Release
+     */
+    digital_release: string | null;
+    /**
      * Genres
      */
     genres: Array<string>;
+    /**
+     * Has Backdrop
+     */
+    has_backdrop: boolean;
     /**
      * Has Poster
      */
@@ -6037,6 +6132,10 @@ export type RequestableTitleResponse = {
      */
     narrators: Array<string>;
     /**
+     * Network
+     */
+    network: string | null;
+    /**
      * Overview
      */
     overview: string;
@@ -6045,9 +6144,25 @@ export type RequestableTitleResponse = {
      */
     parts: Array<RequestablePartResponse> | null;
     /**
+     * Physical Release
+     */
+    physical_release: string | null;
+    /**
+     * Publisher
+     */
+    publisher: string | null;
+    /**
      * Rating
      */
     rating: number | null;
+    /**
+     * Rating Votes
+     */
+    rating_votes: number | null;
+    /**
+     * Requestable
+     */
+    requestable: boolean;
     /**
      * Requests
      */
@@ -6057,9 +6172,25 @@ export type RequestableTitleResponse = {
      */
     runtime_minutes: number | null;
     /**
+     * Status
+     */
+    status: string | null;
+    /**
+     * Studio
+     */
+    studio: string | null;
+    /**
+     * Theatrical Release
+     */
+    theatrical_release: string | null;
+    /**
      * Title
      */
     title: string;
+    /**
+     * Trailer Id
+     */
+    trailer_id: string | null;
     /**
      * Value
      */
@@ -13962,6 +14093,61 @@ export type UpdateRequestDefaultsResponses = {
 
 export type UpdateRequestDefaultsResponse = UpdateRequestDefaultsResponses[keyof UpdateRequestDefaultsResponses];
 
+export type DiscoverRequestableData = {
+    body?: never;
+    path?: never;
+    query?: {
+        feed?: DiscoveryFeed;
+        /**
+         * Kind
+         */
+        kind?: string;
+        /**
+         * Page
+         */
+        page?: number;
+    };
+    url: '/api/v1/requests/discover';
+};
+
+export type DiscoverRequestableErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type DiscoverRequestableError = DiscoverRequestableErrors[keyof DiscoverRequestableErrors];
+
+export type DiscoverRequestableResponses = {
+    /**
+     * Successful Response
+     */
+    200: DiscoverRequestableResponse;
+};
+
+export type DiscoverRequestableResponse2 = DiscoverRequestableResponses[keyof DiscoverRequestableResponses];
+
 export type ReadRequestsEnabledData = {
     body?: never;
     path?: never;
@@ -14199,6 +14385,118 @@ export type ReadRequestableTitleResponses = {
 };
 
 export type ReadRequestableTitleResponse = ReadRequestableTitleResponses[keyof ReadRequestableTitleResponses];
+
+export type ReadRequestableBackdropData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop';
+};
+
+export type ReadRequestableBackdropErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * No such title, or it has no backdrop art.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * The source is not available.
+     */
+    503: Problem;
+};
+
+export type ReadRequestableBackdropError = ReadRequestableBackdropErrors[keyof ReadRequestableBackdropErrors];
+
+export type ReadRequestableBackdropResponses = {
+    /**
+     * The backdrop art.
+     */
+    200: unknown;
+};
+
+export type ListRequestablePartItemsData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+        /**
+         * Part Key
+         */
+        part_key: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items';
+};
+
+export type ListRequestablePartItemsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ListRequestablePartItemsError = ListRequestablePartItemsErrors[keyof ListRequestablePartItemsErrors];
+
+export type ListRequestablePartItemsResponses = {
+    /**
+     * Response Listrequestablepartitems
+     *
+     * Successful Response
+     */
+    200: Array<RequestablePartItemResponse>;
+};
+
+export type ListRequestablePartItemsResponse = ListRequestablePartItemsResponses[keyof ListRequestablePartItemsResponses];
 
 export type ReadRequestablePosterData = {
     body?: never;

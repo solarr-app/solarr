@@ -7,6 +7,8 @@ knows what its parts are and which items a request stands for.
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import date
 from typing import Protocol, runtime_checkable
 
 from solarr_plugin_api import MetadataResult
@@ -14,7 +16,19 @@ from solarr_plugin_api import MetadataResult
 from .claims import LibraryTarget
 from .presentation import ItemGroup
 
-__all__ = ["RequestableModule", "requestable_module"]
+__all__ = ["RequestableModule", "RequestablePartItem", "requestable_module"]
+
+
+@dataclass(frozen=True, slots=True)
+class RequestablePartItem:
+    """One item inside a requestable part, projected from metadata alone."""
+
+    code: str
+    number: int
+    title: str
+    air_date: date | None = None
+    runtime_minutes: int | None = None
+    overview: str = ""
 
 
 @runtime_checkable
@@ -23,6 +37,12 @@ class RequestableModule(Protocol):
 
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         """What can be requested, from metadata alone. None: the type divides nothing."""
+        ...
+
+    def request_part_items(
+        self, metadata: MetadataResult, part_key: str
+    ) -> tuple[RequestablePartItem, ...]:
+        """Items within ``part_key``, from metadata alone; () when the type or part has none."""
         ...
 
     def request_variant(self, metadata: MetadataResult) -> str | None:

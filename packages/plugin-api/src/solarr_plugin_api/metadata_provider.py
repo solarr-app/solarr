@@ -82,11 +82,96 @@ class MetadataCandidate:
     authors: tuple[str, ...] = ()
     narrators: tuple[str, ...] = ()
     abridged: bool | None = None
+    rating: float | None = None
+    backdrop_url: str = ""
 
     def __post_init__(self) -> None:
         non_blank(self.title, "metadata candidate title")
         if self.year is not None and self.year < 1:
             raise ValueError("metadata candidate year must be positive")
+        if self.rating is not None and self.rating < 0:
+            raise ValueError("metadata candidate rating cannot be negative")
+
+
+class DiscoveryFeed(StrEnum):
+    """Named discovery feeds a metadata provider can browse."""
+
+    TRENDING = "trending"
+    POPULAR = "popular"
+    UPCOMING = "upcoming"
+    TOP_RATED = "top_rated"
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataDiscoveryQuery:
+    """Paged discovery request for browsing a metadata provider feed."""
+
+    kind: MetadataKind
+    feed: DiscoveryFeed
+    limit: int = 20
+    page: int = 1
+
+    def __post_init__(self) -> None:
+        if self.limit < 1:
+            raise ValueError("metadata discovery query limit must be positive")
+        if self.page < 1:
+            raise ValueError("metadata discovery query page must be positive")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataDiscoveryPage:
+    """One page of candidates returned from a discovery browse request."""
+
+    candidates: tuple[MetadataCandidate, ...]
+    has_more: bool = False
+
+
+@runtime_checkable
+class DiscoveryMetadataProvider(Protocol):
+    """Optional capability for providers that expose paged discovery feeds."""
+
+    def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage: ...
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataBridgeResult:
+    """Rich metadata and cross-provider identifiers resolved by an identifier bridge."""
+
+    title: str
+    identifiers: tuple[MetadataIdentifier, ...]
+    year: int | None = None
+    overview: str = ""
+    genres: tuple[str, ...] = ()
+    runtime_minutes: int | None = None
+    rating: float | None = None
+    rating_votes: int = 0
+    images: tuple[MetadataImage, ...] = ()
+    trailer_id: str = ""
+    network: str = ""
+    status: str = ""
+
+    def __post_init__(self) -> None:
+        non_blank(self.title, "metadata bridge result title")
+        if not self.identifiers:
+            raise ValueError("metadata bridge result requires at least one identifier")
+        keys = tuple((item.namespace, item.value) for item in self.identifiers)
+        if len(keys) != len(set(keys)):
+            raise ValueError("metadata bridge result identifiers must be unique")
+        if self.year is not None and self.year < 1:
+            raise ValueError("metadata bridge result year must be positive")
+        if self.runtime_minutes is not None and self.runtime_minutes < 0:
+            raise ValueError("metadata bridge result runtime cannot be negative")
+        if self.rating is not None and self.rating < 0:
+            raise ValueError("metadata bridge result rating cannot be negative")
+        if self.rating_votes < 0:
+            raise ValueError("metadata bridge result rating votes cannot be negative")
+
+
+@runtime_checkable
+class IdentifierBridgeProvider(Protocol):
+    """Optional capability for providers that bridge external identifiers and rich detail."""
+
+    def bridge_identifier(self, request: MetadataLookup) -> MetadataBridgeResult | None: ...
 
 
 @dataclass(frozen=True, slots=True)
