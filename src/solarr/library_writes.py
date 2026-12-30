@@ -544,6 +544,7 @@ class LibraryWriteService:
             asin=audible_asin,
             abridged=result.abridged,
             release_date=result.release_date,
+            publisher=result.publisher,
         )
         self._commit(
             record,
@@ -802,6 +803,7 @@ class LibraryWriteService:
                 asin=updated_default.audible_asin,
                 abridged=updated_default.abridged,
                 release_date=updated_default.release_date,
+                publisher=result.publisher,
             )
             changed, title = updated != record, updated.title
             with store_session(self._engine) as session, session.begin():

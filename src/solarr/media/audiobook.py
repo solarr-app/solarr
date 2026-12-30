@@ -116,7 +116,7 @@ SINGLE_FILE = "single_file"
 PART_FILE = "part_file"
 
 #: Where a title's subtitle or series note starts.
-_MAIN_TITLE_RE = re.compile(r"[:(]")
+_MAIN_TITLE_RE = re.compile(r"[:(\[]")
 _NUMERIC_POSITION_RE = re.compile(r"^(\d+)(\.\d+)?$")
 #: Folders that hold a film's or a series' music.
 _SOUND_FOLDERS = frozenset({"theme-music", "soundtrack", "soundtracks", "ost"})
@@ -472,7 +472,7 @@ class AudiobookEdition:
 
 @dataclass(frozen=True, slots=True)
 class AudiobookRecord:
-    """In-memory audiobook record; publisher lives on ``target_metadata``."""
+    """In-memory audiobook record."""
 
     target: LibraryTarget
     title: str
@@ -489,6 +489,8 @@ class AudiobookRecord:
     release_date: date | None = None
     #: One entry per author: a name may hold a comma, so ``author`` is not split.
     authors: tuple[str, ...] = ()
+    #: Stored on ``target_metadata`` alone, and read with the record.
+    publisher: str = ""
 
     def __post_init__(self) -> None:
         if not self.authors and self.author.strip():
@@ -699,6 +701,7 @@ def _matched_book(state: _AudiobookState) -> Book:
         language=default.language,
         abridged=_abridged(record, default),
         years=frozenset(years if record.year is None else {*years, record.year}),
+        publisher=record.publisher,
         runtime_minutes=default.runtime_minutes,
     )
 

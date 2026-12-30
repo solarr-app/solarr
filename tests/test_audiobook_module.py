@@ -43,6 +43,7 @@ from solarr.media_info import (
     VideoTrack,
 )
 from solarr.quality import AUDIOBOOK_DOMAIN, grade_audio_facts
+from solarr.storage.schema import AudiobookTargetRow
 from solarr_parser import Revision
 from solarr_plugin_api import (
     MetadataCollection,
@@ -96,7 +97,8 @@ def test_audiobook_naming_matches_audiobookshelf_layout() -> None:
     assert AUDIO_SUFFIXES == frozenset(
         {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac", ".wma", ".wav", ".aiff", ".aif"}
     )
-    assert not hasattr(AudiobookRecord, "publisher")
+    # Only ``target_metadata`` stores it.
+    assert "publisher" not in AudiobookTargetRow.__table__.columns
 
     values = resolve_values(AUDIOBOOK_NAMING.fields, None)
     assert values["author_folder"] == "{Author}"
