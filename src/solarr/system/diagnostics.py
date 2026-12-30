@@ -8,8 +8,6 @@ how long diagnostic entries are retained. Nothing here reads a media kind.
 from __future__ import annotations
 
 import logging
-import os  # noqa: F401 -- kept for monkeypatch targets on diagnostics.os
-import shutil  # noqa: F401 -- kept for monkeypatch targets on diagnostics.shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -23,9 +21,7 @@ from solarr.plugins.registry import PluginDiagnostic
 from solarr.system.jobs import TERMINAL_JOB_STATES, Job, JobService, JobState
 
 from ._diagnostics_checks import (
-    CHECK_CONCURRENCY,
     LOW_SPACE_ERROR,
-    LOW_SPACE_WARNING,
     MESSAGE_LIMIT,
     PLUGIN_FAILURES,
     CheckCategory,
@@ -40,12 +36,9 @@ from ._diagnostics_checks import (
     Plan,
     ProviderSource,
     RootFolderView,
-    check_payload,
-    disk_space_payload,
     file_analysis_outcome,
     folder_outcome,
     health_report_payload,
-    health_run_payload,
     host_status_payload,
     identity,
     indexer_backoff_outcome,
@@ -59,19 +52,10 @@ from ._diagnostics_checks import (
     stuck_imports_outcome,
 )
 from ._diagnostics_log import (
-    DEBUG_LOG_FILE_NAME,
-    ENTRY_CAPACITY,
-    ENTRY_MESSAGE_LIMIT,
-    LOG_FILE_BACKUPS,
-    LOG_FILE_BYTES,
-    LOG_FILE_NAME,
-    LOG_LEVEL_SETTING,
     DiagnosticEntry,
     DiagnosticLog,
     EntryLevel,
-    EntryPage,
     HeldRecords,
-    LogFile,
     LogFiles,
     LogLevel,
     LogSettings,
@@ -79,8 +63,6 @@ from ._diagnostics_log import (
     SettingValues,
     bounded,
     entry_page_payload,
-    entry_payload,
-    log_file_payload,
     log_settings_payload,
 )
 
@@ -93,21 +75,10 @@ PROVIDER_CHECK_TIMEOUT = 15.0
 LOCAL_CHECK_TIMEOUT = 5.0
 
 __all__ = [
-    "CHECK_CONCURRENCY",
-    "DEBUG_LOG_FILE_NAME",
     "DEFAULT_HEALTH_CHECK_INTERVAL",
     "DEFAULT_STALE_AFTER",
-    "ENTRY_CAPACITY",
-    "ENTRY_MESSAGE_LIMIT",
     "HEALTH_JOB_KIND",
     "LOCAL_CHECK_TIMEOUT",
-    "LOG_FILE_BACKUPS",
-    "LOG_FILE_BYTES",
-    "LOG_FILE_NAME",
-    "LOG_LEVEL_SETTING",
-    "LOW_SPACE_ERROR",
-    "LOW_SPACE_WARNING",
-    "MESSAGE_LIMIT",
     "PROVIDER_CHECK_TIMEOUT",
     "CheckCategory",
     "CheckResult",
@@ -115,30 +86,20 @@ __all__ = [
     "DiagnosticEntry",
     "DiagnosticLog",
     "DiagnosticsService",
-    "DiskLocation",
     "DiskLocationKind",
     "DiskSpace",
     "EntryLevel",
-    "EntryPage",
     "HealthCheckMonitor",
-    "HealthReport",
     "HeldRecords",
-    "LogFile",
     "LogFiles",
     "LogLevel",
     "LogSettings",
     "ProviderSource",
     "Redactor",
-    "RootFolderView",
     "SettingValues",
-    "check_payload",
-    "disk_space_payload",
     "entry_page_payload",
-    "entry_payload",
     "health_report_payload",
-    "health_run_payload",
     "host_status_payload",
-    "log_file_payload",
     "log_settings_payload",
 ]
 

@@ -26,7 +26,7 @@ from solarr.plugins.registry import PluginDiagnostic, discover_indexers
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.jobs import JobStore
 from solarr.storage.plugins import PluginInstance, PluginInstanceStore
-from solarr.system import diagnostics
+from solarr.system import _diagnostics_checks
 from solarr.system._diagnostics_checks import log_run
 from solarr.system.diagnostics import (
     CheckCategory,
@@ -836,7 +836,7 @@ def test_disk_space_lists_each_filesystem_once_with_the_locations_on_it(
     hung = tmp_path / "hung"
     for folder in (films, shows, hung):
         folder.mkdir()
-    real_usage = diagnostics.shutil.disk_usage
+    real_usage = _diagnostics_checks.shutil.disk_usage
     hung_reads: list[float] = []
 
     def usage(path: str | Path) -> Any:
@@ -845,7 +845,7 @@ def test_disk_space_lists_each_filesystem_once_with_the_locations_on_it(
             sleep(5)
         return real_usage(path)
 
-    monkeypatch.setattr(diagnostics.shutil, "disk_usage", usage)
+    monkeypatch.setattr(_diagnostics_checks.shutil, "disk_usage", usage)
     folders = [
         Folder("films", str(films)),
         Folder("gone", str(tmp_path / "unmounted")),
@@ -885,7 +885,7 @@ def test_concurrent_disk_space_reads_share_one_read_per_path(
 ) -> None:
     films = tmp_path / "films"
     films.mkdir()
-    real_usage = diagnostics.shutil.disk_usage
+    real_usage = _diagnostics_checks.shutil.disk_usage
     calls: list[str] = []
     calls_lock = Lock()
 
@@ -895,7 +895,7 @@ def test_concurrent_disk_space_reads_share_one_read_per_path(
         sleep(0.2)
         return real_usage(path)
 
-    monkeypatch.setattr(diagnostics.shutil, "disk_usage", slow_usage)
+    monkeypatch.setattr(_diagnostics_checks.shutil, "disk_usage", slow_usage)
     # A root folder at the data directory's own path is one read, not two.
     folders = [Folder("films", str(films)), Folder("here", str(tmp_path))]
     with _jobs(tmp_path) as jobs:
@@ -941,7 +941,7 @@ def test_disk_space_gives_each_filesystem_its_own_row_in_first_seen_order(
     shows = tmp_path / "shows"
     for folder in (films, usb, shows):
         folder.mkdir()
-    real_stat = diagnostics.os.stat
+    real_stat = _diagnostics_checks.os.stat
 
     @dataclass(frozen=True)
     class OtherDevice:
@@ -952,7 +952,7 @@ def test_disk_space_gives_each_filesystem_its_own_row_in_first_seen_order(
             return OtherDevice(real_stat(path).st_dev + 1)
         return real_stat(path, *args, **kwargs)
 
-    monkeypatch.setattr(diagnostics.os, "stat", stat)
+    monkeypatch.setattr(_diagnostics_checks.os, "stat", stat)
     folders = [Folder("films", str(films)), Folder("usb", str(usb)), Folder("shows", str(shows))]
     with _jobs(tmp_path) as jobs:
         disks = _service(jobs, tmp_path, {}, folders).disk_space()

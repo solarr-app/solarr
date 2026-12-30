@@ -595,7 +595,7 @@ def build_services(
     files = ItemFileService(item_files, writes, events)
     # Removing a target by its opaque owner is the same registry idea as the
     # builders and discovery bindings above: the library drops are stated once,
-    # here, and `library/service.py` reads no media kind to perform one. Built
+    # here, and `library/target_removal.py` reads no media kind to perform one. Built
     # before acquisitions, whose upgrades remove a superseded file through its
     # authorized unlink (ADR-0050).
     removal = TargetRemovalService(
