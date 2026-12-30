@@ -15,9 +15,11 @@ log.
 from __future__ import annotations
 
 import logging
+from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 from typing import Literal, Protocol
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -28,21 +30,38 @@ from solarr.acquisition.search_operations import SearchBusyError
 from solarr.acquisition.upgrades import ItemFileService
 from solarr.files.item_state import live_items, unreleased_items, whole_files
 from solarr.host import WriteCoordinator
+from solarr.library.artwork import fanart_url_of
 from solarr.library.discovery import DiscoveryService, ResolvedTitle
 from solarr.library.media_types import MediaKindDisabled, MediaTypeDescriptor, MediaTypeRegistry
 from solarr.library.service import LibraryDetailService
 from solarr.log_text import strip_urls
 from solarr.media import LibraryTarget, RequestableModule, requestable_module
 from solarr.media.presentation import presented_items
-from solarr.plugins.metadata import AnswerCache
+from solarr.plugins.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord
 from solarr.requests.identity import CannotTell, HeldTitleFinder
 from solarr.requests.settings import RequestDefaults, RequestDefaultSettings
 from solarr.storage.requests import NewRequest, RequestStore, TitleRequest, sharing_an_id
-from solarr_plugin_api import MetadataIdentifier, MetadataResult
+from solarr_plugin_api import (
+    MetadataBridgeResult,
+    MetadataIdentifier,
+    MetadataImage,
+    MetadataLookup,
+    MetadataResult,
+)
 
-__all__ = ["RefusalCode", "Remaining", "RequestRefused", "RequestService"]
+__all__ = [
+    "BRIDGED_IDS_HELD",
+    "BridgeIdentifierCache",
+    "RefusalCode",
+    "Remaining",
+    "RequestRefused",
+    "RequestService",
+    "ResolvedRequestable",
+    "SourceUnavailable",
+    "resolve_requestable",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +77,142 @@ RefusalCode = Literal[
 #: How long a request counts against its limit.
 LIMIT_WINDOW = timedelta(days=7)
 
+#: Bridged (source -> native) identifier pairs held in memory.
+BRIDGED_IDS_HELD = 2048
+
 #: How a source normally fails: not set up, not answering, or answering nonsense.
 _SOURCE_FAILURES = (ActivationError, LookupError, ValueError, OSError)
+
+
+class SourceUnavailable(Exception):
+    """A source failed or is not set up. Says nothing of why; the log does."""
+
+    def __init__(self, *, reason: str = "") -> None:
+        super().__init__("the source is not available")
+        self.reason = reason
+
+
+class BridgeIdentifierCache:
+    """Bounded LRU mapping ``(kind, source_id)`` to the resolved native identifier."""
+
+    def __init__(self, *, size: int = BRIDGED_IDS_HELD) -> None:
+        self._size = size
+        self._guard = Lock()
+        self._entries: OrderedDict[tuple[str, MetadataIdentifier], MetadataIdentifier] = (
+            OrderedDict()
+        )
+
+    def get(self, kind: str, identifier: MetadataIdentifier) -> MetadataIdentifier | None:
+        with self._guard:
+            found = self._entries.get((kind, identifier))
+            if found is not None:
+                self._entries.move_to_end((kind, identifier))
+            return found
+
+    def put(self, kind: str, source: MetadataIdentifier, native: MetadataIdentifier) -> None:
+        if self._size <= 0 or source == native:
+            return
+        with self._guard:
+            self._entries[kind, source] = native
+            self._entries.move_to_end((kind, source))
+            while len(self._entries) > self._size:
+                self._entries.popitem(last=False)
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedRequestable:
+    """Outcome of resolving a requestable title directly or via an identifier bridge."""
+
+    provider_key: str | None
+    native_identifier: MetadataIdentifier | None
+    metadata: MetadataResult | None
+    bridge_summary: MetadataBridgeResult | None = None
+
+    @property
+    def requestable(self) -> bool:
+        return self.metadata is not None and self.native_identifier is not None
+
+
+def _overlay_bridge_media(metadata: MetadataResult, bridge: MetadataBridgeResult) -> MetadataResult:
+    """Overlay only missing fanart and trailer_id; never merge identifiers."""
+
+    images = metadata.images
+    if not fanart_url_of(metadata):
+        bridge_fanart = next(
+            (image.remote_url for image in bridge.images if image.kind == "fanart"), ""
+        )
+        if bridge_fanart:
+            images = (*images, MetadataImage("fanart", bridge_fanart))
+    trailer_id = metadata.trailer_id or bridge.trailer_id
+    if images is metadata.images and trailer_id == metadata.trailer_id:
+        return metadata
+    return replace(metadata, images=images, trailer_id=trailer_id)
+
+
+def _source_unavailable(doing: str, error: Exception) -> SourceUnavailable:
+    return SourceUnavailable(
+        reason=f"{doing} failed: {type(error).__name__}: {strip_urls(str(error))}"
+    )
+
+
+def resolve_requestable(
+    providers: MetadataProviderService,
+    descriptor: MediaTypeDescriptor,
+    identifier: MetadataIdentifier,
+    *,
+    answers: AnswerCache | None,
+    bridge_cache: BridgeIdentifierCache,
+) -> ResolvedRequestable | None:
+    """Resolve a requestable title natively, or bridge an unserved namespace.
+
+    Tries ``resolve_with_provider`` first and invokes ``bridge_identifier`` only
+    on ``UnservedNamespace``. When bridged to a native identifier, keeps the
+    native provider's instance key, overlays only missing ``fanart`` and
+    ``trailer_id`` (never merging identifiers), and records ``source -> native``
+    in ``bridge_cache``. Returns a read-only ``MetadataBridgeResult`` when
+    bridged with no native catalog match, ``None`` when unknown, and raises
+    :class:`SourceUnavailable` on provider failure.
+    """
+
+    kind = descriptor.metadata_kind
+    named = f"{kind.value} {identifier.namespace}:{identifier.value!r}"
+    lookup = MetadataLookup(kind, identifier)
+    try:
+        provider_key, metadata = providers.resolve_with_provider(lookup, answers=answers)
+    except UnservedNamespace:
+        pass
+    except _SOURCE_FAILURES as error:
+        raise _source_unavailable(f"looking up {named}", error) from None
+    else:
+        if metadata is None:
+            return None
+        return ResolvedRequestable(provider_key, identifier, metadata)
+
+    try:
+        bridge = providers.bridge_identifier(lookup, answers=answers)
+    except _SOURCE_FAILURES as error:
+        raise _source_unavailable(f"bridging {named}", error) from None
+    if bridge is None:
+        return None
+
+    for candidate in bridge.identifiers:
+        if candidate == identifier:
+            continue
+        candidate_lookup = MetadataLookup(kind, candidate)
+        try:
+            native_key, native_metadata = providers.resolve_with_provider(
+                candidate_lookup, answers=answers
+            )
+        except UnservedNamespace:
+            continue
+        except _SOURCE_FAILURES as error:
+            raise _source_unavailable(f"looking up bridged {named}", error) from None
+        if native_metadata is not None:
+            bridge_cache.put(kind.value, identifier, candidate)
+            return ResolvedRequestable(
+                native_key, candidate, _overlay_bridge_media(native_metadata, bridge)
+            )
+    return ResolvedRequestable(None, None, None, bridge_summary=bridge)
 
 
 class RequestRefused(Exception):
@@ -119,6 +272,8 @@ class RequestService:
         answers: AnswerCache,
         enabled: Callable[[], bool] = lambda: True,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        providers: MetadataProviderService | None = None,
+        bridge_cache: BridgeIdentifierCache | None = None,
     ) -> None:
         self._accounts = accounts
         self._store = store
@@ -138,6 +293,8 @@ class RequestService:
         self._answers = answers
         self._enabled = enabled
         self._clock = clock
+        self._providers = providers
+        self.bridge_cache = bridge_cache if bridge_cache is not None else BridgeIdentifierCache()
 
     def request(
         self,
@@ -245,13 +402,36 @@ class RequestService:
     ) -> ResolvedTitle:
         """Ask the source, for a media type the account could get an answer about."""
 
-        self.media_type(kind)
+        descriptor = self.media_type(kind)
         if self.allowance(account, kind) is None and not any(
             request.kind == kind for request in self._store.of_user(account.id)
         ):
             raise RequestRefused("kind_not_allowed", f"{kind} is not allowed to this account")
         try:
-            return self._discovery.resolve(kind, identifier, answers=self._answers)
+            resolved_id = identifier
+            if self._providers is not None:
+                resolved = resolve_requestable(
+                    self._providers,
+                    descriptor,
+                    identifier,
+                    answers=self._answers,
+                    bridge_cache=self.bridge_cache,
+                )
+                if resolved is None:
+                    raise RequestRefused(
+                        "not_requestable",
+                        f"no {kind} was found for {identifier.namespace}:{identifier.value}",
+                    )
+                if not resolved.requestable or resolved.native_identifier is None:
+                    raise RequestRefused(
+                        "not_requestable", "no native catalog entry exists for this identifier"
+                    )
+                resolved_id = resolved.native_identifier
+            return self._discovery.resolve(kind, resolved_id, answers=self._answers)
+        except RequestRefused:
+            raise
+        except SourceUnavailable as error:
+            raise RequestRefused("not_requestable", error.reason or str(error)) from None
         except MediaKindDisabled as error:
             raise RequestRefused("kind_not_allowed", str(error)) from error
         except SQLAlchemyError:
