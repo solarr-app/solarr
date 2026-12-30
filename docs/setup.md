@@ -49,6 +49,92 @@ start a search at once. From then on Solarr acquires monitored titles in three w
 Follow downloads under **Activity**. A finished download is imported within about a
 minute. **Wanted** lists what is still missing, and why.
 
+## Let others request titles
+
+A **Requester** is an account for someone at home. They search, ask for movies, TV seasons
+and audiobooks, and follow their own requests. What they ask for is added and searched for
+at once, without your approval. Set up your library first (above): a request is found and
+downloaded with the same sources, indexers and download clients.
+
+1. **Choose where requests go.** Settings → General → **Requests**. For each media type pick
+   **Root folder for …** and **Quality profile for …**, then **Save request defaults**. Both
+   start as **Not set**, and nobody can request a type until both are set.
+2. **Add the person.** Settings → Users → **Add a user**. Enter a **Username**, choose the
+   role **Requester**, set what they **Can request**, and give them the password.
+
+   | Can request | A new Requester | Limit counts |
+   | --- | --- | --- |
+   | Movies | on, 5 a week | movies |
+   | TV | on, 3 seasons a week | seasons |
+   | Audiobooks | off, 5 a week | audiobooks |
+
+   Audiobooks are listed only while they are [switched on](#audiobooks). Tick **No limit**
+   to lift a limit.
+3. **They request.** They sign in, pick **Movies**, **TV** or **Audiobooks**, search, open a
+   title and press **Request movie** or **Request audiobook**. For TV they tick seasons.
+4. **You follow.** **Requests** in your menu lists everyone's requests. It appears once an
+   account is a Requester or a request exists. It only shows; open the title to act on it.
+
+To make an existing account a Requester, pick **Requester** under its role. This signs that
+person out everywhere. To change what a Requester may ask for, use **Edit requests** in the
+account's row menu. Changing a Requester to another role keeps their requests and limits.
+Removing an account removes its requests; the titles stay.
+
+The [command line](cli.md#requests) does the same.
+
+### What a Requester sees
+
+| Area | Shown | Not shown |
+| --- | --- | --- |
+| Requests | Their own requests and each one's status | Other people's requests or names |
+| Search | Titles of the media types they may request, and which are available | A held title without files; quality and folder choices |
+| A title | Poster, year, description, genres, length, rating; author and narrator; seasons; which are available; the status of what they requested | Files, sizes, paths, releases, history, tags, monitoring, profile |
+| Calendar | Dates of what they requested, audiobooks included, and whether each is available | Anything else; search buttons |
+| Account | Their password, date and appearance choices | Library, Wanted, Add, Import, Activity, Cleanup, Settings, System; quick search, start page and notice choices |
+
+Search marks what is already there as **Available** or **Partly available**. This is for
+every title in your library, **including one in a folder that the person may not open in
+your media server**. Solarr does not know who may open which folder, so the title's page
+says "Can't find it? Ask your admin."
+
+Posters that a browser saved before this version stay in it until its cache is cleared.
+This matters only if the same browser was used by an account that could see your library.
+
+### Limits
+
+- A limit counts the last seven days, for each person and media type. Each movie,
+  audiobook and TV season is one.
+- Asking again for one's own request costs nothing. So does a title that is already
+  available, which cannot be requested.
+- Asking for more seasons than are left is refused as a whole.
+- Removing a title gives nothing back.
+
+### What a request does
+
+- Only the requested seasons are monitored. Later seasons are not. Specials cannot be
+  requested.
+- A title already in your library keeps its folder, profile and tags. **Further seasons of
+  a series stay in that series' folder.**
+- A request does not look for better files. Its search may still pick a season pack for
+  missing episodes, and that pack may replace monitored episodes of lower quality, as any
+  automatic search does.
+- It waits until the title is released.
+
+**Anime.** Under **TV**, **Anime (optional)** gives anime its own folder and quality
+profile. Left as **Same as TV**, each uses the TV choice. Solarr takes a new series for
+anime when its source lists the genre "Anime", or "Animation" with Japanese as the original
+language. A series already in your library stays where it is. Anime counts as TV.
+
+### When a Requester asks you
+
+| They read | What to check |
+| --- | --- |
+| "… requests are not set up yet. Ask your admin." | Settings → General → Requests; a deleted folder or profile counts as not set |
+| "This could not be requested. Ask your admin." | **System → Events** says why: the source did not answer, or Solarr cannot tell which of your titles is meant |
+| **On hold** | A finished download is waiting to be imported (**Activity**), or the missing items are not monitored |
+| **Not found yet** | Solarr keeps looking. Search by hand from the title's page |
+| **Removed** | The title was removed. They can request it again |
+
 ## Audiobooks
 
 Audiobooks are a beta and start switched off; switch them on under Settings → General.
