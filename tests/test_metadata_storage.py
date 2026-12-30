@@ -6,12 +6,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    StoredTargetMetadata,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
 from solarr_plugin_api import (
     MetadataCollection,
     MetadataCredit,

@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from solarr.api import create_app
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND, MEDIA_SERVER_KIND
 
 _HEADERS = {"X-Api-Key": "api-secret"}

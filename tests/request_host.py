@@ -30,7 +30,7 @@ from solarr.plugins import (
     discover_metadata_providers,
 )
 from solarr.routes.kernel import Runtime
-from solarr.storage import create_library_engine
+from solarr.storage.database import create_library_engine
 from solarr.storage.requests import RequestStore, TitleRequest
 from solarr.title_requests import RequestRefused
 from solarr_plugin_api import (

@@ -26,12 +26,8 @@ from solarr.provider_status import (
 )
 from solarr.queue import AcquisitionState
 from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    ProviderStatus,
-    ProviderStatusStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.provider_status import ProviderStatus, ProviderStatusStore
 from solarr_plugin_api import INDEXER_KIND, IndexerQuery
 
 from .test_acquisition import Pipeline, Seams, _build_pipeline

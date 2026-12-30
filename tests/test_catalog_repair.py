@@ -17,16 +17,10 @@ from solarr.cli import main
 from solarr.files import ItemFile
 from solarr.library_writes import item_key_from_external_ids
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, SceneNumber, TvRecord
-from solarr.storage import (
-    ItemFileStore,
-    ItemMonitoring,
-    ItemMonitoringStore,
-    LibraryStore,
-    StoredTargetMetadata,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoring, ItemMonitoringStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
 from solarr.storage.schema import (
     AcquisitionHistoryRow,
     AcquisitionItemRow,

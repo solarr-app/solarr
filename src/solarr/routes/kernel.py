@@ -78,14 +78,11 @@ from solarr.search_operations import SearchOperationCoordinator
 from solarr.search_sweep import SearchSweep, SearchSweepSettings
 from solarr.season_packs import SeasonPackSettings
 from solarr.stalled_downloads import StalledDownloadSettings
-from solarr.storage import (
-    CompatibilityTagStore,
-    CompatResourceStore,
-    LibraryStore,
-    TagStore,
-    TargetMetadataStore,
-)
+from solarr.storage.database import LibraryStore
+from solarr.storage.metadata import TargetMetadataStore
+from solarr.storage.projection import CompatResourceStore
 from solarr.storage.requests import RequestStore
+from solarr.storage.tags import CompatibilityTagStore, TagStore
 from solarr.subtitle_files import ExtraFileSettings
 from solarr.title_requests import RequestService
 from solarr.unused_transfers import UnusedTransfers

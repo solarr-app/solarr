@@ -16,7 +16,8 @@ from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
 from solarr.lifecycle import InstanceConflict, PreparedPlugin
 from solarr.plugins import ActivationError
-from solarr.storage import CompatibilityIndexer, CompatibilityIndexerStore, PluginInstance
+from solarr.storage.compat import CompatibilityIndexer, CompatibilityIndexerStore
+from solarr.storage.plugins import PluginInstance
 
 
 class ProvisioningError(Exception):

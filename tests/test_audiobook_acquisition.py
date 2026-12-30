@@ -21,7 +21,9 @@ from solarr.media import LibraryTarget
 from solarr.quality import QualityGroup, QualityProfile
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
 from solarr.routes.kernel import Runtime
-from solarr.storage import AcquisitionStore, RootFolder, create_library_engine
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import create_library_engine
+from solarr.storage.folders import RootFolder
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataResult, Release
 
 from . import test_audiobook_host as host

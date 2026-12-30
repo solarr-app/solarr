@@ -25,17 +25,11 @@ from solarr.metadata import MetadataProviderService
 from solarr.plugin_channel import InProcessPluginChannel
 from solarr.plugins import discover_metadata_providers
 from solarr.quality import DEFAULT_PROFILE
-from solarr.storage import (
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.metadata import TargetMetadataStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     MetadataIdentifier,

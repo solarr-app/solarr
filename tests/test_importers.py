@@ -32,21 +32,14 @@ from solarr.media import (
 from solarr.naming import NamingService
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import QualityRegistry
-from solarr.storage import (
-    CustomFormatStore,
-    ImportMappingStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.imports import ImportMappingStore
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.upgrades import ItemFileService
 from solarr_parser import InterpretationShape
 

@@ -21,7 +21,7 @@ from solarr.library import LibraryDetailService, RootFolderService
 from solarr.media.presentation import PresentableModule, credits_for_role
 from solarr.media_types import MediaTypeRegistry
 from solarr.profiles import QualityProfileService
-from solarr.storage import TargetMetadataStore
+from solarr.storage.metadata import TargetMetadataStore
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
     MetadataResult,

@@ -51,21 +51,15 @@ from solarr.scene_numbering import (
     resolve_xem_scene_numbers,
     urlopen_thexem,
 )
-from solarr.storage import (
-    CustomFormatStore,
-    HostSettingsStore,
-    ImportMappingStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.imports import ImportMappingStore
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (
     EpisodeMetadata,

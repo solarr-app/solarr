@@ -64,7 +64,7 @@ from solarr.search_verdict import (
     search_failure,
     unavailable_text,
 )
-from solarr.storage import AcquisitionStore
+from solarr.storage.acquisitions import AcquisitionStore
 from solarr_parser import Language, parse_languages
 from solarr_plugin_api import (
     DownloadHandle,

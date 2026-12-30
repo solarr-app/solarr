@@ -47,23 +47,16 @@ from solarr.quality import QualityGroup, QualityProfile, QualityRegistry
 from solarr.queue import AcquisitionRecord, AcquisitionState, RejectionCategory
 from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit
-from solarr.storage import (
-    AcquisitionStore,
-    CustomFormatStore,
-    ImportJournalStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    QualityProfileStore,
-    TagStore,
-    TargetDetailStore,
-    TransferOwnershipError,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.acquisitions import AcquisitionStore, TransferOwnershipError
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.import_journal import ImportJournalStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.storage.schema import AcquisitionRow
+from solarr.storage.tags import TagStore
 from solarr.subtitle_files import ExtraFileConfiguration
 from solarr.upgrades import ItemFileService, UpgradeService
 from solarr_parser import InterpretationShape, parse

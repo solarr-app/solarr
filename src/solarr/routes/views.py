@@ -21,7 +21,7 @@ from solarr.native import (
 from solarr.queue import AcquisitionState
 from solarr.readmodel import DEFAULT_PAGE_SIZE
 from solarr.routes.kernel import LibraryRead, RuntimeDep, parse_target, problem
-from solarr.storage import ActivityCursor
+from solarr.storage.activity import ActivityCursor
 
 #: How many events one activity read answers by default, and at most.
 DEFAULT_ACTIVITY_EVENTS = 50

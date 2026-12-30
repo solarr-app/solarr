@@ -15,15 +15,12 @@ import solarr.file_organization
 from solarr.events import ItemFileChanged
 from solarr.files import ItemFile
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    CompatResourceStore,
-    ItemFileStore,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-)
+from solarr.storage.database import create_library_engine
+from solarr.storage.details import TargetDetails, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolderStore
 from solarr.storage.naming import NamingSettingsStore
+from solarr.storage.projection import CompatResourceStore
 from tests.conftest import allow_writes, refuse_writes
 
 from .test_file_organization_safety import (

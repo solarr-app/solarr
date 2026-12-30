@@ -23,7 +23,7 @@ from solarr.preferences import (
     QueuePageView,
     merge_patch,
 )
-from solarr.storage import create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.preferences import InterfacePreferenceStore
 
 KEY = "api-secret"

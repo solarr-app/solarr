@@ -14,7 +14,7 @@ from typing import Protocol
 
 from solarr.diagnostics import SettingValues
 from solarr.quality import QualityProfile
-from solarr.storage import RootFolder
+from solarr.storage.folders import RootFolder
 
 __all__ = ["RequestDefaultSettings", "RequestDefaults"]
 

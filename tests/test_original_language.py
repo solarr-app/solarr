@@ -22,16 +22,11 @@ from solarr.library_writes import LibraryWriteService
 from solarr.media import LibraryTarget
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import DEFAULT_PROFILE, QualityGroup, QualityProfile, QualityRegistry
-from solarr.storage import (
-    CustomFormatStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    StoredTargetMetadata,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_parser import Language, Revision, parse
 from solarr_plugin_api import (
     EpisodeMetadata,

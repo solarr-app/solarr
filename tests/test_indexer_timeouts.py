@@ -18,7 +18,8 @@ from solarr.host import WriteCoordinator
 from solarr.indexers import IndexerService
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins import discover_indexers
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND, ConfigField, IndexerQuery, ProbeResult
 
 from .conftest import entry_point

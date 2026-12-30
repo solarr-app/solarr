@@ -12,7 +12,8 @@ import pytest
 from solarr.adapter_deadlines import call_with_timeout
 from solarr.host import WriteCoordinator
 from solarr.jobs import Job, JobService, JobState
-from solarr.storage import JobStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.jobs import JobStore
 
 
 def _store(tmp_path: Path) -> JobStore:

@@ -32,7 +32,8 @@ from solarr.plugins import (
 )
 from solarr.queue import AcquisitionState
 from solarr.routes.kernel import Runtime
-from solarr.storage import HostSettingsStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.host_settings import HostSettingsStore
 from solarr_plugin_api import (
     DOWNLOAD_CLIENT_KIND,
     DownloadClientDefinition,

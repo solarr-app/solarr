@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from solarr.api import create_app
 from solarr.media import LibraryTarget, TitleAlias
-from solarr.storage import LibraryStore
+from solarr.storage.database import LibraryStore
 
 HEADERS = {"X-Api-Key": "api-secret"}
 ARC_RELEASE = "[SubsPlease] Anime Title Second Arc - 05 (1080p) [ABCD1234].mkv"

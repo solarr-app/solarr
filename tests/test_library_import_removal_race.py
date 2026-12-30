@@ -15,7 +15,9 @@ from solarr.host import WriteCoordinator
 from solarr.library import RootFolderService, TargetRemovalService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionRecord
-from solarr.storage import RootFolder, RootFolderStore, TargetDetails, create_library_engine
+from solarr.storage.database import create_library_engine
+from solarr.storage.details import TargetDetails
+from solarr.storage.folders import RootFolder, RootFolderStore
 
 from . import test_acquisition as acquisition_tests
 from .test_acquisition import Pipeline

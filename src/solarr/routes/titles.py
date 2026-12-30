@@ -28,7 +28,8 @@ from solarr.media import (
 )
 from solarr.native import movie_payload, series_payload
 from solarr.routes.kernel import LibraryManage, LibraryRead, Runtime, RuntimeDep, problem
-from solarr.storage import TargetDetails, normalize_root_path
+from solarr.storage.details import TargetDetails
+from solarr.storage.folders import normalize_root_path
 from solarr_parser import InterpretationShape
 
 

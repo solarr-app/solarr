@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import Lock
 
-from solarr.storage import ProviderStatus, ProviderStatusStore
+from solarr.storage.provider_status import ProviderStatus, ProviderStatusStore
 
 __all__ = [
     "ESCALATION_BACKOFF",

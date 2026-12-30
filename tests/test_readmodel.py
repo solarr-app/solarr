@@ -43,20 +43,14 @@ from solarr.readmodel import (
     calendar_state,
     paged,
 )
-from solarr.storage import (
-    AcquisitionStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    LibrarySummaryStore,
-    QualityProfileStore,
-    StoredTargetMetadata,
-    TagStore,
-    TargetDetails,
-    TargetDetailStore,
-    TargetMetadataStore,
-    create_library_engine,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.database import LibraryStore, create_library_engine
+from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.library_summaries import LibrarySummaryStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
+from solarr.storage.tags import TagStore
 from solarr.upgrades import ItemFileService, UpgradeService
 from solarr_parser import Revision
 from solarr_plugin_api import (
@@ -2320,7 +2314,7 @@ def test_sql_summary_paging_matches_python_across_all_sorts_filters_and_rollover
         engine = create_library_engine(database)
         try:
             from solarr.host import WriteCoordinator
-            from solarr.storage import CustomFormatStore
+            from solarr.storage.formats import CustomFormatStore
 
             writes = WriteCoordinator()
             library = LibraryStore(engine=engine)
@@ -2526,7 +2520,7 @@ def test_cold_library_read_does_not_build_modules_or_decode_metadata(tmp_path: P
             from solarr.host import WriteCoordinator
             from solarr.profiles import CustomFormatService, QualityProfileService
             from solarr.quality import QualityRegistry
-            from solarr.storage import CustomFormatStore
+            from solarr.storage.formats import CustomFormatStore
 
             writes = WriteCoordinator()
             detail_store = TargetDetailStore(engine)

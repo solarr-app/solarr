@@ -21,7 +21,8 @@ from solarr.plugins import (
     PluginRegistry,
     discover_notifiers,
 )
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     NOTIFIER_KIND,
     ConfigField,

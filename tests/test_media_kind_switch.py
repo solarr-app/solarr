@@ -30,13 +30,9 @@ from solarr.media_kinds import MediaKindDisabled
 from solarr.media_types import OPTIONAL_OWNERS
 from solarr.quality import DEFAULT_PROFILE
 from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    PluginInstance,
-    PluginInstanceStore,
-    QualityProfileStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.quality import QualityProfileStore
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     MetadataCandidate,
@@ -206,7 +202,8 @@ def _film_rows(listings: dict[str, object], book: LibraryTarget) -> dict[str, li
 
 def _add_file(database: Path, target: LibraryTarget, item: str, path: str) -> None:
     from solarr.files import ItemFile
-    from solarr.storage import ItemFileStore, create_library_engine
+    from solarr.storage.database import create_library_engine
+    from solarr.storage.files import ItemFileStore
 
     engine = create_library_engine(database)
     try:

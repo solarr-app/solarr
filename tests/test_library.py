@@ -19,17 +19,10 @@ from solarr.api import create_app
 from solarr.host import WriteCoordinator
 from solarr.library import LibraryDetailService, RootFolderService
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TvRecord
-from solarr.storage import (
-    CompatResourceStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.projection import CompatResourceStore
 
 from .conftest import downgrade_to, run_cli
 

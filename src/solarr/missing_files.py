@@ -24,7 +24,8 @@ from solarr.files import ItemFile
 from solarr.host import WriteCoordinator
 from solarr.managed_paths import unavailable_root
 from solarr.media import LibraryTarget, LostFileModule, MonitoringChange
-from solarr.storage import RootFolder, TargetDetails
+from solarr.storage.details import TargetDetails
+from solarr.storage.folders import RootFolder
 
 __all__ = [
     "UNMONITOR_DELETED_SETTING",

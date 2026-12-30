@@ -10,13 +10,9 @@ from fastapi.testclient import TestClient
 from solarr.accounts import AccountService, InitialAdmin
 from solarr.api import create_app
 from solarr.host import WriteCoordinator
-from solarr.storage import (
-    AccountStore,
-    PluginInstance,
-    PluginInstanceStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.accounts import AccountStore
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND
 
 API_KEY = "controlled-host-key"

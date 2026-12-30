@@ -36,7 +36,8 @@ from solarr.plugin_discovery import (
 from solarr.plugins import ConfigurationError, registry
 from solarr.plugins.registry import PluginRegistry
 from solarr.routes.plugin_instances import _instance_payload
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import INDEXER_KIND, ConfigurationUpgrade
 from tests import configuration_upgrade_plugin as fixture
 

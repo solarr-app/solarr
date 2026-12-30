@@ -24,8 +24,8 @@ from solarr.events import EventBus, ItemFileChanged
 from solarr.host import WriteCoordinator
 from solarr.import_publication import ImportPublisher, PublicationRefusedError
 from solarr.queue import AcquisitionState, ImportUnfinishedError
-from solarr.storage import JournalEntry, ManualInventory, database
-from solarr.storage.import_journal import ImportJournalConflictError
+from solarr.storage import database
+from solarr.storage.import_journal import ImportJournalConflictError, JournalEntry, ManualInventory
 from solarr.unit_import import UnitImports, UnitPlan, unfinished_import, waiting
 from solarr_parser import Revision
 

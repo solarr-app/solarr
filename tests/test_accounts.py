@@ -40,7 +40,8 @@ from solarr.host import WriteCoordinator
 from solarr.preferences import MAX_ADD_KINDS
 from solarr.routes import change_feed
 from solarr.routes.kernel import RequestsOwn, RequestsView, Runtime, access_of
-from solarr.storage import AccountStore, create_library_engine, migrate
+from solarr.storage.accounts import AccountStore
+from solarr.storage.database import create_library_engine, migrate
 from solarr_cli import server
 from solarr_cli.parser import build_parser
 

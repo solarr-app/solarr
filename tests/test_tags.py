@@ -14,16 +14,9 @@ from sqlalchemy.exc import IntegrityError
 import solarr.storage.database
 from solarr.api import create_app
 from solarr.media import LibraryTarget, MediaItem, MovieEdition, MovieRecord
-from solarr.storage import (
-    CompatibilityTagStore,
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    TagReferencedError,
-    TagStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.tags import CompatibilityTagStore, TagReferencedError, TagStore
 from solarr_plugin_api import INDEXER_KIND
 
 from .held_reads import warm_held_reads

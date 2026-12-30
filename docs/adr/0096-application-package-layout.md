@@ -78,12 +78,12 @@ may stay.
 
 A package's `__init__.py` holds a docstring and no imports. Callers name the module:
 `from solarr.api.app import create_app`. This holds for new packages and for two
-that re-export today:
+that re-exported when this was written:
 
-- **`storage/`.** Importing one store now loads all of them, and with them the
-  records of layers 3 to 8. Hundreds of imports the layers allow would then be
+- **`storage/`.** Importing one store loaded all of them, and with them the
+  records of layers 3 to 8. Hundreds of imports the layers allow would have been
   cycles: `library/cleanup` could not use `files/` publication code, because that
-  uses a store, which loads the cleanup store, which loads `library/cleanup`.
+  uses a store, which loaded the cleanup store, which loads `library/cleanup`.
 - **`plugins/`.** A plugin's worker process loads two host modules today, before
   the plugin's own folder is on the import path (ADR-0082). Inside a `plugins/`
   that re-exports, it would load the registry and plugin discovery too, and

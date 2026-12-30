@@ -30,16 +30,11 @@ from solarr.api import create_app
 from solarr.file_organization import ManagedLocation, OrganizationEntry
 from solarr.files import ItemFile, ItemFilePart, header_of
 from solarr.media import LibraryTarget
-from solarr.storage import (
-    FileOrganizationStore,
-    ItemFileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetails,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.details import TargetDetails, TargetDetailStore
+from solarr.storage.file_organization import FileOrganizationStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
 from solarr.storage.schema import FileOrganizationEntryRow
 
 from .conftest import allow_writes, downgrade_to, refuse_writes

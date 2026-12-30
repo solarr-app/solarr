@@ -975,6 +975,20 @@ def test_no_application_modules_import_each_other_in_a_cycle() -> None:
     assert _import_cycle(imports) == ()
 
 
+def test_packages_do_not_reexport_their_modules() -> None:
+    """A re-export makes importing one module of a package load all of them (ADR-0096)."""
+
+    keeps_exports = {"__init__.py", "host/__init__.py", "media/__init__.py"}
+    not_emptied = {"plugins/__init__.py"}
+    importing = {
+        _relative(path)
+        for path in _application_sources()
+        if path.name == "__init__.py" and _runtime_imports(path.read_text(), _package_of(path))
+    }
+
+    assert importing == keeps_exports | not_emptied
+
+
 def test_the_cycle_gate_counts_another_packages_init_but_not_its_own() -> None:
     reexporting = {"a": ["a.one"], "a.one": [], "a.two": ["b.leaf"], "b": [], "b.leaf": []}
 

@@ -26,13 +26,8 @@ from solarr.events import EventBus, ImportCompleted
 from solarr.files import ItemFile
 from solarr.media import EpisodeRecord, LibraryTarget, MediaItem, TitleAlias, TvRecord
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
-from solarr.storage import (
-    ImportJournalStore,
-    LibraryStore,
-    create_library_engine,
-    migrate,
-)
-from solarr.storage.import_journal import JournalPart
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.import_journal import ImportJournalStore, JournalPart
 from solarr.subtitle_files import ExtraFileConfiguration
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus

@@ -50,7 +50,8 @@ from solarr.release_order import age_rank, peer_rank, protocol_rank
 from solarr.repairs import repair_due, replacement_checkable
 from solarr.season_packs import PackUpgradeRule
 from solarr.sizes import SizeLimit, check_size, size_rank
-from solarr.storage import AcquisitionStore, ItemFileStore
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.files import ItemFileStore
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataResult, Release
 

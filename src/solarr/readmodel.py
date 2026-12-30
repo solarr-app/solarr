@@ -54,13 +54,10 @@ from solarr.queue import (
     AcquisitionTransition,
     RemovedEntry,
 )
-from solarr.storage import (
-    LibrarySummaryStore,
-    StoredTargetMetadata,
-    TagStore,
-    TargetDetails,
-    TargetMetadataStore,
-)
+from solarr.storage.details import TargetDetails
+from solarr.storage.library_summaries import LibrarySummaryStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.tags import TagStore
 from solarr.upgrades import ItemFileService, UpgradeCandidate, UpgradeService
 from solarr_plugin_api import MetadataResult
 

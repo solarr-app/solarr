@@ -316,7 +316,8 @@ def test_quality_profile_service_injects_owner_reader_into_policy_and_policies(
     from solarr.host import WriteCoordinator
     from solarr.profiles import QualityProfileService
     from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
-    from solarr.storage import QualityProfileStore, create_library_engine, migrate
+    from solarr.storage.database import create_library_engine, migrate
+    from solarr.storage.quality import QualityProfileStore
 
     database = tmp_path / "profiles.db"
     migrate(database)

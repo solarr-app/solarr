@@ -27,7 +27,7 @@ from solarr.media import (
 )
 from solarr.media._naming import Cleaning, clean_value, render_template, text_value
 from solarr.quality import DEFAULT_PROFILE, QualityRegistry
-from solarr.storage import migrate
+from solarr.storage.database import migrate
 from solarr_parser import InterpretationShape, Revision
 
 _SHOW = LibraryTarget("tv", "the-show")

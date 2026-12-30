@@ -24,13 +24,9 @@ from solarr.plugin_channel import ChannelLimits, ProcessPluginChannel
 from solarr.plugin_runtime import AdapterRuntime
 from solarr.plugins import ActivationError, HostPlugins, discover_metadata_providers
 from solarr.scheduler import StopSignal
-from solarr.storage import (
-    PluginInstance,
-    PluginInstanceStore,
-    StoredTargetMetadata,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.metadata import StoredTargetMetadata
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     EpisodeMetadata,

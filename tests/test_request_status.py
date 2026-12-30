@@ -21,7 +21,7 @@ from solarr.media import LibraryTarget
 from solarr.media.movie import MovieModule
 from solarr.queue import AcquisitionRecord, AcquisitionState, ImportFailure
 from solarr.request_status import RequestState, RequestStatus, RequestStatusService
-from solarr.storage import AcquisitionStore
+from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.import_journal import ImportJournalStore, JournalPart
 from solarr.storage.metadata import TargetMetadataStore
 from solarr.storage.requests import NewRequest, TitleRequest

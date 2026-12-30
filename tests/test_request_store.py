@@ -20,18 +20,12 @@ from solarr.library_writes import LibraryWriteService
 from solarr.media import LibraryTarget
 from solarr.profiles import QualityProfileService
 from solarr.quality import DEFAULT_PROFILE, VIDEO_DOMAIN, QualityCatalog
-from solarr.storage import (
-    AccountStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.accounts import AccountStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.storage.requests import NewRequest, RequestStore
 from solarr.upgrades import ItemFileService
 from solarr_plugin_api import (

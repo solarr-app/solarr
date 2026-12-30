@@ -30,19 +30,12 @@ from solarr.quality import (
     QualityCatalog,
 )
 from solarr.scene_numbering import XemLocator, XemMapping
-from solarr.storage import (
-    ItemFileStore,
-    ItemMonitoringStore,
-    LibraryStore,
-    QualityProfileStore,
-    RootFolder,
-    RootFolderStore,
-    StoredTargetMetadata,
-    TargetDetailStore,
-    TargetMetadataStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolder, RootFolderStore
+from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.upgrades import ItemFileService
 from solarr_parser import Revision
 from solarr_plugin_api import (

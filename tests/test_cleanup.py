@@ -32,14 +32,10 @@ from solarr.media_kinds import MediaKindDisabled
 from solarr.plugin_channel import InProcessPluginChannel, ScriptedCall, ScriptedPluginChannel
 from solarr.plugins import HostPlugins
 from solarr.routes.kernel import Runtime
-from solarr.storage import (
-    CleanupStore,
-    ItemFileStore,
-    JobStore,
-    LibraryStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.cleanup import CleanupStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.files import ItemFileStore
+from solarr.storage.jobs import JobStore
 from solarr_parser import InterpretationShape
 from solarr_plugin_api import (
     ActivityItem,

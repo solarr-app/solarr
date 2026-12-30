@@ -25,8 +25,8 @@ from solarr.acquisition_removal import AcquisitionRemoval
 from solarr.blocklist import NOT_QUEUED, BlocklistEntry, BlocklistService
 from solarr.indexers import IndexerService
 from solarr.queue import ImportUnfinishedError
-from solarr.storage import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr.storage.acquisitions import SupersededAcquisitionError
+from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_parser import Revision, parse
 
 from .kernel import SURFACES, Authenticate, UpstreamError, answer, bare, document, guarded, integer

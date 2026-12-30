@@ -20,7 +20,8 @@ from solarr.metadata import (
 )
 from solarr.plugin_channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins import ActivationError
-from solarr.storage import PluginInstance, PluginInstanceStore, create_library_engine, migrate
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
 from solarr_plugin_api import (
     METADATA_PROVIDER_KIND,
     MetadataIdentifier,

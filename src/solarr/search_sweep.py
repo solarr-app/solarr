@@ -27,7 +27,7 @@ from solarr.media.presentation import PresentableModule, unreleased
 from solarr.queue import AcquisitionRecord, AcquisitionState, SearchFailure
 from solarr.scheduler import ScheduledTask, StopSignal, TaskScheduler
 from solarr.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
-from solarr.storage import SearchSweepStore, SweepBackoff
+from solarr.storage.scheduled_tasks import SearchSweepStore, SweepBackoff
 from solarr.upgrades import UpgradeCandidate
 
 __all__ = [

@@ -33,7 +33,8 @@ from solarr.compat.qualities import QualityGroupLayout, layout, native_definitio
 from solarr.host import WriteCoordinator
 from solarr.profiles import CustomFormatService, NameTaken
 from solarr.quality import QualityRegistry
-from solarr.storage import CustomFormatStore, create_library_engine
+from solarr.storage.database import create_library_engine
+from solarr.storage.formats import CustomFormatStore
 
 API_KEY = "0123456789abcdef0123456789abcdef"
 AUTH = {"X-Api-Key": API_KEY}
@@ -1056,7 +1057,7 @@ def test_non_video_quality_profile_does_not_project_to_sonarr_or_radarr(
     client: TestClient, database: Path
 ) -> None:
     from solarr.quality import QualityGroup, QualityProfile
-    from solarr.storage import QualityProfileStore
+    from solarr.storage.quality import QualityProfileStore
 
     _profile(client, "video-hd", [["webdl-1080p"]])
 
@@ -1093,16 +1094,12 @@ def test_upstream_importer_does_not_recover_non_video_quality_profile(
     from solarr.naming import NamingService
     from solarr.profiles import QualityProfileService
     from solarr.quality import QualityGroup, QualityProfile
-    from solarr.storage import (
-        ImportMappingStore,
-        ItemMonitoringStore,
-        LibraryStore,
-        QualityProfileStore,
-        RootFolderStore,
-        TargetDetailStore,
-        migrate,
-    )
+    from solarr.storage.database import LibraryStore, migrate
+    from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+    from solarr.storage.folders import RootFolderStore
+    from solarr.storage.imports import ImportMappingStore
     from solarr.storage.naming import NamingSettingsStore
+    from solarr.storage.quality import QualityProfileStore
     from solarr.upgrades import ItemFileService
 
     database = tmp_path / "library.db"
@@ -1167,7 +1164,7 @@ def test_upstream_importer_does_not_recover_non_video_quality_profile(
         finally:
             connection.close()
 
-        from solarr.storage import ItemFileStore
+        from solarr.storage.files import ItemFileStore
 
         importer = UpstreamImporter(
             LibraryStore(engine=engine),

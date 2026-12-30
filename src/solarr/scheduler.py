@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from threading import Event, Lock, Thread
 
-from solarr.storage import ScheduledTaskStore, TaskRun
+from solarr.storage.scheduled_tasks import ScheduledTaskStore, TaskRun
 
 __all__ = ["DEFAULT_TICK", "ScheduledTask", "StopSignal", "TaskScheduler"]
 

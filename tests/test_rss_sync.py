@@ -67,25 +67,19 @@ from solarr.search_operations import (
     SearchOperationPersistence,
 )
 from solarr.season_packs import PackUpgradeRule
-from solarr.storage import (
-    AcquisitionStore,
-    BlocklistStore,
-    CustomFormatStore,
-    HostSettingsStore,
-    ImportJournalStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    JobStore,
-    LibraryStore,
-    PluginInstance,
-    PluginInstanceStore,
-    QualityProfileStore,
-    SearchOperationStore,
-    TagStore,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.acquisitions import AcquisitionStore
+from solarr.storage.blocklist import BlocklistStore
+from solarr.storage.database import LibraryStore, create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.host_settings import HostSettingsStore
+from solarr.storage.import_journal import ImportJournalStore
+from solarr.storage.jobs import JobStore
+from solarr.storage.plugins import PluginInstance, PluginInstanceStore
+from solarr.storage.quality import QualityProfileStore
+from solarr.storage.search_operations import SearchOperationStore
+from solarr.storage.tags import TagStore
 from solarr.upgrades import ItemFileService, UpgradeService
 from solarr_parser import Revision
 from solarr_plugin_api import (

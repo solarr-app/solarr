@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from solarr.storage import migrate
+from solarr.storage.database import migrate
 
 pytestmark = pytest.mark.reads_docs
 

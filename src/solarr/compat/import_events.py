@@ -11,7 +11,7 @@ from solarr.download_clients import DownloadClientService
 from solarr.events import EventBus, ImportCompleted
 from solarr.indexers import IndexerService
 from solarr.profiles import CustomFormatService
-from solarr.storage import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
+from solarr.storage.projection import EPISODE, MOVIE, SERIES, native_item_key, native_target_key
 from solarr_plugin_api import (
     ImportNotificationPayload,
     NotificationCustomFormat,

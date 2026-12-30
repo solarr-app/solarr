@@ -15,7 +15,7 @@ from solarr.indexers import IndexerService
 from solarr.media import LibraryTarget
 from solarr.queue import AcquisitionState, RejectionCategory
 from solarr.repairs import REPAIR_AFTER
-from solarr.storage import create_library_engine
+from solarr.storage.database import create_library_engine
 from solarr_plugin_api import Release
 
 from . import test_audiobook_import as imports

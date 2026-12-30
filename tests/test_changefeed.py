@@ -42,16 +42,12 @@ from solarr.media import LibraryTarget, MediaItem, MovieEdition, MovieRecord
 from solarr.profiles import CustomFormatService, QualityProfileService
 from solarr.quality import QualityRegistry
 from solarr.queue import AcquisitionRecord, AcquisitionState
-from solarr.storage import (
-    CustomFormatStore,
-    ItemFileStore,
-    ItemMonitoringStore,
-    QualityProfileStore,
-    RootFolderStore,
-    TargetDetailStore,
-    create_library_engine,
-    migrate,
-)
+from solarr.storage.database import create_library_engine, migrate
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.files import ItemFileStore
+from solarr.storage.folders import RootFolderStore
+from solarr.storage.formats import CustomFormatStore
+from solarr.storage.quality import QualityProfileStore
 from solarr.upgrades import ItemFileService
 
 TARGET = LibraryTarget("movie", "arrival")

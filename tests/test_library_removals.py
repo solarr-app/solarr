@@ -23,13 +23,10 @@ from solarr.library_removals import (
 )
 from solarr.media import LibraryTarget
 from solarr.missing_files import MissingFileScan, UnmonitorDeletedSettings
-from solarr.storage import (
-    HostSettingsStore,
-    ItemMonitoringStore,
-    RootFolderStore,
-    TargetDetailStore,
-    create_library_engine,
-)
+from solarr.storage.database import create_library_engine
+from solarr.storage.details import ItemMonitoringStore, TargetDetailStore
+from solarr.storage.folders import RootFolderStore
+from solarr.storage.host_settings import HostSettingsStore
 
 from .test_library_file_removal import HEADERS, MOVIE, SERIES, _file, _recorded_series, _service
 
