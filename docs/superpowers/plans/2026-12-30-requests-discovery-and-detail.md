@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Transform Solarr's requester experience into a filterable, thumb-friendly discovery feed (powered by TMDB for movies/TV/anime and Audible for audiobooks) with Quick-Inspect drawers/sheets, mobile swipeable feed tabs, and an atmospheric Stage Media Item page with backdrops, click-to-load trailers, episode descriptions, and release timelines.
+**Goal:** Transform Solarr's requester experience into a filterable, paged, thumb-friendly discovery feed (powered by TMDB for movies/TV/anime and Audible for audiobooks) with Quick-Inspect drawers/sheets, mobile swipeable feed tabs, and an atmospheric Stage Media Item page with bounded same-origin backdrops, click-to-load trailers, on-demand episode guides, and release timelines.
 
-**Architecture:** Add a backward-compatible `DiscoveryMetadataProvider` protocol to `solarr-plugin-api` using explicit per-kind browse capabilities (`browse:movie`, `browse:series`, `browse:audiobook`) so general library search/lookup routing stays untouched. TMDB powers movie and series discovery and bridges TMDB series IDs to `tvdb_id` via `external_ids` (while preserving TMDB backdrops and YouTube trailers); TVDB adds fanart and trailers to series lookups; Audible adds audiobook discovery. Expose `GET /api/v1/requests/discover`, `kind="all"` search, same-origin `/backdrop`, and media-module-projected part items (episodes) on `/api/v1/requests`, then build the responsive React/TanStack UI on Solarr's existing semantic tokens.
+**Architecture:** Add backward-compatible `DiscoveryMetadataProvider` (paged) and `IdentifierBridgeProvider` protocols to `solarr-plugin-api`, register their codecs across the plugin process boundary (`plugins/results.py` & `plugins/runtime.py`), and use explicit per-kind capabilities (`browse:movie`, `browse:series`, `browse:audiobook`, `bridge:series`) so general library routing is untouched. One shared resolver powers `RequestBrowser` (title/backdrop) AND `RequestService._resolve` (`POST /api/v1/requests`), bridging unknown namespaces to native IDs while overlaying only fanart/trailer (never merging identifiers). Expose `/api/v1/requests/discover`, `kind="all"` search, `/backdrop`, and on-demand `/parts/{part_key}/items`, allow `frame-src https://www.youtube-nocookie.com` in CSP, and build the responsive React/TanStack UI with an owned `BottomSheet` primitive.
 
 **Tech Stack:** Python 3.12+, FastAPI, Pydantic, `solarr-plugin-api`, pytest, `ty`, `ruff`; TypeScript, React 19, TanStack Router/Query, React Aria Components, Tailwind CSS v4 (semantic tokens only), Lingui i18n, Vitest, Playwright (`tools/ui_verify.py`).
 
@@ -12,47 +12,39 @@
 
 ## Global Constraints
 
-- **Same-origin artwork (ADR-0038):** Never return remote image URLs to the browser. All posters and backdrops are served by `/api/v1/requests/titles/{kind}/{namespace}/{value}/poster` and `/backdrop` inside the requester's 256 MB artwork budget.
-- **Requester isolation (ADR-0094):** All new endpoints live under `/api/v1/requests`, require `requests.own`, refuse with `403 requests_off` when requests are disabled, use requester-only response models, and never leak library paths, files, profiles, unrequested held titles without files, or other users' requests.
-- **Privacy on trailers:** Never mount a YouTube `<iframe>` automatically while browsing; only mount `https://www.youtube-nocookie.com/embed/{trailer_id}` after an explicit user click inside the trailer dialog, with an external YouTube link fallback.
-- **No media-type conditionals in core:** Core `src/solarr/requests/` and `src/solarr/api/requests.py` must not branch on `if kind == "series":` / `if is_tv:`. Part items (episodes) come through `RequestableModule`.
-- **Dependency direction:** `solarr` → `solarr-plugin-api` / `solarr-parser`; never reverse. `solarr-sdk-python` and `frontend/src/api/generated/` are regenerated, never hand-edited.
-- **Design tokens & accessibility (`DESIGN.md`):** Use only Solarr semantic tokens in `frontend/src/design/tokens.css` (light, dark, high-contrast). WCAG 2.2 AA contrast, visible focus, keyboard navigation, and `prefers-reduced-motion` support at 320px, 390px, 768px, 1024px, and 1440px.
-- **Strict typing & lint:** All Python passes `uv run ty check` and `uv run ruff check`; all frontend passes typecheck, lint, i18n compile, and Vitest.
+- **Same-origin bounded artwork (ADR-0038, amended):** Never return remote image URLs to the browser. All posters and backdrops are served by `/api/v1/requests/titles/{kind}/{namespace}/{value}/poster` and `/backdrop` inside the 256 MB requester budget. TMDB backdrops use `w1280` (not `/original`) so they stay under 5 MiB and do not evict posters.
+- **Privacy & CSP on trailers:** `content_security_policy()` in `src/solarr/api/http/frontend_cache.py` adds only `frame-src https://www.youtube-nocookie.com`. `trailer_id` is strictly validated as `^[A-Za-z0-9_-]{11}$`. Zero iframes mount until the user clicks `Play trailer`.
+- **Requester isolation (ADR-0094, amended):** All new routes live under `/api/v1/requests`, require `requests.own`, refuse with `403 requests_off` when disabled, use requester-only response models, and share the requester-isolated 10-minute `AnswerCache` and 256 MB artwork budget.
+- **Never merge identifiers across providers:** When bridging a TMDB-discovered series to TVDB, resolve via the TVDB ID, keep the series provider's `instance_key`, and overlay ONLY missing `fanart` and `trailer_id`.
+- **No media-type conditionals in core:** Part items (episodes) come through `RequestableModule.request_part_items()`.
+- **Design tokens & accessibility (`DESIGN.md`, amended):** Semantic tokens only (light, dark, high-contrast). WCAG 2.2 AA, keyboard reachability, `prefers-reduced-motion`, validated at all five breakpoints (320, 390, 768, 1024, 1440).
 
 ## Review Focus
 
-1. **TMDB-discovered series without a `tvdb_id` in `external_ids`:** Opening or requesting a brand-new TMDB show that lacks a `tvdb_id` must not crash with 500 or leak a stack trace — it must either fall back cleanly or return a standard 404/refusal without corrupting library state. *(Tested in Task 4)*
-2. **Requests disabled (`requests.enabled = false`) on new routes:** `GET /api/v1/requests/discover` and `GET /api/v1/requests/titles/.../backdrop` must both enforce `403 requests_off` and never be reachable by non-requester roles. *(Tested in Task 5)*
-3. **Provider without `DiscoveryMetadataProvider` (or one kind failing while another succeeds):** `GET /api/v1/requests/discover?kind=series` with a search-only provider must return `200 { items: [], discovery_supported: false }` (not `503`), and `kind=all` must still return items from working kinds when one kind fails. *(Tested in Task 4 & Task 5)*
-4. **Multi-season `request_status` rollup + `holding` precedence:** A series with Season 1 `available`, Season 2 `downloading`, and Season 3 `removed` must report `request_status = "downloading"` on both discovery and search cards, and display the in-flight badge over `partly_available`. *(Tested in Task 4 & Task 7)*
-5. **Trailer modal privacy & keyboard focus trap:** Opening a title page with a `trailer_id` must render zero `<iframe>` elements until the user clicks `Play trailer` inside the modal; pressing `Escape` closes the modal/drawer/sheet and restores focus to the triggering control. *(Tested in Task 7 & Task 9)*
+1. **End-to-end TMDB-discovered series request & deduplication (C1):** Discovering a series via TMDB → opening it → `POST /api/v1/requests` with its TMDB ID → requesting it again via its TVDB search result must create ONE library title and charge ONE weekly quota unit (never `409 not_requestable` and never duplicate titles). *(Tested in Task 4 & Task 5)*
+2. **Real-process plugin boundary for `browse` & `bridge_identifier` (C2):** Calling `browse` and `bridge_identifier` across the real plugin subprocess/codec layer (`plugins/results.py` + `plugins/runtime.py`) must round-trip cleanly without `unsupported plugin call`. *(Tested in Task 3)*
+3. **Production CSP allows `youtube-nocookie.com` iframe & rejects invalid `trailer_id` (C3):** `content_security_policy()` includes `frame-src https://www.youtube-nocookie.com`, invalid `trailer_id` strings are dropped server-side, and zero `<iframe>` elements exist in the DOM until `Play trailer` is clicked. *(Tested in Task 5, Task 7, Task 9)*
+4. **Multi-season `request_status` rollup & holding precedence (C4):** Active rollup excludes `removed` and follows `downloading > searching > on_hold > partly_available > not_found_yet > not_out_yet > available`. A single available requested season never marks the whole series card `Available`; only a title-level `holding.status == "available"` does. *(Tested in Task 4 & Task 7)*
+5. **Missing `tvdb_id` & unsupported/failing providers (I2, I8):** A TMDB-discovered series with no `tvdb_id` renders read-only (`requestable=False`, "Can't be requested yet") instead of 404; a failed bridge call returns 503; a provider without `browse` populates `unsupported_kinds` (200, not 503). *(Tested in Task 4, Task 5, Task 8, Task 9)*
 
 ---
 
 ## File Structure
 
-- `packages/plugin-api/src/solarr_plugin_api/metadata_provider.py` — `DiscoveryFeed`, `MetadataDiscoveryQuery`, `DiscoveryMetadataProvider` protocol, `MetadataCandidate.rating` / `backdrop_url`.
-- `packages/plugin-api/src/solarr_plugin_api/__init__.py` — re-export new discovery types.
-- `src/solarr/builtins/_tmdb.py` & `tmdb.py` — TMDB `browse()` for movies & series, `external_ids` + trailer/fanart series bridge, `browse:movie` / `browse:series` / `bridge:series` capabilities.
-- `src/solarr/builtins/_tvdb.py` — TVDB `lookup()` fanart (`artworks` type 3) and YouTube `trailer_id`.
-- `src/solarr/builtins/_audible.py` & `audible.py` — Audible `browse()` for audiobooks and `browse:audiobook` capability.
-- `src/solarr/plugins/metadata.py` — `MetadataProviderService.browse()` and `bridge_series_identifier()`.
-- `src/solarr/media/requesting.py`, `src/solarr/media/tv.py`, `src/solarr/media/movie.py`, `src/solarr/media/audiobook.py` — `RequestablePartItem` dataclass and `RequestableModule.request_part_items(metadata, part_key)`.
-- `src/solarr/requests/browsing.py` — `RequestBrowser.browse()`, `kind="all"` search, `backdrop()`, `request_status` rollup, TMDB→TVDB series bridge.
-- `src/solarr/api/requests.py` — `GET /api/v1/requests/discover`, `GET /api/v1/requests/titles/.../backdrop`, `kind="all"` on search, extended `RequestCandidateResponse` and `RequestableTitleResponse`.
-- `src/solarr/openapi.json`, `packages/sdk-python/`, `frontend/src/api/generated/` — regenerated contracts.
-- `frontend/src/api/artwork.ts`, `frontend/src/api/reads.ts`, `frontend/src/api/queries.ts`, `frontend/src/routing/state.ts` — backdrop URL builder, discovery/detail read models, TanStack queries, URL search state.
-- `frontend/src/features/requests/discovery-card.tsx` — shared 2:3 poster card with quiet status pill, rating, and selection state.
-- `frontend/src/features/requests/quick-inspect.tsx` — shared Quick-Inspect content rendered as right-hand drawer (≥ 64rem) or bottom sheet (< 48rem).
-- `frontend/src/features/requests/mobile-feed-pager.tsx` — horizontal scroll-snap feed pager with live sliding amber underline indicator and dismissible first-visit swipe hint.
-- `frontend/src/features/requests/trailer-modal.tsx` — click-to-load privacy-preserving YouTube trailer dialog.
-- `frontend/src/features/requests/my-requests-page.tsx` — redesigned Discovery Feed page (desktop top bar + spotlight + grid + right drawer; mobile header + swipeable pager + thumb-zone bottom dock + filter/inspect sheets).
-- `frontend/src/features/requests/request-title-page.tsx` — upgraded Stage Detail page (backdrop stage, trailer trigger, season switcher + episode guide, movie release timeline, mobile sticky season request bar).
+- `packages/plugin-api/src/solarr_plugin_api/metadata_provider.py` & `__init__.py` — `DiscoveryFeed`, `MetadataDiscoveryQuery` (with `page`), `MetadataDiscoveryPage`, `DiscoveryMetadataProvider`, `MetadataBridgeResult`, `IdentifierBridgeProvider`, `MetadataCandidate(rating, backdrop_url)`.
+- `src/solarr/plugins/results.py`, `runtime.py`, `metadata.py` — subprocess codecs, runtime fallbacks, `MetadataProviderService.browse()`, `supports_browse()`, `bridge_identifier()`.
+- `src/solarr/builtins/_tmdb.py`, `tmdb.py`, `_tvdb.py`, `_audible.py`, `audible.py` — TMDB movie/series `browse()` (future-dated upcoming, `include_adult=false`, `w1280` backdrops) & `bridge_identifier()`, TVDB fanart + validated YouTube `trailer_id`, Audible `rating` + `browse()`.
+- `src/solarr/media/requesting.py`, `tv.py`, `movie.py`, `audiobook.py` — `RequestablePartItem` and `RequestableModule.request_part_items(metadata, part_key)`.
+- `src/solarr/requests/browsing.py`, `service.py`, `src/solarr/library/artwork.py` — shared `resolve_requestable` (used by both `RequestBrowser` and `RequestService._resolve`), bridged-ID cache, `browse()`, `kind="all"` search, `backdrop()`, `part_items()`, `request_status` rollup.
+- `src/solarr/api/requests.py`, `src/solarr/api/http/frontend_cache.py` — `/discover`, `kind="all"` search, `/backdrop`, `/parts/{part_key}/items`, extended responses, `frame-src https://www.youtube-nocookie.com` CSP.
+- `docs/adr/0038-host-owned-artwork.md`, `docs/adr/0094-requester-role.md`, `DESIGN.md`, `docs/plugins.md`, `docs/changelog/requests-discovery-and-detail.md` — governance amendments & changelog fragment.
+- `frontend/src/ui/bottom-sheet.tsx` & `index.ts` — owned accessible `BottomSheet` primitive for mobile/tablet Quick-Inspect and Filter sheets.
+- `frontend/src/api/artwork.ts`, `reads.ts`, `queries.ts`, `routing/state.ts`, `routes/requests.index.tsx`, `i18n/catalog.ts` — frontend API/query/routing adapters.
+- `frontend/src/features/requests/discovery-card.tsx`, `quick-inspect.tsx`, `trailer-modal.tsx`, `mobile-feed-pager.tsx`, `my-requests-page.tsx`, `request-title-page.tsx` — Discovery Feed, Quick-Inspect, Trailer Modal, and Stage Detail Page.
 
 ---
 
-### Task 1: Plugin API discovery contract (`solarr-plugin-api`)
+### Task 1: Plugin API discovery & identifier-bridge contracts (`solarr-plugin-api`)
 
 **Files:**
 - Modify: `packages/plugin-api/src/solarr_plugin_api/metadata_provider.py`
@@ -60,294 +52,166 @@
 - Test: `tests/test_plugin_api_discovery.py`
 
 **Interfaces:**
-- Consumes: existing `MetadataKind`, `MetadataCandidate`, `MetadataProvider` in `solarr_plugin_api.metadata_provider`.
+- Consumes: existing `MetadataKind`, `MetadataIdentifier`, `MetadataImage`, `MetadataLookup`, `MetadataCandidate` in `solarr_plugin_api.metadata_provider`.
 - Produces:
-  - `DiscoveryFeed(StrEnum)` with members `TRENDING = "trending"`, `POPULAR = "popular"`, `UPCOMING = "upcoming"`, `TOP_RATED = "top_rated"`
-  - `MetadataDiscoveryQuery(kind: MetadataKind, feed: DiscoveryFeed, limit: int = 20)`
-  - `DiscoveryMetadataProvider(Protocol)` (`@runtime_checkable`) with `def browse(self, request: MetadataDiscoveryQuery) -> tuple[MetadataCandidate, ...]: ...`
-  - `MetadataCandidate` gains defaulted fields `rating: float | None = None`, `backdrop_url: str = ""` (validating `rating >= 0` when not `None`).
+  - `DiscoveryFeed(StrEnum)`: `TRENDING = "trending"`, `POPULAR = "popular"`, `UPCOMING = "upcoming"`, `TOP_RATED = "top_rated"`
+  - `MetadataDiscoveryQuery(kind: MetadataKind, feed: DiscoveryFeed, limit: int = 20, page: int = 1)` (validating `limit >= 1`, `page >= 1`)
+  - `MetadataDiscoveryPage(candidates: tuple[MetadataCandidate, ...], has_more: bool = False)`
+  - `DiscoveryMetadataProvider(Protocol)` (`@runtime_checkable`): `def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage: ...`
+  - `MetadataBridgeResult(title: str, identifiers: tuple[MetadataIdentifier, ...], year: int | None = None, overview: str = "", genres: tuple[str, ...] = (), runtime_minutes: int | None = None, rating: float | None = None, rating_votes: int = 0, images: tuple[MetadataImage, ...] = (), trailer_id: str = "", network: str = "", status: str = "")`
+  - `IdentifierBridgeProvider(Protocol)` (`@runtime_checkable`): `def bridge_identifier(self, request: MetadataLookup) -> MetadataBridgeResult | None: ...`
+  - `MetadataCandidate` gains defaulted `rating: float | None = None`, `backdrop_url: str = ""` (validating `rating >= 0` when not `None`).
 
-- [ ] **Step 1: Write the failing test**
-
-Create `tests/test_plugin_api_discovery.py` asserting:
-- `DiscoveryFeed` has all four exact string values (`trending`, `popular`, `upcoming`, `top_rated`).
-- `MetadataDiscoveryQuery(MetadataKind.MOVIE, DiscoveryFeed.TRENDING, limit=0)` raises `ValueError`.
-- `MetadataCandidate` defaults `rating=None` and `backdrop_url=""`, accepts `rating=8.7` and `backdrop_url="https://example.test/bg.jpg"`, and rejects negative `rating`.
-- A class implementing `browse(self, request: MetadataDiscoveryQuery) -> tuple[MetadataCandidate, ...]` satisfies `isinstance(obj, DiscoveryMetadataProvider)`, while a search-only provider does not.
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `uv run pytest tests/test_plugin_api_discovery.py -v`
-Expected: FAIL with `ImportError` for `DiscoveryFeed`.
-
-- [ ] **Step 3: Implement discovery types in `metadata_provider.py` and re-export in `__init__.py`**
-
-Add `DiscoveryFeed`, `MetadataDiscoveryQuery`, `DiscoveryMetadataProvider`, and the two defaulted fields on `MetadataCandidate` in `packages/plugin-api/src/solarr_plugin_api/metadata_provider.py`, and export them from `packages/plugin-api/src/solarr_plugin_api/__init__.py`.
-
-- [ ] **Step 4: Run tests and typecheck**
-
-Run: `uv run pytest tests/test_plugin_api_discovery.py -v && uv run ty check packages/plugin-api`
-Expected: PASS, 0 type errors.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add packages/plugin-api tests/test_plugin_api_discovery.py
-git commit -m "feat(plugin-api): add optional DiscoveryMetadataProvider contract"
-```
+- [ ] **Step 1: Write failing tests** in `tests/test_plugin_api_discovery.py` covering `DiscoveryFeed`, `MetadataDiscoveryQuery` (`limit < 1`, `page < 1`), `MetadataDiscoveryPage`, `MetadataCandidate` defaults/validation, `DiscoveryMetadataProvider`, `MetadataBridgeResult`, and `IdentifierBridgeProvider`.
+- [ ] **Step 2: Run test to verify failure:** `uv run pytest tests/test_plugin_api_discovery.py -v`
+- [ ] **Step 3: Implement types in `metadata_provider.py` and re-export in `__init__.py`.**
+- [ ] **Step 4: Verify:** `uv run pytest tests/test_plugin_api_discovery.py -v && uv run ty check packages/plugin-api && uv run ruff check packages/plugin-api tests/test_plugin_api_discovery.py`
+- [ ] **Step 5: Commit:** `git add packages/plugin-api tests/test_plugin_api_discovery.py && git commit -m "feat(plugin-api): add paged discovery and identifier-bridge protocols"`
 
 ---
 
-### Task 2: Built-in providers — TMDB (movies + series discovery & bridge), TVDB (fanart + trailer), Audible (discovery)
+### Task 2: Built-in providers — TMDB (movie + series browse & bridge, `w1280` backdrops), TVDB (fanart + trailer + compat tests), Audible (rating + browse)
 
 **Files:**
-- Modify: `src/solarr/builtins/_tmdb.py`
-- Modify: `src/solarr/builtins/tmdb.py`
+- Modify: `src/solarr/builtins/_tmdb.py` & `src/solarr/builtins/tmdb.py`
 - Modify: `src/solarr/builtins/_tvdb.py`
-- Modify: `src/solarr/builtins/_audible.py`
-- Modify: `src/solarr/builtins/audible.py`
+- Modify: `src/solarr/builtins/_audible.py` & `src/solarr/builtins/audible.py`
 - Test: `tests/test_builtin_discovery_providers.py`
 
 **Interfaces:**
-- Consumes: `DiscoveryFeed`, `MetadataDiscoveryQuery`, `DiscoveryMetadataProvider`, `MetadataCandidate`, `MetadataImage` from Task 1.
+- Consumes: Task 1 protocols & dataclasses.
 - Produces:
-  - `TmdbMetadataProvider.browse(request: MetadataDiscoveryQuery) -> tuple[MetadataCandidate, ...]` supporting `MOVIE` and `SERIES`; manifest capabilities add `"browse:movie"`, `"browse:series"`, `"bridge:series"`.
-  - `TmdbMetadataProvider.resolve_series_bridge(tmdb_id: str) -> MetadataResult | None` returning a `MetadataResult(MetadataKind.SERIES, ...)` carrying `identifiers` (`tmdb`, plus `tvdb` and `imdb` from `external_ids` when present), `images` (`poster`, `fanart`), and `trailer_id` (from `videos`).
-  - `TvdbMetadataProvider.lookup()` populates `MetadataImage("fanart", ...)` from `artworks` (type `3`) and `trailer_id` (YouTube video key parsed from `trailers` URLs).
-  - `AudibleMetadataProvider.browse(request: MetadataDiscoveryQuery) -> tuple[MetadataCandidate, ...]` supporting `AUDIOBOOK`; manifest capabilities add `"browse:audiobook"`.
+  - `TmdbMetadataProvider.browse(request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage` for `MOVIE` (`trending/movie/week`, `movie/popular`, `discover/movie?primary_release_date.gte=<tomorrow>&sort_by=popularity.desc&include_adult=false`, `movie/top_rated`) and `SERIES` (`trending/tv/week`, `tv/popular`, `discover/tv?first_air_date.gte=<tomorrow>&sort_by=popularity.desc&include_adult=false`, `tv/top_rated`). Every call passes `include_adult=false` and `page`, sets `has_more = page < total_pages`, and formats backdrop URLs with `w1280` (replacing `/original` in `_image_base_url` when present).
+  - `TmdbMetadataProvider.bridge_identifier(request: MetadataLookup) -> MetadataBridgeResult | None` for `SERIES` + `tmdb` using `tv/{id}?append_to_response=external_ids,videos`, returning `tmdb` + `tvdb`/`imdb` IDs, `w1280` fanart, validated 11-char YouTube `trailer_id`, and summary fields.
+  - `tmdb.py` manifest capabilities add `"browse:movie"`, `"browse:series"`, `"bridge:series"` (without adding `"series"`).
+  - `TvdbMetadataProvider.lookup()` extracts `MetadataImage("fanart", ...)` from `artworks` (`type == 3`) and validated 11-char YouTube `trailer_id` from `trailers`; verify existing compat metadata serialization stays green.
+  - `AudibleMetadataProvider`: adds `rating` to `_SEARCH_GROUPS`, implements `browse()` with `page` / `has_more` (`BestSellers`, `PubDate`, `AvgRating`), and adds `"browse:audiobook"` to `audible.py`.
 
-- [ ] **Step 1: Write failing tests**
-
-Create `tests/test_builtin_discovery_providers.py` with stubbed HTTP responses testing:
-- `TmdbMetadataProvider.browse()` for `MOVIE` (`trending/movie/week`, `movie/popular`, `movie/upcoming`, `movie/top_rated`) and `SERIES` (`trending/tv/week`, `tv/popular`, `tv/on_the_air`, `tv/top_rated`), verifying `rating`, `poster_url`, `backdrop_url`, `year`, and `limit`.
-- `TmdbMetadataProvider.resolve_series_bridge("95396")` extracts `tvdb` identifier from `external_ids`, `fanart` image from `backdrop_path`, and YouTube `trailer_id` from `videos`; returns `identifiers` with only `tmdb` when `tvdb_id` is `None`.
-- `TvdbMetadataProvider.lookup()` extracts `fanart` from `artworks` with `type == 3` and YouTube video key from `trailers` (e.g. `https://www.youtube.com/watch?v=xEQP4VVuyrY` and `https://youtu.be/xEQP4VVuyrY`).
-- `AudibleMetadataProvider.browse()` maps `TRENDING`/`POPULAR` → `BestSellers`, `UPCOMING` → `PubDate`, `TOP_RATED` → `AvgRating`, populating `rating` (scaled to 0–10 matching `lookup()`) and `poster_url`.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `uv run pytest tests/test_builtin_discovery_providers.py -v`
-Expected: FAIL (`AttributeError: browse`).
-
-- [ ] **Step 3: Implement provider methods and manifest capabilities**
-
-Update `_tmdb.py`, `tmdb.py`, `_tvdb.py`, `_audible.py`, and `audible.py` keeping `"series"` OUT of TMDB's manifest so general library series search/lookup routing remains unchanged.
-
-- [ ] **Step 4: Run tests, existing provider tests, and typecheck**
-
-Run: `uv run pytest tests/test_builtin_discovery_providers.py tests/test_tmdb*.py tests/test_tvdb*.py tests/test_audible*.py -v && uv run ty check src/solarr/builtins`
-Expected: PASS, 0 type errors.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/solarr/builtins tests/test_builtin_discovery_providers.py
-git commit -m "feat(builtins): add discovery feeds to TMDB/Audible and fanart/trailers to TVDB"
-```
+- [ ] **Step 1: Write failing tests** in `tests/test_builtin_discovery_providers.py` covering TMDB movie & series `browse()` (all 4 feeds, `page`, `has_more`, `include_adult=false`, `w1280` backdrop URL), TMDB `bridge_identifier()` (with and without `tvdb_id`, invalid trailer key rejected), TVDB `lookup()` fanart + YouTube trailer extraction + compat metadata projection check, and Audible `browse()` + rating extraction.
+- [ ] **Step 2: Run test to verify failure:** `uv run pytest tests/test_builtin_discovery_providers.py -v`
+- [ ] **Step 3: Implement provider changes** in `_tmdb.py`, `tmdb.py`, `_tvdb.py`, `_audible.py`, `audible.py`.
+- [ ] **Step 4: Verify:** `uv run pytest tests/test_builtin_discovery_providers.py tests/test_metadata_providers.py tests/test_compat*.py -v && uv run ty check src/solarr/builtins && uv run ruff check src/solarr/builtins tests/test_builtin_discovery_providers.py`
+- [ ] **Step 5: Commit:** `git add src/solarr/builtins tests/test_builtin_discovery_providers.py && git commit -m "feat(builtins): add discovery feeds, TMDB series bridge, and TVDB fanart/trailers"`
 
 ---
 
-### Task 3: Media-module part items interface & `MetadataProviderService` browse/bridge
+### Task 3: Plugin process codecs, `MetadataProviderService` browse/bridge, and `RequestableModule.request_part_items`
 
 **Files:**
-- Modify: `src/solarr/media/requesting.py`
-- Modify: `src/solarr/media/tv.py`
-- Modify: `src/solarr/media/movie.py`
-- Modify: `src/solarr/media/audiobook.py`
+- Modify: `src/solarr/plugins/results.py`
+- Modify: `src/solarr/plugins/runtime.py`
 - Modify: `src/solarr/plugins/metadata.py`
+- Modify: `src/solarr/media/requesting.py`, `src/solarr/media/tv.py`, `src/solarr/media/movie.py`, `src/solarr/media/audiobook.py`
+- Modify: `tests/request_host.py`, `tests/test_requestable_modules.py` (update test fakes for new `RequestableModule` method)
 - Test: `tests/test_requestable_part_items.py`
 
 **Interfaces:**
-- Consumes: `DiscoveryMetadataProvider`, `MetadataDiscoveryQuery` (Task 1); `TmdbMetadataProvider.browse`, `resolve_series_bridge` (Task 2).
+- Consumes: Task 1 & Task 2 protocols and provider methods.
 - Produces:
-  - `RequestablePartItem(code: str, number: int, title: str, air_date: date | None, runtime_minutes: int | None, overview: str)` in `src/solarr/media/requesting.py`.
-  - `RequestableModule.request_part_items(self, metadata: MetadataResult, part_key: str) -> tuple[RequestablePartItem, ...]`: TV returns formatted episodes (`S02E01`, etc.) for that season key ordered by episode number; Movie and Audiobook return `()`.
-  - `MetadataProviderService.supports_browse(self, kind: MetadataKind) -> bool`
-  - `MetadataProviderService.browse(self, request: MetadataDiscoveryQuery, *, answers: AnswerCache | None = None) -> tuple[MetadataCandidate, ...]`
-  - `MetadataProviderService.bridge_series(self, identifier: MetadataIdentifier, *, answers: AnswerCache | None = None) -> MetadataResult | None` (calls `resolve_series_bridge` on any enabled provider with `"bridge:series"` capability when `identifier.namespace == "tmdb"`).
+  - Subprocess codecs + runtime dispatch for `browse` (`MetadataDiscoveryQuery` → `MetadataDiscoveryPage`) and `bridge_identifier` (`MetadataLookup` → `MetadataBridgeResult | None`) in `plugins/results.py` and `plugins/runtime.py` (Review Focus #2).
+  - `MetadataProviderService.supports_browse(kind: MetadataKind) -> bool`
+  - `MetadataProviderService.browse(request: MetadataDiscoveryQuery, *, answers: AnswerCache | None = None) -> MetadataDiscoveryPage`
+  - `MetadataProviderService.bridge_identifier(request: MetadataLookup, *, answers: AnswerCache | None = None) -> MetadataBridgeResult | None`
+  - `RequestablePartItem(code: str, number: int, title: str, air_date: date | None, runtime_minutes: int | None, overview: str)` in `src/solarr/media/requesting.py`, and `RequestableModule.request_part_items(metadata: MetadataResult, part_key: str) -> tuple[RequestablePartItem, ...]`.
 
-- [ ] **Step 1: Write failing tests**
-
-Create `tests/test_requestable_part_items.py` verifying:
-- TV module's `request_part_items(metadata, "season:2")` returns `RequestablePartItem` entries with `code="S02E01"`, title, `air_date`, `runtime_minutes`, and `overview`, and excludes episodes from other seasons.
-- Movie and Audiobook modules return `()`.
-- `MetadataProviderService.supports_browse()` returns `True` only when an enabled provider declares `browse:<kind>`.
-- `MetadataProviderService.browse()` caches results in `answers`, deduplicates by identifier, and raises `NoMetadataSource` when no provider declares `browse:<kind>`.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `uv run pytest tests/test_requestable_part_items.py -v`
-Expected: FAIL.
-
-- [ ] **Step 3: Implement `RequestablePartItem`, module methods, and `MetadataProviderService.browse` / `bridge_series`**
-
-Implement in `requesting.py`, `tv.py`, `movie.py`, `audiobook.py`, and `plugins/metadata.py`.
-
-- [ ] **Step 4: Run tests and typecheck**
-
-Run: `uv run pytest tests/test_requestable_part_items.py -v && uv run ty check src/solarr/media src/solarr/plugins`
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/solarr/media src/solarr/plugins/metadata.py tests/test_requestable_part_items.py
-git commit -m "feat(media,plugins): project part items via RequestableModule and add provider browse/bridge"
-```
+- [ ] **Step 1: Write failing tests** in `tests/test_requestable_part_items.py` covering TV/Movie/Audiobook `request_part_items`, `MetadataProviderService.browse` / `supports_browse` / `bridge_identifier`, and a **real-process plugin round-trip test** (Review Focus #2) for both `browse` and `bridge_identifier`.
+- [ ] **Step 2: Run test to verify failure:** `uv run pytest tests/test_requestable_part_items.py -v`
+- [ ] **Step 3: Implement codecs, runtime dispatch, `MetadataProviderService` methods, `RequestablePartItem`, and update fakes in `tests/request_host.py` / `tests/test_requestable_modules.py`.**
+- [ ] **Step 4: Verify:** `uv run pytest tests/test_requestable_part_items.py tests/test_requestable_modules.py tests/test_plugin*.py -v && uv run ty check src/solarr/plugins src/solarr/media tests/request_host.py`
+- [ ] **Step 5: Commit:** `git add src/solarr/plugins src/solarr/media tests/request_host.py tests/test_requestable_modules.py tests/test_requestable_part_items.py && git commit -m "feat(plugins,media): add browse/bridge plugin codecs and RequestablePartItem projection"`
 
 ---
 
-### Task 4: `RequestBrowser` discovery, `kind="all"` search, backdrop proxy, status rollup, and TMDB→TVDB bridge
+### Task 4: Shared TMDB→TVDB resolver, `RequestBrowser` discovery/search/backdrop/part-items, and `RequestService` bridge support
 
 **Files:**
+- Modify: `src/solarr/library/artwork.py` (add `fanart_url_of(metadata: MetadataResult) -> str`)
 - Modify: `src/solarr/requests/browsing.py`
-- Modify: `src/solarr/library/artwork.py` (add `fanart_url_of(metadata: MetadataResult) -> str` alongside `poster_url_of`)
+- Modify: `src/solarr/requests/service.py` (share resolver so `POST /api/v1/requests` resolves bridged TMDB series cleanly — C1)
 - Test: `tests/test_request_browsing_discovery.py`
 
 **Interfaces:**
-- Consumes: `MetadataProviderService.browse`, `supports_browse`, `bridge_series`, `RequestableModule.request_part_items` (Task 3).
+- Consumes: `MetadataProviderService.browse`, `supports_browse`, `bridge_identifier`, `RequestableModule.request_part_items` (Task 3).
 - Produces:
-  - `FoundTitle` gains `request_status: RequestStatus | None = None`.
-  - `BrowsedFeed(items: tuple[FoundTitle, ...], discovery_supported: bool)`.
-  - `RequestableTitle` gains `part_items: Mapping[str, tuple[RequestablePartItem, ...]]` and `has_backdrop: bool` (plus merged `trailer_id` / `fanart` when bridged from TMDB).
-  - `RequestBrowser.browse(user_id: int, kind: str, feed: DiscoveryFeed) -> BrowsedFeed`
-  - `RequestBrowser.search(user_id: int, kind: str, term: str) -> tuple[FoundTitle, ...]` (now accepts `kind="all"`, populates backdrop LRU, and computes `request_status`).
-  - `RequestBrowser.backdrop(user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork`
+  - Shared `resolve_requestable(providers, descriptor, identifier, *, answers, bridge_cache)` helper: tries native `resolve_with_provider` first; on `UnservedNamespace` calls `bridge_identifier`; resolves native ID keeping the native provider's `instance_key`; overlays ONLY missing `fanart` and `trailer_id` (NEVER merges identifiers); caches `(source_id -> native_id)` in bounded LRU; returns a read-only `MetadataBridgeResult` when bridged with no native ID; raises `SourceUnavailable` on bridge transport failure.
+  - `FoundTitle(candidate, holding, request_status: RequestStatus | None = None)`
+  - `BrowsedFeed(items: tuple[FoundTitle, ...], has_more: bool, unsupported_kinds: tuple[str, ...], unavailable_kinds: tuple[str, ...])`
+  - `RequestableTitle` gains `requestable: bool = True` and `has_backdrop: bool = False`.
+  - `RequestBrowser.browse(user_id, kind, feed, page=1) -> BrowsedFeed`
+  - `RequestBrowser.search(user_id, kind, term) -> tuple[FoundTitle, ...]` (accepts `kind="all"`, computes `request_status`, remembers backdrops)
+  - `RequestBrowser.part_items(user_id, kind, identifier, part_key) -> tuple[RequestablePartItem, ...]`
+  - `RequestBrowser.backdrop(user_id, kind, identifier) -> Artwork`
+  - `request_status` rollup precedence: `downloading > searching > on_hold > partly_available > not_found_yet > not_out_yet > available` (excluding `removed`; whole-title `Available` comes strictly from `holding.status == "available"`).
 
-- [ ] **Step 1: Write failing tests (including Review Focus items #1, #3, #4)**
-
-Create `tests/test_request_browsing_discovery.py` covering:
-- `browse(user_id, "all", TRENDING)` queries every allowed & set-up kind (`Remaining.set_up`), round-robin interleaves results, attaches `holding` and rolled-up `request_status`, and remembers poster + backdrop URLs.
-- **Review Focus #3:** When a queried kind has no discovery-capable provider, `browse()` returns `BrowsedFeed(items=(), discovery_supported=False)` (not `SourceUnavailable`). When `kind="all"` has one failing kind and one succeeding kind, returns the succeeding items without raising.
-- **Review Focus #4:** Multi-season `request_status` rollup excludes `removed` and follows strict precedence `downloading > queued > searching > not_found_yet > not_out_yet > available` on both `browse()` and `search()`.
-- **Review Focus #1:** Opening a TMDB-discovered series (`kind="series", namespace="tmdb", value="95396"`) bridges to `tvdb_id` via `bridge_series()`, resolves full episodes via TVDB, and preserves TMDB's `fanart` and `trailer_id` when TVDB lacks them; if `bridge_series()` has no `tvdb_id`, falls back cleanly to `LookupError` (404) without raising 500.
-- `backdrop()` serves cached same-origin artwork from the remembered backdrop LRU or `_described()` fanart, and raises `LookupError` when none exists.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `uv run pytest tests/test_request_browsing_discovery.py -v`
-Expected: FAIL.
-
-- [ ] **Step 3: Implement `fanart_url_of` and `RequestBrowser` extensions**
-
-Implement in `src/solarr/library/artwork.py` and `src/solarr/requests/browsing.py` using requester-isolated caches and bounded `BACKDROPS_HELD = 2048` LRU.
-
-- [ ] **Step 4: Run tests and typecheck**
-
-Run: `uv run pytest tests/test_request_browsing_discovery.py tests/test_requests*.py -v && uv run ty check src/solarr/requests src/solarr/library`
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/solarr/library/artwork.py src/solarr/requests/browsing.py tests/test_request_browsing_discovery.py
-git commit -m "feat(requests): add discovery browsing, all-kind search, backdrops, and TMDB series bridge"
-```
+- [ ] **Step 1: Write failing tests** in `tests/test_request_browsing_discovery.py` covering Review Focus #1 (discover TMDB series → open → `RequestService.request()` with TMDB ID → request again via TVDB ID = 1 library title, 1 quota charge), #4 (multi-season `request_status` rollup precedence + Season 1 available does not mark series Available), #5 (missing `tvdb_id` returns `requestable=False` summary on `title()` and `not_requestable` on `request()`; bridge failure raises `SourceUnavailable`; unsupported kind lands in `unsupported_kinds`), `browse()` paging & interleaving, `search(kind="all")`, `part_items()`, and `backdrop()`.
+- [ ] **Step 2: Run test to verify failure:** `uv run pytest tests/test_request_browsing_discovery.py -v`
+- [ ] **Step 3: Implement shared resolver, `RequestBrowser` extensions, and `RequestService._resolve` integration.**
+- [ ] **Step 4: Verify:** `uv run pytest tests/test_request_browsing_discovery.py tests/test_request_*.py -v && uv run ty check src/solarr/requests src/solarr/library`
+- [ ] **Step 5: Commit:** `git add src/solarr/library/artwork.py src/solarr/requests tests/test_request_browsing_discovery.py && git commit -m "feat(requests): add shared bridge resolver, paged discovery, backdrops, and part items"`
 
 ---
 
-### Task 5: Native API routes, contract tests, and OpenAPI / SDK / Frontend client regeneration
+### Task 5: Native API routes, CSP `frame-src`, isolation/CLI/contract tests, and OpenAPI/SDK/TS client regeneration
 
 **Files:**
 - Modify: `src/solarr/api/requests.py`
-- Modify: `tests/test_native_contract.py` (register `readRequestableBackdrop` alongside `readRequestablePoster`)
+- Modify: `src/solarr/api/http/frontend_cache.py` (add `frame-src https://www.youtube-nocookie.com`)
+- Modify: `tests/test_native_contract.py` (exempt `readRequestableBackdrop`), `tests/test_accounts.py` (`_REQUESTER_REACHES` + permission map), `tests/test_cli_sync.py` (`NO_COMMAND`), `tests/test_frontend_host.py` (assert CSP `frame-src`)
 - Regenerate: `src/solarr/openapi.json`, `packages/sdk-python/`, `frontend/src/api/generated/`
 - Test: `tests/test_requests_discovery_api.py`
 
 **Interfaces:**
-- Consumes: `RequestBrowser.browse`, `backdrop`, extended `FoundTitle` and `RequestableTitle` (Task 4).
+- Consumes: Task 4 `RequestBrowser` and `RequestService`.
 - Produces:
-  - `GET /api/v1/requests/discover` (`operation_id="discoverRequestable"`) → `DiscoverRequestableResponse(items, discovery_supported)`
-  - `GET /api/v1/requests/search` (`operation_id="searchRequestable"`) accepting `kind="all"`
-  - `GET /api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop` (`operation_id="readRequestableBackdrop"`) → `image/*`
-  - Extended `RequestCandidateResponse` (`rating`, `has_backdrop`, `request_status`)
-  - Extended `RequestablePartResponse` (`items: list[RequestablePartItemResponse]`)
-  - Extended `RequestableTitleResponse` (`has_backdrop`, `trailer_id`, `certification`, `status`, `network`, `studio`, `publisher`, `abridged`, `rating_votes`, `collection_title`, `theatrical_release`, `digital_release`, `physical_release`).
+  - `GET /api/v1/requests/discover` (`discoverRequestable`) → `DiscoverRequestableResponse(items, has_more, unsupported_kinds, unavailable_kinds)`
+  - `GET /api/v1/requests/search` (`searchRequestable`) accepting `kind="all"`
+  - `GET /api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop` (`readRequestableBackdrop`) → `image/*`
+  - `GET /api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items` (`listRequestablePartItems`) → `list[RequestablePartItemResponse]`
+  - Extended `RequestCandidateResponse` (`rating`, `has_backdrop`, `request_status`) and `RequestableTitleResponse` (`requestable`, `has_backdrop`, validated `trailer_id`, `certification`, `status`, `network`, `studio`, `publisher`, `abridged`, `rating_votes`, `collection_title`, `theatrical_release`, `digital_release`, `physical_release`).
 
-- [ ] **Step 1: Write failing API & isolation tests (Review Focus #2 & #3)**
-
-Create `tests/test_requests_discovery_api.py` verifying:
-- Requester (`requests.own`) can call `GET /api/v1/requests/discover`, `GET /api/v1/requests/search?kind=all&term=...`, `GET /api/v1/requests/titles/.../backdrop`, and receives enriched `RequestableTitleResponse` with `parts[].items`, `trailer_id`, `has_backdrop`, and release dates.
-- **Review Focus #2:** When `requests.enabled = false`, `discover` and `backdrop` return `403` with `code="requests_off"`. Admin and API key principals cannot access requester-only routes.
-- No remote image URL (`http://` or `https://`) appears anywhere in `discover`, `search`, or `readRequestableTitle` JSON responses.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `uv run pytest tests/test_requests_discovery_api.py -v`
-Expected: FAIL (404 on `/discover` and `/backdrop`).
-
-- [ ] **Step 3: Implement API routes and models in `src/solarr/api/requests.py` and register backdrop in `tests/test_native_contract.py`**
-
-Wire routes using `_RequestsRoute` so the `requests_off` guard applies automatically.
-
-- [ ] **Step 4: Regenerate OpenAPI, Python SDK, and TypeScript client, and run backend verification**
-
-Run:
-```bash
-uv run python tools/export_openapi.py
-uv run python tools/generate_python_sdk.py
-cd frontend && npm run generate:api && cd ..
-uv run pytest tests/test_requests_discovery_api.py tests/test_native_contract.py tests/test_requests*.py -v
-uv run ty check && uv run ruff check
-```
-Expected: All pass with 0 errors. (Check `docs/development.md#keep-the-cli-in-step-with-the-api` — requester routes are browser-session-only `requests.own`, not CLI admin commands.)
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/solarr/api/requests.py src/solarr/openapi.json packages/sdk-python frontend/src/api/generated tests/test_native_contract.py tests/test_requests_discovery_api.py
-git commit -m "feat(api): expose request discovery, backdrops, and rich title details"
-```
+- [ ] **Step 1: Write failing API, CSP, and isolation tests** in `tests/test_requests_discovery_api.py` and `tests/test_frontend_host.py` covering Review Focus #1 (POST discovered TMDB series end-to-end), #2 (`requests_off` 403 + non-requester 403 on all new routes), #3 (CSP `frame-src https://www.youtube-nocookie.com` + invalid `trailer_id` dropped), #5 (`unsupported_kinds`, `requestable=False`), and zero remote URLs in JSON responses.
+- [ ] **Step 2: Run test to verify failure:** `uv run pytest tests/test_requests_discovery_api.py tests/test_frontend_host.py -v`
+- [ ] **Step 3: Implement routes, models, CSP update, and update `test_native_contract.py`, `test_accounts.py`, `test_cli_sync.py`.**
+- [ ] **Step 4: Regenerate contracts and verify:**
+  ```bash
+  uv run python tools/export_native_openapi.py
+  uv run python tools/generate_python_sdk.py
+  cd frontend && npm run generate:api && cd ..
+  uv run pytest tests/test_requests_discovery_api.py tests/test_native_contract.py tests/test_accounts.py tests/test_cli_sync.py tests/test_frontend_host.py -v
+  uv run ty check && uv run ruff check
+  ```
+- [ ] **Step 5: Commit:** `git add src/solarr/api src/solarr/openapi.json packages/sdk-python frontend/src/api/generated tests/ && git commit -m "feat(api): expose request discovery, backdrops, part items, and trailer CSP"`
 
 ---
 
-### Task 6: Frontend API adapters, TanStack queries, URL search state, and i18n keys
+### Task 6: Owned `BottomSheet` UI primitive, frontend API adapters, TanStack queries, URL state, and i18n
 
 **Files:**
-- Modify: `frontend/src/api/artwork.ts`
-- Modify: `frontend/src/api/reads.ts`
-- Modify: `frontend/src/api/queries.ts`
-- Modify: `frontend/src/routing/state.ts`
-- Modify: `frontend/src/routes/requests.index.tsx`
+- Create: `frontend/src/ui/bottom-sheet.tsx`
+- Modify: `frontend/src/ui/index.ts`
+- Modify: `frontend/src/api/artwork.ts`, `frontend/src/api/reads.ts`, `frontend/src/api/queries.ts`
+- Modify: `frontend/src/routing/state.ts`, `frontend/src/routes/requests.index.tsx`
 - Modify: `frontend/src/i18n/catalog.ts` (and compile catalogs)
 - Test: `frontend/src/api/requests-discovery.test.ts`
 
 **Interfaces:**
-- Consumes: generated SDK operations `discoverRequestable`, `searchRequestable`, `readRequestableTitle` (Task 5).
+- Consumes: regenerated SDK operations from Task 5.
 - Produces:
-  - `requestableBackdropUrl(kind: string, namespace: string, value: string): string` in `artwork.ts`.
-  - `DiscoveryFeed = 'trending' | 'popular' | 'upcoming' | 'top_rated'` and `DiscoverResult`, `RequestablePartItem`, enriched `RequestCandidate` & `RequestableTitle` in `reads.ts`.
-  - `discoverRequestableQuery(kind: string, feed: DiscoveryFeed)` in `queries.ts`.
-  - `RequestsSearch` extended with `feed?: DiscoveryFeed`, `hideAvailable?: boolean` in `routing/state.ts` and validated in `routes/requests.index.tsx`.
+  - `BottomSheet({ isOpen, onOpenChange, title, children })` in `frontend/src/ui` (React Aria `ModalOverlay` + `Modal` + `Dialog`, bottom-anchored sheet with drag handle, `Escape` closes, focus trapped & restored, `prefers-reduced-motion` safe).
+  - `requestableBackdropUrl(kind, namespace, value): string` in `artwork.ts`.
+  - `DiscoveryFeed = 'trending' | 'popular' | 'upcoming' | 'top_rated'`, `DiscoverResult`, `RequestablePartItem`, enriched `RequestCandidate` & `RequestableTitle` in `reads.ts`.
+  - `discoverRequestableQuery(kind, feed, page)` and `requestablePartItemsQuery(kind, namespace, value, partKey)` (with `refetchInterval: false` — on-demand, never polled!) in `queries.ts`.
+  - `RequestsSearch` extended with `feed?: DiscoveryFeed`, `hideAvailable?: boolean`.
 
-- [ ] **Step 1: Write failing tests**
-
-Create `frontend/src/api/requests-discovery.test.ts` verifying `requestableBackdropUrl` builds the same-origin path with proper encoding, `discoverRequestableQuery` maps snake_case API fields cleanly to camelCase read models, and `RequestsSearch` parser normalizes invalid `feed` values back to `'trending'`.
-
-- [ ] **Step 2: Run test to verify failure**
-
-Run: `cd frontend && npx vitest run src/api/requests-discovery.test.ts`
-Expected: FAIL.
-
-- [ ] **Step 3: Implement frontend adapters, queries, URL schema, and i18n entries**
-
-Update `artwork.ts`, `reads.ts`, `queries.ts`, `routing/state.ts`, `routes/requests.index.tsx`, and `i18n/catalog.ts`.
-
-- [ ] **Step 4: Run tests and i18n compile**
-
-Run: `cd frontend && npm run i18n:compile && npx vitest run src/api/requests-discovery.test.ts`
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add frontend/src/api frontend/src/routing/state.ts frontend/src/routes/requests.index.tsx frontend/src/i18n
-git commit -m "feat(frontend): add request discovery queries, backdrop URLs, and URL state"
-```
+- [ ] **Step 1: Write failing tests** in `frontend/src/api/requests-discovery.test.ts` verifying `requestableBackdropUrl`, `discoverRequestableQuery` & `requestablePartItemsQuery` (confirming no polling interval), `RequestsSearch` normalization, and `BottomSheet` keyboard `Escape` dismissal.
+- [ ] **Step 2: Run test to verify failure:** `cd frontend && npx vitest run src/api/requests-discovery.test.ts`
+- [ ] **Step 3: Implement `bottom-sheet.tsx`, API adapters, queries, routing state, and i18n keys.**
+- [ ] **Step 4: Verify:** `cd frontend && npm run i18n:compile && npx vitest run src/api/requests-discovery.test.ts`
+- [ ] **Step 5: Commit:** `git add frontend/src/ui frontend/src/api frontend/src/routing frontend/src/routes/requests.index.tsx frontend/src/i18n && git commit -m "feat(frontend): add BottomSheet primitive, discovery queries, and URL state"`
 
 ---
 
-### Task 7: Shared discovery card, Quick-Inspect drawer/sheet, and click-to-load trailer modal
+### Task 7: Shared `DiscoveryCard`, `QuickInspect` (desktop drawer + mobile/tablet sheet), and click-to-load `TrailerModal`
 
 **Files:**
 - Create: `frontend/src/features/requests/discovery-card.tsx`
@@ -356,43 +220,21 @@ git commit -m "feat(frontend): add request discovery queries, backdrop URLs, and
 - Test: `frontend/src/features/requests/quick-inspect.test.tsx`
 
 **Interfaces:**
-- Consumes: `RequestCandidate`, `RequestableTitle`, `requestablePosterUrl`, `requestableBackdropUrl`, `requestableTitleQuery`, `useRequestTitle` (Task 6).
+- Consumes: `BottomSheet` (Task 6), `RequestCandidate`, `RequestableTitle`, `requestablePosterUrl`, `requestableBackdropUrl`, `requestableTitleQuery`, `useRequestTitle`.
 - Produces:
-  - `DiscoveryCard({ candidate, isSelected, onSelect })` — 2:3 poster card using Solarr semantic tokens, showing quiet top-left status pill only when `requestStatus` or `holding` is present (in-flight `requestStatus` takes precedence over `partly_available`), 2-line clamped title, and `year · kind` + `rating ★` footer.
-  - `QuickInspect({ candidate, mode: 'drawer' | 'sheet', onClose, onWatchTrailer, from })` — hydrates `requestableTitleQuery` on demand, renders backdrop scrim + trailer button, status badge, overview, genres, 1-click Request (whole titles) or `Choose seasons` / `Request missing seasons`, and `Full page & episode guide` link; `Escape` closes and restores focus.
-  - `TrailerModal({ isOpen, title, trailerId, onClose })` — accessible modal with privacy play gate (`Play trailer` mounts `https://www.youtube-nocookie.com/embed/${trailerId}`, plus `Open on YouTube` link).
+  - `DiscoveryCard({ candidate, isSelected, onSelect })` — 2:3 poster card using semantic tokens; top-left status badge follows C4 precedence (only title-level `holding.status === 'available'` shows `Available`; in-flight `requestStatus` beats `partly_available`; unrequested stays badge-free).
+  - `QuickInspect({ candidate, mode: 'drawer' | 'sheet', onClose, onWatchTrailer, from })` — renders as right-hand panel at `mode="drawer"` (≥ 64rem) or inside `BottomSheet` at `mode="sheet"` (< 64rem, covering both 768px tablet and phone); hydrates `requestableTitleQuery`, handles `requestable === false` ("Can't be requested yet"), 1-click Request, and `Full page & episode guide` link.
+  - `TrailerModal({ isOpen, title, trailerId, onClose })` — zero `<iframe>` elements until `Play trailer` is clicked, then mounts `https://www.youtube-nocookie.com/embed/${trailerId}` with `referrerPolicy="strict-origin-when-cross-origin"`, plus `Open on YouTube` link.
 
-- [ ] **Step 1: Write failing tests (including Review Focus #4 & #5)**
-
-Create `frontend/src/features/requests/quick-inspect.test.tsx` verifying:
-- **Review Focus #4:** `DiscoveryCard` renders `Downloading` when `holding.status === 'partly_available'` and `requestStatus === 'downloading'`, renders `Available` when `holding.status === 'available'`, and renders no corner pill when both are null.
-- **Review Focus #5:** `TrailerModal` renders **zero `<iframe>` elements** on open, mounts `youtube-nocookie.com/embed/<id>` only after clicking `Play trailer`, and closes on `Escape`.
-- `QuickInspect` hydrates title details on open, submits 1-click request for a whole title, and links to `/requests/$kind/$namespace/$value` with `from` state.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `cd frontend && npx vitest run src/features/requests/quick-inspect.test.tsx`
-Expected: FAIL.
-
-- [ ] **Step 3: Implement `discovery-card.tsx`, `quick-inspect.tsx`, and `trailer-modal.tsx`**
-
-Use Solarr's owned UI primitives (`Button`, `Badge`, `Poster`, `Modal`/React Aria `Dialog`) and `tokens.css` variables exclusively.
-
-- [ ] **Step 4: Run tests**
-
-Run: `cd frontend && npx vitest run src/features/requests/quick-inspect.test.tsx`
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add frontend/src/features/requests/discovery-card.tsx frontend/src/features/requests/quick-inspect.tsx frontend/src/features/requests/trailer-modal.tsx frontend/src/features/requests/quick-inspect.test.tsx
-git commit -m "feat(frontend): add discovery card, quick-inspect drawer/sheet, and click-to-load trailer modal"
-```
+- [ ] **Step 1: Write failing tests** in `frontend/src/features/requests/quick-inspect.test.tsx` covering Review Focus #3 (zero iframes before `Play trailer`, `youtube-nocookie.com` after click, `Escape` closes), #4 (card badge precedence, single available season does not show `Available`), #5 (`requestable === false` shows "Can't be requested yet"), and both `drawer` and `sheet` modes.
+- [ ] **Step 2: Run test to verify failure:** `cd frontend && npx vitest run src/features/requests/quick-inspect.test.tsx`
+- [ ] **Step 3: Implement `discovery-card.tsx`, `quick-inspect.tsx`, and `trailer-modal.tsx`.**
+- [ ] **Step 4: Verify:** `cd frontend && npx vitest run src/features/requests/quick-inspect.test.tsx`
+- [ ] **Step 5: Commit:** `git add frontend/src/features/requests/discovery-card.tsx frontend/src/features/requests/quick-inspect.tsx frontend/src/features/requests/trailer-modal.tsx frontend/src/features/requests/quick-inspect.test.tsx && git commit -m "feat(frontend): add discovery card, quick-inspect drawer/sheet, and trailer modal"`
 
 ---
 
-### Task 8: Redesigned Discovery Feed page (Desktop editorial grid + Mobile swipeable tabs & thumb-zone dock)
+### Task 8: Redesigned Discovery Feed page (Desktop editorial grid + Mobile swipeable pager & thumb-zone dock)
 
 **Files:**
 - Create: `frontend/src/features/requests/mobile-feed-pager.tsx`
@@ -400,91 +242,42 @@ git commit -m "feat(frontend): add discovery card, quick-inspect drawer/sheet, a
 - Modify: `frontend/src/features/requests/my-requests-page.test.tsx`
 
 **Interfaces:**
-- Consumes: `discoverRequestableQuery`, `searchRequestableQuery`, `myRequestsQuery`, `remainingRequestsQuery` (Task 6); `DiscoveryCard`, `QuickInspect`, `TrailerModal` (Task 7).
+- Consumes: `discoverRequestableQuery`, `searchRequestableQuery`, `myRequestsQuery`, `remainingRequestsQuery`, `BottomSheet` (Task 6); `DiscoveryCard`, `QuickInspect`, `TrailerModal` (Task 7).
 - Produces:
-  - `MobileFeedPager({ feeds, activeFeed, onChangeFeed, renderPane })` — horizontal `scroll-snap-type: x mandatory` pager with live sliding amber underline indicator synced to scroll ratio, tap-to-switch tab buttons, dismissible first-visit swipe hint (persisted in `localStorage`), and instant snap under `prefers-reduced-motion`.
+  - `MobileFeedPager({ feeds, activeFeed, onChangeFeed, renderPane })` — horizontal `scroll-snap-type: x mandatory` pager with live sliding amber underline indicator synced to scroll ratio, tap-to-switch tab buttons, dismissible first-visit swipe hint (`localStorage`), and instant snap under `prefers-reduced-motion`.
   - Updated `MyRequestsPage`:
-    - Desktop (≥ 48rem): single top bar (search + kind segmented control + `My requests · N` toggleable panel), restrained Spotlight rendered directly from discovery candidates (hidden while searching), single filter row (`Trending`, `Popular`, `Coming soon`, `Top rated` + `Hide available` + quota), responsive poster grid, and right-hand Quick-Inspect drawer (≥ 64rem).
-    - Mobile (< 48rem): compact header (`Discover` + quota + `My requests · N`), `MobileFeedPager` over 2-column poster grid, sticky thumb-zone bottom dock (Search + `Filters` button with active count badge), Filter bottom sheet, and Quick-Inspect bottom sheet.
-    - Graceful fallback when `discovery_supported === false`: shows calm search-prompt empty state instead of an error.
+    - ≥ 48rem: unified top bar (search + kind segmented control + `My requests · N` toggleable panel), restrained Spotlight from discovery response (hidden while searching), single filter row (`Trending`, `Popular`, `Coming soon`, `Top rated` + `Hide available` + per-kind quota breakdown under `All`), paged poster grid (`Load more` when `hasMore`), right-hand Quick-Inspect drawer at ≥ 64rem / `BottomSheet` at 48rem–64rem.
+    - < 48rem: minimal header (`Discover` + quota + `My requests · N`), `MobileFeedPager` over 2-column poster grid, sticky thumb-zone bottom dock (Search + `Filters` button with active count badge), Filter `BottomSheet`, and Quick-Inspect `BottomSheet`.
+    - Graceful handling of `unsupported_kinds` (calm search prompt, no error) and `unavailable_kinds` (inline retry banner without hiding working kinds).
 
-- [ ] **Step 1: Write failing tests**
-
-Update `frontend/src/features/requests/my-requests-page.test.tsx` to cover:
-- Initial load displays Trending discovery grid, restrained Spotlight, `Hide available` filtering, media-kind switching, and collapsible `My requests` panel.
-- Searching hides Spotlight, calls `searchRequestableQuery(activeKind, term)`, and renders matching poster cards with `Back to discovery`.
-- Clicking a card opens Quick-Inspect; pressing `Escape` closes it.
-- When `discovery_supported === false`, renders calm search-only message without an error banner.
-- Mobile pager switches active feed on tab click and dismisses the first-visit swipe hint after interaction.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `cd frontend && npx vitest run src/features/requests/my-requests-page.test.tsx`
-Expected: FAIL.
-
-- [ ] **Step 3: Implement `mobile-feed-pager.tsx` and update `my-requests-page.tsx`**
-
-Implement responsive desktop + mobile layouts strictly using Solarr semantic tokens and `useMediaQuery`.
-
-- [ ] **Step 4: Run tests**
-
-Run: `cd frontend && npx vitest run src/features/requests/my-requests-page.test.tsx`
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add frontend/src/features/requests/mobile-feed-pager.tsx frontend/src/features/requests/my-requests-page.tsx frontend/src/features/requests/my-requests-page.test.tsx
-git commit -m "feat(frontend): redesign requests page with discovery feed, quick-inspect, and mobile swipe tabs"
-```
+- [ ] **Step 1: Write failing tests** in `frontend/src/features/requests/my-requests-page.test.tsx` covering discovery grid + Spotlight + `Load more` pagination + `Hide available`, per-kind quota under `All`, `kind="all"` search, `unsupported_kinds` calm fallback, Quick-Inspect open/close (`Escape`), and `MobileFeedPager` tab switching + swipe hint dismissal.
+- [ ] **Step 2: Run test to verify failure:** `cd frontend && npx vitest run src/features/requests/my-requests-page.test.tsx`
+- [ ] **Step 3: Implement `mobile-feed-pager.tsx` and update `my-requests-page.tsx`.**
+- [ ] **Step 4: Verify:** `cd frontend && npx vitest run src/features/requests/my-requests-page.test.tsx`
+- [ ] **Step 5: Commit:** `git add frontend/src/features/requests/mobile-feed-pager.tsx frontend/src/features/requests/my-requests-page.tsx frontend/src/features/requests/my-requests-page.test.tsx && git commit -m "feat(frontend): redesign requests page with discovery feed, quick-inspect, and mobile swipe tabs"`
 
 ---
 
-### Task 9: Upgraded Stage Media Item Page (Backdrop stage, Episode Guide, Release Timeline, Mobile Sticky CTA) & Final Verification
+### Task 9: Upgraded Stage Media Item Page, ADR/DESIGN/docs amendments, changelog, and full verification
 
 **Files:**
 - Modify: `frontend/src/features/requests/request-title-page.tsx`
 - Modify: `frontend/src/features/requests/request-title-page.test.tsx`
-- Create: `docs/changelog/requests-discovery-and-detail.md` (user-facing changelog fragment per `AGENTS.md`)
+- Modify: `docs/adr/0038-host-owned-artwork.md`, `docs/adr/0094-requester-role.md`, `DESIGN.md`, `docs/plugins.md`
+- Create: `docs/changelog/requests-discovery-and-detail.md`
 
 **Interfaces:**
-- Consumes: enriched `RequestableTitle` (`hasBackdrop`, `trailerId`, `certification`, `status`, `network`, `studio`, `publisher`, `abridged`, `ratingVotes`, `collectionTitle`, `theatricalRelease`, `digitalRelease`, `physicalRelease`, `parts[].items`), `requestableBackdropUrl` (Task 6), `TrailerModal` (Task 7).
-- Produces: upgraded `RequestTitlePage` with:
-  - Atmospheric backdrop stage header fading into `--solarr-surface-raised` (with accent-surface fallback when `hasBackdrop === false`), overlapping poster, `h1` title + year, facts row, genre/collection chips, holding badge, overview, primary Request CTA in hero, and `Watch trailer` trigger (opening `TrailerModal`).
-  - Divided titles (`parts !== null`): horizontal Season switcher pills with status badges, season header checkbox + `Select all missing` helper, full Episode Guide rows (`S02E01`, title, air date, runtime, full overview), and mobile sticky bottom Request bar when seasons are selected.
-  - Whole titles with release dates: Theatrical → Digital → Physical milestone strip (only populated milestones shown).
-  - Audiobook edition facts (authors, narrators, publisher, abridged badge).
+- Consumes: enriched `RequestableTitle`, `requestableBackdropUrl`, `requestablePartItemsQuery` (Task 6), `TrailerModal` (Task 7).
+- Produces: upgraded `RequestTitlePage` with backdrop stage fading into `--solarr-surface-raised`, overlapping poster, hero Request CTA (or "Can't be requested yet" when `requestable === false`), `Watch trailer` trigger (`TrailerModal`), horizontal Season switcher loading on-demand Episode Guide rows (`requestablePartItemsQuery`), mobile sticky bottom Request bar for selected seasons, Movie release timeline (`Theatrical` / `Digital` / `Physical`), and Audiobook edition credits.
 
-- [ ] **Step 1: Write failing tests (including Review Focus #5)**
-
-Update `frontend/src/features/requests/request-title-page.test.tsx` to cover:
-- Backdrop image renders same-origin `/backdrop` URL when `hasBackdrop` is true, and omits `<img>` when false.
-- **Review Focus #5:** `Watch trailer` button appears only when `trailerId` is present; zero `<iframe>` elements exist before clicking `Watch trailer` → `Play trailer`.
-- Series page renders Season switcher pills, switches seasons, displays episode code, title, air date, runtime, and episode overview, and submits selected seasons.
-- Movie page renders Theatrical / Digital / Physical release timeline and collection badge when present, and submits whole-title request from hero CTA.
-
-- [ ] **Step 2: Run tests to verify failure**
-
-Run: `cd frontend && npx vitest run src/features/requests/request-title-page.test.tsx`
-Expected: FAIL.
-
-- [ ] **Step 3: Implement upgraded `request-title-page.tsx` and add changelog fragment**
-
-Update `frontend/src/features/requests/request-title-page.tsx` (branching on data presence — `parts !== null`, `items.length > 0`, release dates — never hardcoded media-kind switches) and add `docs/changelog/requests-discovery-and-detail.md`.
-
-- [ ] **Step 4: Run full frontend & backend checks + browser verification (`solarr-ui-verify`)**
-
-Run:
-```bash
-uv run pytest
-uv run ty check && uv run ruff check
-cd frontend && npm run i18n:compile && npx vitest run && cd ..
-```
-And run `tools/ui_verify.py` (per `.agents/skills/solarr-ui-verify/SKILL.md`) verifying `/requests` and `/requests/$kind/$namespace/$value` across 390px and 1440px in light, dark, and high-contrast themes (zero horizontal overflow, keyboard focus, axe accessibility).
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add frontend/src/features/requests/request-title-page.tsx frontend/src/features/requests/request-title-page.test.tsx docs/changelog/requests-discovery-and-detail.md
-git commit -m "feat(frontend): upgrade request title page with backdrop stage, episode guide, and trailers"
-```
+- [ ] **Step 1: Write failing tests** in `frontend/src/features/requests/request-title-page.test.tsx` covering backdrop stage + fallback, Review Focus #3 (zero iframes before Play), Review Focus #5 (`requestable === false` shows "Can't be requested yet"), Season switching fetching `requestablePartItemsQuery` on demand and displaying episode code/title/airDate/runtime/overview, and Movie release timeline.
+- [ ] **Step 2: Run test to verify failure:** `cd frontend && npx vitest run src/features/requests/request-title-page.test.tsx`
+- [ ] **Step 3: Implement `request-title-page.tsx`, amend `ADR-0038`, `ADR-0094`, `DESIGN.md`, `docs/plugins.md`, and add `docs/changelog/requests-discovery-and-detail.md`.**
+- [ ] **Step 4: Run full verification suite:**
+  ```bash
+  uv run pytest
+  uv run ty check && uv run ruff check
+  cd frontend && npm run i18n:compile && npx vitest run && npx vp run check && cd ..
+  ```
+  Plus `tools/ui_verify.py` across all five `DESIGN.md` breakpoints (`320`, `390`, `768`, `1024`, `1440`) in light, dark, and high-contrast themes (verifying zero horizontal overflow, keyboard focus, axe accessibility, and trailer modal against the served build).
+- [ ] **Step 5: Commit:** `git add frontend/src/features/requests/request-title-page.tsx frontend/src/features/requests/request-title-page.test.tsx docs/ && git commit -m "feat(frontend): upgrade request title page with backdrop stage, episode guide, and trailers"`

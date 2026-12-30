@@ -34,9 +34,10 @@ We want Solarr's requester experience to be **better than Seerr**: calmer, easie
 
 ## Constraints
 
-- **Same-origin artwork (ADR-0038):** Every poster and backdrop is fetched, cached, and served by Solarr (`/api/v1/requests/titles/{kind}/{namespace}/{value}/poster` and `/backdrop`). No remote image URLs are returned to the browser.
-- **Requester isolation (ADR-0094):** All new endpoints live under `/api/v1/requests`, require `requests.own`, refuse with 403 `requests_off` when requests are disabled, use requester-only response models, and share the requester-isolated cache and 256 MB artwork budget.
-- **Design system (`DESIGN.md` & `tokens.css`):** Use only Solarr semantic tokens across light, dark, and high-contrast themes. WCAG 2.2 AA contrast, keyboard reachability, and `prefers-reduced-motion` support are mandatory.
+- **Same-origin artwork & bounded backdrops (ADR-0038, amended):** Every poster and backdrop is fetched, cached, and served by Solarr (`/api/v1/requests/titles/{kind}/{namespace}/{value}/poster` and `/backdrop`) inside the requester's 256 MB artwork budget. Backdrops use bounded provider sizes (e.g. TMDB `w1280`, not `/original`) so they stay well under the 5 MiB limit and do not evict posters.
+- **Privacy on trailers (new third-party CSP exception):** `content_security_policy()` adds `frame-src https://www.youtube-nocookie.com` only. `trailer_id` is strictly validated as a YouTube video key (`^[A-Za-z0-9_-]{11}$`) before interpolation. Zero third-party requests occur until the user explicitly clicks `Play trailer`.
+- **Requester isolation (ADR-0094, amended):** All new endpoints live under `/api/v1/requests`, require `requests.own`, refuse with 403 `requests_off` when requests are disabled, use requester-only response models, and share the requester-isolated 10-minute `AnswerCache` and 256 MB artwork budget. Badged public discovery feeds + "Hide available" extend the existing search-availability rule (ADR-0094) to public trending/popular lists without exposing library paths, files, profiles, or unrequested held titles without files.
+- **Design system (`DESIGN.md` & `tokens.css`, amended):** Use only Solarr semantic tokens across light, dark, and high-contrast themes. `DESIGN.md` is amended to allow restrained Spotlight and Stage backdrops specifically on the requester discovery/detail surfaces while keeping operator pages calm and poster-anchored. WCAG 2.2 AA contrast, keyboard reachability, and `prefers-reduced-motion` support are mandatory across all five `DESIGN.md` breakpoints (320, 390, 768, 1024, 1440).
 - **Metadata provider boundaries:** Built-in TMDB serves movie metadata and (with this design) powers discovery for both movies and series/anime (since Solarr already ships a shared TMDB token). Series library catalogs and anime absolute numbering remain on TheTVDB/TVmaze — when a requester opens or requests a TMDB-discovered series, the host resolves its `tvdb_id` via TMDB's `external_ids` (matching how Seerr bridges TMDB discovery to Sonarr). Audible serves audiobook metadata and discovery. Discovery degrades gracefully if a configured provider does not implement discovery.
 
 ## Approaches considered
@@ -60,15 +61,14 @@ Picked with the maintainer after comparing low-fidelity wireframes of all three 
 - **Single top bar:** Unified search input (`Search movies, series, audiobooks…`) + media-kind segmented control (`All`, plus each allowed & configured kind) + `My requests · N` toggle button.
 - **Collapsible "My requests" panel:** Clicking `My requests · N` expands a compact panel above the feed listing the user's active/recent requests with status badges and their weekly remaining quota, plus a link/toggle to view the full requests table. Kept collapsed by default so discovery is front and center.
 - **Restrained Spotlight (hidden while searching):** One wide featured card from the top trending result rendered directly from `RequestCandidateResponse` (no eager per-card `lookup()` fan-out on page load — *our call*): subtle host-proxied backdrop scrim, 2:3 poster, availability/request badge (if any), title + year, rating, 2-line overview, `Inspect & request` primary button (which opens Quick-Inspect or the detail page, where full genres/network/trailer hydrate on demand), and manual prev/next pagination dots (3–5 items, no auto-advance).
-- **Single filter row:** Feed pills (`Trending`, `Popular`, `Coming soon`, `Top rated`) on the left; `Hide available` toggle + compact weekly quota indicator (`4/5 left`) on the right.
-- **Responsive poster grid:** Auto-filling 2:3 poster cards (using existing `--spacing-poster-card-*` tokens).
-  - Top-left corner status badge appears **only** when the title has a meaningful state (`Available`, `Requested` / `Downloading`, or `1/2 seasons`) — unrequested titles stay visually quiet.
+- **Single filter row:** Feed pills (`Trending`, `Popular`, `Coming soon`, `Top rated`) on the left; `Hide available` toggle + compact weekly quota summary on the right (showing the active kind's quota when filtered, or a compact per-kind breakdown such as `Movies 5/5 · Series 4/5` under `All`).
+- **Responsive poster grid:** Auto-filling 2:3 poster cards (using existing `--spacing-poster-card-*` tokens) with `Load more` pagination (`page` / `has_more`).
+  - Top-left corner status badge appears **only** when the title has a meaningful state (`Available` from title-level holding only, `Downloading` / `Searching` / `On hold` / `Requested`, or `1/2 seasons`) — unrequested titles stay visually quiet.
   - Below each poster: title (clamped to 2 lines), and one muted tabular line with `year · kind` on the left and `rating ★` on the right (when rated).
-- **Right-hand Quick-Inspect Drawer (≥ 64rem):** Clicking a poster card opens a right-hand panel (~280–320px) beside the grid without losing scroll position. It displays:
-  - Backdrop banner with `Watch trailer` pill (when available) and close (`✕`) button.
-  - Media kind, availability/request badge, title, year, rating, runtime, studio/network, genre chips, and overview.
-  - Primary action: 1-click Request for whole titles (movies/audiobooks) or "Request missing seasons" / "Choose seasons" for divided titles (series), plus a secondary `Full page & episode guide` (or `Full details`) link that navigates to `/requests/$kind/$namespace/$value`.
-  - Keyboard: `Escape` closes the drawer and returns focus to the triggering card.
+- **Quick-Inspect Drawer & Bottom Sheet (all viewports):**
+  - At **≥ 64rem (desktop):** Clicking a poster card opens a right-hand non-modal side panel (~280–320px) beside the grid without losing scroll position.
+  - Below **64rem (tablets including 768px, and phones):** Clicking a poster card opens an owned `frontend/src/ui` **Bottom Sheet** dialog (`Escape` closes, focus trapped & restored) so 48rem–64rem tablet layouts never squeeze the grid.
+  - Displays backdrop banner with `Watch trailer` pill (when available) and close (`✕`) button, media kind, availability/request badge, title, year, rating, runtime, studio/network, genre chips, overview, 1-click Request (or `Can't be requested yet` when a TMDB-discovered series lacks a `tvdb_id`), and `Full page & episode guide` link.
 
 #### Mobile layout (< 48rem)
 - **Minimal top header:** Page title (`Discover`), compact quota subtitle (`4 of 5 left`), and `My requests · N` button (opens a bottom sheet or inline view of the user's requests).
@@ -100,9 +100,10 @@ Reached via `Episodes & info` / `Full page & episode guide` from Quick-Inspect, 
   - Clicking `Watch trailer` opens an accessible dialog (`Escape` closes, focus trapped).
   - Before mounting any iframe, displays a clean play gate explaining that playing loads `youtube-nocookie.com` (privacy-preserving per ADR-0038), with `Play trailer` (mounts the `16:9` iframe with `referrerpolicy="strict-origin-when-cross-origin"`) and `Open on YouTube` external link.
 - **Series — Interactive Season Switcher & Episode Guide:**
-  - Horizontal season pills (`Season 1 · Available`, `Season 2 · 10 episodes`, etc.; specials separated or placed last as the media module orders `parts`).
+  - Horizontal season pills (`Season 1 · Available`, `Season 2 · 10 episodes`, etc., matching `request_parts()` which excludes season 0).
   - Active season header shows the season's availability/request state and, when requestable, a checkbox to include/exclude that season in the request (plus a `Select all missing` action when multiple seasons are unrequested).
-  - Below the header: full **Episode Guide** rows for the selected season — monospace episode code (`S02E01`), episode title, air date, runtime, and full episode description (omitted cleanly when empty).
+  - Below the header: full **Episode Guide** rows for the selected season — fetched on demand via `GET /api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items` (NOT polled every 15s and NOT bundled into `readRequestableTitle` so Quick-Inspect stays lightweight) — showing monospace episode code (`S02E01`), episode title, air date, runtime, and full episode description (omitted cleanly when empty).
+  - If a TMDB-discovered series has no `tvdb_id` yet, the page still renders the TMDB summary, backdrop, and trailer cleanly with a calm status note (`Can't be requested yet`) instead of a 404.
   - On mobile (`< 48rem`), selecting one or more seasons pins a compact sticky bottom action bar (`Request N seasons` + remaining quota) so the user doesn't have to scroll back to the top to submit.
 - **Movie — Release Timeline & Collection:**
   - Displays a clean milestone strip for available release dates (`Theatrical`, `Digital`, `Physical`) — omitted when none are known.
@@ -114,7 +115,7 @@ Reached via `Episodes & info` / `Full page & episode guide` from Quick-Inspect, 
 
 ### 1. Plugin contract (`packages/plugin-api`)
 
-Add an optional, backward-compatible discovery capability in `solarr_plugin_api/metadata_provider.py`:
+Add backward-compatible discovery and external-ID bridge capabilities in `solarr_plugin_api/metadata_provider.py` (with full codec & runtime support in `src/solarr/plugins/results.py` and `runtime.py`, documented in `docs/plugins.md`):
 
 ```python
 class DiscoveryFeed(StrEnum):
@@ -128,10 +129,36 @@ class MetadataDiscoveryQuery:
     kind: MetadataKind
     feed: DiscoveryFeed
     limit: int = 20
+    page: int = 1
+
+@dataclass(frozen=True, slots=True)
+class MetadataDiscoveryPage:
+    candidates: tuple[MetadataCandidate, ...]
+    has_more: bool = False
 
 @runtime_checkable
 class DiscoveryMetadataProvider(Protocol):
-    def browse(self, request: MetadataDiscoveryQuery) -> tuple[MetadataCandidate, ...]: ...
+    def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage: ...
+
+@dataclass(frozen=True, slots=True)
+class MetadataBridgeResult:
+    """Alternate identifiers plus optional artwork/trailer overlay from a discovery provider."""
+    title: str
+    identifiers: tuple[MetadataIdentifier, ...]
+    year: int | None = None
+    overview: str = ""
+    genres: tuple[str, ...] = ()
+    runtime_minutes: int | None = None
+    rating: float | None = None
+    rating_votes: int = 0
+    images: tuple[MetadataImage, ...] = ()
+    trailer_id: str = ""
+    network: str = ""
+    status: str = ""
+
+@runtime_checkable
+class IdentifierBridgeProvider(Protocol):
+    def bridge_identifier(self, request: MetadataLookup) -> MetadataBridgeResult | None: ...
 ```
 
 Extend `MetadataCandidate` with optional fields (all defaulted so existing providers remain valid):
@@ -140,48 +167,54 @@ Extend `MetadataCandidate` with optional fields (all defaulted so existing provi
 
 ### 2. Built-in metadata providers (`src/solarr/builtins/`)
 
-- **TMDB (`_tmdb.py`, Movies + Series/Anime discovery):**
-  - Implement `browse()` for **both** `MetadataKind.MOVIE` and `MetadataKind.SERIES`:
-    - Movies: `trending/movie/week`, `movie/popular`, `movie/upcoming`, `movie/top_rated`.
-    - Series: `trending/tv/week`, `tv/popular`, `tv/on_the_air` (`UPCOMING`), `tv/top_rated`.
-    - Populate `rating` (`vote_average`) and `backdrop_url` (`backdrop_path`) on every candidate.
-  - Add a lightweight series `external_ids` / trailer / fanart helper on TMDB (or `lookup()` support for `MetadataKind.SERIES` when `namespace == "tmdb"`) so opening a TMDB-discovered series resolves its `tvdb_id` (via `/tv/{id}/external_ids`) and delegates episode/season resolution to the configured series provider (TheTVDB/TVmaze), while preserving TMDB's backdrop and YouTube `trailer_id` when the series provider lacks them.
-  - `lookup()` for movies already populates `images` (`poster` + `fanart`), `trailer_id`, `certification`, `theatrical_release`, `digital_release`, `physical_release`, `studio`, `ratings`, and `collection`.
+- **TMDB (`_tmdb.py`, Movies + Series/Anime discovery & bridge):**
+  - Implement `browse()` for **both** `MetadataKind.MOVIE` and `MetadataKind.SERIES` (`include_adult=false` on every call, `page` forwarded, `has_more = page < total_pages`):
+    - Movies: `trending/movie/week`, `movie/popular`, `discover/movie?primary_release_date.gte=<tomorrow>&sort_by=popularity.desc` (`UPCOMING`), `movie/top_rated`.
+    - Series: `trending/tv/week`, `tv/popular`, `discover/tv?first_air_date.gte=<tomorrow>&sort_by=popularity.desc` (`UPCOMING`), `tv/top_rated`.
+    - Populate `rating` (`vote_average`) and bounded `backdrop_url` (`w1280` derived from `image_base_url` instead of `/original`).
+  - Implement `bridge_identifier()` for `MetadataKind.SERIES` (`namespace == "tmdb"`) fetching `/tv/{id}?append_to_response=external_ids,videos` and returning `MetadataBridgeResult` (carrying `tvdb` / `imdb` IDs, `w1280` fanart, YouTube `trailer_id`, and summary fields for unbridgeable shows).
+  - Manifest adds `"browse:movie"`, `"browse:series"`, `"bridge:series"` (keeping `"series"` out of TMDB's manifest so general library routing is untouched).
 - **TVDB (`_tvdb.py`, Series catalog):**
-  - Continues owning series episode catalogs, absolute numbering, and Sonarr-compatible IDs. Extend `lookup()` to extract background/fanart artwork (`artworks` type 3 → `MetadataImage("fanart", ...)`) and YouTube trailer key from `trailers` (`trailer_id`), alongside the `episodes` (with `overview`, `air_date`, `runtime_minutes`) it already fetches.
+  - Continues owning series episode catalogs, absolute numbering, and Sonarr-compatible IDs. Extend `lookup()` to extract background/fanart artwork (`artworks` type 3 → `MetadataImage("fanart", ...)`) and validated YouTube `trailer_id` from `trailers`, alongside `episodes`.
 - **Audible (`_audible.py`, Audiobooks):**
-  - Implement `browse()` using `1.0/catalog/products` sorted by `BestSellers` (`TRENDING` / `POPULAR`), `PubDate` (`UPCOMING`), and `AvgRating` (`TOP_RATED`), populating `rating` and `poster_url`.
+  - Add `rating` to `_SEARCH_GROUPS` and implement `browse()` using `1.0/catalog/products` (`page` / `has_more`) sorted by `BestSellers`, `PubDate`, and `AvgRating` (verified against Audible's catalog response; falling back cleanly if unsupported).
 
-### 3. Request browsing & artwork (`src/solarr/requests/browsing.py`)
+### 3. Shared resolver, Request browsing & artwork (`src/solarr/requests/`)
 
-- **`RequestBrowser.browse(user_id, kind, feed)`:**
-  - `kind` may be `"all"` (every allowed media kind whose request defaults are configured, matching `RemainingRequests.set_up` — *our call*) or a specific allowed kind. If an explicit kind is not set up, returns an empty list (the UI shows the existing not-set-up message).
-  - Queries providers implementing `DiscoveryMetadataProvider` through the requester-isolated `AnswerCache` (with a sensible TTL, e.g. 15–30 minutes for discovery feeds).
-  - Interleaves results when `kind == "all"` (round-robin across allowed kinds so one kind doesn't crowd out the others), deduplicates via `once_per_title`, remembers both `poster_url` and `backdrop_url` in bounded LRU maps, attaches library `Holding` marks (same dispute/availability rules as `search()`), and attaches the reader's own rolled-up active `RequestStatus`.
-  - **Graceful non-discovery fallback (*our call*):** If a queried kind has no provider implementing `DiscoveryMetadataProvider`, that kind contributes no items and `discovery_supported` reports `false` for that kind (never `503 SourceUnavailable`), so the UI calmly prompts the user to use Search instead. `SourceUnavailable` is raised only when all discovery-capable providers for the queried kind(s) fail at runtime.
-- **`RequestBrowser.search(user_id, kind, term)` parity (*our call*):**
-  - Extend `search()` to accept `kind="all"` using the same set-up/allowed filtering, round-robin interleaving, and partial-failure rules as `browse()`.
-  - Also attach `request_status` and remember `backdrop_url` in the backdrop LRU so search cards and discovery cards share identical presentation and Quick-Inspect behavior.
-- **`request_status` rollup precedence (*our call*):**
-  - Exclude `removed` rows. When a user has multiple active `TitleRequest` rows on a divided title (e.g. different seasons), pick the highest-priority status in order: `downloading` > `queued` > `searching` > `not_found_yet` > `not_out_yet` > `available`.
-  - On poster cards, an in-flight `request_status` (`downloading`, `queued`, `searching`) takes visual precedence over a `partly_available` holding badge; a complete `available` holding shows `Available`.
+- **One shared resolver (`resolve_requestable` used by `RequestBrowser` AND `RequestService._resolve`):**
+  - Try native `MetadataProviderService.resolve_with_provider(lookup)` first.
+  - Only when `UnservedNamespace` is raised, invoke `bridge_identifier(lookup)` via an enabled `bridge:<kind>` provider:
+    - If bridged to a native identifier (e.g. `tvdb`), cache the `(source_id -> native_id)` pair in a bounded LRU (so discovery cards can match held TVDB titles and existing TVDB requests), resolve the full `MetadataResult` from the native provider (preserving its `instance_key`), and overlay **only** missing `fanart` and `trailer_id` — **never merging identifiers** (avoiding `namespace_ids()` conflicts).
+    - If the bridge succeeds with no native ID (e.g. brand-new TMDB show with no `tvdb_id`), `RequestBrowser.title()` returns a read-only summary (`requestable=False`) while `POST /api/v1/requests` refuses with `not_requestable`; if the bridge call itself fails, raise `SourceUnavailable` (503).
+- **`RequestBrowser.browse(user_id, kind, feed, page=1)`:**
+  - `kind` may be `"all"` (every allowed & set-up kind) or a specific allowed kind.
+  - Queries providers via the requester-isolated 10-minute `AnswerCache`, interleaves across kinds, deduplicates via `once_per_title`, remembers `poster_url` and `backdrop_url` in bounded LRU maps, attaches library `Holding` marks (checking cached bridged IDs too), and attaches rolled-up `request_status`.
+  - Returns per-kind states (`items`, `has_more`, `unsupported_kinds`, `unavailable_kinds`) rather than an ambiguous boolean.
+- **`RequestBrowser.search(user_id, kind, term)` parity:**
+  - Accepts `kind="all"` using the same set-up/allowed filtering, interleaving, `request_status` rollup, and backdrop LRU.
+- **`request_status` rollup precedence:**
+  - Excludes `removed`. Precedence across active `TitleRequest` rows on a title: `downloading > searching > on_hold > partly_available > not_found_yet > not_out_yet > available`.
+  - On poster cards, a title-level `holding.status == "available"` is the **only** thing that displays `Available` (a single available season on a multi-season series never marks the whole series `Available`). In-flight `request_status` (`downloading`, `searching`, `on_hold`) takes visual precedence over `partly_available`.
 - **`RequestBrowser.backdrop(user_id, kind, identifier)`:**
-  - Mirrors `poster()`, checking the remembered backdrop LRU first and falling back to `_described()` → `fanart` image URL, served through `ArtworkService` inside the 256 MB requester cache budget.
+  - Mirrors `poster()`, checking the remembered backdrop LRU first and falling back to the shared resolver's `fanart` image URL, served through `ArtworkService` inside the 256 MB requester cache budget.
 
-### 4. Native API (`src/solarr/api/requests.py`)
+### 4. Native API (`src/solarr/api/requests.py` & `frontend_cache.py`)
 
 - **`GET /api/v1/requests/discover`** (`operation_id="discoverRequestable"`):
-  - Query params: `feed: DiscoveryFeed = TRENDING`, `kind: str = "all"`.
-  - Returns `DiscoverRequestableResponse` (`items: list[RequestCandidateResponse]`, `discovery_supported: bool`).
+  - Query params: `feed: DiscoveryFeed = TRENDING`, `kind: str = "all"`, `page: int = 1` (`ge=1, le=50`).
+  - Returns `DiscoverRequestableResponse(items, has_more, unsupported_kinds, unavailable_kinds)`.
 - **`GET /api/v1/requests/search`** (`operation_id="searchRequestable"`):
-  - Accepts `kind="all"` in addition to individual allowed kinds, returning `list[RequestCandidateResponse]` with the new candidate fields.
+  - Accepts `kind="all"` in addition to individual allowed kinds, returning `list[RequestCandidateResponse]`.
 - **Extend `RequestCandidateResponse`:**
-  - Add `rating: float | None`, `has_backdrop: bool`, and `request_status: RequestStatus | None` (the reader's own rolled-up active request status on this title, if any).
+  - Add `rating: float | None`, `has_backdrop: bool`, `request_status: RequestStatus | None`.
 - **`GET /api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop`** (`operation_id="readRequestableBackdrop"`):
-  - Returns `image/*` with `Cache-Control: private` (registered in `tests/test_native_contract.py` alongside `readRequestablePoster`).
+  - Returns `image/*` with `Cache-Control: private` (registered in `tests/test_native_contract.py`, `tests/test_accounts.py`, and `tests/test_cli_sync.py`).
+- **`GET /api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items`** (`operation_id="listRequestablePartItems"`):
+  - Returns `list[RequestablePartItemResponse]` (`code`, `number`, `title`, `air_date`, `runtime_minutes`, `overview`), projected through `RequestableModule.request_part_items()`, fetched on demand when a season is selected (not polled).
 - **Extend `RequestableTitleResponse`:**
-  - Add `has_backdrop: bool`, `trailer_id: str | None`, `certification: str | None`, `status: str | None`, `network: str | None`, `studio: str | None`, `publisher: str | None`, `abridged: bool | None`, `rating_votes: int | None`, `collection_title: str | None`, `theatrical_release: dt.date | None`, `digital_release: dt.date | None`, `physical_release: dt.date | None`.
-  - Add `items: list[RequestablePartItemResponse]` on each `RequestablePartResponse` (carrying `code`, `number`, `title`, `air_date`, `runtime_minutes`, `overview`), populated through the owning media module's requestable interface — keeping core `requests` free of media-type branches.
+  - Add `requestable: bool`, `has_backdrop: bool`, `trailer_id: str | None`, `certification: str | None`, `status: str | None`, `network: str | None`, `studio: str | None`, `publisher: str | None`, `abridged: bool | None`, `rating_votes: int | None`, `collection_title: str | None`, `theatrical_release: dt.date | None`, `digital_release: dt.date | None`, `physical_release: dt.date | None`.
+- **CSP (`src/solarr/api/http/frontend_cache.py`):**
+  - Add `frame-src https://www.youtube-nocookie.com` so the click-to-load trailer modal renders in served production builds.
 
 ## What is left to the builder
 
