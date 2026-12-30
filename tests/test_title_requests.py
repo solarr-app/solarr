@@ -292,7 +292,11 @@ def test_what_is_left_is_never_negative_and_leaves_out_what_is_not_allowed(host:
     assert host.runtime.title_requests.remaining(account.id) == (Remaining("series", False, 1, 0),)
     admin = accounts.find("admin")
     assert admin is not None
-    assert host.runtime.title_requests.remaining(admin.id) == ()
+    assert host.runtime.title_requests.remaining(admin.id) == (
+        Remaining("movie", True, None, None),
+        Remaining("series", False, None, None),
+        Remaining("audiobook", True, None, None),
+    )
 
 
 def test_simultaneous_requests_cannot_pass_the_limit(
@@ -442,7 +446,7 @@ def test_a_media_type_out_of_reach_never_asks_the_source(host: Host) -> None:
     assert host.refused(other, a_book()).code == "kind_not_allowed"
     admin = accounts.find("admin")
     assert admin is not None
-    assert host.refused(accounts.open_session(admin.id), a_film()).code == "kind_not_allowed"
+    assert host.refused(accounts.open_session(admin.id), a_book()).code == "kind_not_allowed"
     assert host.refused("no such session", a_film()).code == "kind_not_allowed"
     assert SOURCE.lookups == []
 
