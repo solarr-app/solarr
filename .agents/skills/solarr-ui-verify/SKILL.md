@@ -19,7 +19,7 @@ This skill chooses verification scope; the runner owns execution mechanics.
    Run the smallest set that proves the claim. Layout covers 390px; keyboard is
    the root-folder journey, not a generic check of every selected page. Use the
    explicit viewport/browser options when their behavior matters. For
-   role-gated UI, pass `--role viewer|editor` (default `admin`) so the browser
+   role-gated UI, pass `--role viewer|editor|requester` (default `admin`) so the browser
    signs in as that fixture account; `--check role-access` proves the
    admin-only Settings controls appear for Admin and are absent otherwise.
 3. Run the command from the repository root after edits are stable. It builds

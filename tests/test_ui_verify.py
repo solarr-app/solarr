@@ -37,6 +37,7 @@ def test_viewer_role_parses_and_is_sent_when_creating_the_account(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert ui_verify._parser().parse_args(["--role", "viewer"]).role == "viewer"
+    assert ui_verify._parser().parse_args(["--role", "requester"]).role == "requester"
     assert ui_verify._parser().parse_args([]).role == "admin"
     posts: list[tuple[str, object]] = []
 
