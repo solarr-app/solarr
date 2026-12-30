@@ -34,7 +34,8 @@ function fail(message) {
 
 /**
  * One check's page: signed in as `who`, its pictures and keys, and at the end
- * no unexpected browser error and nothing wider than the screen.
+ * no unexpected browser error and nothing wider than the screen. The page is
+ * handed back where it was and signed in as it came, for the checks that follow.
  */
 async function journey(page, outDirectory, who, body) {
   const world = await household(page)
@@ -135,6 +136,7 @@ async function journey(page, outDirectory, who, body) {
     },
   }
 
+  const came = { at: page.url(), cookies: await page.context().cookies() }
   page.on('console', onConsole)
   page.on('pageerror', onPageError)
   try {
@@ -146,9 +148,28 @@ async function journey(page, outDirectory, who, body) {
   } finally {
     page.off('console', onConsole)
     page.off('pageerror', onPageError)
+    await page.goto('about:blank')
+    await page.context().clearCookies()
+    await page.context().addCookies(came.cookies)
     await page.setViewportSize(size)
+    await page.goto(came.at)
   }
 }
+
+/** What the household's state makes of each of sam's requests. */
+const STATUSES = [
+  ['The Lighthouse Keeper', 'Available'],
+  ['Morning Coast', 'Available so far', 'Season 2'],
+  ['Morning Coast', 'Partly available', 'Season 1'],
+  ['Tidewater', 'Not found yet', 'Season 3'],
+  ['The Salt Road', 'Not found yet'],
+  ['Paper Harbour', 'Not found yet'],
+  ['Second Summer', /^Not out yet · /],
+  ['Night Ferry', 'Downloading'],
+  ['The Quiet Orchard', 'On hold · Ask your admin.'],
+  ['Glass Meridian', 'Removed'],
+  ['Copper Valley', 'Searching'],
+]
 
 /** The start page: the menu, every status, the search and its marks, preferences. */
 export function requests(page, outDirectory) {
@@ -173,14 +194,16 @@ export function requests(page, outDirectory) {
       await world.until('the running search', async () =>
         (await world.mine()).some((row) => row.status === 'searching'))
       await go('/requests')
-      await list.getByText('Searching', { exact: true }).first().waitFor()
-      for (const status of [
-        'Available', 'Available so far', 'On hold · Ask your admin.', 'Downloading',
-        'Partly available', 'Not found yet', 'Removed',
-      ]) {
-        await list.getByText(status, { exact: true }).first().waitFor()
+      /** The row of one title, or of one season of it: a table row, on a phone a card. */
+      const row = (title, part) => {
+        const titled = list.locator('tr, li[data-row-key]')
+          .filter({ has: page.getByRole('link', { name: new RegExp(`^${title} \\(`) }) })
+        return part ? titled.filter({ has: page.getByText(part, { exact: true }) }) : titled
       }
-      await list.getByText(/^Not out yet · /).first().waitFor()
+      for (const [title, status, part] of STATUSES) {
+        await row(title, part).getByText(status, { exact: typeof status === 'string' }).waitFor()
+      }
+      if (await row('Lantern Street').count() > 0) fail("sam's list shows what robin asked for")
       await main.getByText(/movies left this week$/).waitFor()
       await shot('start')
     } finally {
@@ -232,7 +255,7 @@ export function requests(page, outDirectory) {
       if (await main.getByText(absent, { exact: true }).count() > 0) fail(`a Requester is offered ${absent}`)
     }
     await shot('preferences')
-    return { statuses: 9, links }
+    return { statuses: STATUSES.length, links }
   })
 }
 
@@ -343,12 +366,29 @@ export function requestTitle(page, outDirectory) {
 /** The dates of what was requested, with nothing of the library around them. */
 export function requestCalendar(page, outDirectory) {
   return journey(page, outDirectory, 'sam', async ({ go, main, phone, press, shot }) => {
+    // Both of these have a date in the days the agenda opens on.
+    const [start, end] = [0, 6].map((offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10))
+    const window = `start=${start}&end=${end}`
+    const robin = await sessionOf('robin')
+    const dated = [
+      ['Lantern Street', await robin('GET', `/requests/calendar?${window}`)],
+      ['Tin Roof', (await admin('GET', `/calendar?${window}`)).entries],
+    ]
+    for (const [title, entries] of dated) {
+      if (!entries.some((entry) => entry.title === title)) fail(`${title} is not dated from ${start} to ${end}`)
+    }
+    const absent = async () => {
+      for (const [title] of dated) {
+        if (await main.getByText(title).count() > 0) fail(`sam's calendar shows ${title}`)
+      }
+    }
     await go('/calendar')
     await main.getByRole('group', { name: 'What each colour says' }).waitFor()
     await main.getByRole('link', { name: 'Morning Coast', exact: true }).first().waitFor()
     if (await main.getByRole('button', { name: /search/i }).count() > 0) fail('the calendar offers a search')
     if (await main.getByRole('button', { name: /Media type|Filters|Monitor/ }).count() > 0) fail('the calendar shows library filters')
     await page.getByTestId('calendar-entries').waitFor()
+    await absent()
     await shot('calendar')
     // A phone has no month grid: it keeps the agenda and says why.
     await press(main.getByRole('radio', { name: 'Month', exact: true }), 'Space')
@@ -356,6 +396,7 @@ export function requestCalendar(page, outDirectory) {
     if (phone) await main.getByText(/seven-column grid/).waitFor()
     else await main.getByRole('table').waitFor()
     await main.getByRole('link', { name: /^The Lighthouse Keeper|^Night Ferry|^Morning Coast/ }).first().waitFor()
+    await absent()
     await shot('calendar-month')
     const entry = main.getByRole('link', { name: 'Morning Coast', exact: true }).first()
     await press(entry)

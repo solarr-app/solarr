@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
-import { HostError } from '../../api/host-error'
+import { codedRefusal, HostError } from '../../api/host-error'
 import { useRequestTitle } from '../../api/mutations'
 import { remainingRequestsQuery, requestableTitleQuery } from '../../api/queries'
 import type {
@@ -143,6 +143,13 @@ function TitleDetail({
     title.genres.join(t('target.metadata.separator')),
   ].filter((fact) => fact.length > 0)
 
+  // Asked from a page gone stale: good news, so it is told as such.
+  const arrived =
+    requestMutation.error !== null &&
+    codedRefusal(requestMutation.error, 'already_available') !== null
+  // Keep keyboard focus off <body> when controls are replaced by status.
+  const focusStatus = () => requestAnimationFrame(() => statusRef.current?.focus())
+
   const submit = (parts: readonly string[]) => {
     setAnnouncement(null)
     requestMutation.mutate(
@@ -163,8 +170,10 @@ function TitleDetail({
                   title: title.title,
                 }),
           )
-          // Keep keyboard focus off <body> when controls are replaced by status.
-          requestAnimationFrame(() => statusRef.current?.focus())
+          focusStatus()
+        },
+        onError: (error) => {
+          if (codedRefusal(error, 'already_available') !== null) focusStatus()
         },
       },
     )
@@ -209,12 +218,14 @@ function TitleDetail({
       </Panel>
 
       <div className="outline-none" ref={statusRef} role="status" tabIndex={-1}>
-        {announcement === null ? null : (
-          <p className="text-body font-medium text-status-ok">{announcement}</p>
+        {announcement === null && !arrived ? null : (
+          <p className="text-body font-medium text-status-ok">
+            {announcement ?? t('requests.refusal.alreadyAvailable')}
+          </p>
         )}
       </div>
 
-      {requestMutation.error === null ? null : (
+      {requestMutation.error === null || arrived ? null : (
         <ErrorState
           description={refusalMessage(t, title.kind, requestMutation.error)}
           title={t('requests.refusal.title')}

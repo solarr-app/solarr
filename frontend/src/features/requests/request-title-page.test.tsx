@@ -398,7 +398,7 @@ test('a complete film shows Available instead of a button and the admin note onc
   expect(screen.getAllByText("Can't find it? Ask your admin.")).toHaveLength(1)
 })
 
-test('each refusal code shows its exact text, and already_available refetches the title', async () => {
+test('each refusal code shows its exact text', async () => {
   const refusals: readonly {
     code: string
     detail: Record<string, unknown>
@@ -424,32 +424,17 @@ test('each refusal code shows its exact text, and already_available refetches th
       detail: { code: 'limit_reached', left: 1, message: 'This is over your weekly limit.' },
       expected: /weekly limit.*1 left/i,
     },
-    {
-      code: 'already_available',
-      detail: { code: 'already_available', message: 'This is already available.' },
-      expected: 'This is already available.',
-    },
   ]
 
   for (const refusal of refusals) {
-    let titleReads = 0
-    let becameAvailable = false
     stubHost((url, init) => {
       if (url.pathname === '/api/v1/requests/remaining') {
         return Response.json([{ kind: 'movie', left: 5, set_up: true, weekly_limit: 5 }])
       }
       if (url.pathname === '/api/v1/requests/titles/movie/tmdb/329865') {
-        titleReads += 1
-        return Response.json(
-          movieTitle(
-            becameAvailable
-              ? { holding: { files: 1, items: 1, so_far: false, status: 'available' } }
-              : {},
-          ),
-        )
+        return Response.json(movieTitle())
       }
       if (url.pathname === '/api/v1/requests' && init?.method === 'POST') {
-        if (refusal.code === 'already_available') becameAvailable = true
         return Response.json({ detail: refusal.detail }, { status: 409 })
       }
       return Response.json([], { status: 404 })
@@ -463,12 +448,48 @@ test('each refusal code shows its exact text, and already_available refetches th
     expect(alert.textContent).toMatch(refusal.expected)
     // A refusal is not a failed page load.
     expect(alert.textContent).toContain('Not requested')
-    if (refusal.code === 'already_available') {
-      await waitFor(() => expect(titleReads).toBeGreaterThanOrEqual(2))
-      expect(await screen.findByText('Available')).toBeInTheDocument()
-    }
     view.unmount()
   }
+})
+
+test('a title that arrived meanwhile is news, not a failure, and is read again', async () => {
+  let arrived = false
+  stubHost((url, init) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      return Response.json([{ kind: 'movie', left: 5, set_up: true, weekly_limit: 5 }])
+    }
+    if (url.pathname === '/api/v1/requests/titles/movie/tmdb/329865') {
+      return Response.json(
+        movieTitle(
+          arrived ? { holding: { files: 1, items: 1, so_far: false, status: 'available' } } : {},
+        ),
+      )
+    }
+    if (url.pathname === '/api/v1/requests' && init?.method === 'POST') {
+      arrived = true
+      return Response.json(
+        { detail: { code: 'already_available', message: 'This is already available.' } },
+        { status: 409 },
+      )
+    }
+    return Response.json([], { status: 404 })
+  })
+
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('requester'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Request movie' }))
+
+  const news = await screen.findByText('This is already available.')
+  // Announced politely, and keyboard focus stays on it when the button goes.
+  const region = news.closest('[role="status"]')
+  expect(region).not.toBeNull()
+  await waitFor(() => expect(region).toHaveFocus())
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByText('Not requested')).not.toBeInTheDocument()
+  // The title was read again.
+  expect(await screen.findByText('Available')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Request movie' })).not.toBeInTheDocument()
 })
 
 test('a title with no year, poster or description renders cleanly with placeholder art', async () => {

@@ -87,7 +87,7 @@ The [command line](cli.md#requests) does the same.
 | Area | Shown | Not shown |
 | --- | --- | --- |
 | Requests | Their own requests and each one's status | Other people's requests or names |
-| Search | Titles of the media types they may request, and which are available | A held title without files; quality and folder choices |
+| Search | Titles of the media types they may request, held or not, and which are available | That you hold a title without files; quality and folder choices |
 | A title | Poster, year, description, genres, length, rating; author and narrator; seasons; which are available; the status of what they requested | Files, sizes, paths, releases, history, tags, monitoring, profile |
 | Calendar | Dates of what they requested, audiobooks included, and whether each is available | Anything else; search buttons |
 | Account | Their password, date and appearance choices | Library, Wanted, Add, Import, Activity, Cleanup, Settings, System; quick search, start page and notice choices |
@@ -111,8 +111,11 @@ This matters only if the same browser was used by an account that could see your
 
 ### What a request does
 
-- Only the requested seasons are monitored. Later seasons are not. Specials cannot be
-  requested.
+- A series that a request adds has only the requested seasons monitored. Later seasons are
+  not. The same holds for a series that was unmonitored as a whole.
+- In a series you already monitor, a request only adds the missing episodes of the
+  requested seasons. Everything else stays as you set it.
+- Specials cannot be requested.
 - A title already in your library keeps its folder, profile and tags. **Further seasons of
   a series stay in that series' folder.**
 - A request does not look for better files. Its search may still pick a season pack for
@@ -130,7 +133,7 @@ language. A series already in your library stays where it is. Anime counts as TV
 | They read | What to check |
 | --- | --- |
 | "… requests are not set up yet. Ask your admin." | Settings → General → Requests; a deleted folder or profile counts as not set |
-| "This could not be requested. Ask your admin." | **System → Events** says why: the source did not answer, or Solarr cannot tell which of your titles is meant |
+| "This could not be requested. Ask your admin." | **System → Events** says why, for example: the source did not answer, or Solarr cannot tell which of your titles is meant |
 | **On hold** | A finished download is waiting to be imported (**Activity**), or the missing items are not monitored |
 | **Not found yet** | Solarr keeps looking. Search by hand from the title's page |
 | **Removed** | The title was removed. They can request it again |

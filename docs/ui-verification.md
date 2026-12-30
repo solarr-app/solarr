@@ -59,7 +59,7 @@ axe finding in any state it pictures.
 | `role-access` | The signed-in session's permissions match `--role`; Settings offers the Users section and Tags offers Add a tag only for Admin; a Requester finds Library and Settings not there |
 | `requests` | A Requester's menu has Requests and Calendar only; their list shows every status; search by keyboard marks held titles, and says when the source is unavailable; Preferences |
 | `request-title` | A film and a season requested by keyboard, with focus on the confirmation; a complete title offers no button; the weekly limit's edge; already available, not set up and source unavailable |
-| `request-calendar` | The Requester's agenda and month (a phone keeps the agenda), with no library filters or search |
+| `request-calendar` | The Requester's agenda and month (a phone keeps the agenda), with no library filters or search, and neither another person's request nor a held title nobody asked for |
 | `requester-library-link` | Pasted library, settings and add addresses show one "Not found" and send no read beyond the session and request routes |
 | `requester-form` | Adding a Requester, each role's summary, making a Viewer one (their session ends), editing limits, with focus kept |
 | `requests-admin` | The admin's menu entry, everyone's requests with no buttons and no link for a removed title, and the request defaults with the anime pair |

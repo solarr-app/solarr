@@ -567,7 +567,8 @@ def _verify_isolated(
         certificate, certificate_key = _make_certificate(
             workspace, manifest, manifest_path, output, host_environment
         )
-        # The host trusts the stubbed image host, and nothing else changes.
+        # The host trusts the stubbed image host. The certificate replaces the
+        # default certificate file, so this run does not trust what that file lists.
         host_environment["SSL_CERT_FILE"] = str(certificate)
         stub_environment = {
             "WEB_VERIFY_TLS_CERT": str(certificate),

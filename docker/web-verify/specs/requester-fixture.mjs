@@ -40,7 +40,10 @@ export const MOVIES = {
   dawn: [208, 'Harbour at Dawn', -200, 335],
   lights: [209, 'Harbour Lights', -6, 225],
   blue: [210, 'Blue Hour', -8, 270],
-  lantern: [211, 'Lantern Street', -30, 70],
+  // Both dated in the coming week: what sam's calendar must not show, one
+  // asked for by somebody else and one only held.
+  lantern: [211, 'Lantern Street', 2, 70],
+  tin: [212, 'Tin Roof', 3, 130],
 }
 
 /** A season as `[episodes, days of the first, days between]`. */
@@ -427,6 +430,7 @@ async function build(page) {
   await give('The Lighthouse Keeper')
   await add(movie('dawn'))
   await give('Harbour at Dawn')
+  await add(movie('tin'))
   await add(show('house'))
   await give('High Tide House', [[1, 6]])
   await give('Tidewater', [[1, 10], [2, 6], [5, 5]])
