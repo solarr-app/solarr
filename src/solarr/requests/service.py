@@ -19,7 +19,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from threading import Lock
+from threading import Lock, Thread
 from typing import Literal, Protocol
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -274,6 +274,7 @@ class RequestService:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         providers: MetadataProviderService | None = None,
         bridge_cache: BridgeIdentifierCache | None = None,
+        background: Callable[[Callable[[], object]], object] | None = None,
     ) -> None:
         self._accounts = accounts
         self._store = store
@@ -295,6 +296,7 @@ class RequestService:
         self._clock = clock
         self._providers = providers
         self.bridge_cache = bridge_cache if bridge_cache is not None else BridgeIdentifierCache()
+        self._background = background
 
     def request(
         self,
@@ -346,6 +348,8 @@ class RequestService:
                 target.key,
                 "" if outcome.folder is None else f", added to {outcome.folder}",
             )
+            if outcome.folder is not None and title.after_add is not None:
+                self._run_after_add(target, title.after_add)
             self._search(target, items)
         return outcome.rows
 
@@ -490,7 +494,9 @@ class RequestService:
                         "not_requestable", "no native catalog entry exists for this identifier"
                     )
                 resolved_id = resolved.native_identifier
-            return self._discovery.resolve(kind, resolved_id, answers=self._answers)
+            return self._discovery.resolve(
+                kind, resolved_id, answers=self._answers, defer_prepare=True
+            )
         except RequestRefused:
             raise
         except SourceUnavailable as error:
@@ -727,6 +733,24 @@ class RequestService:
                 "not_requestable", f"{target.owner}/{target.key} has no items for {list(parts)}"
             )
         return items
+
+    def _run_after_add(
+        self, target: LibraryTarget, after_add: Callable[[LibraryTarget], object]
+    ) -> None:
+        """Run deferred post-add enrichment in the background without blocking the request."""
+
+        def work() -> None:
+            try:
+                after_add(target)
+            except Exception:
+                logger.exception(
+                    "background enrichment for requested %s/%s failed", target.owner, target.key
+                )
+
+        if self._background is not None:
+            self._background(work)
+            return
+        Thread(target=work, name="solarr-request-enrich", daemon=True).start()
 
     # -- the search ----------------------------------------------------------
 

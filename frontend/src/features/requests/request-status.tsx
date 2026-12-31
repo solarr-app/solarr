@@ -82,7 +82,10 @@ const statusTone: Readonly<Record<RequestStatus, StatusTone>> = {
 export function RequestStatusLabel({
   request,
 }: Readonly<{
-  request: Pick<OwnRequest, 'expected' | 'files' | 'items' | 'part' | 'soFar' | 'status'>
+  request: Pick<
+    OwnRequest,
+    'expected' | 'files' | 'items' | 'part' | 'progress' | 'soFar' | 'status'
+  >
 }>) {
   const { formatDateTime, t } = useI18n()
   return (
@@ -90,29 +93,52 @@ export function RequestStatusLabel({
       count={request.part !== null && request.items > 0 ? request : null}
       isPulsing={request.status === 'downloading' || request.status === 'searching'}
       label={statusText(t, formatDateTime, request)}
+      progress={request.status === 'downloading' ? request.progress : null}
       tone={statusTone[request.status]}
     />
   )
 }
 
-/** A status in words, and how many of a season's episodes have a file. */
+/** A status in words, optional download progress, and how many of a season's episodes have a file. */
 function StatusAndCount({
   count,
   isPulsing = false,
   label,
+  progress = null,
   tone,
 }: Readonly<{
   count: Readonly<{ files: number; items: number }> | null
   isPulsing?: boolean
   label: string
+  progress?: number | null
   tone: StatusTone
 }>) {
-  const t = useTranslate()
+  const { formatNumber, t } = useI18n()
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <StatusLabel isPulsing={isPulsing} tone={tone}>
         {label}
       </StatusLabel>
+      {progress === null ? null : (
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            aria-label={label}
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={Math.round(progress * 100)}
+            className="relative block h-1.5 w-16 overflow-hidden rounded-full bg-border/60"
+            role="progressbar"
+          >
+            <span
+              className="block h-full rounded-full bg-status-active transition-[width] duration-300 ease-standard"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </span>
+          <span className="tabular-nums text-body-sm text-fg-secondary">
+            {formatNumber(progress, { style: 'percent', maximumFractionDigits: 0 })}
+          </span>
+        </span>
+      )}
       {count === null ? null : (
         <span className="tabular-nums text-body-sm text-fg-secondary">
           {t('requests.status.episodes', { files: count.files, items: count.items })}

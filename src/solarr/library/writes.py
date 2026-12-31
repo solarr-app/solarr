@@ -335,6 +335,46 @@ class LibraryWriteService:
             return None
         return self._scene_numbers.fetch_mappings(tvdb_id)
 
+    def populate_scene_numbers(self, target: LibraryTarget) -> bool:
+        """Fetch TheXEM scene mappings for a held TVDB-numbered series outside the write lock."""
+
+        if self._scene_numbers is None:
+            return False
+        try:
+            held = self._library.tv_record(target)
+        except LookupError:
+            return False
+        if held.tvdb_id is None or catalog_numbering(held) != "tvdb":
+            return False
+        xem_mappings = self._fetch_scene_mappings(held.tvdb_id)
+        if not xem_mappings:
+            return False
+        changed = False
+
+        def run() -> None:
+            nonlocal changed
+            try:
+                current = self._library.tv_record(target)
+            except LookupError:
+                return
+            if current.tvdb_id != held.tvdb_id or catalog_numbering(current) != "tvdb":
+                return
+            fetched = resolve_xem_scene_numbers(current.episodes, xem_mappings)
+            if not fetched:
+                return
+            merged = merge_scene_numbers(
+                current.scene_numbers or (), fetched, episodes=current.episodes
+            )
+            if merged == (current.scene_numbers or ()):
+                return
+            updated = replace(current, scene_numbers=merged)
+            with store_session(self._engine) as session, session.begin():
+                self._library._replace_tv(session, updated)
+            changed = True
+
+        self._writes.run(run)
+        return changed
+
     def add_audiobook(
         self,
         result: MetadataResult,

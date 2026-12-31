@@ -66,6 +66,8 @@ class RequestState:
     items: int
     #: With ``not_out_yet``, when known.
     expected: date | None
+    #: Transfer progress (0..1) while ``downloading``, when observed.
+    progress: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +154,8 @@ class _Reading:
     stuck: Collection[tuple[LibraryTarget, str]]
     downloading: Collection[tuple[LibraryTarget, str]]
     searching: Collection[tuple[LibraryTarget, str]]
+    #: Live grabbed acquisitions and their last observed progress (0..1), when known.
+    live_progress: tuple[tuple[LibraryTarget, frozenset[str], float], ...] = ()
     #: None: the title cannot be read.
     titles: dict[LibraryTarget, _Title | None] = field(
         default_factory=dict[LibraryTarget, "_Title | None"]
@@ -173,6 +177,7 @@ class RequestStatusService:
         live: Callable[[], Sequence[AcquisitionRecord]],
         searches: Callable[[], Sequence[SearchOperation]],
         *,
+        download_progress: Callable[[str], float | None] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._store = store
@@ -183,6 +188,7 @@ class RequestStatusService:
         self._journal = journal
         self._live = live
         self._searches = searches
+        self._download_progress = download_progress
         self._clock = clock
         #: Titles already reported as unreadable, so that what is polled says it once.
         self._reported: set[LibraryTarget] = set()
@@ -250,6 +256,13 @@ class RequestStatusService:
         summaries = self._metadata.summaries()
         live = self._live()
         partly_imported = (record for record in live if record.import_failures)
+        live_progress: list[tuple[LibraryTarget, frozenset[str], float]] = []
+        if self._download_progress is not None:
+            for record in live:
+                progress = self._download_progress(record.id)
+                if progress is not None:
+                    clamped = max(0.0, min(1.0, float(progress)))
+                    live_progress.append((record.target, frozenset(record.item_keys), clamped))
         return _Reading(
             today=now.astimezone(UTC).date(),
             gate=AvailabilityGate(summaries.get, clock=lambda: now),
@@ -260,6 +273,7 @@ class RequestStatusService:
             stuck=unresolved_items(self._journal) | live_items(partly_imported),
             downloading=live_items(live),
             searching={(one.target, key) for one in self._searches() for key in one.item_keys},
+            live_progress=tuple(live_progress),
         )
 
     def _shown(self, requests: Sequence[TitleRequest]) -> tuple[TitleRequest, ...]:
@@ -370,9 +384,13 @@ class RequestStatusService:
         count = _count(title, items, whole)
         files, released, missing = count.files, count.released, count.missing
 
-        def state(status: RequestStatus, expected: date | None = None) -> RequestState:
+        def state(
+            status: RequestStatus,
+            expected: date | None = None,
+            progress: float | None = None,
+        ) -> RequestState:
             so_far = status == "available" and files < len(items)
-            return RequestState(status, so_far, files, len(items), expected)
+            return RequestState(status, so_far, files, len(items), expected, progress)
 
         if count.available:
             return state("available")
@@ -383,7 +401,14 @@ class RequestStatusService:
         ):
             return state("on_hold")
         if not keys.isdisjoint(reading.downloading):
-            return state("downloading")
+            wanted_keys = {key for _, key in keys}
+            observed = [
+                pct
+                for rec_target, rec_keys, pct in reading.live_progress
+                if rec_target == target and not rec_keys.isdisjoint(wanted_keys)
+            ]
+            progress = None if not observed else sum(observed) / len(observed)
+            return state("downloading", progress=progress)
         if not keys.isdisjoint(reading.searching):
             return state("searching")
         if len(missing) < len(released):

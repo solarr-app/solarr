@@ -761,8 +761,10 @@ def test_a_database_that_fails_while_resolving_is_not_a_refusal(
 ) -> None:
     failure = OperationalError("select", {}, Exception("disk I/O error"))
 
-    def resolve(kind: str, identifier: MetadataIdentifier, *, answers: object) -> object:
-        del kind, identifier, answers
+    def resolve(
+        kind: str, identifier: MetadataIdentifier, *, answers: object, defer_prepare: bool = False
+    ) -> object:
+        del kind, identifier, answers, defer_prepare
         raise failure
 
     monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)
@@ -792,8 +794,10 @@ def test_only_an_unexpected_failure_to_resolve_is_logged_as_an_error(
     failure: Exception,
     unexpected: bool,
 ) -> None:
-    def resolve(kind: str, identifier: MetadataIdentifier, *, answers: object) -> object:
-        del kind, identifier, answers
+    def resolve(
+        kind: str, identifier: MetadataIdentifier, *, answers: object, defer_prepare: bool = False
+    ) -> object:
+        del kind, identifier, answers, defer_prepare
         raise failure
 
     monkeypatch.setattr(host.runtime.discovery, "resolve", resolve)
@@ -1169,3 +1173,30 @@ def test_every_variant_a_module_answers_is_declared(host: Host) -> None:
         assert descriptor.requestable is not None
         answers = {descriptor.requestable.request_variant(sample) for sample in samples}
         assert answers - {None} == set(descriptor.request_variants), descriptor.owner
+
+
+def test_tv_request_does_not_block_on_scene_numbering(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = Event()
+    release = Event()
+
+    def slow_xem(_tvdb_id: int | None) -> tuple[()]:
+        started.set()
+        release.wait(timeout=5.0)
+        return ()
+
+    scene_numbers = host.runtime.library_writes._scene_numbers
+    assert scene_numbers is not None
+    monkeypatch.setattr(scene_numbers, "fetch_mappings", slow_xem)
+    _, token = host.person()
+    show = a_show()
+    season = host.seasons(show)
+
+    try:
+        (row,) = host.request(token, show, season[1])
+        assert row.target is not None
+        # Request returned before TheXEM finished; enrichment runs in the background.
+        assert started.wait(timeout=2.0)
+    finally:
+        release.set()

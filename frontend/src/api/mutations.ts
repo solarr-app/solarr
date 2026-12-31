@@ -57,6 +57,7 @@ import {
   type QueueRow,
   type ReleaseCandidateRow,
   type RemovedAcquisition,
+  type RequestableTitle,
   type RootFolderRow,
   type FileRemovalResult,
   type SearchOperation,
@@ -2048,7 +2049,24 @@ export function useRequestTitle(): UseMutationResult<
         void queryClient.invalidateQueries({ queryKey: ['requests'] })
       }
     },
-    onSuccess: () => {
+    onSuccess: (created, input) => {
+      // Patch the title and list caches immediately from the POST response so
+      // the button flips to "Searching" without waiting for a refetch round-trip.
+      queryClient.setQueryData<RequestableTitle>(
+        ['requests', 'title', input.kind, input.namespace, input.value],
+        (current) => {
+          if (current === undefined) return current
+          const byId = new Map(current.requests.map((row) => [row.id, row]))
+          for (const row of created) byId.set(row.id, row)
+          return { ...current, requests: [...byId.values()] }
+        },
+      )
+      queryClient.setQueryData<readonly OwnRequest[]>(['requests', 'mine'], (current) => {
+        if (current === undefined) return current
+        const byId = new Map(current.map((row) => [row.id, row]))
+        for (const row of created) byId.set(row.id, row)
+        return [...byId.values()]
+      })
       void queryClient.invalidateQueries({ queryKey: ['requests'] })
     },
     retry: false,

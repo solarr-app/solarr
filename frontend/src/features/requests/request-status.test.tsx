@@ -17,6 +17,7 @@ function ownRequest(overrides: Partial<OwnRequest> = {}): OwnRequest {
     namespace: 'tmdb',
     part: null,
     partLabel: null,
+    progress: null,
     requestedAt: '2026-12-20T10:00:00Z',
     soFar: false,
     status: 'searching',
@@ -93,6 +94,19 @@ test('every request status renders its exact text, never by colour alone', async
     expect(await screen.findByText(entry.label)).toBeInTheDocument()
     view.unmount()
   }
+})
+
+test('downloading status renders transfer progress bar and percentage when observed', async () => {
+  renderApp(
+    <RequestStatusLabel request={ownRequest({ progress: 0.42, status: 'downloading' })} />,
+    { session: sessionFor('requester') },
+  )
+  expect(await screen.findByText('Downloading')).toBeInTheDocument()
+  expect(screen.getByText('42%')).toBeInTheDocument()
+  expect(screen.getByRole('progressbar', { name: 'Downloading' })).toHaveAttribute(
+    'aria-valuenow',
+    '42',
+  )
 })
 
 test('a season status adds its episode count beside the status, singular and plural', async () => {
