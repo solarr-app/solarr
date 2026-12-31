@@ -427,6 +427,12 @@ export function requestTitle(page, outDirectory) {
     if ((await currentEntry.getAttribute('aria-current')) !== 'page') fail('the current film is not marked in its collection')
     const relatedPanel = main.getByRole('region', { name: 'More like this' })
     await relatedPanel.getByRole('link', { name: /Paper Harbour/ }).waitFor()
+    const relatedOverflows = await relatedPanel
+      .locator('[data-strip-scroller]')
+      .evaluate((node) => node.scrollWidth > node.clientWidth)
+    if (!relatedOverflows) fail('expected More like this strip to overflow horizontally')
+    const recommendedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    if (recommendedOverflow > 1) fail(`title explore recommendations overflow horizontally by ${recommendedOverflow}px`)
     await press(relatedPanel.getByRole('radio', { name: 'Similar', exact: true }))
     await relatedPanel.getByRole('link', { name: /Glass Meridian/ }).waitFor()
     const detailsPanel = main.getByRole('region', { name: 'Details' })

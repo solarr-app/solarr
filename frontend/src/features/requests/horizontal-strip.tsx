@@ -95,8 +95,9 @@ export function HorizontalStripPanel({
     <div className="min-w-0 scroll-mt-20" id={id}>
       <Panel actions={headerActions} isFlat title={title}>
         {preamble}
+        {/* Positioned, so absolutely placed descendants (such as sr-only labels) clip here. */}
         <div
-          className="flex min-w-0 snap-x snap-proximity gap-3 overflow-x-auto scroll-smooth pb-2 max-md:-mx-panel max-md:scroll-px-panel max-md:px-panel motion-reduce:scroll-auto"
+          className="relative flex min-w-0 snap-x snap-proximity gap-3 overflow-x-auto scroll-smooth pb-2 max-md:-mx-panel max-md:scroll-px-panel max-md:px-panel motion-reduce:scroll-auto"
           data-strip-scroller=""
           onScroll={measure}
           ref={scroller}
