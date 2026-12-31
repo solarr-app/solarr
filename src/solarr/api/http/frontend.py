@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -24,6 +25,11 @@ def _missing_asset(_request: Request) -> Response:
 
 def install_frontend(app: FastAPI, frontend_root: Path | None) -> Path:
     """Mount the web client if built and return the path to its ``index.html``."""
+
+    # Minimal container images may omit `.webmanifest` from `/etc/mime.types`;
+    # register in strict mode because Starlette's FileResponse calls
+    # `mimetypes.guess_type(..., strict=True)`.
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
 
     root = frontend_root or default_frontend_root()
     index = root / "index.html"

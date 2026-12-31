@@ -74,10 +74,23 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       // not, which is also what anything asking for /favicon.ico gets.
       { href: `${deploymentBasePath()}/favicon.ico`, rel: 'icon', sizes: '32x32' },
       { href: `${deploymentBasePath()}/favicon.svg`, rel: 'icon', type: 'image/svg+xml' },
+      {
+        crossOrigin: 'use-credentials',
+        href: `${deploymentBasePath()}/manifest.webmanifest`,
+        rel: 'manifest',
+      },
+      {
+        href: `${deploymentBasePath()}/apple-touch-icon.png`,
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+      },
     ],
     meta: [
       { charSet: 'utf-8' },
       { content: 'width=device-width, initial-scale=1', name: 'viewport' },
+      { content: '#09090b', name: 'theme-color' },
+      { content: 'yes', name: 'apple-mobile-web-app-capable' },
+      { content: 'Solarr', name: 'apple-mobile-web-app-title' },
       { title: 'Solarr' },
     ],
     scripts: [{ children: appearanceBootstrapScript }, { children: signInBootstrapScript }],
