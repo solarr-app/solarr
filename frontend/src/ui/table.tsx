@@ -673,6 +673,8 @@ export type OptionsPopoverProps = {
   children: ReactNode
   /** The trigger's edge the panel keeps to: `start` for one that stands among fields. */
   align?: 'start' | 'end'
+  /** Optional width/layout override for the popover panel. */
+  popoverClassName?: string
   'data-testid'?: string
 }
 
@@ -704,6 +706,7 @@ export function OptionsPopover({
   filter,
   icon = 'settings',
   label,
+  popoverClassName = 'w-[min(24rem,calc(100vw-2rem))]',
   title,
   titleHidden = false,
 }: OptionsPopoverProps) {
@@ -732,7 +735,7 @@ export function OptionsPopover({
         )}
       </AriaButton>
       <Popover
-        className="max-h-[min(36rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-border bg-surface-overlay p-3 shadow-overlay"
+        className={`max-h-[min(36rem,calc(100dvh-6rem))] ${popoverClassName} overflow-y-auto rounded-md border border-border bg-surface-overlay p-3 shadow-overlay`}
         data-testid={testId}
         placement={`bottom ${align}`}
       >

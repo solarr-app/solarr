@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from ..models.history_page_view_model import HistoryPageViewModel
     from ..models.library_page_view_model import LibraryPageViewModel
     from ..models.queue_page_view_model import QueuePageViewModel
+    from ..models.requests_page_view_model import RequestsPageViewModel
     from ..models.wanted_page_view_model import WantedPageViewModel
 
 
@@ -34,6 +35,7 @@ class PageViewsModel:
         history (HistoryPageViewModel | None | Unset):
         library (LibraryPageViewModel | None | Unset):
         queue (None | QueuePageViewModel | Unset):
+        requests (None | RequestsPageViewModel | Unset):
         wanted (None | Unset | WantedPageViewModel):
     """
 
@@ -44,6 +46,7 @@ class PageViewsModel:
     history: HistoryPageViewModel | None | Unset = UNSET
     library: LibraryPageViewModel | None | Unset = UNSET
     queue: None | QueuePageViewModel | Unset = UNSET
+    requests: None | RequestsPageViewModel | Unset = UNSET
     wanted: None | Unset | WantedPageViewModel = UNSET
 
     def to_dict(self) -> dict[str, Any]:
@@ -54,6 +57,7 @@ class PageViewsModel:
         from ..models.history_page_view_model import HistoryPageViewModel  # noqa: PLC0415
         from ..models.library_page_view_model import LibraryPageViewModel  # noqa: PLC0415
         from ..models.queue_page_view_model import QueuePageViewModel  # noqa: PLC0415
+        from ..models.requests_page_view_model import RequestsPageViewModel  # noqa: PLC0415
         from ..models.wanted_page_view_model import WantedPageViewModel  # noqa: PLC0415
 
         add: dict[str, Any] | None | Unset
@@ -112,6 +116,14 @@ class PageViewsModel:
         else:
             queue = self.queue
 
+        requests: dict[str, Any] | None | Unset
+        if isinstance(self.requests, Unset):
+            requests = UNSET
+        elif isinstance(self.requests, RequestsPageViewModel):
+            requests = self.requests.to_dict()
+        else:
+            requests = self.requests
+
         wanted: dict[str, Any] | None | Unset
         if isinstance(self.wanted, Unset):
             wanted = UNSET
@@ -137,6 +149,8 @@ class PageViewsModel:
             field_dict["library"] = library
         if queue is not UNSET:
             field_dict["queue"] = queue
+        if requests is not UNSET:
+            field_dict["requests"] = requests
         if wanted is not UNSET:
             field_dict["wanted"] = wanted
 
@@ -151,6 +165,7 @@ class PageViewsModel:
         from ..models.history_page_view_model import HistoryPageViewModel  # noqa: PLC0415
         from ..models.library_page_view_model import LibraryPageViewModel  # noqa: PLC0415
         from ..models.queue_page_view_model import QueuePageViewModel  # noqa: PLC0415
+        from ..models.requests_page_view_model import RequestsPageViewModel  # noqa: PLC0415
         from ..models.wanted_page_view_model import WantedPageViewModel  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -274,6 +289,23 @@ class PageViewsModel:
 
         queue = _parse_queue(d.pop("queue", UNSET))
 
+        def _parse_requests(data: object) -> None | RequestsPageViewModel | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                requests_type_0 = RequestsPageViewModel.from_dict(data)
+
+                return requests_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | RequestsPageViewModel | Unset, data)
+
+        requests = _parse_requests(d.pop("requests", UNSET))
+
         def _parse_wanted(data: object) -> None | Unset | WantedPageViewModel:
             if data is None:
                 return data
@@ -299,6 +331,7 @@ class PageViewsModel:
             history=history,
             library=library,
             queue=queue,
+            requests=requests,
             wanted=wanted,
         )
 

@@ -102,6 +102,7 @@ function mergePages(saved: PageViews | undefined, change: PagesChange): PageView
     history: merged('history') as PageViews['history'],
     library: merged('library') as PageViews['library'],
     queue: merged('queue') as PageViews['queue'],
+    requests: merged('requests') as PageViews['requests'],
     wanted: merged('wanted') as PageViews['wanted'],
   }
 }

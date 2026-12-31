@@ -23,15 +23,17 @@ const frameClass = 'min-h-58 rounded-lg border border-border bg-surface-raised'
  */
 export function DiscoverySpotlight({
   hideAvailable,
-  kind,
+  kinds,
   onSelect,
+  scope,
 }: Readonly<{
   hideAvailable: boolean
-  kind: string
+  kinds: readonly string[]
   onSelect: (candidate: RequestCandidate) => void
+  scope?: string
 }>) {
   const t = useTranslate()
-  const { data, isPending } = useQuery(discoverRequestableQuery(kind, 'trending', 1))
+  const { data, isPending } = useQuery(discoverRequestableQuery(kinds, 'trending', 1, scope))
   const [chosen, setChosen] = useState(0)
 
   if (isPending) return <div aria-hidden="true" className={frameClass} />

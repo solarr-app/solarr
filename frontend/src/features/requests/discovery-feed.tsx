@@ -18,21 +18,23 @@ export const feedLabelKeys: Readonly<Record<DiscoveryFeed, MessageKey>> = {
 export type DiscoveryFeedListProps = CandidateChoice & {
   feed: DiscoveryFeed
   hideAvailable: boolean
-  kind: string
+  kinds: readonly string[]
   onShowAvailable: () => void
+  scope?: string
 }
 
 /** One feed as a grid of posters that grows page by page. */
 export function DiscoveryFeedList({
   feed,
   hideAvailable,
-  kind,
+  kinds: selectedKinds,
   onSelect,
   onShowAvailable,
+  scope,
   selectedKey,
 }: Readonly<DiscoveryFeedListProps>) {
   const { formatList, t } = useI18n()
-  const read = useDiscoveryFeed(kind, feed)
+  const read = useDiscoveryFeed(selectedKinds, feed, scope)
   const end = useRef<HTMLParagraphElement>(null)
   const more = useRef<HTMLDivElement>(null)
   const { hasMore, isLoadingMore, items, loadMore, moreError } = read

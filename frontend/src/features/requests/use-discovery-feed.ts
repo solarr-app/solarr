@@ -36,12 +36,16 @@ export function candidateKey(
  * One discovery feed, page after page. It starts with the pages already read,
  * so that Back from a title finds the list as long as it was left.
  */
-export function useDiscoveryFeed(kind: string, feed: DiscoveryFeed): DiscoveryFeedData {
+export function useDiscoveryFeed(
+  kinds: readonly string[],
+  feed: DiscoveryFeed,
+  scope?: string,
+): DiscoveryFeedData {
   const queryClient = useQueryClient()
-  const [pages, setPages] = useState(() => pagesRead(queryClient, kind, feed))
+  const [pages, setPages] = useState(() => pagesRead(queryClient, kinds, feed, scope))
   const results = useQueries({
     queries: Array.from({ length: pages }, (_, index) =>
-      discoverRequestableQuery(kind, feed, index + 1),
+      discoverRequestableQuery(kinds, feed, index + 1, scope),
     ),
   })
   const [first] = results
@@ -75,11 +79,17 @@ export function useDiscoveryFeed(kind: string, feed: DiscoveryFeed): DiscoveryFe
   }
 }
 
-function pagesRead(queryClient: QueryClient, kind: string, feed: DiscoveryFeed): number {
+function pagesRead(
+  queryClient: QueryClient,
+  kinds: readonly string[],
+  feed: DiscoveryFeed,
+  scope?: string,
+): number {
   let count = 1
   while (
     count < LAST_PAGE &&
-    queryClient.getQueryData(discoverRequestableQuery(kind, feed, count + 1).queryKey) !== undefined
+    queryClient.getQueryData(discoverRequestableQuery(kinds, feed, count + 1, scope).queryKey) !==
+      undefined
   ) {
     count += 1
   }

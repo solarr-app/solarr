@@ -29,6 +29,7 @@ from solarr.api.accounts.models import (
     PosterViewResponse,
     QueuePageViewModel,
     RequestAllowanceResponse,
+    RequestsPageViewModel,
     SessionResponse,
     SessionUserResponse,
     ShellPreferencesModel,
@@ -53,6 +54,7 @@ def _page_views_payload(pages: PageViews) -> PageViewsModel:
         wanted=WantedPageViewModel.model_validate(asdict(pages.wanted)),
         cleanup=CleanupPageViewModel.model_validate(asdict(pages.cleanup)),
         add=AddPageViewModel.model_validate(asdict(pages.add)),
+        requests=RequestsPageViewModel.model_validate(asdict(pages.requests)),
     )
 
 

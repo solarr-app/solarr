@@ -19,6 +19,7 @@ from solarr.accounts.preferences import (
     HOST_WORD_PATTERN,
     MAX_ADD_KINDS,
     MAX_CHOICE_LENGTH,
+    MAX_REQUEST_KINDS,
     AgendaDays,
     CalendarView,
     CleanupPresetChoice,
@@ -189,6 +190,26 @@ class AddPageViewModel(BaseModel):
     kinds: KindChoices | None = None
 
 
+def _distinct_kinds(value: list[HostWord]) -> list[HostWord]:
+    if len(set(value)) != len(value):
+        raise ValueError("a media kind may be listed once")
+    return value
+
+
+RequestKinds = Annotated[
+    list[HostWord],
+    Field(min_length=1, max_length=MAX_REQUEST_KINDS),
+    AfterValidator(_distinct_kinds),
+]
+
+
+class RequestsPageViewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Media kinds shown on Discover; null is every allowed kind.
+    kinds: RequestKinds | None = None
+
+
 class PageViewsModel(BaseModel):
     """What each page reopens with (ADR-0068)."""
 
@@ -202,6 +223,7 @@ class PageViewsModel(BaseModel):
     wanted: WantedPageViewModel | None = None
     cleanup: CleanupPageViewModel | None = None
     add: AddPageViewModel | None = None
+    requests: RequestsPageViewModel | None = None
 
 
 class ShellPreferencesModel(BaseModel):

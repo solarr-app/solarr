@@ -18,16 +18,7 @@ import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { pageScrollSelector } from '../../shell/app-shell'
 import { usePermission } from '../../shell/permissions'
-import {
-  Button,
-  EmptyState,
-  ErrorState,
-  Icon,
-  Panel,
-  PendingSkeleton,
-  RadioGroup,
-  Tabs,
-} from '../../ui'
+import { Button, EmptyState, ErrorState, Panel, PendingSkeleton, RadioGroup, Tabs } from '../../ui'
 import { ReadState } from '../read-state'
 import { AllRequests } from './all-requests-page'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
@@ -123,7 +114,8 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const { hold } = useHeldPlace()
 
   // What is inspected belongs to the list it was picked from.
-  const list = [view.kind, view.feed, view.query].join('\n')
+  const kindsKey = view.scopeKey || view.apiKinds.join(',')
+  const list = [kindsKey, view.feed, view.query].join('\n')
   const [picked, setPicked] = useState<Readonly<{
     candidate: RequestCandidate
     list: string
@@ -137,8 +129,9 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const inspected = picked?.candidate ?? null
   const [trailer, setTrailer] = useState<string | null>(null)
 
-  const current = allowed.find((entry) => entry.kind === view.kind)
-  const canBrowse = current?.setUp ?? allowed.some((entry) => entry.setUp)
+  const selectedEntries = allowed.filter((entry) => view.kinds.includes(entry.kind))
+  const singleSelected = selectedEntries.length === 1 ? selectedEntries[0] : undefined
+  const canBrowse = selectedEntries.some((entry) => entry.setUp)
   const isSearching = view.query !== ''
   const onDiscoverTab = view.tab === 'discover'
 
@@ -153,10 +146,8 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     hold(page.current?.querySelector('[aria-pressed="true"]') ?? null)
     setPicked(null)
   }
-  const backToDiscovery = () => {
-    view.show({ query: undefined }, { replace: false })
-    // The button goes with the results. The search field is where it led from,
-    // but on a phone that would bring the keyboard up over the feed.
+  const clearSearch = () => {
+    // On a phone, focusing the search field after clearing would bring the keyboard up over the feed.
     const back = isNarrow
       ? page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       : searchForm.current?.querySelector('input')
@@ -169,7 +160,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       filters={
         isNarrow ? null : <FilterTail allowed={isOneLine ? allowed : undefined} view={view} />
       }
-      onBack={backToDiscovery}
       view={view}
     />
   ) : isNarrow ? (
@@ -189,22 +179,27 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     <div className={isNarrow ? 'flex flex-col gap-2' : 'grid grid-cols-[minmax(0,1fr)] gap-4'}>
       {isNarrow ? (
         <>
-          <WeeklyQuota allowed={allowed} kind={view.kind} />
-          {canBrowse ? (
-            <DiscoveryBar allowed={allowed} formRef={searchForm} view={view} />
-          ) : (
-            <KindSwitch allowed={allowed} variant="pills" view={view} />
-          )}
+          <WeeklyQuota allowed={allowed} kinds={view.kinds} />
+          {canBrowse || allowed.length > 1 ? (
+            <DiscoveryBar
+              allowed={allowed}
+              canBrowse={canBrowse}
+              formRef={searchForm}
+              onClearSearch={clearSearch}
+              view={view}
+            />
+          ) : null}
         </>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          {isOneLine ? null : <WeeklyQuota allowed={allowed} kind={view.kind} />}
+          {isOneLine ? null : <WeeklyQuota allowed={allowed} kinds={view.kinds} />}
           <div className="flex flex-wrap items-center gap-3">
             <KindSwitch allowed={allowed} view={view} />
             {canBrowse ? (
               <RequestSearch
                 className="min-w-48 flex-1"
                 formRef={searchForm}
+                onClear={clearSearch}
                 view={view}
                 withButton
               />
@@ -221,9 +216,10 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
                 <>
                   <DiscoverySpotlight
                     hideAvailable={view.hideAvailable}
-                    key={view.kind}
-                    kind={view.kind}
+                    key={kindsKey}
+                    kinds={view.apiKinds}
                     onSelect={choice.onSelect}
+                    scope={kindsKey}
                   />
                   <FilterRow allowed={isOneLine ? allowed : undefined} view={view} />
                 </>
@@ -244,7 +240,9 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       ) : (
         <>
           <p className="text-body text-fg-secondary" role="status">
-            {current === undefined ? t('requests.notSetUp.none') : notSetUpMessage(t, current.kind)}
+            {singleSelected === undefined
+              ? t('requests.notSetUp.none')
+              : notSetUpMessage(t, singleSelected.kind)}
           </p>
           <WholeList />
         </>
@@ -293,14 +291,16 @@ function Feed({
   view,
   ...choice
 }: Readonly<CandidateChoice & { feed: DiscoveryFeed; view: RequestsView }>) {
+  const scope = view.scopeKey || view.apiKinds.join(',')
   return (
     <DiscoveryFeedList
       {...choice}
       feed={feed}
       hideAvailable={view.hideAvailable}
-      key={`${view.kind}:${feed}`}
-      kind={view.kind}
+      key={`${scope}:${feed}`}
+      kinds={view.apiKinds}
       onShowAvailable={() => view.show({ hideAvailable: undefined }, { resetScroll: false })}
+      scope={scope}
     />
   )
 }
@@ -337,7 +337,7 @@ function FilterTail({
     // On a line of its own its two parts go to either end of it.
     <div className="flex grow flex-wrap items-center justify-between gap-x-3 gap-y-2 @3xl:grow-0">
       <HideAvailable variant="chip" view={view} />
-      {allowed === undefined ? null : <WeeklyQuota allowed={allowed} kind={view.kind} />}
+      {allowed === undefined ? null : <WeeklyQuota allowed={allowed} kinds={view.kinds} />}
     </div>
   )
 }
@@ -345,33 +345,26 @@ function FilterTail({
 /** The titles a search found, in the place of the feed. */
 function SearchResults({
   filters,
-  onBack,
   view,
   ...choice
 }: Readonly<
   CandidateChoice & {
     filters: ReactNode
-    onBack: () => void
     view: RequestsView
   }
 >) {
   const t = useTranslate()
-  const search = useQuery(searchRequestableQuery(view.kind, view.query))
+  const scope = view.scopeKey || view.apiKinds.join(',')
+  const search = useQuery(searchRequestableQuery(view.apiKinds, view.query, scope))
   const shown = view.hideAvailable
     ? search.data?.filter((candidate) => !isAvailable(candidate))
     : search.data
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button className="ps-2" onPress={onBack}>
-            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
-            {t('requests.search.back')}
-          </Button>
-          <p aria-live="polite" className="text-body-sm tabular-nums text-fg-muted">
-            {shown === undefined ? null : t('requests.search.count', { count: shown.length })}
-          </p>
-        </div>
+        <p aria-live="polite" className="text-body-sm tabular-nums text-fg-muted">
+          {shown === undefined ? null : t('requests.search.count', { count: shown.length })}
+        </p>
         {filters}
       </div>
       {search.data === undefined || shown === undefined ? (

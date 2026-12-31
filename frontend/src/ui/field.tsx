@@ -27,6 +27,9 @@ export type TextFieldProps = Omit<AriaTextFieldProps, 'className'> & {
    * trailing edge, so the two read — and line up — as one control.
    */
   variant?: 'default' | 'search'
+  /** Shown inside a non-empty `search` input to clear it in one press. */
+  onClear?: (() => void) | undefined
+  clearLabel?: string | undefined
   className?: string
 }
 
@@ -46,15 +49,19 @@ const inputClass = [
 export function TextField({
   action,
   className,
+  clearLabel,
   description,
   errorMessage,
   label,
   labelHidden = false,
+  onClear,
   placeholder,
   variant = 'default',
   ...props
 }: TextFieldProps) {
   const search = variant === 'search'
+  const showClear =
+    search && onClear !== undefined && typeof props.value === 'string' && props.value.length > 0
   return (
     <AriaTextField
       {...props}
@@ -78,9 +85,20 @@ export function TextField({
                 inputClass,
                 'min-w-0 flex-1',
                 search ? 'ps-8' : '',
+                showClear ? 'pe-8 [&::-webkit-search-cancel-button]:hidden' : '',
                 search && action !== undefined ? 'rounded-e-none' : '',
               ].join(' ')}
             />
+            {showClear ? (
+              <button
+                aria-label={clearLabel ?? 'Clear'}
+                className="absolute end-1 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xs text-fg-muted transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:bg-surface-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                onClick={onClear}
+                type="button"
+              >
+                <Icon className="size-3.5" name="close" />
+              </button>
+            ) : null}
           </div>
           {action === undefined ? null : search ? (
             // The joined edge: the action loses its leading corners and

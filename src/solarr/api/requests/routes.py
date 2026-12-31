@@ -60,6 +60,8 @@ from solarr_plugin_api import DiscoveryFeed, MetadataIdentifier
 #: Bounds on what a requester sends: all of it can reach a source or the log.
 MAX_KIND_LENGTH = 32
 
+MAX_KIND_FILTERS = 16
+
 MAX_TERM_LENGTH = 200
 
 MAX_NAMESPACE_LENGTH = 64
@@ -80,6 +82,8 @@ _REQUESTS_OFF = "Requests are switched off."
 _SWITCH_PATH = "/api/v1/requests/enabled"
 
 _Kind = Annotated[str, Field(max_length=MAX_KIND_LENGTH)]
+
+_KindQueryItem = Annotated[str, StringConstraints(min_length=1, max_length=MAX_KIND_LENGTH)]
 
 _Namespace = Annotated[str, Path(max_length=MAX_NAMESPACE_LENGTH)]
 
@@ -255,13 +259,17 @@ def build_router() -> APIRouter:
         principal: RequestsUse,
         host: RuntimeDep,
         feed: DiscoveryFeed = DiscoveryFeed.TRENDING,
-        kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)] = "all",
+        kind: Annotated[
+            list[_KindQueryItem] | None, Query(min_length=1, max_length=MAX_KIND_FILTERS)
+        ] = None,
         page: Annotated[int, Query(ge=1, le=MAX_DISCOVER_PAGE)] = 1,
     ) -> DiscoverRequestableResponse:
-        """Browse one page of a discovery feed across allowed, set-up kinds (or ``all``)."""
+        """Browse one page of a discovery feed across one, several, or ``all`` kinds."""
 
         try:
-            browsed = host.request_browser.browse(_user_id(principal), kind, feed, page=page)
+            browsed = host.request_browser.browse(
+                _user_id(principal), kind or ["all"], feed, page=page
+            )
         except LookupError as error:
             raise _not_found(error) from None
         except ValueError as error:
@@ -279,10 +287,10 @@ def build_router() -> APIRouter:
     def search_requestable(
         principal: RequestsUse,
         host: RuntimeDep,
-        kind: Annotated[str, Query(max_length=MAX_KIND_LENGTH)],
+        kind: Annotated[list[_KindQueryItem], Query(min_length=1, max_length=MAX_KIND_FILTERS)],
         term: Annotated[str, Query(max_length=MAX_TERM_LENGTH)],
     ) -> list[RequestCandidateResponse]:
-        """Search one allowed kind, or ``all`` allowed, set-up kinds."""
+        """Search one, several, or ``all`` allowed, set-up kinds."""
 
         try:
             found = host.request_browser.search(_user_id(principal), kind, term)

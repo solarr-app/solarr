@@ -276,6 +276,7 @@ export type PageViews = {
     { cutoffUnmet: boolean | null; kind: string | null; missingOnly: boolean | null } & Paged
   >
   cleanup: Remembered<Omit<NonNullable<PageViewsModel['cleanup']>, 'page_size'> & Paged>
+  requests: Remembered<{ kinds: readonly string[] | null }>
 }
 
 export type RememberedPage = keyof PageViews
@@ -298,6 +299,7 @@ export const noPageViews: PageViews = {
     sort: null,
   },
   queue: { pageSize: null, state: null },
+  requests: { kinds: null },
   wanted: { cutoffUnmet: null, kind: null, missingOnly: null, pageSize: null },
 }
 
@@ -345,6 +347,7 @@ export function toPageViews(body: PageViewsModel | null | undefined): PageViews 
       sort: library?.sort ?? null,
     },
     queue: { pageSize: body?.queue?.page_size ?? null, state: body?.queue?.state ?? null },
+    requests: { kinds: body?.requests?.kinds ?? null },
     wanted: {
       cutoffUnmet: body?.wanted?.cutoff_unmet ?? null,
       kind: body?.wanted?.kind ?? null,
@@ -359,6 +362,12 @@ export function toPageViewsPatch<Page extends RememberedPage>(
   page: Page,
   view: Partial<PageViews[Page]>,
 ): PageViewsModel {
+  if (page === 'requests') {
+    const { kinds } = view as Partial<PageViews['requests']>
+    return {
+      requests: kinds === undefined ? {} : { kinds: kinds === null ? null : [...kinds] },
+    }
+  }
   // Each page's keys are the host's but for the two-word ones.
   const { cutoffUnmet, kinds, missingOnly, pageSize, ...rest } = view as Partial<
     PageViews['library'] & PageViews['wanted'] & PageViews['add']
@@ -1233,31 +1242,48 @@ export const remainingRequestsQuery = () =>
     ...polled,
   })
 
-/** Metadata search for one allowed media type under the Requester's own area. */
-export const searchRequestableQuery = (kind: string, term: string) =>
-  queryOptions({
-    queryKey: ['requests', 'search', kind, term] as const,
+function normalizeKinds(kind: string | readonly string[]): string[] {
+  return typeof kind === 'string' ? [kind] : [...kind]
+}
+
+/** Metadata search for one or more allowed media types under the Requester's own area. */
+export const searchRequestableQuery = (
+  kind: string | readonly string[],
+  term: string,
+  scope?: string,
+) => {
+  const kinds = normalizeKinds(kind)
+  return queryOptions({
+    queryKey: ['requests', 'search', scope ?? kinds.join(','), term] as const,
     queryFn: async (): Promise<readonly RequestCandidate[]> =>
-      (await searchRequestable({ ...reading(), query: { kind, term } })).data.map(
+      (await searchRequestable({ ...reading(), query: { kind: kinds, term } })).data.map(
         toRequestCandidate,
       ),
     meta: { routeProgress: false },
     retry: false,
     staleTime: 60_000,
   })
+}
 
-/** One page of a discovery feed; `kind` is one media type or `all`. */
-export const discoverRequestableQuery = (kind: string, feed: DiscoveryFeed, page: number) =>
-  queryOptions({
-    queryKey: ['requests', 'discover', kind, feed, page] as const,
+/** One page of a discovery feed; `kind` is one or more media types, or `all`. */
+export const discoverRequestableQuery = (
+  kind: string | readonly string[],
+  feed: DiscoveryFeed,
+  page: number,
+  scope?: string,
+) => {
+  const kinds = normalizeKinds(kind)
+  return queryOptions({
+    queryKey: ['requests', 'discover', scope ?? kinds.join(','), feed, page] as const,
     queryFn: async (): Promise<DiscoverResult> =>
       toDiscoverResult(
-        (await discoverRequestable({ ...reading(), query: { feed, kind, page } })).data,
+        (await discoverRequestable({ ...reading(), query: { feed, kind: kinds, page } })).data,
       ),
     meta: { routeProgress: false },
     retry: false,
     staleTime: 60_000,
   })
+}
 
 /** The items of one part of a title, read when the part is opened and never polled. */
 export const requestablePartItemsQuery = (

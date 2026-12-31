@@ -315,6 +315,7 @@ from .requestable_part_response import RequestablePartResponse
 from .requestable_title_response import RequestableTitleResponse
 from .requests_enabled_body import RequestsEnabledBody
 from .requests_enabled_response import RequestsEnabledResponse
+from .requests_page_view_model import RequestsPageViewModel
 from .resolution_response import ResolutionResponse
 from .resolve_body import ResolveBody
 from .resolved_claim_response import ResolvedClaimResponse
@@ -708,6 +709,7 @@ __all__ = (
     "RequestRemovedResponse",
     "RequestsEnabledBody",
     "RequestsEnabledResponse",
+    "RequestsPageViewModel",
     "RequestVariantDefaultsResponse",
     "ResolutionResponse",
     "ResolveBody",

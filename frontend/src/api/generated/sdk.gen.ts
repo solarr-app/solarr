@@ -2376,7 +2376,7 @@ export const updateRequestDefaults = <ThrowOnError extends boolean = false>(opti
 /**
  * Discover Requestable
  *
- * Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).
+ * Browse one page of a discovery feed across one, several, or ``all`` kinds.
  */
 export const discoverRequestable = <ThrowOnError extends boolean = false>(options?: Options<DiscoverRequestableData, ThrowOnError>): RequestResult<DiscoverRequestableResponses, DiscoverRequestableErrors, ThrowOnError> => (options?.client ?? client).get<DiscoverRequestableResponses, DiscoverRequestableErrors, ThrowOnError>({
     security: [{ name: 'X-Api-Key', type: 'apiKey' }, {
@@ -2451,7 +2451,7 @@ export const readRemainingRequests = <ThrowOnError extends boolean = false>(opti
 /**
  * Search Requestable
  *
- * Search one allowed kind, or ``all`` allowed, set-up kinds.
+ * Search one, several, or ``all`` allowed, set-up kinds.
  */
 export const searchRequestable = <ThrowOnError extends boolean = false>(options: Options<SearchRequestableData, ThrowOnError>): RequestResult<SearchRequestableResponses, SearchRequestableErrors, ThrowOnError> => (options.client ?? client).get<SearchRequestableResponses, SearchRequestableErrors, ThrowOnError>({
     security: [{ name: 'X-Api-Key', type: 'apiKey' }, {

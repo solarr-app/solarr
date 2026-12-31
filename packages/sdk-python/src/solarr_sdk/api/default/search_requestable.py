@@ -14,13 +14,15 @@ from ...types import UNSET, Response
 
 def _get_kwargs(
     *,
-    kind: str,
+    kind: list[str],
     term: str,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
 
-    params["kind"] = kind
+    json_kind = kind
+
+    params["kind"] = json_kind
 
     params["term"] = term
 
@@ -116,15 +118,15 @@ def _build_response(
 def sync_detailed(
     *,
     client: AuthenticatedClient,
-    kind: str,
+    kind: list[str],
     term: str,
 ) -> Response[HTTPValidationError | Problem | Problem | list[RequestCandidateResponse]]:
     """Search Requestable
 
-     Search one allowed kind, or ``all`` allowed, set-up kinds.
+     Search one, several, or ``all`` allowed, set-up kinds.
 
     Args:
-        kind (str):
+        kind (list[str]):
         term (str):
 
     Raises:
@@ -150,15 +152,15 @@ def sync_detailed(
 def sync(
     *,
     client: AuthenticatedClient,
-    kind: str,
+    kind: list[str],
     term: str,
 ) -> HTTPValidationError | Problem | Problem | list[RequestCandidateResponse] | None:
     """Search Requestable
 
-     Search one allowed kind, or ``all`` allowed, set-up kinds.
+     Search one, several, or ``all`` allowed, set-up kinds.
 
     Args:
-        kind (str):
+        kind (list[str]):
         term (str):
 
     Raises:
@@ -179,15 +181,15 @@ def sync(
 async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
-    kind: str,
+    kind: list[str],
     term: str,
 ) -> Response[HTTPValidationError | Problem | Problem | list[RequestCandidateResponse]]:
     """Search Requestable
 
-     Search one allowed kind, or ``all`` allowed, set-up kinds.
+     Search one, several, or ``all`` allowed, set-up kinds.
 
     Args:
-        kind (str):
+        kind (list[str]):
         term (str):
 
     Raises:
@@ -211,15 +213,15 @@ async def asyncio_detailed(
 async def asyncio(
     *,
     client: AuthenticatedClient,
-    kind: str,
+    kind: list[str],
     term: str,
 ) -> HTTPValidationError | Problem | Problem | list[RequestCandidateResponse] | None:
     """Search Requestable
 
-     Search one allowed kind, or ``all`` allowed, set-up kinds.
+     Search one, several, or ``all`` allowed, set-up kinds.
 
     Args:
-        kind (str):
+        kind (list[str]):
         term (str):
 
     Raises:

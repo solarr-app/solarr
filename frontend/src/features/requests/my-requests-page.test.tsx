@@ -1,8 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
+import { noPageViews } from '../../api/queries'
 import { narrowDataQuery, wideLayoutQuery } from '../../design/use-media-query'
 import { expectNoAccessibilityViolations } from '../../test/axe'
 import { setMedia } from '../../test/media'
@@ -68,10 +70,13 @@ function feedPage(items: readonly unknown[], overrides: Wire = {}) {
 /** A host whose reads answer as told; what is left out is empty. A `Response` is sent as it is. */
 function stubHost(
   answers: Readonly<
-    Partial<Record<'all' | 'discover' | 'mine' | 'remaining' | 'search' | 'title', Answer>>
+    Partial<
+      Record<'all' | 'discover' | 'mine' | 'preferences' | 'remaining' | 'search' | 'title', Answer>
+    >
   >,
 ) {
   const calls: string[] = []
+  const patches: unknown[] = []
   const reads: Readonly<Record<string, readonly [Answer | undefined, unknown]>> = {
     '/api/v1/requests': [answers.all, []],
     '/api/v1/requests/discover': [answers.discover, feedPage([])],
@@ -84,6 +89,60 @@ function stubHost(
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
       calls.push(`${request.method} ${url.pathname}${url.search}`)
+      if (url.pathname === '/api/v1/session/preferences' && request.method === 'PATCH') {
+        const patch = (await request.clone().json()) as {
+          pages?: { requests?: { kinds?: string[] | null } }
+        }
+        patches.push(patch)
+        const body =
+          answers.preferences === undefined
+            ? {
+                display: {
+                  date_style: null,
+                  first_day_of_week: null,
+                  hour_cycle: null,
+                  long_date_style: null,
+                  relative_dates: null,
+                },
+                library: {
+                  default_layout: null,
+                  views: {
+                    list: { facts: null },
+                    poster: { facts: null, size: null },
+                    table: { columns: null },
+                  },
+                },
+                notices: { muted: [] },
+                pages: {
+                  add: { kinds: {} },
+                  blocklist: { page_size: null },
+                  calendar: { days: null, kind: null, monitored: null, view: null },
+                  cleanup: {
+                    direction: null,
+                    page_size: null,
+                    preset: null,
+                    sort: null,
+                    status: null,
+                  },
+                  history: { event: null, page_size: null },
+                  library: {
+                    cutoff_unmet: null,
+                    descending: null,
+                    kind: null,
+                    missing_only: null,
+                    monitored: null,
+                    sort: null,
+                  },
+                  queue: { page_size: null, state: null },
+                  requests: { kinds: patch.pages?.requests?.kinds ?? null },
+                  wanted: { cutoff_unmet: null, kind: null, missing_only: null, page_size: null },
+                },
+                shell: { start_page: null },
+                version: 1,
+              }
+            : await answers.preferences(url)
+        return body instanceof Response ? body.clone() : Response.json(body)
+      }
       const [answer, otherwise] = reads[url.pathname] ?? [
         answers.title,
         Response.json({ detail: 'no such title' }, { status: 404 }),
@@ -92,7 +151,11 @@ function stubHost(
       return body instanceof Response ? body.clone() : Response.json(body)
     }),
   )
-  return { calls, discovers: () => calls.filter((call) => call.includes('/requests/discover')) }
+  return {
+    calls,
+    discovers: () => calls.filter((call) => call.includes('/requests/discover')),
+    patches,
+  }
 }
 
 /** The address the page stands on, which its search writes. */
@@ -118,6 +181,10 @@ const cardTitles = (within_: HTMLElement) =>
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
 const showMine = async () =>
   userEvent.click(await screen.findByRole('tab', { name: /^My requests/ }))
+const openKindFilter = async (user: Pick<typeof userEvent, 'click'> = userEvent) => {
+  await user.click(await screen.findByRole('button', { name: /^Media type:/ }))
+  return screen.findByTestId('requests-kind-filter')
+}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -126,22 +193,35 @@ afterEach(() => {
   fireEvent(document, new Event('visibilitychange'))
 })
 
-test('offers allowed media types only, with what is left of each, or of the one chosen', async () => {
+test('offers allowed media types only, with what is left of each, or of those chosen', async () => {
   stubHost({ remaining: () => [movies, series, audiobooks] })
   open()
 
-  expect(await screen.findByRole('radio', { name: 'All' })).toBeChecked()
-  expect(screen.getByRole('radio', { name: 'Movies' })).toBeInTheDocument()
-  expect(screen.getByRole('radio', { name: 'Audiobooks' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
+  const popover = await openKindFilter()
+  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  expect(within(popover).getByRole('button', { name: 'All' })).toBeDisabled()
   const quota = screen.getByTestId('requests-quota')
   expect(quota).toHaveTextContent('3 of 5 movies left this week')
   expect(quota).toHaveTextContent('1 of 3 seasons left this week')
   expect(quota).toHaveTextContent('Movies 3/5')
   expect(quota).toHaveTextContent('TV 1/3')
 
-  await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
   expect(screen.getByTestId('requests-quota').textContent).toBe('1 of 3 seasons left this week')
   await waitFor(() => expect(address()).toBe('?kind=series'))
+
+  // Adding Movies selects both Movies and TV while excluding Audiobooks.
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie,series'))
+  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  expect(within(popover).getByRole('button', { name: 'All' })).toBeEnabled()
+  expect(screen.getByTestId('requests-quota')).toHaveTextContent('Movies 3/5')
+  expect(screen.getByTestId('requests-quota')).toHaveTextContent('TV 1/3')
+  expect(screen.getByTestId('requests-quota')).not.toHaveTextContent('Audiobooks')
 })
 
 test('a media type without a limit is still in the summary of all', async () => {
@@ -157,7 +237,7 @@ test('a single allowed media type needs no switch, and no limit is said in words
   open()
 
   expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
-  expect(screen.queryByRole('radio', { name: 'All' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Media type:/ })).not.toBeInTheDocument()
   await waitFor(() => expect(host.discovers()[0]).toContain('kind=audiobook'))
 })
 
@@ -250,9 +330,11 @@ test('a media type not set up shows the fixed message in place of its search and
   expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
   expect(host.discovers()).toEqual([])
 
-  await userEvent.click(screen.getByRole('radio', { name: 'TV' }))
+  const popover = await openKindFilter()
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
+  await userEvent.keyboard('{Escape}')
   expect(await screen.findByRole('searchbox')).toBeInTheDocument()
-  await waitFor(() => expect(host.discovers()[0]).toContain('kind=series'))
+  await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
 })
 
 test('with nothing set up, All says so once and asks for no feed', async () => {
@@ -589,7 +671,7 @@ test('an unavailable metadata source shows a fixed message and leaves the feed u
   ).toBeInTheDocument()
   expect(screen.queryByText(/secret tmdb/i)).not.toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
   expect(cardTitles(await grid())).toEqual(['In The Feed'])
 })
 
@@ -661,7 +743,7 @@ test('the address holds the whole view, and each change keeps the rest of it', a
 
   const results = await screen.findByTestId('request-search-results')
   expect(cardTitles(results)).toEqual(['Found tide'])
-  expect(screen.getByRole('radio', { name: 'TV' })).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Media type: TV' })).toBeInTheDocument()
   expect(screen.getByRole('checkbox', { name: 'Hide available' })).toBeChecked()
   const field = screen.getByRole('searchbox')
   expect(field).toHaveValue('tide')
@@ -678,15 +760,19 @@ test('the address holds the whole view, and each change keeps the rest of it', a
     expect(address()).toBe('?kind=series&feed=popular&hideAvailable=true&query=coast'),
   )
 
-  // Another media type asks the same of it.
-  await user.click(screen.getByRole('radio', { name: 'Movies' }))
+  // Adding the other allowed kind selects all; clicking Movies then narrows to Movies alone.
+  const popover = await openKindFilter(user)
+  await user.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
+  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true&query=coast'))
+  await user.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
   await waitFor(() =>
-    expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true&query=coast'),
+    expect(address()).toBe('?feed=popular&hideAvailable=true&query=coast&kind=movie'),
   )
-  await user.click(screen.getByRole('button', { name: 'Back to discovery' }))
-  await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true'))
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'Clear search' }))
+  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true&kind=movie'))
   await user.click(await screen.findByRole('radio', { name: 'Coming soon' }))
-  await waitFor(() => expect(address()).toBe('?kind=movie&feed=upcoming&hideAvailable=true'))
+  await waitFor(() => expect(address()).toBe('?feed=upcoming&hideAvailable=true&kind=movie'))
 })
 
 test.each(['/requests?kind=podcast', '/requests?kind=audiobook'])(
@@ -694,19 +780,19 @@ test.each(['/requests?kind=podcast', '/requests?kind=audiobook'])(
   async (path) => {
     const host = stubHost({ remaining: () => [movies, series] })
     open(path)
-    expect(await screen.findByRole('radio', { name: 'All' })).toBeChecked()
+    expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
     await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
   },
 )
 
-test('Back to discovery puts the focus into the search field', async () => {
+test('clearing search puts the focus into the search field', async () => {
   stubHost({ search: () => [candidate('Dune')] })
   const user = userEvent.setup()
   open()
   const field = await screen.findByRole('searchbox')
   await user.type(field, 'dune{Enter}')
-  const back = await screen.findByRole('button', { name: 'Back to discovery' })
-  back.focus()
+  const clear = await screen.findByRole('button', { name: 'Clear search' })
+  clear.focus()
   await user.keyboard('{Enter}')
 
   await waitFor(() => expect(field).toHaveFocus())
@@ -737,7 +823,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   const filters = screen.getByRole('button', { name: 'Filters Movies' })
   await userEvent.click(filters)
   const sheet = await screen.findByRole('dialog', { name: 'Filters' })
-  await userEvent.click(within(sheet).getByRole('radio', { name: 'All' }))
+  await userEvent.click(within(sheet).getByRole('button', { name: 'All' }))
   await waitFor(() => expect(address()).toBe('?feed=popular'))
   await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Hide available' }))
   await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true'))
@@ -827,7 +913,7 @@ test('on a phone a search takes the place of the feeds', async () => {
   expect(screen.queryByRole('tablist', { name: 'Feed' })).not.toBeInTheDocument()
   expect(field).toHaveValue('dune')
 
-  await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Discover' })).toHaveFocus())
   expect(await screen.findByRole('tab', { name: 'Popular' })).toHaveAttribute(
     'aria-selected',
@@ -899,4 +985,159 @@ test('an admin sees discovery and toggles everyone’s requests without polling 
   expect(table).toHaveTextContent('mia')
   expect(table).toHaveTextContent('Dune (2021)')
   expect(host.calls.filter((call) => call.includes('/requests/mine'))).toEqual([])
+})
+
+test('selecting multiple media kinds queries them together and saves the preference to the account', async () => {
+  const host = stubHost({
+    discover: () => feedPage([candidate('Arrival')]),
+    remaining: () => [movies, series, audiobooks],
+  })
+  renderApp(
+    <>
+      <MyRequestsPage />
+      <Address />
+    </>,
+    {
+      initialPath: '/requests',
+      session: {
+        ...sessionFor('requester'),
+        preferences: { libraryLayout: null, pages: noPageViews },
+      },
+    },
+  )
+
+  const popover = await openKindFilter()
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie'))
+
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie,series'))
+  await waitFor(() =>
+    expect(host.discovers().some((call) => call.includes('kind=movie&kind=series'))).toBe(true),
+  )
+  await waitFor(() =>
+    expect(host.patches).toContainEqual({ pages: { requests: { kinds: ['movie', 'series'] } } }),
+  )
+
+  // Selecting All resets the saved preference to null.
+  await userEvent.click(within(popover).getByRole('button', { name: 'All' }))
+  await waitFor(() => expect(address()).toBe(''))
+  await waitFor(() => expect(host.patches).toContainEqual({ pages: { requests: { kinds: null } } }))
+})
+
+test('remembered media kinds reopen on /requests unless the URL asks for another selection', async () => {
+  const host = stubHost({
+    discover: () => feedPage([candidate('Arrival')]),
+    remaining: () => [movies, series, audiobooks],
+  })
+  const rememberedSession = {
+    ...sessionFor('requester'),
+    preferences: {
+      libraryLayout: null,
+      pages: { ...noPageViews, requests: { kinds: ['movie', 'series'] } },
+    },
+  }
+  const first = renderApp(
+    <>
+      <MyRequestsPage />
+      <Address />
+    </>,
+    { initialPath: '/requests', session: rememberedSession },
+  )
+
+  expect(await screen.findByRole('button', { name: 'Media type: Movies, TV' })).toBeInTheDocument()
+  const popover = await openKindFilter()
+  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  await waitFor(() =>
+    expect(host.discovers().some((call) => call.includes('kind=movie&kind=series'))).toBe(true),
+  )
+  expect(host.patches).toEqual([])
+  first.unmount()
+
+  // An explicit ?kind=all link overrides the remembered preference without overwriting it.
+  renderApp(
+    <>
+      <MyRequestsPage />
+      <Address />
+    </>,
+    { initialPath: '/requests?kind=all', session: rememberedSession },
+  )
+  expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
+  expect(host.patches).toEqual([])
+})
+
+test('my requests tab filters by multiple media kinds at once', async () => {
+  stubHost({
+    mine: () => [
+      ownRequestWire({ id: 1, kind: 'movie', title: 'Dune: Part Two' }),
+      ownRequestWire({ id: 2, kind: 'series', title: 'Severance', value: '371980' }),
+      ownRequestWire({ id: 3, kind: 'audiobook', title: 'Project Hail Mary', value: 'B08G9PRS1K' }),
+    ],
+    remaining: () => [movies, series, audiobooks],
+  })
+  open('/requests?tab=requests')
+
+  const list = await screen.findByTestId('my-requests-list')
+  expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+
+  const popover = await openKindFilter()
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
+  const filtered = screen.getByTestId('my-requests-list')
+  expect(filtered).toHaveTextContent('Dune: Part Two')
+  expect(filtered).toHaveTextContent('Severance')
+  expect(filtered).not.toHaveTextContent('Project Hail Mary')
+})
+
+test('revoking an allowed kind while Discover is open refetches without serving stale titles', async () => {
+  let allowed = [movies, series, audiobooks]
+  let invalidate: (() => Promise<void>) | undefined
+  function Probe() {
+    const client = useQueryClient()
+    invalidate = () => client.invalidateQueries({ queryKey: ['requests', 'remaining'] })
+    return null
+  }
+  stubHost({
+    discover: () =>
+      allowed.length === 3
+        ? feedPage([candidate('Arrival'), candidate('Project Hail Mary', { kind: 'audiobook' })])
+        : feedPage([candidate('Arrival')]),
+    remaining: () => allowed,
+  })
+  renderApp(
+    <>
+      <MyRequestsPage />
+      <Probe />
+    </>,
+    { initialPath: '/requests', session: sessionFor('requester') },
+  )
+
+  expect(cardTitles(await grid())).toEqual(['Arrival', 'Project Hail Mary'])
+
+  allowed = [movies, series]
+  await act(async () => {
+    await invalidate?.()
+  })
+
+  await waitFor(() => expect(cardTitles(screen.getByTestId('discovery-grid'))).toEqual(['Arrival']))
+})
+
+test('on a phone, selecting an unconfigured kind inside Filters keeps the sheet open', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  stubHost({
+    discover: () => feedPage([candidate('Severance', { kind: 'series' })]),
+    remaining: () => [{ ...movies, set_up: false }, series],
+  })
+  open('/requests')
+
+  const filters = await screen.findByRole('button', { name: 'Filters All' })
+  await userEvent.click(filters)
+  const sheet = await screen.findByRole('dialog', { name: 'Filters' })
+
+  await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Movies' }))
+  await waitFor(() => expect(address()).toBe('?kind=movie'))
+  expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument()
+  expect(screen.getByText('Movie requests are not set up yet. Ask your admin.')).toBeInTheDocument()
 })

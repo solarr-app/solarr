@@ -60,6 +60,7 @@ NO_PAGES: dict[str, Any] = {
         "page_size": None,
     },
     "add": {"kinds": {}},
+    "requests": {"kinds": None},
 }
 NO_SHELL: dict[str, Any] = {"start_page": None}
 NO_DISPLAY: dict[str, Any] = {
@@ -315,6 +316,7 @@ def test_the_document_is_stored_versioned_with_known_keys_only(
         '"history":{"event":null,"page_size":null},"library":{"cutoff_unmet":null,'
         '"descending":null,"kind":null,"missing_only":null,"monitored":null,"sort":null},'
         '"queue":{"page_size":null,"state":null},'
+        '"requests":{"kinds":null},'
         '"wanted":{"cutoff_unmet":null,"kind":null,"missing_only":null,"page_size":null}},'
         '"shell":{"start_page":null},"version":1}'
     )
@@ -673,3 +675,38 @@ def test_date_and_time_display_is_saved_and_read_tolerantly(client: TestClient) 
     ):
         answer = client.patch(PATH, headers=admin, json=refused)
         assert answer.status_code == 422, (refused, answer.text)
+
+
+def test_requests_page_remembers_selected_media_kinds(
+    client: TestClient, stored: tuple[InterfacePreferenceService, Path]
+) -> None:
+    """Multiple chosen media kinds on Requests are saved, cleared and read tolerantly."""
+
+    admin = _sign_in(client, "admin")
+    saved = client.patch(
+        PATH, headers=admin, json={"pages": {"requests": {"kinds": ["movie", "series"]}}}
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["pages"]["requests"] == {"kinds": ["movie", "series"]}
+    assert client.get(PATH, headers=admin).json()["pages"]["requests"] == {
+        "kinds": ["movie", "series"]
+    }
+
+    for refused in (
+        {"pages": {"requests": {"kinds": []}}},
+        {"pages": {"requests": {"kinds": ["movie", "movie"]}}},
+        {"pages": {"requests": {"kinds": ["Not A Word"]}}},
+    ):
+        answer = client.patch(PATH, headers=admin, json=refused)
+        assert answer.status_code == 422, (refused, answer.text)
+
+    cleared = client.patch(PATH, headers=admin, json={"pages": {"requests": {"kinds": None}}})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["pages"]["requests"] == {"kinds": None}
+
+    service, database = stored
+    _write_raw(
+        database,
+        '{"version": 1, "pages": {"requests": {"kinds": ["movie", "Not A Word", "movie", 123, "series"]}}}',
+    )
+    assert service.get(7).pages.requests.kinds == ("movie", "series")
