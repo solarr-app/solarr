@@ -58,6 +58,7 @@ def own_request_fields(
         "files": state.files,
         "items": state.items,
         "expected": state.expected,
+        "progress": state.progress,
         "overview": "" if metadata is None else metadata.overview,
         "has_poster": metadata is not None and bool(poster_url_of(metadata)),
     }

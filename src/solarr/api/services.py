@@ -327,6 +327,10 @@ def _build_media_types(
                         numbering.value: partial(library_writes.prepare_series, numbering=numbering)
                         for numbering in SeriesNumbering
                     },
+                    quick_add=partial(
+                        library_writes.add_series, fetch_mappings=lambda _tvdb_id: None
+                    ),
+                    after_quick_add=library_writes.populate_scene_numbers,
                     monitoring_choices={
                         choice.value: partial(episode_monitoring, choice)
                         for choice in EpisodeChoice
@@ -1017,6 +1021,7 @@ def build_services(
         import_journal,
         acquisitions.live,
         search_operations.list_active,
+        download_progress=stalls.progress,
     )
     request_browser = RequestBrowser(
         accounts,

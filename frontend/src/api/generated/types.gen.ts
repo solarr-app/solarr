@@ -3449,6 +3449,10 @@ export type ListedRequestResponse = {
      */
     part_label: string | null;
     /**
+     * Progress
+     */
+    progress?: number | null;
+    /**
      * Requested At
      */
     requested_at: string;
@@ -4563,6 +4567,10 @@ export type OwnRequestResponse = {
      * Part Label
      */
     part_label: string | null;
+    /**
+     * Progress
+     */
+    progress?: number | null;
     /**
      * Requested At
      */

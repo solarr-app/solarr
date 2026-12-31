@@ -146,6 +146,12 @@ class StallClock:
         with self._lock:
             return self._entries.get(acquisition_id)
 
+    def progress(self, acquisition_id: str) -> float | None:
+        """Last observed transfer progress (0..1) for ``acquisition_id``, or None."""
+
+        entry = self.entry(acquisition_id)
+        return None if entry is None else entry.progress
+
     def stalled_for(self, acquisition_id: str) -> float | None:
         """Seconds since the transfer last progressed; None when never observed."""
 

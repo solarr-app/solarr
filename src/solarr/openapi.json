@@ -5855,6 +5855,17 @@
             ],
             "title": "Part Label"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
           "requested_at": {
             "format": "date-time",
             "title": "Requested At",
@@ -7671,6 +7682,17 @@
               }
             ],
             "title": "Part Label"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
           },
           "requested_at": {
             "format": "date-time",

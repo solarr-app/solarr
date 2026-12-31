@@ -40,6 +40,7 @@ class ListedRequestResponse:
         username (str):
         value (str):
         year (int | None):
+        progress (float | None | Unset):
     """
 
     expected: datetime.date | None
@@ -61,6 +62,7 @@ class ListedRequestResponse:
     username: str
     value: str
     year: int | None
+    progress: float | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -111,6 +113,12 @@ class ListedRequestResponse:
         year: int | None
         year = self.year
 
+        progress: float | None | Unset
+        if isinstance(self.progress, Unset):
+            progress = UNSET
+        else:
+            progress = self.progress
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -136,6 +144,8 @@ class ListedRequestResponse:
                 "year": year,
             }
         )
+        if progress is not UNSET:
+            field_dict["progress"] = progress
 
         return field_dict
 
@@ -219,6 +229,15 @@ class ListedRequestResponse:
 
         year = _parse_year(d.pop("year"))
 
+        def _parse_progress(data: object) -> float | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(float | None | Unset, data)
+
+        progress = _parse_progress(d.pop("progress", UNSET))
+
         listed_request_response = cls(
             expected=expected,
             files=files,
@@ -239,6 +258,7 @@ class ListedRequestResponse:
             username=username,
             value=value,
             year=year,
+            progress=progress,
         )
 
         listed_request_response.additional_properties = d

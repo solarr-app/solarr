@@ -1511,6 +1511,8 @@ export type OwnRequest = {
   files: number
   items: number
   expected: string | null
+  /** Transfer progress (0..1) while downloading, when observed; null otherwise. */
+  progress: number | null
   /** Blank once the title was removed. */
   overview: string
   hasPoster: boolean
@@ -1670,6 +1672,7 @@ export function toOwnRequest(row: OwnRequestResponse): OwnRequest {
     overview: row.overview,
     part: row.part,
     partLabel: row.part_label,
+    progress: row.progress ?? null,
     requestedAt: row.requested_at,
     soFar: row.so_far,
     status: row.status,

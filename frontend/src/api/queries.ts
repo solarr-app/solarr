@@ -1221,6 +1221,13 @@ export const directoriesQuery = (path: string | undefined) =>
 /** Requesters poll their own pages every 15 seconds while the tab is visible. */
 export const REQUESTER_POLL_MS = 15_000
 
+/** Poll faster while a request is actively searching or downloading. */
+export const REQUESTER_ACTIVE_POLL_MS = 5_000
+
+function hasActiveRequest(rows: readonly Pick<OwnRequest, 'status'>[] | undefined): boolean {
+  return rows?.some((row) => row.status === 'searching' || row.status === 'downloading') ?? false
+}
+
 /** Read again on each visit, and every so often while it is shown. */
 const polled = { refetchInterval: REQUESTER_POLL_MS, staleTime: 0 } as const
 
@@ -1230,7 +1237,9 @@ export const myRequestsQuery = () =>
     queryKey: ['requests', 'mine'] as const,
     queryFn: async (): Promise<readonly OwnRequest[]> =>
       (await listMyRequests(reading())).data.map(toOwnRequest),
-    ...polled,
+    refetchInterval: (query) =>
+      hasActiveRequest(query.state.data) ? REQUESTER_ACTIVE_POLL_MS : REQUESTER_POLL_MS,
+    staleTime: 0,
   })
 
 /** Which media types the signed-in Requester may request, and how many are left. */
@@ -1315,8 +1324,10 @@ export const requestableTitleQuery = (kind: string, namespace: string, value: st
       toRequestableTitle(
         (await readRequestableTitle({ ...reading(), path: { kind, namespace, value } })).data,
       ),
+    refetchInterval: (query) =>
+      hasActiveRequest(query.state.data?.requests) ? REQUESTER_ACTIVE_POLL_MS : REQUESTER_POLL_MS,
     retry: false,
-    ...polled,
+    staleTime: 0,
   })
 
 /** The dates of the signed-in Requester's requests inside an inclusive window. */

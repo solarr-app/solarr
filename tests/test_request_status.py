@@ -620,3 +620,70 @@ def test_a_title_that_cannot_be_marked_is_left_out(
 
     assert set(holdings) == {(book, None)}
     assert _service(host).holdings({}) == {}
+
+
+def test_downloading_request_exposes_observed_progress(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (film_req,) = _requested(host, a_film())
+    show = a_show()
+    (season_req,) = _requested(host, show, 1)
+
+    film_target = _target(film_req)
+    film_items = host.items(film_target)
+    film_acq = AcquisitionStore(host.engine).add(
+        AcquisitionRecord(
+            "",
+            film_target,
+            (film_items["Film 78"],),
+            AcquisitionState.GRABBED,
+            "Film 78",
+            "",
+        ),
+        None,
+    )
+
+    show_target = _target(season_req)
+    show_items = host.items(show_target)
+    ep1_acq = AcquisitionStore(host.engine).add(
+        AcquisitionRecord(
+            "",
+            show_target,
+            (show_items["S01E01"],),
+            AcquisitionState.GRABBED,
+            "S01E01",
+            "",
+        ),
+        None,
+    )
+    ep2_acq = AcquisitionStore(host.engine).add(
+        AcquisitionRecord(
+            "",
+            show_target,
+            (show_items["S01E02"],),
+            AcquisitionState.GRABBED,
+            "S01E02",
+            "",
+        ),
+        None,
+    )
+
+    progress_by_id: dict[str, float | None] = {
+        film_acq.id: 0.42,
+        ep1_acq.id: 0.40,
+        ep2_acq.id: 0.80,
+    }
+    service = _service(host)
+    monkeypatch.setattr(service, "_download_progress", progress_by_id.get)
+
+    states = service.of([film_req, season_req])
+    assert states[film_req.id].status == "downloading"
+    assert states[film_req.id].progress == pytest.approx(0.42)
+    assert states[season_req.id].status == "downloading"
+    assert states[season_req.id].progress == pytest.approx(0.60)
+
+    # Unobserved downloads leave progress as None rather than guessing 0%.
+    progress_by_id.clear()
+    unobserved = service.of([film_req])
+    assert unobserved[film_req.id].status == "downloading"
+    assert unobserved[film_req.id].progress is None

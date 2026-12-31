@@ -115,6 +115,11 @@ class KindBinding:
     #: ``prepare`` for each way its module can number a new target (ADR-0098),
     #: keyed by word; absent for a kind with no such choice.
     numbering_prepares: Mapping[str, Callable[[MetadataResult], MetadataAdd]] | None = None
+    #: ``add`` without blocking on auxiliary network enrichment (e.g. TheXEM),
+    #: for callers like requests that need an immediate commit.
+    quick_add: MetadataAdd | None = None
+    #: Background enrichment to run after a new target is created via ``quick_add``.
+    after_quick_add: Callable[[LibraryTarget], object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +161,8 @@ class ResolvedTitle:
     metadata: MetadataResult
     #: Everything it needs from the network is already bound.
     add: MetadataAdd
+    #: Optional enrichment to run in the background when this title is newly created.
+    after_add: Callable[[LibraryTarget], object] | None = None
 
 
 class FolderTaken(ValueError):
@@ -331,23 +338,35 @@ class DiscoveryService:
         *,
         answers: AnswerCache | None = None,
         numbering: str | None = None,
+        defer_prepare: bool = False,
     ) -> ResolvedTitle:
         """Look a title up and fetch all its add needs; nothing is written.
 
         Without a ``numbering`` the kind's own proposal from metadata applies.
         ``answers`` is as for ``MetadataProviderService.resolve_with_provider``.
+        When ``defer_prepare`` is true, auxiliary network enrichment (such as
+        scene numbering) is skipped in favor of ``quick_add`` + ``after_quick_add``.
         """
 
         binding = self._binding(kind)
         self._require_enabled(binding.owner)
-        prepare = self._prepare(binding, kind, numbering)
+        prepare = (
+            None
+            if (defer_prepare and numbering is None)
+            else self._prepare(binding, kind, numbering)
+        )
         provider_key, metadata = self._providers.resolve_with_provider(
             MetadataLookup(MetadataKind(kind), identifier), answers=answers
         )
         if metadata is None:
             raise LookupError(f"no {kind} was found for {identifier.namespace}:{identifier.value}")
-        add = binding.add if prepare is None else prepare(metadata)
-        return ResolvedTitle(kind, binding.owner, provider_key, metadata, add)
+        if defer_prepare and numbering is None:
+            add = binding.quick_add or binding.add
+            after_add = binding.after_quick_add
+        else:
+            add = binding.add if prepare is None else prepare(metadata)
+            after_add = None
+        return ResolvedTitle(kind, binding.owner, provider_key, metadata, add, after_add=after_add)
 
     def place(
         self,
