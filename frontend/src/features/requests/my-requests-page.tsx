@@ -1,12 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 
-import {
-  allRequestsQuery,
-  myRequestsQuery,
-  remainingRequestsQuery,
-  searchRequestableQuery,
-} from '../../api/queries'
+import { remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
 import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
 import {
   narrowDataQuery,
@@ -17,8 +12,9 @@ import {
 import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { pageScrollSelector } from '../../shell/app-shell'
+import { useStatePageTitle } from '../../shell/page-title'
 import { usePermission } from '../../shell/permissions'
-import { Button, EmptyState, ErrorState, Panel, PendingSkeleton, RadioGroup, Tabs } from '../../ui'
+import { Button, EmptyState, ErrorState, Panel, PendingSkeleton, RadioGroup } from '../../ui'
 import { ReadState } from '../read-state'
 import { AllRequests } from './all-requests-page'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
@@ -46,12 +42,14 @@ import { type RequestsView, useRequestsView } from './use-requests-view'
  */
 export function MyRequestsPage() {
   const t = useTranslate()
+  useStatePageTitle(null, { inPage: true })
   const remaining = useQuery(remainingRequestsQuery())
   const allowed = remaining.data
   const isDiscovering = allowed === undefined ? remaining.isPending : allowed.length > 0
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <h1 className="sr-only">{t('page.requests.title')}</h1>
       <ReadState
         data={allowed}
         describe={(error) => loadFailure(t, error)}
@@ -99,16 +97,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const isWide = useMediaQuery(wideLayoutQuery)
   // Beside the sidebar there is room for the heading, the search and the rest in one line.
   const isOneLine = !useMediaQuery(wideDataQuery)
-  const mine = useQuery({ ...myRequestsQuery(), enabled: !isAdminView })
-  const everyone = useQuery({ ...allRequestsQuery(), enabled: isAdminView })
-  const requestsCount = isAdminView ? everyone.data?.length : mine.data?.length
-  const requestsTitle = isAdminView ? t('requests.all.title') : t('requests.list.title')
-  const requestsTabLabel =
-    requestsCount === undefined
-      ? requestsTitle
-      : t(isAdminView ? 'requests.all.button' : 'requests.mine.button', {
-          count: requestsCount,
-        })
   const page = useRef<HTMLDivElement>(null)
   const searchForm = useRef<HTMLFormElement>(null)
   const { hold } = useHeldPlace()
@@ -148,10 +136,13 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   }
   const clearSearch = () => {
     // On a phone, focusing the search field after clearing would bring the keyboard up over the feed.
-    const back = isNarrow
-      ? page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-      : searchForm.current?.querySelector('input')
-    back?.focus()
+    if (isNarrow) {
+      requestAnimationFrame(() => {
+        page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+      })
+      return
+    }
+    searchForm.current?.querySelector('input')?.focus()
   }
 
   const listed = isSearching ? (
@@ -254,23 +245,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4" ref={page}>
-      <Tabs
-        items={[
-          { id: 'discover', label: t('requests.discover.title') },
-          { id: 'requests', label: requestsTabLabel },
-        ]}
-        label={t('requests.tabs.label')}
-        onSelect={(tab) =>
-          view.show(
-            { tab: tab === 'discover' ? undefined : (tab as 'requests') },
-            { replace: false },
-          )
-        }
-        selectedId={view.tab}
-        variant="underline"
-      >
-        {onDiscoverTab ? discoverContent : requestsContent}
-      </Tabs>
+      {onDiscoverTab ? discoverContent : requestsContent}
       <TrailerModal
         isOpen={trailer !== null}
         onClose={() => setTrailer(null)}
@@ -410,7 +385,11 @@ function useHeldPlace(): { hold: (element: Element | null) => void } {
     held.current = null
     if (place === null || !place.element.isConnected) return
     const moved = place.element.getBoundingClientRect().top - place.top
-    if (moved !== 0) place.element.closest(pageScrollSelector)?.scrollBy({ top: moved })
+    if (moved !== 0) {
+      const scroller = place.element.closest(pageScrollSelector)
+      if (scroller !== null) scroller.scrollBy({ top: moved })
+      else globalThis.scrollBy({ top: moved })
+    }
   })
   return {
     hold: (element) => {

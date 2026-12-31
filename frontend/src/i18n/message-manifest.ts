@@ -742,6 +742,18 @@ export const messageDescriptors = {
     id: 'shell.navigationLandmark',
     message: 'Sections',
   }),
+  'shell.requests.admin': defineMessage({
+    id: 'shell.requests.admin',
+    message: 'Admin',
+  }),
+  'shell.requests.backToAdmin': defineMessage({
+    id: 'shell.requests.backToAdmin',
+    message: 'Back to Admin',
+  }),
+  'shell.requests.tag': defineMessage({
+    id: 'shell.requests.tag',
+    message: 'Requests',
+  }),
   'shell.skipToContent': defineMessage({
     id: 'shell.skipToContent',
     message: 'Skip to content',

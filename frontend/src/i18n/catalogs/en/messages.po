@@ -1820,6 +1820,11 @@ msgstr "Adding…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "shell.requests.admin"
+msgstr "Admin"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "role.admin"
 msgstr "Admin"
 
@@ -2482,6 +2487,11 @@ msgstr "Back"
 #: src/i18n/message-manifest.ts
 msgid "providers.back"
 msgstr "Back"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "shell.requests.backToAdmin"
+msgstr "Back to Admin"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8477,6 +8487,11 @@ msgstr "Requester"
 #: src/i18n/message-manifest.ts
 msgid "requests.job.submitting"
 msgstr "Requesting {title}…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "shell.requests.tag"
+msgstr "Requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

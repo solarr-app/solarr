@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { noPageViews } from '../../api/queries'
 import { narrowDataQuery, wideLayoutQuery } from '../../design/use-media-query'
+import { RequestsShell } from '../../shell/requests-shell'
 import { expectNoAccessibilityViolations } from '../../test/axe'
 import { setMedia } from '../../test/media'
 import { renderApp, sessionFor } from '../../test/render'
@@ -174,13 +175,30 @@ function open(initialPath = '/requests', role: 'admin' | 'requester' = 'requeste
   )
 }
 
+function openInShell(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
+  const session = sessionFor(role)
+  return renderApp(
+    <>
+      <RequestsShell
+        account={session.user}
+        headingInPage
+        isRequester={role === 'requester'}
+        requestsEnabled
+        title="Requests"
+      >
+        <MyRequestsPage />
+      </RequestsShell>
+      <Address />
+    </>,
+    { initialPath, session },
+  )
+}
+
 const grid = () => screen.findByTestId('discovery-grid')
 const cardTitles = (within_: HTMLElement) =>
   within(within_)
     .queryAllByRole('button')
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
-const showMine = async () =>
-  userEvent.click(await screen.findByRole('tab', { name: /^My requests/ }))
 const openKindFilter = async (user: Pick<typeof userEvent, 'click'> = userEvent) => {
   await user.click(await screen.findByRole('button', { name: /^Media type:/ }))
   return screen.findByTestId('requests-kind-filter')
@@ -260,11 +278,13 @@ test('my requests open from their button, with every status, and close again', a
       }),
     ],
   })
-  open()
+  setMedia({ [wideLayoutQuery]: true })
+  openInShell()
 
-  const tab = await screen.findByRole('tab', { name: 'My requests · 2' })
+  const requestsLink = await screen.findByRole('link', { name: /My requests.*2/i })
+  expect(screen.queryByRole('tablist', { name: 'Requests views' })).not.toBeInTheDocument()
   expect(screen.queryByText('Dune: Part Two (2024)')).not.toBeInTheDocument()
-  await userEvent.click(tab)
+  await userEvent.click(requestsLink)
   await waitFor(() => expect(address()).toBe('?tab=requests'))
 
   const table = await screen.findByTestId('my-requests-list')
@@ -288,7 +308,7 @@ test('my requests open from their button, with every status, and close again', a
     within(screen.getByTestId('my-requests-list')).queryByText('Dune: Part Two (2024)'),
   ).not.toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('tab', { name: 'Discover' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
   await waitFor(() => expect(address()).toBe(''))
   expect(screen.queryByTestId('my-requests-list')).not.toBeInTheDocument()
 })
@@ -679,7 +699,7 @@ test('polls every 15 seconds while visible and does not poll in a hidden tab', a
   vi.useFakeTimers()
   const host = stubHost({ mine: () => [ownRequestWire()] })
   const reads = () => host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
-  open()
+  openInShell()
   await act(() => vi.advanceTimersByTimeAsync(100))
   expect(reads()).toBe(1)
 
@@ -806,7 +826,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
     mine: () => [ownRequestWire()],
     remaining: () => [movies, series],
   })
-  open('/requests?kind=movie')
+  openInShell('/requests?kind=movie')
 
   const open_ = await screen.findByRole('tabpanel', { name: 'Trending' })
   expect(await within(open_).findByRole('button', { name: /From trending/ })).toBeVisible()
@@ -832,8 +852,10 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   await waitFor(() => expect(sheet).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Filters All 1 active' })).toBeInTheDocument()
 
-  // My requests opens in its own tab, without the discovery bar.
-  await showMine()
+  // My requests opens from the mobile drawer, without the discovery bar.
+  await userEvent.click(screen.getByRole('button', { name: 'Sections' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Sections' })
+  await userEvent.click(within(drawer).getByRole('link', { name: /^My requests/ }))
   const table = await screen.findByTestId('my-requests-list')
   expect(within(table).getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
   expect(screen.queryByTestId('discovery-bar')).not.toBeInTheDocument()
@@ -914,11 +936,9 @@ test('on a phone a search takes the place of the feeds', async () => {
   expect(field).toHaveValue('dune')
 
   await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
-  await waitFor(() => expect(screen.getByRole('tab', { name: 'Discover' })).toHaveFocus())
-  expect(await screen.findByRole('tab', { name: 'Popular' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  const popular = await screen.findByRole('tab', { name: 'Popular' })
+  expect(popular).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(popular).toHaveFocus())
   await expectNoAccessibilityViolations(document.body)
 })
 
@@ -975,11 +995,12 @@ test('an admin sees discovery and toggles everyone’s requests without polling 
     discover: () => feedPage([candidate('Arrival')]),
     remaining: () => [{ kind: 'movie', left: null, set_up: true, weekly_limit: null }],
   })
-  open('/requests', 'admin')
+  setMedia({ [wideLayoutQuery]: true })
+  openInShell('/requests', 'admin')
 
   expect(cardTitles(await grid())).toEqual(['Arrival'])
-  const tab = await screen.findByRole('tab', { name: 'All requests · 1' })
-  await userEvent.click(tab)
+  const requestsLink = await screen.findByRole('link', { name: /^Requests.*1/i })
+  await userEvent.click(requestsLink)
 
   const table = await screen.findByTestId('all-requests-list')
   expect(table).toHaveTextContent('mia')
