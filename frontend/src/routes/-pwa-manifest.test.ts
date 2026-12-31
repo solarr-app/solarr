@@ -95,7 +95,7 @@ test('the root document head emits manifest, apple-touch-icon, and mobile PWA me
   const head = await Route.options.head?.({} as never)
   expect(head?.links).toEqual(
     expect.arrayContaining([
-      { href: '/manifest.webmanifest', rel: 'manifest' },
+      { crossOrigin: 'use-credentials', href: '/manifest.webmanifest', rel: 'manifest' },
       { href: '/apple-touch-icon.png', rel: 'apple-touch-icon', sizes: '180x180' },
     ]),
   )

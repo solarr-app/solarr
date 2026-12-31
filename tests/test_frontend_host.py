@@ -37,7 +37,12 @@ def test_frontend_serves_the_shell_history_routes_and_immutable_assets(tmp_path:
     assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
-def test_frontend_serves_web_manifest_with_manifest_mime_type_and_no_cache(tmp_path: Path) -> None:
+def test_frontend_serves_web_manifest_with_manifest_mime_type_and_no_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import mimetypes
+
+    monkeypatch.delitem(mimetypes.types_map, ".webmanifest", raising=False)
     root = _frontend(tmp_path / "frontend")
     (root / "manifest.webmanifest").write_text('{"name":"Solarr"}', encoding="utf-8")
     app = create_app(tmp_path / "library.db", "api-secret", frontend_root=root)

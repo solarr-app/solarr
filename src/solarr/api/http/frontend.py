@@ -12,9 +12,6 @@ from solarr.api.http.compression import PrecompressedFiles
 from solarr.api.http.frontend_cache import FrontendCachePolicy
 from solarr.reserved_paths import everything_under
 
-# Minimal container images may omit `.webmanifest` from `/etc/mime.types`.
-mimetypes.add_type("application/manifest+json", ".webmanifest", strict=False)
-
 
 def default_frontend_root() -> Path:
     """Where the packaged web client sits relative to this package."""
@@ -28,6 +25,11 @@ def _missing_asset(_request: Request) -> Response:
 
 def install_frontend(app: FastAPI, frontend_root: Path | None) -> Path:
     """Mount the web client if built and return the path to its ``index.html``."""
+
+    # Minimal container images may omit `.webmanifest` from `/etc/mime.types`;
+    # register in strict mode because Starlette's FileResponse calls
+    # `mimetypes.guess_type(..., strict=True)`.
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
 
     root = frontend_root or default_frontend_root()
     index = root / "index.html"

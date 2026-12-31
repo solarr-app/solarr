@@ -74,7 +74,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       // not, which is also what anything asking for /favicon.ico gets.
       { href: `${deploymentBasePath()}/favicon.ico`, rel: 'icon', sizes: '32x32' },
       { href: `${deploymentBasePath()}/favicon.svg`, rel: 'icon', type: 'image/svg+xml' },
-      { href: `${deploymentBasePath()}/manifest.webmanifest`, rel: 'manifest' },
+      {
+        crossOrigin: 'use-credentials',
+        href: `${deploymentBasePath()}/manifest.webmanifest`,
+        rel: 'manifest',
+      },
       {
         href: `${deploymentBasePath()}/apple-touch-icon.png`,
         rel: 'apple-touch-icon',
