@@ -87,6 +87,8 @@ _KindPath = Annotated[str, Path(max_length=MAX_KIND_LENGTH)]
 
 _PartKeyPath = Annotated[str, Path(max_length=MAX_PART_LENGTH)]
 
+_ItemCodePath = Annotated[str, Path(max_length=MAX_PART_LENGTH)]
+
 _POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {"content": {"image/*": {}}, "description": "The cover art."},
     404: {"description": "No such title, or it has no cover art."},
@@ -96,6 +98,12 @@ _POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
 _BACKDROP_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {"content": {"image/*": {}}, "description": "The backdrop art."},
     404: {"description": "No such title, or it has no backdrop art."},
+    503: {"description": "The source is not available."},
+}
+
+_ITEM_IMAGE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/*": {}}, "description": "A still of the item."},
+    404: {"description": "No such title or item, or it has no image."},
     503: {"description": "The source is not available."},
 }
 
@@ -372,6 +380,33 @@ def build_router() -> APIRouter:
         except SourceUnavailable:
             raise _unavailable() from None
         return [part_item_payload(item) for item in items]
+
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
+        operation_id="readRequestablePartItemImage",
+        response_class=Response,
+        responses=_ITEM_IMAGE_RESPONSES,
+    )
+    async def read_requestable_part_item_image(
+        request: Request,
+        principal: RequestsUse,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+        part_key: _PartKeyPath,
+        code: _ItemCodePath,
+    ) -> Response:
+        identifier = _identifier(namespace, value)
+        try:
+            artwork = await host.request_browser.part_item_image(
+                _user_id(principal), kind, identifier, part_key, code
+            )
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return image_response(artwork, request, cache_control="private")
 
     @router.post("/api/v1/requests", operation_id="requestTitle")
     def request_title(

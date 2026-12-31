@@ -51,3 +51,26 @@ export function requestableBackdropUrl(kind: string, namespace: string, value: s
     url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop',
   })
 }
+
+/** A still of one item of a requestable part, served under the Requester's own area. */
+export function requestablePartItemImageUrl(
+  title: Readonly<{ kind: string; namespace: string; value: string }>,
+  partKey: string,
+  code: string,
+): string {
+  const { kind, namespace, value } = title
+  return client.buildUrl({
+    baseUrl: hostBaseUrl(),
+    path: { code, kind, namespace, part_key: partKey, value },
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image',
+  })
+}
+
+/** A still of one item of a library target, by the item's opaque key. */
+export function targetItemImageUrl(owner: string, key: string, item: string): string {
+  return client.buildUrl({
+    baseUrl: hostBaseUrl(),
+    path: { item, key, owner },
+    url: '/api/v1/library/{owner}/{key}/items/{item}/image',
+  })
+}

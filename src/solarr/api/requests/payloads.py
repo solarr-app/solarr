@@ -129,6 +129,7 @@ def part_item_payload(item: RequestablePartItem) -> RequestablePartItemResponse:
         air_date=item.air_date,
         runtime_minutes=item.runtime_minutes,
         overview=item.overview,
+        has_image=bool(item.image_url),
     )
 
 

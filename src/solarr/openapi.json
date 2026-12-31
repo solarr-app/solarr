@@ -4701,6 +4701,30 @@
         "title": "InterpretationResponse",
         "type": "object"
       },
+      "ItemDescriptionResponse": {
+        "description": "What the stored metadata tells of one item beyond its name and date.",
+        "properties": {
+          "has_image": {
+            "title": "Has Image",
+            "type": "boolean"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "overview": {
+            "title": "Overview",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "overview",
+          "has_image"
+        ],
+        "title": "ItemDescriptionResponse",
+        "type": "object"
+      },
       "ItemFilePartResponse": {
         "description": "One file of an item (ADR-0091).",
         "properties": {
@@ -10237,6 +10261,10 @@
             "title": "Code",
             "type": "string"
           },
+          "has_image": {
+            "title": "Has Image",
+            "type": "boolean"
+          },
           "number": {
             "title": "Number",
             "type": "integer"
@@ -10267,7 +10295,8 @@
           "title",
           "air_date",
           "runtime_minutes",
-          "overview"
+          "overview",
+          "has_image"
         ],
         "title": "RequestablePartItemResponse",
         "type": "object"
@@ -20512,6 +20541,189 @@
         "summary": "Set Target Availability"
       }
     },
+    "/api/v1/library/{owner}/{key}/descriptions": {
+      "get": {
+        "description": "What each item is about, for the items a provider told anything of.\n\nRead beside the target, whose own read stays as small as its files. Empty\nfor a title the host does not hold, as for one nothing is told of.",
+        "operationId": "listTargetItemDescriptions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDescriptionResponse"
+                  },
+                  "title": "Response Listtargetitemdescriptions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "List Target Item Descriptions"
+      }
+    },
+    "/api/v1/library/{owner}/{key}/items/{item}/image": {
+      "get": {
+        "description": "The still of one item, fetched once from its provider and then served from disk.",
+        "operationId": "readTargetItemImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "The cached cover art."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No provider vended cover art for this identity."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Cover art was vended but could not be fetched."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Target Item Image"
+      }
+    },
     "/api/v1/library/{owner}/{key}/media": {
       "get": {
         "description": "What is inside each of a title's files, by item (ADR-0070 Decision 4).",
@@ -26687,6 +26899,137 @@
           }
         ],
         "summary": "List Requestable Part Items"
+      }
+    },
+    "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image": {
+      "get": {
+        "operationId": "readRequestablePartItemImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_key",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Part Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "A still of the item."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such title or item, or it has no image."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The source is not available."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Requestable Part Item Image"
       }
     },
     "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster": {

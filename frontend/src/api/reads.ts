@@ -1546,6 +1546,7 @@ export type DiscoverResult = {
 /** One item of a requestable part (e.g. an episode of a season). */
 export type RequestablePartItem = {
   code: string
+  hasImage: boolean
   number: number
   title: string
   airDate: string | null
@@ -1706,6 +1707,7 @@ export function toRequestablePartItem(row: RequestablePartItemResponse): Request
   return {
     airDate: row.air_date,
     code: row.code,
+    hasImage: row.has_image,
     number: row.number,
     overview: row.overview,
     runtimeMinutes: row.runtime_minutes,

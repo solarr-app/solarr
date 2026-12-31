@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 from typing import Literal
 
 from solarr_parser import Episodes, InterpretationShape, normalize_title
+from solarr_plugin_api import EpisodeMetadata
 
 from .claims import LibraryTarget, MediaItem
 from .presentation import ItemGroup
@@ -444,3 +445,14 @@ def build_state(owner: str, record: TvRecord, existing_keys: Collection[str]) ->
         episode_by_item,
         build_scene_index(record),
     )
+
+
+def episodes_by_number(
+    listed: Iterable[EpisodeMetadata],
+) -> Mapping[tuple[int, int], EpisodeMetadata]:
+    """A provider's episodes by season and number; the first listing of one wins."""
+
+    found: dict[tuple[int, int], EpisodeMetadata] = {}
+    for episode in listed:
+        found.setdefault((episode.season, episode.number), episode)
+    return found

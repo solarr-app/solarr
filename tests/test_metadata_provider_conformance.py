@@ -340,6 +340,10 @@ class _TvmazeHandler(QuietHandler):
                     "airdate": "2008-01-20",
                     "runtime": 58,
                     "summary": "<p>Walt &amp; Jesse cook.</p>",
+                    "image": {
+                        "medium": "https://static.invalid/pilot-medium.jpg",
+                        "original": "https://static.invalid/pilot-original.jpg",
+                    },
                 },
                 # A special carries a season but no number.
                 {"id": 13350, "season": 0, "number": None, "name": "Making Of"},
@@ -962,6 +966,7 @@ def test_tvmaze_needs_no_credential_and_maps_a_series(tvmaze_server: str) -> Non
     assert result.episodes[0].title == "Pilot"
     assert result.episodes[0].overview == "Walt & Jesse cook."
     assert result.episodes[0].runtime_minutes == 58
+    assert result.episodes[0].image_url == "https://static.invalid/pilot-medium.jpg"
 
 
 @pytest.mark.parametrize(

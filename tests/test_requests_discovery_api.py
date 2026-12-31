@@ -218,7 +218,19 @@ def test_discovered_tmdb_series_request_dedupes_with_tvdb_and_leaks_no_urls(
         "air_date": "2001-01-01",
         "runtime_minutes": 45,
         "overview": "Overview S1E1",
+        "has_image": True,
     }
+    # The host serves the still itself; an episode without one, or not listed, has none.
+    images = [
+        host.client.get(
+            f"/api/v1/requests/titles/series/tmdb/1396/parts/{season_1}/items/{code}/image",
+            headers=_as(token),
+        )
+        for code in ("S01E01", "S01E02", "S09E09")
+    ]
+    assert [answer.status_code for answer in images] == [200, 404, 404]
+    assert images[0].content == IMAGE
+    assert images[0].headers["cache-control"] == "private"
 
     first = host.client.post(
         "/api/v1/requests",
@@ -230,6 +242,20 @@ def test_discovered_tmdb_series_request_dedupes_with_tvdb_and_leaks_no_urls(
     (first_row,) = first.json()
     assert len(host.held_titles()) == 1
     (target,) = host.held_titles()
+    # In the library its episodes are told of from the metadata stored with it.
+    library = f"/api/v1/library/{target.owner}/{target.key}"
+    told = host.client.get(f"{library}/descriptions", headers=HEADERS)
+    assert told.status_code == 200, told.text
+    _assert_no_remote_urls(told.json())
+    with_image = next(row for row in told.json() if row["has_image"])
+    without = next(row for row in told.json() if not row["has_image"])
+    assert with_image["overview"].startswith("Overview S")
+    still = host.client.get(f"{library}/items/{with_image['item']}/image", headers=HEADERS)
+    assert (still.status_code, still.content) == (200, IMAGE)
+    for item in (without["item"], "no-such-item"):
+        missing = host.client.get(f"{library}/items/{item}/image", headers=HEADERS)
+        assert missing.status_code == 404
+    assert host.client.get("/api/v1/library/tv/none/descriptions", headers=HEADERS).json() == []
     meta_record = host.runtime.target_metadata.get(target)
     assert meta_record is not None
     assert meta_record.provider_instance_key == "tvdb-main"

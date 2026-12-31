@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from threading import Lock
+from types import MappingProxyType
 from typing import cast
 
 from sqlalchemy import ColumnElement, Engine, Select, case, delete, func, select, update
@@ -105,6 +106,7 @@ def _serialize(result: MetadataResult) -> str:
                 "absolute_number": value.absolute_number,
                 "overview": value.overview,
                 "runtime_minutes": value.runtime_minutes,
+                "image_url": value.image_url,
             }
             for value in result.episodes
         ],
@@ -177,16 +179,35 @@ _EPISODE_KEYS = frozenset(
         "absolute_number",
         "overview",
         "runtime_minutes",
+        "image_url",
     )
 )
 
 
-def _object(value: object, keys: frozenset[str], label: str) -> dict[str, object]:
+#: What a document recorded before a field was carried reads as.
+_RESULT_DEFAULTS: Mapping[str, object] = {
+    "original_country": "",
+    "credits": [],
+    "publisher": "",
+    "release_date": None,
+    "abridged": None,
+}
+_COLLECTION_DEFAULTS: Mapping[str, object] = {"position": ""}
+_EPISODE_DEFAULTS: Mapping[str, object] = {"image_url": ""}
+
+
+def _object(
+    value: object,
+    keys: frozenset[str],
+    label: str,
+    defaults: Mapping[str, object] = MappingProxyType({}),
+) -> dict[str, object]:
     if not isinstance(value, dict):
         raise TypeError(f"invalid stored metadata {label}")
-    if value.keys() != keys:
+    document = {**defaults, **cast("dict[str, object]", value)}
+    if document.keys() != keys:
         raise ValueError(f"invalid stored metadata {label}")
-    return cast("dict[str, object]", value)
+    return document
 
 
 def _list(value: object, label: str) -> list[object]:
@@ -260,28 +281,9 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
         decoded: object = json.loads(raw)
     except json.JSONDecodeError as error:
         raise ValueError("invalid stored metadata JSON") from error
-    if not isinstance(decoded, dict):
-        raise TypeError("invalid stored metadata result")
-    document = cast("dict[str, object]", decoded)
-    # Documents recorded before newer fields were carried lack those keys; they
-    # read as unset. Similarly, a summary reader can accept a document even if
-    # episodes was omitted.
-    legacy: dict[str, object] = {}
-    if "original_country" not in document:
-        legacy["original_country"] = ""
-    if "credits" not in document:
-        legacy["credits"] = []
-    if "publisher" not in document:
-        legacy["publisher"] = ""
-    if "release_date" not in document:
-        legacy["release_date"] = None
-    if "abridged" not in document:
-        legacy["abridged"] = None
-    if not with_episodes and "episodes" not in document:
-        legacy["episodes"] = []
-    if legacy:
-        document = {**legacy, **document}
-    value = _object(document, _RESULT_KEYS, "result")
+    # A summary reader also accepts a document without its episodes.
+    defaults = _RESULT_DEFAULTS if with_episodes else {**_RESULT_DEFAULTS, "episodes": []}
+    value = _object(decoded, _RESULT_KEYS, "result", defaults)
     alternate_titles = _alternate_title_values(value["alternate_titles"])
     images = tuple(
         MetadataImage(_str(item["kind"], "image kind"), _str(item["remote_url"], "image URL"))
@@ -305,12 +307,7 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
     collection_value = value["collection"]
     collection: MetadataCollection | None = None
     if collection_value is not None:
-        if isinstance(collection_value, dict) and "position" not in collection_value:
-            collection_value = {
-                **cast("dict[str, object]", collection_value),
-                "position": "",
-            }
-        item = _object(collection_value, _COLLECTION_KEYS, "collection")
+        item = _object(collection_value, _COLLECTION_KEYS, "collection", _COLLECTION_DEFAULTS)
         collection = MetadataCollection(
             _str(item["title"], "collection title"),
             _decode_identifier(item["identifier"]),
@@ -333,9 +330,10 @@ def _deserialize(raw: str, *, with_episodes: bool = True) -> MetadataResult:
                 _optional_int(item["absolute_number"], "episode absolute number"),
                 _str(item["overview"], "episode overview"),
                 _optional_int(item["runtime_minutes"], "episode runtime"),
+                image_url=_str(item["image_url"], "episode image URL"),
             )
             for entry in raw_episodes
-            for item in [_object(entry, _EPISODE_KEYS, "episode")]
+            for item in [_object(entry, _EPISODE_KEYS, "episode", _EPISODE_DEFAULTS)]
         )
     )
     try:

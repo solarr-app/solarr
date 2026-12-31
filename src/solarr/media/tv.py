@@ -65,6 +65,7 @@ from ._tv_records import (
     TvState,
     build_state,
     chosen_episode,
+    episodes_by_number,
     in_scope,
     record_identifiers,
     season_group,
@@ -84,6 +85,7 @@ from .cleanup import CleanupDescriptor, CleanupItem
 from .content import VideoContentClassifier
 from .numbering import Numbering
 from .presentation import (
+    ItemDescription,
     ItemGroup,
     ItemPresentation,
     TargetFacts,
@@ -120,6 +122,7 @@ __all__ = [
     "TvNaming",
     "TvRecord",
     "chosen_episode",
+    "episodes_by_number",
     "numbering_of",
     "shape_of",
     "suggested_numbering",
@@ -275,6 +278,22 @@ class TvModule(VideoContentClassifier):
             ),
         )
 
+    def item_descriptions(
+        self, target: LibraryTarget, metadata: MetadataResult
+    ) -> tuple[ItemDescription, ...]:
+        """Matched by season and number: a refresh gives every held episode its listing's."""
+
+        listed = episodes_by_number(metadata.episodes)
+        told = (
+            (held.item.key, listed.get((held.season, held.number)))
+            for held in self._state(target).record.episodes
+        )
+        return tuple(
+            ItemDescription(key, one.overview, one.image_url)
+            for key, one in told
+            if one is not None and (one.overview or one.image_url)
+        )
+
     def request_parts(self, metadata: MetadataResult) -> tuple[ItemGroup, ...] | None:
         seasons = {episode.season for episode in metadata.episodes} - {SPECIALS_SEASON}
         return tuple(season_group(season) for season in sorted(seasons))
@@ -295,6 +314,7 @@ class TvModule(VideoContentClassifier):
                 air_date=episode.air_date,
                 runtime_minutes=episode.runtime_minutes,
                 overview=episode.overview,
+                image_url=episode.image_url,
             )
             for episode in sorted(
                 matching,

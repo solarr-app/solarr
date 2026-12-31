@@ -662,7 +662,14 @@ def _episode(value: JsonObject, english: Mapping[int, JsonObject]) -> EpisodeMet
         absolute_number=integer_value(value.get("absoluteNumber")),
         overview=_translated("overview", english.get(identifier, {}), value),
         runtime_minutes=integer_value(value.get("runtime")),
+        image_url=_artwork_url(text_value(value.get("image"))),
     )
+
+
+def _artwork_url(value: str) -> str:
+    """An episode's image, which TVDB states as an address or as a path on its artwork host."""
+
+    return f"https://artworks.thetvdb.com{value}" if value.startswith("/") else value
 
 
 def _nested_name(value: object) -> str:

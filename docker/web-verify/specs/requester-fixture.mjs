@@ -178,6 +178,7 @@ async function sources(drawn) {
         airdate: day(first + index * every),
         runtime: 48,
         summary: index % 3 === 2 ? null : OVERVIEW,
+        image: index % 4 === 3 ? null : { medium: `${image}/wide.png` },
       })),
     )
   const product = ([asin, title, offset]) => ({
@@ -238,10 +239,10 @@ async function sources(drawn) {
       return answer(row && { ...tvShow(row), _embedded: { episodes: episodes(row), akas: [] } })
     }
     if (path === '/audible/1.0/catalog/products') {
-      return answer({ products: named(Object.values(BOOKS), term).map(product) })
       // Audible refuses a sort it does not know, which hides the media type from a feed.
       const sorts = ['-ReleaseDate', 'AvgRating', 'BestSellers', 'Relevance']
       if (!sorts.includes(url.searchParams.get('products_sort_by'))) return answer({}, 400)
+      return answer({ products: named(Object.values(BOOKS), term).map(product) })
     }
     const row = Object.values(BOOKS).find(([asin]) => path === `/audible/1.0/catalog/products/${asin}`)
     return answer(row && { product: product(row) })

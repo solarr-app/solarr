@@ -720,9 +720,10 @@ Keep these structural rules consistent across every feature surface:
 - A Requester's title page puts the art first, then the name, the request and the facts,
   then what the source knows more of: seasons, release dates, or a recording's edition,
   each only where there is something to show. Looking at a season and choosing it are two
-  things: the tabs show its episodes, a box beside its name puts it in the request, and a
-  chosen season keeps a check on its tab. Tabs in one line scroll sideways, move by the
-  arrows and open on Enter, so passing over them reads nothing. On a phone the chosen
+  things: a box beside its name puts it in the request, and **Episodes** unfolds what is in
+  it. Every season starts folded, since one season's episodes are several screens on a
+  phone, and is read when unfolded. An episode shows its still where the source has one,
+  served by the host (ADR-0038); its season's other rows keep the room. On a phone the chosen
   seasons are requested from a bar at the foot of the screen, clear of the last row and of
   toasts. What cannot be requested says so where the button would be.
 - A trailer loads nothing from another site until *Play trailer* is pressed (ADR-0038).

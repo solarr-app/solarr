@@ -1278,6 +1278,10 @@ _REQUESTER_REACHES = {
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"),
+    (
+        "GET",
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
+    ),
     ("POST", "/api/v1/requests"),
     ("GET", "/api/v1/requests/mine"),
     ("GET", "/api/v1/requests/remaining"),
@@ -1635,6 +1639,8 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("GET", "/api/v1/metadata/search"): "library.read",
     ("GET", "/api/v1/metadata/{namespace}/{identifier}/poster"): "library.read",
     ("GET", "/api/v1/library/{owner}/{key}/poster"): "library.read",
+    ("GET", "/api/v1/library/{owner}/{key}/descriptions"): "library.read",
+    ("GET", "/api/v1/library/{owner}/{key}/items/{item}/image"): "library.read",
     ("POST", "/api/v1/library"): "library.manage",
     ("PUT", "/api/v1/library/{owner}/{key}/monitoring"): "library.manage",
     ("PUT", "/api/v1/library/{owner}/{key}/availability"): "library.manage",
@@ -1666,6 +1672,10 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
         "requests.own|requests.view"
     ),
+    (
+        "GET",
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
+    ): ("requests.own|requests.view"),
     ("POST", "/api/v1/requests"): "requests.own|requests.view",
     ("GET", "/api/v1/requests/mine"): "requests.own",
     ("GET", "/api/v1/requests/remaining"): "requests.own|requests.view",

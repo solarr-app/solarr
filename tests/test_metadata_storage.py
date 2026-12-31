@@ -9,6 +9,7 @@ from solarr.media import LibraryTarget
 from solarr.storage.database import create_library_engine, migrate
 from solarr.storage.metadata import StoredTargetMetadata, TargetMetadataStore
 from solarr_plugin_api import (
+    EpisodeMetadata,
     MetadataCollection,
     MetadataCredit,
     MetadataIdentifier,
@@ -119,5 +120,47 @@ def test_target_metadata_round_trips_audiobook_fields_and_reads_legacy_rows(
         assert store.summary(legacy_target) == legacy.result
         assert store.summaries()[legacy_target] == legacy.result
         assert store.for_owner("movie")[legacy_target].result == legacy.result
+    finally:
+        engine.dispose()
+
+
+def test_target_metadata_keeps_episode_images_and_reads_episodes_recorded_without(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    try:
+        store = TargetMetadataStore(engine)
+        target = LibraryTarget("tv", "tvdb:1")
+        pilot = EpisodeMetadata(
+            MetadataIdentifier("tvdb", "11"), 1, 1, "Pilot", image_url="https://img.invalid/1.jpg"
+        )
+        series = MetadataResult(
+            MetadataKind.SERIES, "A Series", (MetadataIdentifier("tvdb", "1"),), episodes=(pilot,)
+        )
+        store.record(
+            StoredTargetMetadata(target, series, "tvdb", datetime(2026, 12, 28, tzinfo=UTC))
+        )
+        stored = store.get(target)
+        assert stored is not None
+        assert stored.result == series
+
+        with sqlite3.connect(database) as connection:
+            ((raw,),) = connection.execute("SELECT result_json FROM target_metadata").fetchall()
+            document = json.loads(raw)
+            del document["episodes"][0]["image_url"]
+            connection.execute(
+                "UPDATE target_metadata SET result_json = ?", (json.dumps(document),)
+            )
+    finally:
+        engine.dispose()
+
+    engine = create_library_engine(database)
+    try:
+        legacy = TargetMetadataStore(engine).get(target)
+        assert legacy is not None
+        (episode,) = legacy.result.episodes
+        assert (episode.title, episode.image_url) == ("Pilot", "")
     finally:
         engine.dispose()

@@ -29,6 +29,8 @@ from solarr_plugin_api import MetadataResult
 from .claims import LibraryTarget, MediaItem
 
 __all__ = [
+    "DescribingModule",
+    "ItemDescription",
     "ItemGroup",
     "ItemPresentation",
     "LibraryFactsModule",
@@ -260,4 +262,25 @@ class LibraryFactsModule(Protocol):
         catalog, or ``None`` where no provider answered; ``unmonitored`` names
         the items the host was told not to want.
         """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ItemDescription:
+    """What a provider tells of one held item beyond its name and date."""
+
+    item_key: str
+    overview: str = ""
+    #: A wide still of the item, at its source; empty for none.
+    image_url: str = ""
+
+
+@runtime_checkable
+class DescribingModule(Protocol):
+    """A media-type module whose items a provider describes one by one."""
+
+    def item_descriptions(
+        self, target: LibraryTarget, metadata: MetadataResult
+    ) -> tuple[ItemDescription, ...]:
+        """The held items the metadata has something to tell of, in the title's order."""
         ...

@@ -187,6 +187,15 @@ def _interleave(
     return tuple(merged)
 
 
+def _lookup_limiter() -> CapacityLimiter:
+    try:
+        return _LOOKUPS.get()
+    except LookupError:
+        limiter = CapacityLimiter(POSTER_LOOKUPS)
+        _LOOKUPS.set(limiter)
+        return limiter
+
+
 class RequestBrowser:
     def __init__(
         self,
@@ -515,6 +524,18 @@ class RequestBrowser:
             user_id, kind, identifier, self._backdrops, fanart_url_of, "fetching a backdrop"
         )
 
+    async def part_item_image(
+        self, user_id: int, kind: str, identifier: MetadataIdentifier, part_key: str, code: str
+    ) -> Artwork:
+        """The still of one item :meth:`part_items` lists; ``LookupError`` for none."""
+
+        items = await to_thread.run_sync(
+            self.part_items, user_id, kind, identifier, part_key, limiter=_lookup_limiter()
+        )
+        # A season can list one number twice.
+        url = next((item.image_url for item in items if item.code == code and item.image_url), "")
+        return await self._serve_url(url, "fetching an episode image")
+
     async def _serve_artwork(
         self,
         user_id: int,
@@ -526,15 +547,13 @@ class RequestBrowser:
     ) -> Artwork:
         url = await to_thread.run_sync(self._listed_art, cache, user_id, kind, identifier)
         if url is None:
-            try:
-                limiter = _LOOKUPS.get()
-            except LookupError:
-                limiter = CapacityLimiter(POSTER_LOOKUPS)
-                _LOOKUPS.set(limiter)
             _, metadata, _, _ = await to_thread.run_sync(
-                self._described, user_id, kind, identifier, limiter=limiter
+                self._described, user_id, kind, identifier, limiter=_lookup_limiter()
             )
             url = extract(metadata)
+        return await self._serve_url(url, doing)
+
+    async def _serve_url(self, url: str, doing: str) -> Artwork:
         if not url:
             raise LookupError(_NOT_FOUND)
         try:

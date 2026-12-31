@@ -453,37 +453,41 @@ export function requestTitle(page, outDirectory) {
       const part = /\/parts\/([^/]+)\/items$/.exec(new URL(request.url()).pathname)
       if (part) reads.push(decodeURIComponent(part[1]))
     }
-    const tab = (number) => main.getByRole('tab', { name: new RegExp(`^Season ${number}\\b`) })
     const box = (number) => main.getByRole('checkbox', { name: `Include Season ${number} in request`, exact: true })
-    const panel = main.getByRole('tabpanel')
-    /** Looks at one season, by keyboard. */
+    const row = (number) => main.getByRole('listitem')
+      .filter({ has: page.getByRole('heading', { name: `Season ${number}`, exact: true }) })
+    /** Opens one season's episodes, by keyboard. */
     const look = async (number) => {
-      await press(tab(number))
-      await panel.getByRole('heading', { name: `Season ${number}`, exact: true }).waitFor()
-      await panel.getByText(new RegExp(`^S0${number}E01$`)).waitFor()
+      await press(main.getByRole('button', { name: `Show episodes for Season ${number}`, exact: true }))
+      await row(number).locator('ol > li').first().waitFor()
     }
-    if (await tab(2).getAttribute('aria-selected') !== 'true') fail('the page does not open on the first season to ask for')
+    if (await main.getByRole('button', { name: /^Hide episodes/ }).count() > 0) fail('a season is open before it is asked for')
     page.on('request', recordRead)
     try {
       for (const [number, offered] of [[1, false], [3, false], [4, true], [5, true], [2, true]]) {
         await look(number)
         if ((await box(number).count() > 0) !== offered) fail(`season ${number} ${offered ? 'lacks' : 'has'} a box`)
-        if (number === 5) await panel.getByText('Available so far', { exact: true }).waitFor()
+        if (number === 5) await row(number).getByText('Available so far', { exact: true }).waitFor()
       }
     } finally {
       page.off('request', recordRead)
     }
-    // Each season was read when opened, once, and the one it opened on before.
-    if (new Set(reads).size !== reads.length || reads.length !== 4) fail(`the episodes were read as ${reads.join(', ')}`)
-    await panel.getByText('6 of 10 episodes', { exact: true }).waitFor()
+    // Each season was read when opened, once.
+    if (new Set(reads).size !== reads.length || reads.length !== 5) fail(`the episodes were read as ${reads.join(', ')}`)
+    await row(2).getByText('6 of 10 episodes', { exact: true }).waitFor()
+    // Stills come from the host, and an episode without one keeps its room.
+    const stills = row(2).locator('ol img')
+    await stills.first().scrollIntoViewIfNeeded()
+    await stills.first().evaluate((node) => node.decode())
+    if (await stills.count() !== 8) fail(`${await stills.count()} of 8 episode stills are shown`)
+    await shot('series-episodes')
     await press(main.getByRole('button', { name: 'Choose seasons', exact: true }))
-    await focused(tab(2), 'choosing seasons')
+    await focused(box(2), 'choosing seasons')
 
     const bar = page.getByTestId('season-request-bar')
     const submit = (phone ? bar : main).getByRole('button', { name: /^Request (Season \d+|\d+ seasons)$/ })
     if (await submit.count() > 0) fail('seasons can be requested with none chosen')
     await press(box(2), 'Space')
-    await look(4)
     await press(box(4), 'Space')
     if (await submit.isDisabled()) fail('as many seasons as are left cannot be requested')
     await press(main.getByRole('button', { name: 'Select all missing', exact: true }))

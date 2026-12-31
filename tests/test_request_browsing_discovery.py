@@ -286,6 +286,7 @@ def _show(
                     aired,
                     overview=f"Overview S{season}E{number}",
                     runtime_minutes=45,
+                    image_url=FANART_URL if number == 1 else "",
                 )
                 for season, dates in catalog.items()
                 for number, aired in enumerate(dates, 1)

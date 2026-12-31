@@ -99,6 +99,8 @@ class RequestablePartItemResponse(BaseModel):
     air_date: dt.date | None
     runtime_minutes: int | None
     overview: str
+    #: The item's image route serves it; a source's address is not sent (ADR-0038).
+    has_image: bool
 
 
 class RequestableTitleResponse(BaseModel):
