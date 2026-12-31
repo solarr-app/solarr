@@ -25,6 +25,7 @@ vi.mock('../api/session-sync', () => ({ useSessionSync: () => 0 }))
 vi.mock('../shell/loading', () => ({ RouteProgress: () => null, SessionSplash: () => null }))
 vi.mock('../shell/session-gate', () => ({
   UnreachableHost: () => null,
+  useHostSilent: () => false,
   useSessionState: () => ({
     kind: 'accepted',
     session: {

@@ -680,3 +680,30 @@ test('a Requester tab whose poll is refused with requests_off switches to the of
 
   expect(await screen.findByText('Requests are switched off. Ask your admin.')).toBeInTheDocument()
 })
+
+test('a feed that keeps failing is only news while the host answers nothing else either', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const state = host(viewer)
+  const answering = globalThis.fetch
+  let isDown = false
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) =>
+      isDown || new URL(request.url).pathname === '/api/v1/events'
+        ? Promise.resolve(new Response(null, { status: 504 }))
+        : answering(request),
+    ),
+  )
+  const router = open('/preferences')
+  await screen.findByRole('heading', { level: 1, name: 'Preferences' })
+  await waitFor(() =>
+    expect(state.asked.filter((path) => path === '/api/v1/session').length).toBeGreaterThan(1),
+  )
+  expect(screen.queryByText('Reconnecting')).not.toBeInTheDocument()
+
+  isDown = true
+  await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+  expect(await screen.findByText('Reconnecting')).toBeInTheDocument()
+  // The page stays: the host said last that the reader is signed in.
+  expect(screen.getByRole('heading', { level: 1, name: 'Preferences' })).toBeInTheDocument()
+})

@@ -36,6 +36,7 @@ vi.mock('../api/live', () => ({ useChangeFeed: () => undefined }))
 vi.mock('../shell/hydration', () => ({ useHydrated: () => true }))
 vi.mock('../shell/session-gate', () => ({
   UnreachableHost: () => null,
+  useHostSilent: () => false,
   useSessionState: () => state.session,
 }))
 vi.mock('../shell/loading', async (importOriginal) => ({

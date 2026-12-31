@@ -65,3 +65,8 @@ export function UnreachableHost({
     <ErrorState description={message} onRetry={onRetry} title={t('session.unreachableTitle')} />
   )
 }
+
+/** Whether the host failed to answer when last asked about the session, which a dropped feed does. */
+export function useHostSilent(): boolean {
+  return useQuery(sessionQuery()).isError
+}

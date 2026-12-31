@@ -8,7 +8,9 @@ breaks without it: pages are only less fresh.
 
 Turn off response buffering for Solarr. Solarr asks for that with an
 `X-Accel-Buffering: no` header, which nginx honours, but with two proxies in a row the
-first one removes it, so configure each. For nginx:
+first one removes it, so configure each. If only the proxy nearest Solarr is yours and it
+is nginx, `proxy_pass_header X-Accel-Buffering;` there hands the header on to the next one.
+For nginx:
 
 ```nginx
 location / {
