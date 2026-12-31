@@ -208,6 +208,7 @@ class RequestBrowser:
         discovery: DiscoveryService,
         status: RequestStatusService,
         being_removed: Callable[[], Collection[LibraryTarget]],
+        stored_poster: Callable[[LibraryTarget], str],
         *,
         bridge_cache: BridgeIdentifierCache | None = None,
     ) -> None:
@@ -220,6 +221,7 @@ class RequestBrowser:
         self._discovery = discovery
         self._status = status
         self._being_removed = being_removed
+        self._stored_poster = stored_poster
         self._bridge_cache = bridge_cache if bridge_cache is not None else requests.bridge_cache
         self._guard = Lock()
         #: (media type, identifier) to the address a source listed.
@@ -511,11 +513,29 @@ class RequestBrowser:
         return reason is not None
 
     async def poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
-        """The poster of a title :meth:`title` answers for; ``LookupError`` for none."""
+        """The poster of a title :meth:`title` answers for; ``LookupError`` for none.
 
+        Of a title the person asked for and the library holds, from the metadata
+        stored with it: their list shows many, and no source is asked for those.
+        """
+
+        url = await to_thread.run_sync(self._requested_poster, user_id, kind, identifier)
+        if url:
+            return await self._serve_url(url, "fetching a poster")
         return await self._serve_artwork(
             user_id, kind, identifier, self._posters, poster_url_of, "fetching a poster"
         )
+
+    def _requested_poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> str:
+        self._media_type(kind)
+        for request in self._store.of_user(user_id):
+            if (
+                request.kind == kind
+                and request.target is not None
+                and identifier in request.identifiers
+            ):
+                return self._stored_poster(request.target)
+        return ""
 
     async def backdrop(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
         """The backdrop of a title :meth:`title` answers for; ``LookupError`` for none."""

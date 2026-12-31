@@ -258,6 +258,9 @@ Keep these structural rules consistent across every feature surface:
     the list scrolls (`PhoneFilterBar`), with the primary slice pills stuck under
     them, changed by a tap or by swiping the list (`SwipePager`). Do not fix search to the
     foot of the screen: phone browsers move it with their own toolbar and keyboard.
+- **Rows that stand for a title** (a request, an episode) show its art, its name, how it
+  stands, a line of plain facts and two lines of its description, and open it from
+  anywhere on the row (`RequestList`). A table of columns is for comparing values.
 - **Badges, imagery, and honest action copy**:
   - Reserve badges/pills for operational status (`Available`, `Partly available`,
     `Downloading`, `Searching`); render descriptive metadata (genres, credits, year,

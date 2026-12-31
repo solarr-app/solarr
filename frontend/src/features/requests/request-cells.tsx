@@ -1,11 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import type { OwnRequest } from '../../api/reads'
 import { type Translate, useI18n } from '../../i18n/i18n-context'
 import type { RequestsSearch } from '../../routing/state'
-import type { Column } from '../../ui'
-import { RequestStatusLabel } from './request-status'
 
 /** A link to one title's page as a Requester reads it. */
 export function RequestTitleLink({
@@ -66,25 +63,4 @@ export function TitleCell({
       {part === null ? null : <span className="text-body-sm text-fg-secondary">{part}</span>}
     </span>
   )
-}
-
-/** The columns both lists of requests end with. */
-export function statusAndDateColumns<TRow extends OwnRequest>(
-  t: Translate,
-  formatDateTime: ReturnType<typeof useI18n>['formatDateTime'],
-): readonly Column<TRow>[] {
-  return [
-    {
-      cell: (row) => <RequestStatusLabel request={row} />,
-      header: t('requests.list.column.status'),
-      id: 'status',
-      mobilePriority: 'primary',
-    },
-    {
-      cell: (row) =>
-        formatDateTime(new Date(row.requestedAt), { dateStyle: 'medium', relative: true }),
-      header: t('requests.list.column.requested'),
-      id: 'requested',
-    },
-  ]
 }

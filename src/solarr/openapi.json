@@ -5787,6 +5787,10 @@
             "title": "Files",
             "type": "integer"
           },
+          "has_poster": {
+            "title": "Has Poster",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -5812,6 +5816,10 @@
           },
           "namespace": {
             "title": "Namespace",
+            "type": "string"
+          },
+          "overview": {
+            "title": "Overview",
             "type": "string"
           },
           "owner": {
@@ -5909,6 +5917,8 @@
           "files",
           "items",
           "expected",
+          "overview",
+          "has_poster",
           "username",
           "owner",
           "key"
@@ -7616,6 +7626,10 @@
             "title": "Files",
             "type": "integer"
           },
+          "has_poster": {
+            "title": "Has Poster",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -7630,6 +7644,10 @@
           },
           "namespace": {
             "title": "Namespace",
+            "type": "string"
+          },
+          "overview": {
+            "title": "Overview",
             "type": "string"
           },
           "part": {
@@ -7711,7 +7729,9 @@
           "so_far",
           "files",
           "items",
-          "expected"
+          "expected",
+          "overview",
+          "has_poster"
         ],
         "title": "OwnRequestResponse",
         "type": "object"

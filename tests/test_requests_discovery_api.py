@@ -242,6 +242,16 @@ def test_discovered_tmdb_series_request_dedupes_with_tvdb_and_leaks_no_urls(
     (first_row,) = first.json()
     assert len(host.held_titles()) == 1
     (target,) = host.held_titles()
+
+    # Their list tells of it from what was stored, without asking a source.
+    (mine,) = host.client.get("/api/v1/requests/mine", headers=_as(token)).json()
+    assert mine["overview"] == "A chemistry teacher turns to cooking meth."
+    assert mine["has_poster"] is True
+    poster = host.client.get(
+        f"/api/v1/requests/titles/{mine['kind']}/{mine['namespace']}/{mine['value']}/poster",
+        headers=_as(token),
+    )
+    assert (poster.status_code, poster.content) == (200, IMAGE)
     # In the library its episodes are told of from the metadata stored with it.
     library = f"/api/v1/library/{target.owner}/{target.key}"
     told = host.client.get(f"{library}/descriptions", headers=HEADERS)

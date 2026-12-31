@@ -45,9 +45,9 @@ from solarr.api.requests.models import (
 from solarr.api.requests.payloads import (
     candidate_payload,
     defaults_payload,
-    own_request_fields,
     own_requests_payload,
     part_item_payload,
+    request_rows,
     requestable_title_payload,
     title_fields,
 )
@@ -463,16 +463,16 @@ def build_router() -> APIRouter:
         """Everyone's requests, newest first."""
 
         everyone = host.requests.everyone()
-        states = host.request_status.of([request for request, _ in everyone])
+        rows = request_rows(host, [request for request, _ in everyone])
         return [
             ListedRequestResponse(
-                **own_request_fields(request, states[request.id]),
+                **rows[request.id],
                 username=username,
                 owner=None if request.target is None else request.target.owner,
                 key=None if request.target is None else request.target.key,
             )
             for request, username in everyone
-            if request.id in states
+            if request.id in rows
         ]
 
     @router.get("/api/v1/requests/defaults", operation_id="readRequestDefaults")

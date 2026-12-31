@@ -2295,6 +2295,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.list.by"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.scope.chosen"
 msgstr ""
 
@@ -2440,17 +2445,17 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.filter.available"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "providers.status.available"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.status.available"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.filter.available"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5110,12 +5115,12 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.filter.active"
+msgid "activity.running.title"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "activity.running.title"
+msgid "requests.list.filter.active"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7346,11 +7351,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.field.label.surface"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.all.column.person"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10135,11 +10135,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.filter.status"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.column.status"
 msgstr ""
 
@@ -10165,7 +10160,7 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.column.status"
+msgid "requests.list.filter.status"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -11680,11 +11675,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.column.title"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "requests.title.pending"
 msgstr ""
 
@@ -11831,11 +11821,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "system.credits.tvmaze"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.list.column.kind"
 msgstr ""
 
 #. js-lingui-explicit-id

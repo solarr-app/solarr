@@ -3409,6 +3409,10 @@ export type ListedRequestResponse = {
      */
     files: number;
     /**
+     * Has Poster
+     */
+    has_poster: boolean;
+    /**
      * Id
      */
     id: number;
@@ -3428,6 +3432,10 @@ export type ListedRequestResponse = {
      * Namespace
      */
     namespace: string;
+    /**
+     * Overview
+     */
+    overview: string;
     /**
      * Owner
      */
@@ -4524,6 +4532,10 @@ export type OwnRequestResponse = {
      */
     files: number;
     /**
+     * Has Poster
+     */
+    has_poster: boolean;
+    /**
      * Id
      */
     id: number;
@@ -4539,6 +4551,10 @@ export type OwnRequestResponse = {
      * Namespace
      */
     namespace: string;
+    /**
+     * Overview
+     */
+    overview: string;
     /**
      * Part
      */

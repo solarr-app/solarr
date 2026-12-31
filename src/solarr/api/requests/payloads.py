@@ -46,7 +46,9 @@ def title_fields(request: TitleRequest) -> dict[str, Any]:
     }
 
 
-def own_request_fields(request: TitleRequest, state: RequestState) -> dict[str, Any]:
+def own_request_fields(
+    request: TitleRequest, state: RequestState, metadata: MetadataResult | None
+) -> dict[str, Any]:
     return {
         **title_fields(request),
         "id": request.id,
@@ -56,19 +58,34 @@ def own_request_fields(request: TitleRequest, state: RequestState) -> dict[str, 
         "files": state.files,
         "items": state.items,
         "expected": state.expected,
+        "overview": "" if metadata is None else metadata.overview,
+        "has_poster": metadata is not None and bool(poster_url_of(metadata)),
+    }
+
+
+def request_rows(host: Runtime, requests: Sequence[TitleRequest]) -> dict[int, dict[str, Any]]:
+    """The fields of each request by its id.
+
+    A media type that is off has no state, and its requests are left out.
+    """
+
+    states = host.request_status.of(requests)
+    described = host.target_metadata.summaries()
+    return {
+        request.id: own_request_fields(
+            request,
+            states[request.id],
+            None if request.target is None else described.get(request.target),
+        )
+        for request in requests
+        if request.id in states
     }
 
 
 def own_requests_payload(
     host: Runtime, requests: Sequence[TitleRequest]
 ) -> list[OwnRequestResponse]:
-    states = host.request_status.of(requests)
-    # A media type that is off has no state, and its requests are not shown.
-    return [
-        OwnRequestResponse(**own_request_fields(request, states[request.id]))
-        for request in requests
-        if request.id in states
-    ]
+    return [OwnRequestResponse(**fields) for fields in request_rows(host, requests).values()]
 
 
 def holding_payload(holding: Holding | None) -> RequestHoldingResponse | None:

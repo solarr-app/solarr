@@ -8,6 +8,8 @@ import { HoldingMark, RequestStatusLabel } from './request-status'
 function ownRequest(overrides: Partial<OwnRequest> = {}): OwnRequest {
   return {
     expected: null,
+    hasPoster: false,
+    overview: '',
     files: 0,
     id: 1,
     items: 1,

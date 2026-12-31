@@ -23,10 +23,12 @@ class OwnRequestResponse:
     Attributes:
         expected (datetime.date | None):
         files (int):
+        has_poster (bool):
         id (int):
         items (int):
         kind (str):
         namespace (str):
+        overview (str):
         part (None | str):
         part_label (None | str):
         requested_at (datetime.datetime):
@@ -39,10 +41,12 @@ class OwnRequestResponse:
 
     expected: datetime.date | None
     files: int
+    has_poster: bool
     id: int
     items: int
     kind: str
     namespace: str
+    overview: str
     part: None | str
     part_label: None | str
     requested_at: datetime.datetime
@@ -62,6 +66,8 @@ class OwnRequestResponse:
 
         files = self.files
 
+        has_poster = self.has_poster
+
         id = self.id
 
         items = self.items
@@ -69,6 +75,8 @@ class OwnRequestResponse:
         kind = self.kind
 
         namespace = self.namespace
+
+        overview = self.overview
 
         part: None | str
         part = self.part
@@ -95,10 +103,12 @@ class OwnRequestResponse:
             {
                 "expected": expected,
                 "files": files,
+                "has_poster": has_poster,
                 "id": id,
                 "items": items,
                 "kind": kind,
                 "namespace": namespace,
+                "overview": overview,
                 "part": part,
                 "part_label": part_label,
                 "requested_at": requested_at,
@@ -133,6 +143,8 @@ class OwnRequestResponse:
 
         files = d.pop("files")
 
+        has_poster = d.pop("has_poster")
+
         id = d.pop("id")
 
         items = d.pop("items")
@@ -140,6 +152,8 @@ class OwnRequestResponse:
         kind = d.pop("kind")
 
         namespace = d.pop("namespace")
+
+        overview = d.pop("overview")
 
         def _parse_part(data: object) -> None | str:
             if data is None:
@@ -175,10 +189,12 @@ class OwnRequestResponse:
         own_request_response = cls(
             expected=expected,
             files=files,
+            has_poster=has_poster,
             id=id,
             items=items,
             kind=kind,
             namespace=namespace,
+            overview=overview,
             part=part,
             part_label=part_label,
             requested_at=requested_at,

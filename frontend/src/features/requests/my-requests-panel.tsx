@@ -1,23 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { requestablePosterUrl } from '../../api/artwork'
 import { myRequestsQuery } from '../../api/queries'
 import type { OwnRequest, RequestStatus } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
-import { kindLabel } from '../../i18n/host-words'
-import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import { Badge, Button, type Column, DataTable, EmptyState, RadioGroup, TextField } from '../../ui'
+import { useTranslate } from '../../i18n/i18n-context'
+import { Button, EmptyState, RadioGroup, TextField } from '../../ui'
 import { ReadState } from '../read-state'
-import { titleWithYear } from '../subject'
 import { PhoneFilterBar } from './phone-filter-bar'
-import { RequestTitleLink, statusAndDateColumns, TitleCell } from './request-cells'
+import { RequestTitleLink } from './request-cells'
+import { RequestList, type RequestListProps } from './request-list'
 import { kindChoiceLabel, loadFailure, requestKindSwitchLabel } from './request-status'
 import { SwipePager } from './swipe-pager'
 
 type RequestStatusFilter = 'all' | 'active' | 'waiting' | 'available'
-
-const titleLinkClass =
-  'text-body font-medium text-fg underline decoration-transparent hover:text-accent hover:decoration-current'
 
 /** The order Discover lists the media types in; one this client does not know goes last. */
 const kindOrder: readonly string[] = ['movie', 'series', 'audiobook']
@@ -44,21 +41,13 @@ function matchesStatusFilter(status: RequestStatus, filter: RequestStatusFilter)
  * status. On a phone the search sticks and the statuses are swiped between.
  */
 export function FilteredRequests<TRow extends OwnRequest>({
-  alsoSearched,
-  caption,
-  columns,
   rows,
   searchPlaceholder,
   testId,
-}: Readonly<{
-  /** What the search reads of a row besides its title and part. */
-  alsoSearched?: (row: TRow) => string
-  caption: string
-  columns: readonly Column<TRow>[]
-  rows: readonly TRow[]
-  searchPlaceholder: string
-  testId: string
-}>) {
+  ...list
+}: Readonly<
+  Omit<RequestListProps<TRow>, 'testId'> & { searchPlaceholder: string; testId: string }
+>) {
   const t = useTranslate()
   const isNarrow = useMediaQuery(narrowDataQuery)
   const [status, setStatus] = useState<RequestStatusFilter>('all')
@@ -69,10 +58,10 @@ export function FilteredRequests<TRow extends OwnRequest>({
   const term = query.trim().toLowerCase()
   const matches = (row: TRow) =>
     (kind === 'all' || row.kind === kind) &&
-    [row.title, row.partLabel, alsoSearched?.(row)].some((words) =>
+    [row.title, row.partLabel, list.personOf?.(row)].some((words) =>
       words?.toLowerCase().includes(term),
     )
-  const list = (shown: RequestStatusFilter) => {
+  const under = (shown: RequestStatusFilter) => {
     const found = rows.filter((row) => matchesStatusFilter(row.status, shown) && matches(row))
     return found.length === 0 ? (
       <EmptyState
@@ -90,13 +79,11 @@ export function FilteredRequests<TRow extends OwnRequest>({
         title={t('requests.list.filter.empty')}
       />
     ) : (
-      <DataTable
-        caption={caption}
-        columns={columns}
-        // A phone also draws the lists a swipe reaches next.
-        {...(shown === status ? { 'data-testid': testId } : {})}
-        rowKey={(row) => String(row.id)}
+      <RequestList
+        {...list}
         rows={found}
+        // A phone also draws the lists a swipe reaches next.
+        testId={shown === status ? testId : undefined}
       />
     )
   }
@@ -150,7 +137,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
           label={t('requests.list.filter.status')}
           onChange={setStatus}
           options={statuses}
-          renderPane={list}
+          renderPane={under}
           value={status}
         />
       </div>
@@ -171,7 +158,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
         value={status}
         variant="pills"
       />
-      {list(status)}
+      {under(status)}
     </div>
   )
 }
@@ -204,36 +191,19 @@ export function MyRequests() {
 }
 
 function FilterableMyRequests({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
-  const { formatDateTime, t } = useI18n()
+  const t = useTranslate()
 
   const isOver = (row: OwnRequest) => row.status === 'available' || row.status === 'removed'
   const ordered = [...rows.filter((row) => !isOver(row)), ...rows.filter(isOver)]
-
-  const columns: readonly Column<OwnRequest>[] = [
-    {
-      cell: (row) => (
-        <TitleCell part={row.partLabel}>
-          <RequestTitleLink className={titleLinkClass} title={row}>
-            {titleWithYear(row.title, row.year)}
-          </RequestTitleLink>
-        </TitleCell>
-      ),
-      header: t('requests.list.column.title'),
-      id: 'title',
-      mobilePriority: 'primary',
-    },
-    {
-      cell: (row) => <Badge>{kindLabel(t, row.kind)}</Badge>,
-      header: t('requests.list.column.kind'),
-      id: 'kind',
-    },
-    ...statusAndDateColumns<OwnRequest>(t, formatDateTime),
-  ]
-
   return (
     <FilteredRequests
       caption={t('requests.list.caption')}
-      columns={columns}
+      posterUrl={(row) => requestablePosterUrl(row.kind, row.namespace, row.value)}
+      renderLink={(row, className, title) => (
+        <RequestTitleLink className={className} title={row}>
+          {title}
+        </RequestTitleLink>
+      )}
       rows={ordered}
       searchPlaceholder={t('requests.list.filter.placeholder')}
       testId="my-requests-list"

@@ -202,7 +202,7 @@ export function requests(page, outDirectory) {
       const row = (title, part) => {
         const titled = list.locator('tr, li[data-row-key]')
           .filter({ has: page.getByRole('link', { name: new RegExp(`^${title} \\(`) }) })
-        return part ? titled.filter({ has: page.getByText(part, { exact: true }) }) : titled
+        return part ? titled.filter({ has: page.getByText(part) }) : titled
       }
       for (const [title, status, part] of STATUSES) {
         await row(title, part).getByText(status, { exact: typeof status === 'string' }).waitFor()
@@ -719,12 +719,20 @@ export function requestsAdmin(page, outDirectory) {
     const links = await menu('admin-menu')
     if (!links.includes('Requests')) fail(`an admin's menu offers ${links.join(', ')}`)
     const list = page.getByTestId('all-requests-list')
-    await list.getByText('robin', { exact: true }).first().waitFor()
+    await list.getByText('Asked for by robin', { exact: true }).first().waitFor()
     if (await list.getByRole('button').count() > 0) fail("everyone's requests offer a button")
-    if (await list.getByRole('link', { name: /^Glass Meridian/ }).count() > 0) fail('a removed title has a link')
+    const removed = await list.getByRole('link', { name: /^Glass Meridian/ }).getAttribute('href')
+    if (!removed.startsWith('/requests/movie/')) fail(`a removed title opens ${removed}`)
+    // The words and the art of what was asked for.
+    const lighthouse = list.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^The Lighthouse Keeper/ }) })
+    await lighthouse.locator('img').evaluate((node) => node.decode())
+    if (!(await lighthouse.innerText()).includes('A story made up')) fail('a request says nothing of its title')
     await list.getByText('Removed', { exact: true }).waitFor()
     await shot('all-requests')
-    await press(list.getByRole('link', { name: /^The Lighthouse Keeper/ }))
+    // Pressed on its facts, not its name: the whole row opens it.
+    await lighthouse.scrollIntoViewIfNeeded()
+    const facts = await lighthouse.getByText('Asked for by sam', { exact: true }).boundingBox()
+    await page.mouse.click(facts.x + facts.width / 2, facts.y + facts.height / 2)
     await page.waitForURL((url) => url.pathname.startsWith('/library/movie/'))
 
     await go('/settings/general')

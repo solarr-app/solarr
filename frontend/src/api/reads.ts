@@ -1511,6 +1511,9 @@ export type OwnRequest = {
   files: number
   items: number
   expected: string | null
+  /** Blank once the title was removed. */
+  overview: string
+  hasPoster: boolean
 }
 
 /** One search result on the Requester's Requests page. */
@@ -1659,10 +1662,12 @@ export function toOwnRequest(row: OwnRequestResponse): OwnRequest {
   return {
     expected: row.expected,
     files: row.files,
+    hasPoster: row.has_poster,
     id: row.id,
     items: row.items,
     kind: row.kind,
     namespace: row.namespace,
+    overview: row.overview,
     part: row.part,
     partLabel: row.part_label,
     requestedAt: row.requested_at,

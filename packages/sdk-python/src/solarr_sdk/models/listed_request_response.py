@@ -23,11 +23,13 @@ class ListedRequestResponse:
     Attributes:
         expected (datetime.date | None):
         files (int):
+        has_poster (bool):
         id (int):
         items (int):
         key (None | str):
         kind (str):
         namespace (str):
+        overview (str):
         owner (None | str):
         part (None | str):
         part_label (None | str):
@@ -42,11 +44,13 @@ class ListedRequestResponse:
 
     expected: datetime.date | None
     files: int
+    has_poster: bool
     id: int
     items: int
     key: None | str
     kind: str
     namespace: str
+    overview: str
     owner: None | str
     part: None | str
     part_label: None | str
@@ -68,6 +72,8 @@ class ListedRequestResponse:
 
         files = self.files
 
+        has_poster = self.has_poster
+
         id = self.id
 
         items = self.items
@@ -78,6 +84,8 @@ class ListedRequestResponse:
         kind = self.kind
 
         namespace = self.namespace
+
+        overview = self.overview
 
         owner: None | str
         owner = self.owner
@@ -109,11 +117,13 @@ class ListedRequestResponse:
             {
                 "expected": expected,
                 "files": files,
+                "has_poster": has_poster,
                 "id": id,
                 "items": items,
                 "key": key,
                 "kind": kind,
                 "namespace": namespace,
+                "overview": overview,
                 "owner": owner,
                 "part": part,
                 "part_label": part_label,
@@ -150,6 +160,8 @@ class ListedRequestResponse:
 
         files = d.pop("files")
 
+        has_poster = d.pop("has_poster")
+
         id = d.pop("id")
 
         items = d.pop("items")
@@ -164,6 +176,8 @@ class ListedRequestResponse:
         kind = d.pop("kind")
 
         namespace = d.pop("namespace")
+
+        overview = d.pop("overview")
 
         def _parse_owner(data: object) -> None | str:
             if data is None:
@@ -208,11 +222,13 @@ class ListedRequestResponse:
         listed_request_response = cls(
             expected=expected,
             files=files,
+            has_poster=has_poster,
             id=id,
             items=items,
             key=key,
             kind=kind,
             namespace=namespace,
+            overview=overview,
             owner=owner,
             part=part,
             part_label=part_label,

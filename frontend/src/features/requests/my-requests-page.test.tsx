@@ -20,10 +20,12 @@ function ownRequestWire(overrides: Wire = {}) {
   return {
     expected: null,
     files: 1,
+    has_poster: false,
     id: 1,
     items: 1,
     kind: 'movie',
     namespace: 'tmdb',
+    overview: '',
     part: null,
     part_label: null,
     requested_at: '2026-12-20T10:00:00Z',

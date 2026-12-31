@@ -2295,6 +2295,11 @@ msgstr "Ask the host what the stored formats say about one release. Nothing is s
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.list.by"
+msgstr "Asked for by {name}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.scope.chosen"
 msgstr "Asking about"
 
@@ -2440,17 +2445,17 @@ msgstr "Automatic search, retry and upgrades will skip it for this title. Blocki
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.filter.available"
-msgstr "Available"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "providers.status.available"
 msgstr "Available"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.status.available"
+msgstr "Available"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.filter.available"
 msgstr "Available"
 
 #. js-lingui-explicit-id
@@ -5110,12 +5115,12 @@ msgstr "In cinemas"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.filter.active"
+msgid "activity.running.title"
 msgstr "In progress"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "activity.running.title"
+msgid "requests.list.filter.active"
 msgstr "In progress"
 
 #. js-lingui-explicit-id
@@ -7347,11 +7352,6 @@ msgstr "Pattern"
 #: src/i18n/message-manifest.ts
 msgid "providers.field.label.surface"
 msgstr "Payload format"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.all.column.person"
-msgstr "Person"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10135,11 +10135,6 @@ msgstr "status"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.filter.status"
-msgstr "Status"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.column.status"
 msgstr "Status"
 
@@ -10165,7 +10160,7 @@ msgstr "Status"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.column.status"
+msgid "requests.list.filter.status"
 msgstr "Status"
 
 #. js-lingui-explicit-id
@@ -11680,11 +11675,6 @@ msgstr "Title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.list.column.title"
-msgstr "Title"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "requests.title.pending"
 msgstr "title details"
 
@@ -11832,11 +11822,6 @@ msgstr "TV"
 #: src/i18n/message-manifest.ts
 msgid "system.credits.tvmaze"
 msgstr "TV information provided by TVmaze, licensed under CC BY-SA."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.list.column.kind"
-msgstr "Type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
