@@ -199,3 +199,10 @@ class RequestDefaultsResponse(BaseModel):
 
 class RequestsEnabledResponse(BaseModel):
     enabled: bool
+
+
+class RequestRemovedResponse(BaseModel):
+    """Confirmation of one soft-deleted request."""
+
+    id: int
+    removed: bool

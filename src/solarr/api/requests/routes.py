@@ -41,6 +41,7 @@ from solarr.api.requests.models import (
     RequestCandidateResponse,
     RequestDateResponse,
     RequestDefaultsResponse,
+    RequestRemovedResponse,
     RequestsEnabledResponse,
 )
 from solarr.api.requests.payloads import (
@@ -427,17 +428,16 @@ def build_router() -> APIRouter:
     @router.delete(
         "/api/v1/requests/{request_id}",
         operation_id="removeRequest",
-        status_code=status.HTTP_204_NO_CONTENT,
     )
     def remove_request(
         request_id: Annotated[int, Path(ge=1)],
         principal: RequestsManage,
         host: RuntimeDep,
-    ) -> Response:
+    ) -> RequestRemovedResponse:
         """Remove one active request without changing the library or refunding limits."""
 
         try:
-            host.title_requests.remove(
+            removed = host.title_requests.remove(
                 request_id,
                 token=principal.token,
                 allow_any=principal.allows("requests.view"),
@@ -451,7 +451,7 @@ def build_router() -> APIRouter:
             ) from None
         except LookupError as error:
             raise _not_found(error) from None
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
+        return RequestRemovedResponse(id=removed.id, removed=True)
 
     @router.get("/api/v1/requests/mine", operation_id="listMyRequests")
     def list_my_requests(principal: RequestsOwn, host: RuntimeDep) -> list[OwnRequestResponse]:

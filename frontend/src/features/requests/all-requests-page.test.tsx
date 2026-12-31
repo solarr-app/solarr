@@ -155,7 +155,7 @@ test('admin can remove a user request after critical confirmation', async () => 
     'DELETE /api/v1/requests/102': () => {
       deleted.push('102')
       rows = rows.filter((row) => row.id !== 102)
-      return new Response(null, { status: 204 })
+      return Response.json({ id: 102, removed: true })
     },
     'GET /api/v1/requests': () => Response.json(rows),
   })

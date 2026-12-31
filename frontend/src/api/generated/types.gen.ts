@@ -6041,6 +6041,22 @@ export type RequestHoldingResponse = {
 };
 
 /**
+ * RequestRemovedResponse
+ *
+ * Confirmation of one soft-deleted request.
+ */
+export type RequestRemovedResponse = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Removed
+     */
+    removed: boolean;
+};
+
+/**
  * RequestVariantDefaultsResponse
  *
  * The folder and profile of one variant of a media type, as saved; null
@@ -14783,7 +14799,7 @@ export type RemoveRequestResponses = {
     /**
      * Successful Response
      */
-    204: void;
+    200: RequestRemovedResponse;
 };
 
 export type RemoveRequestResponse = RemoveRequestResponses[keyof RemoveRequestResponses];

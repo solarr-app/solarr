@@ -8,6 +8,7 @@ from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.http_validation_error import HTTPValidationError
 from ...models.problem import Problem
+from ...models.request_removed_response import RequestRemovedResponse
 from ...types import UNSET, Response
 
 
@@ -27,10 +28,11 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Any | HTTPValidationError | Problem | None:
-    if response.status_code == 204:
-        response_204 = cast(Any, None)
-        return response_204
+) -> HTTPValidationError | Problem | RequestRemovedResponse | None:
+    if response.status_code == 200:
+        response_200 = RequestRemovedResponse.from_dict(response.json())
+
+        return response_200
 
     if response.status_code == 401:
         response_401 = Problem.from_dict(response.json())
@@ -60,7 +62,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[Any | HTTPValidationError | Problem]:
+) -> Response[HTTPValidationError | Problem | RequestRemovedResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -73,7 +75,7 @@ def sync_detailed(
     request_id: int,
     *,
     client: AuthenticatedClient,
-) -> Response[Any | HTTPValidationError | Problem]:
+) -> Response[HTTPValidationError | Problem | RequestRemovedResponse]:
     """Remove Request
 
      Remove one active request without changing the library or refunding limits.
@@ -86,7 +88,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | HTTPValidationError | Problem]
+        Response[HTTPValidationError | Problem | RequestRemovedResponse]
     """
 
     kwargs = _get_kwargs(
@@ -104,7 +106,7 @@ def sync(
     request_id: int,
     *,
     client: AuthenticatedClient,
-) -> Any | HTTPValidationError | Problem | None:
+) -> HTTPValidationError | Problem | RequestRemovedResponse | None:
     """Remove Request
 
      Remove one active request without changing the library or refunding limits.
@@ -117,7 +119,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | HTTPValidationError | Problem
+        HTTPValidationError | Problem | RequestRemovedResponse
     """
 
     return sync_detailed(
@@ -130,7 +132,7 @@ async def asyncio_detailed(
     request_id: int,
     *,
     client: AuthenticatedClient,
-) -> Response[Any | HTTPValidationError | Problem]:
+) -> Response[HTTPValidationError | Problem | RequestRemovedResponse]:
     """Remove Request
 
      Remove one active request without changing the library or refunding limits.
@@ -143,7 +145,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | HTTPValidationError | Problem]
+        Response[HTTPValidationError | Problem | RequestRemovedResponse]
     """
 
     kwargs = _get_kwargs(
@@ -159,7 +161,7 @@ async def asyncio(
     request_id: int,
     *,
     client: AuthenticatedClient,
-) -> Any | HTTPValidationError | Problem | None:
+) -> HTTPValidationError | Problem | RequestRemovedResponse | None:
     """Remove Request
 
      Remove one active request without changing the library or refunding limits.
@@ -172,7 +174,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | HTTPValidationError | Problem
+        HTTPValidationError | Problem | RequestRemovedResponse
     """
 
     return (

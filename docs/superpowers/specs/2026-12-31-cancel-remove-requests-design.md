@@ -74,7 +74,8 @@ removed entries.
 - Add a dedicated auth dependency `RequestsManage` in `src/solarr/api/kernel.py`:
   `Access(any_of=("requests.own", "requests.view"))` (without `users_only=True`, so Admin API
   keys and the CLI work, while retaining the kernel's Origin checks for cookie sessions).
-- `DELETE /api/v1/requests/{request_id}` (`operation_id="removeRequest"`, returns `204 No Content`):
+- `DELETE /api/v1/requests/{request_id}` (`operation_id="removeRequest"`, returns `200 OK`
+  with `RequestRemovedResponse` `{id, removed}`):
   - Guarded by `requests.enabled` (`_RequestsRoute`, 403 `requests_off` when off).
   - Inside `host.writes.run(...)`, revalidates `requests.enabled` and session/account
     permissions (for cookie sessions, re-reading the principal's current role/permissions).

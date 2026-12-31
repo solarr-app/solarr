@@ -10225,6 +10225,25 @@
         "title": "RequestHoldingResponse",
         "type": "object"
       },
+      "RequestRemovedResponse": {
+        "description": "Confirmation of one soft-deleted request.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ],
+        "title": "RequestRemovedResponse",
+        "type": "object"
+      },
       "RequestVariantDefaultsResponse": {
         "description": "The folder and profile of one variant of a media type, as saved; null\ntakes the type's own.",
         "properties": {
@@ -27180,7 +27199,14 @@
           }
         ],
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestRemovedResponse"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "401": {

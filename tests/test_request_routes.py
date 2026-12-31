@@ -583,9 +583,10 @@ def test_requester_and_admin_can_remove_requests_with_ownership_boundary(host: H
     assert host.client.delete("/api/v1/requests/999999", headers=_as(sam)).status_code == 404
     assert len(_get(host, ada, "/api/v1/requests/mine")) == 1
 
-    # Ada removes her own request: 204, gone from lists, weekly limit not refunded, library kept.
+    # Ada removes her own request: 200, gone from lists, weekly limit not refunded, library kept.
     removed = host.client.delete(f"/api/v1/requests/{request_id}", headers=_as(ada))
-    assert removed.status_code == 204
+    assert removed.status_code == 200
+    assert removed.json() == {"id": request_id, "removed": True}
     assert _get(host, ada, "/api/v1/requests/mine") == []
     assert host.client.get("/api/v1/requests", headers=HEADERS).json() == []
     # Second removal returns 404.
@@ -601,5 +602,6 @@ def test_requester_and_admin_can_remove_requests_with_ownership_boundary(host: H
     assert again.status_code == 200, again.text
     (second_row,) = again.json()
     admin_removed = host.client.delete(f"/api/v1/requests/{second_row['id']}", headers=HEADERS)
-    assert admin_removed.status_code == 204
+    assert admin_removed.status_code == 200
+    assert admin_removed.json() == {"id": second_row["id"], "removed": True}
     assert _get(host, ada, "/api/v1/requests/mine") == []
