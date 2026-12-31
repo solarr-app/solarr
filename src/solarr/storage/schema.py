@@ -1222,9 +1222,10 @@ class RequestRow(Base):
             "target_key",
             "part",
             unique=True,
-            sqlite_where=text("target_key IS NOT NULL"),
+            sqlite_where=text("target_key IS NOT NULL AND cancelled_at IS NULL"),
         ),
         Index("ix_requests_counted", "user_id", "kind", "requested_at"),
+        {"sqlite_autoincrement": True},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -1240,6 +1241,8 @@ class RequestRow(Base):
     part: Mapped[str] = mapped_column(String, nullable=False, server_default=text("''"))
     part_label: Mapped[str | None] = mapped_column(String)
     requested_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    #: Soft-delete timestamp (UTC); cancelled rows stay hidden but still count toward weekly limits.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class RequestAllowanceRow(Base):

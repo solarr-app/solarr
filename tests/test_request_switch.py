@@ -61,7 +61,12 @@ def _setting(database: Path) -> str | None:
 
 
 def _url(path: str) -> str:
-    return path.replace("{kind}", "movie").replace("{namespace}", "tmdb").replace("{value}", "78")
+    return (
+        path.replace("{kind}", "movie")
+        .replace("{namespace}", "tmdb")
+        .replace("{value}", "78")
+        .replace("{request_id}", "1")
+    )
 
 
 def test_requests_start_off_and_persist_across_restarts(tmp_path: Path) -> None:

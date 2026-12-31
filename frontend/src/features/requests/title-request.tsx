@@ -4,7 +4,7 @@ import { type RefObject, useRef, useState } from 'react'
 import { codedRefusal } from '../../api/host-error'
 import { useRequestTitle } from '../../api/mutations'
 import type { OwnRequest, RemainingRequests, RequestableTitle } from '../../api/reads'
-import { phaseOfRows, startRequestJob, updateRequestJob } from '../../api/request-jobs'
+import { startRequestJob, updateRequestJob } from '../../api/request-jobs'
 import { type Translate, useTranslate } from '../../i18n/i18n-context'
 import { ErrorState } from '../../ui'
 import { kindNotAllowedMessage, notSetUpMessage, refusalMessage } from './request-status'
@@ -18,6 +18,7 @@ export type TitleRequest = {
   blocked: string | null
   /** Why the last request was refused, where that is a failure. */
   refusal: string | null
+  clearAnnouncement: () => void
   isPending: boolean
   kindRemaining: RemainingRequests | undefined
   /** How many are left this week; null without a limit. */
@@ -69,6 +70,7 @@ export function useTitleRequest(
           )
         : null),
     blocked,
+    clearAnnouncement: () => setRequested(null),
     isPending: requestMutation.isPending,
     kindRemaining,
     left: kindRemaining?.left ?? null,
@@ -77,18 +79,14 @@ export function useTitleRequest(
     submit: (parts, onRequested) => {
       setRequested(null)
       const jobId = startRequestJob(queryClient, {
-        kind: title.kind,
         partsCount: parts.length,
         title: title.title,
       })
       requestMutation.mutate(
         { kind: title.kind, namespace: title.namespace, parts, value: title.value },
         {
-          onSuccess: (rows) => {
-            updateRequestJob(queryClient, jobId, {
-              phase: phaseOfRows(rows),
-              rowIds: rows.map((row) => row.id),
-            })
+          onSuccess: () => {
+            updateRequestJob(queryClient, jobId, { phase: 'requested' })
             onRequested?.()
             setRequested(
               parts.length === 0

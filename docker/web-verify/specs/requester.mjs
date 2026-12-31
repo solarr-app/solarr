@@ -720,7 +720,9 @@ export function requestsAdmin(page, outDirectory) {
     if (!links.includes('Requests')) fail(`an admin's menu offers ${links.join(', ')}`)
     const list = page.getByTestId('all-requests-list')
     await list.getByText('Asked for by robin', { exact: true }).first().waitFor()
-    if (await list.getByRole('button').count() > 0) fail("everyone's requests offer a button")
+    if (await list.getByRole('button', { name: /^Remove / }).count() === 0) {
+      fail("everyone's requests do not offer a Remove button")
+    }
     const removed = await list.getByRole('link', { name: /^Glass Meridian/ }).getAttribute('href')
     if (!removed.startsWith('/requests/movie/')) fail(`a removed title opens ${removed}`)
     // The words and the art of what was asked for.

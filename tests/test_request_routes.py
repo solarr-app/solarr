@@ -567,3 +567,39 @@ def test_a_removed_title_stays_listed_without_a_link(host: Host) -> None:
     (listed,) = host.client.get("/api/v1/requests", headers=HEADERS).json()
 
     assert (listed["status"], listed["owner"], listed["key"]) == ("removed", None, None)
+
+
+def test_requester_and_admin_can_remove_requests_with_ownership_boundary(host: Host) -> None:
+    _, ada = host.person("ada", movie=5)
+    _, sam = host.person("sam", movie=5)
+    film = a_film()
+    asked = _ask(host, ada, film)
+    assert asked.status_code == 200, asked.text
+    (row,) = asked.json()
+    request_id = row["id"]
+
+    # Another requester gets 404 (same as nonexistent) and cannot remove Ada's request.
+    assert host.client.delete(f"/api/v1/requests/{request_id}", headers=_as(sam)).status_code == 404
+    assert host.client.delete("/api/v1/requests/999999", headers=_as(sam)).status_code == 404
+    assert len(_get(host, ada, "/api/v1/requests/mine")) == 1
+
+    # Ada removes her own request: 204, gone from lists, weekly limit not refunded, library kept.
+    removed = host.client.delete(f"/api/v1/requests/{request_id}", headers=_as(ada))
+    assert removed.status_code == 204
+    assert _get(host, ada, "/api/v1/requests/mine") == []
+    assert host.client.get("/api/v1/requests", headers=HEADERS).json() == []
+    # Second removal returns 404.
+    assert host.client.delete(f"/api/v1/requests/{request_id}", headers=_as(ada)).status_code == 404
+    # Weekly limit still reflects the earlier request (default 5 -> 4 left).
+    remaining = {entry["kind"]: entry for entry in _get(host, ada, "/api/v1/requests/remaining")}
+    assert remaining["movie"]["left"] == 4
+    # Library title stays held.
+    assert len(host.held_titles()) == 1
+
+    # Ada can re-request, and Admin (API key) can remove any user's request.
+    again = _ask(host, ada, film)
+    assert again.status_code == 200, again.text
+    (second_row,) = again.json()
+    admin_removed = host.client.delete(f"/api/v1/requests/{second_row['id']}", headers=HEADERS)
+    assert admin_removed.status_code == 204
+    assert _get(host, ada, "/api/v1/requests/mine") == []

@@ -1,24 +1,20 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 
-import type { OwnRequest, RequestStatus } from './reads'
+export type RequestJobPhase = 'submitting' | 'requested' | 'available' | 'removed' | 'failed'
 
-export type RequestJobPhase = 'submitting' | RequestStatus | 'failed'
-
-/** One request submitted from this browser tab, followed through its background search. */
+/** One request action notice shown in this browser tab. */
 export type TrackedRequestJob = {
   id: string
   title: string
-  kind: string
+  partLabel: string | null
   partsCount: number
-  /** Row ids returned by POST /api/v1/requests once recorded. */
-  rowIds: readonly number[] | null
   phase: RequestJobPhase
   error: string | null
 }
 
 export const trackedRequestsKey = ['request-jobs'] as const
 
-/** Client-only cache of requests submitted in this tab, followed like RemovalNotices. */
+/** Client-only cache of request confirmation and error notices in this tab. */
 export const trackedRequestsQuery = () =>
   queryOptions({
     initialData: [] as readonly TrackedRequestJob[],
@@ -29,32 +25,18 @@ export const trackedRequestsQuery = () =>
 
 let nextJobId = 0
 
-/** Highest-priority status across one request's rows (searching stays active until all settle). */
-export function phaseOfRows(rows: readonly Pick<OwnRequest, 'status'>[]): RequestStatus {
-  const statuses = rows.map((row) => row.status)
-  if (statuses.includes('searching')) return 'searching'
-  if (statuses.includes('downloading')) return 'downloading'
-  if (statuses.includes('on_hold')) return 'on_hold'
-  if (statuses.includes('partly_available')) return 'partly_available'
-  if (statuses.includes('available')) return 'available'
-  if (statuses.includes('not_out_yet')) return 'not_out_yet'
-  if (statuses.includes('not_found_yet')) return 'not_found_yet'
-  return 'removed'
-}
-
 export function startRequestJob(
   queryClient: QueryClient,
-  input: Readonly<{ kind: string; partsCount: number; title: string }>,
+  input: Readonly<{ partsCount: number; title: string }>,
 ): string {
   nextJobId += 1
   const id = `request-job-${nextJobId}`
   const job: TrackedRequestJob = {
     error: null,
     id,
-    kind: input.kind,
+    partLabel: null,
     partsCount: input.partsCount,
     phase: 'submitting',
-    rowIds: null,
     title: input.title,
   }
   queryClient.setQueryData<readonly TrackedRequestJob[]>(trackedRequestsKey, (known = []) => [
@@ -67,11 +49,32 @@ export function startRequestJob(
 export function updateRequestJob(
   queryClient: QueryClient,
   id: string,
-  update: Partial<Pick<TrackedRequestJob, 'error' | 'phase' | 'rowIds'>>,
+  update: Partial<Pick<TrackedRequestJob, 'error' | 'phase'>>,
 ): void {
   queryClient.setQueryData<readonly TrackedRequestJob[]>(trackedRequestsKey, (known = []) =>
     known.map((job) => (job.id === id ? { ...job, ...update } : job)),
   )
+}
+
+export function notifyRequestRemoved(
+  queryClient: QueryClient,
+  input: Readonly<{ partLabel: string | null; title: string }>,
+): string {
+  nextJobId += 1
+  const id = `request-job-${nextJobId}`
+  const job: TrackedRequestJob = {
+    error: null,
+    id,
+    partLabel: input.partLabel,
+    partsCount: 0,
+    phase: 'removed',
+    title: input.title,
+  }
+  queryClient.setQueryData<readonly TrackedRequestJob[]>(trackedRequestsKey, (known = []) => [
+    ...known,
+    job,
+  ])
+  return id
 }
 
 export function dismissRequestJob(queryClient: QueryClient, id: string): void {

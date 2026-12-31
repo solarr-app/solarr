@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
 
 from solarr.api.kernel import (
+    RequestsManage,
     RequestsOwn,
     RequestsUse,
     RequestsView,
@@ -422,6 +423,35 @@ def build_router() -> APIRouter:
         except RequestRefused as refusal:
             raise _refusal(host, body.kind, refusal) from None
         return own_requests_payload(host, rows)
+
+    @router.delete(
+        "/api/v1/requests/{request_id}",
+        operation_id="removeRequest",
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def remove_request(
+        request_id: Annotated[int, Path(ge=1)],
+        principal: RequestsManage,
+        host: RuntimeDep,
+    ) -> Response:
+        """Remove one active request without changing the library or refunding limits."""
+
+        try:
+            host.title_requests.remove(
+                request_id,
+                token=principal.token,
+                allow_any=principal.allows("requests.view"),
+            )
+        except RequestRefused as refusal:
+            if refusal.code == "requests_off":
+                raise _requests_off() from None
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                {"code": refusal.code, "message": _REFUSED},
+            ) from None
+        except LookupError as error:
+            raise _not_found(error) from None
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @router.get("/api/v1/requests/mine", operation_id="listMyRequests")
     def list_my_requests(principal: RequestsOwn, host: RuntimeDep) -> list[OwnRequestResponse]:
