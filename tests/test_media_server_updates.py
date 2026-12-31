@@ -143,6 +143,8 @@ def test_jellyfin_is_told_every_folder_at_once(url: str) -> None:
     (
         ("/media/", ["/media/tv/Dark", "/database/Heat"]),
         ("D:\\Media", ["D:\\Media\\tv\\Dark", "/database/Heat"]),
+        ("D:\\", ["D:\\tv\\Dark", "/database/Heat"]),
+        ("/", ["/tv/Dark", "/database/Heat"]),
     ),
 )
 def test_jellyfin_gets_folders_as_it_sees_them(url: str, map_to: str, expected: list[str]) -> None:
@@ -168,28 +170,35 @@ def test_a_refused_update_is_an_error(url: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "scanned"),
-    (("/data/books/Dune", ["books"]), ("/elsewhere/Dune", ["books", "more"])),
+    ("paths", "scanned"),
+    (
+        (("/data/books/Dune",), ["books"]),
+        (("/elsewhere/Dune",), ["books", "more"]),
+        (("/data/books/Dune", "/elsewhere/Dune"), ["books", "more"]),
+    ),
 )
 def test_audiobookshelf_scans_the_library_holding_the_book(
-    url: str, path: str, scanned: list[str]
+    url: str, paths: tuple[str, ...], scanned: list[str]
 ) -> None:
-    assert _adapter(audiobookshelf, url, update_library="yes").update_library((path,))
+    assert _adapter(audiobookshelf, url, update_library="yes").update_library(paths)
 
     assert _Server.posted() == [(f"/api/libraries/{key}/scan", None) for key in scanned]
     assert _Server.credentials == {f"Bearer {_KEY}"}
 
 
-def test_audiobookshelf_is_busy_while_it_scans_that_library(url: str) -> None:
+@pytest.mark.parametrize("action", ("library-scan", "library-match-all"))
+def test_audiobookshelf_is_busy_while_it_scans_that_library(url: str, action: str) -> None:
     adapter = _adapter(audiobookshelf, url, update_library="yes")
     task: dict[str, object] = {
-        "action": "library-scan",
+        "action": action,
         "isFinished": False,
         "data": {"libraryId": "books"},
     }
     _Server.tasks = [task]
 
     assert not adapter.update_library(("/data/books/Dune",))
+    # Neither is scanned, or the one that was idle would be busy next time.
+    assert not adapter.update_library(("/data/books/Dune", "/data/books-more/Dune"))
     assert _Server.posted() == []
 
     assert adapter.update_library(("/data/books-more/Dune",))
@@ -287,6 +296,34 @@ def test_stopping_reports_what_was_still_gathered() -> None:
     updates.shutdown()
 
     assert servers.calls == [("films", ("/data/a",))]
+
+
+def test_stopping_asks_a_waiting_server_once_more() -> None:
+    servers = _Servers({"films": "movie"}, [False])
+    updates = _fast(servers, _folder, retry=60)
+    updates.submit(LibraryTarget("movie", "a"))
+    _until(lambda: bool(servers.calls))
+    updates.submit(LibraryTarget("movie", "b"))
+
+    updates.shutdown()
+
+    assert servers.calls == [("films", ("/data/a",)), ("films", ("/data/a", "/data/b"))]
+
+
+def test_a_title_that_cannot_be_read_does_not_lose_the_others() -> None:
+    def folder(target: LibraryTarget) -> tuple[str, str] | None:
+        if target.key == "bad":
+            raise RuntimeError("database is locked")
+        return _folder(target)
+
+    servers = _Servers({"films": "movie"})
+    updates = MediaServerUpdates(servers, folder)
+    for key in ("a", "bad", "b"):
+        updates.submit(LibraryTarget("movie", key))
+
+    updates.shutdown()
+
+    assert servers.calls == [("films", ("/data/a", "/data/b"))]
 
 
 def test_a_slow_server_does_not_hold_up_the_change() -> None:

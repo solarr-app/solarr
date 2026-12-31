@@ -46,6 +46,7 @@ _ITEM_PAGE_SIZE = 500
 # Each session repeats its book's metadata, description included.
 _SESSION_PAGE_SIZE = 250
 _MAX_SESSIONS = 200_000
+_SCANNING = ("library-scan", "library-match-all")
 # An account's answer holds all its progress, podcast episodes too, unpaged.
 _ACCOUNT_RESPONSE_LIMIT = 16 * 1024 * 1024
 
@@ -134,22 +135,26 @@ class AudiobookshelfMediaServer:
             return True
         with deadline_budget(_REQUEST_TIMEOUT):
             folders = self._book_library_folders()
-            holding = [
-                key
-                for key, roots in folders.items()
-                if any(is_within(path, root) for path in paths for root in roots)
-            ]
-            scanning = self._scanning()
-            # Audiobookshelf may see the library under another path than Solarr.
-            wanted = holding or list(folders)
-            for key in wanted:
-                if key not in scanning:
-                    with self._open(f"api/libraries/{quote(key, safe='')}/scan", "POST"):
-                        pass
-        return scanning.isdisjoint(wanted)
+            wanted: set[str] = set()
+            for path in paths:
+                holding = {
+                    key
+                    for key, roots in folders.items()
+                    if any(is_within(path, root) for root in roots)
+                }
+                # Audiobookshelf may see the library under another path than Solarr.
+                wanted |= holding or set(folders)
+            # All or none: the host asks again for every path, and a library
+            # scanned now would be the busy one then.
+            if not self._scanning().isdisjoint(wanted):
+                return False
+            for key in sorted(wanted):
+                with self._open(f"api/libraries/{quote(key, safe='')}/scan", "POST"):
+                    pass
+        return True
 
     def _scanning(self) -> set[str]:
-        """The libraries Audiobookshelf is scanning now."""
+        """The libraries that drop a scan request now: a scan or a match of all books runs."""
 
         result: set[str] = set()
         for row in _rows(self._object("api/tasks"), "tasks"):
@@ -157,7 +162,7 @@ class AudiobookshelfMediaServer:
             if task is None:
                 raise ValueError("Audiobookshelf returned an invalid task")
             data = json_object(task.get("data"))
-            if task.get("action") == "library-scan" and not task.get("isFinished") and data:
+            if task.get("action") in _SCANNING and not task.get("isFinished") and data:
                 result.add(text(data.get("libraryId")))
         return result
 

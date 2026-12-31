@@ -102,7 +102,7 @@ class MediaServerUpdates:
             self._changed.notify()
 
     def shutdown(self) -> None:
-        """Stop, after telling the servers once about changes not reported yet."""
+        """Stop, after asking each server once more for what it was not told yet."""
 
         if self._events is not None:
             for subscription in self._subscriptions:
@@ -147,11 +147,16 @@ class MediaServerUpdates:
     def _gather(self, targets: set[LibraryTarget]) -> None:
         now = monotonic()
         for target in targets:
-            found = self._folder_of(target)
+            try:
+                found = self._folder_of(target)
+                keys = () if found is None else self._servers.update_keys(found[0])
+            except Exception:
+                logger.exception("the folder of a changed title could not be read")
+                continue
             if found is None:
                 continue
-            kind, path = found
-            for key in self._servers.update_keys(kind):
+            path = found[1]
+            for key in keys:
                 # A server that is busy keeps its wait and gets both at once.
                 update = self._updates.setdefault(key, _Update(now))
                 update.paths.add(path)
@@ -161,7 +166,7 @@ class MediaServerUpdates:
     def _deliver(self, *, last: bool) -> None:
         now = monotonic()
         for key, update in list(self._updates.items()):
-            if update.due > now:
+            if update.due > now and not last:
                 continue
             update.attempts += 1
             try:

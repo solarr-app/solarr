@@ -203,11 +203,13 @@ and set **Update library** to **After each change**. It is off until you do.
 - Solarr waits until nothing has changed for ten seconds, a minute at most, and then
   reports everything at once.
 - When the server does not answer or is busy, Solarr tries again every minute, ten times.
-  What was still waiting when Solarr stops is left to the server's own scan.
-- **Jellyfin** reads only the title's folder. If it sees your library under another path
+  When Solarr stops it asks once more; after that it is left to the server's own scan.
+- **Jellyfin** reads the title's folder again, or for a new title the library folder that
+  holds it. If it sees your library under another path
   than Solarr, as with different Docker mounts, fill in **Folder in Solarr** (such as
   `/data/media`) and **Same folder in Jellyfin** (such as `/media`). Without that, Jellyfin
-  ignores the folders it does not know and reports no error.
+  ignores the folders it does not know and reports no error. A deleted or renamed film can
+  stay listed under its old file until Jellyfin's own library scan.
 - **Audiobookshelf** scans the whole library that holds the book. When it sees your books
   under another path, it scans every book library.
 - Removing a title from Solarr together with its files is not reported.

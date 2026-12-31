@@ -78,10 +78,13 @@ class JellyfinMediaServer:
         ):
             raise ValueError("Jellyfin API key cannot contain quoted-header control characters")
         self._updates = updates_enabled(configuration)
-        self._map_from = _folder(configuration.get("map_from", ""))
-        self._map_to = _folder(configuration.get("map_to", ""))
-        if bool(self._map_from) != bool(self._map_to):
+        here = configuration.get("map_from", "").strip()
+        there = configuration.get("map_to", "").strip()
+        if bool(here) != bool(there):
             raise ValueError("a folder mapping needs the folder in Solarr and in Jellyfin")
+        # Without its last separator "/" is empty, and still a folder to map.
+        self._mapping = (here.rstrip("/"), there.rstrip("/\\")) if here else None
+        self._separator = "\\" if "\\" in there else "/"
 
     def probe(self) -> ProbeResult:
         try:
@@ -120,10 +123,10 @@ class JellyfinMediaServer:
         return True
 
     def _mapped(self, path: str) -> str:
-        if not self._map_from or not is_within(path, self._map_from):
+        if self._mapping is None or not is_within(path, self._mapping[0]):
             return path
-        rest = path[len(self._map_from) :]
-        return self._map_to + (rest.replace("/", "\\") if "\\" in self._map_to else rest)
+        here, there = self._mapping
+        return there + path[len(here) :].replace("/", self._separator)
 
     def _total(self) -> int:
         query = {
@@ -233,10 +236,6 @@ class JellyfinMediaServer:
             method="GET" if body is None else "POST",
         )
         return credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT)
-
-
-def _folder(value: str) -> str:
-    return value.strip().rstrip("/\\")
 
 
 def scan_budget(total: int, users: int) -> float:
