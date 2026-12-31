@@ -839,6 +839,7 @@ test('copies Prowlarr synced per application say which one, so same-named rows d
     'GET /api/v1/indexers': [
       synced('sonarr:indexer:1', 'sonarr:1'),
       synced('radarr:indexer:1', 'radarr:1'),
+      synced('readarr:indexer:1', 'readarr:1'),
       synced('lidarr:indexer:1', 'lidarr:4'),
       { ...synced('mine', null), name: 'Mine' },
     ],
@@ -850,6 +851,7 @@ test('copies Prowlarr synced per application say which one, so same-named rows d
   const table = await screen.findByRole('table', { name: t('providers.caption') })
   expect(within(table).getByText(t('providers.provenance.sonarr'))).toBeInTheDocument()
   expect(within(table).getByText(t('providers.provenance.radarr'))).toBeInTheDocument()
+  expect(within(table).getByText(t('providers.provenance.readarr'))).toBeInTheDocument()
   // A surface the client has not seen reads as the host's own word.
   expect(within(table).getByText('lidarr:4')).toBeInTheDocument()
   const radarr = t('providers.subject.synced', {

@@ -15,6 +15,8 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping
 from contextlib import suppress
+from dataclasses import replace
+from functools import partial
 from typing import Any, cast
 
 from starlette.concurrency import run_in_threadpool
@@ -64,6 +66,9 @@ NO_CATEGORIES = "none"
 # audiobooks are the exception (see `_audiobooks_unstated`).
 INEXPRESSIBLE = frozenset({"timeout"})
 AUDIOBOOK_CATEGORIES = "audiobook_categories"
+# Marks a stored definition whose audiobook categories a person has set. Rendering
+# answers only the keys of the schema, so a client never sees it.
+EDITED_KEY = "solarrAudiobooksEdited"
 # Newznab's Books family: e-books, comics and magazines, which no media kind here
 # is. A Readarr sync names them beside the audiobooks.
 BOOK_CATEGORIES = range(7000, 8000)
@@ -136,7 +141,7 @@ def _translate(surface: str, document: Mapping[str, Any]) -> IndexerRequest:
         INEXPRESSIBLE | audiobooks,
         # Searches no audiobooks until a person sets their categories.
         dict.fromkeys(audiobooks, NO_CATEGORIES),
-        lambda earlier: _overridable(surface, earlier),
+        partial(_keep_edited_audiobooks, surface),
     )
 
 
@@ -149,14 +154,30 @@ def _audiobooks_unstated(surface: str) -> frozenset[str]:
     return frozenset({AUDIOBOOK_CATEGORIES}.difference(SURFACE_CATEGORY_FIELDS[surface]))
 
 
-def _overridable(surface: str, document: str) -> dict[str, str]:
-    """What a stored definition stated of the fields a person may set instead."""
+def _keep_edited_audiobooks(
+    surface: str, request: IndexerRequest, earlier: str, stored: Mapping[str, str]
+) -> IndexerRequest:
+    """Keep the audiobook categories a person set over those a sync states.
+
+    A stored value other than the earlier definition's is a person's. The new
+    document records that, so the edit outlasts a sync that states the same value.
+    """
 
     if _audiobooks_unstated(surface):
-        return {}
-    earlier = cast("dict[str, Any]", json.loads(document))
-    stated = _categories(surface, _field_values(earlier.get(schema.FIELDS)))
-    return {AUDIOBOOK_CATEGORIES: stated.get(AUDIOBOOK_CATEGORIES, "")}
+        return request
+    previous = cast("dict[str, Any]", json.loads(earlier))
+    stated = _categories(surface, _field_values(previous.get(schema.FIELDS)))
+    current = stored.get(AUDIOBOOK_CATEGORIES, "")
+    if not previous.get(EDITED_KEY) and current == stated.get(AUDIOBOOK_CATEGORIES, ""):
+        return request
+    configuration = {**request.configuration, AUDIOBOOK_CATEGORIES: current}
+    if not current:
+        # A field a person cleared is stored by leaving it out.
+        del configuration[AUDIOBOOK_CATEGORIES]
+    document = {**json.loads(request.document), EDITED_KEY: True}
+    return replace(
+        request, configuration=configuration, document=json.dumps(document, sort_keys=True)
+    )
 
 
 def _categories(surface: str, fields: Mapping[str, object]) -> dict[str, str]:

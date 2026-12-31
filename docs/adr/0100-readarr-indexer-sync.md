@@ -30,10 +30,12 @@ only carries audiobooks. Prowlarr has no Solarr application.
 - **The Books family (`7000`–`7999`) is dropped**, because no media kind here is an
   e-book. An indexer left without a category is stored and searches nothing.
   Refusing it would make every sync repeat the attempt and log an error.
-- **A person's audiobook categories win over a sync.** Later syncs change them only
-  while they are still what the previous sync stated, so an indexer that gains
-  `3030` in Prowlarr is searched, and an edit in Solarr stays. The stored definition
-  is what the previous sync stated; nothing new is stored.
+- **A person's audiobook categories win over a sync.** Until a person edits them they
+  follow Prowlarr, so an indexer that gains `3030` there is searched. A value other
+  than the previous sync's is an edit. The stored definition then records that, so the
+  edit stays for good, also after a sync that states the same value.
+- **Other categories pass through.** Someone who adds `3010` or `8010` to the sync
+  categories has audiobooks filed there.
 - **With audiobooks switched off the sync works the same**, and nothing searches
   the indexers. Prowlarr shows only a status code for a refusal, and reports a `400`
   as a wrong Prowlarr address.

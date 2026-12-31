@@ -31,8 +31,8 @@ Each works unmodified, in an automated run against the real application
 Others, Seerr and Maintainerr among them, may call something Solarr does not serve yet;
 please [report](https://github.com/solarr-app/solarr/issues) which request failed.
 
-Solarr reports itself as a fixed Sonarr 4 or Radarr 6 version, because applications
-check it. That is unrelated to Solarr's own version.
+Solarr reports itself as a fixed Sonarr 4, Radarr 6 or Readarr 0.4 version, because
+applications check it. That is unrelated to Solarr's own version.
 
 ## Prowlarr
 

@@ -155,7 +155,7 @@ def test_book_categories_are_never_searched(
     assert fields["categories"] == sent
 
 
-@pytest.mark.parametrize("chosen", ["none", "3030,3040", ""])
+@pytest.mark.parametrize("chosen", ["none", "3030", "3030,3040", ""])
 def test_a_sync_keeps_what_a_person_set(client: TestClient, source: str, chosen: str) -> None:
     remote_id = _create(client, _definition(source, [3030, 3010]))
     key = f"readarr:indexer:{remote_id}"
@@ -176,9 +176,13 @@ def test_a_sync_keeps_what_a_person_set(client: TestClient, source: str, chosen:
     )
     assert tagged.status_code == 200, tagged.text
 
-    # Twice: the first sync's definition must not become the person's value.
-    _update(client, remote_id, _definition(source, [3030], name="renamed (Prowlarr)"))
-    _update(client, remote_id, _definition(source, [3030, 8010]))
+    # These state every choice above once, which is no reason to
+    # forget that a person made it.
+    for categories in ([3030, 3040, 7020], [3030], [7020], [3030, 8010]):
+        renamed = f"renamed {len(categories)} (Prowlarr)"
+        _update(client, remote_id, _definition(source, categories, name=renamed))
+    [listed] = client.get(INDEXERS, headers=HEADERS).json()
+    assert "solarrAudiobooksEdited" not in listed
 
     kept = client.get(f"/api/v1/indexers/{key}", headers=HEADERS).json()
     assert (kept["configuration"].get("audiobook_categories") or "") == chosen

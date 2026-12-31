@@ -50,10 +50,12 @@ class IndexerRequest:
     inexpressible: frozenset[str] = frozenset()
     # Values a new instance starts with; an update never applies them.
     creation_defaults: Mapping[str, str] = field(default_factory=dict[str, str])
-    # What an earlier definition of the resource stated of the fields that a
-    # person may set instead. An update follows the new definition only while
-    # the stored value is still the one the earlier definition stated.
-    overridable: Callable[[str], Mapping[str, str]] = field(default=lambda _document: {})
+    # Adapts an update to the resource it replaces, given that resource's
+    # document and stored configuration: how a field the definition states, but
+    # a person may set instead, keeps the person's value.
+    following: Callable[[IndexerRequest, str, Mapping[str, str]], IndexerRequest] = field(
+        default=lambda request, _document, _configuration: request
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,16 +171,8 @@ class IndexerProvisioning:
             for field, value in base_instance.configuration.items()
             if field in request.inexpressible
         }
-        configuration = {**kept, **request.configuration}
-        for name, stated in request.overridable(base_resource.document).items():
-            current = base_instance.configuration.get(name, "")
-            if current == stated:
-                continue
-            # A field a person cleared is stored by leaving it out.
-            configuration.pop(name, None)
-            if current:
-                configuration[name] = current
-        request = replace(request, configuration=configuration)
+        request = replace(request, configuration={**kept, **request.configuration})
+        request = request.following(request, base_resource.document, base_instance.configuration)
         if validate:
             self.test(request.plugin_id, request.configuration)
 

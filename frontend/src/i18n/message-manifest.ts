@@ -5923,6 +5923,10 @@ export const messageDescriptors = {
     id: 'providers.provenance.radarr',
     message: 'Synced as Radarr',
   }),
+  'providers.provenance.readarr': defineMessage({
+    id: 'providers.provenance.readarr',
+    message: 'Synced as Readarr',
+  }),
   'providers.subject.synced': defineMessage({
     id: 'providers.subject.synced',
     message: '{name} ({source})',
