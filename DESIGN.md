@@ -688,9 +688,12 @@ Keep these structural rules consistent across every feature surface:
   (`SearchOperationStatus` `isInline`), folded or not, and others above the list.
   *Missing* means the same on the title, its sections, the Library and Wanted:
   out by the host's date, monitored, and without a file.
-- One frame at a time on a phone: a table alone in a folding section draws its rows to the
-  section's edges with a line between (`DataTable` `isFramed`), not each in a card. Below
-  48rem panels use the narrow `--spacing-panel`, set once in `tokens.css`.
+- One frame at most. A title's page, in the library and for a request, has flat panels
+  (`Panel` `isFlat`): below 48rem they lose their frame and a line sets them apart. What is
+  in them has none at any width: settings stand free, a folding section has a line above
+  it (`Disclosure` `isFlat`), and facts are label and value on plain lines, not bordered
+  chips. Phone rows run to the screen's edges with a line between (`DataTable` `isFlat`),
+  not each in a card. The narrow `--spacing-panel` is set once in `tokens.css`.
 - Media-detail monitoring presets are immediate actions, with pending, success and
   error feedback beside the controls. Keep them repeatable after individual-item
   edits or failures. Derive the active preset from the persisted title and all

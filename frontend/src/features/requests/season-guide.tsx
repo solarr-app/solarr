@@ -51,9 +51,10 @@ export function SeasonGuide({
           </Button>
         ) : null
       }
+      isFlat
       title={t('requests.title.seasons')}
     >
-      <ul className="grid list-none gap-2 p-0">
+      <ul className="-mx-panel list-none divide-y divide-border border-y border-border p-0">
         {parts.map((season) => (
           <SeasonRow
             choice={choice}
@@ -91,11 +92,11 @@ function SeasonRow({
   return (
     <li
       className={[
-        'overflow-hidden rounded-sm border transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
-        isChosen ? 'border-accent bg-accent-surface/50' : 'border-border bg-surface-raised',
+        'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+        isChosen ? 'bg-accent-surface/50' : '',
       ].join(' ')}
     >
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-panel py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {canSelect ? (
             <Checkbox
@@ -157,7 +158,7 @@ function SeasonEpisodes({
     if ((await items.refetch()).isSuccess) heading.current?.focus()
   }
   return (
-    <div className="@container border-t border-border bg-surface-sunken/40">
+    <div className="@container border-t border-border">
       <ReadState
         data={items.data}
         describe={(error) => loadFailure(t, error)}
@@ -210,7 +211,7 @@ function Episode({
   return (
     <li
       className={[
-        'grid items-start gap-x-3 gap-y-1.5 border-b border-border px-3 py-3 last:border-b-0',
+        'grid items-start gap-x-3 gap-y-1.5 border-b border-border/60 px-panel py-3 last:border-b-0',
         withImage
           ? 'grid-cols-[7rem_minmax(0,1fr)] @2xl:grid-cols-[10rem_minmax(0,1fr)] @2xl:grid-rows-[auto_1fr]'
           : 'grid-cols-[minmax(0,1fr)]',

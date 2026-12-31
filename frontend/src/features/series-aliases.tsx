@@ -30,6 +30,7 @@ export function SeriesAliases({ seriesKey }: Readonly<{ seriesKey: string }>) {
       {...(held === undefined
         ? {}
         : { hint: t('target.aliases.count', { count: held.aliases.length }) })}
+      isFlat
       label={t('target.aliases')}
     >
       <ReadState

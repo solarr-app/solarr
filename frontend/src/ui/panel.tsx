@@ -11,6 +11,8 @@ export type PanelProps = {
   description?: ReactNode
   actions?: ReactNode
   tone?: StatusTone
+  /** Framed only where there is room for it: on a phone a line above sets it apart. */
+  isFlat?: boolean
   children?: ReactNode
   className?: string
 }
@@ -26,6 +28,7 @@ export function Panel({
   className,
   description,
   headingLevel = 2,
+  isFlat = false,
   title,
   titleHidden = false,
   tone,
@@ -41,6 +44,9 @@ export function Panel({
         // its widest content unless told otherwise — a wide table inside one
         // would push the whole page sideways instead of scrolling in place.
         'min-w-0 rounded-lg border border-border/75 bg-surface-raised/85 p-panel shadow-raised',
+        isFlat
+          ? 'max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-none max-md:bg-transparent max-md:px-0 max-md:pt-4 max-md:pb-0 max-md:shadow-none max-md:first:border-t-0 max-md:first:pt-0'
+          : '',
         className ?? '',
       ]
         .join(' ')

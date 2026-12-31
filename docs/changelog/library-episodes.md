@@ -5,4 +5,4 @@
 ### Changed
 
 - Seasons in the library start folded, so a long series takes less scrolling.
-- On phones and in narrow windows, a series' episodes use the full width of their season, so more of them fit on the screen.
+- A title's page, in the library and for a request, is flatter: plain lines instead of boxes inside boxes. On phones and in narrow windows its content uses the whole width, so more of it fits on the screen.

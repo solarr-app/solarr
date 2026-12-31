@@ -43,6 +43,7 @@ export function SceneNumbers({
   return (
     <Disclosure
       {...(held === undefined ? {} : { hint: disclosureHint(t, held) })}
+      isFlat
       label={t('target.scene')}
     >
       <ReadState

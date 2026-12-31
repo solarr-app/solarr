@@ -151,6 +151,7 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
       />
 
       <Panel
+        isFlat
         title={t('target.items.title')}
         tone={detail.missingCount > 0 || detail.items.some(isIncomplete) ? 'attention' : 'ok'}
       >
@@ -179,7 +180,7 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
                 <Pager onPage={setPage} page={bounded} pages={pages} />
               </>
             ) : (
-              <div className="grid gap-2" data-testid="target-groups">
+              <div data-testid="target-groups">
                 {sections.map((section) => (
                   <Section
                     columns={columns}
@@ -273,6 +274,7 @@ export function TargetFile({
   const operations = useQuery(searchOperationsQuery([detail.target]))
   return (
     <Panel
+      isFlat
       title={t('target.column.file')}
       tone={isMissing(detail, item) || isIncomplete(item) ? 'attention' : 'ok'}
     >
@@ -437,6 +439,7 @@ function Section({
       }
       data-testid={`target-group-${section.key === '' ? 'ungrouped' : section.key}`}
       hint={facts.join(' · ')}
+      isFlat
       indicator={
         total === 0 ? undefined : (
           <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-sunken ring-1 ring-inset ring-border/70">
@@ -459,7 +462,7 @@ function Section({
           caption={t('target.group.caption', { group: label, title: detail.title })}
           columns={columns}
           data-testid={`target-items-${section.key === '' ? 'ungrouped' : section.key}`}
-          isFramed
+          isFlat
           isRowSelected={(row) => selected.has(row.key)}
           rowDetail={rowDetail}
           rowKey={(row) => row.key}
@@ -629,6 +632,8 @@ function useItemRows({
       render: (row) =>
         row.file === null ? null : (
           <ItemFileDetail
+            // Under the item's words, clear of its box.
+            className={canManage ? 'md:ps-10' : ''}
             detail={detail}
             file={row.file}
             onFileRemoved={onFileRemoved}
@@ -695,12 +700,14 @@ export function ItemState({ detail, row }: Readonly<{ detail: TargetDetail; row:
 
 /** What a person opens a row for: what the file is, where it is, and letting it go. */
 function ItemFileDetail({
+  className = '',
   detail,
   file,
   onFileRemoved,
   reading,
   row,
 }: Readonly<{
+  className?: string
   detail: TargetDetail
   file: NonNullable<ItemRow['file']>
   onFileRemoved: (outcome: FileRemovalResult) => void
@@ -712,8 +719,8 @@ function ItemFileDetail({
   const media = mediaLines(t, locale, reading)
   const gone = file.parts.filter((part) => part.missing)
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-3 rounded-sm bg-surface-sunken p-panel">
-      <dl className="grid min-w-0 flex-1 basis-80 gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+    <div className={`grid justify-items-start gap-3 ${className}`.trimEnd()}>
+      <dl className="grid min-w-0 gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[auto_minmax(0,1fr)]">
         {row.wantedReason === null ? null : (
           <ItemFact label={t('target.column.wanted')}>{row.wantedReason}</ItemFact>
         )}
@@ -744,14 +751,7 @@ function ItemFileDetail({
           </ItemFact>
         )}
       </dl>
-      <div className="sm:-my-1.5">
-        <ItemFileRemoval
-          detail={detail}
-          item={row.key}
-          label={row.label}
-          onOutcome={onFileRemoved}
-        />
-      </div>
+      <ItemFileRemoval detail={detail} item={row.key} label={row.label} onOutcome={onFileRemoved} />
     </div>
   )
 }

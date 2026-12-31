@@ -298,11 +298,11 @@ export function TitleDetails({ detail }: Readonly<{ detail: TargetDetail }>) {
   const t = useTranslate()
   const { formatDateTime } = useI18n()
   return (
-    <Disclosure label={t('target.metadata.details')}>
+    <Disclosure isFlat label={t('target.metadata.details')}>
       <div className="grid gap-3">
-        <dl className="flex min-w-0 flex-wrap gap-2">
-          <Chip label={t('target.path')} value={detail.path ?? t('target.pathUnknown')} />
-          <Chip
+        <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
+          <DetailFact label={t('target.path')} value={detail.path ?? t('target.pathUnknown')} />
+          <DetailFact
             label={t('target.added')}
             value={
               detail.added === null
@@ -313,7 +313,7 @@ export function TitleDetails({ detail }: Readonly<{ detail: TargetDetail }>) {
                   })
             }
           />
-          {detail.metadata === null ? null : <MetadataChips metadata={detail.metadata} />}
+          {detail.metadata === null ? null : <MetadataFacts metadata={detail.metadata} />}
         </dl>
         {detail.metadata === null ? null : <MetadataSources metadata={detail.metadata} />}
         {/* The series routes address the TV module's own titles. */}
@@ -327,18 +327,17 @@ export function TitleDetails({ detail }: Readonly<{ detail: TargetDetail }>) {
 }
 
 /**
- * One fact, drawn as a chip.
+ * One fact, on a line of its own.
  *
- * The value is not truncated: a chip wraps and the row reflows, which is what
- * keeps a long path readable on a phone instead of ending in an ellipsis that
- * hides the part that differs.
+ * The value is not truncated: it wraps, which is what keeps a long path readable
+ * on a phone instead of ending in an ellipsis that hides the part that differs.
  */
-function Chip({ label, value }: Readonly<{ label: string; value: string }>) {
+function DetailFact({ label, value }: Readonly<{ label: string; value: string }>) {
   return (
-    <div className="flex min-w-0 items-baseline gap-1.5 rounded-sm border border-border/70 bg-surface-sunken/70 px-2.5 py-1">
+    <>
       <dt className="text-label text-fg-secondary">{label}</dt>
       <dd className="min-w-0 text-body-sm wrap-anywhere text-fg">{value}</dd>
-    </div>
+    </>
   )
 }
 
@@ -350,24 +349,27 @@ function Chip({ label, value }: Readonly<{ label: string; value: string }>) {
  * and "nobody asked a provider" are different facts, and the second one is the
  * whole document being null.
  */
-function MetadataChips({ metadata }: Readonly<{ metadata: TargetMetadata }>) {
+function MetadataFacts({ metadata }: Readonly<{ metadata: TargetMetadata }>) {
   const t = useTranslate()
   const { formatNumber } = useI18n()
   return (
     <>
       {metadata.network === '' || metadata.studio === '' ? null : (
-        <Chip label={t('target.metadata.studio')} value={metadata.studio} />
+        <DetailFact label={t('target.metadata.studio')} value={metadata.studio} />
       )}
       {metadata.originalTitle === '' ? null : (
-        <Chip label={t('target.metadata.originalTitle')} value={metadata.originalTitle} />
+        <DetailFact label={t('target.metadata.originalTitle')} value={metadata.originalTitle} />
       )}
       {metadata.originalLanguage === '' ? null : (
-        <Chip label={t('target.metadata.originalLanguage')} value={metadata.originalLanguage} />
+        <DetailFact
+          label={t('target.metadata.originalLanguage')}
+          value={metadata.originalLanguage}
+        />
       )}
       {metadata.ratings
         .filter((rating) => rating.value > 0)
         .map((rating) => (
-          <Chip
+          <DetailFact
             key={rating.source}
             label={sourceName(rating.source)}
             // Zero votes is a provider that publishes none, not an unpopular title.

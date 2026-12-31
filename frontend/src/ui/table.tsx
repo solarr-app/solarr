@@ -114,10 +114,10 @@ type DataTableBaseProps<TRow> = {
    */
   ledgerBelow?: 'narrow' | 'wide'
   /**
-   * The table stands alone in a `Disclosure`, whose frame then serves its phone
-   * rows too: they run to its edges with a line between, not each in a card.
+   * The table stands in a flat `Panel`: its phone rows run to the edges of the
+   * screen with a line between, not each in a card.
    */
-  isFramed?: boolean
+  isFlat?: boolean
 }
 
 export type DataTableProps<TRow> = DataTableBaseProps<TRow> &
@@ -133,7 +133,7 @@ export type DataTableProps<TRow> = DataTableBaseProps<TRow> &
 
 // One baseline across the row: text of any size, pills, checkboxes and buttons
 // read as one line, and a cell that runs on grows downwards from it.
-const cellClass = 'px-2 py-row align-baseline text-body text-fg'
+const cellClass = 'px-2 align-baseline text-body text-fg'
 
 // A header breaks between its words or not at all: the page's own rule may
 // split one to make room for a long value beside it.
@@ -247,7 +247,7 @@ function MobileDataLedger<TRow>({
   className,
   columns,
   fold,
-  isFramed,
+  isFlat,
   isRowSelected,
   onRowClick,
   onSort,
@@ -261,7 +261,7 @@ function MobileDataLedger<TRow>({
   className: string | undefined
   columns: readonly Column<TRow>[]
   fold: ((row: TRow, index: number) => RowFold) | null
-  isFramed: boolean
+  isFlat: boolean
   isRowSelected: ((row: TRow) => boolean) | undefined
   onRowClick: ((row: TRow, event: MouseEvent<HTMLElement>) => void) | undefined
   onSort: ((columnId: string) => void) | undefined
@@ -280,6 +280,7 @@ function MobileDataLedger<TRow>({
   const primary = explicitlyPrimary.length > 0 ? explicitlyPrimary : facts.slice(0, 1)
   const primaryIds = new Set(primary.map((column) => column.id))
   const details = facts.filter((column) => !primaryIds.has(column.id))
+  const gutter = isFlat ? 'px-panel' : 'px-3'
   const sortable = columns.filter((column) => (column.sortable ?? false) && onSort !== undefined)
 
   return (
@@ -318,8 +319,8 @@ function MobileDataLedger<TRow>({
       <ul
         aria-label={caption}
         className={
-          isFramed
-            ? '-mx-2.5 grid min-w-0 divide-y divide-border border-y border-border'
+          isFlat
+            ? '-mx-panel grid min-w-0 divide-y divide-border border-y border-border'
             : 'grid min-w-0 gap-2'
         }
         data-testid={testId}
@@ -330,14 +331,16 @@ function MobileDataLedger<TRow>({
           return (
             <li
               className={[
-                isFramed ? 'min-w-0' : 'min-w-0 rounded-sm border',
+                isFlat ? 'min-w-0' : 'min-w-0 rounded-sm border',
                 folded?.onPress === undefined ? '' : 'cursor-pointer',
                 onRowClick === undefined
                   ? ''
                   : 'cursor-pointer select-none [&_label]:cursor-pointer',
                 (isRowSelected?.(row) ?? false)
                   ? 'border-accent bg-accent-surface'
-                  : 'border-border bg-surface-raised',
+                  : isFlat
+                    ? ''
+                    : 'border-border bg-surface-raised',
               ].join(' ')}
               data-row-key={rowKey(row)}
               key={rowKey(row)}
@@ -346,7 +349,9 @@ function MobileDataLedger<TRow>({
                 onRowClick === undefined ? undefined : (event) => onRowClick(row, event)
               }
             >
-              <div className="flex min-w-0 items-baseline gap-3 px-3 py-2">
+              <div
+                className={`flex min-w-0 items-baseline gap-3 ${isFlat ? 'pt-3 pb-2' : 'py-2'} ${gutter}`}
+              >
                 {selection.map((column) => (
                   // A row with no box keeps its place, in line with the others.
                   <div className="min-w-5 shrink-0" key={column.id}>
@@ -378,10 +383,16 @@ function MobileDataLedger<TRow>({
                 )}
               </div>
               {folded === undefined || folded.summary === null ? null : (
-                <div className="px-3 pb-2">{folded.summary}</div>
+                <div className={`${isFlat ? 'pb-3' : 'pb-2'} ${gutter}`}>{folded.summary}</div>
               )}
               {folded === undefined || folded.content === null ? null : (
-                <div className="border-t border-border px-3 py-2">{folded.content}</div>
+                <div
+                  className={
+                    isFlat ? `pt-1 pb-4 ${gutter}` : `border-t border-border py-2 ${gutter}`
+                  }
+                >
+                  {folded.content}
+                </div>
               )}
               <RowActionsInCard.Provider value>
                 {actions.map((column) => (
@@ -441,7 +452,7 @@ export function DataTable<TRow>({
   caption,
   className,
   columns,
-  isFramed = false,
+  isFlat = false,
   isRowSelected,
   ledgerBelow = 'narrow',
   onRowClick,
@@ -455,6 +466,8 @@ export function DataTable<TRow>({
   'data-testid': testId,
 }: DataTableProps<TRow>) {
   const ordering = sort ?? null
+  // A list that is the page's subject breathes; one among other blocks stays dense.
+  const rowPadding = isFlat ? 'py-[calc(var(--spacing-row)+0.25rem)]' : 'py-row'
   const fold = useRowFolds(rowDetail, rowKey)
   const isNarrow = useMediaQuery(ledgerBelow === 'wide' ? wideDataQuery : narrowDataQuery)
 
@@ -465,7 +478,7 @@ export function DataTable<TRow>({
         className={className}
         columns={columns}
         fold={fold}
-        isFramed={isFramed}
+        isFlat={isFlat}
         isRowSelected={isRowSelected}
         onRowClick={onRowClick}
         onSort={onSort}
@@ -597,6 +610,7 @@ export function DataTable<TRow>({
                     <td
                       className={[
                         cellClass,
+                        rowPadding,
                         (column.numeric ?? false) ||
                         column.role === 'actions' ||
                         column.role === 'controls'
@@ -619,14 +633,14 @@ export function DataTable<TRow>({
                     </td>
                   ))}
                   {folded === undefined ? null : (
-                    <td className={`${cellClass} w-px`}>
+                    <td className={`${cellClass} ${rowPadding} w-px`}>
                       <div className="-my-1.5 flex justify-end">{folded.toggle}</div>
                     </td>
                   )}
                 </tr>
                 {content === null ? null : (
                   <tr className="border-b border-border">
-                    <td className="px-2 pb-3" colSpan={columns.length + 1}>
+                    <td className="px-2 pt-1 pb-4" colSpan={columns.length + 1}>
                       {content}
                     </td>
                   </tr>
