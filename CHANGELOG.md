@@ -5,6 +5,22 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.16.0] - 2026-12-31
+
+### Added
+
+- Requests can be removed. Requesters remove their own from **My requests**, a title's page or its season list; admins remove any from **All requests** or with `solarr request remove <id>` (`solarr request list` now shows the `ID`). The title stays in the library, downloads continue, and the request still counts toward the weekly limit.
+- The Requests page can show several media types at once, such as movies and TV without audiobooks, in Discover, search and the request lists. Your choice in Discover is remembered with your account.
+- Solarr reads the running time, abridged or unabridged, ASIN and more forms of narrator credit from audiobook indexer descriptions that label them, so it can reject the wrong recording before downloading. It also reads `Reader:` as a narrator in release names.
+
+### Changed
+
+- Requesting a title shows a short confirmation instead of a notification that follows the search. On phones, the title's preview closes once the request succeeds.
+
+### Fixed
+
+- An automatic audiobook search no longer grabs a release for a book when its name fits another book in your library with a longer title, such as "George Orwell's 1984" beside "1984". It still does when the ASIN, running time or narrator shows that the release is the shorter-titled book.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added
