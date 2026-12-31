@@ -8,7 +8,7 @@ nothing about upstream field names, implementation literals, or HTTP.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 
@@ -50,6 +50,12 @@ class IndexerRequest:
     inexpressible: frozenset[str] = frozenset()
     # Values a new instance starts with; an update never applies them.
     creation_defaults: Mapping[str, str] = field(default_factory=dict[str, str])
+    # Adapts an update to the resource it replaces, given that resource's
+    # document and stored configuration: how a field the definition states, but
+    # a person may set instead, keeps the person's value.
+    following: Callable[[IndexerRequest, str, Mapping[str, str]], IndexerRequest] = field(
+        default=lambda request, _document, _configuration: request
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +172,7 @@ class IndexerProvisioning:
             if field in request.inexpressible
         }
         request = replace(request, configuration={**kept, **request.configuration})
+        request = request.following(request, base_resource.document, base_instance.configuration)
         if validate:
             self.test(request.plugin_id, request.configuration)
 

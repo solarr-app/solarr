@@ -1,4 +1,4 @@
-"""Preseed Prowlarr/Sonarr/Radarr ``config.xml`` for the capture stack.
+"""Preseed each application's ``config.xml`` for the capture stack.
 
 The linuxserver images generate a random API key on first start, which the
 host-side driver cannot know in advance. Writing the file first pins the key,
@@ -15,6 +15,7 @@ APPS = {
     "prowlarr": (9696, "Prowlarr"),
     "sonarr": (8989, "Sonarr"),
     "radarr": (7878, "Radarr"),
+    "readarr": (8787, "Readarr"),
 }
 
 

@@ -10245,6 +10245,11 @@ msgstr "Synced as Radarr"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "providers.provenance.readarr"
+msgstr "Synced as Readarr"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.provenance.sonarr"
 msgstr "Synced as Sonarr"
 

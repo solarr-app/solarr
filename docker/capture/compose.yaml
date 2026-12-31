@@ -2,7 +2,8 @@
 # ADR-0020 Decision 2: capture is passive and carries no implementation
 # commitment).
 #
-# Prowlarr syncs its indexers to real Sonarr and Radarr, but every request
+# Prowlarr syncs its indexers to real applications (Sonarr and Radarr, or
+# Readarr: `run-capture.sh` starts the ones it is given), but every request
 # crosses the recording reverse proxy first, so the captured fixtures are
 # observed traffic against pinned upstream versions. Nothing here talks to
 # Solarr: this stack characterizes the contract Solarr must later answer.
@@ -16,6 +17,7 @@ services:
       - ../fixture:/fixture:ro
     environment:
       FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_CATEGORIES: ${FIXTURE_CATEGORIES:-2000,5000}
 
   newznab:
     image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
@@ -24,6 +26,7 @@ services:
       - .:/capture:ro
     environment:
       FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      FIXTURE_CATEGORIES: ${FIXTURE_CATEGORIES:-2000,5000}
 
   recorder:
     image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
@@ -34,11 +37,8 @@ services:
       - .:/capture:ro
       - ./runtime/out:/out
     environment:
-      RECORDER_ROUTES: 8989=sonarr:8989,7878=radarr:7878
+      RECORDER_ROUTES: 8989=sonarr:8989,7878=radarr:7878,8787=readarr:8787
       RECORDER_OUT: /out
-    depends_on:
-      - sonarr
-      - radarr
 
   sonarr:
     image: lscr.io/linuxserver/sonarr@sha256:c19aa4ecdf03d73e1d5c901da33744cb7eb4d921f89bafed1ca264601d7fa224
@@ -62,6 +62,18 @@ services:
     ports:
       - "127.0.0.1:17878:7878"
 
+  # The last build: Readarr is retired.
+  readarr:
+    image: lscr.io/linuxserver/readarr@sha256:baf471a7101b58f361ef960de91cd15f23bae82d0126df6a9edbeaf5c5aa4392
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - ./runtime/readarr:/config
+    ports:
+      - "127.0.0.1:18787:8787"
+
   prowlarr:
     image: lscr.io/linuxserver/prowlarr@sha256:1295cff29d10b486c0d8324d1559a552140a5932bf8b3d87e398654414f63f92
     environment:
@@ -71,7 +83,7 @@ services:
     volumes:
       - ./runtime/prowlarr:/config
     ports:
-      - "127.0.0.1:19696:9696"
+      - "127.0.0.1:${PROWLARR_PORT:-19696}:9696"
     depends_on:
       - recorder
       - fixture

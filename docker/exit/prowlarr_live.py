@@ -1,6 +1,6 @@
 """Phase 1D exit dossier: a real Prowlarr syncing into Solarr (ADR-0022 D7).
 
-The 1C.2c capture characterized the Sonarr/Radarr indexer contract from
+The captures characterized the Sonarr, Radarr and Readarr indexer contract from
 observed traffic against the real applications. This driver closes that loop:
 the same pinned Prowlarr is pointed at Solarr's own compatibility surfaces with
 nothing in between, and every operation the capture recorded is exercised
@@ -30,11 +30,31 @@ FIXTURE_KEY = os.environ.get("FIXTURE_API_KEY", "fixture-key")
 FIXTURE_TORZNAB = os.environ.get("FIXTURE_TORZNAB_URL", "http://fixture:9080")
 FIXTURE_NEWZNAB = os.environ.get("FIXTURE_NEWZNAB_URL", "http://newznab:9081")
 
-SURFACES = ("sonarr", "radarr")
+FIXTURE_AUDIOBOOKS = os.environ.get("FIXTURE_AUDIOBOOKS_URL", "http://audiobooks:9081")
+
+# Each surface's API version, and what Prowlarr's application for it is called.
+SURFACES = {"sonarr": "v3", "radarr": "v3", "readarr": "v1"}
+APPLICATIONS = {"sonarr": "Sonarr", "radarr": "Radarr", "readarr": "Readarr"}
 # Prowlarr names the indexers it creates after itself, which is upstream
 # behavior the surface must not tidy away.
 SYNCED = " (Prowlarr)"
-EXPECTED = {f"fixture-torrents{SYNCED}", f"fixture-usenet{SYNCED}"}
+TORRENTS = f"fixture-torrents{SYNCED}"
+RENAMED = f"fixture-torrents-renamed{SYNCED}"
+USENET = f"fixture-usenet{SYNCED}"
+AUDIOBOOKS = f"fixture-audiobooks{SYNCED}"
+# The usenet indexer carries no audiobooks and the audiobook one no video.
+EXPECTED = {
+    "sonarr": {TORRENTS, USENET},
+    "radarr": {TORRENTS, USENET},
+    "readarr": {TORRENTS, AUDIOBOOKS},
+}
+# Each instance's search categories by surface: TV, anime, movies, audiobooks.
+CATEGORY_FIELDS = ("tv_categories", "anime_categories", "movie_categories", "audiobook_categories")
+CATEGORIES = {
+    "sonarr": ("5000", "none", "none", "none"),
+    "radarr": ("none", "none", "2000", "none"),
+    "readarr": ("none", "none", "none", "3030"),
+}
 
 
 class LiveFailure(AssertionError):
@@ -59,7 +79,9 @@ def prowlarr(method: str, path: str, payload: object | None = None) -> Any:
 def solarr(surface: str, path: str = "/indexer") -> Any:
     """Read one compatibility surface the way the application itself would."""
 
-    request = urllib.request.Request(f"{SOLARR}/{surface}/api/v3{path}", method="GET")
+    request = urllib.request.Request(
+        f"{SOLARR}/{surface}/api/{SURFACES[surface]}{path}", method="GET"
+    )
     request.add_header("X-Api-Key", SOLARR_KEY)
     with urllib.request.urlopen(request, timeout=60) as response:
         raw = response.read()
@@ -71,6 +93,38 @@ def native(path: str) -> Any:
     request.add_header("X-Api-Key", SOLARR_KEY)
     with urllib.request.urlopen(request, timeout=60) as response:
         return json.loads(response.read())
+
+
+def write_native(method: str, path: str, payload: object) -> Any:
+    request = urllib.request.Request(
+        f"{SOLARR}/api/v1{path}", data=json.dumps(payload).encode(), method=method
+    )
+    request.add_header("X-Api-Key", SOLARR_KEY)
+    request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", "replace")
+        raise LiveFailure(f"{method} {path} -> {error.code}: {detail[:600]}") from None
+
+
+def configure(instance: dict[str, Any], **values: str) -> None:
+    """Edit an indexer as Settings → Indexers does, keeping the rest."""
+
+    write_native(
+        "PUT",
+        f"/indexers/{instance['key']}",
+        {
+            **{key: instance[key] for key in ("key", "name", "plugin_id", "config_schema_version")},
+            "configuration": {
+                key: value
+                for key, value in {**instance["configuration"], **values}.items()
+                if key != "api_key"
+            },
+            "retain_secret_fields": ["api_key"],
+        },
+    )
 
 
 def require(condition: bool, message: str) -> None:
@@ -120,13 +174,13 @@ def application_payload(implementation: str, surface: str) -> dict[str, Any]:
     return payload
 
 
-def indexer_payload(implementation: str, name: str) -> dict[str, Any]:
+def indexer_payload(implementation: str, name: str, url: str) -> dict[str, Any]:
     schema = schema_entry(prowlarr("GET", "/api/v1/indexer/schema"), implementation)
     payload = dict(schema)
     payload["name"] = name
     payload["fields"] = [dict(field) for field in schema["fields"]]
     torrent = implementation == "Torznab"
-    set_field(payload, "baseUrl", FIXTURE_TORZNAB if torrent else FIXTURE_NEWZNAB)
+    set_field(payload, "baseUrl", url)
     set_field(payload, "apiPath", "/torznab/api" if torrent else "/api")
     set_field(payload, "apiKey", FIXTURE_KEY)
     payload["appProfileId"] = 1
@@ -174,31 +228,39 @@ def surface_names(surface: str) -> set[str]:
 
 
 def arrived(surface: str) -> bool | None:
-    """True once the surface holds exactly Prowlarr's indexers, else None.
+    """True once the surface holds exactly the indexers Prowlarr has for it, else None.
 
     ``wait_for`` retries on a falsy result, so "not yet" is None rather than
     False.
     """
 
-    return surface_names(surface) == EXPECTED or None
+    return surface_names(surface) == EXPECTED[surface] or None
 
 
 def main() -> int:
     wait_for("prowlarr", lambda: prowlarr("GET", "/api/v1/health"))
     wait_for("solarr", lambda: native("/health"))
 
-    print("step 1: Prowlarr tests both applications against Solarr", flush=True)
-    for implementation, surface in (("Sonarr", "sonarr"), ("Radarr", "radarr")):
+    print("step 1: Prowlarr tests every application against Solarr", flush=True)
+    for surface, implementation in APPLICATIONS.items():
         payload = application_payload(implementation, surface)
         # A failing test raises, so reaching the next line is the assertion.
         prowlarr("POST", "/api/v1/applications/test", payload)
 
     print("step 2: add the indexers, then the applications with fullSync", flush=True)
-    torznab = prowlarr("POST", "/api/v1/indexer", indexer_payload("Torznab", "fixture-torrents"))
-    newznab = prowlarr("POST", "/api/v1/indexer", indexer_payload("Newznab", "fixture-usenet"))
+    torznab = prowlarr(
+        "POST", "/api/v1/indexer", indexer_payload("Torznab", "fixture-torrents", FIXTURE_TORZNAB)
+    )
+    newznab, audiobooks = (
+        prowlarr("POST", "/api/v1/indexer", indexer_payload("Newznab", name, url))
+        for name, url in (
+            ("fixture-usenet", FIXTURE_NEWZNAB),
+            ("fixture-audiobooks", FIXTURE_AUDIOBOOKS),
+        )
+    )
     applications = [
         prowlarr("POST", "/api/v1/applications", application_payload(implementation, surface))
-        for implementation, surface in (("Sonarr", "sonarr"), ("Radarr", "radarr"))
+        for surface, implementation in APPLICATIONS.items()
     ]
     # Adding a fullSync application is itself the sync, so the assertion is
     # that Prowlarr's own sync arrives — not that a second one is needed.
@@ -207,19 +269,32 @@ def main() -> int:
     wait_idle()
     instances = {entry["key"]: entry for entry in native("/indexers")}
     require(
-        len(instances) == len(SURFACES) * 2,
+        len(instances) == sum(len(names) for names in EXPECTED.values()),
         f"each surface's indexers should be their own instances: {sorted(instances)}",
     )
     require(
         all(entry["provenance"] for entry in instances.values()),
         f"a synced instance must record where it came from: {instances}",
     )
+    for key, entry in instances.items():
+        searched = tuple(entry["configuration"].get(name) for name in CATEGORY_FIELDS)
+        require(
+            searched == CATEGORIES[key.partition(":")[0]],
+            f"{key} should search only its application's kinds: {searched}",
+        )
+    # What a person sets in Solarr, which every later sync has to keep.
+    [torrents] = [
+        entry
+        for key, entry in instances.items()
+        if key.startswith("readarr:") and entry["name"] == TORRENTS
+    ]
+    configure(torrents, timeout="45", audiobook_categories="none")
 
     print("step 3: an explicit resync changes nothing", flush=True)
     run_sync()
     for surface in SURFACES:
         names = surface_names(surface)
-        require(names == EXPECTED, f"{surface}: a resync should be a no-op, got {names}")
+        require(names == EXPECTED[surface], f"{surface}: a resync should be a no-op, got {names}")
 
     print("step 4: a Prowlarr-side rename propagates", flush=True)
     torznab["name"] = "fixture-torrents-renamed"
@@ -229,18 +304,26 @@ def main() -> int:
     for surface in SURFACES:
         names = surface_names(surface)
         require(
-            f"fixture-torrents-renamed{SYNCED}" in names,
+            RENAMED in names,
             f"{surface}: the rename did not reach Solarr: {names}",
         )
+    kept = native(f"/indexers/{torrents['key']}")
+    require(kept["name"] == RENAMED, f"the edited instance was not updated: {kept}")
+    require(
+        (kept["configuration"].get("timeout"), kept["configuration"].get("audiobook_categories"))
+        == ("45", "none"),
+        f"the sync reset what a person set: {kept['configuration']}",
+    )
 
-    print("step 5: removing the Prowlarr indexer removes Solarr's", flush=True)
-    prowlarr("DELETE", f"/api/v1/indexer/{newznab['id']}")
+    print("step 5: removing the Prowlarr indexers removes Solarr's", flush=True)
+    for indexer in (newznab, audiobooks):
+        prowlarr("DELETE", f"/api/v1/indexer/{indexer['id']}")
     wait_idle()
     run_sync()
     for surface in SURFACES:
         names = surface_names(surface)
         require(
-            names == {f"fixture-torrents-renamed{SYNCED}"},
+            names == {RENAMED},
             f"{surface}: the deletion did not reach Solarr: {names}",
         )
 
@@ -255,7 +338,7 @@ def main() -> int:
     print(json.dumps(evidence, indent=2, sort_keys=True))
     print(
         "prowlarr: PASS — a real Prowlarr tested, created, resynced, updated, and "
-        "deleted indexers through both compatibility surfaces"
+        "deleted indexers through all three compatibility surfaces"
     )
     return 0
 

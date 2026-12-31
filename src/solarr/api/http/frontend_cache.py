@@ -11,7 +11,7 @@ from typing import override
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from solarr.compat.vocabulary import COMPAT_SURFACES
+from solarr.compat.vocabulary import ANSWERED_SURFACES
 
 
 class _InlineScriptCollector(HTMLParser):
@@ -71,7 +71,7 @@ def content_security_policy(index_html: Path | None) -> str:
     )
 
 
-_COMPAT_ROOTS = tuple(f"/{surface}" for surface in sorted(COMPAT_SURFACES))
+_COMPAT_ROOTS = tuple(f"/{surface}" for surface in sorted(ANSWERED_SURFACES))
 
 
 def _is_compat_path(path: str) -> bool:

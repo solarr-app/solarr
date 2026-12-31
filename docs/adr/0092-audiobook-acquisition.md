@@ -3,7 +3,8 @@
 - Status: accepted; implemented
 - Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading");
   2026-12-29, what an indexer states beside the name, and dramatized and full-cast
-  productions ("Matching")
+  productions ("Matching"); 2026-12-31, indexers synced as Readarr start searched
+  ("Indexers", [ADR-0100](0100-readarr-indexer-sync.md))
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -155,7 +156,9 @@ search and by a feed of its own; blank means `3030`, `none` means never. A
 release is judged only for the quality domain whose feed brought it. Indexers
 provisioned by a Sonarr or Radarr-shaped client, and those synced before this
 setting existed (migration `0066`), start at `none`, and a later sync leaves a
-person's value alone. When no indexer searches for audiobooks, a search says so.
+person's value alone. Those of a Readarr-shaped client start with the categories
+it states ([ADR-0100](0100-readarr-indexer-sync.md)). When no indexer searches for
+audiobooks, a search says so.
 
 ### Notifications
 

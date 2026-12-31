@@ -150,6 +150,7 @@ const acronyms: ReadonlySet<string> = new Set(['api', 'id', 'ip', 'url'])
  */
 const provenanceKeys: Readonly<Record<string, MessageKey>> = {
   radarr: 'providers.provenance.radarr',
+  readarr: 'providers.provenance.readarr',
   sonarr: 'providers.provenance.sonarr',
 }
 

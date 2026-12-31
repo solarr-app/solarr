@@ -17,6 +17,9 @@ from dataclasses import dataclass
 # independently (ADR-0025 Decision 2). A typo'd resource must not open a silent
 # new namespace, so nothing outside these two tuples is allocatable.
 COMPAT_SURFACES: tuple[str, ...] = ("radarr", "sonarr")
+# Every upstream application this host answers as. Readarr is answered for its
+# indexers and connection test only, so it has no library and no compat ids.
+ANSWERED_SURFACES: tuple[str, ...] = (*COMPAT_SURFACES, "readarr")
 COMPAT_RESOURCES: tuple[str, ...] = (
     "series",
     "episode",

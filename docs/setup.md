@@ -151,8 +151,8 @@ Audiobooks are a beta and start switched off; switch them on under Settings → 
 That also adds the quality profile **Any Audiobook**, which you can edit, unless you already
 have an audiobook profile.
 Switching them off again hides them and stops searching for them, but deletes nothing, and
-a download already sent is still finished. Indexers added by Prowlarr need
-[their audiobook categories set](connecting-apps.md#audiobooks).
+a download already sent is still finished. Prowlarr adds audiobook indexers through
+[an application of their own](connecting-apps.md#audiobooks).
 
 ### Audiobookshelf
 

@@ -319,6 +319,7 @@ def test_only_the_compatibility_package_speaks_upstream_vocabulary() -> None:
     literals = (
         "Sonarr",
         "Radarr",
+        "Readarr",
         "Kestrel",
         "X-Application-Version",
         "configContract",
@@ -339,6 +340,7 @@ def test_only_the_compatibility_package_speaks_upstream_vocabulary() -> None:
         # prefix and in the projection's surface column.
         "sonarr",
         "radarr",
+        "readarr",
         "episodeFile",
         "movieFile",
         "qualityprofile",
@@ -637,7 +639,7 @@ def test_the_emulated_versions_are_the_same_everywhere() -> None:
 
     from tools.pin_upstream_openapi import DEFAULTS
 
-    from solarr.compat.kernel import EMULATED_VERSIONS
+    from solarr.compat.kernel import EMULATED_VERSIONS, SURFACES
 
     verifier = ast.literal_eval(
         next(
@@ -653,8 +655,10 @@ def test_the_emulated_versions_are_the_same_everywhere() -> None:
         )
     )
 
-    assert verifier == dict(EMULATED_VERSIONS)
-    assert DEFAULTS == dict(EMULATED_VERSIONS)
+    # Readarr, answered for its indexer sync only, is in neither.
+    full = {surface: EMULATED_VERSIONS[surface] for surface in SURFACES}
+    assert verifier == full
+    assert DEFAULTS == full
 
 
 def test_media_package_never_imports_host_composition_services() -> None:

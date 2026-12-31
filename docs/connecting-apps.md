@@ -13,6 +13,9 @@ elsewhere, use the published one, such as `http://192.168.1.10:3018/sonarr`, whi
 needs [`SOLARR_BIND`](installation.md#compose-settings) set. If the application has
 separate fields, the path goes in **URL Base**.
 
+Under `/readarr` Solarr also answers as Readarr, but only for
+[Prowlarr's audiobook indexers](#audiobooks).
+
 ## What has been checked
 
 | Application | State |
@@ -28,8 +31,8 @@ Each works unmodified, in an automated run against the real application
 Others, Seerr and Maintainerr among them, may call something Solarr does not serve yet;
 please [report](https://github.com/solarr-app/solarr/issues) which request failed.
 
-Solarr reports itself as a fixed Sonarr 4 or Radarr 6 version, because applications
-check it. That is unrelated to Solarr's own version.
+Solarr reports itself as a fixed Sonarr 4, Radarr 6 or Readarr 0.4 version, because
+applications check it. That is unrelated to Solarr's own version.
 
 ## Prowlarr
 
@@ -42,11 +45,20 @@ Prowlarr's own *Query Timeout* is how long it waits for the tracker, and is not 
 
 ### Audiobooks
 
-A synced indexer is not searched for audiobooks until you say so. With
-[audiobooks switched on](setup.md#audiobooks), edit the indexer under Settings → Indexers,
-change **Audiobook categories** from `none` to the numbers it files audiobooks under,
-usually `3030`, and save. Later syncs keep your choice. Where an indexer is listed twice,
-set it on one of the two.
+For audiobook indexers, also add a **Readarr** application, with the address
+`http://solarr:8989/readarr` and the same API key. Its indexers are searched for audiobooks
+only, once [audiobooks are switched on](setup.md#audiobooks).
+
+- **E-books are never searched.** An indexer that has e-books but no audiobooks still
+  appears in Solarr and stays idle. To keep those out, show the advanced settings of the
+  Readarr application and leave only `3030` in *Sync Categories*.
+- **An indexer can be listed three times**, once per application, each entry searching its
+  own kind. If you set **Audiobook categories** on a Sonarr or Radarr entry before, change
+  it back to `none`, or that indexer is searched twice.
+- **To change what is searched**, edit **Audiobook categories** on the Readarr entry. Later
+  syncs keep your value.
+
+Readarr itself is no longer developed. You do not need it, only Prowlarr's entry for it.
 
 ## Overseerr
 
