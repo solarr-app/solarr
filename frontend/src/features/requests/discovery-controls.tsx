@@ -2,17 +2,8 @@ import { type RefObject, useState } from 'react'
 
 import type { RemainingRequests } from '../../api/reads'
 import { useTranslate } from '../../i18n/i18n-context'
-import {
-  BottomSheet,
-  Button,
-  Checkbox,
-  Fact,
-  FactLine,
-  Icon,
-  RadioGroup,
-  TextField,
-} from '../../ui'
-import { Dock } from './dock'
+import { Button, Checkbox, Fact, FactLine, RadioGroup, TextField } from '../../ui'
+import { PhoneFilterBar } from './phone-filter-bar'
 import { remainingLabel, requestKindSwitchLabel } from './request-status'
 import type { RequestsView } from './use-requests-view'
 
@@ -166,45 +157,21 @@ export function WeeklyQuota({
   )
 }
 
-/**
- * A phone's search and filters, at the foot of the screen where a thumb is. The
- * page leaves room below its content for it.
- */
-export function DiscoveryDock({
+/** A phone's search and filters, with the feed tabs stuck right below them. */
+export function DiscoveryBar({
   allowed,
   formRef,
   view,
 }: Readonly<DiscoveryControlsProps & { formRef: RefObject<HTMLFormElement | null> }>) {
-  const t = useTranslate()
-  const [isOpen, setIsOpen] = useState(false)
   const active = (view.kind !== 'all' && allowed.length > 1 ? 1 : 0) + (view.hideAvailable ? 1 : 0)
   return (
-    <>
-      <Dock testId="discovery-dock">
-        <RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />
-        <Button className="shrink-0" onPress={() => setIsOpen(true)}>
-          <Icon className="size-4 shrink-0" name="filter" />
-          <span className="sr-only min-[24rem]:not-sr-only">{t('requests.filters.title')}</span>
-          {active === 0 ? null : (
-            <>
-              {' '}
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-label tabular-nums text-fg-on-accent">
-                {active}
-              </span>{' '}
-              <span className="sr-only">{t('requests.filters.active')}</span>
-            </>
-          )}
-        </Button>
-      </Dock>
-      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} title={t('requests.filters.title')}>
-        <div className="grid gap-4">
-          <KindSwitch allowed={allowed} variant="pills" view={view} />
-          <HideAvailable variant="box" view={view} />
-          <Button className="w-full" onPress={() => setIsOpen(false)} variant="primary">
-            {t('requests.filters.done')}
-          </Button>
-        </div>
-      </BottomSheet>
-    </>
+    <PhoneFilterBar
+      active={active}
+      search={<RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />}
+      testId="discovery-bar"
+    >
+      <KindSwitch allowed={allowed} variant="pills" view={view} />
+      <HideAvailable variant="box" view={view} />
+    </PhoneFilterBar>
   )
 }

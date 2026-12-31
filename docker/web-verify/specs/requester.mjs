@@ -196,8 +196,8 @@ export function requests(page, outDirectory) {
       await world.until('the running search', async () =>
         (await world.mine()).some((row) => row.status === 'searching'))
       await go('/requests')
-      await press(main.getByRole('button', { name: /^My requests/ }))
-      await press(page.getByRole('button', { name: 'Show full list', exact: true }))
+      await press(main.getByRole('tab', { name: /^My requests/ }))
+      await list.waitFor()
       /** The row of one title, or of one season of it: a table row, on a phone a card. */
       const row = (title, part) => {
         const titled = list.locator('tr, li[data-row-key]')
@@ -208,6 +208,18 @@ export function requests(page, outDirectory) {
         await row(title, part).getByText(status, { exact: typeof status === 'string' }).waitFor()
       }
       if (await row('Lantern Street').count() > 0) fail("sam's list shows what robin asked for")
+      if (phone) {
+        // Swiped to the next status, its list opens and the search and tabs stay put.
+        await page.getByTestId('swipe-pager').evaluate((pager) => {
+          window.scrollTo(0, 400)
+          pager.scrollLeft = pager.clientWidth
+        })
+        await page.getByRole('tab', { name: 'In progress', exact: true, selected: true }).waitFor()
+        await row('Night Ferry').waitFor()
+        if (await row('Glass Meridian').count() > 0) fail('a swipe left the removed title among those in progress')
+        await press(page.getByRole('tab', { name: 'In progress', exact: true }), 'Home')
+        await row('Glass Meridian').waitFor()
+      }
       await shot('my-requests')
     } finally {
       world.newznab.release()
@@ -221,13 +233,39 @@ export function requests(page, outDirectory) {
     await page.getByTestId('requests-quota').getByText(/movies left this week/).waitFor()
     await shot('start')
     if (phone) {
+      // Scrolled, the search stays under the top bar and the feed tabs under the search.
+      const stuck = await page.getByTestId('discovery-bar').evaluate((bar) => {
+        window.scrollTo(0, 700)
+        const box = (node) => node.getBoundingClientRect()
+        return {
+          scrolled: window.scrollY,
+          underTop: box(bar).top - box(document.querySelector('header')).bottom,
+          tabsUnder: box(document.querySelector('[role="tablist"][aria-label="Feed"]')).top - box(bar).bottom,
+        }
+      })
+      if (stuck.scrolled < 300 || Math.abs(stuck.underTop) > 1 || stuck.tabsUnder < 0 || stuck.tabsUnder > 16) {
+        fail(`the search or the feed tabs do not stay at the top: ${JSON.stringify(stuck)}`)
+      }
+      // Typing in it leaves the page where it is.
+      const field = page.getByTestId('discovery-bar').getByRole('searchbox')
+      // Pressed where it is: the locator's own click scrolls first.
+      const at = await field.boundingBox()
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+      const before = await page.evaluate(() => window.scrollY)
+      await page.keyboard.type('dune', { delay: 60 })
+      await page.waitForTimeout(200)
+      const after = await page.evaluate(() => window.scrollY)
+      if (await field.inputValue() !== 'dune') fail('the stuck search field did not take the typing')
+      if (Math.abs(before - stuck.scrolled) > 1 || after !== before) fail(`typing a search moves the page: ${stuck.scrolled}, ${before}, ${after}`)
+      await field.fill('')
+      await field.blur()
       // Swiped in from far down the open feed, the next one starts under the tabs.
-      const gap = await page.getByTestId('feed-pager').evaluate((pager) => new Promise((resolve) => {
+      const gap = await page.getByTestId('swipe-pager').evaluate((pager) => new Promise((resolve) => {
         window.scrollTo(0, 700)
         pager.style.scrollSnapType = 'none'
         pager.addEventListener('scroll', () => {
           const first = pager.children[1].querySelector('[data-testid="discovery-grid"]')
-          const tabs = document.querySelector('[role="tablist"]')
+          const tabs = document.querySelector('[role="tablist"][aria-label="Feed"]')
           resolve({ gap: first.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom, scrolled: window.scrollY })
           pager.style.scrollSnapType = ''
         }, { once: true })
@@ -317,9 +355,9 @@ export function requests(page, outDirectory) {
 
     // Back to the feed, and from my requests into a title, by keyboard.
     await press(main.getByRole('button', { name: 'Back to discovery', exact: true }))
-    await focused(phone ? main.getByRole('heading', { level: 1 }) : term, 'going back to discovery')
-    await press(main.getByRole('button', { name: /^My requests/ }))
-    await press(page.getByRole('button', { name: 'Show full list', exact: true }))
+    await focused(phone ? main.getByRole('tab', { name: 'Discover', exact: true }) : term, 'going back to discovery')
+    await press(main.getByRole('tab', { name: /^My requests/ }))
+    await list.waitFor()
     const first = list.getByRole('link', { name: /^The Lighthouse Keeper/ })
     await press(first)
     await page.waitForURL((url) => url.pathname === titlePath(movie('lighthouse')))
@@ -381,7 +419,7 @@ export function requestTitle(page, outDirectory) {
       if (await page.locator('iframe').count() > 0 || beyond.length > 0) fail(`the trailer loads before Play: ${beyond.join(', ')}`)
       await press(play)
       await page.frameLocator('iframe').getByText('player', { exact: true }).waitFor()
-      if (beyond.join() !== `https://www.youtube-nocookie.com/embed/${TRAILER_ID}`) fail(`playing asked for ${beyond.join(', ')}`)
+      if (beyond.join() !== `https://www.youtube-nocookie.com/embed/${TRAILER_ID}?autoplay=1`) fail(`playing asked for ${beyond.join(', ')}`)
       await page.keyboard.press('Escape')
       await play.waitFor({ state: 'detached' })
       await page.locator('iframe').waitFor({ state: 'detached' })
@@ -502,7 +540,8 @@ export function requestTitle(page, outDirectory) {
       await shot('not-set-up')
       await go('/requests?kind=audiobook')
       await unset.waitFor()
-      if (await main.getByRole('searchbox').count() > 0) fail('a type that is not set up can be searched')
+      // The list of requests below keeps its own filter.
+      if (await main.getByRole('searchbox', { name: 'Search', exact: true }).count() > 0) fail('a type that is not set up can be searched')
       await shot('not-set-up-start')
     } finally {
       await admin('PUT', '/requests/defaults', audiobook)
@@ -672,7 +711,7 @@ export function requesterForm(page, outDirectory) {
 /** What an admin reads of requests: the menu entry, everyone's requests, the defaults. */
 export function requestsAdmin(page, outDirectory) {
   return journey(page, outDirectory, 'alex', async ({ go, main, menu, press, shot, world }) => {
-    await go('/requests')
+    await go('/requests?tab=requests')
     const links = await menu('admin-menu')
     if (!links.includes('Requests')) fail(`an admin's menu offers ${links.join(', ')}`)
     const list = page.getByTestId('all-requests-list')

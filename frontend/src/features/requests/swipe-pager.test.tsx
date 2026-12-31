@@ -9,7 +9,7 @@ import { discoveryFeeds } from '../../routing/state'
 import { expectNoAccessibilityViolations } from '../../test/axe'
 import { setMedia } from '../../test/media'
 import { renderApp } from '../../test/render'
-import { MobileFeedPager } from './mobile-feed-pager'
+import { SwipePager } from './swipe-pager'
 
 const WIDTH = 360
 const labels: Readonly<Record<DiscoveryFeed, string>> = {
@@ -24,16 +24,15 @@ const changed = vi.fn()
 function Feeds() {
   const [active, setActive] = useState<DiscoveryFeed>('trending')
   return (
-    <MobileFeedPager
-      activeFeed={active}
-      feeds={discoveryFeeds.map((feed) => ({ feed, label: labels[feed] }))}
-      onChangeFeed={(feed) => {
+    <SwipePager
+      label="Feed"
+      onChange={(feed) => {
         changed(feed)
         setActive(feed)
       }}
-      renderPane={(feed, isNear) => (
-        <button type="button">{`${feed} ${isNear ? 'near' : 'far'}`}</button>
-      )}
+      options={discoveryFeeds.map((feed) => ({ label: labels[feed], value: feed }))}
+      renderPane={(feed) => <button type="button">{feed}</button>}
+      value={active}
     />
   )
 }
@@ -59,7 +58,7 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollTo')
 })
 
-const pager = () => screen.getByTestId('feed-pager')
+const pager = () => screen.getByTestId('swipe-pager')
 const tab = (name: string) => screen.getByRole('tab', { name })
 
 function drag(ratio: number) {
@@ -87,12 +86,8 @@ test('one pane is open to the keyboard and to assistive technology, named by its
   expect(closed).toHaveLength(3)
   for (const pane of closed) expect(pane).toHaveAttribute('inert')
   // Only the open pane and those beside it are asked to load.
-  expect(open).toHaveTextContent('trending near')
-  expect(closed.map((pane) => pane.textContent)).toEqual([
-    'popular near',
-    'upcoming far',
-    'top_rated far',
-  ])
+  expect(open).toHaveTextContent('trending')
+  expect(closed.map((pane) => pane.textContent)).toEqual(['popular', '', ''])
   await expectNoAccessibilityViolations(document.body)
 })
 
@@ -151,13 +146,34 @@ test('the indicator follows the swipe between two tabs', async () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(90)
   renderApp(<Feeds />)
   await screen.findByRole('tab', { name: 'Trending' })
-  const indicator = screen.getByTestId('feed-indicator')
+  const indicator = screen.getByTestId('pager-indicator')
   expect(indicator.style.transform).toBe('translateX(0px)')
 
   drag(0.5)
   expect(indicator.style.transform).toBe('translateX(45px)')
   drag(1)
   expect(indicator.style.transform).toBe('translateX(90px)')
+})
+
+test('a tab pressed in the middle of a swipe is the only one drawn as chosen', async () => {
+  renderApp(<Feeds />)
+  await screen.findByRole('tab', { name: 'Trending' })
+  drag(0.8)
+  expect(tab('Popular')).toHaveAttribute('data-current')
+
+  await userEvent.click(tab('Coming soon'))
+  drag(2)
+  settle()
+  expect(document.querySelectorAll('[data-current]')).toHaveLength(1)
+  expect(tab('Coming soon')).toHaveAttribute('data-current')
+})
+
+test('going back before the pager has set off calls off the scroll', async () => {
+  renderApp(<Feeds />)
+  await userEvent.click(await screen.findByRole('tab', { name: 'Popular' }))
+  pager().scrollLeft = 0
+  await userEvent.click(tab('Trending'))
+  expect(scrolls).toHaveBeenLastCalledWith({ behavior: 'smooth', left: 0 })
 })
 
 test('with less motion asked for, a tab snaps', async () => {

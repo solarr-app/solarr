@@ -253,10 +253,11 @@ Keep these structural rules consistent across every feature surface:
     and the segmented media-type switch on the right; Row 2 places the primary slice
     pills on the left and secondary toggles/quotas on the right. Sibling tabs share
     this layout so controls stay in the same position when switching tabs.
-  - **Mobile (`< 48rem`)**: keep the primary slice pills at the top for one-tap
-    switching, and place the search input plus a **Filters** button (opening a
-    `BottomSheet` for secondary filters like media type) in a fixed bottom `Dock` in
-    the thumb zone, reserving matching scroll room (`useDockRoom`).
+  - **Mobile (`< 48rem`)**: the search input and a **Filters** button (opening a
+    `BottomSheet` for secondary filters like media type) stay below the top bar while
+    the list scrolls (`PhoneFilterBar`), with the primary slice pills stuck under
+    them, changed by a tap or by swiping the list (`SwipePager`). Do not fix search to the foot of the screen: phone browsers
+    move the foot with their own toolbar and keyboard.
 - **Badges, imagery, and honest action copy**:
   - Reserve badges/pills for operational status (`Available`, `Partly available`,
     `Downloading`, `Searching`); render descriptive metadata (genres, credits, year,
@@ -731,6 +732,9 @@ Keep these structural rules consistent across every feature surface:
   IMDb; a line of files, missing, size and the next or latest date; two lines of
   overview. Searching it is top right. Organize files, Refresh and Remove sit in
   the ⋯ menu beside it, removal last with its named confirmation, because they
+- Discover and search results read ahead what the inspector shows (`useTitlePrefetch`): the
+  titles the reader stopped at, two at a time, and at once the one pointed at, focused or
+  touched. Nothing is read of what scrolls by, and a failure ends it for that list.
   are the rarest things done there. An unresolved organization keeps a visible
   button naming its state, so trouble is found without opening the menu.
   Monitoring, profile, availability, numbering and tags share one row; path, added, ids,

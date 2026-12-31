@@ -1,21 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
 
 import { allRequestsQuery } from '../../api/queries'
 import type { ListedRequest } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
 import { usePermission } from '../../shell/permissions'
-import { Badge, Button, DataTable, EmptyState, Panel, type Column } from '../../ui'
+import { Badge, EmptyState, Panel, type Column } from '../../ui'
 import { ReadState } from '../read-state'
 import { RoleRefusal } from '../role-refusal'
 import { titleWithYear } from '../subject'
-import {
-  matchesStatusFilter,
-  RequestsFilterBar,
-  type RequestStatusFilter,
-} from './my-requests-panel'
+import { FilteredRequests } from './my-requests-panel'
 import { statusAndDateColumns, TitleCell } from './request-cells'
 
 /**
@@ -55,25 +50,10 @@ export function AllRequests() {
 
 function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>) {
   const { formatDateTime, t } = useI18n()
-  const [status, setStatus] = useState<RequestStatusFilter>('all')
-  const [kind, setKind] = useState('all')
-  const [query, setQuery] = useState('')
 
   if (rows.length === 0) {
     return <EmptyState title={t('requests.all.empty')} />
   }
-
-  const kinds = [...new Set(rows.map((row) => row.kind))]
-  const term = query.trim().toLowerCase()
-  const filtered = rows.filter(
-    (row) =>
-      matchesStatusFilter(row.status, status) &&
-      (kind === 'all' || row.kind === kind) &&
-      (term === '' ||
-        row.title.toLowerCase().includes(term) ||
-        row.username.toLowerCase().includes(term) ||
-        (row.partLabel?.toLowerCase().includes(term) ?? false)),
-  )
 
   const columns: readonly Column<ListedRequest>[] = [
     {
@@ -113,45 +93,14 @@ function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>)
     ...statusAndDateColumns<ListedRequest>(t, formatDateTime),
   ]
 
-  const hasFilters = status !== 'all' || kind !== 'all' || term !== ''
   return (
-    <div className="grid gap-4">
-      <RequestsFilterBar
-        kind={kind}
-        kinds={kinds}
-        onKindChange={setKind}
-        onQueryChange={setQuery}
-        onStatusChange={setStatus}
-        query={query}
-        searchPlaceholder={t('requests.all.filter.placeholder')}
-        status={status}
-      />
-      {filtered.length === 0 ? (
-        <EmptyState
-          action={
-            hasFilters ? (
-              <Button
-                onPress={() => {
-                  setStatus('all')
-                  setKind('all')
-                  setQuery('')
-                }}
-              >
-                {t('requests.list.filter.clear')}
-              </Button>
-            ) : undefined
-          }
-          title={t('requests.list.filter.empty')}
-        />
-      ) : (
-        <DataTable
-          caption={t('requests.all.caption')}
-          columns={columns}
-          data-testid="all-requests-list"
-          rowKey={(row) => String(row.id)}
-          rows={filtered}
-        />
-      )}
-    </div>
+    <FilteredRequests
+      alsoSearched={(row) => row.username}
+      caption={t('requests.all.caption')}
+      columns={columns}
+      rows={rows}
+      searchPlaceholder={t('requests.all.filter.placeholder')}
+      testId="all-requests-list"
+    />
   )
 }

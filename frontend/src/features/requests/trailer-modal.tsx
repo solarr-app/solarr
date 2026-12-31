@@ -66,7 +66,6 @@ export function TrailerModal({ isOpen, onClose, ...asked }: Readonly<TrailerModa
         <div className="flex min-h-48 w-full flex-col items-center justify-center gap-3 rounded-md bg-surface-sunken p-4 text-center sm:aspect-video">
           <button
             aria-describedby={privacyId}
-            aria-label={t('requests.trailer.play')}
             className="group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => setPlaying(trailerId)}
             type="button"
@@ -74,7 +73,12 @@ export function TrailerModal({ isOpen, onClose, ...asked }: Readonly<TrailerModa
             <span className="flex size-14 items-center justify-center rounded-full bg-accent text-fg-on-accent shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)] group-hover:bg-accent-hover">
               <Icon className="size-7" filled name="play" />
             </span>
-            <span className="max-w-prose text-body text-fg-secondary" id={privacyId}>
+            {/* Read as the button's description, not as part of its name. */}
+            <span
+              aria-hidden="true"
+              className="max-w-prose text-body text-fg-secondary"
+              id={privacyId}
+            >
               {t('requests.trailer.privacy')}
             </span>
             <span className="inline-flex min-h-control items-center justify-center rounded-sm border border-accent bg-accent px-3 py-0.5 text-body font-medium text-fg-on-accent shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)] group-hover:border-accent-hover group-hover:bg-accent-hover">

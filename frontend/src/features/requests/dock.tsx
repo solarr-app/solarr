@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /**
- * A page's own controls at the foot of a phone's screen, above its safe area.
+ * What a page submits, at the foot of a phone's screen, above its safe area.
  * The page leaves room below its content for it (`useDockRoom`).
  */
 export function Dock({ children, testId }: Readonly<{ children: ReactNode; testId: string }>) {
