@@ -5,6 +5,23 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.17.0] - 2026-12-31
+
+### Added
+
+- Household members can sign in with their Jellyfin username and password or Quick Connect (when enabled on the server) without a separate Solarr password. Admins can import, link or switch linked accounts back to a local password in **Settings → Users** or with `solarr user` (`external-sign-in`, `import-list`, `import`, `link`, `unlink`). Automatic first-sign-in creation is on by default for the **Requester** role whenever **Requests** is enabled; **Settings → General** reminds admins to review or turn it off when enabling Requests with a media server connected.
+- Requests title pages now show exploration shelves below the hero and season or edition details: cast and crew, collections and book series (marking the current title), recommendations and similar titles, plus a details panel with tagline, language, country, movie budget and box office, and external links.
+- Person pages in Requests show a person's portrait, collapsible biography, external links, and a filterable, sortable credits grid with availability and request badges.
+- Downloading requests show transfer progress (bar and percentage) on the Requests pages once reported by the download client, and active searching or downloading requests refresh more frequently.
+- Solarr can be installed as a standalone web app (PWA) on desktop and mobile browsers.
+- When an automatically grabbed release fails import and is blocklisted, Solarr searches again for its still-unmet monitored items (up to two follow-up searches per title in 24 hours).
+
+### Changed
+
+- `/requests` and request title pages now use a dedicated top-bar requesting shell without the admin sidebar, global search bar, activity monitor or live status indicator. Admins have a link in the top bar to return to the admin console, and Requesters see the same streamlined layout across all of their pages.
+- On desktop, a title's quick-inspect preview opens as a popover anchored beside the selected card instead of an inline side column, avoiding grid layout shift and keeping background scrolling unlocked.
+- Submitting a title request now confirms immediately instead of waiting for scene-numbering lookups or a full page reload, running scene-numbering enrichment alongside the background search.
+
 ## [0.16.0] - 2026-12-31
 
 ### Added
