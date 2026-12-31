@@ -5,6 +5,32 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.14.0] - 2026-12-31
+
+### Added
+
+- Episodes show a thumbnail, in the library and on a series' request page, when TVmaze or TVDB has one. Series already in the library get theirs at their next metadata refresh.
+- In the library, episodes also show their description. Press anywhere on an episode to read all of it and see its file.
+
+### Changed
+
+- **My requests** and **All requests** show each title with its cover and description. Press anywhere on a row to open it; a title removed from the library opens its request page.
+- Seasons start folded, in the library and on a series' request page, so a long series takes less scrolling.
+- A title's page, in the library and for a request, is flatter: plain lines instead of boxes inside boxes. On phones and in narrow windows its content uses the whole width, so more of it fits on the screen.
+- On phones, pull a drawer down to close it, such as Filters, a title's preview or a confirmation.
+- On phones, the top bar is more compact: the menu button is the same icon as on desktop instead of the word **Sections**, and a title's page no longer repeats the way back to the library.
+- The media type stands first on the Requests pages, before the search. On phones its button says what you are looking at, such as **All** or **Movies**, and opens the filters.
+- On phones, search and filters on the Requests pages are back at the top, and stay in view while you scroll.
+- On phones, swipe between request statuses the way you swipe between Discover's lists.
+- On Discover, a title's preview opens with its details already loaded: Solarr reads them ahead for the titles on screen.
+
+### Fixed
+
+- **Coming soon** now lists audiobooks. Solarr asked Audible for an order it does not offer, so they always failed to load.
+- On phones, dialogs and drawers such as the confirmation for removing a title stay within the visible part of the screen, clear of the browser's toolbar and keyboard.
+- On phones, **Back to discovery** keeps the keyboard focus on the page.
+- The top bar says **Reconnecting** only when Solarr cannot be reached. Behind a proxy that holds back live updates it stayed there although everything worked.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added
