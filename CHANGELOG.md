@@ -5,6 +5,12 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.17.1] - 2026-12-31
+
+### Fixed
+
+- Requests title pages with overflowing exploration shelves (such as **More like this** or a collection) no longer widen the page horizontally into an empty area to the right.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added
