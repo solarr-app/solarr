@@ -291,3 +291,32 @@ the host already holds.
   entries, and upstream scopes by series/movie.
 - Blocking inside the profile policy: the blocklist is host state, not a
   profile judgement, and `decision.py` stays a pure function of its inputs.
+
+## Amendment: bounded replacement after an import failure
+
+[#166](https://github.com/solarr-app/solarr/issues/166) enables a follow-up
+search after an automatic grab fails completed-download import and its failure
+and blocklist entry commit together. The original transfer and data stay in
+the client. Interactive grabs keep their existing blocklist behavior and never
+initiate this search.
+
+Search only the failed acquisition's still-unmet monitored items that the
+wanted policy allows improving, including incomplete items due a repair.
+Respect minimum availability, enabled media types and live acquisitions.
+Submit through the existing durable search coordinator, which joins identical
+searches, refuses overlapping scopes and uses the shared blocklist judgement.
+When the replacement creates an operation, the operation checks monitoring
+again before searching and before dispatch. If any requested item is no
+longer monitored, the reserved scope stops as a whole. A busy scope or the host stopping before
+submission leaves recovery to the regular search paths.
+
+Allow at most two follow-up searches per target in a rolling 24-hour window.
+Count distinct recent import-failure blocklist entries, including the current
+entry and any interactive import failures. Counting failures is conservative
+when a search was ineligible or joined another search. This uses durable
+evidence that survives restart and acquisition removal, and a target-wide
+budget limits searches for overlapping packs and episodes. Unblocking removes
+that entry from the count. The diagnostic log names the limit when it prevents
+a search. Periodic searches and explicit searches remain available. A separate
+attempt ledger could count only searches that ran and survive unblocking, at
+the cost of another durable lifecycle.

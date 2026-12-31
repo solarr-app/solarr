@@ -44,7 +44,7 @@ from solarr.media import LibraryTarget
 from solarr.plugins.channel import ScriptedCall, ScriptedPluginChannel
 from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionState
-from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, Release
+from solarr_plugin_api import DownloadHandle, DownloadState, DownloadStatus, IndexerQuery, Release
 
 from .conftest import allow_writes, calls_of, pipeline_plugins, refuse_writes
 
@@ -175,7 +175,9 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
         yield started
 
 
-def _add(client: TestClient, kind: str, namespace: str, identifier: str) -> tuple[str, list[str]]:
+def _add(
+    client: TestClient, kind: str, namespace: str, identifier: str, **options: object
+) -> tuple[str, list[str]]:
     added = client.post(
         "/api/v1/library",
         headers=HEADERS,
@@ -184,6 +186,7 @@ def _add(client: TestClient, kind: str, namespace: str, identifier: str) -> tupl
             "namespace": namespace,
             "id": identifier,
             "profile": "hd",
+            **options,
             "root_folder": client.get("/api/v1/root-folders", headers=HEADERS).json()[0]["path"],
         },
     )
@@ -337,7 +340,7 @@ def test_a_completed_release_without_video_is_blocklisted_and_never_regrabbed(
 ) -> None:
     """A fake release (no video, an executable) was regrabbed hourly."""
 
-    target, items = _add(client, "movie", "tmdb", "78")
+    target, items = _add(client, "movie", "tmdb", "78", minimum_availability="announced")
     grabbed = _search(client, target, items)
     acquisitions = _runtime(client).acquisitions
     record = acquisitions.get(grabbed["id"])
@@ -359,8 +362,10 @@ def test_a_completed_release_without_video_is_blocklisted_and_never_regrabbed(
     ]
     assert entries[0]["reason"] == "Import failed: completed transfer contains no video file"
 
-    # The next automatic search refuses the same release instead of grabbing it.
-    again = _search(client, target, items)
+    operations = _operations(client, target)
+    assert len(operations) == 2
+    replacement = _settled(client, operations[0]["id"])
+    again = client.get(f"/api/v1/acquisitions/{replacement['acquisition']}", headers=HEADERS).json()
     assert again["state"] == "failed"
     blocked_reason = (
         f"release is blocklisted since {entries[0]['created'][:10]}: "
@@ -368,6 +373,136 @@ def test_a_completed_release_without_video_is_blocklisted_and_never_regrabbed(
     )
     assert blocked_reason in {row["reason"] for row in again["rejections"]}
     assert _entries(client)["total"] == 1
+
+
+def _operations(client: TestClient, target: str) -> list[dict[str, Any]]:
+    response = client.get("/api/v1/search-operations", headers=HEADERS, params={"target": target})
+    return response.json()
+
+
+def _unimportable(client: TestClient, tmp_path: Path) -> None:
+    executable = tmp_path / "fake.exe"
+    executable.touch()
+    _scripts(client)[("*", "status")] = lambda call: DownloadStatus(
+        cast(DownloadHandle, call.arguments[0]), DownloadState.COMPLETED, files=(str(executable),)
+    )
+
+
+def test_replacement_search_grabs_different_releases_until_the_target_limit(
+    client: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    target, items = _add(client, "movie", "tmdb", "78", minimum_availability="announced")
+
+    def search(call: ScriptedCall) -> tuple[Release, ...]:
+        query = cast(IndexerQuery, call.arguments[0]).query.replace(" ", ".")
+        return tuple(
+            Release(
+                f"{query}.1080p.BluRay.x264-GRP{number}",
+                f"http://controlled.invalid/{number}.torrent",
+                size=555,
+                seeders=number,
+                protocol="torrent",
+            )
+            for number in range(1, 5)
+        )
+
+    _scripts(client)[("*", "search")] = search
+    _unimportable(client, tmp_path)
+    grabbed = _search(client, target, items)
+    seen = {grabbed["release"]["title"]}
+    identifier = grabbed["id"]
+    for expected in (2, 3):
+        assert _runtime(client).imports.import_completed(identifier).state == "failed"
+        operations = _operations(client, target)
+        assert len(operations) == expected
+        settled = _settled(client, operations[0]["id"])
+        identifier = settled["acquisition"]
+        acquired = _runtime(client).acquisitions.get(identifier)
+        assert acquired.state == AcquisitionState.GRABBED
+        assert acquired.release.title not in seen
+        seen.add(acquired.release.title)
+
+    assert _runtime(client).imports.import_completed(identifier).state == "failed"
+    assert len(_operations(client, target)) == 3
+    assert _entries(client)["total"] == 3
+    assert "limit of 2 import failures in 24 hours" in caplog.text
+
+    # Once the failure entries age out, a later automatic grab gets a fresh budget.
+    with closing(sqlite3.connect(tmp_path / "library.db")) as db, db:
+        db.execute("UPDATE release_blocklist SET created = '2020-01-01 00:00:00'")
+    fourth = _search(client, target, items)
+    assert fourth["state"] == "grabbed" and fourth["release"]["title"] not in seen
+    assert _runtime(client).imports.import_completed(fourth["id"]).state == "failed"
+    assert len(_operations(client, target)) == 5
+
+
+def test_unmonitoring_during_a_replacement_search_prevents_dispatch(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target, items = _add(client, "movie", "tmdb", "78", minimum_availability="announced")
+    grabbed = _search(client, target, items)
+    _unimportable(client, tmp_path)
+    searching, resume = Event(), Event()
+
+    def search(call: ScriptedCall) -> tuple[Release, ...]:
+        searching.set()
+        assert resume.wait(5)
+        query = cast(IndexerQuery, call.arguments[0]).query.replace(" ", ".")
+        return (
+            Release(
+                f"{query}.1080p.BluRay.x264-REPLACEMENT",
+                "http://controlled.invalid/replacement.torrent",
+                size=555,
+                seeders=5,
+                protocol="torrent",
+            ),
+        )
+
+    _scripts(client)[("*", "search")] = search
+    assert _runtime(client).imports.import_completed(grabbed["id"]).state == "failed"
+    try:
+        assert searching.wait(5)
+        edited = client.put(
+            f"/api/v1/library/{target}/monitoring", headers=HEADERS, json={"monitored": False}
+        )
+        assert edited.status_code == 200, edited.text
+    finally:
+        resume.set()
+
+    replacement = _settled(client, _operations(client, target)[0]["id"])
+    assert replacement["state"] == "failed"
+    assert "no longer monitored" in replacement["message"]
+    assert _runtime(client).acquisitions.live() == ()
+
+
+@pytest.mark.parametrize("kind", ["manual", "unmonitored_title", "unmonitored_item"])
+def test_failed_grab_blocks_without_replacing_manual_or_unmonitored_items(
+    client: TestClient, tmp_path: Path, kind: str
+) -> None:
+    if kind == "unmonitored_item":
+        target, episodes = _add(client, "series", "tvdb", "81189")
+        items = [episodes[1]]
+    else:
+        target, items = _add(client, "movie", "tmdb", "78", minimum_availability="announced")
+    if kind == "manual":
+        listed = client.get(
+            "/api/v1/releases", headers=HEADERS, params={"target": target, "items": items}
+        ).json()
+        candidate = next(row for row in listed if row["accepted"])
+        grabbed = client.post(
+            "/api/v1/releases/grab", headers=HEADERS, json={"candidate": candidate["id"]}
+        ).json()
+    else:
+        grabbed = _search(client, target, items)
+        flags = {"items": {items[0]: False}} if kind == "unmonitored_item" else {"monitored": False}
+        edited = client.put(f"/api/v1/library/{target}/monitoring", headers=HEADERS, json=flags)
+        assert edited.status_code == 200, edited.text
+    before = _operations(client, target)
+    _unimportable(client, tmp_path)
+
+    assert _runtime(client).imports.import_completed(grabbed["id"]).state == "failed"
+    assert _entries(client)["total"] == 1
+    assert _operations(client, target) == before
 
 
 def test_a_video_the_host_cannot_see_names_the_folder_and_imports_once_it_can(

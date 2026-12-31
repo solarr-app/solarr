@@ -100,7 +100,7 @@ class Seams:
     """The collaborators a test states, through the service's own parameters."""
 
     indexer_status: ProviderStatusService | None = None
-    block_release: Callable[[BlocklistEntry], object] | None = None
+    block_release: Callable[[BlocklistEntry], tuple[BlocklistEntry, bool] | None] | None = None
     blocklist_for: Callable[[LibraryTarget], Sequence[BlocklistEntry]] | None = None
     remove_file: Callable[[LibraryTarget, str], object] | None = None
     read_source: Callable[[Path], MediaFacts | None] | None = None

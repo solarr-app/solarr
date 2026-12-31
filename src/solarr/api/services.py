@@ -15,15 +15,16 @@ from sqlalchemy import Engine, text
 from solarr.accounts.preferences import InterfacePreferenceService
 from solarr.accounts.service import AccountService, InitialAdmin, RequestPolicy
 from solarr.acquisition.availability import AvailabilityGate
-from solarr.acquisition.blocklist import BlocklistService
+from solarr.acquisition.blocklist import BlocklistEntry, BlocklistService
 from solarr.acquisition.completed_downloads import CompletedDownloads, CompletedDownloadSettings
 from solarr.acquisition.contract import TransferLifecycle
 from solarr.acquisition.judging import ReleaseJudge
 from solarr.acquisition.monitor import AcquisitionMonitor, ClientReachability
 from solarr.acquisition.rejection_retention import RejectionRetention
 from solarr.acquisition.repairs import IncompleteCheck
+from solarr.acquisition.replacement import search_replacement
 from solarr.acquisition.rss_sync import RssSync, RssSyncSettings
-from solarr.acquisition.search_operations import SearchOperationCoordinator
+from solarr.acquisition.search_operations import SearchOperation, SearchOperationCoordinator
 from solarr.acquisition.search_sweep import SearchSweep, SearchSweepSettings
 from solarr.acquisition.service import AcquisitionService
 from solarr.acquisition.stalled_downloads import (
@@ -668,6 +669,31 @@ def build_services(
         location = organization_location(target)
         return None if location is None else location.root_path
 
+    def replace_blocked(entry: BlocklistEntry) -> None:
+        target = entry.target
+        if not media_types.acquisition_enabled_for(target.owner):
+            return
+        module = media_types.module_for(target.owner, target.key)
+        if availability.held(module, target) is not None:
+            return
+
+        def submit_replacement(target: LibraryTarget, items: tuple[str, ...]) -> SearchOperation:
+            def require_eligible() -> None:
+                stored = detail_store.get(target)
+                flags = details.monitored_items(target)
+                if (stored is not None and not stored.monitored) or any(
+                    flags.get(item) is False for item in items
+                ):
+                    raise ValueError(
+                        "replacement search stopped because an item is no longer monitored"
+                    )
+
+            return search_operations.submit(target, items, require_eligible=require_eligible)
+
+        search_replacement(
+            entry, blocklist_store.for_target, upgrades, acquisitions, submit_replacement
+        )
+
     imports = ImportPlacement(
         module_for=module_for,
         policy_for=profiles.policy,
@@ -682,6 +708,7 @@ def build_services(
         target_exists=target_exists,
         metadata_for=metadata_for,
         block_release=blocklist_store.block,
+        replace_blocked=replace_blocked,
         remove_file=removal.remove_superseded,
         observe_status=reachability.observe,
         observe_transfer=stalls.observe,
