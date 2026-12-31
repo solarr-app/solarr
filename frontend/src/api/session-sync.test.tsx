@@ -67,7 +67,13 @@ test('signing out is told to the other tabs', async () => {
     vi.fn(() => Promise.resolve(Response.json(signedOutBody))),
   )
   const posted = sent()
-  const user = { id: 3, role: 'requester', username: 'account-3' } as const
+  const user = {
+    authServerName: null,
+    authSource: 'local',
+    id: 3,
+    role: 'requester',
+    username: 'account-3',
+  } as const
   renderApp(createElement(AccountMenu, { user }), { session: sessionFor('requester') })
 
   await userEvent.click(await screen.findByRole('button', { name: /^Account:/ }))

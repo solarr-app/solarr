@@ -121,6 +121,71 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
         metavar="KIND=LIMIT",
         help=f"{_ALLOWANCE_HELP}; a media kind left out keeps its allowance",
     )
+    external_sign_in = user_actions.add_parser(
+        "external-sign-in",
+        help="read or set whether new media-server users can sign in automatically as requesters",
+    )
+    external_sign_in.add_argument(
+        "state",
+        nargs="?",
+        choices=("on", "off"),
+        help="on or off; left out, prints the current setting",
+    )
+    import_list = user_actions.add_parser(
+        "import-list",
+        help="list people from a connected media server and whether they can be imported",
+    )
+    import_list.add_argument(
+        "--server",
+        metavar="KEY",
+        help="media-server instance key; optional when exactly one auth-capable server is enabled",
+    )
+    import_users = user_actions.add_parser(
+        "import",
+        help="import one or more people from a connected media server by external ID",
+    )
+    import_users.add_argument(
+        "external_id",
+        nargs="+",
+        help="external user IDs printed by `solarr user import-list`",
+    )
+    import_users.add_argument(
+        "--server",
+        metavar="KEY",
+        help="media-server instance key; optional when exactly one auth-capable server is enabled",
+    )
+    import_users.add_argument(
+        "--role",
+        choices=("requester", "viewer", "editor"),
+        help="role for imported accounts (default: requester when requests are on, else viewer)",
+    )
+    import_users.add_argument(
+        "--request",
+        action="append",
+        metavar="KIND=LIMIT",
+        help=f"for a requester: {_ALLOWANCE_HELP}; repeat per media kind, one left out "
+        "gets its default",
+    )
+    link_user = user_actions.add_parser(
+        "link",
+        help="link an existing non-admin local account to a media-server user",
+    )
+    link_user.add_argument("username", help="the existing local Solarr account")
+    link_user.add_argument(
+        "external_id", help="external user ID printed by `solarr user import-list`"
+    )
+    link_user.add_argument(
+        "--server",
+        metavar="KEY",
+        help="media-server instance key; optional when exactly one auth-capable server is enabled",
+    )
+    unlink_user = user_actions.add_parser(
+        "unlink",
+        allow_abbrev=False,
+        help="detach a linked account from its media server and set a local password",
+    )
+    unlink_user.add_argument("username", help="the linked Solarr account")
+    _password_source(unlink_user)
 
     request = kinds.add_parser("request", help="what requesters asked for, and their defaults")
     request_actions = request.add_subparsers(dest="action", required=True)

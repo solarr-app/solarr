@@ -472,6 +472,10 @@ export const messageDescriptors = {
     id: 'login.intro',
     message: 'Sign in with your Solarr account.',
   }),
+  'login.external.intro': defineMessage({
+    id: 'login.external.intro',
+    message: 'Sign in with your {server} account.',
+  }),
   'login.title': defineMessage({ id: 'login.title', message: 'Sign in to Solarr' }),
   'page.login.title': defineMessage({ id: 'page.login.title', message: 'Sign in' }),
   'page.notFound.title': defineMessage({ id: 'page.notFound.title', message: 'Not found' }),
@@ -8617,6 +8621,288 @@ export const messageDescriptors = {
   'requests.list.filter.clear': defineMessage({
     id: 'requests.list.filter.clear',
     message: 'Clear filters',
+  }),
+  'login.method.label': defineMessage({
+    id: 'login.method.label',
+    message: 'Sign-in method',
+  }),
+  'login.method.local': defineMessage({
+    id: 'login.method.local',
+    message: 'Solarr account',
+  }),
+  'login.method.mediaServer': defineMessage({
+    id: 'login.method.mediaServer',
+    message: 'Media server',
+  }),
+  'login.server.label': defineMessage({
+    id: 'login.server.label',
+    message: 'Server',
+  }),
+  'login.external.unreachable': defineMessage({
+    id: 'login.external.unreachable',
+    message: 'Could not reach {server} to check your sign-in. Try again later.',
+  }),
+  'login.external.usernameTaken': defineMessage({
+    id: 'login.external.usernameTaken',
+    message:
+      'An account with this name already exists in Solarr. Sign in with your Solarr account instead, or ask your admin.',
+  }),
+  'login.external.invalid': defineMessage({
+    id: 'login.external.invalid',
+    message: 'That username and password did not work, or this account cannot sign in yet.',
+  }),
+  'login.quickConnect.button': defineMessage({
+    id: 'login.quickConnect.button',
+    message: 'Sign in with Quick Connect',
+  }),
+  'login.quickConnect.starting': defineMessage({
+    id: 'login.quickConnect.starting',
+    message: 'Getting code…',
+  }),
+  'login.quickConnect.instructions': defineMessage({
+    id: 'login.quickConnect.instructions',
+    message: 'Enter this code in {server} under Quick Connect.',
+  }),
+  'login.quickConnect.codeLabel': defineMessage({
+    id: 'login.quickConnect.codeLabel',
+    message: 'Quick Connect code',
+  }),
+  'login.quickConnect.copy': defineMessage({
+    id: 'login.quickConnect.copy',
+    message: 'Copy code',
+  }),
+  'login.quickConnect.copied': defineMessage({
+    id: 'login.quickConnect.copied',
+    message: 'Copied',
+  }),
+  'login.quickConnect.waiting': defineMessage({
+    id: 'login.quickConnect.waiting',
+    message: 'Waiting for approval…',
+  }),
+  'login.quickConnect.expired': defineMessage({
+    id: 'login.quickConnect.expired',
+    message: 'This code expired. Get a new code to try again.',
+  }),
+  'login.quickConnect.disabled': defineMessage({
+    id: 'login.quickConnect.disabled',
+    message: 'Quick Connect is turned off on {server}.',
+  }),
+  'login.quickConnect.refused': defineMessage({
+    id: 'login.quickConnect.refused',
+    message: 'This account is not allowed to sign in to Solarr.',
+  }),
+  'login.quickConnect.retry': defineMessage({
+    id: 'login.quickConnect.retry',
+    message: 'Get a new code',
+  }),
+  'login.quickConnect.usePassword': defineMessage({
+    id: 'login.quickConnect.usePassword',
+    message: 'Use password instead',
+  }),
+  'users.import.button': defineMessage({
+    id: 'users.import.button',
+    message: 'Import from {server}',
+  }),
+  'users.import.buttonGeneric': defineMessage({
+    id: 'users.import.buttonGeneric',
+    message: 'Import users',
+  }),
+  'users.import.title': defineMessage({
+    id: 'users.import.title',
+    message: 'Import from {server}',
+  }),
+  'users.import.titleGeneric': defineMessage({
+    id: 'users.import.titleGeneric',
+    message: 'Import from a media server',
+  }),
+  'users.import.description': defineMessage({
+    id: 'users.import.description',
+    message: 'Selected people sign in with their media server account. No new password is set.',
+  }),
+  'users.import.noServer': defineMessage({
+    id: 'users.import.noServer',
+    message: 'No media server that supports user sign-in is connected yet.',
+  }),
+  'users.import.connectLink': defineMessage({
+    id: 'users.import.connectLink',
+    message: 'Connect a server in Media servers',
+  }),
+  'users.import.serverLabel': defineMessage({
+    id: 'users.import.serverLabel',
+    message: 'Media server',
+  }),
+  'users.import.pending': defineMessage({
+    id: 'users.import.pending',
+    message: 'users from media server',
+  }),
+  'users.import.empty': defineMessage({
+    id: 'users.import.empty',
+    message: 'No users were returned by this server.',
+  }),
+  'users.import.people': defineMessage({
+    id: 'users.import.people',
+    message: 'People to import',
+  }),
+  'users.import.status.imported': defineMessage({
+    id: 'users.import.status.imported',
+    message: 'Already imported',
+  }),
+  'users.import.status.disabled': defineMessage({
+    id: 'users.import.status.disabled',
+    message: 'Disabled',
+  }),
+  'users.import.status.username_taken': defineMessage({
+    id: 'users.import.status.username_taken',
+    message: 'Username in use',
+  }),
+  'users.import.status.invalid_username': defineMessage({
+    id: 'users.import.status.invalid_username',
+    message: 'Unsupported username',
+  }),
+  'users.import.submit': defineMessage({
+    id: 'users.import.submit',
+    message: '{count, plural, one {Import # user} other {Import # users}}',
+  }),
+  'users.import.chooseOne': defineMessage({
+    id: 'users.import.chooseOne',
+    message: 'Choose at least one person to import.',
+  }),
+  'users.import.failed': defineMessage({
+    id: 'users.import.failed',
+    message: 'Could not import users',
+  }),
+  'users.import.subject': defineMessage({
+    id: 'users.import.subject',
+    message: 'importing users',
+  }),
+  'users.import.saved': defineMessage({
+    id: 'users.import.saved',
+    message: '{count, plural, one {Imported # user.} other {Imported # users.}}',
+  }),
+  'users.external.autoSignIn.label': defineMessage({
+    id: 'users.external.autoSignIn.label',
+    message: 'Allow new {server} users to sign in',
+  }),
+  'users.external.autoSignIn.labelGeneric': defineMessage({
+    id: 'users.external.autoSignIn.labelGeneric',
+    message: 'Allow new media server users to sign in',
+  }),
+  'users.external.autoSignIn.hint': defineMessage({
+    id: 'users.external.autoSignIn.hint',
+    message:
+      'When Requests is on, first-time users get a Requester account with the default weekly limits.',
+  }),
+  'users.external.autoSignIn.requestsOffHint': defineMessage({
+    id: 'users.external.autoSignIn.requestsOffHint',
+    message: 'First-time sign-in runs only while Requests is enabled.',
+  }),
+  'users.external.autoSignIn.requestsLink': defineMessage({
+    id: 'users.external.autoSignIn.requestsLink',
+    message: 'Open General settings',
+  }),
+  'users.external.autoSignIn.failed': defineMessage({
+    id: 'users.external.autoSignIn.failed',
+    message: 'Could not update automatic sign-in',
+  }),
+  'users.external.autoSignIn.subject': defineMessage({
+    id: 'users.external.autoSignIn.subject',
+    message: 'automatic sign-in',
+  }),
+  'users.external.autoSignIn.savedOn': defineMessage({
+    id: 'users.external.autoSignIn.savedOn',
+    message: 'New media server users can now sign in automatically.',
+  }),
+  'users.external.autoSignIn.savedOff': defineMessage({
+    id: 'users.external.autoSignIn.savedOff',
+    message: 'Only imported or linked users can sign in.',
+  }),
+  'users.external.unavailable': defineMessage({
+    id: 'users.external.unavailable',
+    message: '{server} · unavailable',
+  }),
+  'users.external.serverFallback': defineMessage({
+    id: 'users.external.serverFallback',
+    message: 'Media server',
+  }),
+  'users.link.action': defineMessage({
+    id: 'users.link.action',
+    message: 'Link to {server}',
+  }),
+  'users.link.actionGeneric': defineMessage({
+    id: 'users.link.actionGeneric',
+    message: 'Link to media server',
+  }),
+  'users.link.title': defineMessage({
+    id: 'users.link.title',
+    message: 'Link {username}',
+  }),
+  'users.link.description': defineMessage({
+    id: 'users.link.description',
+    message: 'This clears the local password and signs {username} out everywhere.',
+  }),
+  'users.link.personLabel': defineMessage({
+    id: 'users.link.personLabel',
+    message: 'Account on {server}',
+  }),
+  'users.link.none': defineMessage({
+    id: 'users.link.none',
+    message: 'No unlinked active accounts are available on this server.',
+  }),
+  'users.link.submit': defineMessage({
+    id: 'users.link.submit',
+    message: 'Link account',
+  }),
+  'users.link.failed': defineMessage({
+    id: 'users.link.failed',
+    message: 'Could not link {username}',
+  }),
+  'users.link.subject': defineMessage({
+    id: 'users.link.subject',
+    message: 'linking account',
+  }),
+  'users.link.saved': defineMessage({
+    id: 'users.link.saved',
+    message: '{username} now signs in through {server}.',
+  }),
+  'users.unlink.action': defineMessage({
+    id: 'users.unlink.action',
+    message: 'Switch to local password',
+  }),
+  'users.unlink.title': defineMessage({
+    id: 'users.unlink.title',
+    message: 'Switch {username} to a local password',
+  }),
+  'users.unlink.description': defineMessage({
+    id: 'users.unlink.description',
+    message: 'Disconnects this account from its media server and signs {username} out everywhere.',
+  }),
+  'users.unlink.submit': defineMessage({
+    id: 'users.unlink.submit',
+    message: 'Set local password',
+  }),
+  'users.unlink.failed': defineMessage({
+    id: 'users.unlink.failed',
+    message: 'Could not switch {username} to a local password',
+  }),
+  'users.unlink.subject': defineMessage({
+    id: 'users.unlink.subject',
+    message: 'switching to a local password',
+  }),
+  'users.unlink.saved': defineMessage({
+    id: 'users.unlink.saved',
+    message: '{username} now uses a local password.',
+  }),
+  'general.requests.externalNotice': defineMessage({
+    id: 'general.requests.externalNotice',
+    message: '{server} users can sign in automatically as Requesters with default limits.',
+  }),
+  'general.requests.externalNoticeGeneric': defineMessage({
+    id: 'general.requests.externalNoticeGeneric',
+    message: 'Media server users can sign in automatically as Requesters with default limits.',
+  }),
+  'general.requests.externalNoticeLink': defineMessage({
+    id: 'general.requests.externalNoticeLink',
+    message: 'Review or disable in Users',
   }),
 } as const
 

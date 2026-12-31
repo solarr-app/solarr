@@ -41,7 +41,13 @@ function Where() {
   return <p data-testid="where">{useRouterState({ select: (state) => state.location.pathname })}</p>
 }
 
-const editor = { id: 2, role: 'editor', username: 'grace' } as const
+const editor = {
+  authServerName: null,
+  authSource: 'local',
+  id: 2,
+  role: 'editor',
+  username: 'grace',
+} as const
 const editorSession = {
   authenticated: true,
   permissions: ['library.manage', 'library.read'],
@@ -112,7 +118,13 @@ test('every role reaches its own preferences from the menu, viewers included', a
   // Preferences are every role's own, and the Settings entry they used
   // to live under is never shown to a viewer.
   stubHost({})
-  const viewer = { id: 3, role: 'viewer', username: 'ada' } as const
+  const viewer = {
+    authServerName: null,
+    authSource: 'local',
+    id: 3,
+    role: 'viewer',
+    username: 'ada',
+  } as const
   const user = userEvent.setup()
   renderApp(
     <>
@@ -224,4 +236,25 @@ test('retyping the current password clears its refusal', async () => {
     'aria-invalid',
     'true',
   )
+})
+
+test('hides Change password for accounts that sign in through a media server', async () => {
+  const user = userEvent.setup()
+  renderApp(
+    <AccountMenu
+      user={{
+        authServerName: 'Home Jellyfin',
+        authSource: 'external',
+        id: 5,
+        role: 'requester',
+        username: 'alice',
+      }}
+    />,
+  )
+
+  await user.click(await screen.findByRole('button', { name: 'Account: alice, Requester' }))
+  const menu = await screen.findByRole('menu')
+  expect(within(menu).getByRole('menuitem', { name: 'Preferences' })).toBeInTheDocument()
+  expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
+  expect(within(menu).queryByRole('menuitem', { name: 'Change password' })).not.toBeInTheDocument()
 })

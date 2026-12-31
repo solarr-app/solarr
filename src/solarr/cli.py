@@ -20,6 +20,7 @@ from typing import Any, cast
 
 from sqlalchemy import Engine
 
+from solarr.accounts.external import ExternalSignInSwitch
 from solarr.accounts.service import (
     Account,
     AccountService,
@@ -659,6 +660,15 @@ def _user_payload(accounts: AccountService, account: Account) -> dict[str, objec
         "requests": None
         if (kept := accounts.kept_allowances(account)) is None
         else [asdict(entry) for entry in kept],
+        "auth_source": "external" if account.is_external else "local",
+        "auth_server_key": account.auth_server_key,
+        "auth_server_name": (
+            accounts.server_display_name(account.auth_server_key) if account.is_external else None
+        ),
+        "auth_server_available": (
+            accounts.server_available(account.auth_server_key) if account.is_external else None
+        ),
+        "external_user_id": account.external_user_id,
     }
 
 
@@ -670,7 +680,11 @@ def _allowance_choices(arguments: argparse.Namespace) -> list[AllowanceChoice]:
     ]
 
 
-def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> object:
+def _user_offline(
+    arguments: argparse.Namespace,
+    accounts: AccountService,
+    external_switch: ExternalSignInSwitch | None = None,
+) -> object:
     """``solarr --database PATH user ...`` with the host stopped (ADR-0066).
 
     The same rules as the native API: the first account must be an admin and
@@ -680,6 +694,15 @@ def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> ob
     action = required_string(arguments, "action")
     if action == "list":
         return [_user_payload(accounts, account) for account in accounts.list()]
+    if action == "external-sign-in":
+        if external_switch is None:
+            raise CliUsageError("external sign-in settings are unavailable")
+        state = optional_string(arguments, "state")
+        if state is not None:
+            external_switch.set_auto_create(state == "on")
+        return {"auto_create": external_switch.auto_create()}
+    if action in ("import-list", "import", "link"):
+        raise CliUsageError(f"user {action} requires a running host (--server)")
     username = required_string(arguments, "username")
     if action in ("add", "create"):
         asked = _allowance_choices(arguments)
@@ -704,6 +727,9 @@ def _user_offline(arguments: argparse.Namespace, accounts: AccountService) -> ob
     if action == "set-requests":
         changed = _allowance_choices(arguments)
         return _user_payload(accounts, accounts.update(account.id, requests=changed))
+    if action == "unlink":
+        password = read_password(arguments)
+        return _user_payload(accounts, accounts.unlink_external(account.id, password))
     password = read_password(arguments)
     return _user_payload(accounts, accounts.update(account.id, password=password))
 
@@ -910,7 +936,9 @@ def _on_database(arguments: argparse.Namespace, kind: str, database: Path) -> ob
             elif kind == "catalog":
                 result = _execute_catalog(arguments, engine)
             elif kind == "user":
-                result = _user_offline(arguments, _offline_accounts(engine))
+                writes = WriteCoordinator()
+                external_switch = ExternalSignInSwitch(HostSettingsStore(engine), writes)
+                result = _user_offline(arguments, _offline_accounts(engine), external_switch)
             elif kind in ("quality-profile", "custom-format"):
                 # An offline invocation is the only writer, so it owns
                 # the coordinator for the duration of the command.

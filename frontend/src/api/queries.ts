@@ -116,12 +116,15 @@ import {
   readTarget,
   listQualitySizes,
   listTags,
+  pollQuickConnect as pollQuickConnectRequest,
   readWanted,
   readWantedTitles,
   searchMetadata,
   searchRequestable,
+  startQuickConnect as startQuickConnectRequest,
 } from './generated/sdk.gen'
 import type {
+  ExternalSignInOptionResponse,
   FileOrganizationOperationResponse,
   FileOrganizationOperationsResponse,
   InterfacePreferencesResponse,
@@ -191,7 +194,20 @@ export type Permission = SessionResponse['permissions'][number]
 
 export type Role = SessionUserResponse['role']
 
-export type SessionUser = { id: number; username: string; role: Role }
+export type ExternalSignInOption = {
+  serverKey: string
+  name: string
+  pluginDisplayName: string
+  supportsQuickConnect: boolean
+}
+
+export type SessionUser = {
+  id: number
+  username: string
+  role: Role
+  authSource: 'local' | 'external'
+  authServerName: string | null
+}
 
 export type LibraryLayout = NonNullable<LibraryPreferencesResponse['default_layout']>
 
@@ -453,6 +469,17 @@ export type Session = {
   showsRequests: boolean
   /** Whether requests are switched on for this host; false when signed out. */
   requestsEnabled: boolean
+  /** Enabled auth-capable media servers offered on sign-in (signed out, post-setup). */
+  externalSignIn: readonly ExternalSignInOption[]
+}
+
+function toExternalOption(body: ExternalSignInOptionResponse): ExternalSignInOption {
+  return {
+    name: body.name,
+    pluginDisplayName: body.plugin_display_name,
+    serverKey: body.server_key,
+    supportsQuickConnect: body.supports_quick_connect,
+  }
 }
 
 export function toSession(body: SessionResponse): Session {
@@ -460,10 +487,20 @@ export function toSession(body: SessionResponse): Session {
   const saved: SessionResponse['preferences'] | undefined = body.preferences
   return {
     authenticated: body.authenticated,
+    externalSignIn: (body.external_sign_in ?? []).map(toExternalOption),
     permissions: body.permissions,
     principal: body.principal,
     setupRequired: body.setup_required,
-    user: body.user === null ? null : { ...body.user },
+    user:
+      body.user === null
+        ? null
+        : {
+            authServerName: body.user.auth_server_name ?? null,
+            authSource: body.user.auth_source ?? 'local',
+            id: body.user.id,
+            role: body.user.role,
+            username: body.user.username,
+          },
     preferences: saved === null || saved === undefined ? null : toPreferences(saved),
     showsRequests: body.shows_requests,
     requestsEnabled: body.requests_enabled,
@@ -473,6 +510,7 @@ export function toSession(body: SessionResponse): Session {
 /** The answer a host that refuses the read outright is taken to have given. */
 export const signedOut: Session = {
   authenticated: false,
+  externalSignIn: [],
   permissions: [],
   principal: null,
   setupRequired: false,
@@ -1104,13 +1142,60 @@ export const qualityProfilesQuery = () =>
     staleTime: 60_000,
   })
 
-export type SignInCredentials = { username: string; password: string }
+export type SignInCredentials = {
+  username: string
+  password: string
+  serverKey?: string | undefined
+}
 
-/** Sign in with a username and password. */
+/** Sign in with a username and password (local or linked media server). */
 export async function createSession(credentials: SignInCredentials): Promise<Session> {
-  const body = { password: credentials.password, username: credentials.username }
+  const body = {
+    password: credentials.password,
+    username: credentials.username,
+    ...(credentials.serverKey === undefined ? {} : { server_key: credentials.serverKey }),
+  }
   const result = await createSessionRequest({ ...requestOptions(), body, throwOnError: true })
   return toSession(result.data)
+}
+
+export type QuickConnectChallenge = {
+  challengeId: string
+  code: string
+  expiresIn: number
+}
+
+export async function startQuickConnect(serverKey: string): Promise<QuickConnectChallenge> {
+  const result = await startQuickConnectRequest({
+    ...requestOptions(),
+    body: { server_key: serverKey },
+    throwOnError: true,
+  })
+  return {
+    challengeId: result.data.challenge_id,
+    code: result.data.code,
+    expiresIn: result.data.expires_in,
+  }
+}
+
+export type QuickConnectPollResult =
+  | { status: 'pending' }
+  | { status: 'authenticated'; session: Session }
+
+export async function pollQuickConnect(challengeId: string): Promise<QuickConnectPollResult> {
+  const result = await pollQuickConnectRequest({
+    ...requestOptions(),
+    body: { challenge_id: challengeId },
+    throwOnError: true,
+  })
+  if (
+    result.data.status === 'authenticated' &&
+    result.data.session !== null &&
+    result.data.session !== undefined
+  ) {
+    return { session: toSession(result.data.session), status: 'authenticated' }
+  }
+  return { status: 'pending' }
 }
 
 /**

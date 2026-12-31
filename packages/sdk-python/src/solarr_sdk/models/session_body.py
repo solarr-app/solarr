@@ -21,10 +21,12 @@ class SessionBody:
 
         Attributes:
             password (None | str | Unset):
+            server_key (None | str | Unset):
             username (None | str | Unset):
     """
 
     password: None | str | Unset = UNSET
+    server_key: None | str | Unset = UNSET
     username: None | str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
@@ -33,6 +35,12 @@ class SessionBody:
             password = UNSET
         else:
             password = self.password
+
+        server_key: None | str | Unset
+        if isinstance(self.server_key, Unset):
+            server_key = UNSET
+        else:
+            server_key = self.server_key
 
         username: None | str | Unset
         if isinstance(self.username, Unset):
@@ -45,6 +53,8 @@ class SessionBody:
         field_dict.update({})
         if password is not UNSET:
             field_dict["password"] = password
+        if server_key is not UNSET:
+            field_dict["server_key"] = server_key
         if username is not UNSET:
             field_dict["username"] = username
 
@@ -63,6 +73,15 @@ class SessionBody:
 
         password = _parse_password(d.pop("password", UNSET))
 
+        def _parse_server_key(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        server_key = _parse_server_key(d.pop("server_key", UNSET))
+
         def _parse_username(data: object) -> None | str | Unset:
             if data is None:
                 return data
@@ -74,6 +93,7 @@ class SessionBody:
 
         session_body = cls(
             password=password,
+            server_key=server_key,
             username=username,
         )
 

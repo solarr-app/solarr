@@ -100,6 +100,9 @@ from .episode_body import EpisodeBody
 from .exported_format_response import ExportedFormatResponse
 from .exported_format_response_document import ExportedFormatResponseDocument
 from .external_link_response import ExternalLinkResponse
+from .external_sign_in_option_response import ExternalSignInOptionResponse
+from .external_sign_in_settings_body import ExternalSignInSettingsBody
+from .external_sign_in_settings_response import ExternalSignInSettingsResponse
 from .extra_files_body import ExtraFilesBody
 from .extra_files_response import ExtraFilesResponse
 from .file_organization_apply_body import FileOrganizationApplyBody
@@ -135,7 +138,12 @@ from .history_page_view_model_page_size_type_0 import HistoryPageViewModelPageSi
 from .history_row_response import HistoryRowResponse
 from .host_status_response import HostStatusResponse
 from .http_validation_error import HTTPValidationError
+from .import_candidate_response import ImportCandidateResponse
+from .import_candidate_response_status import ImportCandidateResponseStatus
 from .import_failure_response import ImportFailureResponse
+from .import_source_response import ImportSourceResponse
+from .import_users_body import ImportUsersBody
+from .import_users_body_role_type_0 import ImportUsersBodyRoleType0
 from .imported_format_response import ImportedFormatResponse
 from .indexer_status_response import IndexerStatusResponse
 from .instance_body import InstanceBody
@@ -176,6 +184,7 @@ from .library_removal_title_response_state import LibraryRemovalTitleResponseSta
 from .library_row_response import LibraryRowResponse
 from .library_views_options import LibraryViewsOptions
 from .library_views_response import LibraryViewsResponse
+from .link_user_body import LinkUserBody
 from .list_view_options import ListViewOptions
 from .list_view_options_facts_type_0_item import ListViewOptionsFactsType0Item
 from .list_view_response import ListViewResponse
@@ -279,6 +288,11 @@ from .quality_size_response import QualitySizeResponse
 from .queue_page_view_model import QueuePageViewModel
 from .queue_page_view_model_page_size_type_0 import QueuePageViewModelPageSizeType0
 from .queue_row_response import QueueRowResponse
+from .quick_connect_poll_body import QuickConnectPollBody
+from .quick_connect_poll_response import QuickConnectPollResponse
+from .quick_connect_poll_response_status import QuickConnectPollResponseStatus
+from .quick_connect_start_body import QuickConnectStartBody
+from .quick_connect_start_response import QuickConnectStartResponse
 from .refresh_response import RefreshResponse
 from .rejected_release_response import RejectedReleaseResponse
 from .rejected_release_response_category import RejectedReleaseResponseCategory
@@ -364,6 +378,7 @@ from .session_response import SessionResponse
 from .session_response_permissions_item import SessionResponsePermissionsItem
 from .session_response_principal_type_0 import SessionResponsePrincipalType0
 from .session_user_response import SessionUserResponse
+from .session_user_response_auth_source import SessionUserResponseAuthSource
 from .session_user_response_role import SessionUserResponseRole
 from .shell_preferences_model import ShellPreferencesModel
 from .shell_preferences_model_start_page_type_0 import (
@@ -405,6 +420,7 @@ from .translated_format_response import TranslatedFormatResponse
 from .unavailable_kind_response import UnavailableKindResponse
 from .unblock_releases_body import UnblockReleasesBody
 from .unblock_releases_response import UnblockReleasesResponse
+from .unlink_user_body import UnlinkUserBody
 from .unlisted_client_response import UnlistedClientResponse
 from .unmonitor_deleted_body import UnmonitorDeletedBody
 from .unmonitor_deleted_response import UnmonitorDeletedResponse
@@ -417,6 +433,7 @@ from .update_report_response_status import UpdateReportResponseStatus
 from .user_body import UserBody
 from .user_body_role import UserBodyRole
 from .user_response import UserResponse
+from .user_response_auth_source import UserResponseAuthSource
 from .user_response_role import UserResponseRole
 from .user_update_body import UserUpdateBody
 from .user_update_body_role_type_0 import UserUpdateBodyRoleType0
@@ -519,6 +536,9 @@ __all__ = (
     "ExportedFormatResponse",
     "ExportedFormatResponseDocument",
     "ExternalLinkResponse",
+    "ExternalSignInOptionResponse",
+    "ExternalSignInSettingsBody",
+    "ExternalSignInSettingsResponse",
     "ExtraFilesBody",
     "ExtraFilesResponse",
     "FileOrganizationApplyBody",
@@ -552,8 +572,13 @@ __all__ = (
     "HistoryRowResponse",
     "HostStatusResponse",
     "HTTPValidationError",
+    "ImportCandidateResponse",
+    "ImportCandidateResponseStatus",
     "ImportedFormatResponse",
     "ImportFailureResponse",
+    "ImportSourceResponse",
+    "ImportUsersBody",
+    "ImportUsersBodyRoleType0",
     "IndexerStatusResponse",
     "InstanceBody",
     "InstanceBodyConfiguration",
@@ -589,6 +614,7 @@ __all__ = (
     "LibraryRowResponse",
     "LibraryViewsOptions",
     "LibraryViewsResponse",
+    "LinkUserBody",
     "ListedRequestResponse",
     "ListedRequestResponseStatus",
     "ListViewOptions",
@@ -688,6 +714,11 @@ __all__ = (
     "QueuePageViewModel",
     "QueuePageViewModelPageSizeType0",
     "QueueRowResponse",
+    "QuickConnectPollBody",
+    "QuickConnectPollResponse",
+    "QuickConnectPollResponseStatus",
+    "QuickConnectStartBody",
+    "QuickConnectStartResponse",
     "RefreshResponse",
     "RejectedReleaseResponse",
     "RejectedReleaseResponseCategory",
@@ -767,6 +798,7 @@ __all__ = (
     "SessionResponsePermissionsItem",
     "SessionResponsePrincipalType0",
     "SessionUserResponse",
+    "SessionUserResponseAuthSource",
     "SessionUserResponseRole",
     "ShellPreferencesModel",
     "ShellPreferencesModelStartPageType0",
@@ -804,6 +836,7 @@ __all__ = (
     "UnavailableKindResponse",
     "UnblockReleasesBody",
     "UnblockReleasesResponse",
+    "UnlinkUserBody",
     "UnlistedClientResponse",
     "UnmonitorDeletedBody",
     "UnmonitorDeletedResponse",
@@ -816,6 +849,7 @@ __all__ = (
     "UserBody",
     "UserBodyRole",
     "UserResponse",
+    "UserResponseAuthSource",
     "UserResponseRole",
     "UserUpdateBody",
     "UserUpdateBodyRoleType0",

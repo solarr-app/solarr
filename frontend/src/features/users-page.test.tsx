@@ -866,3 +866,171 @@ test('while requests are off, pickers hide Requester and Edit requests, but an e
   expect(await screen.findByText('mia is now Viewer.')).toBeInTheDocument()
   expect(await sent(requests, 'PUT', '/api/v1/users/3')[0]?.json()).toEqual({ role: 'viewer' })
 })
+
+test('shows no-server guidance when importing without an auth-capable media server', async () => {
+  stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
+    'GET /api/v1/users': () => Response.json([ada]),
+    'GET /api/v1/users/external-sign-in': () => Response.json({ auto_create: true }),
+    'GET /api/v1/users/import-sources': () => Response.json([]),
+  })
+  const user = userEvent.setup()
+  renderUsers()
+
+  await user.click(await screen.findByRole('button', { name: 'Import users' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Import from a media server' })
+  expect(
+    within(dialog).getByText('No media server that supports user sign-in is connected yet.'),
+  ).toBeInTheDocument()
+  expect(
+    within(dialog).getByRole('link', { name: 'Connect a server in Media servers' }),
+  ).toHaveAttribute('href', '/settings/media-servers')
+})
+
+test('imports, toggles auto-sign-in, hides Admin on linked accounts, and supports link/unlink', async () => {
+  let autoCreate = true
+  const cara = {
+    ...account(3, 'cara', 'viewer'),
+    auth_server_available: true,
+    auth_server_key: 'jf',
+    auth_server_name: 'Home Jellyfin',
+    auth_source: 'external',
+    external_user_id: 'jf-cara',
+  }
+  const sources = [
+    {
+      enabled: true,
+      key: 'jf',
+      name: 'Home Jellyfin',
+      plugin_display_name: 'Jellyfin',
+      plugin_id: 'org.solarr.jellyfin',
+      status: 'available',
+    },
+  ]
+  const candidates = [
+    {
+      disabled: false,
+      id: 'jf-dina',
+      linked_user_id: null,
+      linked_username: null,
+      status: 'available',
+      username: 'dina',
+    },
+    {
+      disabled: false,
+      id: 'jf-cara',
+      linked_user_id: 3,
+      linked_username: 'cara',
+      status: 'imported',
+      username: 'cara',
+    },
+    {
+      disabled: true,
+      id: 'jf-off',
+      linked_user_id: null,
+      linked_username: null,
+      status: 'disabled',
+      username: 'old',
+    },
+    {
+      disabled: false,
+      id: 'jf-bob',
+      linked_user_id: null,
+      linked_username: null,
+      status: 'username_taken',
+      username: 'bob',
+    },
+  ]
+  const requests = stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
+    'GET /api/v1/users': () => Response.json([ada, bob, cara]),
+    'GET /api/v1/users/external-sign-in': () => Response.json({ auto_create: autoCreate }),
+    'PUT /api/v1/users/external-sign-in': async (request) => {
+      const body = (await request.json()) as { auto_create: boolean }
+      autoCreate = body.auto_create
+      return Response.json({ auto_create: autoCreate })
+    },
+    'GET /api/v1/users/import-sources': () => Response.json(sources),
+    'GET /api/v1/users/import-candidates': () => Response.json(candidates),
+    'POST /api/v1/users/import': () =>
+      Response.json([account(4, 'dina', 'viewer')], { status: 201 }),
+    'POST /api/v1/users/2/link': () =>
+      Response.json({
+        ...bob,
+        auth_source: 'external',
+        auth_server_name: 'Home Jellyfin',
+        auth_server_available: true,
+      }),
+    'POST /api/v1/users/3/unlink': () =>
+      Response.json({
+        ...cara,
+        auth_source: 'local',
+        auth_server_name: null,
+        auth_server_available: null,
+      }),
+  })
+  const user = userEvent.setup()
+  const { container } = renderUsers()
+
+  const autoToggle = await screen.findByRole('checkbox', {
+    name: 'Allow new Jellyfin users to sign in',
+  })
+  expect(autoToggle).toBeChecked()
+  await expectNoAccessibilityViolations(container)
+  await user.click(autoToggle)
+  await waitFor(() =>
+    expect(sent(requests, 'PUT', '/api/v1/users/external-sign-in')).toHaveLength(1),
+  )
+  expect(await sent(requests, 'PUT', '/api/v1/users/external-sign-in')[0]?.json()).toEqual({
+    auto_create: false,
+  })
+
+  // Linked account shows badge and omits Admin role.
+  const caraRow = screen.getByText('cara').closest('tr') as HTMLElement
+  expect(within(caraRow).getByText('Home Jellyfin')).toBeInTheDocument()
+  await user.click(within(caraRow).getByRole('button', { name: /Role for cara/ }))
+  expect(await screen.findByRole('option', { name: 'Editor' })).toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+
+  // Import dialog marks imported/disabled/username_taken as disabled checkboxes.
+  await user.click(screen.getByRole('button', { name: 'Import from Jellyfin' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Import from Jellyfin' })
+  expect(await within(dialog).findByRole('checkbox', { name: 'cara' })).toBeDisabled()
+  expect(within(dialog).getByRole('checkbox', { name: 'old' })).toBeDisabled()
+  expect(within(dialog).getByRole('checkbox', { name: 'bob' })).toBeDisabled()
+  expect(within(dialog).queryByRole('radio', { name: 'Admin' })).not.toBeInTheDocument()
+  await user.click(within(dialog).getByRole('checkbox', { name: 'dina' }))
+  await user.click(within(dialog).getByRole('radio', { name: 'Viewer' }))
+  await user.click(within(dialog).getByRole('button', { name: 'Import 1 user' }))
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/users/import')).toHaveLength(1))
+  expect(await sent(requests, 'POST', '/api/v1/users/import')[0]?.json()).toEqual({
+    external_user_ids: ['jf-dina'],
+    role: 'viewer',
+    server_key: 'jf',
+  })
+
+  // Link dialog on local non-admin bob allows picking Jellyfin "bob" (username_taken).
+  await user.click(screen.getByRole('button', { name: 'More actions for bob' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Link to Jellyfin' }))
+  const linkDialog = await screen.findByRole('dialog', { name: 'Link bob' })
+  await user.click(within(linkDialog).getByRole('button', { name: /Account on Home Jellyfin/ }))
+  await user.click(await screen.findByRole('option', { name: 'bob' }))
+  await user.click(within(linkDialog).getByRole('button', { name: 'Link account' }))
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/users/2/link')).toHaveLength(1))
+  expect(await sent(requests, 'POST', '/api/v1/users/2/link')[0]?.json()).toEqual({
+    external_user_id: 'jf-bob',
+    server_key: 'jf',
+  })
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  // Linked account cara replaces Reset password with Switch to local password.
+  await user.click(screen.getByRole('button', { name: 'Switch cara to a local password' }))
+  const unlinkDialog = await screen.findByRole('dialog', {
+    name: 'Switch cara to a local password',
+  })
+  await user.type(within(unlinkDialog).getByLabelText('New password'), 'new-local-pass')
+  await user.type(within(unlinkDialog).getByLabelText('Confirm password'), 'new-local-pass')
+  await user.click(within(unlinkDialog).getByRole('button', { name: 'Set local password' }))
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/users/3/unlink')).toHaveLength(1))
+})

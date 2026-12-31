@@ -536,6 +536,7 @@ def test_first_run_takes_the_setup_code_and_closes_after(client: TestClient) -> 
         "preferences": None,
         "shows_requests": False,
         "requests_enabled": False,
+        "external_sign_in": [],
     }
     # Nothing but the first account opens before it exists.
     assert client.get("/api/v1/health").status_code == 401
@@ -1292,6 +1293,8 @@ _REQUESTER_REACHES = {
     ("GET", "/api/v1/requests/calendar"),
     ("GET", "/api/v1/session"),
     ("POST", "/api/v1/session"),
+    ("POST", "/api/v1/session/quick-connect"),
+    ("POST", "/api/v1/session/quick-connect/poll"),
     ("DELETE", "/api/v1/session"),
     ("GET", "/api/v1/session/preferences"),
     ("PATCH", "/api/v1/session/preferences"),
@@ -1480,14 +1483,23 @@ def test_a_requester_preferences_answer_omits_add_choices(client: TestClient) ->
 #: until it is classified here.
 EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/session"): None,
+    ("POST", "/api/v1/session/quick-connect"): None,
+    ("POST", "/api/v1/session/quick-connect/poll"): None,
     ("GET", "/api/v1/session"): "public",
     ("DELETE", "/api/v1/session"): "signed-in",
     ("PUT", "/api/v1/session/password"): "user",
     ("GET", "/api/v1/session/preferences"): "user",
     ("PATCH", "/api/v1/session/preferences"): "user",
     ("GET", "/api/v1/users"): "users.manage",
+    ("GET", "/api/v1/users/external-sign-in"): "users.manage",
+    ("PUT", "/api/v1/users/external-sign-in"): "users.manage",
+    ("GET", "/api/v1/users/import-sources"): "users.manage",
+    ("GET", "/api/v1/users/import-candidates"): "users.manage",
+    ("POST", "/api/v1/users/import"): "users.manage",
     ("POST", "/api/v1/users"): "users.manage+first-run",
     ("PUT", "/api/v1/users/{user_id}"): "users.manage",
+    ("POST", "/api/v1/users/{user_id}/link"): "users.manage",
+    ("POST", "/api/v1/users/{user_id}/unlink"): "users.manage",
     ("DELETE", "/api/v1/users/{user_id}"): "users.manage",
     ("GET", "/api/v1/health"): "library.read",
     ("GET", "/api/v1/diagnostics/health"): "library.read",
@@ -1696,7 +1708,11 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
 }
 
 #: The only native route that takes no credential: it is how one is obtained.
-UNGUARDED = {("POST", "/api/v1/session")}
+UNGUARDED = {
+    ("POST", "/api/v1/session"),
+    ("POST", "/api/v1/session/quick-connect"),
+    ("POST", "/api/v1/session/quick-connect/poll"),
+}
 
 
 def _native_routes(app: object) -> dict[tuple[str, str], APIRoute]:

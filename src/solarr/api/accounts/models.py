@@ -15,6 +15,7 @@ from pydantic import (
     StringConstraints,
 )
 
+from solarr.accounts.external import ImportCandidateStatus
 from solarr.accounts.preferences import (
     HOST_WORD_PATTERN,
     MAX_ADD_KINDS,
@@ -43,10 +44,19 @@ from solarr.accounts.service import (
 )
 
 
+class ExternalSignInOptionResponse(BaseModel):
+    server_key: str
+    name: str
+    plugin_display_name: str
+    supports_quick_connect: bool
+
+
 class SessionUserResponse(BaseModel):
     id: int
     username: str
     role: Role
+    auth_source: Literal["local", "external"] = "local"
+    auth_server_name: str | None = None
 
 
 class TableViewResponse(BaseModel):
@@ -287,6 +297,8 @@ class SessionResponse(BaseModel):
     shows_requests: bool
     #: Whether requests are switched on for this host; false when signed out.
     requests_enabled: bool
+    #: Enabled auth-capable media servers offered on the sign-in page (signed out, post-setup).
+    external_sign_in: list[ExternalSignInOptionResponse] = Field(default_factory=list)
 
 
 class RequestAllowanceResponse(BaseModel):
@@ -304,6 +316,44 @@ class UserResponse(BaseModel):
     #: The allowances for the media types that are on: a requester's, or what a
     #: former requester kept, which is not in use. Null if it never was one.
     requests: list[RequestAllowanceResponse] | None
+    auth_source: Literal["local", "external"] = "local"
+    auth_server_key: str | None = None
+    auth_server_name: str | None = None
+    auth_server_available: bool | None = None
+    external_user_id: str | None = None
+
+
+class ExternalSignInSettingsResponse(BaseModel):
+    auto_create: bool
+
+
+class ImportSourceResponse(BaseModel):
+    key: str
+    name: str
+    plugin_id: str
+    plugin_display_name: str
+    enabled: bool
+    status: str
+
+
+class ImportCandidateResponse(BaseModel):
+    id: str
+    username: str
+    disabled: bool
+    status: ImportCandidateStatus
+    linked_user_id: int | None = None
+    linked_username: str | None = None
+
+
+class QuickConnectStartResponse(BaseModel):
+    challenge_id: str
+    code: str
+    expires_in: int
+
+
+class QuickConnectPollResponse(BaseModel):
+    status: Literal["pending", "authenticated"]
+    session: SessionResponse | None = None
 
 
 class RemovedUserResponse(BaseModel):

@@ -17,6 +17,7 @@ from solarr_plugin_api import (
     ActivityItem,
     ActivitySnapshot,
     ActivityTarget,
+    AuthenticatingMediaServer,
     CapabilityCachingIndexer,
     ConfigChoice,
     ConfigField,
@@ -37,6 +38,7 @@ from solarr_plugin_api import (
     IndexerQuery,
     KindScopedIndexer,
     MediaServerDefinition,
+    MediaServerUser,
     MetadataIdentifier,
     MetadataKind,
     MetadataLookup,
@@ -47,6 +49,9 @@ from solarr_plugin_api import (
     NotifierDefinition,
     PluginManifest,
     ProbeResult,
+    QuickConnectChallenge,
+    QuickConnectMediaServer,
+    QuickConnectState,
     Release,
     SeedingIndexer,
 )
@@ -562,3 +567,45 @@ def test_release_statements_are_optional_and_kept_stripped() -> None:
         Release("R", "https://example.invalid/d", protocol="torrent", asin="UNKNOWN")
     with pytest.raises(TypeError, match="asin"):
         Release("R", "https://example.invalid/d", protocol="torrent", asin=123)  # ty: ignore[invalid-argument-type] -- the test asserts the runtime refusal
+
+
+def test_media_server_auth_and_quick_connect_contracts() -> None:
+    user = MediaServerUser("jf-1", "Alice", disabled=False)
+    assert user == MediaServerUser("jf-1", "Alice")
+    with pytest.raises(ValueError, match="user ID"):
+        MediaServerUser("  ", "Alice")
+    with pytest.raises(ValueError, match="username"):
+        MediaServerUser("jf-1", "")
+    with pytest.raises(TypeError, match="disabled"):
+        MediaServerUser("jf-1", "Alice", disabled="yes")  # ty: ignore[invalid-argument-type] -- runtime check
+
+    challenge = QuickConnectChallenge("super-secret-value", "123456")
+    assert "super-secret-value" not in repr(challenge)
+    assert "123456" in repr(challenge)
+    with pytest.raises(ValueError, match="secret"):
+        QuickConnectChallenge(" ", "123456")
+    with pytest.raises(ValueError, match="code"):
+        QuickConnectChallenge("secret", "")
+
+    class _Adapter:
+        def list_users(self) -> tuple[MediaServerUser, ...]:
+            return (user,)
+
+        def authenticate_user(self, username: str, password: str) -> MediaServerUser | None:
+            return user if (username, password) == ("Alice", "pw") else None
+
+        def quick_connect_enabled(self) -> bool:
+            return True
+
+        def start_quick_connect(self) -> QuickConnectChallenge:
+            return challenge
+
+        def check_quick_connect(self, secret: str) -> QuickConnectState:
+            return "authenticated" if secret == challenge.secret else "pending"
+
+        def complete_quick_connect(self, secret: str) -> MediaServerUser | None:
+            return user if secret == challenge.secret else None
+
+    adapter = _Adapter()
+    assert isinstance(adapter, AuthenticatingMediaServer)
+    assert isinstance(adapter, QuickConnectMediaServer)

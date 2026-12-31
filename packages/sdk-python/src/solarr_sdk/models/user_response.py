@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cas
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.user_response_auth_source import (
+    UserResponseAuthSource,
+    check_user_response_auth_source,
+)
 from ..models.user_response_role import UserResponseRole, check_user_response_role
 from ..types import UNSET, Unset
 
@@ -27,6 +31,11 @@ class UserResponse:
         role (UserResponseRole):
         updated_at (datetime.datetime):
         username (str):
+        auth_server_available (bool | None | Unset):
+        auth_server_key (None | str | Unset):
+        auth_server_name (None | str | Unset):
+        auth_source (UserResponseAuthSource | Unset):  Default: 'local'.
+        external_user_id (None | str | Unset):
     """
 
     created_at: datetime.datetime
@@ -35,6 +44,11 @@ class UserResponse:
     role: UserResponseRole
     updated_at: datetime.datetime
     username: str
+    auth_server_available: bool | None | Unset = UNSET
+    auth_server_key: None | str | Unset = UNSET
+    auth_server_name: None | str | Unset = UNSET
+    auth_source: UserResponseAuthSource | Unset = "local"
+    external_user_id: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -60,6 +74,34 @@ class UserResponse:
 
         username = self.username
 
+        auth_server_available: bool | None | Unset
+        if isinstance(self.auth_server_available, Unset):
+            auth_server_available = UNSET
+        else:
+            auth_server_available = self.auth_server_available
+
+        auth_server_key: None | str | Unset
+        if isinstance(self.auth_server_key, Unset):
+            auth_server_key = UNSET
+        else:
+            auth_server_key = self.auth_server_key
+
+        auth_server_name: None | str | Unset
+        if isinstance(self.auth_server_name, Unset):
+            auth_server_name = UNSET
+        else:
+            auth_server_name = self.auth_server_name
+
+        auth_source: str | Unset = UNSET
+        if not isinstance(self.auth_source, Unset):
+            auth_source = self.auth_source
+
+        external_user_id: None | str | Unset
+        if isinstance(self.external_user_id, Unset):
+            external_user_id = UNSET
+        else:
+            external_user_id = self.external_user_id
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -72,6 +114,16 @@ class UserResponse:
                 "username": username,
             }
         )
+        if auth_server_available is not UNSET:
+            field_dict["auth_server_available"] = auth_server_available
+        if auth_server_key is not UNSET:
+            field_dict["auth_server_key"] = auth_server_key
+        if auth_server_name is not UNSET:
+            field_dict["auth_server_name"] = auth_server_name
+        if auth_source is not UNSET:
+            field_dict["auth_source"] = auth_source
+        if external_user_id is not UNSET:
+            field_dict["external_user_id"] = external_user_id
 
         return field_dict
 
@@ -112,6 +164,51 @@ class UserResponse:
 
         username = d.pop("username")
 
+        def _parse_auth_server_available(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        auth_server_available = _parse_auth_server_available(
+            d.pop("auth_server_available", UNSET)
+        )
+
+        def _parse_auth_server_key(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        auth_server_key = _parse_auth_server_key(d.pop("auth_server_key", UNSET))
+
+        def _parse_auth_server_name(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        auth_server_name = _parse_auth_server_name(d.pop("auth_server_name", UNSET))
+
+        _auth_source = d.pop("auth_source", UNSET)
+        auth_source: UserResponseAuthSource | Unset
+        if isinstance(_auth_source, Unset):
+            auth_source = UNSET
+        else:
+            auth_source = check_user_response_auth_source(_auth_source)
+
+        def _parse_external_user_id(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        external_user_id = _parse_external_user_id(d.pop("external_user_id", UNSET))
+
         user_response = cls(
             created_at=created_at,
             id=id,
@@ -119,6 +216,11 @@ class UserResponse:
             role=role,
             updated_at=updated_at,
             username=username,
+            auth_server_available=auth_server_available,
+            auth_server_key=auth_server_key,
+            auth_server_name=auth_server_name,
+            auth_source=auth_source,
+            external_user_id=external_user_id,
         )
 
         user_response.additional_properties = d

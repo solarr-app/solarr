@@ -1,6 +1,8 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useId, useState, type ReactNode } from 'react'
 
+import { externalSignInSettingsQuery, importSourcesQuery } from '../api/accounts'
 import { apiKeyQuery, useRegenerateApiKey, type ApiKey } from '../api/api-key'
 import { useSwitchMediaKind, useSwitchRequests, useUpdateRequestDefaults } from '../api/mutations'
 import {
@@ -67,6 +69,7 @@ type FeatureOption = {
   hint: string
   enabled: boolean
   save: (enabled: boolean) => Promise<unknown>
+  notice?: (selected: boolean) => ReactNode
 }
 
 /** One panel for optional features that can be switched on or off. */
@@ -74,9 +77,15 @@ function OptionalFeatures({
   requestsEnabled,
 }: Readonly<{ requestsEnabled: UseQueryResult<boolean> }>) {
   const t = useTranslate()
+  const canManageUsers = usePermission('users.manage')
   const kindsQuery = useQuery(allMediaKindsQuery())
+  const importSources = useQuery({ ...importSourcesQuery(), enabled: canManageUsers })
+  const autoSignIn = useQuery({ ...externalSignInSettingsQuery(), enabled: canManageUsers })
   const switchKind = useSwitchMediaKind()
   const switchRequests = useSwitchRequests()
+  const enabledSources = (importSources.data ?? []).filter((source) => source.enabled)
+  const serverLabel = enabledSources.length === 1 ? enabledSources[0]?.pluginDisplayName : null
+  const showExternalNotice = canManageUsers && enabledSources.length > 0 && autoSignIn.data === true
   const error = kindsQuery.error ?? requestsEnabled.error
   const isPending = kindsQuery.isPending || requestsEnabled.isPending
   const options: readonly FeatureOption[] | undefined =
@@ -97,6 +106,17 @@ function OptionalFeatures({
             id: 'requests',
             label: t('requests.beta.label'),
             save: (enabled: boolean) => switchRequests.mutateAsync(enabled),
+            notice: (selected: boolean) =>
+              showExternalNotice && selected ? (
+                <p className="text-body-sm text-status-attention" role="status">
+                  {serverLabel
+                    ? t('general.requests.externalNotice', { server: serverLabel })
+                    : t('general.requests.externalNoticeGeneric')}{' '}
+                  <Link className="text-accent underline" to="/settings/users">
+                    {t('general.requests.externalNoticeLink')}
+                  </Link>
+                </p>
+              ) : null,
           },
         ]
       : undefined
@@ -123,12 +143,14 @@ function FeatureSwitch({
   isDisabled,
   isSelected,
   label,
+  notice,
   onChange,
 }: Readonly<{
   hint: string
   isDisabled: boolean
   isSelected: boolean
   label: string
+  notice?: ReactNode
   onChange: (enabled: boolean) => void
 }>) {
   const described = useId()
@@ -144,6 +166,7 @@ function FeatureSwitch({
       <p className="text-body-sm text-fg-muted" id={described}>
         {hint}
       </p>
+      {notice}
     </div>
   )
 }
@@ -203,16 +226,20 @@ function FeatureSwitchesForm({ options }: Readonly<{ options: readonly FeatureOp
       }}
     >
       <div className="grid gap-4">
-        {options.map((option) => (
-          <FeatureSwitch
-            hint={option.hint}
-            isDisabled={isPending}
-            isSelected={drafts[option.id] ?? option.enabled}
-            key={option.id}
-            label={option.label}
-            onChange={(next) => toggle(option.id, option.enabled, next)}
-          />
-        ))}
+        {options.map((option) => {
+          const selected = drafts[option.id] ?? option.enabled
+          return (
+            <FeatureSwitch
+              hint={option.hint}
+              isDisabled={isPending}
+              isSelected={selected}
+              key={option.id}
+              label={option.label}
+              notice={option.notice?.(selected)}
+              onChange={(next) => toggle(option.id, option.enabled, next)}
+            />
+          )
+        })}
       </div>
       <WriteState
         error={error}

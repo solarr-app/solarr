@@ -13,6 +13,11 @@
 - Amended by [ADR-0094](0094-requester-role.md) (2026-12-29): a fourth role,
   `requester`, holds only `requests.own`; `requests.view` belongs to Admin and
   the API key; `requests.own` is the one permission Admin and the API key lack.
+- Amended by [ADR-0101](0101-external-media-server-accounts.md) (2026-12-31):
+  non-admin accounts may authenticate through an external media server (password
+  or Quick Connect) with a nullable `password_hash`, explicit login mode,
+  import/link/unlink, and opt-out first-sign-in creation as `requester` while
+  `requests.enabled` is on.
 
 ## Problem
 

@@ -31,6 +31,8 @@ def _account(row: UserRow) -> Account:
         cast(Role, row.role),
         _load_time(row.created_at),
         _load_time(row.updated_at),
+        auth_server_key=row.auth_server_key,
+        external_user_id=row.external_user_id,
     )
 
 
@@ -62,12 +64,31 @@ class AccountStore:
         with store_session(self._engine) as session:
             return _account(self._row(session, user_id))
 
-    def credentials(self, username_key: str) -> tuple[Account, str] | None:
+    def credentials(self, username_key: str) -> tuple[Account, str | None] | None:
         with store_session(self._engine) as session:
             row = session.scalar(select(UserRow).where(UserRow.username_key == username_key))
             return None if row is None else (_account(row), row.password_hash)
 
-    def password_hash(self, user_id: int) -> str:
+    def by_external(self, server_key: str, external_user_id: str) -> Account | None:
+        with store_session(self._engine) as session:
+            row = session.scalar(
+                select(UserRow).where(
+                    UserRow.auth_server_key == server_key,
+                    UserRow.external_user_id == external_user_id,
+                )
+            )
+            return None if row is None else _account(row)
+
+    def servers_with_external_accounts(self) -> frozenset[str]:
+        with store_session(self._engine) as session:
+            keys = session.scalars(
+                select(UserRow.auth_server_key)
+                .where(UserRow.auth_server_key.is_not(None))
+                .distinct()
+            ).all()
+            return frozenset(key for key in keys if key is not None)
+
+    def password_hash(self, user_id: int) -> str | None:
         with store_session(self._engine) as session:
             return self._row(session, user_id).password_hash
 
@@ -84,6 +105,61 @@ class AccountStore:
                 updated_at=_store_time(now),
             )
             session.add(row)
+            session.flush()
+            return _account(row)
+
+    def add_external(
+        self,
+        username: str,
+        username_key: str,
+        auth_server_key: str,
+        external_user_id: str,
+        role: Role,
+        now: datetime,
+    ) -> Account:
+        with store_session(self._engine) as session, session.begin():
+            row = UserRow(
+                username=username,
+                username_key=username_key,
+                password_hash=None,
+                auth_server_key=auth_server_key,
+                external_user_id=external_user_id,
+                role=role,
+                created_at=_store_time(now),
+                updated_at=_store_time(now),
+            )
+            session.add(row)
+            session.flush()
+            return _account(row)
+
+    def link_external(
+        self, user_id: int, auth_server_key: str, external_user_id: str, now: datetime
+    ) -> Account:
+        with store_session(self._engine) as session, session.begin():
+            row = self._row(session, user_id)
+            row.password_hash = None
+            row.auth_server_key = auth_server_key
+            row.external_user_id = external_user_id
+            row.updated_at = _store_time(now)
+            session.flush()
+            return _account(row)
+
+    def unlink_external(self, user_id: int, password_hash: str, now: datetime) -> Account:
+        with store_session(self._engine) as session, session.begin():
+            row = self._row(session, user_id)
+            row.password_hash = password_hash
+            row.auth_server_key = None
+            row.external_user_id = None
+            row.updated_at = _store_time(now)
+            session.flush()
+            return _account(row)
+
+    def rename(self, user_id: int, username: str, username_key: str, now: datetime) -> Account:
+        with store_session(self._engine) as session, session.begin():
+            row = self._row(session, user_id)
+            row.username = username
+            row.username_key = username_key
+            row.updated_at = _store_time(now)
             session.flush()
             return _account(row)
 

@@ -73,6 +73,7 @@ class ChannelLimits:
     activation: float = 15.0
     probe: float = 15.0
     call: float = 30.0
+    auth: float = 10.0
     snapshot: float = 120.0
     #: The most a connection's own answer timeout may raise a limit to.
     answer: float = 90.0

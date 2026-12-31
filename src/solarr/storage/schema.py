@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -1172,19 +1173,38 @@ class NamingSettingRow(Base):
 
 
 class UserRow(Base):
-    """One person who signs in to the web UI (ADR-0054).
+    """One person who signs in to the web UI (ADR-0054, ADR-0101).
 
     ``username_key`` is the case-folded name the uniqueness rule is enforced
     on, so ``Alice`` and ``alice`` are one account while the name keeps the
-    spelling its owner chose.
+    spelling its owner chose. Every account authenticates either locally
+    (``password_hash`` set, no external link) or through a media server
+    (``auth_server_key`` and ``external_user_id`` set, non-admin role).
     """
 
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "(password_hash IS NOT NULL AND auth_server_key IS NULL AND external_user_id IS NULL) "
+            "OR (password_hash IS NULL AND auth_server_key IS NOT NULL "
+            "AND external_user_id IS NOT NULL AND role != 'admin')",
+            name="ck_users_auth_source",
+        ),
+        Index(
+            "uq_users_external_identity",
+            "auth_server_key",
+            "external_user_id",
+            unique=True,
+            sqlite_where=text("auth_server_key IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String, nullable=False)
     username_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
-    password_hash: Mapped[str] = mapped_column(String, nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    auth_server_key: Mapped[str | None] = mapped_column(String, nullable=True)
+    external_user_id: Mapped[str | None] = mapped_column(String, nullable=True)
     role: Mapped[str] = mapped_column(String, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

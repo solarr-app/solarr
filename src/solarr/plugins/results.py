@@ -11,6 +11,7 @@ from solarr_plugin_api import (
     ActivitySnapshot,
     DownloadHandle,
     DownloadStatus,
+    MediaServerUser,
     MetadataBridgeResult,
     MetadataCandidate,
     MetadataDiscoveryPage,
@@ -19,6 +20,8 @@ from solarr_plugin_api import (
     MetadataTitleExplore,
     MetadataUpdates,
     ProbeResult,
+    QuickConnectChallenge,
+    QuickConnectState,
     Release,
 )
 
@@ -56,6 +59,16 @@ def _codec(kind: str, method: str) -> TypeAdapter[Any]:
             return TypeAdapter(bool)
         case "update_library":
             return TypeAdapter(tuple[str, ...])
+        case "list_users":
+            return TypeAdapter(tuple[MediaServerUser, ...])
+        case "authenticate_user" | "complete_quick_connect":
+            return TypeAdapter(MediaServerUser | None)
+        case "quick_connect_enabled":
+            return TypeAdapter(bool)
+        case "start_quick_connect":
+            return TypeAdapter(QuickConnectChallenge)
+        case "check_quick_connect":
+            return TypeAdapter(QuickConnectState)
         case "minimum_seeders":
             return TypeAdapter(int)
         case "notify" | "remove":
