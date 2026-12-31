@@ -39,6 +39,7 @@ from solarr.library.service import LibraryDetailService, RootFolderService
 from solarr.media import LibraryTarget, MovieRecord, TvRecord
 from solarr.media.info import MediaFacts
 from solarr.media.movie import DEFAULT_MINIMUM_AVAILABILITY, movie_available
+from solarr.media.tv import episodes_by_number
 from solarr.policy.profiles import QualityProfileService
 from solarr.quality.definitions import QualityProfile
 from solarr.storage.database import LibraryStore
@@ -57,7 +58,6 @@ from solarr.storage.projection import (
 )
 from solarr.storage.tags import CompatibilityTagStore
 from solarr_parser import parse_release_group
-from solarr_plugin_api import EpisodeMetadata
 
 from .kernel import SURFACES, Authenticate, UpstreamError, answer, bare, guarded
 from .library import (
@@ -553,13 +553,9 @@ def _episodes(reads: LibraryReads, series_id: int, include_file: bool) -> list[d
         _target_details(facts, record.target).path or "",
     )
     # The stored catalog is read and indexed once for the whole series, not
-    # once per episode. The first listing of a (season, number) wins, as the
-    # per-episode search it replaces did.
+    # once per episode.
     stored = facts.metadata.get(record.target)
-    listed: dict[tuple[int, int], EpisodeMetadata] = {}
-    if stored is not None:
-        for candidate in stored.result.episodes:
-            listed.setdefault((candidate.season, candidate.number), candidate)
+    listed = {} if stored is None else episodes_by_number(stored.result.episodes)
     rows: list[tuple[int, dict[str, object]]] = []
     scene = {entry.episode: entry for entry in record.scene_numbers or ()}
     for episode in record.episodes:

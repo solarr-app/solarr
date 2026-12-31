@@ -55,6 +55,8 @@ from .movie import NAMING as MOVIE_NAMING
 from .movie import MinimumAvailability, MovieEdition, MovieModule, MovieRecord
 from .numbering import NumberedModule, Numbering, NumberingWrite
 from .presentation import (
+    DescribingModule,
+    ItemDescription,
     ItemGroup,
     ItemPresentation,
     LibraryFactsModule,
@@ -115,6 +117,7 @@ __all__ = [
     "CleanupModule",
     "CleanupPreset",
     "ContentClassifier",
+    "DescribingModule",
     "EpisodeChoice",
     "EpisodeRecord",
     "FileFacts",
@@ -124,6 +127,7 @@ __all__ = [
     "ImportScopedModule",
     "ImportUnit",
     "ImportVerifyingModule",
+    "ItemDescription",
     "ItemGroup",
     "ItemPresentation",
     "LibraryFactsModule",

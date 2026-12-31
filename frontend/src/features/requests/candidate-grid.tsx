@@ -1,6 +1,9 @@
+import { useCallback, useLayoutEffect, useRef } from 'react'
+
 import type { RequestCandidate } from '../../api/reads'
 import { DiscoveryCard } from './discovery-card'
 import { candidateKey } from './use-discovery-feed'
+import { useTitlePrefetch } from './use-title-prefetch'
 
 /** Two columns on a phone; beyond it as many as fit the room beside the inspector. */
 export const posterGridClass = [
@@ -26,16 +29,36 @@ export function CandidateGrid({
   selectedKey,
   testId,
 }: Readonly<CandidateChoice & { candidates: readonly RequestCandidate[]; testId: string }>) {
+  // One function for the grid's life, so that the cards need not be drawn again.
+  const latest = useRef(onSelect)
+  useLayoutEffect(() => {
+    latest.current = onSelect
+  })
+  const select = useCallback((candidate: RequestCandidate) => latest.current(candidate), [])
+  const list = useRef<HTMLUListElement>(null)
+  const ahead = useTitlePrefetch(list, candidates)
   return (
-    <ul className={posterGridClass} data-testid={testId}>
+    <ul className={posterGridClass} data-testid={testId} ref={list}>
       {candidates.map((candidate) => {
         const key = candidateKey(candidate)
         return (
-          <li className="min-w-0" key={key}>
+          <li
+            className="min-w-0"
+            key={key}
+            onFocus={() => ahead.now(candidate)}
+            // A finger may only be setting off to scroll.
+            onPointerDown={({ pointerType }) =>
+              pointerType === 'touch' ? ahead.dwell(candidate) : ahead.now(candidate)
+            }
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') ahead.dwell(candidate)
+            }}
+            onPointerLeave={ahead.leave}
+          >
             <DiscoveryCard
               candidate={candidate}
               isSelected={key === selectedKey}
-              onSelect={onSelect}
+              onSelect={select}
             />
           </li>
         )

@@ -28,6 +28,7 @@ from solarr.api.library.models import (
     BulkEditResponse,
     BulkRemovalBody,
     BulkRemovalResponse,
+    ItemDescriptionResponse,
     ItemMediaResponse,
     LibraryFieldResponse,
     LibraryRowResponse,
@@ -50,7 +51,7 @@ from solarr.library.artwork import Artwork
 from solarr.library.catalog_refresh import RefreshUnavailableError
 from solarr.library.readmodel import DEFAULT_PAGE_SIZE, LIBRARY_FIELDS, UnknownSortError
 from solarr.library.target_removal import TargetRemovalOutcome
-from solarr.media import LibraryTarget
+from solarr.media import DescribingModule, ItemDescription, LibraryTarget
 from solarr.media_kinds import MediaKindRequired
 from solarr.plugins.registry import ActivationError
 from solarr_plugin_api import MetadataIdentifier
@@ -150,6 +151,21 @@ _TARGET_ARTWORK_CACHE = "public, max-age=31536000, immutable"
 #: the operator's to replace at any moment, and the ``ETag`` is the content, so
 #: a 304 costs one request and never serves art that has been swapped out.
 _LOCAL_ARTWORK_CACHE = "no-cache"
+#: An item's still: a page shows dozens, and which one it is seldom changes.
+_ITEM_IMAGE_CACHE = "public, max-age=86400"
+
+
+def _item_descriptions(host: Runtime, target: LibraryTarget) -> tuple[ItemDescription, ...]:
+    """What the stored metadata tells of each item; nothing for a type it does not divide."""
+
+    try:
+        module = host.media_types.module_for(target.owner, target.key)
+        stored = host.target_metadata.get(target)
+        if stored is None or not isinstance(module, DescribingModule):
+            return ()
+        return module.item_descriptions(target, stored.result)
+    except LookupError:
+        return ()
 
 
 def _target_removal_payload(outcome: TargetRemovalOutcome) -> dict[str, object]:
@@ -350,6 +366,44 @@ def build_router() -> APIRouter:
         if isinstance(found, Artwork):
             return image_response(found, request, cache_control=_LOCAL_ARTWORK_CACHE)
         return await artwork_response(host, request, found, cache_control=_TARGET_ARTWORK_CACHE)
+
+    @router.get(
+        "/api/v1/library/{owner}/{key}/descriptions",
+        operation_id="listTargetItemDescriptions",
+        dependencies=[LibraryRead],
+    )
+    def list_target_item_descriptions(
+        owner: str, key: str, host: RuntimeDep
+    ) -> list[ItemDescriptionResponse]:
+        """What each item is about, for the items a provider told anything of.
+
+        Read beside the target, whose own read stays as small as its files. Empty
+        for a title the host does not hold, as for one nothing is told of.
+        """
+
+        return [
+            ItemDescriptionResponse(
+                item=one.item_key, overview=one.overview, has_image=bool(one.image_url)
+            )
+            for one in _item_descriptions(host, LibraryTarget(owner, key))
+        ]
+
+    @router.get(
+        "/api/v1/library/{owner}/{key}/items/{item}/image",
+        operation_id="readTargetItemImage",
+        response_class=Response,
+        responses=ARTWORK_RESPONSES,
+        dependencies=[LibraryRead],
+    )
+    async def read_target_item_image(
+        owner: str, key: str, item: str, request: Request, host: RuntimeDep
+    ) -> Response:
+        """The still of one item, fetched once from its provider and then served from disk."""
+
+        described = await run_in_threadpool(_item_descriptions, host, LibraryTarget(owner, key))
+        url = next((one.image_url for one in described if one.item_key == item), "")
+        # The address stays when the provider changes the picture, so not for ever.
+        return await artwork_response(host, request, url, cache_control=_ITEM_IMAGE_CACHE)
 
     @router.post(
         "/api/v1/library",

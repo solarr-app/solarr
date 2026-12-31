@@ -218,6 +218,7 @@ def _episode(value: JsonObject) -> EpisodeMetadata | None:
         air_date=_date(text_value(value.get("airdate"))),
         overview=_plain_text(value.get("summary")),
         runtime_minutes=integer_value(value.get("runtime")),
+        image_url=text_value((object_value(value.get("image")) or {}).get("medium")),
     )
 
 

@@ -7689,17 +7689,9 @@ export const messageDescriptors = {
     id: 'requests.list.caption',
     message: 'Your requested titles and their current status',
   }),
-  'requests.list.column.title': defineMessage({
-    id: 'requests.list.column.title',
-    message: 'Title',
-  }),
-  'requests.list.column.kind': defineMessage({
-    id: 'requests.list.column.kind',
-    message: 'Type',
-  }),
-  'requests.list.column.status': defineMessage({
-    id: 'requests.list.column.status',
-    message: 'Status',
+  'requests.list.by': defineMessage({
+    id: 'requests.list.by',
+    message: 'Asked for by {name}',
   }),
   'requests.list.column.requested': defineMessage({
     id: 'requests.list.column.requested',
@@ -8373,10 +8365,6 @@ export const messageDescriptors = {
   'requests.all.empty': defineMessage({
     id: 'requests.all.empty',
     message: 'No requests yet.',
-  }),
-  'requests.all.column.person': defineMessage({
-    id: 'requests.all.column.person',
-    message: 'Person',
   }),
   'requests.guide.episodes': defineMessage({
     id: 'requests.guide.episodes',

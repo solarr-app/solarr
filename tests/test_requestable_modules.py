@@ -11,7 +11,9 @@ from solarr.media import (
     AudiobookEdition,
     AudiobookModule,
     AudiobookRecord,
+    DescribingModule,
     EpisodeRecord,
+    ItemDescription,
     LibraryTarget,
     MediaItem,
     MovieEdition,
@@ -217,3 +219,24 @@ def test_a_default_edition_without_an_asin_has_the_records() -> None:
     metadata = _metadata(MetadataKind.AUDIOBOOK, ("audible", "us:B000000001"))
 
     assert module.request_refusal(BOOK, metadata, ()) is None
+
+
+def test_a_series_describes_the_episodes_it_holds_by_their_number() -> None:
+    held = tuple(
+        EpisodeRecord(MediaItem(SERIES, key), season, number)
+        for key, season, number in (("s01e01", 1, 1), ("other-id", 1, 2), ("untold", 1, 3))
+    )
+    module = TvModule("tv", (TvRecord(SERIES, "A Series", (), held),))
+    metadata = _series_metadata(
+        EpisodeMetadata(MetadataIdentifier("tvdb", "1"), 1, 1, "", overview="First."),
+        # Listed twice: the first is the one the catalog took.
+        EpisodeMetadata(MetadataIdentifier("tvdb", "9"), 1, 1, "", overview="Again."),
+        EpisodeMetadata(MetadataIdentifier("tvdb", "2"), 1, 2, "", image_url="https://i.invalid/2"),
+        EpisodeMetadata(MetadataIdentifier("tvdb", "3"), 1, 3, "Nothing told"),
+        EpisodeMetadata(MetadataIdentifier("tvdb", "4"), 2, 1, "", overview="Not held."),
+    )
+    assert isinstance(module, DescribingModule)
+    assert module.item_descriptions(SERIES, metadata) == (
+        ItemDescription("s01e01", "First."),
+        ItemDescription("other-id", image_url="https://i.invalid/2"),
+    )

@@ -18,6 +18,7 @@ class RequestablePartItemResponse:
     Attributes:
         air_date (datetime.date | None):
         code (str):
+        has_image (bool):
         number (int):
         overview (str):
         runtime_minutes (int | None):
@@ -26,6 +27,7 @@ class RequestablePartItemResponse:
 
     air_date: datetime.date | None
     code: str
+    has_image: bool
     number: int
     overview: str
     runtime_minutes: int | None
@@ -40,6 +42,8 @@ class RequestablePartItemResponse:
             air_date = self.air_date
 
         code = self.code
+
+        has_image = self.has_image
 
         number = self.number
 
@@ -56,6 +60,7 @@ class RequestablePartItemResponse:
             {
                 "air_date": air_date,
                 "code": code,
+                "has_image": has_image,
                 "number": number,
                 "overview": overview,
                 "runtime_minutes": runtime_minutes,
@@ -86,6 +91,8 @@ class RequestablePartItemResponse:
 
         code = d.pop("code")
 
+        has_image = d.pop("has_image")
+
         number = d.pop("number")
 
         overview = d.pop("overview")
@@ -102,6 +109,7 @@ class RequestablePartItemResponse:
         requestable_part_item_response = cls(
             air_date=air_date,
             code=code,
+            has_image=has_image,
             number=number,
             overview=overview,
             runtime_minutes=runtime_minutes,

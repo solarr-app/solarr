@@ -7,7 +7,7 @@ import { AllRequestsPage } from './all-requests-page'
 
 /**
  * Admin's Requests page: everyone's requests, newest first, each linking to
- * its library title (except removed titles), read-only with nothing to press.
+ * its library title, or once removed to its request page.
  */
 
 afterEach(() => {
@@ -34,11 +34,13 @@ const sampleRequests = [
   {
     expected: null,
     files: 4,
+    has_poster: true,
     id: 102,
     items: 10,
     key: 'severance',
     kind: 'series',
     namespace: 'tvdb',
+    overview: 'Office memories are separated.',
     owner: 'tv',
     part: 'season:2',
     part_label: 'Season 2',
@@ -53,6 +55,8 @@ const sampleRequests = [
   {
     expected: null,
     files: 1,
+    has_poster: false,
+    overview: '',
     id: 101,
     items: 1,
     key: 'dune-part-two',
@@ -72,6 +76,8 @@ const sampleRequests = [
   {
     expected: null,
     files: 0,
+    has_poster: false,
+    overview: '',
     id: 100,
     items: 0,
     key: null,
@@ -90,7 +96,7 @@ const sampleRequests = [
   },
 ]
 
-test('lists everyone’s requests newest first with links to live titles, no link for removed, and nothing to press', async () => {
+test('lists everyone’s requests newest first each opening its title, with art and words where the host has them', async () => {
   stubHost({
     'GET /api/v1/requests': () => Response.json(sampleRequests),
   })
@@ -100,7 +106,7 @@ test('lists everyone’s requests newest first with links to live titles, no lin
   })
 
   const table = await screen.findByTestId('all-requests-list')
-  const rows = within(table).getAllByRole('row').slice(1)
+  const rows = within(table).getAllByRole('listitem')
   expect(rows).toHaveLength(3)
 
   // Newest first: Severance Season 2 (mia), then Dune: Part Two (sam), then Old Film (mia).
@@ -120,11 +126,19 @@ test('lists everyone’s requests newest first with links to live titles, no lin
     within(rows[1] as HTMLElement).getByRole('link', { name: 'Dune: Part Two (2024)' }),
   ).toHaveAttribute('href', '/library/movie/dune-part-two')
 
-  // Removed title has no link.
+  // A removed title opens the page it can be asked for on.
   expect(rows[2]).toHaveTextContent('mia')
   expect(rows[2]).toHaveTextContent('Old Film (1999)')
   expect(rows[2]).toHaveTextContent('Removed')
-  expect(within(rows[2] as HTMLElement).queryByRole('link')).toBeNull()
+  expect(
+    within(rows[2] as HTMLElement).getByRole('link', { name: 'Old Film (1999)' }),
+  ).toHaveAttribute('href', '/requests/movie/tmdb/999')
+
+  expect(rows[0]).toHaveTextContent('Office memories are separated.')
+  expect(rows[0]).toHaveTextContent('Asked for by mia')
+  const art = rows[0]?.querySelector('img') as HTMLImageElement
+  expect(new URL(art.src).pathname).toBe('/api/v1/library/tv/severance/poster')
+  expect(rows[2]?.querySelector('img')).toBeNull()
 
   // Read-only: nothing to press inside the list.
   expect(within(table).queryAllByRole('button')).toHaveLength(0)

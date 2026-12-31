@@ -43,6 +43,12 @@ from .conftest import QuietHandler, entry_point, serve
 
 LOOKUP = MetadataLookup(MetadataKind.SERIES, MetadataIdentifier("tvdb", "900001"))
 
+#: By episode number: a path on the artwork host, and a whole address.
+EPISODE_IMAGES = {
+    1: "/banners/episodes/1.jpg",
+    2: "https://artworks.thetvdb.com/banners/episodes/2.jpg",
+}
+
 
 @dataclass
 class Tvdb:
@@ -100,6 +106,7 @@ class Tvdb:
                             "name": original,
                             "overview": f"第{number}話のあらすじ",
                             "aired": "2020-01-05",
+                            "image": EPISODE_IMAGES.get(number),
                         }
                         for number, (original, _) in self.episodes.items()
                     ],
@@ -175,6 +182,13 @@ def test_a_lookup_gives_the_english_titles_and_keeps_the_original_one(tvdb: Tvdb
     assert result.title == "Star Route"
     assert result.original_title == "星の航路"
     assert _titles(result) == ["Departure", "The Storm"]
+
+
+def test_an_episode_image_is_an_address_however_tvdb_states_it(tvdb: Tvdb) -> None:
+    assert [episode.image_url for episode in tvdb.lookup().episodes] == [
+        "https://artworks.thetvdb.com/banners/episodes/1.jpg",
+        "https://artworks.thetvdb.com/banners/episodes/2.jpg",
+    ]
 
 
 def test_a_lookup_gives_english_descriptions_where_there_are_any(tvdb: Tvdb) -> None:

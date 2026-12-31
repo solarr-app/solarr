@@ -957,6 +957,13 @@ test('metadata matches appear inline for editors and open the Add modal over the
   ).toBe(false)
 })
 
+test('a phone has no way back in its top bar: it goes back by itself', async () => {
+  setMedia({ [wideLayoutQuery]: false })
+  renderApp(<AppShell back="library" headingInPage sections={fullModel} title="Babylon 5" />)
+  await screen.findByRole('button', { name: 'Sections' })
+  expect(screen.queryByRole('link', { name: 'Back to the library' })).not.toBeInTheDocument()
+})
+
 test('a title page leads back to the library from the top bar, as Back when opened from it', async () => {
   setMedia({ [wideLayoutQuery]: true })
   const user = userEvent.setup()

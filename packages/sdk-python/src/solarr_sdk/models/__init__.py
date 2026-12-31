@@ -147,6 +147,7 @@ from .instance_update_body_configuration import InstanceUpdateBodyConfiguration
 from .interface_preferences_patch import InterfacePreferencesPatch
 from .interface_preferences_response import InterfacePreferencesResponse
 from .interpretation_response import InterpretationResponse
+from .item_description_response import ItemDescriptionResponse
 from .item_file_part_response import ItemFilePartResponse
 from .item_file_part_response_role import ItemFilePartResponseRole
 from .item_file_response import ItemFileResponse
@@ -551,6 +552,7 @@ __all__ = (
     "InterfacePreferencesPatch",
     "InterfacePreferencesResponse",
     "InterpretationResponse",
+    "ItemDescriptionResponse",
     "ItemFilePartResponse",
     "ItemFilePartResponseRole",
     "ItemFileResponse",

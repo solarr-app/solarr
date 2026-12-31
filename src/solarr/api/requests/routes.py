@@ -45,9 +45,9 @@ from solarr.api.requests.models import (
 from solarr.api.requests.payloads import (
     candidate_payload,
     defaults_payload,
-    own_request_fields,
     own_requests_payload,
     part_item_payload,
+    request_rows,
     requestable_title_payload,
     title_fields,
 )
@@ -87,6 +87,8 @@ _KindPath = Annotated[str, Path(max_length=MAX_KIND_LENGTH)]
 
 _PartKeyPath = Annotated[str, Path(max_length=MAX_PART_LENGTH)]
 
+_ItemCodePath = Annotated[str, Path(max_length=MAX_PART_LENGTH)]
+
 _POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {"content": {"image/*": {}}, "description": "The cover art."},
     404: {"description": "No such title, or it has no cover art."},
@@ -96,6 +98,12 @@ _POSTER_RESPONSES: dict[int | str, dict[str, Any]] = {
 _BACKDROP_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {"content": {"image/*": {}}, "description": "The backdrop art."},
     404: {"description": "No such title, or it has no backdrop art."},
+    503: {"description": "The source is not available."},
+}
+
+_ITEM_IMAGE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/*": {}}, "description": "A still of the item."},
+    404: {"description": "No such title or item, or it has no image."},
     503: {"description": "The source is not available."},
 }
 
@@ -373,6 +381,33 @@ def build_router() -> APIRouter:
             raise _unavailable() from None
         return [part_item_payload(item) for item in items]
 
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
+        operation_id="readRequestablePartItemImage",
+        response_class=Response,
+        responses=_ITEM_IMAGE_RESPONSES,
+    )
+    async def read_requestable_part_item_image(
+        request: Request,
+        principal: RequestsUse,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+        part_key: _PartKeyPath,
+        code: _ItemCodePath,
+    ) -> Response:
+        identifier = _identifier(namespace, value)
+        try:
+            artwork = await host.request_browser.part_item_image(
+                _user_id(principal), kind, identifier, part_key, code
+            )
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return image_response(artwork, request, cache_control="private")
+
     @router.post("/api/v1/requests", operation_id="requestTitle")
     def request_title(
         body: TitleRequestBody, principal: RequestsUse, host: RuntimeDep
@@ -428,16 +463,16 @@ def build_router() -> APIRouter:
         """Everyone's requests, newest first."""
 
         everyone = host.requests.everyone()
-        states = host.request_status.of([request for request, _ in everyone])
+        rows = request_rows(host, [request for request, _ in everyone])
         return [
             ListedRequestResponse(
-                **own_request_fields(request, states[request.id]),
+                **rows[request.id],
                 username=username,
                 owner=None if request.target is None else request.target.owner,
                 key=None if request.target is None else request.target.key,
             )
             for request, username in everyone
-            if request.id in states
+            if request.id in rows
         ]
 
     @router.get("/api/v1/requests/defaults", operation_id="readRequestDefaults")

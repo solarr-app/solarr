@@ -2843,6 +2843,26 @@ export type InterpretationResponse = {
 };
 
 /**
+ * ItemDescriptionResponse
+ *
+ * What the stored metadata tells of one item beyond its name and date.
+ */
+export type ItemDescriptionResponse = {
+    /**
+     * Has Image
+     */
+    has_image: boolean;
+    /**
+     * Item
+     */
+    item: string;
+    /**
+     * Overview
+     */
+    overview: string;
+};
+
+/**
  * ItemFilePartResponse
  *
  * One file of an item (ADR-0091).
@@ -3389,6 +3409,10 @@ export type ListedRequestResponse = {
      */
     files: number;
     /**
+     * Has Poster
+     */
+    has_poster: boolean;
+    /**
      * Id
      */
     id: number;
@@ -3408,6 +3432,10 @@ export type ListedRequestResponse = {
      * Namespace
      */
     namespace: string;
+    /**
+     * Overview
+     */
+    overview: string;
     /**
      * Owner
      */
@@ -4504,6 +4532,10 @@ export type OwnRequestResponse = {
      */
     files: number;
     /**
+     * Has Poster
+     */
+    has_poster: boolean;
+    /**
      * Id
      */
     id: number;
@@ -4519,6 +4551,10 @@ export type OwnRequestResponse = {
      * Namespace
      */
     namespace: string;
+    /**
+     * Overview
+     */
+    overview: string;
     /**
      * Part
      */
@@ -6037,6 +6073,10 @@ export type RequestablePartItemResponse = {
      * Code
      */
     code: string;
+    /**
+     * Has Image
+     */
+    has_image: boolean;
     /**
      * Number
      */
@@ -11462,6 +11502,102 @@ export type SetTargetAvailabilityResponses = {
 
 export type SetTargetAvailabilityResponse = SetTargetAvailabilityResponses[keyof SetTargetAvailabilityResponses];
 
+export type ListTargetItemDescriptionsData = {
+    body?: never;
+    path: {
+        /**
+         * Owner
+         */
+        owner: string;
+        /**
+         * Key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/v1/library/{owner}/{key}/descriptions';
+};
+
+export type ListTargetItemDescriptionsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListTargetItemDescriptionsError = ListTargetItemDescriptionsErrors[keyof ListTargetItemDescriptionsErrors];
+
+export type ListTargetItemDescriptionsResponses = {
+    /**
+     * Response Listtargetitemdescriptions
+     *
+     * Successful Response
+     */
+    200: Array<ItemDescriptionResponse>;
+};
+
+export type ListTargetItemDescriptionsResponse = ListTargetItemDescriptionsResponses[keyof ListTargetItemDescriptionsResponses];
+
+export type ReadTargetItemImageData = {
+    body?: never;
+    path: {
+        /**
+         * Owner
+         */
+        owner: string;
+        /**
+         * Key
+         */
+        key: string;
+        /**
+         * Item
+         */
+        item: string;
+    };
+    query?: never;
+    url: '/api/v1/library/{owner}/{key}/items/{item}/image';
+};
+
+export type ReadTargetItemImageErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * No provider vended cover art for this identity.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Cover art was vended but could not be fetched.
+     */
+    502: Problem;
+};
+
+export type ReadTargetItemImageError = ReadTargetItemImageErrors[keyof ReadTargetItemImageErrors];
+
+export type ReadTargetItemImageResponses = {
+    /**
+     * The cached cover art.
+     */
+    200: unknown;
+};
+
 export type ReadTargetMediaData = {
     body?: never;
     path: {
@@ -14497,6 +14633,66 @@ export type ListRequestablePartItemsResponses = {
 };
 
 export type ListRequestablePartItemsResponse = ListRequestablePartItemsResponses[keyof ListRequestablePartItemsResponses];
+
+export type ReadRequestablePartItemImageData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+        /**
+         * Part Key
+         */
+        part_key: string;
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image';
+};
+
+export type ReadRequestablePartItemImageErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * No such title or item, or it has no image.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * The source is not available.
+     */
+    503: Problem;
+};
+
+export type ReadRequestablePartItemImageError = ReadRequestablePartItemImageErrors[keyof ReadRequestablePartItemImageErrors];
+
+export type ReadRequestablePartItemImageResponses = {
+    /**
+     * A still of the item.
+     */
+    200: unknown;
+};
 
 export type ReadRequestablePosterData = {
     body?: never;

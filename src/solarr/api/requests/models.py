@@ -34,6 +34,10 @@ class OwnRequestResponse(BaseModel):
     items: int
     #: With ``not_out_yet``, when known.
     expected: dt.date | None
+    #: From the metadata stored with the title; blank once it was removed.
+    overview: str
+    #: The poster route serves it; a source's address is not sent (ADR-0038).
+    has_poster: bool
 
 
 class ListedRequestResponse(OwnRequestResponse):
@@ -99,6 +103,8 @@ class RequestablePartItemResponse(BaseModel):
     air_date: dt.date | None
     runtime_minutes: int | None
     overview: str
+    #: The item's image route serves it; a source's address is not sent (ADR-0038).
+    has_image: bool
 
 
 class RequestableTitleResponse(BaseModel):

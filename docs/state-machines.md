@@ -634,7 +634,9 @@ provider lookup.
 **Change feed client** (`frontend/src/api/live.ts`): connecting → live (any
 byte) → reconnecting (error or clean end; the session is read again, then the
 stream reopens after 3 s, the generated client backing off on failures) → live.
-Notices are coalesced for 250 ms into one invalidation per read.
+Notices are coalesced for 250 ms into one invalidation per read. The top bar says
+*Reconnecting* only while the session cannot be read either: with a host that answers,
+a feed that a proxy holds back or cuts shows nothing and the pages poll.
 
 | Reachable invalid state | Evidence | Owner |
 | --- | --- | --- |

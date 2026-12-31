@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 
+import { requestablePartItemImageUrl } from '../../api/artwork'
 import { requestablePartItemsQuery } from '../../api/queries'
 import type { RequestablePart, RequestablePartItem, RequestableTitle } from '../../api/reads'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
 import { Button, Checkbox, EmptyState, Fact, FactLine, Icon, Panel } from '../../ui'
+import { ItemStill } from '../item-still'
 import { ReadState } from '../read-state'
 import { runtimeLabel } from './request-cells'
 import { HoldingMark, loadFailure, RequestStatusLabel } from './request-status'
@@ -25,11 +27,8 @@ export function SeasonGuide({
   title: RequestableTitle
 }>) {
   const t = useTranslate()
-  // Open the first requestable season (or first season) so episodes are in view.
-  const initial = (choice.open[0] ?? parts[0])?.key
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-    () => new Set(initial === undefined ? [] : [initial]),
-  )
+  // Folded: one season's episodes are already several screens on a phone.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   if (parts.length === 0) return null
   const { canChoose, chosen, open } = choice
   const isAllChosen = chosen.length === open.length
@@ -52,9 +51,10 @@ export function SeasonGuide({
           </Button>
         ) : null
       }
+      isFlat
       title={t('requests.title.seasons')}
     >
-      <ul className="grid list-none gap-2 p-0">
+      <ul className="-mx-panel list-none divide-y divide-border border-y border-border p-0">
         {parts.map((season) => (
           <SeasonRow
             choice={choice}
@@ -92,11 +92,11 @@ function SeasonRow({
   return (
     <li
       className={[
-        'overflow-hidden rounded-sm border transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
-        isChosen ? 'border-accent bg-accent-surface/50' : 'border-border bg-surface-raised',
+        'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+        isChosen ? 'bg-accent-surface/50' : '',
       ].join(' ')}
     >
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-panel py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {canSelect ? (
             <Checkbox
@@ -158,7 +158,7 @@ function SeasonEpisodes({
     if ((await items.refetch()).isSuccess) heading.current?.focus()
   }
   return (
-    <div className="@container border-t border-border bg-surface-sunken/40">
+    <div className="@container border-t border-border">
       <ReadState
         data={items.data}
         describe={(error) => loadFailure(t, error)}
@@ -168,45 +168,82 @@ function SeasonEpisodes({
         pending="rows"
         subject={t('requests.guide.pending')}
       >
-        {(episodes) =>
-          episodes.length === 0 ? (
+        {(episodes) => {
+          const withImage = episodes.some((one) => one.hasImage)
+          return episodes.length === 0 ? (
             <EmptyState title={t('requests.guide.empty')} />
           ) : (
             <ol className="list-none p-0">
               {episodes.map((episode, index) => (
                 // A season can list one number twice; its order is fixed.
-                <Episode episode={episode} key={`${episode.code}:${index}`} />
+                <Episode
+                  episode={episode}
+                  imageUrl={
+                    episode.hasImage
+                      ? requestablePartItemImageUrl(title, season.key, episode.code)
+                      : null
+                  }
+                  key={`${episode.code}:${index}`}
+                  withImage={withImage}
+                />
               ))}
             </ol>
           )
-        }
+        }}
       </ReadState>
     </div>
   )
 }
 
-function Episode({ episode }: Readonly<{ episode: RequestablePartItem }>) {
+function Episode({
+  episode,
+  imageUrl,
+  withImage,
+}: Readonly<{
+  episode: RequestablePartItem
+  imageUrl: string | null
+  /** Whether the season has images, so that every row keeps the room for one. */
+  withImage: boolean
+}>) {
   const { formatDateTime, t } = useI18n()
   const { airDate, code, number, overview, runtimeMinutes, title } = episode
   const runtime = runtimeLabel(t, runtimeMinutes)
   return (
-    <li className="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-b border-border px-3 py-3 last:border-b-0 @2xl:grid-cols-[minmax(4rem,auto)_minmax(0,1fr)_auto]">
-      <span className="row-span-3 pt-px font-mono text-body-sm text-fg-muted @2xl:row-span-2">
-        {code}
-      </span>
-      <h4 className="text-body font-semibold text-fg">
-        {title.trim() || t('requests.guide.untitled', { number })}
-      </h4>
-      {airDate === null && runtime === null ? null : (
-        <FactLine className="tabular-nums text-fg-muted">
-          {airDate === null ? null : (
-            <Fact>{formatDateTime(new Date(`${airDate}T00:00:00`), { dateStyle: 'medium' })}</Fact>
-          )}
-          {runtime === null ? null : <Fact>{runtime}</Fact>}
-        </FactLine>
-      )}
+    <li
+      className={[
+        'grid items-start gap-x-3 gap-y-1.5 border-b border-border/60 px-panel py-3 last:border-b-0',
+        withImage
+          ? 'grid-cols-[7rem_minmax(0,1fr)] @2xl:grid-cols-[10rem_minmax(0,1fr)] @2xl:grid-rows-[auto_1fr]'
+          : 'grid-cols-[minmax(0,1fr)]',
+      ].join(' ')}
+    >
+      {withImage ? <ItemStill className="w-full @2xl:row-span-2" src={imageUrl} /> : null}
+      <div className="grid min-w-0 gap-0.5">
+        <h4 className="text-body font-semibold text-fg">
+          <span className="me-2 font-mono text-body-sm font-normal text-fg-muted">{code}</span>{' '}
+          <span>{title.trim() || t('requests.guide.untitled', { number })}</span>
+        </h4>
+        {airDate === null && runtime === null ? null : (
+          <FactLine className="tabular-nums text-fg-muted">
+            {airDate === null ? null : (
+              <Fact>
+                {formatDateTime(new Date(`${airDate}T00:00:00`), { dateStyle: 'medium' })}
+              </Fact>
+            )}
+            {runtime === null ? null : <Fact>{runtime}</Fact>}
+          </FactLine>
+        )}
+      </div>
       {overview.trim().length === 0 ? null : (
-        <p className="col-start-2 mt-0.5 max-w-prose text-body text-pretty text-fg-secondary">
+        // Under the image on a phone, where beside it there is room for a few words a line.
+        <p
+          className={[
+            'max-w-prose text-body text-pretty text-fg-secondary',
+            withImage ? 'col-span-2 @2xl:col-span-1 @2xl:col-start-2' : '',
+          ]
+            .join(' ')
+            .trimEnd()}
+        >
           {overview}
         </p>
       )}

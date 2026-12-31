@@ -38,7 +38,7 @@ import {
   usePageTitleInPage,
   usePageTitleOverride,
 } from '../shell/page-title'
-import { UnreachableHost, useSessionState } from '../shell/session-gate'
+import { UnreachableHost, useHostSilent, useSessionState } from '../shell/session-gate'
 import stylesheet from '../design/tokens.css?url'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -163,6 +163,10 @@ function Shell() {
   // notices name titles from the whole library, and the host refuses both.
   const requester = session.kind === 'accepted' && isRequester(session.session)
   const live = useChangeFeed(session.kind === 'accepted' && !requester)
+  // A proxy may hold back or cut the feed while the host answers everything
+  // else. The pages then poll, and nothing is wrong that a reader could mend.
+  const isHostSilent = useHostSilent()
+  const shownLive = live === 'reconnecting' && !isHostSilent ? 'connecting' : live
   const hydrated = useHydrated()
   // Nothing route-dependent before hydration.
   //
@@ -237,7 +241,7 @@ function Shell() {
         back={requester ? undefined : back}
         // The splash names nothing yet; the page's heading arrives with it.
         headingInPage={requestsOff ? resolving : headingInPage || resolving}
-        live={requester ? undefined : live}
+        live={requester ? undefined : shownLive}
         title={requestsOff ? t('page.requests.title') : closed ? t('page.notFound.title') : title}
         {...(signedIn === null
           ? {}

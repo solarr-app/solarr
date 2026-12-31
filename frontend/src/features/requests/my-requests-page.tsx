@@ -32,7 +32,7 @@ import { ReadState } from '../read-state'
 import { AllRequests } from './all-requests-page'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
 import {
-  DiscoveryDock,
+  DiscoveryBar,
   HideAvailable,
   KindSwitch,
   RequestSearch,
@@ -40,13 +40,13 @@ import {
 } from './discovery-controls'
 import { DiscoveryFeedList, feedLabelKeys } from './discovery-feed'
 import { DiscoverySpotlight } from './discovery-spotlight'
-import { MobileFeedPager } from './mobile-feed-pager'
 import { MyRequests } from './my-requests-panel'
+import { belowBarsClass } from './phone-filter-bar'
 import { QuickInspect } from './quick-inspect'
 import { loadFailure, notSetUpMessage } from './request-status'
+import { SwipePager } from './swipe-pager'
 import { TrailerModal } from './trailer-modal'
 import { candidateKey } from './use-discovery-feed'
-import { useDockRoom } from './use-dock-room'
 import { type RequestsView, useRequestsView } from './use-requests-view'
 
 /**
@@ -141,8 +141,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const canBrowse = current?.setUp ?? allowed.some((entry) => entry.setUp)
   const isSearching = view.query !== ''
   const onDiscoverTab = view.tab === 'discover'
-  // The feed tabs stay at the top of the screen, and the dock at its foot.
-  useDockRoom(isNarrow && canBrowse && onDiscoverTab, '7rem')
 
   const choice: CandidateChoice = {
     onSelect: (candidate) => {
@@ -160,7 +158,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     // The button goes with the results. The search field is where it led from,
     // but on a phone that would bring the keyboard up over the feed.
     const back = isNarrow
-      ? page.current?.querySelector('h1')
+      ? page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       : searchForm.current?.querySelector('input')
     back?.focus()
   }
@@ -175,30 +173,34 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       view={view}
     />
   ) : isNarrow ? (
-    <MobileFeedPager
-      activeFeed={view.feed}
-      feeds={discoveryFeeds.map((feed) => ({ feed, label: t(feedLabelKeys[feed]) }))}
-      onChangeFeed={(feed) => showFeed(view, feed)}
-      renderPane={(feed, isNear) => (isNear ? <Feed {...choice} feed={feed} view={view} /> : null)}
+    <SwipePager
+      label={t('requests.feed.label')}
+      onChange={(feed) => showFeed(view, feed)}
+      options={discoveryFeeds.map((feed) => ({ label: t(feedLabelKeys[feed]), value: feed }))}
+      renderPane={(feed) => <Feed {...choice} feed={feed} view={view} />}
+      value={view.feed}
     />
   ) : (
     <Feed {...choice} feed={view.feed} view={view} />
   )
 
   const discoverContent = (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    // Not a grid on a phone, where its search sticks to the top of all of this.
+    <div className={isNarrow ? 'flex flex-col gap-2' : 'grid grid-cols-[minmax(0,1fr)] gap-4'}>
       {isNarrow ? (
-        <div className="grid gap-1">
+        <>
           <WeeklyQuota allowed={allowed} kind={view.kind} />
-          {/* Without the dock, which is where a phone chooses it otherwise. */}
-          {canBrowse ? null : (
-            <KindSwitch allowed={allowed} className="mt-2" variant="pills" view={view} />
+          {canBrowse ? (
+            <DiscoveryBar allowed={allowed} formRef={searchForm} view={view} />
+          ) : (
+            <KindSwitch allowed={allowed} variant="pills" view={view} />
           )}
-        </div>
+        </>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {isOneLine ? null : <WeeklyQuota allowed={allowed} kind={view.kind} />}
           <div className="flex flex-wrap items-center gap-3">
+            <KindSwitch allowed={allowed} view={view} />
             {canBrowse ? (
               <RequestSearch
                 className="min-w-48 flex-1"
@@ -207,14 +209,13 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
                 withButton
               />
             ) : null}
-            <KindSwitch allowed={allowed} view={view} />
           </div>
         </div>
       )}
 
       {canBrowse ? (
         <div className="flex min-w-0 items-start gap-5">
-          <div className={`@container min-w-0 flex-1 ${isNarrow ? 'pb-20' : ''}`.trimEnd()}>
+          <div className={`@container min-w-0 flex-1 ${isNarrow ? belowBarsClass : ''}`.trimEnd()}>
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
               {isSearching || isNarrow ? null : (
                 <>
@@ -278,9 +279,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
         title={inspected?.title ?? ''}
         trailerId={trailer ?? ''}
       />
-      {isNarrow && canBrowse && onDiscoverTab ? (
-        <DiscoveryDock allowed={allowed} formRef={searchForm} view={view} />
-      ) : null}
     </div>
   )
 }

@@ -187,6 +187,15 @@ def _interleave(
     return tuple(merged)
 
 
+def _lookup_limiter() -> CapacityLimiter:
+    try:
+        return _LOOKUPS.get()
+    except LookupError:
+        limiter = CapacityLimiter(POSTER_LOOKUPS)
+        _LOOKUPS.set(limiter)
+        return limiter
+
+
 class RequestBrowser:
     def __init__(
         self,
@@ -199,6 +208,7 @@ class RequestBrowser:
         discovery: DiscoveryService,
         status: RequestStatusService,
         being_removed: Callable[[], Collection[LibraryTarget]],
+        stored_poster: Callable[[LibraryTarget], str],
         *,
         bridge_cache: BridgeIdentifierCache | None = None,
     ) -> None:
@@ -211,6 +221,7 @@ class RequestBrowser:
         self._discovery = discovery
         self._status = status
         self._being_removed = being_removed
+        self._stored_poster = stored_poster
         self._bridge_cache = bridge_cache if bridge_cache is not None else requests.bridge_cache
         self._guard = Lock()
         #: (media type, identifier) to the address a source listed.
@@ -502,11 +513,29 @@ class RequestBrowser:
         return reason is not None
 
     async def poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
-        """The poster of a title :meth:`title` answers for; ``LookupError`` for none."""
+        """The poster of a title :meth:`title` answers for; ``LookupError`` for none.
 
+        Of a title the person asked for and the library holds, from the metadata
+        stored with it: their list shows many, and no source is asked for those.
+        """
+
+        url = await to_thread.run_sync(self._requested_poster, user_id, kind, identifier)
+        if url:
+            return await self._serve_url(url, "fetching a poster")
         return await self._serve_artwork(
             user_id, kind, identifier, self._posters, poster_url_of, "fetching a poster"
         )
+
+    def _requested_poster(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> str:
+        self._media_type(kind)
+        for request in self._store.of_user(user_id):
+            if (
+                request.kind == kind
+                and request.target is not None
+                and identifier in request.identifiers
+            ):
+                return self._stored_poster(request.target)
+        return ""
 
     async def backdrop(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> Artwork:
         """The backdrop of a title :meth:`title` answers for; ``LookupError`` for none."""
@@ -514,6 +543,18 @@ class RequestBrowser:
         return await self._serve_artwork(
             user_id, kind, identifier, self._backdrops, fanart_url_of, "fetching a backdrop"
         )
+
+    async def part_item_image(
+        self, user_id: int, kind: str, identifier: MetadataIdentifier, part_key: str, code: str
+    ) -> Artwork:
+        """The still of one item :meth:`part_items` lists; ``LookupError`` for none."""
+
+        items = await to_thread.run_sync(
+            self.part_items, user_id, kind, identifier, part_key, limiter=_lookup_limiter()
+        )
+        # A season can list one number twice.
+        url = next((item.image_url for item in items if item.code == code and item.image_url), "")
+        return await self._serve_url(url, "fetching an episode image")
 
     async def _serve_artwork(
         self,
@@ -526,15 +567,13 @@ class RequestBrowser:
     ) -> Artwork:
         url = await to_thread.run_sync(self._listed_art, cache, user_id, kind, identifier)
         if url is None:
-            try:
-                limiter = _LOOKUPS.get()
-            except LookupError:
-                limiter = CapacityLimiter(POSTER_LOOKUPS)
-                _LOOKUPS.set(limiter)
             _, metadata, _, _ = await to_thread.run_sync(
-                self._described, user_id, kind, identifier, limiter=limiter
+                self._described, user_id, kind, identifier, limiter=_lookup_limiter()
             )
             url = extract(metadata)
+        return await self._serve_url(url, doing)
+
+    async def _serve_url(self, url: str, doing: str) -> Artwork:
         if not url:
             raise LookupError(_NOT_FOUND)
         try:

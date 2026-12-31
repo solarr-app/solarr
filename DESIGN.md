@@ -127,7 +127,7 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   the same whether the sidebar is folded or not; where there is a way back (a title
   page's "‹ Library") it comes first. Activity,
   live status and the account trail it. Below the 64rem shell breakpoint the bar is
-  the Sections menu, the logo, the way back where there is one, then a search icon,
+  the Sections menu as the sidebar's icon, the logo, then a search icon,
   activity, live status and account. The icon (or `/`) opens the field under the bar
   with the cursor in it; Escape, choosing a match or a new page puts it away, focus
   returning to the icon. `/` never fires inside an open dialog or mid-composition.
@@ -249,14 +249,18 @@ Keep these structural rules consistent across every feature surface:
   - Reserve `Panel` for distinct grouped sections within a detail or settings page
     (e.g., a Seasons checklist on a title page, or grouped settings forms).
 - **Consistent filter bar across desktop and mobile**:
-  - **Desktop**: Row 1 places the full-width search/filter input (`flex-1`) on the left
-    and the segmented media-type switch on the right; Row 2 places the primary slice
+  - **Desktop**: Row 1 opens with the segmented media-type switch, so that what is
+    listed is the first thing read, then the search/filter input (`flex-1`); Row 2 places the primary slice
     pills on the left and secondary toggles/quotas on the right. Sibling tabs share
     this layout so controls stay in the same position when switching tabs.
-  - **Mobile (`< 48rem`)**: keep the primary slice pills at the top for one-tap
-    switching, and place the search input plus a **Filters** button (opening a
-    `BottomSheet` for secondary filters like media type) in a fixed bottom `Dock` in
-    the thumb zone, reserving matching scroll room (`useDockRoom`).
+  - **Mobile (`< 48rem`)**: a button that reads the media type listed (`All`, `Movies`; it opens
+    the filters in a `BottomSheet`) and the search input after it stay below the top bar while
+    the list scrolls (`PhoneFilterBar`), with the primary slice pills stuck under
+    them, changed by a tap or by swiping the list (`SwipePager`). Do not fix search to the
+    foot of the screen: phone browsers move it with their own toolbar and keyboard.
+- **Rows that stand for a title** (a request, an episode) show its art, its name, how it
+  stands, a line of plain facts and two lines of its description, and open it from
+  anywhere on the row (`RequestList`). A table of columns is for comparing values.
 - **Badges, imagery, and honest action copy**:
   - Reserve badges/pills for operational status (`Available`, `Partly available`,
     `Downloading`, `Searching`); render descriptive metadata (genres, credits, year,
@@ -598,6 +602,14 @@ Keep these structural rules consistent across every feature surface:
   footer above the buttons, keeping the result of an action in view.
   A form's actions start at its leading edge, the one that saves first, in a dialog and
   on a page alike. A confirmation that asks one question keeps its two at the end.
+- Dialogs (`ModalDialog`, `ConfirmAction`) rise from the foot of the screen on a phone, as
+  sheets do, and are centred from 40rem up. `BottomSheet` is for narrow screens only; wider
+  ones show its content in the page or a side panel. Both are placed in the visible part of
+  the screen, by React Aria's `--visual-viewport-height` (`visibleAreaClass`), never by `dvh`
+  or the screen's own bottom edge, which a phone's toolbar and keyboard can cover.
+  By touch, both are pulled down to close from anywhere that is not scrolled down, under a
+  handle (`SheetHandle`); pushed back before letting go, they stay. A pull is a dismissal:
+  it never confirms.
 - Loading: retain route chrome, section identity, and announced pending state.
   One loading language (UX walkthrough finding R12):
   a page read draws a skeleton of the content it waits for (`ReadState`
@@ -669,13 +681,22 @@ Keep these structural rules consistent across every feature surface:
   video, release, path and **Remove file** open under the row (`rowDetail`);
   the destructive act is never the row's loudest control. File state is one of
   quality and size, *Missing*, *Not out yet* or *No file*; *Not monitored* and
-  a download in progress are added, *Monitored* is not. Sections run newest
-  first, as Sonarr lists seasons, and only the newest one with anything out
-  starts open; each header carries its files, size, downloads in progress and
+  a download in progress are added, *Monitored* is not. An episode
+  also shows its still and two lines of its description (on a phone under the line,
+  with the date and file beside the still);
+  a press anywhere on the row, not only its chevron, opens the whole description and the
+  file facts (`rowDetail.opensOnPress`). Sections run newest
+  first, as Sonarr lists seasons, and all start folded, as on a request page; each header carries its files, size, downloads in progress and
   what is not out yet. A search within one section reports under that header
   (`SearchOperationStatus` `isInline`), folded or not, and others above the list.
   *Missing* means the same on the title, its sections, the Library and Wanted:
   out by the host's date, monitored, and without a file.
+- One frame at most. A title's page, in the library and for a request, has flat panels
+  (`Panel` `isFlat`): below 48rem they lose their frame and a line sets them apart. What is
+  in them has none at any width: settings stand free, a folding section has a line above
+  it (`Disclosure` `isFlat`), and facts are label and value on plain lines, not bordered
+  chips. Phone rows run to the screen's edges with a line between (`DataTable` `isFlat`),
+  not each in a card. The narrow `--spacing-panel` is set once in `tokens.css`.
 - Media-detail monitoring presets are immediate actions, with pending, success and
   error feedback beside the controls. Keep them repeatable after individual-item
   edits or failures. Derive the active preset from the persisted title and all
@@ -711,11 +732,15 @@ Keep these structural rules consistent across every feature surface:
 - A Requester's title page puts the art first, then the name, the request and the facts,
   then what the source knows more of: seasons, release dates, or a recording's edition,
   each only where there is something to show. Looking at a season and choosing it are two
-  things: the tabs show its episodes, a box beside its name puts it in the request, and a
-  chosen season keeps a check on its tab. Tabs in one line scroll sideways, move by the
-  arrows and open on Enter, so passing over them reads nothing. On a phone the chosen
+  things: a box beside its name puts it in the request, and **Episodes** unfolds what is in
+  it. Every season starts folded, since one season's episodes are several screens on a
+  phone, and is read when unfolded. An episode shows its still where the source has one,
+  served by the host (ADR-0038); its season's other rows keep the room. On a phone the chosen
   seasons are requested from a bar at the foot of the screen, clear of the last row and of
   toasts. What cannot be requested says so where the button would be.
+- Discover and search results read ahead what the inspector shows (`useTitlePrefetch`): the
+  titles the reader stopped at, two at a time, and at once the one pointed at, focused or
+  touched. Nothing is read of what scrolls by, and a failure ends it for that list.
 - A trailer loads nothing from another site until *Play trailer* is pressed (ADR-0038).
 - A title page opens with what tells the title apart and how it stands (amending the
   earlier rule that kept occasional actions visible): name with

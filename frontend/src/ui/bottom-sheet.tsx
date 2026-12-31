@@ -4,7 +4,8 @@ import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { useTranslate } from '../i18n/i18n-context'
 import { Button } from './button'
 import { Icon } from './icon'
-import { scrimClass } from './overlay'
+import { scrimClass, visibleAreaClass } from './overlay'
+import { SheetHandle } from './sheet-handle'
 
 export type BottomSheetProps = {
   isOpen: boolean
@@ -14,10 +15,10 @@ export type BottomSheetProps = {
   children: ReactNode
 }
 
-const overlayClass = `${scrimClass} z-40 flex items-end justify-center`
+const overlayClass = `${scrimClass} z-40`
 
 const modalClass = [
-  'flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg',
+  'flex max-h-[calc(var(--visual-viewport-height)*0.9)] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg',
   'border border-b-0 border-border bg-surface-overlay shadow-overlay outline-hidden',
   'transition-transform ease-standard duration-[var(--solarr-duration-slow)]',
   'data-entering:translate-y-full data-exiting:translate-y-full',
@@ -26,8 +27,8 @@ const modalClass = [
 /**
  * A panel rising from the bottom edge, for a look at one thing on a narrow
  * screen. React Aria owns the focus trap, Escape and outside-press dismissal,
- * focus restoration and hiding the rest of the document. The handle only marks
- * the edge as a sheet's; closing is the button's, Escape's or the backdrop's.
+ * focus restoration and hiding the rest of the document. By touch it is also
+ * pulled down to close (`SheetHandle`).
  */
 export function BottomSheet({ children, isOpen, onOpenChange, title }: BottomSheetProps) {
   const t = useTranslate()
@@ -38,36 +39,34 @@ export function BottomSheet({ children, isOpen, onOpenChange, title }: BottomShe
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >
-      <Modal className={modalClass}>
-        <Dialog className="flex min-h-0 flex-col outline-hidden">
-          {({ close }) => (
-            <>
-              <span
-                aria-hidden="true"
-                className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border-strong"
-                data-sheet-handle=""
-              />
-              <div className="flex min-w-0 items-center justify-between gap-3 px-4 py-2">
-                <Heading className="min-w-0 break-words text-heading text-fg" slot="title">
-                  {title}
-                </Heading>
-                <Button
-                  aria-label={t('action.dismiss')}
-                  className="-me-2"
-                  onPress={close}
-                  shape="icon"
-                  variant="ghost"
-                >
-                  <Icon name="close" />
-                </Button>
-              </div>
-              <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                {children}
-              </div>
-            </>
-          )}
-        </Dialog>
-      </Modal>
+      <div className={`${visibleAreaClass} items-end`}>
+        <Modal className={modalClass}>
+          <Dialog className="flex min-h-0 flex-col outline-hidden">
+            {({ close }) => (
+              <>
+                <SheetHandle onClose={close} />
+                <div className="flex min-w-0 items-center justify-between gap-3 px-4 py-2">
+                  <Heading className="min-w-0 break-words text-heading text-fg" slot="title">
+                    {title}
+                  </Heading>
+                  <Button
+                    aria-label={t('action.dismiss')}
+                    className="-me-2"
+                    onPress={close}
+                    shape="icon"
+                    variant="ghost"
+                  >
+                    <Icon name="close" />
+                  </Button>
+                </div>
+                <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  {children}
+                </div>
+              </>
+            )}
+          </Dialog>
+        </Modal>
+      </div>
     </ModalOverlay>
   )
 }

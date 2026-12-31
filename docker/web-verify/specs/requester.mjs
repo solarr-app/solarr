@@ -196,18 +196,30 @@ export function requests(page, outDirectory) {
       await world.until('the running search', async () =>
         (await world.mine()).some((row) => row.status === 'searching'))
       await go('/requests')
-      await press(main.getByRole('button', { name: /^My requests/ }))
-      await press(page.getByRole('button', { name: 'Show full list', exact: true }))
+      await press(main.getByRole('tab', { name: /^My requests/ }))
+      await list.waitFor()
       /** The row of one title, or of one season of it: a table row, on a phone a card. */
       const row = (title, part) => {
         const titled = list.locator('tr, li[data-row-key]')
           .filter({ has: page.getByRole('link', { name: new RegExp(`^${title} \\(`) }) })
-        return part ? titled.filter({ has: page.getByText(part, { exact: true }) }) : titled
+        return part ? titled.filter({ has: page.getByText(part) }) : titled
       }
       for (const [title, status, part] of STATUSES) {
         await row(title, part).getByText(status, { exact: typeof status === 'string' }).waitFor()
       }
       if (await row('Lantern Street').count() > 0) fail("sam's list shows what robin asked for")
+      if (phone) {
+        // Swiped to the next status, its list opens and the search and tabs stay put.
+        await page.getByTestId('swipe-pager').evaluate((pager) => {
+          window.scrollTo(0, 400)
+          pager.scrollLeft = pager.clientWidth
+        })
+        await page.getByRole('tab', { name: 'In progress', exact: true, selected: true }).waitFor()
+        await row('Night Ferry').waitFor()
+        if (await row('Glass Meridian').count() > 0) fail('a swipe left the removed title among those in progress')
+        await press(page.getByRole('tab', { name: 'In progress', exact: true }), 'Home')
+        await row('Glass Meridian').waitFor()
+      }
       await shot('my-requests')
     } finally {
       world.newznab.release()
@@ -221,13 +233,39 @@ export function requests(page, outDirectory) {
     await page.getByTestId('requests-quota').getByText(/movies left this week/).waitFor()
     await shot('start')
     if (phone) {
+      // Scrolled, the search stays under the top bar and the feed tabs under the search.
+      const stuck = await page.getByTestId('discovery-bar').evaluate((bar) => {
+        window.scrollTo(0, 700)
+        const box = (node) => node.getBoundingClientRect()
+        return {
+          scrolled: window.scrollY,
+          underTop: box(bar).top - box(document.querySelector('header')).bottom,
+          tabsUnder: box(document.querySelector('[role="tablist"][aria-label="Feed"]')).top - box(bar).bottom,
+        }
+      })
+      if (stuck.scrolled < 300 || Math.abs(stuck.underTop) > 1 || stuck.tabsUnder < 0 || stuck.tabsUnder > 16) {
+        fail(`the search or the feed tabs do not stay at the top: ${JSON.stringify(stuck)}`)
+      }
+      // Typing in it leaves the page where it is.
+      const field = page.getByTestId('discovery-bar').getByRole('searchbox')
+      // Pressed where it is: the locator's own click scrolls first.
+      const at = await field.boundingBox()
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+      const before = await page.evaluate(() => window.scrollY)
+      await page.keyboard.type('dune', { delay: 60 })
+      await page.waitForTimeout(200)
+      const after = await page.evaluate(() => window.scrollY)
+      if (await field.inputValue() !== 'dune') fail('the stuck search field did not take the typing')
+      if (Math.abs(before - stuck.scrolled) > 1 || after !== before) fail(`typing a search moves the page: ${stuck.scrolled}, ${before}, ${after}`)
+      await field.fill('')
+      await field.blur()
       // Swiped in from far down the open feed, the next one starts under the tabs.
-      const gap = await page.getByTestId('feed-pager').evaluate((pager) => new Promise((resolve) => {
+      const gap = await page.getByTestId('swipe-pager').evaluate((pager) => new Promise((resolve) => {
         window.scrollTo(0, 700)
         pager.style.scrollSnapType = 'none'
         pager.addEventListener('scroll', () => {
           const first = pager.children[1].querySelector('[data-testid="discovery-grid"]')
-          const tabs = document.querySelector('[role="tablist"]')
+          const tabs = document.querySelector('[role="tablist"][aria-label="Feed"]')
           resolve({ gap: first.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom, scrolled: window.scrollY })
           pager.style.scrollSnapType = ''
         }, { once: true })
@@ -317,9 +355,9 @@ export function requests(page, outDirectory) {
 
     // Back to the feed, and from my requests into a title, by keyboard.
     await press(main.getByRole('button', { name: 'Back to discovery', exact: true }))
-    await focused(phone ? main.getByRole('heading', { level: 1 }) : term, 'going back to discovery')
-    await press(main.getByRole('button', { name: /^My requests/ }))
-    await press(page.getByRole('button', { name: 'Show full list', exact: true }))
+    await focused(phone ? main.getByRole('tab', { name: 'Discover', exact: true }) : term, 'going back to discovery')
+    await press(main.getByRole('tab', { name: /^My requests/ }))
+    await list.waitFor()
     const first = list.getByRole('link', { name: /^The Lighthouse Keeper/ })
     await press(first)
     await page.waitForURL((url) => url.pathname === titlePath(movie('lighthouse')))
@@ -381,7 +419,7 @@ export function requestTitle(page, outDirectory) {
       if (await page.locator('iframe').count() > 0 || beyond.length > 0) fail(`the trailer loads before Play: ${beyond.join(', ')}`)
       await press(play)
       await page.frameLocator('iframe').getByText('player', { exact: true }).waitFor()
-      if (beyond.join() !== `https://www.youtube-nocookie.com/embed/${TRAILER_ID}`) fail(`playing asked for ${beyond.join(', ')}`)
+      if (beyond.join() !== `https://www.youtube-nocookie.com/embed/${TRAILER_ID}?autoplay=1`) fail(`playing asked for ${beyond.join(', ')}`)
       await page.keyboard.press('Escape')
       await play.waitFor({ state: 'detached' })
       await page.locator('iframe').waitFor({ state: 'detached' })
@@ -415,37 +453,41 @@ export function requestTitle(page, outDirectory) {
       const part = /\/parts\/([^/]+)\/items$/.exec(new URL(request.url()).pathname)
       if (part) reads.push(decodeURIComponent(part[1]))
     }
-    const tab = (number) => main.getByRole('tab', { name: new RegExp(`^Season ${number}\\b`) })
     const box = (number) => main.getByRole('checkbox', { name: `Include Season ${number} in request`, exact: true })
-    const panel = main.getByRole('tabpanel')
-    /** Looks at one season, by keyboard. */
+    const row = (number) => main.getByRole('listitem')
+      .filter({ has: page.getByRole('heading', { name: `Season ${number}`, exact: true }) })
+    /** Opens one season's episodes, by keyboard. */
     const look = async (number) => {
-      await press(tab(number))
-      await panel.getByRole('heading', { name: `Season ${number}`, exact: true }).waitFor()
-      await panel.getByText(new RegExp(`^S0${number}E01$`)).waitFor()
+      await press(main.getByRole('button', { name: `Show episodes for Season ${number}`, exact: true }))
+      await row(number).locator('ol > li').first().waitFor()
     }
-    if (await tab(2).getAttribute('aria-selected') !== 'true') fail('the page does not open on the first season to ask for')
+    if (await main.getByRole('button', { name: /^Hide episodes/ }).count() > 0) fail('a season is open before it is asked for')
     page.on('request', recordRead)
     try {
       for (const [number, offered] of [[1, false], [3, false], [4, true], [5, true], [2, true]]) {
         await look(number)
         if ((await box(number).count() > 0) !== offered) fail(`season ${number} ${offered ? 'lacks' : 'has'} a box`)
-        if (number === 5) await panel.getByText('Available so far', { exact: true }).waitFor()
+        if (number === 5) await row(number).getByText('Available so far', { exact: true }).waitFor()
       }
     } finally {
       page.off('request', recordRead)
     }
-    // Each season was read when opened, once, and the one it opened on before.
-    if (new Set(reads).size !== reads.length || reads.length !== 4) fail(`the episodes were read as ${reads.join(', ')}`)
-    await panel.getByText('6 of 10 episodes', { exact: true }).waitFor()
+    // Each season was read when opened, once.
+    if (new Set(reads).size !== reads.length || reads.length !== 5) fail(`the episodes were read as ${reads.join(', ')}`)
+    await row(2).getByText('6 of 10 episodes', { exact: true }).waitFor()
+    // Stills come from the host, and an episode without one keeps its room.
+    const stills = row(2).locator('ol img')
+    await stills.first().scrollIntoViewIfNeeded()
+    await stills.first().evaluate((node) => node.decode())
+    if (await stills.count() !== 8) fail(`${await stills.count()} of 8 episode stills are shown`)
+    await shot('series-episodes')
     await press(main.getByRole('button', { name: 'Choose seasons', exact: true }))
-    await focused(tab(2), 'choosing seasons')
+    await focused(box(2), 'choosing seasons')
 
     const bar = page.getByTestId('season-request-bar')
     const submit = (phone ? bar : main).getByRole('button', { name: /^Request (Season \d+|\d+ seasons)$/ })
     if (await submit.count() > 0) fail('seasons can be requested with none chosen')
     await press(box(2), 'Space')
-    await look(4)
     await press(box(4), 'Space')
     if (await submit.isDisabled()) fail('as many seasons as are left cannot be requested')
     await press(main.getByRole('button', { name: 'Select all missing', exact: true }))
@@ -502,7 +544,8 @@ export function requestTitle(page, outDirectory) {
       await shot('not-set-up')
       await go('/requests?kind=audiobook')
       await unset.waitFor()
-      if (await main.getByRole('searchbox').count() > 0) fail('a type that is not set up can be searched')
+      // The list of requests below keeps its own filter.
+      if (await main.getByRole('searchbox', { name: 'Search', exact: true }).count() > 0) fail('a type that is not set up can be searched')
       await shot('not-set-up-start')
     } finally {
       await admin('PUT', '/requests/defaults', audiobook)
@@ -672,16 +715,24 @@ export function requesterForm(page, outDirectory) {
 /** What an admin reads of requests: the menu entry, everyone's requests, the defaults. */
 export function requestsAdmin(page, outDirectory) {
   return journey(page, outDirectory, 'alex', async ({ go, main, menu, press, shot, world }) => {
-    await go('/requests')
+    await go('/requests?tab=requests')
     const links = await menu('admin-menu')
     if (!links.includes('Requests')) fail(`an admin's menu offers ${links.join(', ')}`)
     const list = page.getByTestId('all-requests-list')
-    await list.getByText('robin', { exact: true }).first().waitFor()
+    await list.getByText('Asked for by robin', { exact: true }).first().waitFor()
     if (await list.getByRole('button').count() > 0) fail("everyone's requests offer a button")
-    if (await list.getByRole('link', { name: /^Glass Meridian/ }).count() > 0) fail('a removed title has a link')
+    const removed = await list.getByRole('link', { name: /^Glass Meridian/ }).getAttribute('href')
+    if (!removed.startsWith('/requests/movie/')) fail(`a removed title opens ${removed}`)
+    // The words and the art of what was asked for.
+    const lighthouse = list.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^The Lighthouse Keeper/ }) })
+    await lighthouse.locator('img').evaluate((node) => node.decode())
+    if (!(await lighthouse.innerText()).includes('A story made up')) fail('a request says nothing of its title')
     await list.getByText('Removed', { exact: true }).waitFor()
     await shot('all-requests')
-    await press(list.getByRole('link', { name: /^The Lighthouse Keeper/ }))
+    // Pressed on its facts, not its name: the whole row opens it.
+    await lighthouse.scrollIntoViewIfNeeded()
+    const facts = await lighthouse.getByText('Asked for by sam', { exact: true }).boundingBox()
+    await page.mouse.click(facts.x + facts.width / 2, facts.y + facts.height / 2)
     await page.waitForURL((url) => url.pathname.startsWith('/library/movie/'))
 
     await go('/settings/general')

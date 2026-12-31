@@ -29,6 +29,7 @@ class RequestablePartItem:
     air_date: date | None = None
     runtime_minutes: int | None = None
     overview: str = ""
+    image_url: str = ""
 
 
 @runtime_checkable

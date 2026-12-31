@@ -577,6 +577,7 @@ test('a search within a season is started and reported at that season', async ()
 
   const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
 
+  await userEvent.click(await screen.findByRole('button', { name: /^Season 2/ }))
   // One press on the row, with no choosing step, for that row alone.
   const search = await screen.findByRole('button', { name: 'Search for S02E02' })
   await waitFor(() => expect(search).toBeEnabled())

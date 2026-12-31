@@ -244,6 +244,8 @@ class EpisodeMetadata:
     absolute_number: int | None = None
     overview: str = ""
     runtime_minutes: int | None = None
+    #: A wide still of the episode, small enough for a list; empty for none.
+    image_url: str = ""
 
     def __post_init__(self) -> None:
         if self.season < 0 or self.number < 0:

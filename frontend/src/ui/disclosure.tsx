@@ -25,6 +25,11 @@ export type DisclosureProps = {
   /** What is happening to the section now; shown under its header even while it is folded. */
   status?: ReactNode
   tone?: StatusTone
+  /**
+   * Part of a `Panel`: a line across it sets the section apart, not a box of its own.
+   * Its header fills what lies between two of those lines, edge to edge.
+   */
+  isFlat?: boolean
   /** Whether the section starts open. A section that needs a person should. */
   defaultExpanded?: boolean
   /**
@@ -41,9 +46,9 @@ export type DisclosureProps = {
 }
 
 const triggerClass = [
-  'flex min-h-control w-full min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-sm px-2.5 py-1.5 sm:flex-nowrap',
+  'flex min-h-control w-full min-w-0 cursor-pointer items-baseline gap-2 rounded-sm py-1.5',
   'text-start transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
-  'data-hovered:bg-surface-sunken data-disabled:cursor-not-allowed data-disabled:opacity-55',
+  'data-disabled:cursor-not-allowed data-disabled:opacity-55',
 ].join(' ')
 
 /**
@@ -68,6 +73,7 @@ export function Disclosure({
   hint,
   indicator,
   isExpanded,
+  isFlat = false,
   label,
   onExpandedChange,
   status,
@@ -82,7 +88,10 @@ export function Disclosure({
   return (
     <AriaDisclosure
       className={[
-        'group min-w-0 rounded-md border border-border/65 bg-surface-sunken/35 px-2.5 py-2',
+        'group min-w-0',
+        isFlat
+          ? '-mx-panel border-t border-border/65'
+          : 'rounded-md border border-border/65 bg-surface-sunken/35 px-2.5 py-2',
         className ?? '',
       ]
         .join(' ')
@@ -96,43 +105,62 @@ export function Disclosure({
         onExpandedChange?.(next)
       }}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+      <div
+        className={[
+          'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1',
+          isFlat
+            ? 'px-panel py-2.5 transition-colors ease-standard duration-[var(--solarr-duration-fast)] has-[h3_[data-hovered]]:bg-surface-sunken'
+            : 'sm:gap-y-3',
+        ].join(' ')}
+      >
         {/* A real basis, not flex-1: with a zero basis the heading squeezes
             to one word per line before the actions ever wrap below it. */}
         <Heading className="min-w-0 grow basis-40" level={3}>
-          <AriaButton className={triggerClass} slot="trigger">
+          <AriaButton
+            className={`${triggerClass} ${isFlat ? '' : 'px-2.5 data-hovered:bg-surface-sunken'}`.trimEnd()}
+            slot="trigger"
+          >
             <Icon
               className={[
-                'size-4 shrink-0 text-fg-muted transition-transform ease-standard duration-[var(--solarr-duration-fast)]',
+                'size-4 shrink-0 self-center text-fg-muted transition-transform ease-standard duration-[var(--solarr-duration-fast)]',
                 expanded ? 'rotate-90 rtl:-rotate-90' : 'rtl:-rotate-180',
               ].join(' ')}
               name="chevron"
             />
-            <span className="text-title text-fg">{label}</span>
-            {indicator === undefined ? null : (
-              <span aria-hidden="true" className="inline-flex items-center">
-                {indicator}
-              </span>
-            )}
-            {/* The separator is a text node, not a CSS gap: the toggle's
+            {/* What does not fit beside the label goes under it, not under the chevron. */}
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="text-title text-fg">{label}</span>
+              {indicator === undefined ? null : (
+                <span aria-hidden="true" className="inline-flex items-center self-center">
+                  {indicator}
+                </span>
+              )}
+              {/* The separator is a text node, not a CSS gap: the toggle's
                 accessible name is the two spans concatenated, and a gap the
                 name computation cannot see runs them into one word. */}
-            {hint === undefined ? null : (
-              <>
-                {' '}
-                <span className="basis-full ps-5 text-body-sm text-fg-muted sm:basis-auto sm:p-0">
-                  {hint}
-                </span>
-              </>
-            )}
+              {hint === undefined ? null : (
+                <>
+                  {' '}
+                  <span className="text-body-sm text-fg-muted">{hint}</span>
+                </>
+              )}
+            </span>
           </AriaButton>
         </Heading>
         {actions === undefined ? null : (
           <div className="flex flex-wrap items-baseline gap-3">{actions}</div>
         )}
       </div>
-      {status}
-      <AriaDisclosurePanel className={['grid min-w-0 gap-3', expanded ? 'mt-2' : ''].join(' ')}>
+      <div className={isFlat ? 'px-panel' : 'contents'}>{status}</div>
+      <AriaDisclosurePanel
+        className={[
+          'grid min-w-0 gap-3',
+          isFlat ? 'px-panel' : '',
+          expanded ? (isFlat ? 'pt-1 pb-4' : 'mt-2') : '',
+        ]
+          .join(' ')
+          .trimEnd()}
+      >
         {expanded ? children : null}
       </AriaDisclosurePanel>
     </AriaDisclosure>

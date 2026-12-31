@@ -121,6 +121,10 @@ async function chooseItem(page, target, itemLabel) {
     await page.getByRole('button', { name: 'Search', exact: true }).waitFor({ timeout: LONG })
     return
   }
+  // Every section starts folded; which one holds the item is the host's to say.
+  const folded = page.locator('[data-testid^="target-group-"] h3 button[aria-expanded="false"]')
+  await page.locator('[data-testid="target-items"], [data-testid="target-groups"]').first().waitFor({ timeout: LONG })
+  while (await folded.count() > 0) await folded.first().click()
   const choice = page.getByRole('checkbox', { name: `Choose ${itemLabel}` })
   await choice.waitFor({ state: 'attached', timeout: LONG })
   await choice.focus()

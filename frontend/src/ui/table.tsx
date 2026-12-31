@@ -18,7 +18,7 @@ export type ColumnMobilePriority = 'primary' | 'detail' | 'hidden'
 export type Column<TRow> = {
   id: string
   header: string
-  cell: (row: TRow) => ReactNode
+  cell: (row: TRow, isOpen: boolean) => ReactNode
   /** Numbers, sizes and dates align to the inline end so they scan as a column. */
   numeric?: boolean
   /** Whether the header is a control that asks the caller to reorder the rows. */
@@ -57,7 +57,20 @@ export type RowDetail<TRow> = {
   tooltip: string
   /** Null where this row has nothing more to say; it then has no toggle. */
   render: (row: TRow) => ReactNode
+  /**
+   * What always stands under a phone card's line, across its whole width. On a
+   * wider screen a column's cell has the room to say it.
+   */
+  cardSummary?: (row: TRow, isOpen: boolean) => ReactNode
+  /** Whether opening the row shows more of what its cells already hold. */
+  unfoldsCells?: (row: TRow) => boolean
+  /** A press anywhere on the row opens it too, except on a control in it. */
+  opensOnPress?: boolean
 }
+
+/** What in a row answers a press itself, or was opened by one. */
+const ownPress =
+  'a, button, input, label, select, textarea, [role="button"], [data-row-detail], [data-react-aria-pressable]'
 
 /** Which column the rows are in the order of, and which way round. */
 export type TableSort = {
@@ -100,6 +113,11 @@ type DataTableBaseProps<TRow> = {
    * actions past the panel edge.
    */
   ledgerBelow?: 'narrow' | 'wide'
+  /**
+   * The table stands in a flat `Panel`: its phone rows run to the edges of the
+   * screen with a line between, not each in a card.
+   */
+  isFlat?: boolean
 }
 
 export type DataTableProps<TRow> = DataTableBaseProps<TRow> &
@@ -115,7 +133,7 @@ export type DataTableProps<TRow> = DataTableBaseProps<TRow> &
 
 // One baseline across the row: text of any size, pills, checkboxes and buttons
 // read as one line, and a cell that runs on grows downwards from it.
-const cellClass = 'px-2 py-row align-baseline text-body text-fg'
+const cellClass = 'px-2 align-baseline text-body text-fg'
 
 // A header breaks between its words or not at all: the page's own rule may
 // split one to make room for a long value beside it.
@@ -145,7 +163,14 @@ function sortDirection<TRow>(column: Column<TRow>, ordering: TableSort | null) {
 }
 
 /** One row's fold: its toggle, and what it shows once opened. */
-type RowFold = { toggle: ReactNode; content: ReactNode }
+type RowFold = {
+  toggle: ReactNode
+  content: ReactNode
+  isOpen: boolean
+  summary: ReactNode
+  /** Opens or closes the row, where a press anywhere on it does. */
+  onPress: ((event: MouseEvent<HTMLElement>) => void) | undefined
+}
 
 /**
  * Which rows a person opened, by row key, so a re-read or a live breakpoint
@@ -160,28 +185,46 @@ function useRowFolds<TRow>(
   if (detail === undefined) return null
   return (row, index) => {
     const held = detail.render(row)
-    if (held === null) return { content: null, toggle: null }
     const key = rowKey(row)
-    const isOpen = opened.has(key)
+    const canOpen = held !== null || (detail.unfoldsCells?.(row) ?? false)
+    const isOpen = canOpen && opened.has(key)
+    const summary = detail.cardSummary?.(row, isOpen) ?? null
+    if (!canOpen) return { content: null, isOpen, onPress: undefined, summary, toggle: null }
     const regionId = `${id}-${index}`
+    const change = () => {
+      const next = new Set(opened)
+      if (isOpen) next.delete(key)
+      else next.add(key)
+      setOpened(next)
+    }
     return {
-      content: isOpen ? (
-        <div data-row-detail="" id={regionId}>
-          {held}
-        </div>
-      ) : null,
+      isOpen,
+      onPress:
+        detail.opensOnPress === true
+          ? (event) => {
+              const pressed = event.target as Element
+              // React also reports a press in a dialog or toast the row opened.
+              if (!event.currentTarget.contains(pressed)) return
+              if (pressed.closest(ownPress) !== null) return
+              // Marking words to copy them is not a press.
+              if (globalThis.getSelection()?.isCollapsed === false) return
+              change()
+            }
+          : undefined,
+      summary,
+      content:
+        isOpen && held !== null ? (
+          <div data-row-detail="" id={regionId}>
+            {held}
+          </div>
+        ) : null,
       toggle: (
         <Tooltip label={detail.tooltip}>
           <Button
-            {...(isOpen ? { 'aria-controls': regionId } : {})}
+            {...(isOpen && held !== null ? { 'aria-controls': regionId } : {})}
             aria-expanded={isOpen}
             aria-label={detail.label(row)}
-            onPress={() => {
-              const next = new Set(opened)
-              if (isOpen) next.delete(key)
-              else next.add(key)
-              setOpened(next)
-            }}
+            onPress={change}
             shape="icon"
             variant="ghost"
           >
@@ -204,6 +247,7 @@ function MobileDataLedger<TRow>({
   className,
   columns,
   fold,
+  isFlat,
   isRowSelected,
   onRowClick,
   onSort,
@@ -217,6 +261,7 @@ function MobileDataLedger<TRow>({
   className: string | undefined
   columns: readonly Column<TRow>[]
   fold: ((row: TRow, index: number) => RowFold) | null
+  isFlat: boolean
   isRowSelected: ((row: TRow) => boolean) | undefined
   onRowClick: ((row: TRow, event: MouseEvent<HTMLElement>) => void) | undefined
   onSort: ((columnId: string) => void) | undefined
@@ -235,6 +280,7 @@ function MobileDataLedger<TRow>({
   const primary = explicitlyPrimary.length > 0 ? explicitlyPrimary : facts.slice(0, 1)
   const primaryIds = new Set(primary.map((column) => column.id))
   const details = facts.filter((column) => !primaryIds.has(column.id))
+  const gutter = isFlat ? 'px-panel' : 'px-3'
   const sortable = columns.filter((column) => (column.sortable ?? false) && onSort !== undefined)
 
   return (
@@ -270,31 +316,46 @@ function MobileDataLedger<TRow>({
           })}
         </div>
       )}
-      <ul className="grid min-w-0 gap-2" data-testid={testId} aria-label={caption}>
+      <ul
+        aria-label={caption}
+        className={
+          isFlat
+            ? '-mx-panel grid min-w-0 divide-y divide-border border-y border-border'
+            : 'grid min-w-0 gap-2'
+        }
+        data-testid={testId}
+      >
         {rows.map((row, index) => {
           const folded = fold?.(row, index)
+          const isOpen = folded?.isOpen ?? false
           return (
             <li
               className={[
-                'min-w-0 rounded-sm border',
+                isFlat ? 'min-w-0' : 'min-w-0 rounded-sm border',
+                folded?.onPress === undefined ? '' : 'cursor-pointer',
                 onRowClick === undefined
                   ? ''
                   : 'cursor-pointer select-none [&_label]:cursor-pointer',
                 (isRowSelected?.(row) ?? false)
                   ? 'border-accent bg-accent-surface'
-                  : 'border-border bg-surface-raised',
+                  : isFlat
+                    ? ''
+                    : 'border-border bg-surface-raised',
               ].join(' ')}
               data-row-key={rowKey(row)}
               key={rowKey(row)}
+              onClick={folded?.onPress}
               onClickCapture={
                 onRowClick === undefined ? undefined : (event) => onRowClick(row, event)
               }
             >
-              <div className="flex min-w-0 items-baseline gap-3 px-3 py-2">
+              <div
+                className={`flex min-w-0 items-baseline gap-3 ${isFlat ? 'pt-3 pb-2' : 'py-2'} ${gutter}`}
+              >
                 {selection.map((column) => (
                   // A row with no box keeps its place, in line with the others.
                   <div className="min-w-5 shrink-0" key={column.id}>
-                    {column.cell(row)}
+                    {column.cell(row, isOpen)}
                   </div>
                 ))}
                 <dl className="grid min-w-0 flex-1 gap-1">
@@ -307,7 +368,7 @@ function MobileDataLedger<TRow>({
                           (column.numeric ?? false) ? 'text-end' : 'text-start',
                         ].join(' ')}
                       >
-                        {column.cell(row)}
+                        {column.cell(row, isOpen)}
                       </dd>
                     </div>
                   ))}
@@ -315,19 +376,28 @@ function MobileDataLedger<TRow>({
                 {controls.length === 0 && (folded?.toggle ?? null) === null ? null : (
                   <div className="-my-1.5 -me-1.5 flex shrink-0 items-center">
                     {controls.map((column) => (
-                      <div key={column.id}>{column.cell(row)}</div>
+                      <div key={column.id}>{column.cell(row, isOpen)}</div>
                     ))}
                     {folded?.toggle}
                   </div>
                 )}
               </div>
+              {folded === undefined || folded.summary === null ? null : (
+                <div className={`${isFlat ? 'pb-3' : 'pb-2'} ${gutter}`}>{folded.summary}</div>
+              )}
               {folded === undefined || folded.content === null ? null : (
-                <div className="border-t border-border px-3 py-2">{folded.content}</div>
+                <div
+                  className={
+                    isFlat ? `pt-1 pb-4 ${gutter}` : `border-t border-border py-2 ${gutter}`
+                  }
+                >
+                  {folded.content}
+                </div>
               )}
               <RowActionsInCard.Provider value>
                 {actions.map((column) => (
                   <div className="min-w-0 px-3 pb-2" data-row-actions key={column.id}>
-                    {column.cell(row)}
+                    {column.cell(row, isOpen)}
                   </div>
                 ))}
               </RowActionsInCard.Provider>
@@ -349,7 +419,7 @@ function MobileDataLedger<TRow>({
                             (column.numeric ?? false) ? 'text-end' : 'text-start',
                           ].join(' ')}
                         >
-                          {column.cell(row)}
+                          {column.cell(row, isOpen)}
                         </dd>
                       </div>
                     ))}
@@ -382,6 +452,7 @@ export function DataTable<TRow>({
   caption,
   className,
   columns,
+  isFlat = false,
   isRowSelected,
   ledgerBelow = 'narrow',
   onRowClick,
@@ -395,6 +466,8 @@ export function DataTable<TRow>({
   'data-testid': testId,
 }: DataTableProps<TRow>) {
   const ordering = sort ?? null
+  // A list that is the page's subject breathes; one among other blocks stays dense.
+  const rowPadding = isFlat ? 'py-[calc(var(--spacing-row)+0.25rem)]' : 'py-row'
   const fold = useRowFolds(rowDetail, rowKey)
   const isNarrow = useMediaQuery(ledgerBelow === 'wide' ? wideDataQuery : narrowDataQuery)
 
@@ -405,6 +478,7 @@ export function DataTable<TRow>({
         className={className}
         columns={columns}
         fold={fold}
+        isFlat={isFlat}
         isRowSelected={isRowSelected}
         onRowClick={onRowClick}
         onSort={onSort}
@@ -508,12 +582,14 @@ export function DataTable<TRow>({
         <tbody>
           {rows.map((row, index) => {
             const folded = fold?.(row, index)
-            const isOpen = folded !== undefined && folded.content !== null
+            const isOpen = folded?.isOpen ?? false
+            const content = folded?.content ?? null
             return (
               <Fragment key={rowKey(row)}>
                 <tr
                   className={[
-                    isOpen ? '' : 'border-b border-border/50',
+                    content === null ? 'border-b border-border/50' : '',
+                    folded?.onPress === undefined ? '' : 'cursor-pointer',
                     'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
                     'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
                     onRowClick === undefined
@@ -525,6 +601,7 @@ export function DataTable<TRow>({
                   ].join(' ')}
                   data-row-key={rowKey(row)}
                   data-selected={(isRowSelected?.(row) ?? false) || undefined}
+                  onClick={folded?.onPress}
                   onClickCapture={
                     onRowClick === undefined ? undefined : (event) => onRowClick(row, event)
                   }
@@ -533,6 +610,7 @@ export function DataTable<TRow>({
                     <td
                       className={[
                         cellClass,
+                        rowPadding,
                         (column.numeric ?? false) ||
                         column.role === 'actions' ||
                         column.role === 'controls'
@@ -548,25 +626,25 @@ export function DataTable<TRow>({
                       {column.role === 'actions' || column.role === 'controls' ? (
                         // A control is taller than a line of text: without this
                         // the row would be as tall as the control and its padding.
-                        <div className="-my-1.5">{column.cell(row)}</div>
+                        <div className="-my-1.5">{column.cell(row, isOpen)}</div>
                       ) : (
-                        column.cell(row)
+                        column.cell(row, isOpen)
                       )}
                     </td>
                   ))}
                   {folded === undefined ? null : (
-                    <td className={`${cellClass} w-px`}>
+                    <td className={`${cellClass} ${rowPadding} w-px`}>
                       <div className="-my-1.5 flex justify-end">{folded.toggle}</div>
                     </td>
                   )}
                 </tr>
-                {isOpen ? (
+                {content === null ? null : (
                   <tr className="border-b border-border">
-                    <td className="px-2 pb-3" colSpan={columns.length + 1}>
-                      {folded.content}
+                    <td className="px-2 pt-1 pb-4" colSpan={columns.length + 1}>
+                      {content}
                     </td>
                   </tr>
-                ) : null}
+                )}
               </Fragment>
             )
           })}

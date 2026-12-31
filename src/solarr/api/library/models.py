@@ -146,6 +146,15 @@ class ItemRowResponse(BaseModel):
     acquisition: QueueRowResponse | None
 
 
+class ItemDescriptionResponse(BaseModel):
+    """What the stored metadata tells of one item beyond its name and date."""
+
+    item: str
+    overview: str
+    #: The item's image route serves it; a source's address is not sent (ADR-0038).
+    has_image: bool
+
+
 class LibraryRowResponse(BaseModel):
     """One combined-library row: identity, kind, monitoring and its counts.
 

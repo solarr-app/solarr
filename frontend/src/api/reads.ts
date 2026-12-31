@@ -1511,6 +1511,9 @@ export type OwnRequest = {
   files: number
   items: number
   expected: string | null
+  /** Blank once the title was removed. */
+  overview: string
+  hasPoster: boolean
 }
 
 /** One search result on the Requester's Requests page. */
@@ -1546,6 +1549,7 @@ export type DiscoverResult = {
 /** One item of a requestable part (e.g. an episode of a season). */
 export type RequestablePartItem = {
   code: string
+  hasImage: boolean
   number: number
   title: string
   airDate: string | null
@@ -1658,10 +1662,12 @@ export function toOwnRequest(row: OwnRequestResponse): OwnRequest {
   return {
     expected: row.expected,
     files: row.files,
+    hasPoster: row.has_poster,
     id: row.id,
     items: row.items,
     kind: row.kind,
     namespace: row.namespace,
+    overview: row.overview,
     part: row.part,
     partLabel: row.part_label,
     requestedAt: row.requested_at,
@@ -1706,6 +1712,7 @@ export function toRequestablePartItem(row: RequestablePartItemResponse): Request
   return {
     airDate: row.air_date,
     code: row.code,
+    hasImage: row.has_image,
     number: row.number,
     overview: row.overview,
     runtimeMinutes: row.runtime_minutes,

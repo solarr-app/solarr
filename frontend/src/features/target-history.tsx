@@ -1,3 +1,4 @@
+import { narrowDataQuery, useMediaQuery } from '../design/use-media-query'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -25,10 +26,12 @@ const TARGET_HISTORY_PAGE_SIZE = 10
  */
 export function TargetHistory({ detail }: Readonly<{ detail: TargetDetail }>) {
   const t = useTranslate()
+  const isNarrow = useMediaQuery(narrowDataQuery)
   return (
     <Disclosure
       data-testid="target-history"
       hint={t('target.history.description')}
+      isFlat={isNarrow}
       label={t('target.history.title')}
     >
       <TargetHistoryLog target={detail.target} />

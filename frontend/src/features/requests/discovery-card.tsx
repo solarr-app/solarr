@@ -1,3 +1,5 @@
+import { memo } from 'react'
+
 import { requestablePosterUrl } from '../../api/artwork'
 import type { RequestCandidate } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
@@ -13,8 +15,16 @@ export type DiscoveryCardProps = {
   onSelect: (candidate: RequestCandidate) => void
 }
 
-/** One title of the feed: its poster, its state where it has one, and its facts. */
-export function DiscoveryCard({ candidate, isSelected, onSelect }: Readonly<DiscoveryCardProps>) {
+/**
+ * One title of the feed: its poster, its state where it has one, and its facts.
+ * Drawn again only when it changes: a feed holds hundreds, and a phone lands a
+ * swipe while the page around them is drawn.
+ */
+export const DiscoveryCard = memo(function DiscoveryCard({
+  candidate,
+  isSelected,
+  onSelect,
+}: Readonly<DiscoveryCardProps>) {
   const t = useTranslate()
   const { hasPoster, holding, kind, namespace, rating, requestStatus, title, value, year } =
     candidate
@@ -60,4 +70,4 @@ export function DiscoveryCard({ candidate, isSelected, onSelect }: Readonly<Disc
       </span>
     </button>
   )
-}
+})

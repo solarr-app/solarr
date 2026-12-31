@@ -20,10 +20,12 @@ function ownRequestWire(overrides: Wire = {}) {
   return {
     expected: null,
     files: 1,
+    has_poster: false,
     id: 1,
     items: 1,
     kind: 'movie',
     namespace: 'tmdb',
+    overview: '',
     part: null,
     part_label: null,
     requested_at: '2026-12-20T10:00:00Z',
@@ -711,7 +713,7 @@ test('Back to discovery puts the focus into the search field', async () => {
   expect(field).toHaveValue('')
 })
 
-test('a phone has feed tabs and a dock, and one of each control', async () => {
+test('a phone has feed tabs and a search bar, and one of each control', async () => {
   setMedia({ [narrowDataQuery]: true })
   const host = stubHost({
     discover: (url) => feedPage([candidate(`From ${url.searchParams.get('feed')}`)]),
@@ -732,7 +734,7 @@ test('a phone has feed tabs and a dock, and one of each control', async () => {
   expect(await screen.findByRole('tabpanel', { name: 'Popular' })).not.toHaveAttribute('inert')
 
   // The filters, counted on their button.
-  const filters = screen.getByRole('button', { name: 'Filters 1 active' })
+  const filters = screen.getByRole('button', { name: 'Filters Movies' })
   await userEvent.click(filters)
   const sheet = await screen.findByRole('dialog', { name: 'Filters' })
   await userEvent.click(within(sheet).getByRole('radio', { name: 'All' }))
@@ -742,16 +744,79 @@ test('a phone has feed tabs and a dock, and one of each control', async () => {
   await expectNoAccessibilityViolations(document.body)
   await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(sheet).not.toBeInTheDocument())
-  expect(screen.getByRole('button', { name: 'Filters 1 active' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Filters All 1 active' })).toBeInTheDocument()
 
-  // My requests opens in its own tab, hiding the discovery dock.
+  // My requests opens in its own tab, without the discovery bar.
   await showMine()
   const table = await screen.findByTestId('my-requests-list')
   expect(within(table).getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
-  expect(screen.queryByTestId('discovery-dock')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('discovery-bar')).not.toBeInTheDocument()
 })
 
-test('on a phone a search from the dock takes the place of the feeds', async () => {
+test('titles on screen are read ahead once at rest, two at a time, until one fails', async () => {
+  let seen: (entries: { isIntersecting: boolean; target: Element }[]) => void = () => undefined
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof seen, options: { threshold?: number }) {
+        if (options.threshold === 0.25) seen = callback
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const waiting: (() => void)[] = []
+  const reads: string[] = []
+  stubHost({ discover: () => feedPage(['A', 'B', 'C', 'D', 'E'].map((name) => candidate(name))) })
+  const host = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input, 'http://localhost')
+    if (!url.pathname.includes('/requests/titles/')) return host(input, init)
+    reads.push(url.pathname)
+    await new Promise<void>((resolve) => waiting.push(resolve))
+    return Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+  })
+  open()
+  const grid = await screen.findByTestId('discovery-grid')
+  const cards = [...grid.children]
+  act(() => seen(cards.slice(0, 4).map((target) => ({ isIntersecting: true, target }))))
+  // Still scrolling: nothing yet.
+  expect(reads).toHaveLength(0)
+  await waitFor(() => expect(reads).toHaveLength(2))
+  await act(async () => {
+    for (const answer of waiting.splice(0)) answer()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+  expect(reads).toHaveLength(2)
+})
+
+test('on a phone the request statuses are swiped between', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360)
+  stubHost({
+    mine: () => [
+      ownRequestWire(),
+      ownRequestWire({ id: 2, status: 'downloading', title: 'Night Ferry' }),
+    ],
+  })
+  open('/requests?tab=requests')
+
+  const everything = await screen.findByRole('tabpanel', { name: 'All' })
+  expect(await within(everything).findByRole('link', { name: /Night Ferry/ })).toBeVisible()
+  const pager = screen.getByTestId('swipe-pager')
+  pager.scrollLeft = 360
+  fireEvent.scroll(pager)
+  act(() => {
+    pager.dispatchEvent(new Event('scrollend'))
+  })
+
+  const active = await screen.findByRole('tabpanel', { name: 'In progress' })
+  expect(within(active).getByRole('link', { name: /Night Ferry/ })).toBeVisible()
+  expect(within(active).getAllByRole('link')).toHaveLength(1)
+  await expectNoAccessibilityViolations(document.body)
+})
+
+test('on a phone a search takes the place of the feeds', async () => {
   setMedia({ [narrowDataQuery]: true })
   stubHost({ search: () => [candidate('Dune')] })
   open('/requests?feed=popular')
@@ -763,6 +828,7 @@ test('on a phone a search from the dock takes the place of the feeds', async () 
   expect(field).toHaveValue('dune')
 
   await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await waitFor(() => expect(screen.getByRole('tab', { name: 'Discover' })).toHaveFocus())
   expect(await screen.findByRole('tab', { name: 'Popular' })).toHaveAttribute(
     'aria-selected',
     'true',

@@ -86,7 +86,7 @@ function TitleDetail({
   const choice = useSeasonChoice(title, request)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const hasBar = isNarrow && choice.chosen.length > 0
-  useDockRoom(hasBar, '5rem')
+  useDockRoom(hasBar)
   const [isTrailerOpen, setIsTrailerOpen] = useState(false)
 
   const outcome = useRef<HTMLDivElement>(null)

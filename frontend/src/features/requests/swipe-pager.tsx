@@ -1,38 +1,45 @@
-import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useDeferredValue,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
-import type { DiscoveryFeed } from '../../api/reads'
 import { useTranslate } from '../../i18n/i18n-context'
 import { Button, Icon, useReducedMotion } from '../../ui'
+import { belowBarsClass } from './phone-filter-bar'
 
-export type MobileFeedPagerProps = {
-  feeds: readonly Readonly<{ feed: DiscoveryFeed; label: string }>[]
-  activeFeed: DiscoveryFeed
-  onChangeFeed: (feed: DiscoveryFeed) => void
-  /** One feed's content; `isNear` is the open feed and what a swipe reaches next. */
-  renderPane: (feed: DiscoveryFeed, isNear: boolean) => ReactNode
+export type SwipePagerProps<T extends string> = {
+  /** What the tabs choose between, for assistive technology. */
+  label: string
+  options: readonly Readonly<{ label: string; value: T }>[]
+  value: T
+  onChange: (value: T) => void
+  /** One pane's content, asked for the open pane and what a swipe reaches next. */
+  renderPane: (value: T) => ReactNode
 }
-
-/** How far below the top of the open pane the reader is, for a pane swiped in beside it. */
-const offsetProperty = '--feed-offset'
 
 /** Without `scrollend`, how long a scroll must rest before it counts as settled. */
 const SETTLE_MS = 150
 
 /**
- * Feeds side by side, turned by swiping or by their tabs. The browser's own
+ * Lists side by side, turned by swiping or by their tabs. The browser's own
  * scroll snapping moves the panes; this follows it with the tab underline and
- * reports the feed it comes to rest on.
+ * reports the pane it comes to rest on.
  *
  * The page scrolls, not the panes, so each pane keeps the shell's behaviour. A
  * pane that is not open takes no height and is inert.
  */
-export function MobileFeedPager({
-  activeFeed,
-  feeds,
-  onChangeFeed,
+export function SwipePager<T extends string>({
+  label: groupLabel,
+  onChange,
+  options,
   renderPane,
-}: Readonly<MobileFeedPagerProps>) {
-  const t = useTranslate()
+  value,
+}: Readonly<SwipePagerProps<T>>) {
   const id = useId()
   const reducedMotion = useReducedMotion()
   const tabs = useRef<HTMLDivElement>(null)
@@ -42,8 +49,12 @@ export function MobileFeedPager({
   const heading = useRef<number | null>(null)
   const settling = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [hint, setHint] = useSwipeHint()
-  const activeIndex = feeds.findIndex(({ feed }) => feed === activeFeed)
-  const next = feeds[activeIndex + 1]
+  const activeIndex = options.findIndex((option) => option.value === value)
+  const next = options[activeIndex + 1]
+  // What is beside the open pane is drawn once the swipe has landed, not as it lands.
+  const drawnIndex = useDeferredValue(activeIndex)
+  // The other panes stand level with what the reader sees of the open one.
+  const isLevel = useRef(false)
 
   const tabAt = (index: number) =>
     tabs.current?.querySelectorAll<HTMLElement>('[role="tab"]')[index]
@@ -55,17 +66,24 @@ export function MobileFeedPager({
     const from = tabAt(Math.floor(position))
     const to = tabAt(Math.ceil(position)) ?? from
     if (from === undefined || to === undefined) return
+    const bar = tabs.current
+    // Read before anything is written, or every frame would lay the page out twice.
+    const room = bar !== null && bar.scrollWidth > bar.clientWidth ? bar.clientWidth : null
     const part = position - Math.floor(position)
     const between = (a: number, b: number) => a + (b - a) * part
     const left = between(from.offsetLeft, to.offsetLeft)
     const width = between(from.offsetWidth, to.offsetWidth)
     indicator.current.style.transform = `translateX(${left}px)`
     indicator.current.style.width = `${width}px`
-    // Where the tabs do not all fit, the one under way stays in view.
-    const bar = tabs.current
-    if (bar !== null && bar.scrollWidth > bar.clientWidth) {
-      bar.scrollLeft = left + width / 2 - bar.clientWidth / 2
+    // Every tab is set: React may have marked one while another was under way.
+    const nearest = Math.round(position)
+    for (const [index, tab] of [
+      ...(tabs.current?.querySelectorAll('[role="tab"]') ?? []),
+    ].entries()) {
+      tab.toggleAttribute('data-current', index === nearest)
     }
+    // Where the tabs do not all fit, the one under way stays in view.
+    if (bar !== null && room !== null) bar.scrollLeft = left + width / 2 - room / 2
   }
 
   /** How far the open pane has been scrolled under the tabs. */
@@ -74,6 +92,16 @@ export function MobileFeedPager({
     const bar = tabs.current
     if (pager === null || bar === null) return 0
     return Math.max(0, bar.getBoundingClientRect().bottom - pager.getBoundingClientRect().top)
+  }
+
+  /** Written on the panes themselves: an inherited property would restyle every card. */
+  const level = (offset: number | null) => {
+    isLevel.current = offset !== null
+    for (const [index, pane] of [...(panes.current?.children ?? [])].entries()) {
+      if (!(pane instanceof HTMLElement)) continue
+      const isMoved = offset !== null && offset > 0 && index !== activeIndex
+      pane.style.transform = isMoved ? `translateY(${offset}px)` : ''
+    }
   }
 
   const settle = () => {
@@ -85,13 +113,13 @@ export function MobileFeedPager({
       if (index !== heading.current) return
       heading.current = null
     }
-    const rested = feeds[index]
+    const rested = options[index]
     if (rested === undefined || index === activeIndex) {
-      pager.style.removeProperty(offsetProperty)
+      level(null)
       return
     }
     setHint(false)
-    onChangeFeed(rested.feed)
+    onChange(rested.value)
   }
 
   const release = () => {
@@ -101,9 +129,7 @@ export function MobileFeedPager({
   const onScroll = () => {
     const pager = panes.current
     if (pager === null) return
-    if (heading.current === null && pager.style.getPropertyValue(offsetProperty) === '') {
-      pager.style.setProperty(offsetProperty, `${depth()}px`)
-    }
+    if (heading.current === null && !isLevel.current) level(depth())
     follow()
     if (!('onscrollend' in globalThis)) {
       clearTimeout(settling.current)
@@ -111,7 +137,7 @@ export function MobileFeedPager({
     }
   }
 
-  // Before paint, so a feed opened by its address is not seen sliding in, and a
+  // Before paint, so a pane opened by its address is not seen sliding in, and a
   // resized window keeps its pane.
   const align = () => {
     const pager = panes.current
@@ -146,13 +172,14 @@ export function MobileFeedPager({
     const pager = panes.current
     if (pager === null || shown.current === activeIndex) return
     shown.current = activeIndex
-    // The feed now open starts at its top, where a swipe already drew it.
+    // The pane now open starts at its top, where a swipe already drew it.
     const under = depth()
     if (under > 0) globalThis.scrollBy({ behavior: 'instant', top: -under })
-    pager.style.removeProperty(offsetProperty)
-    if (pager.clientWidth === 0 || Math.abs(positionOf(pager, activeIndex) - activeIndex) < 0.01) {
-      return
-    }
+    level(null)
+    if (pager.clientWidth === 0) return
+    // Already there, unless a scroll to another pane has only just set off.
+    const isThere = Math.abs(positionOf(pager, activeIndex) - activeIndex) < 0.01
+    if (isThere && heading.current === null) return
     heading.current = activeIndex
     pager.scrollTo({
       behavior: reducedMotion ? 'instant' : 'smooth',
@@ -161,17 +188,17 @@ export function MobileFeedPager({
   }, [activeIndex, reducedMotion])
 
   const choose = (index: number) => {
-    const chosen = feeds[(index + feeds.length) % feeds.length]
+    const chosen = options[(index + options.length) % options.length]
     if (chosen === undefined) return
-    tabAt(feeds.indexOf(chosen))?.focus({ preventScroll: true })
-    if (chosen.feed !== activeFeed) onChangeFeed(chosen.feed)
+    tabAt(options.indexOf(chosen))?.focus({ preventScroll: true })
+    if (chosen.value !== value) onChange(chosen.value)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
     const to = {
       ArrowLeft: activeIndex - 1,
       ArrowRight: activeIndex + 1,
-      End: feeds.length - 1,
+      End: options.length - 1,
       Home: 0,
     }[event.key]
     if (to === undefined) return
@@ -181,9 +208,9 @@ export function MobileFeedPager({
 
   return (
     <div className="-mx-3 sm:-mx-4">
-      <div className="sticky top-[var(--shell-bar-h,3.5rem)] z-10 bg-surface px-3 py-1.5 sm:px-4">
+      <div className="sticky top-[calc(var(--shell-bar-h,3.5rem)+var(--page-bar-h,0px))] z-10 bg-surface px-3 py-1.5 sm:px-4">
         <div
-          aria-label={t('requests.feed.label')}
+          aria-label={groupLabel}
           className="relative flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
           onKeyDown={onKeyDown}
           ref={tabs}
@@ -192,22 +219,23 @@ export function MobileFeedPager({
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0.5 left-0 rounded-full border border-accent bg-accent-surface"
-            data-testid="feed-indicator"
+            data-testid="pager-indicator"
             ref={indicator}
           />
-          {feeds.map(({ feed, label }, index) => (
+          {options.map(({ label, value: option }, index) => (
             <button
-              aria-controls={`${id}-${feed}`}
+              aria-controls={`${id}-${option}`}
               aria-selected={index === activeIndex}
               className={[
                 'relative z-10 min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-body-sm font-medium whitespace-nowrap -outline-offset-2',
                 'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
-                index === activeIndex
-                  ? 'border-transparent text-accent'
-                  : 'border-border-strong text-fg-secondary hover:border-fg-muted hover:text-fg',
+                'border-border-strong text-fg-secondary not-data-current:hover:border-fg-muted not-data-current:hover:text-fg',
+                // The tab under the indicator, also while a swipe is under way.
+                'data-current:border-transparent data-current:text-accent',
               ].join(' ')}
-              id={`${id}-${feed}-tab`}
-              key={feed}
+              data-current={index === activeIndex ? '' : undefined}
+              id={`${id}-${option}-tab`}
+              key={option}
               onClick={() => choose(index)}
               role="tab"
               tabIndex={index === activeIndex ? 0 : -1}
@@ -231,8 +259,8 @@ export function MobileFeedPager({
 
       {/* Positioned, so what a card places absolutely is clipped here with it. */}
       <div
-        className="relative flex min-h-[calc(100dvh-7rem)] snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
-        data-testid="feed-pager"
+        className="relative flex min-h-[calc(100dvh-7rem-var(--page-bar-h,0px))] snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
+        data-testid="swipe-pager"
         // A reader who takes over decides where it rests.
         onPointerDown={release}
         onWheel={release}
@@ -240,22 +268,18 @@ export function MobileFeedPager({
         onScrollEnd={settle}
         ref={panes}
       >
-        {feeds.map(({ feed }, index) => {
+        {options.map(({ value: option }, index) => {
           const isOpen = index === activeIndex
           return (
             <div
-              aria-labelledby={`${id}-${feed}-tab`}
-              className={`w-full shrink-0 snap-start snap-always px-3 pt-4 pb-1 sm:px-4 ${isOpen ? '' : 'h-0'}`.trimEnd()}
-              id={`${id}-${feed}`}
+              aria-labelledby={`${id}-${option}-tab`}
+              className={`${belowBarsClass} w-full shrink-0 snap-start snap-always px-3 pt-4 pb-1 sm:px-4 ${isOpen ? '' : 'h-0'}`.trimEnd()}
+              id={`${id}-${option}`}
               inert={!isOpen}
-              key={feed}
+              key={option}
               role="tabpanel"
-              // A swiped-in feed starts under the tabs, however far down the open one is.
-              {...(isOpen
-                ? {}
-                : { style: { transform: `translateY(var(${offsetProperty}, 0px))` } })}
             >
-              {renderPane(feed, Math.abs(index - activeIndex) <= 1)}
+              {isOpen || Math.abs(index - drawnIndex) <= 1 ? renderPane(option) : null}
             </div>
           )
         })}

@@ -306,10 +306,10 @@ test('request flow for two TV seasons respects complete/requested marks and limi
     await screen.findByRole('heading', { level: 1, name: 'Severance (2022)' }),
   ).toBeInTheDocument()
 
-  // All seasons are listed directly in one checklist; first open season is expanded.
-  expect(screen.getByRole('button', { name: 'Hide episodes for Season 2' })).toHaveAttribute(
+  // All seasons are listed directly in one checklist, folded.
+  expect(screen.getByRole('button', { name: 'Show episodes for Season 2' })).toHaveAttribute(
     'aria-expanded',
-    'true',
+    'false',
   )
   const include = (number: number) =>
     screen.queryByRole('checkbox', { name: `Include Season ${number} in request` })
@@ -860,6 +860,7 @@ test('episodes are read season by season when one is opened, and never polled', 
             {
               air_date: '2022-02-18',
               code: 'S01E01',
+              has_image: true,
               number: 1,
               overview: 'Mark is promoted.',
               runtime_minutes: 57,
@@ -868,6 +869,7 @@ test('episodes are read season by season when one is opened, and never polled', 
             {
               air_date: null,
               code: 'S01E02',
+              has_image: false,
               number: 2,
               overview: '',
               runtime_minutes: null,
@@ -878,7 +880,9 @@ test('episodes are read season by season when one is opened, and never polled', 
   })
   const list = await screen.findByRole('list')
   const [first, second] = await within(list).findAllByRole('listitem', {}, { timeout: 2000 })
-  // Season 1 is expanded by default; locate its ordered episode list.
+  // Every season starts folded, and a folded one is not read.
+  expect(episodeReads(host)).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Show episodes for Season 1' }))
   const episodes = await screen.findByText('Good News About Hell')
   const episodeList = episodes.closest('ol') as HTMLElement
   const [ep1, ep2] = within(episodeList).getAllByRole('listitem')
@@ -890,7 +894,16 @@ test('episodes are read season by season when one is opened, and never polled', 
   expect(ep1).toHaveTextContent('57 min')
   expect(ep1).toHaveTextContent('Mark is promoted.')
   // What the source does not say leaves nothing behind.
-  expect(ep2?.textContent).toBe('S01E02Episode 2')
+  expect(ep2?.textContent).toBe('S01E02 Episode 2')
+  // The host serves the still, and one that does not load leaves its empty frame.
+  const still = ep1?.querySelector('img') as HTMLImageElement
+  expect(new URL(still.src).pathname).toBe(
+    '/api/v1/requests/titles/series/tvdb/1/parts/season%3A1/items/S01E01/image',
+  )
+  expect(still).toHaveAttribute('loading', 'lazy')
+  expect(ep2?.querySelector('img')).toBeNull()
+  fireEvent.error(still)
+  expect(ep1?.querySelector('img')).toBeNull()
   expect(episodeReads(host)).toEqual(['season:1'])
 
   await act(() => vi.advanceTimersByTimeAsync(31_000))
@@ -911,6 +924,7 @@ test('episodes that did not load can be asked for again, and the rest stays', as
             {
               air_date: null,
               code: 'S01E01',
+              has_image: false,
               number: 1,
               overview: '',
               runtime_minutes: null,
@@ -918,6 +932,7 @@ test('episodes that did not load can be asked for again, and the rest stays', as
             },
           ]),
   })
+  await userEvent.click(await screen.findByRole('button', { name: 'Show episodes for Season 1' }))
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('The metadata source is unavailable')
   expect(screen.getByRole('checkbox', { name: /Season 1/ })).toBeEnabled()

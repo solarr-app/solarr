@@ -309,7 +309,8 @@ export function AppShell({
               <Brand mark />
             </>
           )}
-          {back === 'library' ? <LibraryBackLink /> : null}
+          {/* A phone goes back by itself, and its bar has no room to spare. */}
+          {back === 'library' && isWide ? <LibraryBackLink /> : null}
           {isWide ? <ShellCommandPalette isWide sections={model} /> : null}
           <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {isWide ? null : <ShellCommandPalette isWide={false} sections={model} />}

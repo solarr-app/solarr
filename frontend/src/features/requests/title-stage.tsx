@@ -36,7 +36,7 @@ export function TitleStage({
   return (
     <section
       aria-labelledby={headingId}
-      className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-surface-raised shadow-raised"
+      className="@container min-w-0 overflow-hidden rounded-lg border border-border bg-surface-raised shadow-raised max-md:-mx-panel max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none"
     >
       <div className="relative">
         <Backdrop src={src} />
@@ -47,7 +47,7 @@ export function TitleStage({
           </Button>
         )}
       </div>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-4 px-4 pb-5 @2xl:grid-cols-[auto_minmax(0,1fr)_12rem] @5xl:grid-cols-[auto_minmax(0,1fr)_14rem] @2xl:grid-rows-[auto_1fr] @2xl:gap-x-6 @2xl:gap-y-3 @2xl:px-6 @2xl:pb-6">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-4 px-4 pb-5 max-md:px-panel @2xl:grid-cols-[auto_minmax(0,1fr)_12rem] @5xl:grid-cols-[auto_minmax(0,1fr)_14rem] @2xl:grid-rows-[auto_1fr] @2xl:gap-x-6 @2xl:gap-y-3 @2xl:px-6 @2xl:pb-6">
         <div className="relative -mt-14 w-24 @2xl:row-span-2 @2xl:-mt-24 @2xl:w-40">
           <Poster
             alt={title.title}

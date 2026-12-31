@@ -93,6 +93,7 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
         }
         className="bg-gradient-to-b from-accent-surface/30 via-surface-raised/85 to-surface-raised/85"
         headingLevel={1}
+        isFlat
         title={heading}
       >
         {/*
@@ -126,7 +127,7 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
             line; what a setting has to add goes under its own control. A phone
             pairs them instead of wrapping them wherever they end.
           */}
-          <div className="col-span-2 grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 rounded-md border border-border/60 bg-surface-sunken/40 px-3.5 py-2.5 sm:flex sm:flex-wrap sm:gap-x-5 lg:col-span-1">
+          <div className="col-span-2 grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-5 lg:col-span-1">
             <TargetMonitoring key={detail.target} detail={detail} />
             <ProfileControl detail={detail} />
             {detail.availability === null ? null : (

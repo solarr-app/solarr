@@ -995,6 +995,7 @@ def build_services(
         discovery,
         request_status,
         being_removed,
+        target_metadata.poster_url,
         bridge_cache=title_requests.bridge_cache,
     )
     return Runtime(

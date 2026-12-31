@@ -19,7 +19,7 @@ export function ReleaseDates({ title }: Readonly<{ title: RequestableTitle }>) {
   if (releases.length === 0) return null
   const today = localIsoDate(new Date())
   return (
-    <Panel title={t('requests.release.title')}>
+    <Panel isFlat title={t('requests.release.title')}>
       <ol className="flex list-none flex-col p-0 sm:flex-row">
         {releases.map(({ date, label }) => {
           const isAhead = date > today
@@ -74,7 +74,7 @@ export function EditionDetails({ title }: Readonly<{ title: RequestableTitle }>)
     ['requests.edition.publisher', publisher],
   ]
   return (
-    <Panel title={t('requests.edition.title')}>
+    <Panel isFlat title={t('requests.edition.title')}>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-4 min-[24rem]:grid-cols-2 lg:grid-cols-3">
         {rows.map(([label, value]) =>
           value === null ? null : (

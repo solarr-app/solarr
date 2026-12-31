@@ -23,6 +23,11 @@ const remainingKeys: Readonly<Record<string, MessageKey>> = {
   series: 'requests.remaining.series',
 }
 
+/** What the media-type choice reads: one type, or every one of them. */
+export function kindChoiceLabel(t: Translate, kind: string): string {
+  return kind === 'all' ? t('requests.kind.all') : requestKindSwitchLabel(t, kind)
+}
+
 /** Label for a media type in the Requester's switch ("Movies", "TV", "Audiobooks"). */
 export function requestKindSwitchLabel(t: Translate, kind: string): string {
   const key = switchKeys[kind]
