@@ -200,6 +200,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {isOneLine ? null : <WeeklyQuota allowed={allowed} kind={view.kind} />}
           <div className="flex flex-wrap items-center gap-3">
+            <KindSwitch allowed={allowed} view={view} />
             {canBrowse ? (
               <RequestSearch
                 className="min-w-48 flex-1"
@@ -208,7 +209,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
                 withButton
               />
             ) : null}
-            <KindSwitch allowed={allowed} view={view} />
           </div>
         </div>
       )}

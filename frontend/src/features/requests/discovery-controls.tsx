@@ -4,7 +4,7 @@ import type { RemainingRequests } from '../../api/reads'
 import { useTranslate } from '../../i18n/i18n-context'
 import { Button, Checkbox, Fact, FactLine, RadioGroup, TextField } from '../../ui'
 import { PhoneFilterBar } from './phone-filter-bar'
-import { remainingLabel, requestKindSwitchLabel } from './request-status'
+import { kindChoiceLabel, remainingLabel, requestKindSwitchLabel } from './request-status'
 import type { RequestsView } from './use-requests-view'
 
 export type DiscoveryControlsProps = {
@@ -80,7 +80,7 @@ export function KindSwitch({
       labelHidden={variant === 'segmented'}
       onChange={(kind) => view.show({ kind: kind === 'all' ? undefined : kind })}
       options={[
-        { label: t('requests.kind.all'), value: 'all' },
+        { label: kindChoiceLabel(t, 'all'), value: 'all' },
         ...allowed.map((entry) => ({
           label: requestKindSwitchLabel(t, entry.kind),
           value: entry.kind,
@@ -163,10 +163,11 @@ export function DiscoveryBar({
   formRef,
   view,
 }: Readonly<DiscoveryControlsProps & { formRef: RefObject<HTMLFormElement | null> }>) {
-  const active = (view.kind !== 'all' && allowed.length > 1 ? 1 : 0) + (view.hideAvailable ? 1 : 0)
+  const t = useTranslate()
   return (
     <PhoneFilterBar
-      active={active}
+      active={view.hideAvailable ? 1 : 0}
+      kind={allowed.length < 2 ? undefined : kindChoiceLabel(t, view.kind)}
       search={<RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />}
       testId="discovery-bar"
     >

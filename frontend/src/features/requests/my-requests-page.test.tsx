@@ -732,7 +732,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   expect(await screen.findByRole('tabpanel', { name: 'Popular' })).not.toHaveAttribute('inert')
 
   // The filters, counted on their button.
-  const filters = screen.getByRole('button', { name: 'Filters 1 active' })
+  const filters = screen.getByRole('button', { name: 'Filters Movies' })
   await userEvent.click(filters)
   const sheet = await screen.findByRole('dialog', { name: 'Filters' })
   await userEvent.click(within(sheet).getByRole('radio', { name: 'All' }))
@@ -742,7 +742,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   await expectNoAccessibilityViolations(document.body)
   await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(sheet).not.toBeInTheDocument())
-  expect(screen.getByRole('button', { name: 'Filters 1 active' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Filters All 1 active' })).toBeInTheDocument()
 
   // My requests opens in its own tab, without the discovery bar.
   await showMine()

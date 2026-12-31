@@ -11,13 +11,21 @@ import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
 import { PhoneFilterBar } from './phone-filter-bar'
 import { RequestTitleLink, statusAndDateColumns, TitleCell } from './request-cells'
-import { loadFailure, requestKindSwitchLabel } from './request-status'
+import { kindChoiceLabel, loadFailure, requestKindSwitchLabel } from './request-status'
 import { SwipePager } from './swipe-pager'
 
 type RequestStatusFilter = 'all' | 'active' | 'waiting' | 'available'
 
 const titleLinkClass =
   'text-body font-medium text-fg underline decoration-transparent hover:text-accent hover:decoration-current'
+
+/** The order Discover lists the media types in; one this client does not know goes last. */
+const kindOrder: readonly string[] = ['movie', 'series', 'audiobook']
+
+function kindRank(kind: string): number {
+  const index = kindOrder.indexOf(kind)
+  return index === -1 ? kindOrder.length : index
+}
 
 /** Whether a request's status falls into the selected filter bucket. */
 function matchesStatusFilter(status: RequestStatus, filter: RequestStatusFilter): boolean {
@@ -57,7 +65,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
   const [kind, setKind] = useState('all')
   const [query, setQuery] = useState('')
 
-  const kinds = [...new Set(rows.map((row) => row.kind))]
+  const kinds = [...new Set(rows.map((row) => row.kind))].sort((a, b) => kindRank(a) - kindRank(b))
   const term = query.trim().toLowerCase()
   const matches = (row: TRow) =>
     (kind === 'all' || row.kind === kind) &&
@@ -118,7 +126,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
         labelHidden={!isNarrow}
         onChange={setKind}
         options={[
-          { label: t('requests.kind.all'), value: 'all' },
+          { label: kindChoiceLabel(t, 'all'), value: 'all' },
           ...kinds.map((entry) => ({ label: requestKindSwitchLabel(t, entry), value: entry })),
         ]}
         value={kind}
@@ -131,7 +139,8 @@ export function FilteredRequests<TRow extends OwnRequest>({
       // Not a grid, where the search would stick only within its own row.
       <div className="flex flex-col gap-2">
         <PhoneFilterBar
-          active={kindFilter !== undefined && kind !== 'all' ? 1 : 0}
+          active={0}
+          kind={kindFilter === undefined ? undefined : kindChoiceLabel(t, kind)}
           search={search}
           testId="requests-bar"
         >
@@ -151,8 +160,8 @@ export function FilteredRequests<TRow extends OwnRequest>({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        {search}
         {kindFilter}
+        {search}
       </div>
       <RadioGroup
         label={t('requests.list.filter.status')}

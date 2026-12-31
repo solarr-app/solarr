@@ -21,13 +21,16 @@ export const belowBarsClass =
 export function PhoneFilterBar({
   active,
   children,
+  kind,
   search,
   testId,
 }: Readonly<{
-  /** How many filters are in force. */
+  /** How many filters are in force that the button does not name itself. */
   active: number
   /** The filters, opened in a sheet; without them there is no button. */
   children?: ReactNode
+  /** The media type listed, which the button reads; left out where there is one only. */
+  kind?: string | undefined
   search: ReactNode
   testId: string
 }>) {
@@ -48,11 +51,20 @@ export function PhoneFilterBar({
         className="sticky top-[var(--shell-bar-h,3.5rem)] z-10 flex items-center gap-2 bg-surface py-2 -mx-3 px-3 sm:-mx-4 sm:px-4"
         data-testid={testId}
       >
-        {search}
         {children === undefined ? null : (
           <Button className="shrink-0" onPress={() => setIsOpen(true)}>
-            <Icon className="size-4 shrink-0" name="filter" />
-            <span className="sr-only min-[24rem]:not-sr-only">{t('requests.filters.title')}</span>
+            {kind === undefined ? (
+              <>
+                <Icon className="size-4 shrink-0" name="filter" />
+                <span className="sr-only min-[24rem]:not-sr-only">
+                  {t('requests.filters.title')}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="sr-only">{t('requests.filters.title')}</span> <span>{kind}</span>
+              </>
+            )}
             {active === 0 ? null : (
               <>
                 {' '}
@@ -62,8 +74,12 @@ export function PhoneFilterBar({
                 <span className="sr-only">{t('requests.filters.active')}</span>
               </>
             )}
+            {kind === undefined ? null : (
+              <Icon className="size-4 shrink-0 rotate-90 text-fg-muted" name="chevron" />
+            )}
           </Button>
         )}
+        {search}
       </div>
       {children === undefined ? null : (
         <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} title={t('requests.filters.title')}>

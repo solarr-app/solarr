@@ -249,15 +249,15 @@ Keep these structural rules consistent across every feature surface:
   - Reserve `Panel` for distinct grouped sections within a detail or settings page
     (e.g., a Seasons checklist on a title page, or grouped settings forms).
 - **Consistent filter bar across desktop and mobile**:
-  - **Desktop**: Row 1 places the full-width search/filter input (`flex-1`) on the left
-    and the segmented media-type switch on the right; Row 2 places the primary slice
+  - **Desktop**: Row 1 opens with the segmented media-type switch, so that what is
+    listed is the first thing read, then the search/filter input (`flex-1`); Row 2 places the primary slice
     pills on the left and secondary toggles/quotas on the right. Sibling tabs share
     this layout so controls stay in the same position when switching tabs.
-  - **Mobile (`< 48rem`)**: the search input and a **Filters** button (opening a
-    `BottomSheet` for secondary filters like media type) stay below the top bar while
+  - **Mobile (`< 48rem`)**: a button that reads the media type listed (`All`, `Movies`; it opens
+    the filters in a `BottomSheet`) and the search input after it stay below the top bar while
     the list scrolls (`PhoneFilterBar`), with the primary slice pills stuck under
-    them, changed by a tap or by swiping the list (`SwipePager`). Do not fix search to the foot of the screen: phone browsers
-    move the foot with their own toolbar and keyboard.
+    them, changed by a tap or by swiping the list (`SwipePager`). Do not fix search to the
+    foot of the screen: phone browsers move it with their own toolbar and keyboard.
 - **Badges, imagery, and honest action copy**:
   - Reserve badges/pills for operational status (`Available`, `Partly available`,
     `Downloading`, `Searching`); render descriptive metadata (genres, credits, year,
