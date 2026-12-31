@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping
-from datetime import date
+from datetime import UTC, date, datetime
 from html import unescape
 from urllib.parse import quote
 from urllib.request import Request
@@ -71,7 +71,7 @@ _MAX_PAGE_SIZE = 50
 _FEED_SORTS: dict[DiscoveryFeed, str] = {
     DiscoveryFeed.TRENDING: "BestSellers",
     DiscoveryFeed.POPULAR: "BestSellers",
-    DiscoveryFeed.UPCOMING: "PubDate",
+    DiscoveryFeed.UPCOMING: "-ReleaseDate",
     DiscoveryFeed.TOP_RATED: "AvgRating",
 }
 _PODCAST_CONTENT_TYPES = frozenset({"show", "episode", "podcast"})
@@ -146,6 +146,14 @@ class AudibleMetadataProvider:
             and total_results is not None
             and request.page * num_results < total_results
         )
+        if request.feed is DiscoveryFeed.UPCOMING:
+            # Latest release first: once a page reaches what is already out, so is all after it.
+            today = datetime.now(UTC).date()
+            released = [(product, _release_date(product)) for product in products]
+            has_more = has_more and all(day is None or day > today for _, day in released)
+            products = tuple(
+                product for product, day in released if day is not None and day > today
+            )
         return MetadataDiscoveryPage(self._candidates(products, request.limit), has_more=has_more)
 
     def _candidates(

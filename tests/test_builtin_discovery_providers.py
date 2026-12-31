@@ -497,12 +497,41 @@ def test_tvdb_trailer_validation(
     assert result.trailer_id == expected
 
 
+def test_audible_upcoming_lists_only_unreleased_books_and_ends_at_today(server_url: str) -> None:
+    today = datetime.now(UTC).date()
+
+    def product(asin: str, days: int | None) -> dict[str, object]:
+        dated = {} if days is None else {"release_date": (today + timedelta(days=days)).isoformat()}
+        return {"asin": asin, "title": asin, **dated}
+
+    def answer(*products: dict[str, object]) -> None:
+        _RecordingHandler.routes["/1.0/catalog/products"] = (
+            200,
+            {"total_results": 5000, "products": list(products)},
+        )
+
+    provider = AudibleMetadataProvider({"region": "com", "base_url": server_url})
+    query = MetadataDiscoveryQuery(MetadataKind.AUDIOBOOK, DiscoveryFeed.UPCOMING, limit=10)
+
+    answer(product("LATER", 90), product("UNDATED", None), product("TOMORROW", 1))
+    page = provider.browse(query)
+    # Audible refuses any sort it does not list; this one is the latest release first.
+    sent = parse_qs(urlsplit(_RecordingHandler.paths[0]).query)
+    assert sent["products_sort_by"] == ["-ReleaseDate"]
+    assert [candidate.title for candidate in page.candidates] == ["LATER", "TOMORROW"]
+    assert page.has_more is True
+
+    answer(product("TOMORROW", 1), product("TODAY", 0), product("OLD", -1))
+    page = provider.browse(query)
+    assert [candidate.title for candidate in page.candidates] == ["TOMORROW"]
+    assert page.has_more is False
+
+
 @pytest.mark.parametrize(
     ("feed", "expected_sort"),
     [
         (DiscoveryFeed.TRENDING, "BestSellers"),
         (DiscoveryFeed.POPULAR, "BestSellers"),
-        (DiscoveryFeed.UPCOMING, "PubDate"),
         (DiscoveryFeed.TOP_RATED, "AvgRating"),
     ],
 )
