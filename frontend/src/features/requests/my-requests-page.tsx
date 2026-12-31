@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 
 import { remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
 import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
@@ -11,7 +11,6 @@ import {
 } from '../../design/use-media-query'
 import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
-import { pageScrollSelector } from '../../shell/app-shell'
 import { useStatePageTitle } from '../../shell/page-title'
 import { usePermission } from '../../shell/permissions'
 import { Button, EmptyState, ErrorState, Panel, PendingSkeleton, RadioGroup } from '../../ui'
@@ -99,12 +98,12 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const isOneLine = !useMediaQuery(wideDataQuery)
   const page = useRef<HTMLDivElement>(null)
   const searchForm = useRef<HTMLFormElement>(null)
-  const { hold } = useHeldPlace()
 
   // What is inspected belongs to the list it was picked from.
   const kindsKey = view.scopeKey || view.apiKinds.join(',')
   const list = [kindsKey, view.feed, view.query].join('\n')
   const [picked, setPicked] = useState<Readonly<{
+    anchor: HTMLElement | null
     candidate: RequestCandidate
     list: string
   }> | null>(null)
@@ -124,14 +123,19 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const onDiscoverTab = view.tab === 'discover'
 
   const choice: CandidateChoice = {
-    onSelect: (candidate) => {
-      hold(document.activeElement)
-      setPicked({ candidate, list })
+    onSelect: (candidate, anchor) => {
+      const nextKey = candidateKey(candidate)
+      if (inspected !== null && candidateKey(inspected) === nextKey) {
+        setPicked(null)
+        return
+      }
+      const resolvedAnchor =
+        anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      setPicked({ anchor: resolvedAnchor, candidate, list })
     },
     selectedKey: inspected === null ? null : candidateKey(inspected),
   }
   const closeInspector = () => {
-    hold(page.current?.querySelector('[aria-pressed="true"]') ?? null)
     setPicked(null)
   }
   const clearSearch = () => {
@@ -200,26 +204,25 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       )}
 
       {canBrowse ? (
-        <div className="flex min-w-0 items-start gap-5">
-          <div className={`@container min-w-0 flex-1 ${isNarrow ? belowBarsClass : ''}`.trimEnd()}>
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-              {isSearching || isNarrow ? null : (
-                <>
-                  <DiscoverySpotlight
-                    hideAvailable={view.hideAvailable}
-                    key={kindsKey}
-                    kinds={view.apiKinds}
-                    onSelect={choice.onSelect}
-                    scope={kindsKey}
-                  />
-                  <FilterRow allowed={isOneLine ? allowed : undefined} view={view} />
-                </>
-              )}
-              {listed}
-            </div>
+        <div className={`@container min-w-0 ${isNarrow ? belowBarsClass : ''}`.trimEnd()}>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            {isSearching || isNarrow ? null : (
+              <>
+                <DiscoverySpotlight
+                  hideAvailable={view.hideAvailable}
+                  key={kindsKey}
+                  kinds={view.apiKinds}
+                  onSelect={choice.onSelect}
+                  scope={kindsKey}
+                />
+                <FilterRow allowed={isOneLine ? allowed : undefined} view={view} />
+              </>
+            )}
+            {listed}
           </div>
           {inspected === null ? null : (
             <QuickInspect
+              anchor={picked?.anchor ?? null}
               candidate={inspected}
               from={view.asked}
               mode={isWide ? 'drawer' : 'sheet'}
@@ -371,32 +374,4 @@ function SearchResults({
       )}
     </div>
   )
-}
-
-/**
- * Keeps one element where the reader sees it while the inspector beside the
- * grid opens or closes: the cards change rows then, and the one that was
- * pressed could end up far off screen.
- */
-function useHeldPlace(): { hold: (element: Element | null) => void } {
-  const held = useRef<Readonly<{ element: Element; top: number }> | null>(null)
-  useLayoutEffect(() => {
-    const place = held.current
-    held.current = null
-    if (place === null || !place.element.isConnected) return
-    const moved = place.element.getBoundingClientRect().top - place.top
-    if (moved !== 0) {
-      const scroller = place.element.closest(pageScrollSelector)
-      if (scroller !== null) scroller.scrollBy({ top: moved })
-      else globalThis.scrollBy({ top: moved })
-    }
-  })
-  return {
-    hold: (element) => {
-      const box = element?.getBoundingClientRect()
-      const isSeen = box !== undefined && box.bottom > 0 && box.top < globalThis.innerHeight
-      held.current =
-        element !== null && box !== undefined && isSeen ? { element, top: box.top } : null
-    },
-  }
 }

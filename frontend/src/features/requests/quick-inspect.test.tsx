@@ -177,7 +177,7 @@ async function openFeed(mode: QuickInspectProps['mode'], shown?: RequestCandidat
     name: new RegExp((shown ?? candidate()).title),
   })
   await user.click(card)
-  const panel = await screen.findByRole(mode === 'drawer' ? 'complementary' : 'dialog', {
+  const panel = await screen.findByRole('dialog', {
     name: new RegExp((shown ?? candidate()).title),
   })
   return { card, panel, user }
@@ -232,7 +232,7 @@ test('a card names the title once, with its facts, and reports its choice', asyn
   expect(card).toHaveAttribute('aria-pressed', 'true')
   await userEvent.click(card)
 
-  expect(onSelect).toHaveBeenCalledWith(one)
+  expect(onSelect).toHaveBeenCalledWith(one, card)
   await expectNoAccessibilityViolations(document.body)
 })
 
@@ -291,17 +291,19 @@ test.each(['drawer', 'sheet'] as const)(
   },
 )
 
-test('the drawer leaves the feed usable, and returns focus to the last card opened', async () => {
+test('clicking outside the desktop popover dismisses it, while clicking another card switches to it', async () => {
   stubHost(wireTitle())
-  const { user } = await openFeed('drawer')
+  const { panel, user } = await openFeed('drawer')
 
+  // Clicking another card switches directly to that title without needing to dismiss first.
   const next = screen.getByRole('button', { name: /Dune/ })
   await user.click(next)
-  const panel = await screen.findByRole('complementary', { name: 'Dune' })
-  await waitFor(() => expect(panel).toHaveFocus())
-  await user.click(within(panel).getByRole('button', { name: 'Dismiss' }))
+  const dunePanel = await screen.findByRole('dialog', { name: 'Dune' })
+  expect(panel).not.toBeInTheDocument()
 
-  await waitFor(() => expect(next).toHaveFocus())
+  // Clicking outside the popover and cards closes it.
+  await user.click(screen.getByRole('main'))
+  await waitFor(() => expect(dunePanel).not.toBeInTheDocument())
 })
 
 test.each(['drawer', 'sheet'] as const)(
@@ -313,6 +315,12 @@ test.each(['drawer', 'sheet'] as const)(
     await user.click(watch)
 
     const dialog = await screen.findByRole('dialog', { name: 'Trailer: Arrival' })
+    if (mode === 'drawer') {
+      const popover = panel.closest<HTMLElement>('[data-placement]')
+      expect(popover).not.toBeNull()
+      // React Aria's useOverlayPosition defaults to inline zIndex: 100000, which would paint above ModalDialog (z-40).
+      expect(Number(popover!.style.zIndex)).toBeLessThan(40)
+    }
     expect(document.querySelectorAll('iframe')).toHaveLength(0)
     expect(dialog).toHaveTextContent('youtube-nocookie.com')
     expect(within(dialog).getByRole('link', { name: 'Open on YouTube' })).toHaveAttribute(

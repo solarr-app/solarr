@@ -567,47 +567,6 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(landing))
 })
 
-test('the way back from a result shows the search it came from', async () => {
-  const state = host(requester)
-  const dune = {
-    abridged: null,
-    authors: [],
-    has_poster: false,
-    holding: null,
-    kind: 'movie',
-    namespace: 'tmdb',
-    narrators: [],
-    original_title: 'Dune',
-    overview: '',
-    title: 'Dune',
-    value: '1',
-    year: 2021,
-  }
-  state.answer = (path) => {
-    if (path === '/api/v1/requests/remaining') {
-      return Response.json([{ kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }])
-    }
-    if (path === '/api/v1/requests/search') return Response.json([dune])
-    if (path.startsWith('/api/v1/requests/titles/')) return new Response(null, { status: 404 })
-    return Response.json([])
-  }
-  // Beside the results, not over them: a dialog's focus hangs React here, where
-  // the whole document is rendered inside its own body.
-  setMedia({ [wideLayoutQuery]: true })
-  const router = open('/requests?kind=movie&query=dune&feed=popular&hideAvailable=true')
-  await userEvent.click(await screen.findByRole('button', { name: /^Dune/ }))
-  await userEvent.click(await screen.findByRole('link', { name: 'Full page & release dates' }))
-  await userEvent.click(await screen.findByRole('link', { name: 'Back to results' }))
-
-  expect(await screen.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
-  expect(router.state.location.search).toEqual({
-    feed: 'popular',
-    hideAvailable: true,
-    kind: 'movie',
-    query: 'dune',
-  })
-})
-
 test('while requests are off, an admin finds /requests not found and turning them on reveals it without a reload', async () => {
   const state = host({ ...admin, requestsEnabled: false, showsRequests: false })
   setMedia({ [wideLayoutQuery]: true })

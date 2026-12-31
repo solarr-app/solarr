@@ -29,7 +29,7 @@ export function DiscoverySpotlight({
 }: Readonly<{
   hideAvailable: boolean
   kinds: readonly string[]
-  onSelect: (candidate: RequestCandidate) => void
+  onSelect: (candidate: RequestCandidate, anchor?: HTMLElement | null) => void
   scope?: string
 }>) {
   const t = useTranslate()
@@ -89,7 +89,12 @@ export function DiscoverySpotlight({
             )}
           </div>
           <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-            <Button onPress={() => onSelect(candidate)} variant="primary">
+            <Button
+              onPress={(event) =>
+                onSelect(candidate, event.target instanceof HTMLElement ? event.target : null)
+              }
+              variant="primary"
+            >
               {t('requests.spotlight.details')}
             </Button>
             {titles.length < 2 ? null : (

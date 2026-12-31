@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useParams } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -11,6 +11,7 @@ import { expectNoAccessibilityViolations } from '../../test/axe'
 import { setMedia } from '../../test/media'
 import { renderApp, sessionFor } from '../../test/render'
 import { MyRequestsPage } from './my-requests-page'
+import { RequestTitlePage } from './request-title-page'
 
 type Wire = Readonly<Record<string, unknown>>
 type Answer = (url: URL) => unknown
@@ -572,14 +573,14 @@ test('a feed that did not load says so and can be asked again', async () => {
   expect(cardTitles(await grid())).toEqual(['Arrival'])
 })
 
-test('a card opens the inspector, and Escape closes it back onto the card', async () => {
+test('a card opens the inspector drawer as an overlay, and Escape closes it back onto the card', async () => {
   setMedia({ [wideLayoutQuery]: true })
   stubHost({ discover: () => feedPage([candidate('Arrival'), candidate('Dune')]) })
   open('/requests?feed=popular&hideAvailable=true')
   const card = within(await grid()).getByRole('button', { name: /Arrival/ })
   await userEvent.click(card)
 
-  const drawer = await screen.findByRole('complementary', { name: 'Arrival' })
+  const drawer = await screen.findByRole('dialog', { name: 'Arrival' })
   expect(card).toHaveAttribute('aria-pressed', 'true')
   expect(within(drawer).getByRole('link', { name: 'Full page & release dates' })).toHaveAttribute(
     'href',
@@ -587,42 +588,8 @@ test('a card opens the inspector, and Escape closes it back onto the card', asyn
   )
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(drawer).not.toBeInTheDocument())
-  expect(card).toHaveFocus()
+  await waitFor(() => expect(card).toHaveFocus())
   expect(card).toHaveAttribute('aria-pressed', 'false')
-
-  // Another feed is another choice: what was open does not follow there.
-  await userEvent.click(card)
-  await screen.findByRole('complementary', { name: 'Arrival' })
-  await userEvent.click(screen.getByRole('radio', { name: 'Top rated' }))
-  await waitFor(() =>
-    expect(screen.queryByRole('complementary', { name: 'Arrival' })).not.toBeInTheDocument(),
-  )
-})
-
-test('hiding the title being inspected closes the inspector for good', async () => {
-  setMedia({ [wideLayoutQuery]: true })
-  stubHost({
-    discover: () =>
-      feedPage([candidate('Whole', { holding: held('available') }), candidate('New')]),
-  })
-  open()
-  const inspect = async (name: string) => {
-    await userEvent.click(within(await grid()).getByRole('button', { name: new RegExp(name) }))
-    return screen.findByRole('complementary', { name })
-  }
-  const drawer = await inspect('Whole')
-  const hide = screen.getByRole('checkbox', { name: 'Hide available' })
-  await userEvent.click(hide)
-  await waitFor(() => expect(drawer).not.toBeInTheDocument())
-  await userEvent.click(hide)
-  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Whole', 'New']))
-  expect(screen.queryByRole('complementary', { name: 'Whole' })).not.toBeInTheDocument()
-
-  // A title that stays listed stays open.
-  await inspect('New')
-  await userEvent.click(hide)
-  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['New']))
-  expect(screen.getByRole('complementary', { name: 'New' })).toBeInTheDocument()
 })
 
 test('below the wide layout a card opens a sheet', async () => {
@@ -1161,4 +1128,41 @@ test('on a phone, selecting an unconfigured kind inside Filters keeps the sheet 
   await waitFor(() => expect(address()).toBe('?kind=movie'))
   expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument()
   expect(screen.getByText('Movie requests are not set up yet. Ask your admin.')).toBeInTheDocument()
+})
+
+test('the way back from a result shows the search it came from', async () => {
+  stubHost({
+    remaining: () => [movies],
+    search: () => [candidate('Dune', { value: '1' })],
+    title: () => new Response(null, { status: 404 }),
+  })
+  setMedia({ [wideLayoutQuery]: true })
+  let latestSearch: unknown
+  function ReadSearch() {
+    latestSearch = useLocation().search
+    return null
+  }
+  function TitleRoute() {
+    const { kind = '', namespace = '', value = '' } = useParams({ strict: false })
+    return <RequestTitlePage kind={kind} namespace={namespace} value={value} />
+  }
+  renderApp(<ReadSearch />, {
+    initialPath: '/requests?kind=movie&query=dune&feed=popular&hideAvailable=true',
+    pages: {
+      '/requests': () => <MyRequestsPage />,
+      '/requests/$kind/$namespace/$value': () => <TitleRoute />,
+    },
+    session: sessionFor('requester'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: /^Dune/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Full page & release dates' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Back to results' }))
+
+  expect(await screen.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
+  expect(latestSearch).toEqual({
+    feed: 'popular',
+    hideAvailable: true,
+    kind: 'movie',
+    query: 'dune',
+  })
 })

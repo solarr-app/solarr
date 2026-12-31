@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Dialog, Popover } from 'react-aria-components'
 
 import { requestableBackdropUrl, requestablePosterUrl } from '../../api/artwork'
 import {
@@ -31,8 +32,10 @@ import { TitleRequestOutcome, useTitleRequest, wholeRequestLabel } from './title
 type InspectMode = 'drawer' | 'sheet'
 
 export type QuickInspectProps = {
+  /** The card or button to anchor the desktop popover beside. */
+  anchor?: HTMLElement | null | undefined
   candidate: RequestCandidate
-  /** A panel beside the feed on a wide screen, a sheet over it on others. */
+  /** A popover beside the card on a wide screen, a sheet over the feed on others. */
   mode: InspectMode
   onClose: () => void
   /** Called with the trailer's video key. */
@@ -59,65 +62,99 @@ export function QuickInspect({ mode, ...props }: Readonly<QuickInspectProps>) {
   )
 }
 
+const popoverClass = [
+  'z-30 flex max-h-[min(36rem,calc(100dvh-var(--shell-bar-h,3.5rem)-2rem))] w-80',
+  'max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border',
+  'bg-surface-overlay shadow-overlay outline-hidden xl:w-96',
+  'transition-[opacity,transform] ease-standard duration-[var(--solarr-duration-fast)]',
+  'data-entering:scale-95 data-entering:opacity-0 data-exiting:scale-95 data-exiting:opacity-0',
+].join(' ')
+
 /**
- * The panel beside the feed. It is not modal: the feed stays in reach, so Escape
- * is heard from the whole page, unless a layer above has already taken it.
+ * Non-modal popover anchored beside the clicked card on desktop: zero layout
+ * shift, keeps the page scrollable, flips automatically near viewport edges,
+ * and closes on outside click or Escape.
  */
 function InspectDrawer(props: Readonly<Omit<QuickInspectProps, 'mode'>>) {
   const t = useTranslate()
   const headingId = useId()
-  const panel = useRef<HTMLElement>(null)
-  const { candidate, onClose } = props
+  const { anchor, candidate, onClose } = props
+  const fallbackAnchor = useRef<HTMLElement | null>(null)
+  if (
+    anchor === undefined &&
+    fallbackAnchor.current === null &&
+    document.activeElement instanceof HTMLElement
+  ) {
+    fallbackAnchor.current = document.activeElement
+  }
+  const triggerRef = useRef<HTMLElement | null>(anchor ?? fallbackAnchor.current)
+  triggerRef.current = anchor ?? fallbackAnchor.current
+  const popoverRef = useRef<HTMLDivElement>(null)
 
+  const closesOn = useCallback((element: Element) => {
+    // Interactions inside another dialog (such as TrailerModal) must not close this popover.
+    if (element.closest('[role="dialog"]') !== null) return false
+    // The trigger card toggles on its own press; another card switches directly to that title.
+    if (triggerRef.current?.contains(element) ?? false) return false
+    if (element.closest('[data-discovery-card]') !== null) return false
+    return true
+  }, [])
+
+  // Non-modal Popover closes on focus blur, which does not fire when clicking
+  // non-focusable whitespace; handle outside pointerdown directly too.
   useEffect(() => {
-    const element = panel.current
-    const opener = document.activeElement
-    element?.focus({ preventScroll: true })
-    return () => {
-      // Focus the reader has since taken elsewhere stays there.
-      const active = document.activeElement
-      const lost = active === null || active === document.body || element?.contains(active)
-      if (lost && opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (popoverRef.current?.contains(target)) return
+      if (!closesOn(target)) return
+      onClose()
     }
-  }, [])
-
-  const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) onClose()
-  })
-  useEffect(() => {
-    const listen = (event: KeyboardEvent) => closeOnEscape(event)
-    document.addEventListener('keydown', listen)
-    return () => document.removeEventListener('keydown', listen)
-  }, [])
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [closesOn, onClose])
 
   return (
-    <aside
-      aria-labelledby={headingId}
-      className="sticky top-[calc(var(--shell-bar-h,3.5rem)+1rem)] max-h-[calc(100dvh-var(--shell-bar-h,3.5rem)-2rem)] w-72 max-w-full shrink-0 self-start overflow-y-auto xl:w-80 rounded-lg border border-border bg-surface-raised outline-none"
-      ref={panel}
-      tabIndex={-1}
+    <Popover
+      className={popoverClass}
+      containerPadding={16}
+      isNonModal
+      isOpen
+      offset={12}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      placement="end top"
+      ref={popoverRef}
+      shouldCloseOnInteractOutside={closesOn}
+      shouldFlip
+      // Override React Aria's inline zIndex: 100000 so ModalDialog (z-40, e.g. TrailerModal) stacks above it.
+      style={{ zIndex: 30 }}
+      triggerRef={triggerRef}
     >
-      {/* Over the art, and still in reach once that has scrolled away. */}
-      <div className="sticky top-0 z-10 h-0">
-        <Button
-          aria-label={t('action.dismiss')}
-          className="absolute end-2 top-2"
-          onPress={onClose}
-          shape="icon"
-        >
-          <Icon name="close" />
-        </Button>
-      </div>
-      <InspectContent
-        heading={
-          <h2 className="text-heading text-fg" id={headingId}>
-            {candidate.title}
-          </h2>
-        }
-        mode="drawer"
-        {...props}
-      />
-    </aside>
+      <Dialog aria-labelledby={headingId} className="min-h-0 flex-1 overflow-y-auto outline-hidden">
+        {/* Over the art, and still in reach once that has scrolled away. */}
+        <div className="sticky top-0 z-10 h-0">
+          <Button
+            aria-label={t('action.dismiss')}
+            className="absolute end-2 top-2"
+            onPress={onClose}
+            shape="icon"
+          >
+            <Icon name="close" />
+          </Button>
+        </div>
+        <InspectContent
+          heading={
+            <h2 className="text-heading text-fg" id={headingId}>
+              {candidate.title}
+            </h2>
+          }
+          mode="drawer"
+          {...props}
+        />
+      </Dialog>
+    </Popover>
   )
 }
 
