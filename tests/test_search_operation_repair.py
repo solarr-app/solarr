@@ -11,7 +11,6 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from threading import Event
-from time import monotonic, sleep
 from typing import cast
 
 import pytest
@@ -28,7 +27,7 @@ from solarr.storage.jobs import JobStore
 from solarr.storage.search_operations import SearchOperationStore
 from solarr.system.jobs import JobService, JobState
 
-from .conftest import allow_writes, refuse_writes
+from .conftest import allow_writes, refuse_writes, wait_for
 
 
 @pytest.fixture
@@ -289,13 +288,6 @@ def test_a_job_whose_progress_cannot_be_written_says_so(
     assert f"job {job.id} could not record its progress" in caplog.text
 
 
-def _wait_for(reached: Callable[[], bool]) -> None:
-    deadline = monotonic() + 30
-    while not reached():
-        assert monotonic() < deadline, "timed out"
-        sleep(0.01)
-
-
 @pytest.mark.parametrize(
     ("error", "outcome"),
     [(None, "started"), (RuntimeError("client refused it"), "failed")],
@@ -320,7 +312,7 @@ def test_a_search_outcome_the_database_refuses_is_recorded_once_it_can_be(
         assert grabs.entered.wait(30)
         refuse_writes(database, "search_reservations", "disk full", events=("DELETE",))
         grabs.release.set()
-        _wait_for(lambda: "could not record its progress; retrying" in caplog.text)
+        wait_for(lambda: "could not record its progress; retrying" in caplog.text)
         # Still running to a reader, not ended without an outcome.
         held = store.get(operation.id)
         assert (held.state, held.outcome) == (JobState.RUNNING, "pending")
@@ -349,9 +341,9 @@ def test_the_watchdog_outlives_a_write_the_database_refuses(
             store, jobs, cast(AcquisitionService, _Grabs()), watch_retry=0.02
         ),
     ):
-        _wait_for(lambda: "search deadlines could not be checked" in caplog.text)
+        wait_for(lambda: "search deadlines could not be checked" in caplog.text)
         allow_writes(database, "search_reservations")
-        _wait_for(lambda: store.get(overdue.id).outcome != "pending")
+        wait_for(lambda: store.get(overdue.id).outcome != "pending")
 
     assert store.get(overdue.id).outcome == "timeout"
 
@@ -372,7 +364,7 @@ def test_a_job_records_its_progress_once_the_database_accepts_it(
     with JobService(JobStore(engine), WriteCoordinator()) as service:
         job = service.submit("probe", {}, operation)
         assert job.id is not None
-        _wait_for(lambda: "could not record its progress; retrying" in caplog.text)
+        wait_for(lambda: "could not record its progress; retrying" in caplog.text)
         allow_writes(database, "jobs")
         ended = service.poll(job.id, timeout=10)
 

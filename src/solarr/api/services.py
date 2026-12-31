@@ -771,11 +771,10 @@ def build_services(
     resources.notification_subscription = events.subscribe(ImportCompleted, dispatch_notification)
 
     def changed_folder(target: LibraryTarget) -> tuple[str, str] | None:
-        found = details.get(target)
         # A kind that is off says nothing, as in its notifications.
-        if found is None or not found.path or not media_types.enabled(target.owner):
+        if not media_types.enabled(target.owner) or not (path := path_for(target)):
             return None
-        return media_types.get(target.owner).external_kind, found.path
+        return media_types.get(target.owner).external_kind, path
 
     resources.media_server_updates = MediaServerUpdates(media_servers, changed_folder)
     resources.media_server_updates.subscribe(events)

@@ -2,12 +2,12 @@
 
 from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
-    ConfigChoice,
     ConfigField,
     MediaServerDefinition,
     PluginManifest,
 )
 
+from ._activity import update_library_field
 from ._jellyfin import JellyfinMediaServer
 
 definition = MediaServerDefinition(
@@ -31,14 +31,9 @@ definition = MediaServerDefinition(
                 label="API key",
                 help="Create one in Jellyfin under Dashboard → API Keys.",
             ),
-            ConfigField(
-                "update_library",
-                False,
-                label="Update library",
-                help="Tell Jellyfin which folder to read again when Solarr imports, renames or "
-                "deletes a file.",
-                choices=(ConfigChoice("no", "Off"), ConfigChoice("yes", "After each change")),
-                default="no",
+            update_library_field(
+                "Tell Jellyfin which folder to read again when Solarr imports, renames or "
+                "deletes a file."
             ),
             ConfigField(
                 "map_from",

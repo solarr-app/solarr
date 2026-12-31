@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import cast
 
+from solarr_plugin_api import ConfigChoice, ConfigField
+
 REQUEST_TIMEOUT = 10.0
 # A scan's budget grows with the pages it must fetch, from a base for the first
 # requests up to a hard ceiling (ADR-0053 bounds total elapsed time, not a
@@ -29,12 +31,19 @@ def text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def update_library_field(help_text: str) -> ConfigField:
+    return ConfigField(
+        "update_library",
+        False,
+        label="Update library",
+        help=help_text,
+        choices=(ConfigChoice("no", "Off"), ConfigChoice("yes", "After each change")),
+        default="no",
+    )
+
+
 def updates_enabled(configuration: Mapping[str, str]) -> bool:
     choice = configuration.get("update_library", "no")
     if choice not in ("yes", "no"):
         raise ValueError("update library must be yes or no")
     return choice == "yes"
-
-
-def is_within(path: str, folder: str) -> bool:
-    return path == folder or path.startswith(f"{folder}/")

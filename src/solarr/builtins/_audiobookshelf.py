@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.client import HTTPResponse
+from pathlib import PurePosixPath
 from time import monotonic
 from typing import cast
 from urllib.parse import quote, urlencode, urlsplit
@@ -34,7 +35,7 @@ from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
 from ._activity import SCAN_BASE_TIMEOUT as _SCAN_BASE_TIMEOUT
 from ._activity import SCAN_PAGE_ALLOWANCE as _SCAN_PAGE_ALLOWANCE
 from ._activity import SCAN_TIMEOUT_LIMIT as _SCAN_TIMEOUT_LIMIT
-from ._activity import JsonObject, is_within, json_object, text, updates_enabled
+from ._activity import JsonObject, json_object, text, updates_enabled
 from ._http import (
     credential_urlopen_no_redirect,
     deadline_budget,
@@ -140,7 +141,7 @@ class AudiobookshelfMediaServer:
                 holding = {
                     key
                     for key, roots in folders.items()
-                    if any(is_within(path, root) for root in roots)
+                    if any(PurePosixPath(path).is_relative_to(root) for root in roots)
                 }
                 # Audiobookshelf may see the library under another path than Solarr.
                 wanted |= holding or set(folders)
@@ -172,7 +173,7 @@ class AudiobookshelfMediaServer:
             if text(library.get("mediaType")) == "book":
                 folders = [json_object(row) for row in _rows(library, "folders")]
                 paths = [text(folder.get("fullPath")) for folder in folders if folder is not None]
-                result[key] = [path.rstrip("/") for path in paths if path.rstrip("/")]
+                result[key] = [path for path in paths if path]
         return result
 
     def _libraries(self) -> dict[str, JsonObject]:

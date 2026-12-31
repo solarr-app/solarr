@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
@@ -32,11 +31,10 @@ from solarr_plugin_api import (
     MediaServerDefinition,
 )
 
-from .conftest import QuietHandler, serve
+from .conftest import QuietHandler, serve, wait_for
 from .test_audiobook_import import (  # noqa: F401 -- the lower-case names are fixtures
     HEADERS,
     Book,
-    Transfer,
     _restarted,
     book,
     dispatched,
@@ -44,7 +42,6 @@ from .test_audiobook_import import (  # noqa: F401 -- the lower-case names are f
     probe,
     transfer,
 )
-from .test_daily_actions import channel, client  # noqa: F401 -- fixtures
 
 _KEY = "controlled-secret"
 _fast = partial(MediaServerUpdates, quiet=0.05, longest=0.3, retry=0.05)
@@ -233,13 +230,6 @@ def _folder(target: LibraryTarget) -> tuple[str, str] | None:
     return None if target.key == "gone" else (target.owner, f"/data/{target.key}")
 
 
-def _until(met: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + 5
-    while not met():
-        assert time.monotonic() < deadline
-        time.sleep(0.005)
-
-
 def test_changes_close_together_are_one_update_for_the_servers_of_their_kind() -> None:
     servers = _Servers({"films": "movie", "books": "audiobook"})
     events = EventBus()
@@ -249,7 +239,7 @@ def test_changes_close_together_are_one_update_for_the_servers_of_their_kind() -
         events.publish(ItemFileChanged(LibraryTarget("movie", key), "item"))
     assert servers.calls == []
 
-    _until(lambda: bool(servers.calls))
+    wait_for(lambda: bool(servers.calls))
     updates.shutdown()
     events.publish(ItemFileChanged(LibraryTarget("movie", "late"), "item"))
 
@@ -261,7 +251,7 @@ def test_a_steady_stream_of_changes_does_not_hold_an_update_back() -> None:
     updates = MediaServerUpdates(servers, _folder, quiet=30, longest=0.05)
     updates.submit(LibraryTarget("movie", "a"))
 
-    _until(lambda: bool(servers.calls))
+    wait_for(lambda: bool(servers.calls))
     updates.shutdown()
 
 
@@ -270,7 +260,7 @@ def test_a_busy_or_failing_server_is_asked_again(caplog: pytest.LogCaptureFixtur
     updates = _fast(servers, _folder)
     updates.submit(LibraryTarget("movie", "a"))
 
-    _until(lambda: len(servers.calls) == 3)
+    wait_for(lambda: len(servers.calls) == 3)
     updates.shutdown()
 
     assert servers.calls == [("films", ("/data/a",))] * 3
@@ -282,7 +272,7 @@ def test_a_server_that_never_answers_is_given_up_on(caplog: pytest.LogCaptureFix
     updates = _fast(servers, _folder, attempts=2)
     with caplog.at_level(logging.WARNING):
         updates.submit(LibraryTarget("movie", "a"))
-        _until(lambda: "was not updated for 1 changed title" in caplog.text)
+        wait_for(lambda: "was not updated for 1 changed title" in caplog.text)
         updates.shutdown()
 
     assert len(servers.calls) == 2
@@ -302,7 +292,7 @@ def test_stopping_asks_a_waiting_server_once_more() -> None:
     servers = _Servers({"films": "movie"}, [False])
     updates = _fast(servers, _folder, retry=60)
     updates.submit(LibraryTarget("movie", "a"))
-    _until(lambda: bool(servers.calls))
+    wait_for(lambda: bool(servers.calls))
     updates.submit(LibraryTarget("movie", "b"))
 
     updates.shutdown()

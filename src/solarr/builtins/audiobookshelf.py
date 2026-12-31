@@ -2,12 +2,12 @@
 
 from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
-    ConfigChoice,
     ConfigField,
     MediaServerDefinition,
     PluginManifest,
 )
 
+from ._activity import update_library_field
 from ._audiobookshelf import AudiobookshelfMediaServer
 
 definition = MediaServerDefinition(
@@ -31,14 +31,9 @@ definition = MediaServerDefinition(
                 label="API key",
                 help="An administrator's key, from Audiobookshelf under Settings → API Keys.",
             ),
-            ConfigField(
-                "update_library",
-                False,
-                label="Update library",
-                help="Have Audiobookshelf scan the library when Solarr imports, renames or "
-                "deletes a book's file.",
-                choices=(ConfigChoice("no", "Off"), ConfigChoice("yes", "After each change")),
-                default="no",
+            update_library_field(
+                "Have Audiobookshelf scan the library when Solarr imports, renames or "
+                "deletes a book's file."
             ),
         ),
         kind=MEDIA_SERVER_KIND,

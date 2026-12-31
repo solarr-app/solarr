@@ -7,6 +7,7 @@ import math
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from http.client import HTTPResponse
+from pathlib import PurePosixPath, PureWindowsPath
 from time import monotonic
 from typing import cast
 from urllib.parse import urlencode, urlsplit
@@ -29,7 +30,7 @@ from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
 from ._activity import SCAN_BASE_TIMEOUT as _SCAN_BASE_TIMEOUT
 from ._activity import SCAN_PAGE_ALLOWANCE as _SCAN_PAGE_ALLOWANCE
 from ._activity import SCAN_TIMEOUT_LIMIT as _SCAN_TIMEOUT_LIMIT
-from ._activity import JsonObject, is_within, updates_enabled
+from ._activity import JsonObject, updates_enabled
 from ._activity import json_object as _object
 from ._activity import text as _text
 from ._http import (
@@ -82,9 +83,8 @@ class JellyfinMediaServer:
         there = configuration.get("map_to", "").strip()
         if bool(here) != bool(there):
             raise ValueError("a folder mapping needs the folder in Solarr and in Jellyfin")
-        # Without its last separator "/" is empty, and still a folder to map.
-        self._mapping = (here.rstrip("/"), there.rstrip("/\\")) if here else None
-        self._separator = "\\" if "\\" in there else "/"
+        server_path = PureWindowsPath if "\\" in there else PurePosixPath
+        self._mapping = (PurePosixPath(here), server_path(there)) if here else None
 
     def probe(self) -> ProbeResult:
         try:
@@ -123,10 +123,11 @@ class JellyfinMediaServer:
         return True
 
     def _mapped(self, path: str) -> str:
-        if self._mapping is None or not is_within(path, self._mapping[0]):
+        if self._mapping is None:
             return path
         here, there = self._mapping
-        return there + path[len(here) :].replace("/", self._separator)
+        own = PurePosixPath(path)
+        return str(there / own.relative_to(here)) if own.is_relative_to(here) else path
 
     def _total(self) -> int:
         query = {

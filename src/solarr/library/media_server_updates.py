@@ -146,17 +146,19 @@ class MediaServerUpdates:
 
     def _gather(self, targets: set[LibraryTarget]) -> None:
         now = monotonic()
+        keys: dict[str, tuple[str, ...]] = {}
         for target in targets:
             try:
                 found = self._folder_of(target)
-                keys = () if found is None else self._servers.update_keys(found[0])
+                if found is None:
+                    continue
+                kind, path = found
+                if kind not in keys:
+                    keys[kind] = self._servers.update_keys(kind)
             except Exception:
                 logger.exception("the folder of a changed title could not be read")
                 continue
-            if found is None:
-                continue
-            path = found[1]
-            for key in keys:
+            for key in keys[kind]:
                 # A server that is busy keeps its wait and gets both at once.
                 update = self._updates.setdefault(key, _Update(now))
                 update.paths.add(path)
@@ -177,14 +179,13 @@ class MediaServerUpdates:
                 problem = str(error)
                 if update.attempts == 1:
                     logger.warning("%s; trying again", problem)
-            if taken:
-                del self._updates[key]
-            elif last or update.attempts >= self._attempts:
-                del self._updates[key]
+            if not (taken or last or update.attempts >= self._attempts):
+                update.due = monotonic() + self._retry
+                continue
+            del self._updates[key]
+            if not taken:
                 logger.warning(
                     "%s; its library was not updated for %d changed title(s)",
                     problem,
                     len(update.paths),
                 )
-            else:
-                update.due = monotonic() + self._retry
