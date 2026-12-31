@@ -37,6 +37,20 @@ def test_frontend_serves_the_shell_history_routes_and_immutable_assets(tmp_path:
     assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
+def test_frontend_serves_web_manifest_with_manifest_mime_type_and_no_cache(tmp_path: Path) -> None:
+    root = _frontend(tmp_path / "frontend")
+    (root / "manifest.webmanifest").write_text('{"name":"Solarr"}', encoding="utf-8")
+    app = create_app(tmp_path / "library.db", "api-secret", frontend_root=root)
+
+    with TestClient(app) as client:
+        response = client.get("/manifest.webmanifest")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/manifest+json")
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
 def test_frontend_never_turns_missing_api_or_asset_paths_into_html(tmp_path: Path) -> None:
     app = create_app(
         tmp_path / "library.db",

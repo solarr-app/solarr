@@ -120,7 +120,9 @@ class FrontendCachePolicy:
                 headers = MutableHeaders(scope=message)
                 if scope["path"].startswith("/assets/"):
                     headers["Cache-Control"] = "public, max-age=31536000, immutable"
-                elif headers.get("content-type", "").startswith("text/html"):
+                elif scope["path"].endswith(".webmanifest") or headers.get(
+                    "content-type", ""
+                ).startswith("text/html"):
                     headers["Cache-Control"] = "no-cache"
             await send(message)
 

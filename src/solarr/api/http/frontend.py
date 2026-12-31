@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -10,6 +11,9 @@ from starlette.responses import Response
 from solarr.api.http.compression import PrecompressedFiles
 from solarr.api.http.frontend_cache import FrontendCachePolicy
 from solarr.reserved_paths import everything_under
+
+# Minimal container images may omit `.webmanifest` from `/etc/mime.types`.
+mimetypes.add_type("application/manifest+json", ".webmanifest", strict=False)
 
 
 def default_frontend_root() -> Path:

@@ -91,8 +91,8 @@ test('every manifest icon and apple-touch-icon exists as a valid PNG with exact 
   })
 })
 
-test('the root document head emits manifest, apple-touch-icon, and mobile PWA meta tags', () => {
-  const head = Route.options.head?.({} as never)
+test('the root document head emits manifest, apple-touch-icon, and mobile PWA meta tags', async () => {
+  const head = await Route.options.head?.({} as never)
   expect(head?.links).toEqual(
     expect.arrayContaining([
       { href: '/manifest.webmanifest', rel: 'manifest' },
