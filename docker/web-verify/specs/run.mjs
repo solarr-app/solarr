@@ -604,9 +604,9 @@ async function sidebarPinned(page) {
  * content, at 1440, 1024 (the first wide width), 390 and 320 px.
  *
  * Per width and route: exactly one h1, inside `main`, none in the banner; no
- * sideways document scroll; a title page's banner leads back to the library.
- * Wide: the banner's search answers `/` with the sidebar folded and unfolded,
- * and Tab runs skip link, then brand. Phone: the bar is Sections, logo, then a
+ * sideways document scroll.
+ * Wide: a title page's banner leads back to the library, the banner's search answers `/` with the sidebar folded and unfolded,
+ * and Tab runs skip link, then brand. Phone: the bar is the menu icon, logo, then a
  * search icon that opens the field with the cursor in it.
  */
 async function shellLayout(page, routes) {
@@ -631,7 +631,7 @@ async function shellLayout(page, routes) {
           throw new Error(`page heading is not one h1 in the content: ${evidence}`)
         }
         if (seen.overflow > 0) throw new Error(`document scrolls sideways: ${evidence}`)
-        if (route.startsWith('/library/')) {
+        if (route.startsWith('/library/') && width >= 1024) {
           await banner.getByRole('link', { name: 'Back to the library' }).waitFor({ timeout: 5_000 })
         }
         const slug = route.replaceAll('/', '_') || '_'
@@ -3254,7 +3254,9 @@ async function activityTabs(page) {
 
   // A title's own history, on its page.
   await open(page, `${stack.solarr}/library/tv/bounded-series`)
-  const panel = page.getByRole('region', { name: 'History', exact: true })
+  // Folded until asked for: a title's history is heavy to read.
+  const panel = page.getByTestId('target-history')
+  await panel.getByRole('button', { name: /^History/ }).press('Enter')
   await panel.getByText('Nothing has happened to this title yet.', { exact: true }).waitFor()
   const spill = await overflow()
   if (spill > 0) throw new Error(`the title page overflows by ${spill}px`)

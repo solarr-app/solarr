@@ -2,12 +2,13 @@ import type { ReactNode } from 'react'
 import { Dialog, DialogTrigger, Modal, ModalOverlay } from 'react-aria-components'
 
 import { Button } from './button'
+import { Icon } from './icon'
 import { scrimClass } from './overlay'
 
 export type DrawerProps = {
   /** Accessible name of the panel. */
   label: string
-  /** Visible text of the trigger; it is also the trigger's accessible name. */
+  /** Accessible name of the trigger, which shows the sidebar's icon: a phone's bar has no room for words. */
   triggerLabel: string
   closeLabel: string
   children: (close: () => void) => ReactNode
@@ -32,8 +33,8 @@ const modalClass = [
 export function Drawer({ children, className, closeLabel, label, triggerLabel }: DrawerProps) {
   return (
     <DialogTrigger>
-      <Button className={className} variant="ghost">
-        {triggerLabel}
+      <Button aria-label={triggerLabel} className={className} shape="icon" variant="ghost">
+        <Icon className="size-5 rtl:-scale-x-100" name="sidebar" />
       </Button>
       <ModalOverlay className={overlayClass} isDismissable>
         <Modal className={modalClass}>

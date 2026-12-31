@@ -127,7 +127,7 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   the same whether the sidebar is folded or not; where there is a way back (a title
   page's "‹ Library") it comes first. Activity,
   live status and the account trail it. Below the 64rem shell breakpoint the bar is
-  the Sections menu, the logo, the way back where there is one, then a search icon,
+  the Sections menu as the sidebar's icon, the logo, then a search icon,
   activity, live status and account. The icon (or `/`) opens the field under the bar
   with the cursor in it; Escape, choosing a match or a new page puts it away, focus
   returning to the icon. `/` never fires inside an open dialog or mid-composition.
