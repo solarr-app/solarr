@@ -1,5 +1,7 @@
 """Drive a controlled Prowlarr through its application-sync operations.
 
+``CAPTURE_APPS`` names the applications recorded, ``sonarr radarr`` by default.
+
 Phase 1C.2c requires the Sonarr/Radarr indexer contract to be characterized
 from observed traffic rather than guessed (ADR-0018 gate, ADR-0020 Decision 2).
 This driver runs on the host, talks only to Prowlarr's own API, and lets
@@ -29,21 +31,49 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, NamedTuple
 
 PROWLARR = os.environ.get("PROWLARR_URL", "http://127.0.0.1:19696")
 PROWLARR_KEY = os.environ.get("PROWLARR_API_KEY", "a" * 32)
-SONARR_KEY = os.environ.get("SONARR_API_KEY", "b" * 32)
-RADARR_KEY = os.environ.get("RADARR_API_KEY", "c" * 32)
 PROWLARR_INTERNAL = os.environ.get("PROWLARR_INTERNAL_URL", "http://prowlarr:9696")
-SONARR_INTERNAL = os.environ.get("SONARR_INTERNAL_URL", "http://recorder:8989")
-RADARR_INTERNAL = os.environ.get("RADARR_INTERNAL_URL", "http://recorder:7878")
 FIXTURE_TORZNAB = os.environ.get("FIXTURE_TORZNAB_URL", "http://fixture:9080")
 FIXTURE_NEWZNAB = os.environ.get("FIXTURE_NEWZNAB_URL", "http://newznab:9081")
 FIXTURE_KEY = os.environ.get("FIXTURE_API_KEY", "fixture-key")
 JOURNAL = os.environ.get("RECORDER_JOURNAL", "docker/capture/runtime/out/traffic.jsonl")
 OUT_DIR = os.environ.get("CAPTURE_OUT", "tests/fixtures/prowlarr_sync")
 UNREACHABLE_PROWLARR = "http://prowlarr.invalid:9696"
+
+
+class Application(NamedTuple):
+    implementation: str
+    base_url: str
+    api_key: str
+    host_port: int
+    api: str = "v3"
+
+
+KNOWN = {
+    "sonarr": Application(
+        "Sonarr",
+        os.environ.get("SONARR_INTERNAL_URL", "http://recorder:8989"),
+        os.environ.get("SONARR_API_KEY", "b" * 32),
+        18989,
+    ),
+    "radarr": Application(
+        "Radarr",
+        os.environ.get("RADARR_INTERNAL_URL", "http://recorder:7878"),
+        os.environ.get("RADARR_API_KEY", "c" * 32),
+        17878,
+    ),
+    "readarr": Application(
+        "Readarr",
+        os.environ.get("READARR_INTERNAL_URL", "http://recorder:8787"),
+        os.environ.get("READARR_API_KEY", "d" * 32),
+        18787,
+        "v1",
+    ),
+}
+APPS = {name: KNOWN[name] for name in os.environ.get("CAPTURE_APPS", "sonarr radarr").split()}
 
 
 class ProwlarrError(RuntimeError):
@@ -83,17 +113,16 @@ def set_field(entry: dict[str, Any], name: str, value: object) -> None:
     raise ProwlarrError(f"no field {name} in {entry.get('implementation')}")
 
 
-def application_payload(
-    implementation: str, base_url: str, api_key: str, prowlarr_url: str
-) -> dict[str, Any]:
+def application_payload(application: Application, prowlarr_url: str) -> dict[str, Any]:
+    implementation = application.implementation
     schema = schema_entry(call("GET", "/api/v1/applications/schema"), implementation)
     payload = dict(schema)
     payload["name"] = f"capture-{implementation.lower()}"
     payload["syncLevel"] = "fullSync"
     payload["fields"] = [dict(field) for field in schema["fields"]]
     set_field(payload, "prowlarrUrl", prowlarr_url)
-    set_field(payload, "baseUrl", base_url)
-    set_field(payload, "apiKey", api_key)
+    set_field(payload, "baseUrl", application.base_url)
+    set_field(payload, "apiKey", application.api_key)
     return payload
 
 
@@ -161,9 +190,11 @@ def scenario(name: str, exchanges: list[dict[str, Any]]) -> dict[str, Any]:
     return {"scenario": name, "surfaces": surfaces, "exchanges": exchanges}
 
 
-def version_of(api_key: str, port: int) -> str:
-    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/v3/system/status")
-    request.add_header("X-Api-Key", api_key)
+def version_of(application: Application) -> str:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{application.host_port}/api/{application.api}/system/status"
+    )
+    request.add_header("X-Api-Key", application.api_key)
     with urllib.request.urlopen(request, timeout=30) as response:
         payload = json.loads(response.read())
     return str(payload["version"])
@@ -181,15 +212,12 @@ def main() -> int:
 
     print("step 1: application test (no persistence)", flush=True)
     marker = journal_length()
-    for implementation, base_url, api_key in (
-        ("Sonarr", SONARR_INTERNAL, SONARR_KEY),
-        ("Radarr", RADARR_INTERNAL, RADARR_KEY),
-    ):
-        payload = application_payload(implementation, base_url, api_key, PROWLARR_INTERNAL)
+    for application in APPS.values():
+        payload = application_payload(application, PROWLARR_INTERNAL)
         _ = call("POST", "/api/v1/applications/test", payload)
     scenarios.append(scenario("applications_test", settle(marker)))
 
-    print("step 2: add indexers, then add both applications (fullSync)", flush=True)
+    print("step 2: add indexers, then add the applications (fullSync)", flush=True)
     torznab = call(
         "POST",
         "/api/v1/indexer",
@@ -208,12 +236,9 @@ def main() -> int:
         call(
             "POST",
             "/api/v1/applications",
-            application_payload(implementation, base_url, api_key, PROWLARR_INTERNAL),
+            application_payload(application, PROWLARR_INTERNAL),
         )
-        for implementation, base_url, api_key in (
-            ("Sonarr", SONARR_INTERNAL, SONARR_KEY),
-            ("Radarr", RADARR_INTERNAL, RADARR_KEY),
-        )
+        for application in APPS.values()
     ]
     scenarios.append(scenario("sync_create", settle(marker)))
 
@@ -238,14 +263,14 @@ def main() -> int:
 
     print("step 6: force-save retry via an unvalidatable Prowlarr URL", flush=True)
     marker = journal_length()
-    sonarr_application = applications[0]
-    for field in sonarr_application["fields"]:
+    unvalidatable = applications[0]
+    for field in unvalidatable["fields"]:
         if field["name"] == "prowlarrUrl":
             field["value"] = UNREACHABLE_PROWLARR
     _ = call(
         "PUT",
-        f"/api/v1/applications/{sonarr_application['id']}",
-        sonarr_application,
+        f"/api/v1/applications/{unvalidatable['id']}",
+        unvalidatable,
         params="forceSave=true",
     )
     run_sync()
@@ -259,8 +284,7 @@ def main() -> int:
     manifest = {
         "captured_against": {
             "prowlarr": status["version"],
-            "sonarr": version_of(SONARR_KEY, 18989),
-            "radarr": version_of(RADARR_KEY, 17878),
+            **{name: version_of(application) for name, application in APPS.items()},
         },
         "scenarios": [
             {

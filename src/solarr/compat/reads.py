@@ -31,7 +31,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from .kernel import EMULATED_VERSIONS, SURFACES, Authenticate, answer, guarded
+from .kernel import EMULATED_VERSIONS, SURFACES, Authenticate, answer, api_root, guarded
+from .vocabulary import ANSWERED_SURFACES
 
 # What each surface reports about the build it emulates. These are upstream's
 # own facts, in the same spirit as `kernel.EMULATED_VERSIONS`: a tool that
@@ -62,6 +63,19 @@ EMULATED_BUILD: dict[str, dict[str, object]] = {
         "runtimeName": "netcore",
         "runtimeVersion": "8.0.27",
         "packageAuthor": "[linuxserver.io](https://linuxserver.io)",
+        "packageUpdateMechanism": "docker",
+    },
+    "readarr": {
+        "appName": "Readarr",
+        "instanceName": "Readarr",
+        "version": EMULATED_VERSIONS["readarr"],
+        "buildTime": "2025-06-10T10:34:36Z",
+        "branch": "develop",
+        "migrationVersion": 158,
+        "packageVersion": f"{EMULATED_VERSIONS['readarr']}-ls157",
+        "runtimeName": "netcore",
+        "runtimeVersion": "6.0.35",
+        "packageAuthor": "[linuxserver.io](https://www.linuxserver.io/)",
         "packageUpdateMechanism": "docker",
     },
 }
@@ -111,27 +125,35 @@ def status_payload(surface: str, app_data: Path, started: datetime) -> dict[str,
 
 
 def routes(app_data: Path, started: datetime, authenticate: Authenticate) -> list[Route]:
-    """The connection reads, on both surfaces."""
+    """The connection reads: the status everywhere, the rest on the full surfaces."""
 
-    built: list[Route] = []
+    built = [
+        _status_route(surface, app_data, started, authenticate) for surface in ANSWERED_SURFACES
+    ]
     for surface in SURFACES:
-        built.extend(_surface_routes(surface, app_data, started, authenticate))
+        built.extend(_surface_routes(surface, authenticate))
     return built
 
 
-def _surface_routes(
+def _status_route(
     surface: str, app_data: Path, started: datetime, authenticate: Authenticate
-) -> list[Route]:
+) -> Route:
     async def status(_request: Request) -> Response:
         return answer(surface, status_payload(surface, app_data, started))
 
+    return Route(
+        f"{api_root(surface)}/system/status", guarded(authenticate, status), methods=["GET"]
+    )
+
+
+def _surface_routes(surface: str, authenticate: Authenticate) -> list[Route]:
     async def empty(_request: Request) -> Response:
         return answer(surface, [])
 
     async def language_profiles(_request: Request) -> Response:
         return answer(surface, DEPRECATED_LANGUAGE_PROFILE)
 
-    prefix = f"/{surface}/api/v3"
+    prefix = api_root(surface)
     # What is left here is what nothing has content for yet. `rootfolder` moved
     # to `library_reads.py` with slice 2.3's root folder record, and
     # `qualitydefinition` and `qualityprofile` moved to `definitions.py` and
@@ -140,11 +162,8 @@ def _surface_routes(
     # because the first matching route answers.
     collections = ("health",)
     built = [
-        Route(f"{prefix}/system/status", guarded(authenticate, status), methods=["GET"]),
-        *(
-            Route(f"{prefix}/{name}", guarded(authenticate, empty), methods=["GET"])
-            for name in collections
-        ),
+        Route(f"{prefix}/{name}", guarded(authenticate, empty), methods=["GET"])
+        for name in collections
     ]
     if surface == "sonarr":
         built.append(

@@ -167,3 +167,17 @@ deliberate divergences.
 - Remote ids are assigned by us and are the only correlation Prowlarr keeps.
   Nothing in the traffic ties the Sonarr resource to the Radarr resource, which
   matches ADR-0018 Decision 5's refusal to merge them by name.
+
+## Readarr
+
+Recorded on 2026-12-31 for [ADR-0100](adr/0100-readarr-indexer-sync.md) with the same
+harness, `docker/capture/run-capture.sh readarr`: Prowlarr 2.5.2.5491 against Readarr
+0.4.18.2805, its last build. The fixtures are in `tests/fixtures/prowlarr_sync_readarr/`.
+The operations, headers, status codes and forced retry are those above, except:
+
+- Every path is under `/api/v1`.
+- `categories` holds what the indexer supports of the application's sync categories,
+  by default `3030` and `7000`-`7060`. A parent is stated beside its child: an indexer
+  with `3030` and `7020` arrives as `[7000, 3030, 7020]`.
+- Torznab has one more field, `seedCriteria.discographySeedTime`.
+- Prowlarr does not call `/system/status`. Its answer was read from the same build.

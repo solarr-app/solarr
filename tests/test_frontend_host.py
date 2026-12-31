@@ -65,7 +65,7 @@ def test_frontend_never_turns_missing_api_or_asset_paths_into_html(tmp_path: Pat
 
 
 @pytest.mark.parametrize("tail", ["x%0A", "x%0Ay", "%0A"])
-@pytest.mark.parametrize("namespace", ["/api", "/sonarr", "/radarr", "/assets"])
+@pytest.mark.parametrize("namespace", ["/api", "/sonarr", "/radarr", "/readarr", "/assets"])
 def test_a_line_break_does_not_leave_a_reserved_namespace(
     tmp_path: Path, namespace: str, tail: str
 ) -> None:

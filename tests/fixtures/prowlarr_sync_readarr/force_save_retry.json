@@ -1,0 +1,1776 @@
+{
+  "scenario": "force_save_retry",
+  "surfaces": [
+    "readarr"
+  ],
+  "exchanges": [
+    {
+      "seq": 20,
+      "surface": "readarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/indexer",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ],
+          [
+            "traceparent",
+            "00-cc6044ec7a5b637a2718ef0205efc2d2-9cbdc9809f81b423-00"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "0.4.18.2805"
+          ]
+        ],
+        "body": [
+          {
+            "enableRss": true,
+            "enableAutomaticSearch": true,
+            "enableInteractiveSearch": true,
+            "supportsRss": true,
+            "supportsSearch": true,
+            "protocol": "torrent",
+            "priority": 40,
+            "downloadClientId": 0,
+            "name": "capture-torznab-renamed (Prowlarr)",
+            "fields": [
+              {
+                "order": 0,
+                "name": "baseUrl",
+                "label": "URL",
+                "value": "http://prowlarr:9696/1/",
+                "type": "textbox",
+                "advanced": false,
+                "isFloat": false
+              },
+              {
+                "order": 1,
+                "name": "apiPath",
+                "label": "API Path",
+                "helpText": "Path to the api, usually /api",
+                "value": "/api",
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 2,
+                "name": "apiKey",
+                "label": "API Key",
+                "value": "<redacted>",
+                "type": "textbox",
+                "advanced": false,
+                "isFloat": false
+              },
+              {
+                "order": 3,
+                "name": "categories",
+                "label": "Categories",
+                "helpText": "Drop down list; at least one category must be selected.",
+                "value": [
+                  7000,
+                  3030,
+                  7020
+                ],
+                "type": "select",
+                "advanced": false,
+                "selectOptionsProviderAction": "newznabCategories",
+                "isFloat": false
+              },
+              {
+                "order": 4,
+                "name": "earlyReleaseLimit",
+                "label": "Early Download Limit",
+                "unit": "days",
+                "helpText": "Time before release date Readarr will download from this indexer, empty is no limit",
+                "type": "number",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 5,
+                "name": "additionalParameters",
+                "label": "Additional Parameters",
+                "helpText": "Additional Newznab parameters",
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 6,
+                "name": "minimumSeeders",
+                "label": "Minimum Seeders",
+                "helpText": "Minimum number of seeders required.",
+                "value": 1,
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 7,
+                "name": "seedCriteria.seedRatio",
+                "label": "Seed Ratio",
+                "helpText": "The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules",
+                "type": "number",
+                "advanced": false,
+                "isFloat": true
+              },
+              {
+                "order": 8,
+                "name": "seedCriteria.seedTime",
+                "label": "Seed Time",
+                "unit": "minutes",
+                "helpText": "The time a torrent should be seeded before stopping, empty uses the download client's default",
+                "type": "number",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 9,
+                "name": "seedCriteria.discographySeedTime",
+                "label": "Discography Seed Time",
+                "unit": "minutes",
+                "helpText": "The time a torrent should be seeded before stopping, empty is download client's default",
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 10,
+                "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+                "label": "Reject Blocklisted Torrent Hashes While Grabbing",
+                "helpText": "If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.",
+                "value": false,
+                "type": "checkbox",
+                "advanced": true,
+                "isFloat": false
+              }
+            ],
+            "implementationName": "Torznab",
+            "implementation": "Torznab",
+            "configContract": "TorznabSettings",
+            "infoLink": "https://wiki.servarr.com/readarr/supported#torznab",
+            "tags": [],
+            "id": 2
+          }
+        ]
+      }
+    },
+    {
+      "seq": 21,
+      "surface": "readarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/indexer",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "0.4.18.2805"
+          ]
+        ],
+        "body": [
+          {
+            "enableRss": true,
+            "enableAutomaticSearch": true,
+            "enableInteractiveSearch": true,
+            "supportsRss": true,
+            "supportsSearch": true,
+            "protocol": "torrent",
+            "priority": 40,
+            "downloadClientId": 0,
+            "name": "capture-torznab-renamed (Prowlarr)",
+            "fields": [
+              {
+                "order": 0,
+                "name": "baseUrl",
+                "label": "URL",
+                "value": "http://prowlarr:9696/1/",
+                "type": "textbox",
+                "advanced": false,
+                "isFloat": false
+              },
+              {
+                "order": 1,
+                "name": "apiPath",
+                "label": "API Path",
+                "helpText": "Path to the api, usually /api",
+                "value": "/api",
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 2,
+                "name": "apiKey",
+                "label": "API Key",
+                "value": "<redacted>",
+                "type": "textbox",
+                "advanced": false,
+                "isFloat": false
+              },
+              {
+                "order": 3,
+                "name": "categories",
+                "label": "Categories",
+                "helpText": "Drop down list; at least one category must be selected.",
+                "value": [
+                  7000,
+                  3030,
+                  7020
+                ],
+                "type": "select",
+                "advanced": false,
+                "selectOptionsProviderAction": "newznabCategories",
+                "isFloat": false
+              },
+              {
+                "order": 4,
+                "name": "earlyReleaseLimit",
+                "label": "Early Download Limit",
+                "unit": "days",
+                "helpText": "Time before release date Readarr will download from this indexer, empty is no limit",
+                "type": "number",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 5,
+                "name": "additionalParameters",
+                "label": "Additional Parameters",
+                "helpText": "Additional Newznab parameters",
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 6,
+                "name": "minimumSeeders",
+                "label": "Minimum Seeders",
+                "helpText": "Minimum number of seeders required.",
+                "value": 1,
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 7,
+                "name": "seedCriteria.seedRatio",
+                "label": "Seed Ratio",
+                "helpText": "The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules",
+                "type": "number",
+                "advanced": false,
+                "isFloat": true
+              },
+              {
+                "order": 8,
+                "name": "seedCriteria.seedTime",
+                "label": "Seed Time",
+                "unit": "minutes",
+                "helpText": "The time a torrent should be seeded before stopping, empty uses the download client's default",
+                "type": "number",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 9,
+                "name": "seedCriteria.discographySeedTime",
+                "label": "Discography Seed Time",
+                "unit": "minutes",
+                "helpText": "The time a torrent should be seeded before stopping, empty is download client's default",
+                "type": "textbox",
+                "advanced": true,
+                "isFloat": false
+              },
+              {
+                "order": 10,
+                "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+                "label": "Reject Blocklisted Torrent Hashes While Grabbing",
+                "helpText": "If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.",
+                "value": false,
+                "type": "checkbox",
+                "advanced": true,
+                "isFloat": false
+              }
+            ],
+            "implementationName": "Torznab",
+            "implementation": "Torznab",
+            "configContract": "TorznabSettings",
+            "infoLink": "https://wiki.servarr.com/readarr/supported#torznab",
+            "tags": [],
+            "id": 2
+          }
+        ]
+      }
+    },
+    {
+      "seq": 22,
+      "surface": "readarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/indexer/2",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ],
+          [
+            "traceparent",
+            "00-cc6044ec7a5b637a2718ef0205efc2d2-477857e82501136f-00"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "0.4.18.2805"
+          ]
+        ],
+        "body": {
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "supportsRss": true,
+          "supportsSearch": true,
+          "protocol": "torrent",
+          "priority": 40,
+          "downloadClientId": 0,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "fields": [
+            {
+              "order": 0,
+              "name": "baseUrl",
+              "label": "URL",
+              "value": "http://prowlarr:9696/1/",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 1,
+              "name": "apiPath",
+              "label": "API Path",
+              "helpText": "Path to the api, usually /api",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 2,
+              "name": "apiKey",
+              "label": "API Key",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 3,
+              "name": "categories",
+              "label": "Categories",
+              "helpText": "Drop down list; at least one category must be selected.",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false,
+              "selectOptionsProviderAction": "newznabCategories",
+              "isFloat": false
+            },
+            {
+              "order": 4,
+              "name": "earlyReleaseLimit",
+              "label": "Early Download Limit",
+              "unit": "days",
+              "helpText": "Time before release date Readarr will download from this indexer, empty is no limit",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 5,
+              "name": "additionalParameters",
+              "label": "Additional Parameters",
+              "helpText": "Additional Newznab parameters",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 6,
+              "name": "minimumSeeders",
+              "label": "Minimum Seeders",
+              "helpText": "Minimum number of seeders required.",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 7,
+              "name": "seedCriteria.seedRatio",
+              "label": "Seed Ratio",
+              "helpText": "The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules",
+              "type": "number",
+              "advanced": false,
+              "isFloat": true
+            },
+            {
+              "order": 8,
+              "name": "seedCriteria.seedTime",
+              "label": "Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty uses the download client's default",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 9,
+              "name": "seedCriteria.discographySeedTime",
+              "label": "Discography Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty is download client's default",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 10,
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "label": "Reject Blocklisted Torrent Hashes While Grabbing",
+              "helpText": "If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true,
+              "isFloat": false
+            }
+          ],
+          "implementationName": "Torznab",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "infoLink": "https://wiki.servarr.com/readarr/supported#torznab",
+          "tags": [],
+          "id": 2
+        }
+      }
+    },
+    {
+      "seq": 23,
+      "surface": "readarr",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/indexer/2",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ]
+        ],
+        "body": null
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 200,
+        "reason": "OK",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "0.4.18.2805"
+          ]
+        ],
+        "body": {
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "supportsRss": true,
+          "supportsSearch": true,
+          "protocol": "torrent",
+          "priority": 40,
+          "downloadClientId": 0,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "fields": [
+            {
+              "order": 0,
+              "name": "baseUrl",
+              "label": "URL",
+              "value": "http://prowlarr:9696/1/",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 1,
+              "name": "apiPath",
+              "label": "API Path",
+              "helpText": "Path to the api, usually /api",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 2,
+              "name": "apiKey",
+              "label": "API Key",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 3,
+              "name": "categories",
+              "label": "Categories",
+              "helpText": "Drop down list; at least one category must be selected.",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false,
+              "selectOptionsProviderAction": "newznabCategories",
+              "isFloat": false
+            },
+            {
+              "order": 4,
+              "name": "earlyReleaseLimit",
+              "label": "Early Download Limit",
+              "unit": "days",
+              "helpText": "Time before release date Readarr will download from this indexer, empty is no limit",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 5,
+              "name": "additionalParameters",
+              "label": "Additional Parameters",
+              "helpText": "Additional Newznab parameters",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 6,
+              "name": "minimumSeeders",
+              "label": "Minimum Seeders",
+              "helpText": "Minimum number of seeders required.",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 7,
+              "name": "seedCriteria.seedRatio",
+              "label": "Seed Ratio",
+              "helpText": "The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules",
+              "type": "number",
+              "advanced": false,
+              "isFloat": true
+            },
+            {
+              "order": 8,
+              "name": "seedCriteria.seedTime",
+              "label": "Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty uses the download client's default",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 9,
+              "name": "seedCriteria.discographySeedTime",
+              "label": "Discography Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty is download client's default",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 10,
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "label": "Reject Blocklisted Torrent Hashes While Grabbing",
+              "helpText": "If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true,
+              "isFloat": false
+            }
+          ],
+          "implementationName": "Torznab",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "infoLink": "https://wiki.servarr.com/readarr/supported#torznab",
+          "tags": [],
+          "id": 2
+        }
+      }
+    },
+    {
+      "seq": 24,
+      "surface": "readarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/indexer/2",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ],
+          [
+            "traceparent",
+            "00-cc6044ec7a5b637a2718ef0205efc2d2-0427129a47f851b7-00"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "Content-Length",
+            "1595"
+          ]
+        ],
+        "body": {
+          "id": 2,
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "priority": 40,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "downloadClientId": 0,
+          "tags": [],
+          "fields": [
+            {
+              "name": "baseUrl",
+              "value": "http://prowlarr.invalid:9696/1/",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "apiPath",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "apiKey",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "categories",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false
+            },
+            {
+              "name": "minimumSeeders",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.seedRatio",
+              "type": "number",
+              "advanced": false
+            },
+            {
+              "name": "seedCriteria.seedTime",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.discographySeedTime",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true
+            },
+            {
+              "name": "earlyReleaseLimit",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "additionalParameters",
+              "type": "textbox",
+              "advanced": true
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 400,
+        "reason": "Bad Request",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache,no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ]
+        ],
+        "body": [
+          {
+            "isWarning": false,
+            "propertyName": "",
+            "errorMessage": "Unable to connect to indexer, please check your DNS settings and ensure IPv6 is working or disabled. Name does not resolve (prowlarr.invalid:9696)",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 25,
+      "surface": "readarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/indexer/2",
+        "query": "",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "Content-Length",
+            "1595"
+          ]
+        ],
+        "body": {
+          "id": 2,
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "priority": 40,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "downloadClientId": 0,
+          "tags": [],
+          "fields": [
+            {
+              "name": "baseUrl",
+              "value": "http://prowlarr.invalid:9696/1/",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "apiPath",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "apiKey",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "categories",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false
+            },
+            {
+              "name": "minimumSeeders",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.seedRatio",
+              "type": "number",
+              "advanced": false
+            },
+            {
+              "name": "seedCriteria.seedTime",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.discographySeedTime",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true
+            },
+            {
+              "name": "earlyReleaseLimit",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "additionalParameters",
+              "type": "textbox",
+              "advanced": true
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 400,
+        "reason": "Bad Request",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache,no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ]
+        ],
+        "body": [
+          {
+            "isWarning": false,
+            "propertyName": "",
+            "errorMessage": "Unable to connect to indexer, please check your DNS settings and ensure IPv6 is working or disabled. Name does not resolve (prowlarr.invalid:9696)",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 26,
+      "surface": "readarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/indexer/2",
+        "query": "forceSave=true",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "Content-Length",
+            "1595"
+          ]
+        ],
+        "body": {
+          "id": 2,
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "priority": 40,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "downloadClientId": 0,
+          "tags": [],
+          "fields": [
+            {
+              "name": "baseUrl",
+              "value": "http://prowlarr.invalid:9696/1/",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "apiPath",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "apiKey",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "categories",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false
+            },
+            {
+              "name": "minimumSeeders",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.seedRatio",
+              "type": "number",
+              "advanced": false
+            },
+            {
+              "name": "seedCriteria.seedTime",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.discographySeedTime",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true
+            },
+            {
+              "name": "earlyReleaseLimit",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "additionalParameters",
+              "type": "textbox",
+              "advanced": true
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 202,
+        "reason": "Accepted",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:8787/api/v1/indexer/2"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "0.4.18.2805"
+          ]
+        ],
+        "body": {
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "supportsRss": true,
+          "supportsSearch": true,
+          "protocol": "torrent",
+          "priority": 40,
+          "downloadClientId": 0,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "fields": [
+            {
+              "order": 0,
+              "name": "baseUrl",
+              "label": "URL",
+              "value": "http://prowlarr.invalid:9696/1/",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 1,
+              "name": "apiPath",
+              "label": "API Path",
+              "helpText": "Path to the api, usually /api",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 2,
+              "name": "apiKey",
+              "label": "API Key",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 3,
+              "name": "categories",
+              "label": "Categories",
+              "helpText": "Drop down list; at least one category must be selected.",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false,
+              "selectOptionsProviderAction": "newznabCategories",
+              "isFloat": false
+            },
+            {
+              "order": 4,
+              "name": "earlyReleaseLimit",
+              "label": "Early Download Limit",
+              "unit": "days",
+              "helpText": "Time before release date Readarr will download from this indexer, empty is no limit",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 5,
+              "name": "additionalParameters",
+              "label": "Additional Parameters",
+              "helpText": "Additional Newznab parameters",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 6,
+              "name": "minimumSeeders",
+              "label": "Minimum Seeders",
+              "helpText": "Minimum number of seeders required.",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 7,
+              "name": "seedCriteria.seedRatio",
+              "label": "Seed Ratio",
+              "helpText": "The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules",
+              "type": "number",
+              "advanced": false,
+              "isFloat": true
+            },
+            {
+              "order": 8,
+              "name": "seedCriteria.seedTime",
+              "label": "Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty uses the download client's default",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 9,
+              "name": "seedCriteria.discographySeedTime",
+              "label": "Discography Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty is download client's default",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 10,
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "label": "Reject Blocklisted Torrent Hashes While Grabbing",
+              "helpText": "If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true,
+              "isFloat": false
+            }
+          ],
+          "implementationName": "Torznab",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "infoLink": "https://wiki.servarr.com/readarr/supported#torznab",
+          "tags": [],
+          "id": 2
+        }
+      }
+    },
+    {
+      "seq": 27,
+      "surface": "readarr",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/indexer/2",
+        "query": "forceSave=true",
+        "headers": [
+          [
+            "Host",
+            "recorder:8787"
+          ],
+          [
+            "User-Agent",
+            "Prowlarr/2.5.2.5491 (alpine 3.24.1)"
+          ],
+          [
+            "Connection",
+            "close"
+          ],
+          [
+            "Accept",
+            "application/json"
+          ],
+          [
+            "X-Api-Key",
+            "<redacted>"
+          ],
+          [
+            "Accept-Encoding",
+            "gzip, br"
+          ],
+          [
+            "traceparent",
+            "00-cc6044ec7a5b637a2718ef0205efc2d2-78c8ce16c1dc69c1-00"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "Content-Length",
+            "1595"
+          ]
+        ],
+        "body": {
+          "id": 2,
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "priority": 40,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "downloadClientId": 0,
+          "tags": [],
+          "fields": [
+            {
+              "name": "baseUrl",
+              "value": "http://prowlarr.invalid:9696/1/",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "apiPath",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "apiKey",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false
+            },
+            {
+              "name": "categories",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false
+            },
+            {
+              "name": "minimumSeeders",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.seedRatio",
+              "type": "number",
+              "advanced": false
+            },
+            {
+              "name": "seedCriteria.seedTime",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "seedCriteria.discographySeedTime",
+              "type": "textbox",
+              "advanced": true
+            },
+            {
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true
+            },
+            {
+              "name": "earlyReleaseLimit",
+              "type": "number",
+              "advanced": true
+            },
+            {
+              "name": "additionalParameters",
+              "type": "textbox",
+              "advanced": true
+            }
+          ]
+        }
+      },
+      "proxy": {
+        "forwardedAcceptEncoding": "identity"
+      },
+      "response": {
+        "status": 202,
+        "reason": "Accepted",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Date",
+            "Thu, 31 Dec 2026 01:39:09 GMT"
+          ],
+          [
+            "Server",
+            "Kestrel"
+          ],
+          [
+            "Cache-Control",
+            "no-cache, no-store"
+          ],
+          [
+            "Expires",
+            "-1"
+          ],
+          [
+            "Location",
+            "http://recorder:8787/api/v1/indexer/2"
+          ],
+          [
+            "Pragma",
+            "no-cache"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "X-Application-Version",
+            "0.4.18.2805"
+          ]
+        ],
+        "body": {
+          "enableRss": true,
+          "enableAutomaticSearch": true,
+          "enableInteractiveSearch": true,
+          "supportsRss": true,
+          "supportsSearch": true,
+          "protocol": "torrent",
+          "priority": 40,
+          "downloadClientId": 0,
+          "name": "capture-torznab-renamed (Prowlarr)",
+          "fields": [
+            {
+              "order": 0,
+              "name": "baseUrl",
+              "label": "URL",
+              "value": "http://prowlarr.invalid:9696/1/",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 1,
+              "name": "apiPath",
+              "label": "API Path",
+              "helpText": "Path to the api, usually /api",
+              "value": "/api",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 2,
+              "name": "apiKey",
+              "label": "API Key",
+              "value": "<redacted>",
+              "type": "textbox",
+              "advanced": false,
+              "isFloat": false
+            },
+            {
+              "order": 3,
+              "name": "categories",
+              "label": "Categories",
+              "helpText": "Drop down list; at least one category must be selected.",
+              "value": [
+                7000,
+                3030,
+                7020
+              ],
+              "type": "select",
+              "advanced": false,
+              "selectOptionsProviderAction": "newznabCategories",
+              "isFloat": false
+            },
+            {
+              "order": 4,
+              "name": "earlyReleaseLimit",
+              "label": "Early Download Limit",
+              "unit": "days",
+              "helpText": "Time before release date Readarr will download from this indexer, empty is no limit",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 5,
+              "name": "additionalParameters",
+              "label": "Additional Parameters",
+              "helpText": "Additional Newznab parameters",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 6,
+              "name": "minimumSeeders",
+              "label": "Minimum Seeders",
+              "helpText": "Minimum number of seeders required.",
+              "value": 1,
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 7,
+              "name": "seedCriteria.seedRatio",
+              "label": "Seed Ratio",
+              "helpText": "The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules",
+              "type": "number",
+              "advanced": false,
+              "isFloat": true
+            },
+            {
+              "order": 8,
+              "name": "seedCriteria.seedTime",
+              "label": "Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty uses the download client's default",
+              "type": "number",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 9,
+              "name": "seedCriteria.discographySeedTime",
+              "label": "Discography Seed Time",
+              "unit": "minutes",
+              "helpText": "The time a torrent should be seeded before stopping, empty is download client's default",
+              "type": "textbox",
+              "advanced": true,
+              "isFloat": false
+            },
+            {
+              "order": 10,
+              "name": "rejectBlocklistedTorrentHashesWhileGrabbing",
+              "label": "Reject Blocklisted Torrent Hashes While Grabbing",
+              "helpText": "If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.",
+              "value": false,
+              "type": "checkbox",
+              "advanced": true,
+              "isFloat": false
+            }
+          ],
+          "implementationName": "Torznab",
+          "implementation": "Torznab",
+          "configContract": "TorznabSettings",
+          "infoLink": "https://wiki.servarr.com/readarr/supported#torznab",
+          "tags": [],
+          "id": 2
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 # into Solarr's own compatibility surfaces.
 #
 # The 1C.2c capture characterized this contract from observed traffic against
-# real Sonarr and Radarr; this stack closes the loop by pointing the same
+# real Sonarr, Radarr and Readarr; this stack closes the loop by pointing the same
 # Prowlarr at Solarr instead, with no proxy in between.
 name: solarr-exit-prowlarr
 
@@ -14,6 +14,8 @@ services:
       - ../fixture:/fixture:ro
     environment:
       FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      # A general indexer, which every application is sent.
+      FIXTURE_CATEGORIES: "2000,5000,3030"
 
   newznab:
     image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
@@ -23,8 +25,19 @@ services:
     environment:
       FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
 
+  # An indexer with no video category: the one a Sonarr or Radarr sync skips.
+  audiobooks:
+    image: python:3.12-slim@sha256:2c941e860699f878900b0edc2403613c234d4b32eda3cc9fa7036991a2a63c4a
+    command: ["python", "/capture/newznab_fixture.py"]
+    volumes:
+      - ../capture:/capture:ro
+    environment:
+      FIXTURE_API_KEY: ${FIXTURE_API_KEY:-fixture-key}
+      NEWZNAB_HOST: audiobooks
+      FIXTURE_CATEGORIES: "3030,7020"
+
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr@sha256:1295cff29d10b486c0d8324d1559a552140a5932bf8b3d87e398654414f63f92
+    image: ${PROWLARR_IMAGE:-lscr.io/linuxserver/prowlarr@sha256:1295cff29d10b486c0d8324d1559a552140a5932bf8b3d87e398654414f63f92}
     environment:
       PUID: "1000"
       PGID: "1000"
@@ -36,6 +49,7 @@ services:
     depends_on:
       - fixture
       - newznab
+      - audiobooks
 
   solarr:
     build:

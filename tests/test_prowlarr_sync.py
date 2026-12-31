@@ -2,8 +2,9 @@
 
 The fixtures under ``tests/fixtures/prowlarr_sync/`` are real traffic between a
 real Prowlarr and a real Sonarr and Radarr (see
-``docs/prowlarr-sync-capture.md``). Every scenario is replayed here in the
-order it was recorded, against one host, and the answers are diffed against
+``docs/prowlarr-sync-capture.md``), and those under
+``tests/fixtures/prowlarr_sync_readarr/`` between it and a real Readarr. Every
+scenario is replayed here in the order it was recorded, against one host, and the answers are diffed against
 the recorded upstream answers.
 """
 
@@ -28,6 +29,7 @@ from solarr.compat import schema
 from .conftest import QuietHandler, serve
 
 FIXTURES = Path(__file__).parent / "fixtures" / "prowlarr_sync"
+READARR_FIXTURES = FIXTURES.with_name("prowlarr_sync_readarr")
 CAPTURED_PROWLARR = "http://prowlarr:9696"
 API_KEY = "compat-secret"
 HEADERS = {"X-Api-Key": API_KEY}
@@ -62,8 +64,8 @@ def reachable_indexer() -> Iterator[str]:
         yield url
 
 
-def _scenario(name: str) -> list[dict[str, Any]]:
-    document = cast(dict[str, Any], json.loads((FIXTURES / f"{name}.json").read_text()))
+def _scenario(name: str, fixtures: Path = FIXTURES) -> list[dict[str, Any]]:
+    document = cast(dict[str, Any], json.loads((fixtures / f"{name}.json").read_text()))
     return cast(list[dict[str, Any]], document["exchanges"])
 
 
@@ -121,8 +123,8 @@ def _assert_matches(exchange: Mapping[str, Any], answer: Any, server: str) -> No
 
     upstream_headers = {name.lower(): value for name, value in recorded["headers"]}
     if "location" in upstream_headers:
-        expected = cast(str, upstream_headers["location"]).split("/api/v3/")[-1]
-        assert answer.headers["Location"].endswith(f"/api/v3/{expected}"), label
+        expected = cast(str, upstream_headers["location"]).partition("/api/")[2]
+        assert answer.headers["Location"].endswith(f"/{exchange['surface']}/api/{expected}"), label
     # Header-for-header, including the ones upstream omits on a given status.
     for name in (
         "X-Application-Version",
@@ -599,9 +601,10 @@ def test_a_sync_update_tests_the_connection_with_the_kept_timeout(tmp_path: Path
 
 
 def test_indexer_schema_asset_still_equals_the_capture() -> None:
-    captured = cast(object, json.loads((FIXTURES / "applications_test.json").read_text()))
-
-    expected = trim(captured)
+    expected = trim(
+        cast(object, json.loads((fixtures / "applications_test.json").read_text()))
+        for fixtures in (FIXTURES, READARR_FIXTURES)
+    )
 
     assert {surface: list(schema.entries(surface)) for surface in schema.surfaces()} == expected
-    assert set(schema.surfaces()) == {"radarr", "sonarr"}
+    assert set(schema.surfaces()) == {"radarr", "readarr", "sonarr"}

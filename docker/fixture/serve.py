@@ -53,7 +53,10 @@ RELEASE_SIZE = int(os.environ.get("FIXTURE_RELEASE_SIZE", str(PAYLOAD_SIZE)))
 PUB_DATE = "Mon, 03 Feb 2025 12:00:00 +0000"
 # 2000/5000 are the Newznab/Torznab movie and TV parent categories; the
 # fixture advertises both so a real Prowlarr accepts the feed.
-TORZNAB_CATEGORIES = (2000, 5000)
+TORZNAB_CATEGORIES = tuple(
+    int(code) for code in os.environ.get("FIXTURE_CATEGORIES", "2000,5000").split(",")
+)
+CATEGORY_NAMES = {2000: "Movies", 3030: "Audio/Audiobook", 5000: "TV", 7020: "Books/EBook"}
 TMDB_TOKEN = os.environ.get("FIXTURE_TMDB_TOKEN", "fixture-tmdb-token")
 TMDB_MOVIE_ID = 78
 MEDIA_FILE = os.environ.get("FIXTURE_MEDIA_FILE", "")
@@ -275,9 +278,11 @@ CAPS_XML = (
     '<movie-search available="yes" supportedParams="q"/>'
     "</searching>"
     "<categories>"
-    '<category id="2000" name="Movies"/>'
-    '<category id="5000" name="TV"/>'
-    "</categories>"
+    + "".join(
+        f'<category id="{code}" name="{CATEGORY_NAMES.get(code, code)}"/>'
+        for code in TORZNAB_CATEGORIES
+    )
+    + "</categories>"
     "</caps>"
 )
 

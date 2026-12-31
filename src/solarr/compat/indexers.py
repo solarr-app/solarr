@@ -1,4 +1,4 @@
-"""Sonarr- and Radarr-shaped indexer resources for application sync.
+"""Sonarr-, Radarr- and Readarr-shaped indexer resources for application sync.
 
 These are inbound transport adapters, not clients of the native API and not
 plugins: they translate the upstream payloads characterized in
@@ -36,6 +36,7 @@ from .kernel import (
     Authenticate,
     UpstreamError,
     answer,
+    api_root,
 )
 from .kernel import document as read_document
 from .kernel import guarded as kernel_guarded
@@ -59,10 +60,13 @@ NO_CATEGORIES = "none"
 # only be set in Solarr. A syncing client's own query timeout bounds its requests to the
 # tracker and is never synced. A field upstream has but did not send, or sent
 # malformed, does not belong here: it falls back to the adapter's default.
-# Nor do the categories of a kind the surface never searches, which are always off.
-INEXPRESSIBLE = frozenset({"timeout", "audiobook_categories"})
-# A synced indexer searches no audiobooks until a person sets their categories.
-CREATION_DEFAULTS: Mapping[str, str] = {"audiobook_categories": NO_CATEGORIES}
+# Nor do the categories of a kind the surface never searches, which are always off;
+# audiobooks are the exception (see `_audiobooks_unstated`).
+INEXPRESSIBLE = frozenset({"timeout"})
+AUDIOBOOK_CATEGORIES = "audiobook_categories"
+# Newznab's Books family: e-books, comics and magazines, which no media kind here
+# is. A Readarr sync names them beside the audiobooks.
+BOOK_CATEGORIES = range(7000, 8000)
 # Each surface's category fields by the search kind configuration field they
 # fill. A kind the surface's application never searches is turned
 # off: a Sonarr-synced indexer was never asked for a movie, and the
@@ -77,6 +81,12 @@ SURFACE_CATEGORY_FIELDS: Mapping[str, Mapping[str, str | None]] = {
         "tv_categories": None,
         "anime_categories": None,
         "movie_categories": "categories",
+    },
+    "readarr": {
+        "tv_categories": None,
+        "anime_categories": None,
+        "movie_categories": None,
+        AUDIOBOOK_CATEGORIES: "categories",
     },
 }
 
@@ -114,6 +124,7 @@ def _translate(surface: str, document: Mapping[str, Any]) -> IndexerRequest:
     ):
         configuration["minimum_seeders"] = str(minimum_seeders)
     configuration.update(_categories(surface, fields))
+    audiobooks = _audiobooks_unstated(surface)
     return IndexerRequest(
         name,
         plugin_id,
@@ -122,9 +133,30 @@ def _translate(surface: str, document: Mapping[str, Any]) -> IndexerRequest:
         # document keeps the field's shape and gets the value back on render.
         json.dumps(_without_secret(document), sort_keys=True),
         _enabled(document),
-        INEXPRESSIBLE,
-        CREATION_DEFAULTS,
+        INEXPRESSIBLE | audiobooks,
+        # Searches no audiobooks until a person sets their categories.
+        dict.fromkeys(audiobooks, NO_CATEGORIES),
+        lambda earlier: _overridable(surface, earlier),
     )
+
+
+def _audiobooks_unstated(surface: str) -> frozenset[str]:
+    """The audiobook categories, where the surface's application has none.
+
+    They are kept as a person set them instead of being turned off by each sync.
+    """
+
+    return frozenset({AUDIOBOOK_CATEGORIES}.difference(SURFACE_CATEGORY_FIELDS[surface]))
+
+
+def _overridable(surface: str, document: str) -> dict[str, str]:
+    """What a stored definition stated of the fields a person may set instead."""
+
+    if _audiobooks_unstated(surface):
+        return {}
+    earlier = cast("dict[str, Any]", json.loads(document))
+    stated = _categories(surface, _field_values(earlier.get(schema.FIELDS)))
+    return {AUDIOBOOK_CATEGORIES: stated.get(AUDIOBOOK_CATEGORIES, "")}
 
 
 def _categories(surface: str, fields: Mapping[str, object]) -> dict[str, str]:
@@ -149,6 +181,8 @@ def _categories(surface: str, fields: Mapping[str, object]) -> dict[str, str]:
         ]
         if len(categories) != len(cast("list[object]", value)):
             continue
+        if configuration_field == AUDIOBOOK_CATEGORIES:
+            categories = [category for category in categories if category not in BOOK_CATEGORIES]
         configured[configuration_field] = (
             ",".join(str(category) for category in dict.fromkeys(categories)) or NO_CATEGORIES
         )
@@ -317,7 +351,7 @@ def _surface_routes(
             indexers.remove(_remote_id(request))
         return answer(surface, {})
 
-    prefix = f"/{surface}/api/v3/indexer"
+    prefix = f"{api_root(surface)}/indexer"
     return [
         Route(f"{prefix}/schema", guarded(describe), methods=["GET"]),
         Route(f"{prefix}/test", guarded(test), methods=["POST"]),

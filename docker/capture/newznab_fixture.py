@@ -21,7 +21,11 @@ PORT = int(os.environ.get("NEWZNAB_PORT", "9081"))
 HOST_NAME = os.environ.get("NEWZNAB_HOST", "newznab")
 PUB_DATE = "Mon, 03 Feb 2025 12:00:00 +0000"
 PAYLOAD_SIZE = 65536
-CATEGORIES = (2000, 5000)
+# The Newznab categories the caps and every release state.
+CATEGORIES = tuple(
+    int(code) for code in os.environ.get("FIXTURE_CATEGORIES", "2000,5000").split(",")
+)
+CATEGORY_NAMES = {2000: "Movies", 3030: "Audio/Audiobook", 5000: "TV", 7020: "Books/EBook"}
 
 CAPS_XML = (
     '<?xml version="1.0" encoding="UTF-8"?>'
@@ -34,9 +38,10 @@ CAPS_XML = (
     '<movie-search available="yes" supportedParams="q"/>'
     "</searching>"
     "<categories>"
-    '<category id="2000" name="Movies"/>'
-    '<category id="5000" name="TV"/>'
-    "</categories>"
+    + "".join(
+        f'<category id="{code}" name="{CATEGORY_NAMES.get(code, code)}"/>' for code in CATEGORIES
+    )
+    + "</categories>"
     "</caps>"
 )
 

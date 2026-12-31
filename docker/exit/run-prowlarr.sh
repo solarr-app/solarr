@@ -10,7 +10,7 @@ export PROWLARR_API_KEY="${PROWLARR_API_KEY:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
 
 "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 rm -rf docker/dist docker/exit/runtime/prowlarr
-UV_CACHE_DIR=.uv-cache uv build --all-packages -o docker/dist
+UV_CACHE_DIR="${UV_CACHE_DIR:-.uv-cache}" uv build --all-packages -o docker/dist
 python3 docker/capture/arr_conf.py docker/exit/runtime
 
 cleanup() {

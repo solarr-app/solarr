@@ -1,0 +1,80 @@
+{
+  "captured_against": {
+    "prowlarr": "2.5.2.5491",
+    "readarr": "0.4.18.2805"
+  },
+  "scenarios": [
+    {
+      "scenario": "applications_test",
+      "surfaces": [
+        "readarr"
+      ],
+      "exchanges": 2,
+      "operations": [
+        "GET /api/v1/indexer/schema",
+        "POST /api/v1/indexer/test"
+      ]
+    },
+    {
+      "scenario": "sync_create",
+      "surfaces": [
+        "readarr"
+      ],
+      "exchanges": 4,
+      "operations": [
+        "GET /api/v1/indexer",
+        "POST /api/v1/indexer",
+        "POST /api/v1/indexer/test"
+      ]
+    },
+    {
+      "scenario": "sync_resync_noop",
+      "surfaces": [
+        "readarr"
+      ],
+      "exchanges": 3,
+      "operations": [
+        "GET /api/v1/indexer",
+        "GET /api/v1/indexer/1",
+        "GET /api/v1/indexer/2"
+      ]
+    },
+    {
+      "scenario": "sync_update",
+      "surfaces": [
+        "readarr"
+      ],
+      "exchanges": 7,
+      "operations": [
+        "GET /api/v1/indexer",
+        "GET /api/v1/indexer/1",
+        "GET /api/v1/indexer/2",
+        "PUT /api/v1/indexer/2"
+      ]
+    },
+    {
+      "scenario": "sync_delete",
+      "surfaces": [
+        "readarr"
+      ],
+      "exchanges": 3,
+      "operations": [
+        "DELETE /api/v1/indexer/1",
+        "GET /api/v1/indexer",
+        "GET /api/v1/indexer/2"
+      ]
+    },
+    {
+      "scenario": "force_save_retry",
+      "surfaces": [
+        "readarr"
+      ],
+      "exchanges": 8,
+      "operations": [
+        "GET /api/v1/indexer",
+        "GET /api/v1/indexer/2",
+        "PUT /api/v1/indexer/2"
+      ]
+    }
+  ]
+}

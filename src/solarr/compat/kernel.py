@@ -1,4 +1,4 @@
-"""What every Sonarr/Radarr-shaped transport shares.
+"""What every Sonarr-, Radarr- and Readarr-shaped transport shares.
 
 Phase 2 slice 2.2. This is an extraction, not a new design: the header set,
 answer shaping, validation-failure body, and authentication all come from what
@@ -29,15 +29,20 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from solarr.reserved_paths import everything_under
 
+from .vocabulary import ANSWERED_SURFACES, COMPAT_SURFACES
+
 # The upstream versions the compatibility surfaces emulate, independent of
 # Solarr's own product version.
 EMULATED_VERSIONS: Mapping[str, str] = {
     "radarr": "6.3.0.10514",
+    "readarr": "0.4.18.2805",
     "sonarr": "4.0.19.2979",
 }
 logger = logging.getLogger(__name__)
 
-SURFACES: tuple[str, ...] = tuple(sorted(EMULATED_VERSIONS))
+# The surfaces answering the whole library API. The remaining emulated one,
+# Readarr's, is answered only for the indexer sync (ADR-0100).
+SURFACES: tuple[str, ...] = COMPAT_SURFACES
 
 API_KEY_HEADER = "X-Api-Key"
 # The ecosystem does not agree on one mechanism. Recyclarr sends the header;
@@ -54,6 +59,16 @@ SHARED_HEADERS: Mapping[str, str] = {
     "Pragma": "no-cache",
     "Server": "Kestrel",
 }
+
+# Readarr never left its first API version.
+_API_VERSIONS: Mapping[str, str] = {"readarr": "v1"}
+
+
+def api_root(surface: str) -> str:
+    """Where ``surface`` answers its upstream's API."""
+
+    return f"/{surface}/api/{_API_VERSIONS.get(surface, 'v3')}"
+
 
 Authenticate = Callable[[Request], bool]
 Endpoint = Callable[[Request], Awaitable[Response]]
@@ -376,7 +391,7 @@ def guarded(authenticate: Authenticate, handler: Endpoint) -> Endpoint:
     return endpoint
 
 
-_SURFACE_PREFIXES = tuple(f"/{surface}/" for surface in SURFACES)
+_SURFACE_PREFIXES = tuple(f"/{surface}/" for surface in ANSWERED_SURFACES)
 
 
 def _routed_path(scope: Scope) -> tuple[str, str]:

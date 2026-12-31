@@ -208,7 +208,8 @@ Keep `packages/parser/` (`solarr-parser`) pure and strictly video-focused.
   audiobook-owned; avoid colliding with `_replace_movie`/`_replace_tv`).
 - Jellyfin `AudioBook` cleanup integration (qualify separately against a real
   server after Audiobookshelf ships).
-- Readarr/Chaptarr compatibility API surfaces.
+- Readarr/Chaptarr compatibility API surfaces (indexer sync was added later:
+  [ADR-0100](../../adr/0100-readarr-indexer-sync.md)).
 
 ## Subsystem plan breakdown
 

@@ -1297,7 +1297,7 @@ _REQUESTER_REACHES = {
 
 
 def _surface_path(path: str) -> bool:
-    return path.startswith(("/sonarr", "/radarr"))
+    return path.startswith(("/sonarr", "/radarr", "/readarr"))
 
 
 def test_a_requester_is_refused_everywhere_else(tmp_path: Path) -> None:
@@ -1350,12 +1350,12 @@ def _sweep_as_a_requester(client: TestClient) -> None:
             assert response.status_code == 403, (method, path, response.text)
 
 
-@pytest.mark.parametrize("surface", ["sonarr", "radarr"])
-def test_a_requester_session_opens_no_compat_surface(client: TestClient, surface: str) -> None:
+@pytest.mark.parametrize("root", ["/sonarr/api/v3", "/radarr/api/v3", "/readarr/api/v1"])
+def test_a_requester_session_opens_no_compat_surface(client: TestClient, root: str) -> None:
     _bootstrap(client)
     _add_user(client, "requester", "requester")
     token = _sign_in(client, "requester")
-    path = f"/{surface}/api/v3/system/status"
+    path = f"{root}/system/status"
 
     refused = client.get(path, headers=_as(token))
 
