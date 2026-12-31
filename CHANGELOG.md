@@ -5,6 +5,13 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.15.0] - 2026-12-31
+
+### Added
+
+- Solarr can tell Jellyfin and Audiobookshelf when files in your library change, so new titles show up without waiting for their own scan. Turn on **Update library** on the connection under Settings → Media servers. [How it works](docs/setup.md#show-new-files-in-your-media-server).
+- Prowlarr can sync audiobook indexers, including those that carry nothing else. Add Solarr to Prowlarr as a **Readarr** application with the address `http://solarr:8989/readarr` ([setup](docs/connecting-apps.md#audiobooks)).
+
 ## [0.14.0] - 2026-12-31
 
 ### Added
