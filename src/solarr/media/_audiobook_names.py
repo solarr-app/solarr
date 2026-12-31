@@ -40,6 +40,9 @@ class Stated:
     title: str = ""
     languages: tuple[Language, ...] = ()
     lead_narrator: str = ""
+    runtime_minutes: int | None = None
+    abridged: bool | None = None
+    asin: str = ""
 
 
 @dataclass(frozen=True, slots=True)

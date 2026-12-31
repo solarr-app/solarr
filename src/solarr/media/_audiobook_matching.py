@@ -431,6 +431,9 @@ class BookIndex:
                 found = set(by_asin)
             else:
                 found = {key for key in found if not self._numbered_rival(key, name)}
+                uncontradicted = {key for key in found if self.mismatch(key, name) is None}
+                if any(self.refusal(key, name) is None for key in uncontradicted):
+                    found = uncontradicted
                 longest = max((lengths[key] for key in found), default=0)
                 found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
@@ -473,14 +476,31 @@ class BookIndex:
         book = indexed.book
         if name.asin in self._asins and name.asin not in book.asins:
             return "it states the ASIN of another recording"
+        stated_asin = normalize_asin(name.stated.asin)
+        if stated_asin in self._asins and stated_asin not in book.asins:
+            return "the indexer states the ASIN of another recording"
         if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
             return "it is abridged" if name.abridged else "it is unabridged"
+        if (
+            None not in (name.stated.abridged, book.abridged)
+            and name.stated.abridged != book.abridged
+        ):
+            return (
+                "the indexer says it is abridged"
+                if name.stated.abridged
+                else "the indexer says it is unabridged"
+            )
         # "Read by Full Cast" names no narrator to compare.
         readers = [stated for stated in name.narrators if not only_states_a_production(stated)]
         if readers and book.narrators and not self._narrator_shared(indexed, name):
             return f"it is read by {', '.join(readers)}"
         lead = name.stated.lead_narrator
-        if lead and indexed.narrator_words and name_words(lead) not in indexed.narrator_words:
+        if (
+            lead
+            and not only_states_a_production(lead)
+            and indexed.narrator_words
+            and name_words(lead) not in indexed.narrator_words
+        ):
             return f"the indexer credits {lead} as narrator"
         # As above, a recording with no narrator on record is contradicted by none.
         named = self._named_recordings(key, name) if book.narrators else {}
@@ -783,6 +803,9 @@ class BookIndex:
             key, stated.title, own_asin=name.asin in indexed.book.asins, evidence=name
         ):
             return f"the indexer calls it {stated.title}"
+        stated_asin = normalize_asin(stated.asin)
+        if stated_asin is not None and stated_asin not in indexed.book.asins:
+            return "the indexer states another ASIN"
         if name.languages and stated.languages:
             book = indexed.book.language
             language = parse_languages(book)[0] if book else Language.UNKNOWN
@@ -954,21 +977,34 @@ class BookIndex:
     def _runtime_mismatch(self, indexed: _Indexed, name: ReleaseName) -> str | None:
         """Whether the check of the finished download would refuse the stated length."""
 
-        stated, book = name.runtime, indexed.book.runtime_minutes
-        if stated is None or not book:
+        book = indexed.book.runtime_minutes
+        if not book:
             return None
-        words = _name(name)
-        # A title or a series may be called "24 Hours"; one that also stands
-        # elsewhere in the name leaves this a running time.
-        own = [*self._title_runs(indexed.book.key, name).values()]
-        own += [_runs(words, phrase) for phrase in _forms(indexed.book.series)]
-        if any(spans and all(_overlaps(stated.words, [span]) for span in spans) for spans in own):
-            return None
-        # The length nearest to the book's that the name may have rounded.
-        nearest = min(max(book, stated.minutes - stated.rounding), stated.minutes + stated.rounding)
-        if _length_doubt(nearest, book) is None:
-            return None
-        return f"it runs {_duration(stated.minutes * 60)}, the book {_duration(book * 60)}"
+        stated = name.runtime
+        if stated is not None:
+            words = _name(name)
+            # A title or a series may be called "24 Hours"; one that also stands
+            # elsewhere in the name leaves this a running time.
+            own = [*self._title_runs(indexed.book.key, name).values()]
+            own += [_runs(words, phrase) for phrase in _forms(indexed.book.series)]
+            if not any(
+                spans and all(_overlaps(stated.words, [span]) for span in spans) for spans in own
+            ):
+                # The length nearest to the book's that the name may have rounded.
+                nearest = min(
+                    max(book, stated.minutes - stated.rounding), stated.minutes + stated.rounding
+                )
+                if _length_doubt(nearest, book) is not None:
+                    return (
+                        f"it runs {_duration(stated.minutes * 60)}, the book {_duration(book * 60)}"
+                    )
+        indexer_runtime = name.stated.runtime_minutes
+        if indexer_runtime is not None and _length_doubt(indexer_runtime, book) is not None:
+            return (
+                f"the indexer says it runs {_duration(indexer_runtime * 60)}, "
+                f"the book {_duration(book * 60)}"
+            )
+        return None
 
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""

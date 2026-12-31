@@ -1106,6 +1106,9 @@ def _offered(
     title: str = "",
     languages: tuple[str, ...] = (),
     lead_narrator: str = "",
+    runtime_minutes: int | None = None,
+    abridged: bool | None = None,
+    asin: str = "",
 ) -> tuple[str | None, str | None]:
     """The mismatch and the refusal of a release its indexer says more about."""
 
@@ -1117,6 +1120,9 @@ def _offered(
         book_title=title,
         languages=languages,
         lead_narrator=lead_narrator,
+        runtime_minutes=runtime_minutes,
+        abridged=abridged,
+        asin=asin,
     )
     claims = ClaimCoordinator((module,)).resolve(
         name, scope=(LibraryTarget("audiobook", key),), offered=release
@@ -1140,6 +1146,83 @@ def test_indexer_lead_narrator_distinguishes_recordings() -> None:
     )
     assert _offered(module, name, lead_narrator="Dylan Reilly Fitzpatrick")[0] == (
         "the indexer credits Dylan Reilly Fitzpatrick as narrator"
+    )
+    # "Full Cast" is a production label, not a person's name.
+    assert _offered(_module(DUNE), name, lead_narrator="Full Cast") == (None, None)
+
+
+def test_indexer_stated_runtime_abridged_and_asin() -> None:
+    long_book = _running(_book("long", asin="B002V1OF70"), 682)
+    short_book = _running(_book("short", asin="B0000547CO"), 213)
+    module = _module(long_book, short_book)
+    name = "Frank Herbert - Dune [M4B]"
+
+    # Runtime from description distinguishes recordings and rejects wrong lengths.
+    assert _offered(module, name, key="long", runtime_minutes=213)[0] == (
+        "the indexer says it runs 3 h 33 min, the book 11 h 22 min"
+    )
+    assert _offered(module, name, key="long", runtime_minutes=680) == (None, None)
+
+    # Abridged state from description contradicts an unabridged recording.
+    assert _offered(_module(long_book), name, key="long", abridged=True)[0] == (
+        "the indexer says it is abridged"
+    )
+    assert _offered(_module(long_book), name, key="long", abridged=False) == (None, None)
+
+    # ASIN from description contradicts another library recording, refuses an unknown ASIN,
+    # and resolves between namesakes.
+    assert _offered(module, name, key="long", asin="B0000547CO")[0] == (
+        "the indexer states the ASIN of another recording"
+    )
+    assert _offered(_module(long_book), name, key="long", asin="B0UNKNOWN1") == (
+        None,
+        "the indexer states another ASIN",
+    )
+    # Even when the release name carries the book's own ASIN, a conflicting indexer ASIN refuses.
+    assert _offered(
+        _module(long_book), "Frank Herbert - Dune [M4B] [B002V1OF70]", key="long", asin="B0UNKNOWN1"
+    ) == (None, "the indexer states another ASIN")
+    assert _offered(module, name, key="long", asin="B002V1OF70") == (None, None)
+
+
+def test_discover_falls_back_to_shorter_title_when_indexer_evidence_contradicts_longer() -> None:
+    adaptation = _running(
+        _book(
+            "adaptation",
+            "George Orwell's 1984",
+            author="George Orwell",
+            narrator="Andrew Garfield",
+            asin="B0CR55267T",
+        ),
+        213,
+    )
+    original = _running(
+        _book(
+            "original",
+            "1984",
+            author="George Orwell",
+            narrator="Simon Prebble",
+            asin="B002V19RO6",
+        ),
+        682,
+    )
+    module = _module(adaptation, original)
+    release = Release(
+        "George Orwell's 1984 [M4B]",
+        "http://feed.invalid/1",
+        protocol="torrent",
+        runtime_minutes=682,
+    )
+    claims = ClaimCoordinator((module,)).resolve(release.title, offered=release)
+    assert [claim.target.key for claim in claims] == ["original"]
+
+
+def test_reader_label_credits_narrator() -> None:
+    module = _module(DUNE)
+
+    assert _refusal(module, "Frank Herbert - Dune (Reader: Scott Brick) [M4B]") is None
+    assert _mismatch(module, "Frank Herbert - Dune (Reader: Simon Vance) [M4B]") == (
+        "it is read by Simon Vance"
     )
 
 

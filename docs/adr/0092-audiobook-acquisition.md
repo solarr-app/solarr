@@ -81,16 +81,20 @@ matches before "CD" outside a bracket: that is "Station 11" on disc.
     so of two the release goes to the right one.
 - **A person may overrule** what only the strict rules refuse.
 - **What the indexer states beside the name** (`Release.author`, `book_title`,
-  `languages`) is evidence of its own. A stated author stands in for one the name
-  leaves out, in a search and in the feed. A stated language counts as one in the
-  name does. A stated title never stands in for the name's: it only confirms or
+  `languages`, `lead_narrator`, `runtime_minutes`, `abridged`, `asin`) is
+  evidence of its own. A stated author stands in for one the name leaves out,
+  in a search and in the feed. A stated language counts as one in the name
+  does. A stated title never stands in for the name's: it only confirms or
   contradicts. The release needs a person when the stated author is not one of
-  the book's, when the stated title is another or says more than the book's, and
-  when name and indexer state different languages, whichever of them is right.
-  An explicit lead narrator credit in an audiobook indexer's description can
-  distinguish recordings with identical names when it conflicts with the
-  known narrators of the other recording. A search term, posting date or a
-  narrator mentioned without a credit does not identify a recording.
+  the book's, when the stated title is another or says more than the book's,
+  when the indexer states an unknown ASIN, and when name and indexer state
+  different languages, whichever of them is right.
+  Explicitly labeled facts in an audiobook indexer's description—a lead
+  narrator credit, a single labeled running time, an explicit abridged/unabridged
+  field, or a single labeled ASIN / Audible URL (with HTML and BBCode stripped)—can
+  contradict a mismatched recording before download and distinguish recordings
+  with identical names. A search term, posting date, conflicting values, or
+  prose mentions without a label do not identify a recording.
   These values are not stored with a grab, so nothing after it relies on them.
 
 ### What counts as a whole book

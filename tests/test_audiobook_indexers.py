@@ -951,3 +951,75 @@ def test_newznab_reads_what_the_indexer_states_beside_the_name() -> None:
         ("", "", ()),
         ("Brian Herbert, Frank Herbert", "", ("German",)),
     ]
+
+
+def test_newznab_reads_audiobook_description_metadata() -> None:
+    namespace = "http://torznab.com/schemas/2015/feed"
+
+    def item(index: int, body: str) -> str:
+        return (
+            f"<item><title>Book {index}</title>"
+            f"<link>https://indexer.invalid/download/{index}</link>"
+            f"{body}</item>"
+        )
+
+    bbcode = item(
+        1,
+        "<category>3030</category>"
+        "<description><![CDATA["
+        "[b]Codec:[/b] MP3<br />"
+        "[b]Quality:[/b] 96kbps; Unabridged.<br />"
+        "[b]Runtime:[/b] 21:02:04<br />"
+        "[b]Read by:[/b] Simon Vance, Scott Brick<br />"
+        "ASIN: B002V1OF70"
+        "]]></description>",
+    )
+    prose_and_nbsp = item(
+        2,
+        "<category>3030</category>"
+        "<description><![CDATA["
+        "<p>Narrators: Scott Brick, Orlagh Cassidy<br />"
+        "Length: 12 hrs&#160;and&#160;22 mins<br />"
+        "Abridged: Yes<br />"
+        "https://www.audible.com/pd/Dune-Audiobook/B0000547CO</p>"
+        "]]></description>",
+    )
+    conflicting_pack = item(
+        3,
+        "<category>3030</category>"
+        "<description><![CDATA["
+        "Read by: Simon Jäger and Marianne Rosenberg<br />"
+        "Length: 26h 43m<br />"
+        "Length: 8h 55m<br />"
+        "ASIN: B002V1OF70 / ASIN: B0000547CO<br />"
+        "An abridged history of the desert that every reader of Dune will enjoy."
+        "]]></description>",
+    )
+    non_audiobook = item(
+        4,
+        "<category>2000</category>"
+        "<description>Runtime: 2:00:00\nRead by: Simon Vance\nASIN: B002V1OF70</description>",
+    )
+    payload = (
+        f'<rss xmlns:torznab="{namespace}"><channel>'
+        f"{bbcode}{prose_and_nbsp}{conflicting_pack}{non_audiobook}"
+        "</channel></rss>"
+    ).encode()
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="torrent")
+        releases = adapter.recent(FeedRequest((3030,)), 5.0)
+
+    assert [(r.lead_narrator, r.runtime_minutes, r.abridged, r.asin) for r in releases] == [
+        ("Simon Vance", 1262, False, "B002V1OF70"),
+        ("Scott Brick", 742, True, "B0000547CO"),
+        ("Simon Jäger", None, None, ""),
+        ("", None, None, ""),
+    ]

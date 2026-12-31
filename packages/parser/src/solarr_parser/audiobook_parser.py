@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from html import unescape
 from pathlib import PurePosixPath
 
 from .api import normalize_title, parse_languages, parse_quality
@@ -26,6 +27,7 @@ __all__ = [
     "ASIN_RE",
     "CREDIT_PHRASES",
     "ISBN_TAG_RE",
+    "AudiobookDescription",
     "AudiobookRelease",
     "NameWord",
     "StatedRuntime",
@@ -34,6 +36,7 @@ __all__ = [
     "name_words",
     "normalize_isbn",
     "parse",
+    "parse_description",
     "written_words",
 ]
 
@@ -126,9 +129,10 @@ _CREDITS = {
 _ARTICLE_RE = re.compile(
     r"d(?:er|ie|en|em)|(?:ein|sein|ihr)e[mr]|l(?:[ea]s?|os)?|l['’].+|une?|una|el|s(?:on|a|es|us?)"
 )
-# Also title words ("The Narrator", "Der Narr"), so they credit someone only as
-# a label: at the start of a bracket or behind a dash or comma, and punctuated.
-_LABELS = frozenset({"narrator", "narr"})
+# Also title words ("The Narrator", "Der Narr", "The Reader"), so they credit
+# someone only as a label: at the start of a bracket or behind a dash or comma,
+# and punctuated.
+_LABELS = frozenset({"narrator", "narr", "reader"})
 _LABEL_START_RE = re.compile(r"[-–—,;|/(\[{]")
 _LABEL_END_RE = re.compile(r"\.?:|\.[\s_]")
 #: The same as a release name's words, the labels last.
@@ -672,4 +676,161 @@ def parse(name: str) -> AudiobookRelease | None:
         isbn=isbn,
         group=group,
         runtime=_read_runtime(text, tokens),
+    )
+
+
+_DESCRIPTION_BREAK = re.compile(r"</?(?:p|div|li|br|tr)\b[^<>]*>", re.IGNORECASE)
+_DESCRIPTION_TAG = re.compile(r"<[^<>]*>")
+_DESCRIPTION_BBCODE = re.compile(
+    r"\[/?(?:b|i|u|s|url|color|size|quote|code|center|left|right|font|img|list|\*)(?:=[^\]\n]*)?\]",
+    re.IGNORECASE,
+)
+_DESCRIPTION_NARRATOR = re.compile(
+    r"(?:^|[.!?]\s+|\n\s*)"
+    r"(?:(?i:read by|narrated by|performed by)\s*:?|(?i:narrators?|narr\.|reader)\s*:)"
+    r"[^\S\n]*(?P<name>[^\n,;]{3,80}?)"
+    r"(?=\s+(?:and|&)\s+|[,;\n]|(?<![A-Z])\.(?:\s|$)|$)"
+)
+_DESCRIPTION_RUNTIME_LABEL = re.compile(
+    r"(?:^|[.!?]\s+|\n\s*)(?i:runtime|running\s+time|length|duration)\s*:?[^\S\n]*(?P<rest>[^\n]{2,120})"
+)
+_DESCRIPTION_DURATION = re.compile(
+    r"(?<![A-Za-z0-9])(?:"
+    r"(?P<clock>\d{1,3}:[0-5]\d)(?::(?P<secs>[0-5]\d))?"
+    r"|(?P<hours>\d{1,3})\s*(?i:h|hrs?|hours?)"
+    r"(?:[^\S\n]*(?:(?:and|&|,)\s*)?(?P<minutes>[0-5]?\d)\s*(?i:m|mins?|minutes?))?"
+    r"|(?P<alone>\d{2,4})\s*(?i:m|mins?|minutes?)"
+    r")(?![A-Za-z0-9])"
+)
+_ABRIDGED_FIELD = re.compile(
+    r"^\s*(?i:quality|edition|version|format|abridg(?:e)?ment|type)\s*:",
+)
+_ABRIDGED_LABEL = re.compile(
+    r"^\s*(?P<label>unabridged|abridged)\s*:\s*(?P<answer>.+?)\s*$",
+    re.IGNORECASE,
+)
+_STANDALONE_ABRIDGED = re.compile(
+    r"^[\s(\[{]*(?P<word>un[ ._-]?abridged|abridged)[\s)\]}.,!]*$",
+    re.IGNORECASE,
+)
+_NOT_ABRIDGED_RE = re.compile(r"\bnot\s+abridged\b", re.IGNORECASE)
+_ABRIDGED_WORD = re.compile(r"\babridged\b", re.IGNORECASE)
+_DESCRIPTION_ASIN_LINE = re.compile(
+    r"(?i:asin\s*[:#-]\s*)(?P<rest>[^\n]{10,80})",
+)
+_DESCRIPTION_AUDIBLE_URL = re.compile(
+    r"audible\.[a-z.]+/(?:pd|ac)/(?:[^/\s\"'\]<>]+/)?(?P<asin>B0[A-Z0-9]{8})(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class AudiobookDescription:
+    """Explicitly labeled facts read from an audiobook indexer description."""
+
+    lead_narrator: str = ""
+    runtime_minutes: int | None = None
+    abridged: bool | None = None
+    asin: str = ""
+
+
+def _plain_description(description: str) -> str:
+    text = _DESCRIPTION_BREAK.sub("\n", description[:8192])
+    text = _DESCRIPTION_TAG.sub("", text)
+    text = _DESCRIPTION_BBCODE.sub("", text)
+    return unescape(text).replace("\xa0", " ").strip()
+
+
+def _description_narrator(plain: str) -> str:
+    found: set[str] = set()
+    for credit in _DESCRIPTION_NARRATOR.finditer(plain):
+        name = credit["name"].strip()
+        words = name.split()
+        if 2 <= len(words) <= 6 and all(
+            word[0].isupper()
+            and word.replace("-", "").replace("'", "").replace("’", "").replace(".", "").isalpha()
+            for word in words
+        ):
+            found.add(name)
+    return next(iter(found)) if len(found) == 1 else ""
+
+
+def _description_runtime(plain: str) -> int | None:
+    found: set[int | None] = set()
+    for label in _DESCRIPTION_RUNTIME_LABEL.finditer(plain):
+        rest = label["rest"]
+        matches = list(_DESCRIPTION_DURATION.finditer(rest))
+        if not matches or matches[0].start() > 0:
+            continue
+        for match in matches:
+            if match["clock"]:
+                hours, minutes = map(int, match["clock"].split(":"))
+                secs = int(match["secs"]) if match["secs"] else 0
+                total: int | None = hours * 60 + minutes + (1 if secs >= 30 else 0)
+            elif match["hours"]:
+                hours = int(match["hours"])
+                minutes = int(match["minutes"]) if match["minutes"] else 0
+                # Hours-only under 10 h can round by more than 10 %; record as
+                # imprecise so it still conflicts with another duration.
+                total = None if match["minutes"] is None and hours < 10 else hours * 60 + minutes
+            else:
+                total = int(match["alone"])
+            if total is None or total > 0:
+                found.add(total)
+    if len(found) != 1:
+        return None
+    return next(iter(found))
+
+
+def _description_abridged(plain: str) -> bool | None:
+    states: set[bool] = set()
+    for line in plain.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if labeled := _ABRIDGED_LABEL.match(stripped):
+            answer = labeled["answer"].strip().rstrip(".").casefold()
+            is_unabridged = labeled["label"].casefold() == "unabridged"
+            if answer in {"yes", "true"}:
+                states.add(not is_unabridged)
+            elif answer in {"no", "false"}:
+                states.add(is_unabridged)
+            continue
+        if standalone := _STANDALONE_ABRIDGED.match(stripped):
+            states.add(not _UNABRIDGED_RE.fullmatch(standalone["word"]))
+            continue
+        if not _ABRIDGED_FIELD.match(stripped):
+            continue
+        if _UNABRIDGED_RE.search(stripped) or _NOT_ABRIDGED_RE.search(stripped):
+            states.add(False)
+        cleaned = _NOT_ABRIDGED_RE.sub(" ", _UNABRIDGED_RE.sub(" ", stripped))
+        if _ABRIDGED_WORD.search(cleaned):
+            states.add(True)
+    return next(iter(states)) if len(states) == 1 else None
+
+
+def _description_asin(raw: str, plain: str) -> str:
+    # Check raw unescaped text too so <a href="...audible.../B0..."> and [url=...] are preserved.
+    found = {
+        match["asin"].upper() for match in _DESCRIPTION_AUDIBLE_URL.finditer(unescape(raw[:8192]))
+    }
+    for line in _DESCRIPTION_ASIN_LINE.finditer(plain):
+        found.update(match.group(1).upper() for match in ASIN_RE.finditer(line["rest"]))
+    return next(iter(found)) if len(found) == 1 else ""
+
+
+def parse_description(description: str) -> AudiobookDescription:
+    """Read explicitly labeled narrator, runtime, abridgement and ASIN from a description.
+
+    Strips HTML and formatting BBCode without treating synopsis prose as evidence.
+    """
+
+    plain = _plain_description(description)
+    if not plain and not description.strip():
+        return AudiobookDescription()
+    return AudiobookDescription(
+        lead_narrator=_description_narrator(plain),
+        runtime_minutes=_description_runtime(plain),
+        abridged=_description_abridged(plain),
+        asin=_description_asin(description, plain),
     )

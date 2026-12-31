@@ -535,6 +535,9 @@ groups:
     - name: 'Dune, Narr.: S. Brick & Simon Vance [M4B]'
       narrators: [S Brick, Simon Vance]
       unexplained: dune
+    - name: 'Dune (Reader: Scott Brick) [M4B]'
+      narrators: [Scott Brick]
+      unexplained: dune
     - name: 'Dune (Gelesen von Simon Jäger) MP3'
       narrators: [Simon Jäger]
       unexplained: dune
