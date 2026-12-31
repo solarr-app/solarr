@@ -1,7 +1,8 @@
-"""What the bounded media-server activity adapters hold in common."""
+"""What the bounded media-server adapters hold in common."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import cast
 
 REQUEST_TIMEOUT = 10.0
@@ -26,3 +27,14 @@ def json_object(value: object) -> JsonObject | None:
 
 def text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+def updates_enabled(configuration: Mapping[str, str]) -> bool:
+    choice = configuration.get("update_library", "no")
+    if choice not in ("yes", "no"):
+        raise ValueError("update library must be yes or no")
+    return choice == "yes"
+
+
+def is_within(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(f"{folder}/")

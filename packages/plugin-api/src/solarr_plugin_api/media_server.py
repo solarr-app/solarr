@@ -1,11 +1,11 @@
-"""Read-only media-server activity values, independent of host cleanup policy."""
+"""Media-server activity values, independent of host cleanup policy, and library updates."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol, cast
+from typing import Protocol, cast, runtime_checkable
 
 from .common import MEDIA_SERVER_KIND, ConfigurationUpgrade, PluginManifest, ProbeResult, non_blank
 from .metadata_provider import MetadataIdentifier
@@ -98,6 +98,27 @@ class MediaServer(Protocol):
     def probe(self) -> ProbeResult: ...
 
     def snapshot(self) -> ActivitySnapshot: ...
+
+
+@runtime_checkable
+class LibraryUpdatingMediaServer(Protocol):
+    """Optional capability: look again at folders whose files Solarr changed.
+
+    The host calls it for a server whose manifest names ``library-update`` and
+    the title's kind (``movie``, ``series`` or ``audiobook``).
+    """
+
+    def update_library(self, paths: tuple[str, ...]) -> bool:
+        """Ask the server to read these title folders again.
+
+        ``paths`` are absolute and as Solarr sees them; several imports close
+        together arrive as one call. Do not wait for the server to finish
+        reading. Answer ``True`` when the server took the request, or when the
+        connection's settings leave updates off. Answer ``False`` when it cannot
+        take one now, such as during a scan: the host then asks again later with
+        the same paths, as it does after an exception.
+        """
+        ...
 
 
 class MediaServerFactory(Protocol):

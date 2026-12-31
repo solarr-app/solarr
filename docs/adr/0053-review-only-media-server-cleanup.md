@@ -61,6 +61,17 @@ movies and series. A second bundled connector, Audiobookshelf, covers
 audiobooks, which adds the `audiobooks` preset. A book matches on the ASIN of its
 recording.
 
+Amended 2026-12-31. Cleanup stays review only, and a snapshot only reads. Separately, a
+connection may ask its server to read changed title folders again: an optional
+`library-update` capability (`LibraryUpdatingMediaServer`), off by default through the
+connection's own `update_library` setting. It shares the connection because the address
+and credential are the same; a notifier would ask for both twice. The plugin says whether
+the server took the request, and the host owns gathering, retries and giving up. Nothing
+waiting is stored: a missed update costs only the wait for the server's own scan.
+Jellyfin takes paths, as Sonarr's connection does, with an optional folder mapping.
+Audiobookshelf gets a library scan, because its call for one path is silently ignored
+for a library whose watcher is off.
+
 ## Policy, freshness and persistence
 
 The initial age threshold is 60 days (editable 1–36500). Age means the newest

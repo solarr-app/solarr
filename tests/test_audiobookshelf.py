@@ -212,10 +212,17 @@ def _paths(prefix: str) -> list[str]:
 def test_manifest_names_the_audiobook_kind() -> None:
     manifest = _registry().manifest("org.solarr.audiobookshelf")
 
-    assert manifest.capabilities == {"probe", "activity", "audiobook", "audiobookshelf"}
+    assert manifest.capabilities == {
+        "probe",
+        "activity",
+        "library-update",
+        "audiobook",
+        "audiobookshelf",
+    }
     assert [(field.name, field.secret) for field in manifest.configuration] == [
         ("base_url", False),
         ("api_key", True),
+        ("update_library", False),
     ]
 
 

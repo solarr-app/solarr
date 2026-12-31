@@ -160,7 +160,8 @@ a download already sent is still finished. Indexers added by Prowlarr need
 Settings → Media servers, add **Audiobookshelf** with the address you open it at and an API
 key from its Settings → API Keys. The key must belong to an administrator, because only an
 administrator can read every account's listening history. Audiobookshelf is offered only
-while audiobooks are on, and Solarr only reads from it.
+while audiobooks are on. Solarr only reads from it, unless you turn on
+[**Update library**](#show-new-files-in-your-media-server).
 
 Audiobookshelf reads a book's ASIN from its folder name, as in
 `Dune {Scott Brick} [B002V1OF70]`. Solarr's default audiobook naming writes it there for each
@@ -192,6 +193,24 @@ It is a review only: nothing is deleted or changed.
 - A book removed from Audiobookshelf and added again keeps its played history when its ASIN
   or title is the same. It loses it when both changed, or when it was only marked finished
   by hand and never played.
+
+## Show new files in your media server
+
+Solarr can tell Jellyfin and Audiobookshelf when it imports, renames or deletes a file, so
+they need not wait for their own scan. Under Settings → Media servers, open the connection
+and set **Update library** to **After each change**. It is off until you do.
+
+- Solarr waits until nothing has changed for ten seconds, a minute at most, and then
+  reports everything at once.
+- When the server does not answer or is busy, Solarr tries again every minute, ten times.
+  What was still waiting when Solarr stops is left to the server's own scan.
+- **Jellyfin** reads only the title's folder. If it sees your library under another path
+  than Solarr, as with different Docker mounts, fill in **Folder in Solarr** (such as
+  `/data/media`) and **Same folder in Jellyfin** (such as `/media`). Without that, Jellyfin
+  ignores the folders it does not know and reports no error.
+- **Audiobookshelf** scans the whole library that holds the book. When it sees your books
+  under another path, it scans every book library.
+- Removing a title from Solarr together with its files is not reported.
 
 ## Bring in files you already have
 

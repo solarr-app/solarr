@@ -109,6 +109,8 @@ def _shutdown(
         resources.notification_subscription = None
     if resources.notifiers is not None:
         resources.notifiers.drain_deliveries()
+    if resources.media_server_updates is not None:
+        resources.media_server_updates.shutdown()
     for stop_startup in resources.stop_plugin_startups:
         stop_startup()
     if resources.installed is not None:
