@@ -546,14 +546,18 @@ class BookIndex:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
         others = (*authors, *narrators, *series)
-        alone = [
-            binding
+        standalone_by_binding = {
+            binding: kept
             for binding, spans in titles.items()
-            if any(
-                not any(a <= start and end <= b and b - a > end - start for a, b in others)
-                for start, end in spans
+            if (
+                kept := [
+                    (start, end)
+                    for start, end in spans
+                    if not any(a <= start and end <= b and b - a > end - start for a, b in others)
+                ]
             )
-        ]
+        }
+        alone = list(standalone_by_binding)
         if not alone:
             return "the name does not give the title on its own"
         if all(binding in indexed.short for binding in alone):
@@ -562,6 +566,14 @@ class BookIndex:
             return "the name states another ASIN"
         if self._namesake(key, name, titles):
             return "the library has two recordings of this book; the name does not say which"
+        standalone = [
+            span
+            for binding, spans in standalone_by_binding.items()
+            if binding not in indexed.short
+            for span in spans
+        ]
+        if self._longer_title_rival(key, name, standalone):
+            return "the library has another book whose title fits the name better"
         if self._numbered_rival(key, name):
             return "the library has another book whose title fits the name as well"
         return None
@@ -647,6 +659,52 @@ class BookIndex:
             default=None,
         )
 
+    def _longer_title_rival(
+        self,
+        key: str,
+        name: ReleaseName,
+        standalone: Sequence[Span],
+        *,
+        evidence: ReleaseName | None = None,
+    ) -> bool:
+        """Whether another book's written whole title covers every standalone title span.
+
+        Catches cases like ``George Orwell's 1984`` beside ``1984`` where the
+        other book's extra words are explained as a possessive author, without
+        letting rewritten numbers or subtitle-only bindings steal a match.
+        """
+
+        if not standalone:
+            return False
+        check = evidence or name
+        if check.asin in self._books[key].book.asins:
+            return False
+        words = _name(name)
+        namesakes = self._namesakes(key, self._title_runs(key, name))
+        for other in self._candidates(name) - {key} - namesakes:
+            other_indexed = self._books[other]
+            if not (
+                other_indexed.authors & self._books[key].authors
+                or self._author_stated(other, check)
+            ):
+                continue
+            if self._contradiction(other, check) is not None or (
+                check is not name and self._contradiction(other, name) is not None
+            ):
+                continue
+            rival_spans = [
+                span
+                for binding, spans in self._written_runs(other, words).items()
+                if binding not in other_indexed.short
+                for span in spans
+            ]
+            if rival_spans and all(
+                any(a <= start and end <= b and b - a > end - start for a, b in rival_spans)
+                for start, end in standalone
+            ):
+                return True
+        return False
+
     def _numbered_rival(self, key: str, name: ReleaseName) -> bool:
         """Whether a title that fits only by its number fits another book no worse.
 
@@ -722,7 +780,7 @@ class BookIndex:
         ):
             return f"the indexer says it is by {stated.author}"
         if name_words(stated.title) and not self._title_agrees(
-            key, stated.title, own_asin=name.asin in indexed.book.asins
+            key, stated.title, own_asin=name.asin in indexed.book.asins, evidence=name
         ):
             return f"the indexer calls it {stated.title}"
         if name.languages and stated.languages:
@@ -737,7 +795,14 @@ class BookIndex:
                 )
         return None
 
-    def _title_agrees(self, key: str, stated: str, *, own_asin: bool) -> bool:
+    def _title_agrees(
+        self,
+        key: str,
+        stated: str,
+        *,
+        own_asin: bool,
+        evidence: ReleaseName | None = None,
+    ) -> bool:
         """Whether a title the indexer states is this book's and says nothing else of it.
 
         One that leaves the subtitle out agrees: the name is what must give it.
@@ -769,10 +834,14 @@ class BookIndex:
             for spans in self._title_runs(key, read, own_asin=own_asin).values()
             for span in spans
         ]
-        if not any(
-            not any(a <= start and end <= b and b - a > end - start for a, b in others)
+        standalone = [
+            (start, end)
             for start, end in titles
-        ):
+            if not any(a <= start and end <= b and b - a > end - start for a, b in others)
+        ]
+        if not standalone:
+            return False
+        if not own_asin and self._longer_title_rival(key, read, standalone, evidence=evidence):
             return False
         covered = _positions(words, indexed.book.series_position)
         covered |= _written_positions(read.words, indexed.book.series_position, titles, series)
