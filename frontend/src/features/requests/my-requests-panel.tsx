@@ -8,7 +8,7 @@ import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
 import { Button, EmptyState, RadioGroup, TextField } from '../../ui'
 import { ReadState } from '../read-state'
-import { KindFilterChips } from './discovery-controls'
+import { KindFilter } from './discovery-controls'
 import { PhoneFilterBar } from './phone-filter-bar'
 import { RequestTitleLink } from './request-cells'
 import { RequestList, type RequestListProps } from './request-list'
@@ -120,13 +120,13 @@ export function FilteredRequests<TRow extends OwnRequest>({
   )
   const kindFilter =
     kinds.length > 1 ? (
-      <KindFilterChips
+      <KindFilter
         isAll={isAllKinds}
         kinds={kinds}
-        labelHidden={!isNarrow}
         onSelectAll={() => setSelectedKinds([])}
         onToggle={toggleKind}
         selected={activeKinds}
+        variant={isNarrow ? 'list' : 'popover'}
       />
     ) : undefined
   const phoneKindLabel =

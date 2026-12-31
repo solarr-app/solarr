@@ -181,6 +181,10 @@ const cardTitles = (within_: HTMLElement) =>
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
 const showMine = async () =>
   userEvent.click(await screen.findByRole('tab', { name: /^My requests/ }))
+const openKindFilter = async (user: Pick<typeof userEvent, 'click'> = userEvent) => {
+  await user.click(await screen.findByRole('button', { name: /^Media type:/ }))
+  return screen.findByTestId('requests-kind-filter')
+}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -193,26 +197,28 @@ test('offers allowed media types only, with what is left of each, or of those ch
   stubHost({ remaining: () => [movies, series, audiobooks] })
   open()
 
-  expect(await screen.findByRole('checkbox', { name: 'All' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
+  const popover = await openKindFilter()
+  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  expect(within(popover).getByRole('button', { name: 'All' })).toBeDisabled()
   const quota = screen.getByTestId('requests-quota')
   expect(quota).toHaveTextContent('3 of 5 movies left this week')
   expect(quota).toHaveTextContent('1 of 3 seasons left this week')
   expect(quota).toHaveTextContent('Movies 3/5')
   expect(quota).toHaveTextContent('TV 1/3')
 
-  await userEvent.click(screen.getByRole('checkbox', { name: 'TV' }))
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
   expect(screen.getByTestId('requests-quota').textContent).toBe('1 of 3 seasons left this week')
   await waitFor(() => expect(address()).toBe('?kind=series'))
 
   // Adding Movies selects both Movies and TV while excluding Audiobooks.
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Movies' }))
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
   await waitFor(() => expect(address()).toBe('?kind=movie,series'))
-  expect(screen.getByRole('checkbox', { name: 'Movies' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'TV' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'All' })).not.toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  expect(within(popover).getByRole('button', { name: 'All' })).toBeEnabled()
   expect(screen.getByTestId('requests-quota')).toHaveTextContent('Movies 3/5')
   expect(screen.getByTestId('requests-quota')).toHaveTextContent('TV 1/3')
   expect(screen.getByTestId('requests-quota')).not.toHaveTextContent('Audiobooks')
@@ -231,7 +237,7 @@ test('a single allowed media type needs no switch, and no limit is said in words
   open()
 
   expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
-  expect(screen.queryByRole('checkbox', { name: 'All' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Media type:/ })).not.toBeInTheDocument()
   await waitFor(() => expect(host.discovers()[0]).toContain('kind=audiobook'))
 })
 
@@ -324,7 +330,9 @@ test('a media type not set up shows the fixed message in place of its search and
   expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
   expect(host.discovers()).toEqual([])
 
-  await userEvent.click(screen.getByRole('checkbox', { name: 'TV' }))
+  const popover = await openKindFilter()
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
+  await userEvent.keyboard('{Escape}')
   expect(await screen.findByRole('searchbox')).toBeInTheDocument()
   await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
 })
@@ -663,7 +671,7 @@ test('an unavailable metadata source shows a fixed message and leaves the feed u
   ).toBeInTheDocument()
   expect(screen.queryByText(/secret tmdb/i)).not.toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
   expect(cardTitles(await grid())).toEqual(['In The Feed'])
 })
 
@@ -735,7 +743,7 @@ test('the address holds the whole view, and each change keeps the rest of it', a
 
   const results = await screen.findByTestId('request-search-results')
   expect(cardTitles(results)).toEqual(['Found tide'])
-  expect(screen.getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Media type: TV' })).toBeInTheDocument()
   expect(screen.getByRole('checkbox', { name: 'Hide available' })).toBeChecked()
   const field = screen.getByRole('searchbox')
   expect(field).toHaveValue('tide')
@@ -753,13 +761,15 @@ test('the address holds the whole view, and each change keeps the rest of it', a
   )
 
   // Adding the other allowed kind selects all; clicking Movies then narrows to Movies alone.
-  await user.click(screen.getByRole('checkbox', { name: 'Movies' }))
+  const popover = await openKindFilter(user)
+  await user.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
   await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true&query=coast'))
-  await user.click(screen.getByRole('checkbox', { name: 'Movies' }))
+  await user.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
   await waitFor(() =>
     expect(address()).toBe('?feed=popular&hideAvailable=true&query=coast&kind=movie'),
   )
-  await user.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'Clear search' }))
   await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true&kind=movie'))
   await user.click(await screen.findByRole('radio', { name: 'Coming soon' }))
   await waitFor(() => expect(address()).toBe('?feed=upcoming&hideAvailable=true&kind=movie'))
@@ -770,19 +780,19 @@ test.each(['/requests?kind=podcast', '/requests?kind=audiobook'])(
   async (path) => {
     const host = stubHost({ remaining: () => [movies, series] })
     open(path)
-    expect(await screen.findByRole('checkbox', { name: 'All' })).toBeChecked()
+    expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
     await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
   },
 )
 
-test('Back to discovery puts the focus into the search field', async () => {
+test('clearing search puts the focus into the search field', async () => {
   stubHost({ search: () => [candidate('Dune')] })
   const user = userEvent.setup()
   open()
   const field = await screen.findByRole('searchbox')
   await user.type(field, 'dune{Enter}')
-  const back = await screen.findByRole('button', { name: 'Back to discovery' })
-  back.focus()
+  const clear = await screen.findByRole('button', { name: 'Clear search' })
+  clear.focus()
   await user.keyboard('{Enter}')
 
   await waitFor(() => expect(field).toHaveFocus())
@@ -813,7 +823,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   const filters = screen.getByRole('button', { name: 'Filters Movies' })
   await userEvent.click(filters)
   const sheet = await screen.findByRole('dialog', { name: 'Filters' })
-  await userEvent.click(within(sheet).getByRole('checkbox', { name: 'All' }))
+  await userEvent.click(within(sheet).getByRole('button', { name: 'All' }))
   await waitFor(() => expect(address()).toBe('?feed=popular'))
   await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Hide available' }))
   await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true'))
@@ -903,7 +913,7 @@ test('on a phone a search takes the place of the feeds', async () => {
   expect(screen.queryByRole('tablist', { name: 'Feed' })).not.toBeInTheDocument()
   expect(field).toHaveValue('dune')
 
-  await userEvent.click(screen.getByRole('button', { name: 'Back to discovery' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Discover' })).toHaveFocus())
   expect(await screen.findByRole('tab', { name: 'Popular' })).toHaveAttribute(
     'aria-selected',
@@ -996,11 +1006,11 @@ test('selecting multiple media kinds queries them together and saves the prefere
     },
   )
 
-  expect(await screen.findByRole('checkbox', { name: 'All' })).toBeChecked()
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Movies' }))
+  const popover = await openKindFilter()
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
   await waitFor(() => expect(address()).toBe('?kind=movie'))
 
-  await userEvent.click(screen.getByRole('checkbox', { name: 'TV' }))
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
   await waitFor(() => expect(address()).toBe('?kind=movie,series'))
   await waitFor(() =>
     expect(host.discovers().some((call) => call.includes('kind=movie&kind=series'))).toBe(true),
@@ -1010,7 +1020,7 @@ test('selecting multiple media kinds queries them together and saves the prefere
   )
 
   // Selecting All resets the saved preference to null.
-  await userEvent.click(screen.getByRole('checkbox', { name: 'All' }))
+  await userEvent.click(within(popover).getByRole('button', { name: 'All' }))
   await waitFor(() => expect(address()).toBe(''))
   await waitFor(() => expect(host.patches).toContainEqual({ pages: { requests: { kinds: null } } }))
 })
@@ -1035,10 +1045,11 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
     { initialPath: '/requests', session: rememberedSession },
   )
 
-  expect(await screen.findByRole('checkbox', { name: 'Movies' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'TV' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
-  expect(screen.getByRole('checkbox', { name: 'All' })).not.toBeChecked()
+  expect(await screen.findByRole('button', { name: 'Media type: Movies, TV' })).toBeInTheDocument()
+  const popover = await openKindFilter()
+  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
   await waitFor(() =>
     expect(host.discovers().some((call) => call.includes('kind=movie&kind=series'))).toBe(true),
   )
@@ -1053,7 +1064,7 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
     </>,
     { initialPath: '/requests?kind=all', session: rememberedSession },
   )
-  expect(await screen.findByRole('checkbox', { name: 'All' })).toBeChecked()
+  expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
   expect(host.patches).toEqual([])
 })
 
@@ -1071,8 +1082,9 @@ test('my requests tab filters by multiple media kinds at once', async () => {
   const list = await screen.findByTestId('my-requests-list')
   expect(within(list).getAllByRole('listitem')).toHaveLength(3)
 
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Movies' }))
-  await userEvent.click(screen.getByRole('checkbox', { name: 'TV' }))
+  const popover = await openKindFilter()
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
+  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
   const filtered = screen.getByTestId('my-requests-list')
   expect(filtered).toHaveTextContent('Dune: Part Two')
   expect(filtered).toHaveTextContent('Severance')

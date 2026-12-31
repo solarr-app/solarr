@@ -18,16 +18,7 @@ import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { pageScrollSelector } from '../../shell/app-shell'
 import { usePermission } from '../../shell/permissions'
-import {
-  Button,
-  EmptyState,
-  ErrorState,
-  Icon,
-  Panel,
-  PendingSkeleton,
-  RadioGroup,
-  Tabs,
-} from '../../ui'
+import { Button, EmptyState, ErrorState, Panel, PendingSkeleton, RadioGroup, Tabs } from '../../ui'
 import { ReadState } from '../read-state'
 import { AllRequests } from './all-requests-page'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
@@ -155,10 +146,8 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     hold(page.current?.querySelector('[aria-pressed="true"]') ?? null)
     setPicked(null)
   }
-  const backToDiscovery = () => {
-    view.show({ query: undefined }, { replace: false })
-    // The button goes with the results. The search field is where it led from,
-    // but on a phone that would bring the keyboard up over the feed.
+  const clearSearch = () => {
+    // On a phone, focusing the search field after clearing would bring the keyboard up over the feed.
     const back = isNarrow
       ? page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       : searchForm.current?.querySelector('input')
@@ -171,7 +160,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       filters={
         isNarrow ? null : <FilterTail allowed={isOneLine ? allowed : undefined} view={view} />
       }
-      onBack={backToDiscovery}
       view={view}
     />
   ) : isNarrow ? (
@@ -197,6 +185,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
               allowed={allowed}
               canBrowse={canBrowse}
               formRef={searchForm}
+              onClearSearch={clearSearch}
               view={view}
             />
           ) : null}
@@ -210,6 +199,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
               <RequestSearch
                 className="min-w-48 flex-1"
                 formRef={searchForm}
+                onClear={clearSearch}
                 view={view}
                 withButton
               />
@@ -355,13 +345,11 @@ function FilterTail({
 /** The titles a search found, in the place of the feed. */
 function SearchResults({
   filters,
-  onBack,
   view,
   ...choice
 }: Readonly<
   CandidateChoice & {
     filters: ReactNode
-    onBack: () => void
     view: RequestsView
   }
 >) {
@@ -374,15 +362,9 @@ function SearchResults({
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button className="ps-2" onPress={onBack}>
-            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
-            {t('requests.search.back')}
-          </Button>
-          <p aria-live="polite" className="text-body-sm tabular-nums text-fg-muted">
-            {shown === undefined ? null : t('requests.search.count', { count: shown.length })}
-          </p>
-        </div>
+        <p aria-live="polite" className="text-body-sm tabular-nums text-fg-muted">
+          {shown === undefined ? null : t('requests.search.count', { count: shown.length })}
+        </p>
         {filters}
       </div>
       {search.data === undefined || shown === undefined ? (

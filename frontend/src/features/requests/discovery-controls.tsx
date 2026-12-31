@@ -2,7 +2,7 @@ import { type RefObject, useId, useState } from 'react'
 
 import type { RemainingRequests } from '../../api/reads'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import { Button, Checkbox, Fact, FactLine, TextField } from '../../ui'
+import { Button, Checkbox, Fact, FactLine, OptionsPopover, TextField } from '../../ui'
 import { PhoneFilterBar } from './phone-filter-bar'
 import { kindChoiceLabel, remainingLabel, requestKindSwitchLabel } from './request-status'
 import type { RequestsView } from './use-requests-view'
@@ -16,11 +16,13 @@ export type DiscoveryControlsProps = {
 export function RequestSearch({
   className,
   formRef,
+  onClear,
   view,
   withButton = false,
 }: Readonly<{
   className?: string
   formRef: RefObject<HTMLFormElement | null>
+  onClear?: () => void
   view: RequestsView
   withButton?: boolean
 }>) {
@@ -31,6 +33,11 @@ export function RequestSearch({
   if (drafted !== submitted) {
     setDrafted(submitted)
     setDraft(submitted)
+  }
+  const handleClear = () => {
+    setDraft('')
+    if (submitted !== '') view.show({ query: undefined }, { replace: false })
+    onClear?.()
   }
   return (
     <form
@@ -48,6 +55,7 @@ export function RequestSearch({
         {...(withButton
           ? { action: <Button type="submit">{t('requests.search.submit')}</Button> }
           : {})}
+        clearLabel={t('requests.search.clear')}
         enterKeyHint="search"
         label={t('requests.search.label')}
         labelHidden
@@ -55,6 +63,7 @@ export function RequestSearch({
           setDraft(value)
           if (value.trim().length === 0 && submitted !== '') view.show({ query: undefined })
         }}
+        onClear={handleClear}
         placeholder={t('requests.search.placeholder')}
         type="search"
         value={draft}
@@ -65,78 +74,100 @@ export function RequestSearch({
 }
 
 /**
- * Multi-select media type filter chips (`All` plus each allowed media type).
- * With fewer than two media types there is nothing to filter.
+ * Multi-select media type filter: a compact filter popover on desktop, or a
+ * vertical checkbox list inside the phone filter sheet. With fewer than two
+ * media types there is nothing to filter.
  */
-export function KindFilterChips({
-  className,
+export function KindFilter({
   isAll,
   kinds,
-  labelHidden = false,
   onSelectAll,
   onToggle,
   selected,
+  variant = 'popover',
 }: Readonly<{
-  className?: string
   isAll: boolean
   kinds: readonly string[]
-  labelHidden?: boolean
   onSelectAll: () => void
   onToggle: (kind: string, checked: boolean) => void
   selected: readonly string[]
+  variant?: 'popover' | 'list'
 }>) {
-  const t = useTranslate()
+  const { formatList, t } = useI18n()
   const labelId = useId()
   if (kinds.length < 2) return null
-  return (
-    <div
-      aria-labelledby={labelId}
-      className={['grid content-start gap-1.5', className ?? ''].join(' ').trimEnd()}
-      role="group"
-    >
-      <span className={labelHidden ? 'sr-only' : 'text-label text-fg-secondary'} id={labelId}>
-        {t('requests.kind.label')}
-      </span>
-      <div className="flex flex-wrap items-center gap-1.5">
+
+  const checkboxes = (
+    <div className="grid gap-1.5">
+      {kinds.map((kind) => (
         <Checkbox
-          isReadOnly={isAll}
-          isSelected={isAll}
-          label={kindChoiceLabel(t, 'all')}
-          onChange={(checked) => {
-            if (checked) onSelectAll()
-          }}
-          variant="chip"
+          isSelected={!isAll && selected.includes(kind)}
+          key={kind}
+          label={requestKindSwitchLabel(t, kind)}
+          onChange={(checked) => onToggle(kind, checked)}
+          variant="box"
         />
-        {kinds.map((kind) => (
-          <Checkbox
-            isSelected={!isAll && selected.includes(kind)}
-            key={kind}
-            label={requestKindSwitchLabel(t, kind)}
-            onChange={(checked) => onToggle(kind, checked)}
-            variant="chip"
-          />
-        ))}
-      </div>
+      ))}
     </div>
+  )
+
+  if (variant === 'list') {
+    return (
+      <div aria-labelledby={labelId} className="grid content-start gap-2" role="group">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-label text-fg-secondary" id={labelId}>
+            {t('requests.kind.label')}
+          </span>
+          {isAll ? null : (
+            <Button onPress={onSelectAll} variant="ghost">
+              {kindChoiceLabel(t, 'all')}
+            </Button>
+          )}
+        </div>
+        {checkboxes}
+      </div>
+    )
+  }
+
+  const summary = isAll
+    ? kindChoiceLabel(t, 'all')
+    : formatList(selected.map((kind) => requestKindSwitchLabel(t, kind)))
+
+  return (
+    <OptionsPopover
+      align="start"
+      ariaLabel={`${t('requests.kind.label')}: ${summary}`}
+      data-testid="requests-kind-filter"
+      filter={{ isActive: !isAll }}
+      label={summary}
+      popoverClassName="w-52 max-w-[calc(100vw-2rem)]"
+      title={t('requests.kind.label')}
+      titleHidden
+    >
+      {checkboxes}
+      <div className="border-t border-border pt-2.5">
+        <Button isDisabled={isAll} onPress={onSelectAll} variant="secondary">
+          {kindChoiceLabel(t, 'all')}
+        </Button>
+      </div>
+    </OptionsPopover>
   )
 }
 
 /** Which media types are listed; with one there is nothing to choose. */
 export function KindSwitch({
   allowed,
-  className,
-  variant = 'segmented',
+  variant = 'popover',
   view,
-}: Readonly<DiscoveryControlsProps & { className?: string; variant?: 'segmented' | 'pills' }>) {
+}: Readonly<DiscoveryControlsProps & { variant?: 'popover' | 'list' }>) {
   return (
-    <KindFilterChips
-      {...(className === undefined ? {} : { className })}
+    <KindFilter
       isAll={view.isAll}
       kinds={allowed.map((entry) => entry.kind)}
-      labelHidden={variant === 'segmented'}
       onSelectAll={view.selectAllKinds}
       onToggle={view.toggleKind}
       selected={view.kinds}
+      variant={variant}
     />
   )
 }
@@ -217,9 +248,14 @@ export function DiscoveryBar({
   allowed,
   canBrowse = true,
   formRef,
+  onClearSearch,
   view,
 }: Readonly<
-  DiscoveryControlsProps & { canBrowse?: boolean; formRef: RefObject<HTMLFormElement | null> }
+  DiscoveryControlsProps & {
+    canBrowse?: boolean
+    formRef: RefObject<HTMLFormElement | null>
+    onClearSearch?: () => void
+  }
 >) {
   const { formatList, t } = useI18n()
   const kindLabel =
@@ -234,13 +270,20 @@ export function DiscoveryBar({
       kind={kindLabel}
       search={
         canBrowse ? (
-          <RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />
+          <RequestSearch
+            className="min-w-0 flex-1"
+            formRef={formRef}
+            {...(onClearSearch === undefined ? {} : { onClear: onClearSearch })}
+            view={view}
+          />
         ) : null
       }
       testId="discovery-bar"
     >
-      <KindSwitch allowed={allowed} variant="pills" view={view} />
-      <HideAvailable variant="box" view={view} />
+      <KindSwitch allowed={allowed} variant="list" view={view} />
+      <div className="border-t border-border pt-3">
+        <HideAvailable variant="box" view={view} />
+      </div>
     </PhoneFilterBar>
   )
 }

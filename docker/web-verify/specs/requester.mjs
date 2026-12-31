@@ -331,8 +331,9 @@ export function requests(page, outDirectory) {
     await searched('a reload')
 
     // Select multiple media types (Movies + TV) by keyboard, then narrow to TV;
-    // a phone keeps the filter chips inside its Filters sheet.
+    // desktop uses the Media type popover and a phone uses its Filters sheet.
     if (phone) await press(main.getByRole('button', { name: /^Filters/ }))
+    else await press(main.getByRole('button', { name: /^Media type/ }))
     await press(page.getByRole('checkbox', { name: 'Movies', exact: true }), 'Space')
     await page.waitForURL((url) => url.searchParams.get('kind') === 'movie')
     await press(page.getByRole('checkbox', { name: 'TV', exact: true }), 'Space')
@@ -350,6 +351,8 @@ export function requests(page, outDirectory) {
     if (phone) {
       await shot('filters')
       await press(page.getByRole('button', { name: 'Done', exact: true }))
+    } else {
+      await page.keyboard.press('Escape')
     }
     await main.getByText(/seasons? left this week$/).waitFor()
     await search('tide')
@@ -362,8 +365,8 @@ export function requests(page, outDirectory) {
     await main.getByText('The metadata source is unavailable right now. Try again later.', { exact: true }).waitFor()
     await shot('search-unavailable')
 
-    // Back to the feed, and from my requests into a title, by keyboard.
-    await press(main.getByRole('button', { name: 'Back to discovery', exact: true }))
+    // Back to the feed via the search clear button, and from my requests into a title, by keyboard.
+    await press(main.getByRole('button', { name: 'Clear search', exact: true }))
     await focused(phone ? main.getByRole('tab', { name: 'Discover', exact: true }) : term, 'going back to discovery')
     await press(main.getByRole('tab', { name: /^My requests/ }))
     await list.waitFor()

@@ -7649,6 +7649,10 @@ export const messageDescriptors = {
     id: 'requests.search.empty',
     message: 'No titles matched “{term}”.',
   }),
+  'requests.search.clear': defineMessage({
+    id: 'requests.search.clear',
+    message: 'Clear search',
+  }),
   'requests.search.back': defineMessage({
     id: 'requests.search.back',
     message: 'Back to discovery',
