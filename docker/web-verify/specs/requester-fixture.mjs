@@ -171,7 +171,18 @@ async function sources(drawn) {
           homepage: 'https://example.invalid/harbour-lights',
           production_companies: [{ name: 'Verify Pictures' }],
           recommendations: {
-            results: [tmdbSummary(MOVIES.paper)],
+            results: [
+              tmdbSummary(MOVIES.paper),
+              tmdbSummary(MOVIES.lighthouse),
+              tmdbSummary(MOVIES.summer),
+              tmdbSummary(MOVIES.ferry),
+              tmdbSummary(MOVIES.orchard),
+              tmdbSummary(MOVIES.copper),
+              tmdbSummary(MOVIES.dawn),
+              tmdbSummary(MOVIES.blue),
+              tmdbSummary(MOVIES.lantern),
+              tmdbSummary(MOVIES.tin),
+            ],
           },
           revenue: 128000000,
           similar: {

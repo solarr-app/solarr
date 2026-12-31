@@ -76,7 +76,7 @@ export function Rating({ value }: Readonly<{ value: number }>) {
   const { formatNumber, t } = useI18n()
   const rating = formatNumber(value, { maximumFractionDigits: 1 })
   return (
-    <span className="tabular-nums whitespace-nowrap">
+    <span className="relative tabular-nums whitespace-nowrap">
       <span aria-hidden="true">{`${rating} ★`}</span>
       <span className="sr-only">{t('requests.rating', { rating })}</span>
     </span>
