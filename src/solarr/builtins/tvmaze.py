@@ -17,7 +17,20 @@ definition = MetadataProviderDefinition(
         1,
         # `tvdb` and `imdb` are advertised because TVmaze resolves both through
         # its own lookup endpoint, not because it is either service.
-        frozenset({"probe", "lookup", "search", "series", "episodes", "tvmaze", "tvdb", "imdb"}),
+        frozenset(
+            {
+                "probe",
+                "lookup",
+                "search",
+                "series",
+                "episodes",
+                "tvmaze",
+                "tvdb",
+                "imdb",
+                "explore:series",
+                "person:tvmaze",
+            }
+        ),
         (
             ConfigField(
                 "base_url",

@@ -15,12 +15,20 @@ from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataAlternateTitle,
     MetadataCandidate,
+    MetadataCastMember,
+    MetadataCrewMember,
+    MetadataExploreQuery,
+    MetadataExternalLink,
     MetadataIdentifier,
     MetadataImage,
     MetadataKind,
     MetadataLookup,
+    MetadataPerson,
+    MetadataPersonCredit,
+    MetadataPersonLookup,
     MetadataQuery,
     MetadataResult,
+    MetadataTitleExplore,
     MetadataUpdates,
     ProbeResult,
 )
@@ -246,6 +254,167 @@ class TvdbMetadataProvider:
                 for value in objects_value(data.get("episodes"))
                 if (episode := _episode(value, english_episodes)) is not None
             ),
+        )
+
+    def explore_title(self, request: MetadataExploreQuery) -> MetadataTitleExplore | None:
+        if request.kind is not MetadataKind.SERIES:
+            return None
+        tvdb_value = next(
+            (item.value for item in request.identifiers if item.namespace == "tvdb"), None
+        )
+        if not tvdb_value:
+            return None
+        try:
+            payload = self._request(f"series/{quote(tvdb_value, safe='')}/extended")
+        except MetadataNotFound:
+            return None
+        data = object_value(payload.get("data"))
+        if data is None:
+            return None
+        raw_characters = sorted(
+            objects_value(data.get("characters")),
+            key=lambda item: integer_value(item.get("sort")) or 9999,
+        )
+        cast: list[MetadataCastMember] = []
+        crew: list[MetadataCrewMember] = []
+        seen_cast: set[int] = set()
+        seen_crew: set[tuple[int, str]] = set()
+        crew_roles = {"Creator", "Director", "Writer", "Showrunner", "Executive Producer"}
+        for item in raw_characters:
+            person_id = integer_value(item.get("peopleId"))
+            name = text_value(item.get("personName"))
+            if person_id is None or person_id <= 0 or not name:
+                continue
+            people_type = text_value(item.get("peopleType"))
+            image = _artwork_url(
+                text_value(item.get("personImgURL")) or text_value(item.get("image"))
+            )
+            if people_type == "Actor":
+                if person_id in seen_cast or len(cast) >= 20:
+                    continue
+                seen_cast.add(person_id)
+                cast.append(
+                    MetadataCastMember(
+                        MetadataIdentifier("tvdb", str(person_id)),
+                        name,
+                        character=text_value(item.get("name")),
+                        image_url=image,
+                    )
+                )
+            elif people_type in crew_roles:
+                if (person_id, people_type) in seen_crew or len(crew) >= 8:
+                    continue
+                seen_crew.add((person_id, people_type))
+                crew.append(
+                    MetadataCrewMember(
+                        MetadataIdentifier("tvdb", str(person_id)),
+                        name,
+                        people_type,
+                        image_url=image,
+                    )
+                )
+        series_id = integer_value(data.get("id"))
+        page_id = str(series_id) if series_id is not None and series_id > 0 else tvdb_value
+        links: list[MetadataExternalLink] = [
+            MetadataExternalLink("tvdb", f"https://thetvdb.com/dereferrer/series/{page_id}")
+        ]
+        for remote in objects_value(data.get("remoteIds")):
+            source = text_value(remote.get("sourceName")).lower()
+            value = text_value(remote.get("id"))
+            if source == "imdb" and _IMDB_TITLE_ID.fullmatch(value):
+                links.append(MetadataExternalLink("imdb", f"https://www.imdb.com/title/{value}/"))
+            elif source == "themoviedb.com" and value.isdigit():
+                links.append(MetadataExternalLink("tmdb", f"https://www.themoviedb.org/tv/{value}"))
+        return MetadataTitleExplore(
+            cast=tuple(cast),
+            crew=tuple(crew),
+            external_links=tuple(links),
+            original_language=text_value(data.get("originalLanguage")),
+            original_country=_COUNTRIES.get(text_value(data.get("originalCountry")).lower(), ""),
+        )
+
+    def lookup_person(self, request: MetadataPersonLookup) -> MetadataPerson | None:
+        if request.identifier.namespace != "tvdb":
+            return None
+        try:
+            payload = self._request(f"people/{quote(request.identifier.value, safe='')}/extended")
+        except MetadataNotFound:
+            return None
+        data = object_value(payload.get("data"))
+        if data is None:
+            return None
+        name = text_value(data.get("name"))
+        if not name:
+            return None
+        person_id = integer_value(data.get("id"))
+        page_id = (
+            str(person_id) if person_id is not None and person_id > 0 else request.identifier.value
+        )
+        biography = _english_biography(data.get("biographies"))
+        links: list[MetadataExternalLink] = [
+            MetadataExternalLink("tvdb", f"https://thetvdb.com/dereferrer/people/{page_id}")
+        ]
+        for remote in objects_value(data.get("remoteIds")):
+            source = text_value(remote.get("sourceName")).lower()
+            value = text_value(remote.get("id"))
+            if source == "imdb" and _IMDB_NAME_ID.fullmatch(value):
+                links.append(MetadataExternalLink("imdb", f"https://www.imdb.com/name/{value}/"))
+        grouped: dict[tuple[str, str], tuple[MetadataCandidate, str, list[str]]] = {}
+        for item in objects_value(data.get("characters")):
+            series_id = integer_value(item.get("seriesId"))
+            if series_id is None or series_id <= 0:
+                continue
+            series_obj = object_value(item.get("series"))
+            title = text_value(item.get("seriesName")) or (
+                text_value(series_obj.get("name")) if series_obj is not None else ""
+            )
+            if not title:
+                continue
+            series_key = str(series_id)
+            people_type = text_value(item.get("peopleType"))
+            dept = "cast" if people_type == "Actor" or not people_type else "crew"
+            role = text_value(item.get("name")) if dept == "cast" else people_type
+            key = (dept, series_key)
+            existing = grouped.get(key)
+            if existing is None:
+                poster = (
+                    _artwork_url(text_value(series_obj.get("image")))
+                    if series_obj is not None
+                    else ""
+                )
+                first_aired = (
+                    _date(text_value(series_obj.get("firstAired")))
+                    if series_obj is not None
+                    else None
+                )
+                candidate = MetadataCandidate(
+                    MetadataKind.SERIES,
+                    MetadataIdentifier("tvdb", series_key),
+                    title,
+                    year=first_aired.year if first_aired is not None else None,
+                    poster_url=poster,
+                )
+                grouped[key] = (candidate, dept, [role] if role else [])
+            elif role and role not in existing[2]:
+                existing[2].append(role)
+        credits = tuple(
+            MetadataPersonCredit(
+                candidate,
+                "cast" if dept == "cast" else "crew",
+                role=", ".join(roles),
+            )
+            for candidate, dept, roles in grouped.values()
+        )
+        return MetadataPerson(
+            identifier=MetadataIdentifier("tvdb", page_id),
+            name=name,
+            biography=biography,
+            birthday=_date(text_value(data.get("birth"))),
+            deathday=_date(text_value(data.get("death"))),
+            place_of_birth=text_value(data.get("birthPlace")),
+            image_url=_artwork_url(text_value(data.get("image"))),
+            external_links=tuple(links),
+            credits=credits,
         )
 
     def updated_since(self, since: datetime) -> MetadataUpdates:
@@ -746,3 +915,20 @@ def _date(value: str) -> date | None:
         return date.fromisoformat(value)
     except ValueError:
         return None
+
+
+_IMDB_TITLE_ID = re.compile(r"tt\d+")
+_IMDB_NAME_ID = re.compile(r"nm\d+")
+
+
+def _english_biography(value: object) -> str:
+    fallback = ""
+    for item in objects_value(value):
+        text = text_value(item.get("biography"))
+        if not text:
+            continue
+        if text_value(item.get("language")) == _ENGLISH:
+            return text
+        if not fallback:
+            fallback = text
+    return fallback

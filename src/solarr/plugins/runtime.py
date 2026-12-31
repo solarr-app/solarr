@@ -28,8 +28,10 @@ from solarr_plugin_api import (
     KindScopedIndexer,
     MetadataDiscoveryPage,
     MetadataUpdates,
+    PersonMetadataProvider,
     ReleaseFetchError,
     SeedingIndexer,
+    TitleExploreProvider,
 )
 
 MAX_FRAME_BYTES = 16 * 1024 * 1024
@@ -108,7 +110,11 @@ class AdapterRuntime:
             return MetadataUpdates(None)
         elif method == "browse" and not isinstance(adapter, DiscoveryMetadataProvider):
             return MetadataDiscoveryPage(())
-        elif method == "bridge_identifier" and not isinstance(adapter, IdentifierBridgeProvider):
+        elif (
+            (method == "bridge_identifier" and not isinstance(adapter, IdentifierBridgeProvider))
+            or (method == "explore_title" and not isinstance(adapter, TitleExploreProvider))
+            or (method == "lookup_person" and not isinstance(adapter, PersonMetadataProvider))
+        ):
             return None
         operation = cast(Callable[..., object], getattr(adapter, method))
         return operation(*arguments, **keywords)

@@ -62,7 +62,11 @@ def _client_operations() -> set[str]:
 #: rule above, and they are named here so the exemption is a decision rather
 #: than an operation that quietly stopped declaring a schema.
 CLIENT_IMAGE_OPERATIONS = ("readMetadataPoster", "readTargetPoster")
-REQUEST_IMAGE_OPERATIONS = ("readRequestablePoster", "readRequestableBackdrop")
+REQUEST_IMAGE_OPERATIONS = (
+    "readRequestablePoster",
+    "readRequestableBackdrop",
+    "readRequestablePersonImage",
+)
 
 
 def _document(tmp_path: Path) -> dict[str, Any]:

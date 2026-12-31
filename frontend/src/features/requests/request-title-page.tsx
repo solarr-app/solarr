@@ -2,7 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
-import { remainingRequestsQuery, requestableTitleQuery } from '../../api/queries'
+import {
+  remainingRequestsQuery,
+  requestableTitleExploreQuery,
+  requestableTitleQuery,
+} from '../../api/queries'
 import type { RemainingRequests, RequestableTitle } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useTranslate } from '../../i18n/i18n-context'
@@ -10,12 +14,14 @@ import { PageHeader, useStatePageTitle } from '../../shell/page-title'
 import { ErrorState, Icon } from '../../ui'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
-import { isNotFound, remainingLabel, titleLoadFailure } from './request-status'
+import { RequestPersonLink, RequestTitleLink } from './request-cells'
+import { isNotFound, loadFailure, remainingLabel, titleLoadFailure } from './request-status'
 import { SeasonGuide } from './season-guide'
 import { SeasonRequestBar, TitleAction } from './title-action'
 import { EditionDetails, ReleaseDates } from './title-details'
+import { TitleExploreSections } from './title-explore'
 import { TitleRequestOutcome, useTitleRequest } from './title-request'
-import { TitleStage } from './title-stage'
+import { type PersonLinkTarget, TitleStage } from './title-stage'
 import { TrailerModal } from './trailer-modal'
 import { useDockRoom } from './use-dock-room'
 import { useSeasonChoice } from './use-season-choice'
@@ -38,19 +44,39 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   const heading = data === undefined ? null : titleWithYear(data.title, data.year)
   useStatePageTitle(heading, { inPage: true })
   const cameFrom = useLocation({ select: (location) => location.state.requests })
+  const fromTitle = useLocation({ select: (location) => location.state.fromTitle })
+  const fromPerson = useLocation({ select: (location) => location.state.fromPerson })
   const quota = remainingQuery.data?.find((entry) => entry.kind === kind)
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <Link
-          className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
-          search={cameFrom ?? {}}
-          to="/requests"
-        >
-          <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
-          {t(cameFrom?.query ? 'requests.title.backToResults' : 'requests.title.back')}
-        </Link>
+        {fromPerson !== undefined ? (
+          <RequestPersonLink
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            person={fromPerson}
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t('requests.backTo', { name: fromPerson.name })}
+          </RequestPersonLink>
+        ) : fromTitle !== undefined ? (
+          <RequestTitleLink
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            title={fromTitle}
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t('requests.backTo', { name: fromTitle.title })}
+          </RequestTitleLink>
+        ) : (
+          <Link
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            search={cameFrom ?? {}}
+            to="/requests"
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t(cameFrom?.query ? 'requests.title.backToResults' : 'requests.title.back')}
+          </Link>
+        )}
         {data?.requestable && quota?.setUp ? (
           <p className="text-body-sm tabular-nums text-fg-muted">{remainingLabel(t, quota)}</p>
         ) : null}
@@ -84,12 +110,27 @@ function TitleDetail({
 }: Readonly<{ remaining: readonly RemainingRequests[] | undefined; title: RequestableTitle }>) {
   const t = useTranslate()
   const request = useTitleRequest(title, remaining)
+  const exploreQuery = useQuery(
+    requestableTitleExploreQuery(title.kind, title.namespace, title.value),
+  )
   const choice = useSeasonChoice(title, request)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const hasBar = isNarrow && choice.chosen.length > 0
   useDockRoom(hasBar)
   const [isTrailerOpen, setIsTrailerOpen] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
+
+  const authorLinks = new Map<string, PersonLinkTarget>()
+  const narratorLinks = new Map<string, PersonLinkTarget>()
+  for (const member of exploreQuery.data?.crew ?? []) {
+    if (member.namespace === null || member.value === null) continue
+    if (member.role === 'Author') {
+      authorLinks.set(member.name, { namespace: member.namespace, value: member.value })
+    } else if (member.role === 'Narrator') {
+      narratorLinks.set(member.name, { namespace: member.namespace, value: member.value })
+    }
+  }
+  const hasCollection = (exploreQuery.data?.collection?.items.length ?? 0) > 0
 
   const handleRemoved = () => {
     setRemoveError(null)
@@ -125,6 +166,8 @@ function TitleDetail({
             title={title}
           />
         }
+        authorLinks={authorLinks}
+        collectionHref={hasCollection ? '#collection' : undefined}
         onWatchTrailer={() => setIsTrailerOpen(true)}
         title={title}
       />
@@ -154,7 +197,16 @@ function TitleDetail({
         </div>
       )}
       <ReleaseDates title={title} />
-      <EditionDetails title={title} />
+      <EditionDetails narratorLinks={narratorLinks} title={title} />
+      {exploreQuery.data !== undefined ? (
+        <TitleExploreSections explore={exploreQuery.data} title={title} />
+      ) : exploreQuery.error !== null ? (
+        <ErrorState
+          description={loadFailure(t, exploreQuery.error)}
+          onRetry={() => void exploreQuery.refetch()}
+          title={t('requests.explore.failed')}
+        />
+      ) : null}
       {hasBar ? <SeasonRequestBar choice={choice} request={request} /> : null}
       {title.trailerId === null ? null : (
         <TrailerModal

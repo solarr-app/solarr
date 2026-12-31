@@ -37,6 +37,8 @@ from solarr.api.requests.models import (
     OwnRequestResponse,
     RemainingRequestsResponse,
     RequestablePartItemResponse,
+    RequestablePersonResponse,
+    RequestableTitleExploreResponse,
     RequestableTitleResponse,
     RequestCandidateResponse,
     RequestDateResponse,
@@ -49,8 +51,10 @@ from solarr.api.requests.payloads import (
     defaults_payload,
     own_requests_payload,
     part_item_payload,
+    person_payload,
     request_rows,
     requestable_title_payload,
+    title_explore_payload,
     title_fields,
 )
 from solarr.requests.browsing import SourceUnavailable
@@ -110,6 +114,12 @@ _BACKDROP_RESPONSES: dict[int | str, dict[str, Any]] = {
 _ITEM_IMAGE_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {"content": {"image/*": {}}, "description": "A still of the item."},
     404: {"description": "No such title or item, or it has no image."},
+    503: {"description": "The source is not available."},
+}
+
+_PERSON_IMAGE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/*": {}}, "description": "The person portrait."},
+    404: {"description": "No such person, or they have no portrait."},
     503: {"description": "The source is not available."},
 }
 
@@ -412,6 +422,71 @@ def build_router() -> APIRouter:
             artwork = await host.request_browser.part_item_image(
                 _user_id(principal), kind, identifier, part_key, code
             )
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return image_response(artwork, request, cache_control="private")
+
+    @router.get(
+        "/api/v1/requests/titles/{kind}/{namespace}/{value}/explore",
+        operation_id="exploreRequestableTitle",
+    )
+    def explore_requestable_title(
+        principal: RequestsUse,
+        host: RuntimeDep,
+        kind: _KindPath,
+        namespace: _Namespace,
+        value: _Value,
+    ) -> RequestableTitleExploreResponse:
+        """On-demand cast, crew, collections, recommendations, and external facts."""
+
+        identifier = _identifier(namespace, value)
+        try:
+            explored = host.request_browser.explore(_user_id(principal), kind, identifier)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return title_explore_payload(explored)
+
+    @router.get(
+        "/api/v1/requests/people/{namespace}/{value}",
+        operation_id="readRequestablePerson",
+    )
+    def read_requestable_person(
+        principal: RequestsUse,
+        host: RuntimeDep,
+        namespace: _Namespace,
+        value: _Value,
+    ) -> RequestablePersonResponse:
+        """One person's biography and credits filtered to allowed media kinds."""
+
+        identifier = _identifier(namespace, value)
+        try:
+            person = host.request_browser.person(_user_id(principal), identifier)
+        except LookupError as error:
+            raise _not_found(error) from None
+        except SourceUnavailable:
+            raise _unavailable() from None
+        return person_payload(person)
+
+    @router.get(
+        "/api/v1/requests/people/{namespace}/{value}/image",
+        operation_id="readRequestablePersonImage",
+        response_class=Response,
+        responses=_PERSON_IMAGE_RESPONSES,
+    )
+    async def read_requestable_person_image(
+        request: Request,
+        principal: RequestsUse,
+        host: RuntimeDep,
+        namespace: _Namespace,
+        value: _Value,
+    ) -> Response:
+        identifier = _identifier(namespace, value)
+        try:
+            artwork = await host.request_browser.person_image(_user_id(principal), identifier)
         except LookupError as error:
             raise _not_found(error) from None
         except SourceUnavailable:

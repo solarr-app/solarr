@@ -16,7 +16,19 @@ definition = MetadataProviderDefinition(
         1,
         "1.0.0",
         1,
-        frozenset({"probe", "lookup", "search", "audiobook", "audible", "browse:audiobook"}),
+        frozenset(
+            {
+                "probe",
+                "lookup",
+                "search",
+                "audiobook",
+                "audible",
+                "browse:audiobook",
+                "explore:audiobook",
+                "recommendations:audiobook",
+                "person:audible",
+            }
+        ),
         (
             ConfigField(
                 "region",

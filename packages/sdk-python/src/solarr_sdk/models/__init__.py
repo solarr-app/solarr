@@ -99,6 +99,7 @@ from .entry_level import EntryLevel
 from .episode_body import EpisodeBody
 from .exported_format_response import ExportedFormatResponse
 from .exported_format_response_document import ExportedFormatResponseDocument
+from .external_link_response import ExternalLinkResponse
 from .extra_files_body import ExtraFilesBody
 from .extra_files_response import ExtraFilesResponse
 from .file_organization_apply_body import FileOrganizationApplyBody
@@ -310,8 +311,17 @@ from .request_holding_response import RequestHoldingResponse
 from .request_holding_response_status import RequestHoldingResponseStatus
 from .request_removed_response import RequestRemovedResponse
 from .request_variant_defaults_response import RequestVariantDefaultsResponse
+from .requestable_cast_member_response import RequestableCastMemberResponse
+from .requestable_collection_response import RequestableCollectionResponse
+from .requestable_crew_member_response import RequestableCrewMemberResponse
 from .requestable_part_item_response import RequestablePartItemResponse
 from .requestable_part_response import RequestablePartResponse
+from .requestable_person_credit_response import RequestablePersonCreditResponse
+from .requestable_person_credit_response_department import (
+    RequestablePersonCreditResponseDepartment,
+)
+from .requestable_person_response import RequestablePersonResponse
+from .requestable_title_explore_response import RequestableTitleExploreResponse
 from .requestable_title_response import RequestableTitleResponse
 from .requests_enabled_body import RequestsEnabledBody
 from .requests_enabled_response import RequestsEnabledResponse
@@ -508,6 +518,7 @@ __all__ = (
     "EpisodeBody",
     "ExportedFormatResponse",
     "ExportedFormatResponseDocument",
+    "ExternalLinkResponse",
     "ExtraFilesBody",
     "ExtraFilesResponse",
     "FileOrganizationApplyBody",
@@ -694,8 +705,15 @@ __all__ = (
     "RemovedTransfersResponse",
     "RemovedUserResponse",
     "RemoveTransfersBody",
+    "RequestableCastMemberResponse",
+    "RequestableCollectionResponse",
+    "RequestableCrewMemberResponse",
     "RequestablePartItemResponse",
     "RequestablePartResponse",
+    "RequestablePersonCreditResponse",
+    "RequestablePersonCreditResponseDepartment",
+    "RequestablePersonResponse",
+    "RequestableTitleExploreResponse",
     "RequestableTitleResponse",
     "RequestAllowanceBody",
     "RequestAllowanceResponse",

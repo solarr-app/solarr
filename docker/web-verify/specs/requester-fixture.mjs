@@ -63,6 +63,10 @@ export const BOOKS = {
 /** A series TMDB lists and no series source knows: it can be read about, not asked for. */
 export const UNLISTED_SHOW = { kind: 'series', namespace: 'tmdb', value: '301', title: 'Far Shore' }
 export const TRAILER_ID = 'verifyTrail'
+export const PERSON_ID = '501'
+export const PERSON_NAME = 'Clara Vance'
+export const DIRECTOR_ID = '502'
+export const DIRECTOR_NAME = 'Owen Hale'
 
 export const movie = (name) => ({ kind: 'movie', namespace: 'tmdb', value: String(MOVIES[name][0]) })
 export const show = (name) => ({ kind: 'series', namespace: 'tvmaze', value: String(SERIES[name][0]) })
@@ -96,6 +100,11 @@ async function posters(page) {
     <div style="position:absolute;top:120px;left:820px;width:240px;height:240px;border-radius:50%;background:#fff6e0"></div>
     <div style="position:absolute;top:420px;left:-100px;width:1500px;height:600px;border-radius:50%;background:#173445"></div></body>`)
   drawn.set('wide', await tool.screenshot())
+  await tool.setViewportSize({ width: 342, height: 513 })
+  await tool.setContent(`<body style="margin:0;width:342px;height:513px;overflow:hidden;display:flex;align-items:center;justify-content:center;
+    font-family:Georgia,serif;color:#fff;background:linear-gradient(160deg,#3b5875,#182430)">
+    <div style="width:160px;height:160px;border-radius:999px;background:#dbe7f3;color:#182430;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:700">CV</div></body>`)
+  drawn.set(`person-${PERSON_ID}`, await tool.screenshot())
   await tool.close()
   return drawn
 }
@@ -139,7 +148,36 @@ async function sources(drawn) {
       ? {
           backdrop_path: '/wide.png',
           belongs_to_collection: { id: 900, name: 'Harbour Collection' },
+          budget: 45000000,
+          credits: {
+            cast: [
+              {
+                character: 'Mara',
+                id: Number(PERSON_ID),
+                name: PERSON_NAME,
+                order: 0,
+                profile_path: `/person-${PERSON_ID}.png`,
+              },
+            ],
+            crew: [
+              {
+                id: Number(DIRECTOR_ID),
+                job: 'Director',
+                name: DIRECTOR_NAME,
+              },
+            ],
+          },
+          external_ids: { imdb_id: 'tt1000209' },
+          homepage: 'https://example.invalid/harbour-lights',
           production_companies: [{ name: 'Verify Pictures' }],
+          recommendations: {
+            results: [tmdbSummary(MOVIES.paper)],
+          },
+          revenue: 128000000,
+          similar: {
+            results: [tmdbSummary(MOVIES.meridian)],
+          },
+          tagline: 'Every beacon tells a story.',
           videos: { results: [{ site: 'YouTube', type: 'Trailer', key: TRAILER_ID }] },
           release_dates: {
             results: [{
@@ -153,6 +191,17 @@ async function sources(drawn) {
           },
         }
       : {}),
+  })
+  const tmdbSummary = ([id, title, offset]) => ({
+    id,
+    title,
+    original_title: title,
+    original_language: 'en',
+    release_date: day(offset),
+    overview: OVERVIEW,
+    poster_path: `/${id}.png`,
+    vote_average: 7.3,
+    vote_count: 120,
   })
   const tvShow = ([id, name, , seasons]) => ({
     id,
@@ -227,6 +276,47 @@ async function sources(drawn) {
       const rows = Object.values(MOVIES).filter(([, , offset]) => (offset > 0) === isComing)
       return answer({ page: 1, total_pages: 1, results: rows.map(tmdbMovie) })
     }
+    if (path === '/tmdb/collection/900') {
+      return answer({
+        id: 900,
+        name: 'Harbour Collection',
+        overview: 'Stories along the winter coast.',
+        parts: [tmdbSummary(MOVIES.dawn), tmdbSummary(MOVIES.lights)],
+      })
+    }
+    if (path === `/tmdb/person/${PERSON_ID}`) {
+      return answer({
+        biography:
+          'Clara Vance is a fictional actress created for this browser verification run. '.repeat(6).trim(),
+        birthday: '1988-04-12',
+        combined_credits: {
+          cast: [
+            { ...tmdbSummary(MOVIES.lights), character: 'Mara', media_type: 'movie', popularity: 80 },
+            { ...tmdbSummary(MOVIES.dawn), character: 'Helena', media_type: 'movie', popularity: 60 },
+          ],
+          crew: [],
+        },
+        external_ids: { imdb_id: 'nm0000501' },
+        id: Number(PERSON_ID),
+        known_for_department: 'Acting',
+        name: PERSON_NAME,
+        place_of_birth: 'Portland, Maine',
+        profile_path: `/person-${PERSON_ID}.png`,
+      })
+    }
+    if (path === `/tmdb/person/${DIRECTOR_ID}`) {
+      return answer({
+        biography: 'Owen Hale directs coastal dramas.',
+        combined_credits: {
+          cast: [],
+          crew: [{ ...tmdbSummary(MOVIES.lights), job: 'Director', media_type: 'movie', popularity: 75 }],
+        },
+        external_ids: { imdb_id: 'nm0000502' },
+        id: Number(DIRECTOR_ID),
+        known_for_department: 'Directing',
+        name: DIRECTOR_NAME,
+      })
+    }
     if (path.startsWith('/tmdb/movie/')) {
       const row = Object.values(MOVIES).find(([id]) => path === `/tmdb/movie/${id}`)
       return answer(row && tmdbMovie(row))
@@ -242,7 +332,23 @@ async function sources(drawn) {
       // Audible refuses a sort it does not know, which hides the media type from a feed.
       const sorts = ['-ReleaseDate', 'AvgRating', 'BestSellers', 'Relevance']
       if (!sorts.includes(url.searchParams.get('products_sort_by'))) return answer({}, 400)
+      const asinsParam = url.searchParams.get('asins')
+      if (asinsParam) {
+        const wanted = new Set(asinsParam.split(','))
+        return answer({ products: Object.values(BOOKS).filter(([asin]) => wanted.has(asin)).map(product) })
+      }
+      const author = url.searchParams.get('author')
+      if (author) {
+        return answer({ products: author === 'Rowan Ashby' ? Object.values(BOOKS).map(product) : [] })
+      }
+      const narrator = url.searchParams.get('narrator')
+      if (narrator) {
+        return answer({ products: narrator === 'Ellis Marlowe' ? Object.values(BOOKS).map(product) : [] })
+      }
       return answer({ products: named(Object.values(BOOKS), term).map(product) })
+    }
+    if (path.endsWith('/sims')) {
+      return answer({ products: [] })
     }
     const row = Object.values(BOOKS).find(([asin]) => path === `/audible/1.0/catalog/products/${asin}`)
     return answer(row && { product: product(row) })

@@ -14,7 +14,9 @@ from solarr_plugin_api import (
     MetadataBridgeResult,
     MetadataCandidate,
     MetadataDiscoveryPage,
+    MetadataPerson,
     MetadataResult,
+    MetadataTitleExplore,
     MetadataUpdates,
     ProbeResult,
     Release,
@@ -32,6 +34,10 @@ def _codec(kind: str, method: str) -> TypeAdapter[Any]:
             return TypeAdapter(MetadataDiscoveryPage)
         case "bridge_identifier":
             return TypeAdapter(MetadataBridgeResult | None)
+        case "explore_title":
+            return TypeAdapter(MetadataTitleExplore | None)
+        case "lookup_person":
+            return TypeAdapter(MetadataPerson | None)
         case "updated_since":
             return TypeAdapter(MetadataUpdates)
         case "search" if kind == "metadata provider":

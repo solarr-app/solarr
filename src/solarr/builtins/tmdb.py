@@ -29,6 +29,11 @@ definition = MetadataProviderDefinition(
                 "browse:movie",
                 "browse:series",
                 "bridge:series",
+                "explore:movie",
+                "explore:series",
+                "recommendations:movie",
+                "recommendations:series",
+                "person:tmdb",
             }
         ),
         (

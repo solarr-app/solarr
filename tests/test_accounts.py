@@ -1277,6 +1277,9 @@ _REQUESTER_REACHES = {
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/explore"),
+    ("GET", "/api/v1/requests/people/{namespace}/{value}"),
+    ("GET", "/api/v1/requests/people/{namespace}/{value}/image"),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"),
     (
         "GET",
@@ -1670,6 +1673,11 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"): (
         "requests.own|requests.view"
     ),
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/explore"): (
+        "requests.own|requests.view"
+    ),
+    ("GET", "/api/v1/requests/people/{namespace}/{value}"): "requests.own|requests.view",
+    ("GET", "/api/v1/requests/people/{namespace}/{value}/image"): "requests.own|requests.view",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
         "requests.own|requests.view"
     ),

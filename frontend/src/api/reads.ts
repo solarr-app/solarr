@@ -24,6 +24,7 @@ import type {
   CustomFormatResponse,
   DiscoverRequestableResponse,
   DiscoveryFeed,
+  ExternalLinkResponse,
   FormatTestResponse,
   HistoryRowResponse,
   InstanceTestResponse,
@@ -42,8 +43,14 @@ import type {
   RequestDateResponse,
   RequestDefaultsResponse,
   RequestHoldingResponse,
+  RequestableCastMemberResponse,
+  RequestableCollectionResponse,
+  RequestableCrewMemberResponse,
   RequestablePartItemResponse,
   RequestablePartResponse,
+  RequestablePersonCreditResponse,
+  RequestablePersonResponse,
+  RequestableTitleExploreResponse,
   RequestableTitleResponse,
   TargetMetadataResponse,
   WantedRowResponse,
@@ -1765,6 +1772,149 @@ export function toRequestableTitle(row: RequestableTitleResponse): RequestableTi
     trailerId: row.trailer_id,
     value: row.value,
     year: row.year,
+  }
+}
+
+export type ExternalLink = {
+  kind: string
+  url: string
+}
+
+export type RequestableCastMember = {
+  namespace: string | null
+  value: string | null
+  name: string
+  character: string
+  episodeCount: number | null
+  hasImage: boolean
+}
+
+export type RequestableCrewMember = {
+  namespace: string | null
+  value: string | null
+  name: string
+  role: string
+  hasImage: boolean
+}
+
+export type RequestableCollection = {
+  title: string
+  overview: string
+  items: readonly RequestCandidate[]
+}
+
+export type RequestableTitleExplore = {
+  cast: readonly RequestableCastMember[]
+  crew: readonly RequestableCrewMember[]
+  collection: RequestableCollection | null
+  recommendations: readonly RequestCandidate[]
+  similar: readonly RequestCandidate[]
+  tagline: string
+  budget: number | null
+  revenue: number | null
+  originalTitle: string
+  originalLanguage: string
+  originalCountry: string
+  externalLinks: readonly ExternalLink[]
+}
+
+export type RequestablePersonCredit = {
+  title: RequestCandidate
+  department: 'cast' | 'crew'
+  role: string
+  popularity: number | null
+}
+
+export type RequestablePerson = {
+  namespace: string
+  value: string
+  name: string
+  biography: string
+  knownFor: string
+  birthday: string | null
+  deathday: string | null
+  placeOfBirth: string
+  hasImage: boolean
+  externalLinks: readonly ExternalLink[]
+  credits: readonly RequestablePersonCredit[]
+}
+
+export function toExternalLink(row: ExternalLinkResponse): ExternalLink {
+  return { kind: row.kind, url: row.url }
+}
+
+export function toRequestableCastMember(row: RequestableCastMemberResponse): RequestableCastMember {
+  return {
+    character: row.character,
+    episodeCount: row.episode_count,
+    hasImage: row.has_image,
+    name: row.name,
+    namespace: row.namespace,
+    value: row.value,
+  }
+}
+
+export function toRequestableCrewMember(row: RequestableCrewMemberResponse): RequestableCrewMember {
+  return {
+    hasImage: row.has_image,
+    name: row.name,
+    namespace: row.namespace,
+    role: row.role,
+    value: row.value,
+  }
+}
+
+export function toRequestableCollection(row: RequestableCollectionResponse): RequestableCollection {
+  return {
+    items: row.items.map(toRequestCandidate),
+    overview: row.overview,
+    title: row.title,
+  }
+}
+
+export function toRequestableTitleExplore(
+  row: RequestableTitleExploreResponse,
+): RequestableTitleExplore {
+  return {
+    budget: row.budget,
+    cast: row.cast.map(toRequestableCastMember),
+    collection: row.collection === null ? null : toRequestableCollection(row.collection),
+    crew: row.crew.map(toRequestableCrewMember),
+    externalLinks: row.external_links.map(toExternalLink),
+    originalCountry: row.original_country,
+    originalLanguage: row.original_language,
+    originalTitle: row.original_title,
+    recommendations: row.recommendations.map(toRequestCandidate),
+    revenue: row.revenue,
+    similar: row.similar.map(toRequestCandidate),
+    tagline: row.tagline,
+  }
+}
+
+export function toRequestablePersonCredit(
+  row: RequestablePersonCreditResponse,
+): RequestablePersonCredit {
+  return {
+    department: row.department,
+    popularity: row.popularity,
+    role: row.role,
+    title: toRequestCandidate(row.title),
+  }
+}
+
+export function toRequestablePerson(row: RequestablePersonResponse): RequestablePerson {
+  return {
+    biography: row.biography,
+    birthday: row.birthday,
+    credits: row.credits.map(toRequestablePersonCredit),
+    deathday: row.deathday,
+    externalLinks: row.external_links.map(toExternalLink),
+    hasImage: row.has_image,
+    knownFor: row.known_for,
+    name: row.name,
+    namespace: row.namespace,
+    placeOfBirth: row.place_of_birth,
+    value: row.value,
   }
 }
 

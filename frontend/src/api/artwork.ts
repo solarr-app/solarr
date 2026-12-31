@@ -52,6 +52,15 @@ export function requestableBackdropUrl(kind: string, namespace: string, value: s
   })
 }
 
+/** The portrait of one person, served under the Requester's own area. */
+export function requestablePersonImageUrl(namespace: string, value: string): string {
+  return client.buildUrl({
+    baseUrl: hostBaseUrl(),
+    path: { namespace, value },
+    url: '/api/v1/requests/people/{namespace}/{value}/image',
+  })
+}
+
 /** A still of one item of a requestable part, served under the Requester's own area. */
 export function requestablePartItemImageUrl(
   title: Readonly<{ kind: string; namespace: string; value: string }>,

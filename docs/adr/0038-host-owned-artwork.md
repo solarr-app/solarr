@@ -205,3 +205,17 @@ scripts and connections stay same-origin. The conditions:
   and closing the dialog removes it.
 - The host passes on a video's id, never an address, and only one of eleven
   letters, digits, `-` or `_`. Any other value is dropped.
+
+## Amendment (2026-12-31): person portraits in the requester area
+
+Requesters can browse cast, crew, authors and narrators on dedicated person
+pages, so their area also serves portraits at
+`GET /api/v1/requests/people/{namespace}/{value}/image` (`Cache-Control:
+private`).
+
+- The browser receives `has_image` booleans and never a source address.
+- TMDB asks for bounded sizes (`w185` for cast cards, `w342` for person page
+  headers) rather than `/original`.
+- Portraits share the same 256 MB requester artwork cache, apart from the
+  library's artwork, and are gated behind the same media-kind eligibility check
+  as the person endpoint (ADR-0094).

@@ -208,3 +208,69 @@ class RequestRemovedResponse(BaseModel):
 
     id: int
     removed: bool
+
+
+class ExternalLinkResponse(BaseModel):
+    """One validated outbound reference link."""
+
+    kind: str
+    url: str
+
+
+class RequestableCastMemberResponse(BaseModel):
+    namespace: str | None
+    value: str | None
+    name: str
+    character: str
+    episode_count: int | None
+    has_image: bool
+
+
+class RequestableCrewMemberResponse(BaseModel):
+    namespace: str | None
+    value: str | None
+    name: str
+    role: str
+    has_image: bool
+
+
+class RequestableCollectionResponse(BaseModel):
+    title: str
+    overview: str
+    items: list[RequestCandidateResponse]
+
+
+class RequestableTitleExploreResponse(BaseModel):
+    cast: list[RequestableCastMemberResponse]
+    crew: list[RequestableCrewMemberResponse]
+    collection: RequestableCollectionResponse | None
+    recommendations: list[RequestCandidateResponse]
+    similar: list[RequestCandidateResponse]
+    tagline: str
+    budget: int | None
+    revenue: int | None
+    original_title: str
+    original_language: str
+    original_country: str
+    external_links: list[ExternalLinkResponse]
+
+
+class RequestablePersonCreditResponse(BaseModel):
+    title: RequestCandidateResponse
+    department: Literal["cast", "crew"]
+    role: str
+    popularity: float | None
+
+
+class RequestablePersonResponse(BaseModel):
+    namespace: str
+    value: str
+    name: str
+    biography: str
+    known_for: str
+    birthday: dt.date | None
+    deathday: dt.date | None
+    place_of_birth: str
+    has_image: bool
+    external_links: list[ExternalLinkResponse]
+    credits: list[RequestablePersonCreditResponse]

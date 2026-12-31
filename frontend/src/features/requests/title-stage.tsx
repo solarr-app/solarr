@@ -4,10 +4,13 @@ import { requestableBackdropUrl, requestablePosterUrl } from '../../api/artwork'
 import type { RequestableTitle } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n } from '../../i18n/i18n-context'
+import type { TitleOrigin } from '../../routing/state'
 import { Button, Fact, FactLine, Icon, Poster } from '../../ui'
-import { Rating, runtimeLabel } from './request-cells'
+import { Rating, RequestPersonLink, runtimeLabel } from './request-cells'
 import { rollUpRequests, TitleStateBadge } from './request-status'
 import { hasEdition } from './title-details'
+
+export type PersonLinkTarget = Readonly<{ namespace: string; value: string }>
 
 /**
  * What a title is, under its own wide art. The words stand below the art, on
@@ -16,17 +19,22 @@ import { hasEdition } from './title-details'
  */
 export function TitleStage({
   action,
+  authorLinks,
+  collectionHref,
   onWatchTrailer,
   title,
 }: Readonly<{
   /** The request, or what became of it. */
   action: ReactNode
+  authorLinks?: ReadonlyMap<string, PersonLinkTarget> | undefined
+  collectionHref?: string | undefined
   onWatchTrailer: () => void
   title: RequestableTitle
 }>) {
   const { formatList, t } = useI18n()
   const headingId = useId()
   const { kind, namespace, value } = title
+  const origin: TitleOrigin = { kind, namespace, title: title.title, value }
   const src = title.hasBackdrop ? requestableBackdropUrl(kind, namespace, value) : null
   // The year is not said twice where the title already ends with it.
   const year = title.year === null || title.title.endsWith(`(${title.year})`) ? null : title.year
@@ -65,7 +73,30 @@ export function TitleStage({
           </h1>
           {title.authors.length === 0 ? null : (
             <p className="text-body text-fg">
-              {t('requests.title.by', { names: formatList(title.authors) })}
+              {authorLinks === undefined || authorLinks.size === 0
+                ? t('requests.title.by', { names: formatList(title.authors) })
+                : `${t('requests.title.byLabel')} `}
+              {authorLinks === undefined || authorLinks.size === 0
+                ? null
+                : title.authors.map((name, index) => {
+                    const person = authorLinks.get(name)
+                    return (
+                      <span key={`${name}:${index}`}>
+                        {index > 0 ? ', ' : null}
+                        {person === undefined ? (
+                          name
+                        ) : (
+                          <RequestPersonLink
+                            className="font-medium text-accent underline decoration-border-strong underline-offset-2 hover:decoration-accent"
+                            fromTitle={origin}
+                            person={person}
+                          >
+                            {name}
+                          </RequestPersonLink>
+                        )}
+                      </span>
+                    )
+                  })}
             </p>
           )}
           {title.parts === null ? null : (
@@ -85,7 +116,16 @@ export function TitleStage({
               {title.genres.length === 0 ? null : <Fact>{title.genres.join(', ')}</Fact>}
               {collection === null ? null : (
                 <Fact className="text-accent">
-                  {t('requests.title.collection', { title: collection })}
+                  {collectionHref === undefined ? (
+                    t('requests.title.collection', { title: collection })
+                  ) : (
+                    <a
+                      className="underline underline-offset-2 hover:text-accent-hover"
+                      href={collectionHref}
+                    >
+                      {t('requests.title.collection', { title: collection })}
+                    </a>
+                  )}
                 </Fact>
               )}
             </FactLine>

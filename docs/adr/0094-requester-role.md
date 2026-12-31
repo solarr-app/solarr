@@ -104,3 +104,23 @@ Requesters and admins can remove recorded requests (`DELETE /api/v1/requests/{re
 - **Same privacy boundary.** `requests.view` (Admin / API key) may remove any
   active request; `requests.own` (signed-in Requester) may remove only their
   own, receiving the same `404` for another user's id as for a nonexistent id.
+
+## Amendment (2026-12-31): title exploration and person pages
+
+Requesters can explore connected titles and people from a title page through
+three routes under `/api/v1/requests`, behind the same `requests.own` /
+`requests.view` fence and `requests_off` guard:
+
+- `GET /api/v1/requests/titles/{kind}/{namespace}/{value}/explore` returns
+  on-demand cast, crew, collection/book-series entries, recommendations,
+  similar titles, and extra details/external links, keeping `readRequestableTitle`
+  and stored library metadata unchanged. Related titles are filtered to enabled
+  and allowed media kinds and annotated with availability and request status.
+- `GET /api/v1/requests/people/{namespace}/{value}` and `/image` restrict
+  eligible `person:<namespace>` providers to those whose manifest covers at
+  least one enabled and allowed media kind for the signed-in reader, returning
+  `404` with zero outbound requests otherwise. When a reader has no eligible
+  person provider (for example zero allowed kinds viewing a past request),
+  cast/crew entries omit `namespace`, `value` and `has_image`.
+- Answers use the requester-isolated 10-minute `AnswerCache`, and portraits
+  share the 256 MB requester artwork cache ([ADR-0038](0038-host-owned-artwork.md)).

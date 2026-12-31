@@ -174,7 +174,24 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** The search a title was opened from, for its way back. */
     requests?: RequestsSearch
+    /** The title a person or related title was opened from, for its way back. */
+    fromTitle?: TitleOrigin
+    /** The person a title was opened from, for its way back. */
+    fromPerson?: PersonOrigin
   }
+}
+
+export type TitleOrigin = {
+  kind: string
+  namespace: string
+  value: string
+  title: string
+}
+
+export type PersonOrigin = {
+  namespace: string
+  value: string
+  name: string
 }
 
 export type AcquisitionSearch = {
