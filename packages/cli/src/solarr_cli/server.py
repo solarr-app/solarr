@@ -19,21 +19,26 @@ from urllib.request import Request, urlopen
 
 from solarr_sdk.models import (
     AcquisitionBody,
+    ExternalSignInSettingsBody,
+    ImportUsersBody,
     InstanceBody,
     InstanceBodyConfiguration,
     InstanceTestBody,
     InstanceTestBodyConfiguration,
     InstanceUpdateBody,
     InstanceUpdateBodyConfiguration,
+    LinkUserBody,
     ProfileAssignmentBody,
     RequestAllowanceBody,
     RequestDefaultsBody,
     ResolveBody,
     RootFolderBody,
     RootFolderNameBody,
+    UnlinkUserBody,
     UserBody,
     UserUpdateBody,
 )
+from solarr_sdk.models.import_users_body_role_type_0 import check_import_users_body_role_type_0
 from solarr_sdk.models.user_body_role import check_user_body_role
 from solarr_sdk.models.user_update_body_role_type_0 import check_user_update_body_role_type_0
 from solarr_sdk.types import UNSET, Unset
@@ -205,14 +210,42 @@ def _not_in_use(user: dict[str, object]) -> str:
     return "" if user.get("role") == "requester" else "kept, not in use: "
 
 
+def _auth_label(value: object) -> str:
+    return str(value) if value else "local"
+
+
+def _auth_note(user: dict[str, object]) -> str:
+    if user.get("auth_source") != "external":
+        return ""
+    server_name = user.get("auth_server_name")
+    server_key = user.get("auth_server_key")
+    if server_name and server_key:
+        label = f"{server_name} ({server_key})"
+    else:
+        label = str(server_name or server_key or "external")
+    if user.get("auth_server_available") is False:
+        return f"{label} [unavailable]"
+    return label
+
+
 _USER_COLUMNS = Columns(
     (
         Column("ID", "id"),
         Column("USERNAME", "username"),
         Column("ROLE", "role"),
+        Column("AUTH", "auth_source", _auth_label, note=_auth_note),
         Column("CREATED_AT", "created_at"),
         Column("UPDATED_AT", "updated_at"),
         Column("REQUESTS", "requests", _allowed, note=_not_in_use),
+    )
+)
+
+_IMPORT_CANDIDATE_COLUMNS = Columns(
+    (
+        Column("ID", "id"),
+        Column("USERNAME", "username"),
+        Column("STATUS", "status"),
+        Column("LINKED_USER", "linked_username"),
     )
 )
 
@@ -265,8 +298,11 @@ def command_text(arguments: argparse.Namespace, result: object) -> str:
 def command_columns(arguments: argparse.Namespace) -> Columns | None:
     """The columns chosen for this command's list, when it has any."""
 
-    if (argument(arguments, "kind"), argument(arguments, "action")) == ("user", "list"):
+    pair = (argument(arguments, "kind"), argument(arguments, "action"))
+    if pair == ("user", "list"):
         return _USER_COLUMNS
+    if pair == ("user", "import-list"):
+        return _IMPORT_CANDIDATE_COLUMNS
     command = _table_command(arguments)
     return None if command is None else command.columns
 
@@ -731,11 +767,63 @@ def _allowance_bodies(arguments: argparse.Namespace) -> list[RequestAllowanceBod
     ]
 
 
+def _resolve_import_server(server: str, api_key: str, chosen_key: str | None) -> str:
+    if chosen_key is not None and chosen_key.strip():
+        return chosen_key.strip()
+    listed = http_json(server, api_key, "GET", "/api/v1/users/import-sources")
+    sources = [
+        cast(dict[str, object], item)
+        for item in (cast(list[object], listed) if isinstance(listed, list) else [])
+        if isinstance(item, dict) and item.get("enabled") is True
+    ]
+    if len(sources) == 1:
+        return str(sources[0]["key"])
+    if not sources:
+        raise CliUsageError(
+            "no enabled auth-capable media server is connected; add one under Settings -> Media servers"
+        )
+    keys = ", ".join(str(item["key"]) for item in sources)
+    raise CliUsageError(f"more than one media server is connected; pass --server KEY ({keys})")
+
+
 def _user_over_http(
     arguments: argparse.Namespace, server: str, api_key: str, action: str
 ) -> object:
     if action == "list":
         return http_json(server, api_key, "GET", "/api/v1/users")
+    if action == "external-sign-in":
+        state = optional_string(arguments, "state")
+        if state is None:
+            return http_json(server, api_key, "GET", "/api/v1/users/external-sign-in")
+        body = ExternalSignInSettingsBody(auto_create=state == "on")
+        return http_json(server, api_key, "PUT", "/api/v1/users/external-sign-in", body.to_dict())
+    if action == "import-list":
+        server_key = _resolve_import_server(server, api_key, optional_string(arguments, "server"))
+        return http_json(
+            server,
+            api_key,
+            "GET",
+            f"/api/v1/users/import-candidates?server_key={quote(server_key, safe='')}",
+            timeout=PLUGIN_WAIT_SECONDS,
+        )
+    if action == "import":
+        server_key = _resolve_import_server(server, api_key, optional_string(arguments, "server"))
+        role_arg = optional_string(arguments, "role")
+        asked = _allowance_bodies(arguments)
+        imported = ImportUsersBody(
+            server_key=server_key,
+            external_user_ids=list(strings(arguments, "external_id")),
+            role=UNSET if role_arg is None else check_import_users_body_role_type_0(role_arg),
+            requests=asked or UNSET,
+        )
+        return http_json(
+            server,
+            api_key,
+            "POST",
+            "/api/v1/users/import",
+            imported.to_dict(),
+            timeout=PLUGIN_WAIT_SECONDS,
+        )
     username = required_string(arguments, "username")
     if action in ("add", "create"):
         asked = _allowance_bodies(arguments)
@@ -763,6 +851,23 @@ def _user_over_http(
     if not matches:
         raise LookupError(f"unknown user: {username!r}")
     path = f"/api/v1/users/{quote(str(matches[0]['id']), safe='')}"
+    if action == "link":
+        server_key = _resolve_import_server(server, api_key, optional_string(arguments, "server"))
+        link_body = LinkUserBody(
+            server_key=server_key,
+            external_user_id=required_string(arguments, "external_id"),
+        )
+        return http_json(
+            server,
+            api_key,
+            "POST",
+            f"{path}/link",
+            link_body.to_dict(),
+            timeout=PLUGIN_WAIT_SECONDS,
+        )
+    if action == "unlink":
+        unlink_body = UnlinkUserBody(password=read_password(arguments))
+        return http_json(server, api_key, "POST", f"{path}/unlink", unlink_body.to_dict())
     if action == "set-requests":
         changed = UserUpdateBody(requests=_allowance_bodies(arguments))
         return http_json(server, api_key, "PUT", path, changed.to_dict())

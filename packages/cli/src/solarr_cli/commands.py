@@ -1802,7 +1802,7 @@ COMMANDS = (
         ("request", "enable"),
         "PUT",
         "/api/v1/requests/enabled",
-        "switch requests on",
+        "switch requests on (if a media server is connected, check `solarr user external-sign-in`)",
         shape=lambda _fields: {"enabled": True},
         model=RequestsEnabledBody,
     ),

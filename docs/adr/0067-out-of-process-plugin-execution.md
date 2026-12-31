@@ -5,6 +5,9 @@
   first plugin use case. Decision 2 amended 2026-11-28: built-ins run
   on host threads; workers are for plugins from other distributions. Decision 3
   amended 2026-12-27: a connection's own timeout can raise its limits.
+  Media-server worker pool raised from 1 to 4 by
+  [ADR-0101](0101-external-media-server-accounts.md) (2026-12-31) so a slow
+  activity scan cannot stall sign-in or Quick Connect.
 - Review finding:
   R03 (explicit plugin execution contract)
 - Supersedes: [ADR-0018](0018-server-plugin-host-before-prowlarr-sync.md)

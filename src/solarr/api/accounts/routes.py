@@ -7,7 +7,7 @@ import logging
 from collections.abc import Sequence
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -17,6 +17,7 @@ from pydantic import (
 )
 from starlette.responses import Response
 
+from solarr.accounts.external import ExternalUsernameConflictError
 from solarr.accounts.preferences import (
     MUTABLE_NOTICES,
     PREFERENCES_VERSION,
@@ -57,11 +58,16 @@ from solarr.api.accounts.models import (
     CalendarPageViewModel,
     CleanupPageViewModel,
     DisplayPreferencesModel,
+    ExternalSignInSettingsResponse,
     HistoryPageViewModel,
+    ImportCandidateResponse,
+    ImportSourceResponse,
     InterfacePreferencesResponse,
     LibraryPageViewModel,
     PageViewsModel,
     QueuePageViewModel,
+    QuickConnectPollResponse,
+    QuickConnectStartResponse,
     RemovedUserResponse,
     RequestsPageViewModel,
     SessionResponse,
@@ -78,10 +84,12 @@ from solarr.api.kernel import (
     SignedInUser,
     UsersManage,
     UsersManageOrFirstRun,
+    _check_origin,
     problem,
     session_path,
     set_session_cookie,
 )
+from solarr.plugins.media_servers import MediaServerUnreachable
 
 # The pre-split name, which the diagnostic log shows as the component.
 logger = logging.getLogger("solarr.api")
@@ -99,6 +107,48 @@ class SessionBody(BaseModel):
 
     username: str | None = None
     password: str | None = None
+    #: When set, verify credentials against this linked media server (ADR-0101).
+    server_key: str | None = None
+
+
+class ExternalSignInSettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    auto_create: bool
+
+
+class ImportUsersBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    server_key: str
+    external_user_ids: list[str]
+    role: Literal["requester", "viewer", "editor"] | None = None
+    requests: list[RequestAllowanceBody] | None = None
+
+
+class LinkUserBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    server_key: str
+    external_user_id: str
+
+
+class UnlinkUserBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str
+
+
+class QuickConnectStartBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    server_key: str
+
+
+class QuickConnectPollBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    challenge_id: str
 
 
 def _distinct_fields(value: list[LibraryFieldId] | None) -> list[LibraryFieldId] | None:
@@ -310,6 +360,8 @@ def build_router() -> APIRouter:
 
     # Failed sign-ins, per process (ADR-0054 Brute force).
     throttle = LoginThrottle()
+    # Quick Connect initiations, per process, separate from password sign-in.
+    qc_throttle = LoginThrottle()
 
     proxy_warned = False
 
@@ -373,7 +425,7 @@ def build_router() -> APIRouter:
     def create_session(
         body: SessionBody, request: Request, response: Response, host: RuntimeDep
     ) -> SessionResponse:
-        """Sign in with a username and password."""
+        """Sign in with a username and password (local or linked media server)."""
 
         if body.username is None or body.password is None:
             raise HTTPException(
@@ -384,22 +436,169 @@ def build_router() -> APIRouter:
         # correct password always opens its account, so nobody can lock
         # someone else out by guessing at their name.
         attempt = reserve([address_key(request)])
-        # One step: a password changed while this one was being checked opens
-        # no session.
-        signed_in = host.accounts.sign_in(body.username, body.password)
+        target_user_key = (
+            user_key(body.username)
+            if body.server_key is None
+            else f"ext:{body.server_key}:{user_key(body.username)}"
+        )
+        try:
+            if body.server_key is None:
+                # One step: a password changed while this one was being checked opens
+                # no session.
+                signed_in = host.accounts.sign_in(body.username, body.password)
+            else:
+                signed_in = host.accounts.sign_in_external(
+                    body.server_key, body.username, body.password
+                )
+        except MediaServerUnreachable as error:
+            throttle.release(attempt)
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"code": "auth_server_unreachable", "message": str(error)},
+            ) from None
+        except ExternalUsernameConflictError as error:
+            throttle.release(attempt)
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                {"code": "username_taken", "message": str(error)},
+            ) from None
         if signed_in is None:
-            wait = throttle.fail([user_key(body.username)])
+            wait = throttle.fail([target_user_key])
             if wait is not None:
                 raise throttled(wait)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid username or password")
         throttle.release(attempt)
-        throttle.clear(user_key(body.username))
+        throttle.clear(target_user_key)
         _account, token = signed_in
         previous = request.cookies.get(SESSION_COOKIE)
         if previous:
             host.accounts.close_session(previous)
         set_session_cookie(request, response, token, lifetime=SESSION_IDLE_LIFETIME.total_seconds())
         return session_payload(host, host.accounts.principal(token))
+
+    @router.post("/api/v1/session/quick-connect", operation_id="startQuickConnect")
+    def start_quick_connect(
+        body: QuickConnectStartBody, request: Request, host: RuntimeDep
+    ) -> QuickConnectStartResponse:
+        """Start a Quick Connect sign-in challenge on an eligible media server."""
+
+        if "Origin" in request.headers:
+            _check_origin(request)
+        attempt = qc_throttle.reserve([address_key(request)])
+        if isinstance(attempt, int):
+            raise throttled(attempt)
+        if not host.accounts.is_external_sign_in_allowed(body.server_key):
+            qc_throttle.release(attempt)
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "this media server is not available for sign-in"
+            )
+        if not host.media_servers.supports_quick_connect(body.server_key):
+            qc_throttle.release(attempt)
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                {
+                    "code": "quick_connect_disabled",
+                    "message": "Quick Connect is not supported by this server.",
+                },
+            )
+        try:
+            if not host.media_servers.quick_connect_enabled(body.server_key):
+                name = host.accounts.server_display_name(body.server_key) or body.server_key
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    {
+                        "code": "quick_connect_disabled",
+                        "message": f"Quick Connect is turned off on {name}.",
+                    },
+                )
+            challenge = host.media_servers.start_quick_connect(body.server_key)
+        except MediaServerUnreachable as error:
+            qc_throttle.release(attempt)
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"code": "auth_server_unreachable", "message": str(error)},
+            ) from None
+        challenge_id, expires_in = host.quick_connect.create(body.server_key, challenge.secret)
+        return QuickConnectStartResponse(
+            challenge_id=challenge_id, code=challenge.code, expires_in=expires_in
+        )
+
+    @router.post("/api/v1/session/quick-connect/poll", operation_id="pollQuickConnect")
+    def poll_quick_connect(
+        body: QuickConnectPollBody, request: Request, response: Response, host: RuntimeDep
+    ) -> QuickConnectPollResponse:
+        """Poll a Quick Connect challenge and open a Solarr session once approved."""
+
+        if "Origin" in request.headers:
+            _check_origin(request)
+        claimed = host.quick_connect.begin_poll(body.challenge_id)
+        if claimed is None:
+            raise HTTPException(
+                status.HTTP_410_GONE,
+                {
+                    "code": "quick_connect_expired",
+                    "message": "Quick Connect code expired. Start a new one.",
+                },
+            )
+        if claimed == "busy":
+            return QuickConnectPollResponse(status="pending")
+        server_key, secret = claimed
+        should_consume = False
+        try:
+            try:
+                state = host.media_servers.check_quick_connect(server_key, secret)
+            except MediaServerUnreachable as error:
+                raise HTTPException(
+                    status.HTTP_503_SERVICE_UNAVAILABLE,
+                    {"code": "auth_server_unreachable", "message": str(error)},
+                ) from None
+            if state == "expired":
+                should_consume = True
+                raise HTTPException(
+                    status.HTTP_410_GONE,
+                    {
+                        "code": "quick_connect_expired",
+                        "message": "Quick Connect code expired. Start a new one.",
+                    },
+                )
+            if state == "pending":
+                return QuickConnectPollResponse(status="pending")
+            try:
+                remote_user = host.media_servers.complete_quick_connect(server_key, secret)
+            except MediaServerUnreachable as error:
+                # Keep the challenge alive so the caller can retry after a transient outage.
+                raise HTTPException(
+                    status.HTTP_503_SERVICE_UNAVAILABLE,
+                    {"code": "auth_server_unreachable", "message": str(error)},
+                ) from None
+            should_consume = True
+            if remote_user is None:
+                raise HTTPException(
+                    status.HTTP_401_UNAUTHORIZED, "Quick Connect sign-in was refused."
+                )
+            try:
+                signed_in = host.accounts.complete_external_sign_in(server_key, remote_user)
+            except ExternalUsernameConflictError as error:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    {"code": "username_taken", "message": str(error)},
+                ) from None
+            if signed_in is None:
+                raise HTTPException(
+                    status.HTTP_401_UNAUTHORIZED,
+                    "this account is not allowed to sign in to Solarr",
+                )
+        finally:
+            host.quick_connect.end_poll(body.challenge_id, consume=should_consume)
+        _account, token = signed_in
+        previous = request.cookies.get(SESSION_COOKIE)
+        if previous:
+            host.accounts.close_session(previous)
+        set_session_cookie(request, response, token, lifetime=SESSION_IDLE_LIFETIME.total_seconds())
+        return QuickConnectPollResponse(
+            status="authenticated",
+            session=session_payload(host, host.accounts.principal(token)),
+        )
 
     @router.get("/api/v1/session", operation_id="getSession")
     def get_session(
@@ -522,6 +721,137 @@ def build_router() -> APIRouter:
     @router.get("/api/v1/users", operation_id="listUsers", dependencies=[UsersManage])
     def list_users(host: RuntimeDep) -> list[UserResponse]:
         return [user_payload(host, account) for account in host.accounts.list()]
+
+    @router.get(
+        "/api/v1/users/external-sign-in",
+        operation_id="getExternalSignInSettings",
+        dependencies=[UsersManage],
+    )
+    def get_external_sign_in_settings(host: RuntimeDep) -> ExternalSignInSettingsResponse:
+        return ExternalSignInSettingsResponse(auto_create=host.accounts.auto_create_enabled())
+
+    @router.put(
+        "/api/v1/users/external-sign-in",
+        operation_id="setExternalSignInSettings",
+        dependencies=[UsersManage],
+    )
+    def set_external_sign_in_settings(
+        body: ExternalSignInSettingsBody, host: RuntimeDep
+    ) -> ExternalSignInSettingsResponse:
+        return ExternalSignInSettingsResponse(
+            auto_create=host.accounts.set_auto_create(body.auto_create)
+        )
+
+    @router.get(
+        "/api/v1/users/import-sources",
+        operation_id="listUserImportSources",
+        dependencies=[UsersManage],
+    )
+    def list_user_import_sources(host: RuntimeDep) -> list[ImportSourceResponse]:
+        return [
+            ImportSourceResponse(
+                key=source.key,
+                name=source.name,
+                plugin_id=source.plugin_id,
+                plugin_display_name=source.plugin_display_name,
+                enabled=source.enabled,
+                status=source.status,
+            )
+            for source in host.accounts.import_sources()
+        ]
+
+    @router.get(
+        "/api/v1/users/import-candidates",
+        operation_id="listUserImportCandidates",
+        dependencies=[UsersManage],
+    )
+    def list_user_import_candidates(
+        host: RuntimeDep, server_key: str = Query(..., min_length=1)
+    ) -> list[ImportCandidateResponse]:
+        try:
+            candidates = host.accounts.import_candidates(server_key)
+        except MediaServerUnreachable as error:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"code": "auth_server_unreachable", "message": str(error)},
+            ) from None
+        except LookupError as error:
+            raise problem(error) from None
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return [
+            ImportCandidateResponse(
+                id=candidate.id,
+                username=candidate.username,
+                disabled=candidate.disabled,
+                status=candidate.status,
+                linked_user_id=candidate.linked_user_id,
+                linked_username=candidate.linked_username,
+            )
+            for candidate in candidates
+        ]
+
+    @router.post(
+        "/api/v1/users/import",
+        operation_id="importUsers",
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[UsersManage],
+    )
+    def import_users(body: ImportUsersBody, host: RuntimeDep) -> list[UserResponse]:
+        try:
+            accounts = host.accounts.import_external(
+                body.server_key,
+                body.external_user_ids,
+                role=body.role,
+                requests=_allowances(body.requests),
+            )
+        except MediaServerUnreachable as error:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"code": "auth_server_unreachable", "message": str(error)},
+            ) from None
+        except FileExistsError as error:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
+        except LookupError as error:
+            raise problem(error) from None
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return [user_payload(host, account) for account in accounts]
+
+    @router.post(
+        "/api/v1/users/{user_id}/link",
+        operation_id="linkUser",
+        dependencies=[UsersManage],
+    )
+    def link_user(user_id: int, body: LinkUserBody, host: RuntimeDep) -> UserResponse:
+        try:
+            account = host.accounts.link_external(user_id, body.server_key, body.external_user_id)
+        except MediaServerUnreachable as error:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"code": "auth_server_unreachable", "message": str(error)},
+            ) from None
+        except FileExistsError as error:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
+        except LookupError as error:
+            raise problem(error) from None
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return user_payload(host, account)
+
+    @router.post(
+        "/api/v1/users/{user_id}/unlink",
+        operation_id="unlinkUser",
+        dependencies=[UsersManage],
+    )
+    def unlink_user(user_id: int, body: UnlinkUserBody, host: RuntimeDep) -> UserResponse:
+        try:
+            account = host.accounts.unlink_external(user_id, body.password)
+        except LookupError as error:
+            raise problem(error) from None
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return user_payload(host, account)
 
     @router.post("/api/v1/users", operation_id="createUser", status_code=status.HTTP_201_CREATED)
     def create_user(

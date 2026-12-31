@@ -38,7 +38,15 @@ export function AccountMenu({ user }: Readonly<{ user: SessionUser }>) {
             label: t('account.preferences'),
             onAction: () => void navigate({ to: '/preferences' }),
           },
-          { id: 'password', label: t('account.changePassword'), onAction: () => setChanging(true) },
+          ...(user.authSource === 'external'
+            ? []
+            : [
+                {
+                  id: 'password',
+                  label: t('account.changePassword'),
+                  onAction: () => setChanging(true),
+                },
+              ]),
           {
             id: 'sign-out',
             label: t('account.signOut'),
@@ -73,7 +81,9 @@ export function AccountMenu({ user }: Readonly<{ user: SessionUser }>) {
           {t('account.signOutFailed', { message: signOut.error.message })}
         </p>
       ) : null}
-      <ChangePasswordDialog isOpen={changing} onOpenChange={setChanging} />
+      {user.authSource === 'external' ? null : (
+        <ChangePasswordDialog isOpen={changing} onOpenChange={setChanging} />
+      )}
     </>
   )
 }

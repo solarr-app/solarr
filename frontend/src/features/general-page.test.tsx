@@ -706,3 +706,69 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
     expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument(),
   )
 })
+
+test('shows a Jellyfin auto-sign-in notice when Requests is checked or enabled with auto-create on', async () => {
+  let autoCreate = true
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKinds),
+    'GET /api/v1/requests/enabled': () => Response.json({ enabled: false }),
+    'GET /api/v1/settings/api-key': apiKey,
+    'GET /api/v1/users/external-sign-in': () => Response.json({ auto_create: autoCreate }),
+    'GET /api/v1/users/import-sources': () =>
+      Response.json([
+        {
+          enabled: true,
+          key: 'jf',
+          name: 'Home Jellyfin',
+          plugin_display_name: 'Jellyfin',
+          plugin_id: 'org.solarr.jellyfin',
+          status: 'available',
+        },
+      ]),
+  })
+  const user = userEvent.setup()
+  renderGeneral()
+
+  const toggle = await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  expect(
+    screen.queryByText(/Jellyfin users can sign in automatically as Requesters/),
+  ).not.toBeInTheDocument()
+
+  await user.click(toggle)
+  expect(
+    await screen.findByText(/Jellyfin users can sign in automatically as Requesters/),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Review or disable in Users' })).toHaveAttribute(
+    'href',
+    '/settings/users',
+  )
+})
+
+test('hides the Jellyfin notice when auto-create is disabled or no server is connected', async () => {
+  stubHost({
+    'GET /api/v1/media-kinds': () => Response.json(mediaKinds),
+    'GET /api/v1/requests/enabled': () => Response.json({ enabled: true }),
+    'GET /api/v1/root-folders': () => Response.json(rootFolders),
+    'GET /api/v1/quality-profiles': () => Response.json([]),
+    'GET /api/v1/requests/defaults': () => Response.json([]),
+    'GET /api/v1/settings/api-key': apiKey,
+    'GET /api/v1/users/external-sign-in': () => Response.json({ auto_create: false }),
+    'GET /api/v1/users/import-sources': () =>
+      Response.json([
+        {
+          enabled: true,
+          key: 'jf',
+          name: 'Home Jellyfin',
+          plugin_display_name: 'Jellyfin',
+          plugin_id: 'org.solarr.jellyfin',
+          status: 'available',
+        },
+      ]),
+  })
+  renderGeneral()
+
+  await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  expect(
+    screen.queryByText(/users can sign in automatically as Requesters/),
+  ).not.toBeInTheDocument()
+})

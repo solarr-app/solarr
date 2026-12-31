@@ -45,6 +45,11 @@ def _parse_response(
 
         return response_401
 
+    if response.status_code == 409:
+        response_409 = Problem.from_dict(response.json())
+
+        return response_409
+
     if response.status_code == 413:
         response_413 = response.text
         return response_413
@@ -75,6 +80,11 @@ def _parse_response(
 
         return response_429
 
+    if response.status_code == 503:
+        response_503 = Problem.from_dict(response.json())
+
+        return response_503
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -99,7 +109,7 @@ def sync_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | SessionResponse | str]:
     """Create Session
 
-     Sign in with a username and password.
+     Sign in with a username and password (local or linked media server).
 
     Args:
         body (SessionBody): Sign in with an account's username and password.
@@ -134,7 +144,7 @@ def sync(
 ) -> HTTPValidationError | Problem | Problem | SessionResponse | str | None:
     """Create Session
 
-     Sign in with a username and password.
+     Sign in with a username and password (local or linked media server).
 
     Args:
         body (SessionBody): Sign in with an account's username and password.
@@ -164,7 +174,7 @@ async def asyncio_detailed(
 ) -> Response[HTTPValidationError | Problem | Problem | SessionResponse | str]:
     """Create Session
 
-     Sign in with a username and password.
+     Sign in with a username and password (local or linked media server).
 
     Args:
         body (SessionBody): Sign in with an account's username and password.
@@ -197,7 +207,7 @@ async def asyncio(
 ) -> HTTPValidationError | Problem | Problem | SessionResponse | str | None:
     """Create Session
 
-     Sign in with a username and password.
+     Sign in with a username and password (local or linked media server).
 
     Args:
         body (SessionBody): Sign in with an account's username and password.

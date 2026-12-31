@@ -46,6 +46,12 @@ def _seed(database: Path) -> None:
             " '2026-01-01', '2026-01-01')"
         )
         connection.execute(
+            "INSERT INTO users (id, username, username_key, password_hash, auth_server_key,"
+            " external_user_id, role, created_at, updated_at)"
+            " VALUES (2, 'alice', 'alice', NULL, 'jf', 'EXT-SECRET-10', 'requester',"
+            " '2026-01-01', '2026-01-01')"
+        )
+        connection.execute(
             "INSERT INTO user_sessions (token_digest, user_id, created_at, last_used_at)"
             " VALUES ('SESSION-SECRET-4', 1, '2026-01-01', '2026-01-01')"
         )
@@ -99,6 +105,7 @@ def test_a_scrubbed_snapshot_keeps_the_library_and_no_credentials(tmp_path: Path
         "DOWNLOAD",
         "AUTH",
         "TORRENT",
+        "EXT",
     ):
         assert f"{secret}-SECRET".encode() not in content
     with sqlite3.connect(scrubbed) as connection:
@@ -112,6 +119,12 @@ def test_a_scrubbed_snapshot_keeps_the_library_and_no_credentials(tmp_path: Path
             "SELECT count(*) FROM plugin_configuration_history"
         ).fetchone() == (0,)
         assert connection.execute("SELECT count(*) FROM user_sessions").fetchone() == (0,)
+        assert connection.execute(
+            "SELECT id, password_hash, auth_server_key, external_user_id FROM users ORDER BY id"
+        ).fetchall() == [
+            (1, "!scrubbed", None, None),
+            (2, None, "jf", "scrubbed-2"),
+        ]
         message, url, title = connection.execute(
             "SELECT message, release_download_url, release_title FROM acquisitions WHERE id = 1"
         ).fetchone()

@@ -17,12 +17,23 @@ import {
   changeOwnPassword,
   createUser,
   deleteSession,
+  getExternalSignInSettings,
+  importUsers,
+  linkUser,
+  listUserImportCandidates,
+  listUserImportSources,
   listUsers,
   removeUser,
+  setExternalSignInSettings,
+  unlinkUser,
   updateUser,
 } from './generated/sdk.gen'
 import { announceSignIn } from './session-sync'
-import type { UserResponse } from './generated/types.gen'
+import type {
+  ImportCandidateResponse,
+  ImportSourceResponse,
+  UserResponse,
+} from './generated/types.gen'
 import { sessionKey, signedOut, toSession, type Role, type Session } from './queries'
 
 function calling() {
@@ -46,11 +57,21 @@ export type UserRow = {
   role: Role
   created: string
   requests: readonly RequestAllowance[] | null
+  authSource: 'local' | 'external'
+  authServerKey: string | null
+  authServerName: string | null
+  authServerAvailable: boolean | null
+  externalUserId: string | null
 }
 
 function toUser(body: UserResponse): UserRow {
   return {
+    authServerAvailable: body.auth_server_available ?? null,
+    authServerKey: body.auth_server_key ?? null,
+    authServerName: body.auth_server_name ?? null,
+    authSource: body.auth_source ?? 'local',
     created: body.created_at,
+    externalUserId: body.external_user_id ?? null,
     id: body.id,
     requests:
       body.requests === null || body.requests === undefined
@@ -61,6 +82,48 @@ function toUser(body: UserResponse): UserRow {
             weeklyLimit: entry.weekly_limit,
           })),
     role: body.role,
+    username: body.username,
+  }
+}
+
+export type ImportSource = {
+  key: string
+  name: string
+  pluginId: string
+  pluginDisplayName: string
+  enabled: boolean
+  status: string
+}
+
+function toImportSource(body: ImportSourceResponse): ImportSource {
+  return {
+    enabled: body.enabled,
+    key: body.key,
+    name: body.name,
+    pluginDisplayName: body.plugin_display_name,
+    pluginId: body.plugin_id,
+    status: body.status,
+  }
+}
+
+export type ImportCandidateStatus = ImportCandidateResponse['status']
+
+export type ImportCandidate = {
+  id: string
+  username: string
+  disabled: boolean
+  status: ImportCandidateStatus
+  linkedUserId: number | null
+  linkedUsername: string | null
+}
+
+function toImportCandidate(body: ImportCandidateResponse): ImportCandidate {
+  return {
+    disabled: body.disabled,
+    id: body.id,
+    linkedUserId: body.linked_user_id ?? null,
+    linkedUsername: body.linked_username ?? null,
+    status: body.status,
     username: body.username,
   }
 }
@@ -81,6 +144,129 @@ export const usersQuery = () =>
     queryFn: async (): Promise<readonly UserRow[]> => (await listUsers(calling())).data.map(toUser),
     staleTime: 0,
   })
+
+const externalSignInKey = ['users', 'external-sign-in'] as const
+const importSourcesKey = ['users', 'import-sources'] as const
+const importCandidatesPrefix = ['users', 'import-candidates'] as const
+
+export const externalSignInSettingsQuery = () =>
+  queryOptions({
+    queryKey: externalSignInKey,
+    queryFn: async (): Promise<boolean> =>
+      (await getExternalSignInSettings(calling())).data.auto_create,
+    staleTime: 0,
+  })
+
+export function useSetExternalSignIn(): UseMutationResult<boolean, Error, boolean> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (autoCreate) =>
+      (await setExternalSignInSettings({ ...calling(), body: { auto_create: autoCreate } })).data
+        .auto_create,
+    onSuccess: (autoCreate) => {
+      queryClient.setQueryData(externalSignInKey, autoCreate)
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
+    },
+    retry: false,
+  })
+}
+
+export const importSourcesQuery = () =>
+  queryOptions({
+    queryKey: importSourcesKey,
+    queryFn: async (): Promise<readonly ImportSource[]> =>
+      (await listUserImportSources(calling())).data.map(toImportSource),
+    staleTime: 0,
+  })
+
+export const importCandidatesQuery = (serverKey: string) =>
+  queryOptions({
+    queryKey: [...importCandidatesPrefix, serverKey] as const,
+    queryFn: async (): Promise<readonly ImportCandidate[]> =>
+      (await listUserImportCandidates({ ...calling(), query: { server_key: serverKey } })).data.map(
+        toImportCandidate,
+      ),
+    retry: false,
+    staleTime: 0,
+  })
+
+export type ImportUsersInput = {
+  serverKey: string
+  externalUserIds: readonly string[]
+  role?: 'requester' | 'viewer' | 'editor'
+  requests?: readonly RequestAllowance[]
+}
+
+export function useImportUsers(): UseMutationResult<readonly UserRow[], Error, ImportUsersInput> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ externalUserIds, requests, role, serverKey }) =>
+      (
+        await importUsers({
+          ...calling(),
+          body: {
+            external_user_ids: [...externalUserIds],
+            server_key: serverKey,
+            ...(role === undefined ? {} : { role }),
+            ...(requests === undefined ? {} : { requests: toAllowanceBody(requests) }),
+          },
+        })
+      ).data.map(toUser),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: importCandidatesPrefix })
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
+    },
+    retry: false,
+  })
+}
+
+export type LinkUserInput = {
+  id: number
+  serverKey: string
+  externalUserId: string
+}
+
+export function useLinkUser(): UseMutationResult<UserRow, Error, LinkUserInput> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ externalUserId, id, serverKey }) =>
+      toUser(
+        (
+          await linkUser({
+            ...calling(),
+            body: { external_user_id: externalUserId, server_key: serverKey },
+            path: { user_id: id },
+          })
+        ).data,
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: importCandidatesPrefix })
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
+    },
+    retry: false,
+  })
+}
+
+export type UnlinkUserInput = {
+  id: number
+  password: string
+}
+
+export function useUnlinkUser(): UseMutationResult<UserRow, Error, UnlinkUserInput> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, password }) =>
+      toUser((await unlinkUser({ ...calling(), body: { password }, path: { user_id: id } })).data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: importCandidatesPrefix })
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
+    },
+    retry: false,
+  })
+}
 
 /** `setupCode` is the one-time code from the host's log, for the first admin only. */
 export type NewUser = {

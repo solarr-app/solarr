@@ -23,10 +23,21 @@ from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Literal, Protocol, get_args
 
+from solarr.accounts.external import (
+    MAX_IMPORT_BATCH,
+    ExternalAuthPolicy,
+    ExternalSignInOption,
+    ExternalUsernameConflictError,
+    ImportCandidate,
+    ImportCandidateStatus,
+    ImportSource,
+)
 from solarr.host import WriteCoordinator
+from solarr_plugin_api import MediaServerUser
 
 __all__ = [
     "ADMIN_PERMISSIONS",
+    "EXTERNAL_ROLES",
     "ROLES",
     "ROLE_PERMISSIONS",
     "Account",
@@ -65,6 +76,7 @@ Permission = Literal[
 Role = Literal["admin", "editor", "viewer", "requester"]
 
 ROLES: tuple[Role, ...] = get_args(Role)
+EXTERNAL_ROLES: tuple[Role, ...] = ("requester", "viewer", "editor")
 #: What an administrator and the API key hold: everything but asking for titles
 #: as oneself, which is the Requester's alone.
 ADMIN_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission)) - {"requests.own"}
@@ -227,6 +239,12 @@ class Account:
     role: Role
     created_at: datetime
     updated_at: datetime
+    auth_server_key: str | None = None
+    external_user_id: str | None = None
+
+    @property
+    def is_external(self) -> bool:
+        return self.auth_server_key is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,17 +348,39 @@ class AccountPersistence(Protocol):
 
     def get(self, user_id: int) -> Account: ...
 
-    def credentials(self, username_key: str) -> tuple[Account, str] | None: ...
+    def credentials(self, username_key: str) -> tuple[Account, str | None] | None: ...
+
+    def by_external(self, server_key: str, external_user_id: str) -> Account | None: ...
+
+    def servers_with_external_accounts(self) -> frozenset[str]: ...
 
     def add(
         self, username: str, username_key: str, password_hash: str, role: Role, now: datetime
     ) -> Account: ...
 
+    def add_external(
+        self,
+        username: str,
+        username_key: str,
+        auth_server_key: str,
+        external_user_id: str,
+        role: Role,
+        now: datetime,
+    ) -> Account: ...
+
+    def link_external(
+        self, user_id: int, auth_server_key: str, external_user_id: str, now: datetime
+    ) -> Account: ...
+
+    def unlink_external(self, user_id: int, password_hash: str, now: datetime) -> Account: ...
+
+    def rename(self, user_id: int, username: str, username_key: str, now: datetime) -> Account: ...
+
     def update(
         self, user_id: int, *, role: Role | None, password_hash: str | None, now: datetime
     ) -> Account: ...
 
-    def password_hash(self, user_id: int) -> str: ...
+    def password_hash(self, user_id: int) -> str | None: ...
 
     def remove(self, user_id: int) -> None: ...
 
@@ -387,6 +427,7 @@ class AccountService:
         writes: WriteCoordinator,
         clock: Callable[[], datetime] = _now,
         requests: RequestPolicy | None = None,
+        external: ExternalAuthPolicy | None = None,
     ) -> None:
         """Without ``requests`` no allowances are kept: a requester may ask for nothing."""
 
@@ -394,6 +435,7 @@ class AccountService:
         self._writes = writes
         self._clock = clock
         self._requests = requests
+        self._external = external
 
     # --- accounts -----------------------------------------------------------
 
@@ -535,6 +577,12 @@ class AccountService:
 
         def change() -> Account:
             current = self._store.get(user_id)
+            if current.is_external and chosen == "admin":
+                raise ValueError(
+                    "an account that signs in through a media server cannot be an admin"
+                )
+            if current.is_external and password is not None:
+                raise ValueError("use unlink to switch this account to a local password")
             if (
                 requests is not None or (chosen == "requester" and current.role != "requester")
             ) and not self._requests_enabled():
@@ -622,6 +670,10 @@ class AccountService:
         self, user_id: int, current_password: str, new_password: str, *, keeping: str | None
     ) -> None:
         expected_hash = self._store.password_hash(user_id)
+        if expected_hash is None:
+            raise ValueError(
+                "this account signs in through a media server; change your password there"
+            )
         if not verify_password(current_password, expected_hash):
             raise PermissionError("current password is incorrect")
         validate_password(new_password)
@@ -632,7 +684,7 @@ class AccountService:
                 stored_hash = self._store.password_hash(user_id)
             except LookupError:
                 raise PermissionError("current password is incorrect") from None
-            if stored_hash != expected_hash:
+            if stored_hash is None or stored_hash != expected_hash:
                 raise PermissionError("current password is incorrect")
             kept: str | None = None
             if keeping is not None:
@@ -672,7 +724,7 @@ class AccountService:
                 current = self._store.password_hash(account.id)
             except LookupError:
                 return False
-            if current != encoded:
+            if current is None or current != encoded:
                 return False
             self._store.remove_idle_sessions(now - SESSION_IDLE_LIFETIME)
             self._store.add_session(_digest(token), account.id, now)
@@ -683,10 +735,286 @@ class AccountService:
     def _verify(self, username: str, password: str) -> tuple[Account, str] | None:
         key = username_key(username)
         found = None if key is None else self._store.credentials(key)
-        if found is None or len(password) > PASSWORD_MAX_LENGTH:
+        if found is None or found[1] is None or len(password) > PASSWORD_MAX_LENGTH:
             verify_password(password[:PASSWORD_MAX_LENGTH], _dummy_hash())
             return None
-        return found if verify_password(password, found[1]) else None
+        return (found[0], found[1]) if verify_password(password, found[1]) else None
+
+    # --- external accounts (ADR-0101) ---------------------------------------
+
+    def auto_create_enabled(self) -> bool:
+        return self._external is not None and self._external.switch.auto_create()
+
+    def set_auto_create(self, enabled: bool) -> bool:
+        if self._external is None:
+            raise ValueError("external sign-in is not configured")
+        self._external.switch.set_auto_create(enabled)
+        return self._external.switch.auto_create()
+
+    def auto_create_active(self) -> bool:
+        return self.auto_create_enabled() and self._requests_enabled()
+
+    def server_display_name(self, server_key: str | None) -> str | None:
+        if server_key is None or self._external is None:
+            return None
+        return self._external.servers.server_name(server_key)
+
+    def server_available(self, server_key: str | None) -> bool:
+        if server_key is None or self._external is None:
+            return False
+        return self._external.servers.is_auth_capable(server_key)
+
+    def import_sources(self) -> tuple[ImportSource, ...]:
+        if self._external is None:
+            return ()
+        return self._external.servers.import_sources()
+
+    def external_sign_in_options(self) -> tuple[ExternalSignInOption, ...]:
+        """Enabled auth-capable servers shown on sign-in; strictly local (no network calls)."""
+
+        if self._external is None:
+            return ()
+        linked_servers = self._store.servers_with_external_accounts()
+        auto_on = self.auto_create_active()
+        options = [
+            ExternalSignInOption(
+                server_key=source.key,
+                name=source.name,
+                plugin_display_name=source.plugin_display_name,
+                supports_quick_connect=self._external.servers.supports_quick_connect(source.key),
+            )
+            for source in self._external.servers.import_sources()
+            if source.enabled and (auto_on or source.key in linked_servers)
+        ]
+        options.sort(key=lambda item: (item.name.casefold(), item.server_key))
+        return tuple(options)
+
+    def is_external_sign_in_allowed(self, server_key: str) -> bool:
+        if self._external is None:
+            return False
+        if server_key in self._store.servers_with_external_accounts():
+            return self._external.servers.is_auth_capable(server_key)
+        return self.auto_create_active() and self._external.servers.is_auth_capable(server_key)
+
+    def import_candidates(self, server_key: str) -> tuple[ImportCandidate, ...]:
+        if self._external is None:
+            raise ValueError("external sign-in is not configured")
+        remote_users = self._external.servers.list_users(server_key)
+        existing = self._store.list()
+        linked = {
+            user.external_user_id: user
+            for user in existing
+            if user.auth_server_key == server_key and user.external_user_id is not None
+        }
+        taken_keys = {k for user in existing if (k := username_key(user.username)) is not None}
+        candidates: list[ImportCandidate] = []
+        for remote in remote_users:
+            if (matched := linked.get(remote.id)) is not None:
+                status: ImportCandidateStatus = "imported"
+                candidates.append(
+                    ImportCandidate(
+                        remote.id,
+                        remote.username,
+                        remote.disabled,
+                        status,
+                        linked_user_id=matched.id,
+                        linked_username=matched.username,
+                    )
+                )
+                continue
+            if remote.disabled:
+                candidates.append(ImportCandidate(remote.id, remote.username, True, "disabled"))
+                continue
+            try:
+                _name, key = normalize_username(remote.username)
+            except ValueError:
+                candidates.append(
+                    ImportCandidate(remote.id, remote.username, False, "invalid_username")
+                )
+                continue
+            if key in taken_keys:
+                candidates.append(
+                    ImportCandidate(remote.id, remote.username, False, "username_taken")
+                )
+                continue
+            candidates.append(ImportCandidate(remote.id, remote.username, False, "available"))
+        return tuple(candidates)
+
+    def import_external(
+        self,
+        server_key: str,
+        external_user_ids: Sequence[str],
+        *,
+        role: str | None = None,
+        requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
+    ) -> tuple[Account, ...]:
+        if self._external is None:
+            raise ValueError("external sign-in is not configured")
+        ids = tuple(dict.fromkeys(entry.strip() for entry in external_user_ids if entry.strip()))
+        if not ids:
+            raise ValueError("choose at least one user to import")
+        if len(ids) > MAX_IMPORT_BATCH:
+            raise ValueError(f"at most {MAX_IMPORT_BATCH} users can be imported at once")
+        chosen_role: Role
+        if role is None:
+            chosen_role = "requester" if self._requests_enabled() else "viewer"
+        else:
+            if role not in EXTERNAL_ROLES:
+                raise ValueError("imported accounts must be requester, viewer or editor")
+            chosen_role = role
+        if (chosen_role == "requester" or requests is not None) and not self._requests_enabled():
+            raise ValueError(_REQUESTS_OFF)
+        if requests is not None:
+            self._check_allowances(requests)
+            _require_requester(chosen_role)
+        remote_users = self._external.servers.list_users(server_key)
+        by_id = {user.id: user for user in remote_users}
+
+        def add_batch() -> tuple[Account, ...]:
+            if (
+                chosen_role == "requester" or requests is not None
+            ) and not self._requests_enabled():
+                raise ValueError(_REQUESTS_OFF)
+            if self._store.count() == 0:
+                raise ValueError("the first account must be an admin")
+            existing = self._store.list()
+            linked_ids = {
+                user.external_user_id
+                for user in existing
+                if user.auth_server_key == server_key and user.external_user_id is not None
+            }
+            taken_keys = {k for user in existing if (k := username_key(user.username)) is not None}
+            validated: list[tuple[str, str, str]] = []
+            for ext_id in ids:
+                remote = by_id.get(ext_id)
+                if remote is None:
+                    raise LookupError(f"unknown media server user: {ext_id!r}")
+                if remote.disabled:
+                    raise ValueError(f"user {remote.username!r} is disabled on the media server")
+                if ext_id in linked_ids:
+                    raise FileExistsError(f"user {remote.username!r} is already imported")
+                name, key = normalize_username(remote.username)
+                if key in taken_keys:
+                    raise FileExistsError(f"an account named {name!r} already exists in Solarr")
+                taken_keys.add(key)
+                validated.append((ext_id, name, key))
+            now = self._clock()
+            created: list[Account] = []
+            for ext_id, name, key in validated:
+                account = self._store.add_external(name, key, server_key, ext_id, chosen_role, now)
+                if chosen_role == "requester":
+                    self._keep_allowances(account.id, requests, becoming=True)
+                created.append(account)
+            return tuple(created)
+
+        return self._writes.run(add_batch)
+
+    def link_external(self, user_id: int, server_key: str, external_user_id: str) -> Account:
+        if self._external is None:
+            raise ValueError("external sign-in is not configured")
+        ext_id = external_user_id.strip()
+        if not ext_id:
+            raise ValueError("external user ID is required")
+        remote_users = self._external.servers.list_users(server_key)
+        remote = next((user for user in remote_users if user.id == ext_id), None)
+        if remote is None:
+            raise LookupError(f"unknown media server user: {ext_id!r}")
+        if remote.disabled:
+            raise ValueError(f"user {remote.username!r} is disabled on the media server")
+
+        def link() -> Account:
+            current = self._store.get(user_id)
+            if current.role == "admin":
+                raise ValueError("an admin account cannot be linked to a media server")
+            if current.is_external:
+                raise ValueError("this account is already linked to a media server")
+            if self._store.by_external(server_key, ext_id) is not None:
+                raise FileExistsError("this media server user is already linked to another account")
+            self._store.remove_sessions(user_id)
+            return self._store.link_external(user_id, server_key, ext_id, self._clock())
+
+        return self._writes.run(link)
+
+    def unlink_external(self, user_id: int, password: str) -> Account:
+        validate_password(password)
+        encoded = hash_password(password)
+
+        def unlink() -> Account:
+            current = self._store.get(user_id)
+            if not current.is_external:
+                raise ValueError("this account already uses a local password")
+            self._store.remove_sessions(user_id)
+            return self._store.unlink_external(user_id, encoded, self._clock())
+
+        return self._writes.run(unlink)
+
+    def sign_in_external(
+        self, server_key: str, username: str, password: str
+    ) -> tuple[Account, str] | None:
+        if len(password) > PASSWORD_MAX_LENGTH:
+            verify_password(password[:PASSWORD_MAX_LENGTH], _dummy_hash())
+            return None
+        if self._external is None:
+            verify_password(password[:PASSWORD_MAX_LENGTH], _dummy_hash())
+            return None
+        has_linked = server_key in self._store.servers_with_external_accounts()
+        if not has_linked and not (
+            self.auto_create_active() and self._external.servers.is_auth_capable(server_key)
+        ):
+            verify_password(password[:PASSWORD_MAX_LENGTH], _dummy_hash())
+            return None
+        remote_user = self._external.servers.authenticate_user(server_key, username, password)
+        if remote_user is None:
+            return None
+        return self.complete_external_sign_in(server_key, remote_user)
+
+    def complete_external_sign_in(
+        self, server_key: str, remote_user: MediaServerUser
+    ) -> tuple[Account, str] | None:
+        if remote_user.disabled:
+            return None
+        token = secrets.token_urlsafe(32)
+        now = self._clock()
+
+        def finish() -> Account | None:
+            existing = self._store.by_external(server_key, remote_user.id)
+            if existing is not None:
+                if existing.role == "admin":
+                    return None
+                account = existing
+                if remote_user.username != existing.username:
+                    try:
+                        new_name, new_key = normalize_username(remote_user.username)
+                    except ValueError:
+                        new_name, new_key = "", ""
+                    if new_name:
+                        collision = self._store.credentials(new_key)
+                        if collision is None or collision[0].id == existing.id:
+                            account = self._store.rename(existing.id, new_name, new_key, now)
+                self._store.remove_idle_sessions(now - SESSION_IDLE_LIFETIME)
+                self._store.add_session(_digest(token), account.id, now)
+                return account
+            if not self.auto_create_active() or self._store.count() == 0:
+                return None
+            try:
+                name, key = normalize_username(remote_user.username)
+            except ValueError:
+                raise ExternalUsernameConflictError(
+                    remote_user.username,
+                    "Your media server username cannot be used in Solarr. Ask your admin.",
+                ) from None
+            if self._store.credentials(key) is not None:
+                raise ExternalUsernameConflictError(name)
+            account = self._store.add_external(
+                name, key, server_key, remote_user.id, "requester", now
+            )
+            self._keep_allowances(account.id, None, becoming=True)
+            self._store.remove_idle_sessions(now - SESSION_IDLE_LIFETIME)
+            self._store.add_session(_digest(token), account.id, now)
+            return account
+
+        account = self._writes.run(finish)
+        return None if account is None else (account, token)
 
     def _own(self, token: str | None, user_id: int) -> str | None:
         if token is None:

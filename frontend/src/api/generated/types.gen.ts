@@ -1841,6 +1841,48 @@ export type ExternalLinkResponse = {
 };
 
 /**
+ * ExternalSignInOptionResponse
+ */
+export type ExternalSignInOptionResponse = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Plugin Display Name
+     */
+    plugin_display_name: string;
+    /**
+     * Server Key
+     */
+    server_key: string;
+    /**
+     * Supports Quick Connect
+     */
+    supports_quick_connect: boolean;
+};
+
+/**
+ * ExternalSignInSettingsBody
+ */
+export type ExternalSignInSettingsBody = {
+    /**
+     * Auto Create
+     */
+    auto_create: boolean;
+};
+
+/**
+ * ExternalSignInSettingsResponse
+ */
+export type ExternalSignInSettingsResponse = {
+    /**
+     * Auto Create
+     */
+    auto_create: boolean;
+};
+
+/**
  * ExtraFilesBody
  */
 export type ExtraFilesBody = {
@@ -2496,6 +2538,36 @@ export type HostStatusResponse = {
 };
 
 /**
+ * ImportCandidateResponse
+ */
+export type ImportCandidateResponse = {
+    /**
+     * Disabled
+     */
+    disabled: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Linked User Id
+     */
+    linked_user_id?: number | null;
+    /**
+     * Linked Username
+     */
+    linked_username?: string | null;
+    /**
+     * Status
+     */
+    status: 'available' | 'imported' | 'disabled' | 'username_taken' | 'invalid_username';
+    /**
+     * Username
+     */
+    username: string;
+};
+
+/**
  * ImportFailureResponse
  *
  * One file of a finished download the last import could not read or place.
@@ -2513,6 +2585,58 @@ export type ImportFailureResponse = {
      * Unseen
      */
     unseen: boolean;
+};
+
+/**
+ * ImportSourceResponse
+ */
+export type ImportSourceResponse = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Plugin Display Name
+     */
+    plugin_display_name: string;
+    /**
+     * Plugin Id
+     */
+    plugin_id: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * ImportUsersBody
+ */
+export type ImportUsersBody = {
+    /**
+     * External User Ids
+     */
+    external_user_ids: Array<string>;
+    /**
+     * Requests
+     */
+    requests?: Array<RequestAllowanceBody> | null;
+    /**
+     * Role
+     */
+    role?: 'requester' | 'viewer' | 'editor' | null;
+    /**
+     * Server Key
+     */
+    server_key: string;
 };
 
 /**
@@ -3388,6 +3512,20 @@ export type LibraryViewsResponse = {
     list: ListViewResponse;
     poster: PosterViewResponse;
     table: TableViewResponse;
+};
+
+/**
+ * LinkUserBody
+ */
+export type LinkUserBody = {
+    /**
+     * External User Id
+     */
+    external_user_id: string;
+    /**
+     * Server Key
+     */
+    server_key: string;
 };
 
 /**
@@ -5467,6 +5605,55 @@ export type QueueRowResponse = {
 };
 
 /**
+ * QuickConnectPollBody
+ */
+export type QuickConnectPollBody = {
+    /**
+     * Challenge Id
+     */
+    challenge_id: string;
+};
+
+/**
+ * QuickConnectPollResponse
+ */
+export type QuickConnectPollResponse = {
+    session?: SessionResponse | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'authenticated';
+};
+
+/**
+ * QuickConnectStartBody
+ */
+export type QuickConnectStartBody = {
+    /**
+     * Server Key
+     */
+    server_key: string;
+};
+
+/**
+ * QuickConnectStartResponse
+ */
+export type QuickConnectStartResponse = {
+    /**
+     * Challenge Id
+     */
+    challenge_id: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Expires In
+     */
+    expires_in: number;
+};
+
+/**
  * RefreshResponse
  *
  * What one catalog refresh changed (ADR-0056).
@@ -7261,6 +7448,10 @@ export type SessionBody = {
      */
     password?: string | null;
     /**
+     * Server Key
+     */
+    server_key?: string | null;
+    /**
      * Username
      */
     username?: string | null;
@@ -7282,6 +7473,10 @@ export type SessionResponse = {
      * Authenticated
      */
     authenticated: boolean;
+    /**
+     * External Sign In
+     */
+    external_sign_in?: Array<ExternalSignInOptionResponse>;
     /**
      * Permissions
      */
@@ -7310,6 +7505,14 @@ export type SessionResponse = {
  * SessionUserResponse
  */
 export type SessionUserResponse = {
+    /**
+     * Auth Server Name
+     */
+    auth_server_name?: string | null;
+    /**
+     * Auth Source
+     */
+    auth_source?: 'local' | 'external';
     /**
      * Id
      */
@@ -8079,6 +8282,16 @@ export type UnblockReleasesResponse = {
 };
 
 /**
+ * UnlinkUserBody
+ */
+export type UnlinkUserBody = {
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
  * UnlistedClientResponse
  *
  * A download client whose downloads are not in the list, and why.
@@ -8283,9 +8496,29 @@ export type UserBody = {
  */
 export type UserResponse = {
     /**
+     * Auth Server Available
+     */
+    auth_server_available?: boolean | null;
+    /**
+     * Auth Server Key
+     */
+    auth_server_key?: string | null;
+    /**
+     * Auth Server Name
+     */
+    auth_server_name?: string | null;
+    /**
+     * Auth Source
+     */
+    auth_source?: 'local' | 'external';
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * External User Id
+     */
+    external_user_id?: string | null;
     /**
      * Id
      */
@@ -16078,6 +16311,10 @@ export type CreateSessionErrors = {
      */
     401: Problem;
     /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
      * The body is over the host's limit.
      */
     413: string;
@@ -16089,6 +16326,10 @@ export type CreateSessionErrors = {
      * Too Many Requests
      */
     429: Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
 };
 
 export type CreateSessionError = CreateSessionErrors[keyof CreateSessionErrors];
@@ -16216,6 +16457,104 @@ export type UpdateOwnPreferencesResponses = {
 };
 
 export type UpdateOwnPreferencesResponse = UpdateOwnPreferencesResponses[keyof UpdateOwnPreferencesResponses];
+
+export type StartQuickConnectData = {
+    body: QuickConnectStartBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/session/quick-connect';
+};
+
+export type StartQuickConnectErrors = {
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Too Many Requests
+     */
+    429: Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type StartQuickConnectError = StartQuickConnectErrors[keyof StartQuickConnectErrors];
+
+export type StartQuickConnectResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuickConnectStartResponse;
+};
+
+export type StartQuickConnectResponse = StartQuickConnectResponses[keyof StartQuickConnectResponses];
+
+export type PollQuickConnectData = {
+    body: QuickConnectPollBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/session/quick-connect/poll';
+};
+
+export type PollQuickConnectErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * Gone
+     */
+    410: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type PollQuickConnectError = PollQuickConnectErrors[keyof PollQuickConnectErrors];
+
+export type PollQuickConnectResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuickConnectPollResponse;
+};
+
+export type PollQuickConnectResponse = PollQuickConnectResponses[keyof PollQuickConnectResponses];
 
 export type GetApiKeyData = {
     body?: never;
@@ -17235,6 +17574,206 @@ export type CreateUserResponses = {
 
 export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
 
+export type GetExternalSignInSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/external-sign-in';
+};
+
+export type GetExternalSignInSettingsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type GetExternalSignInSettingsError = GetExternalSignInSettingsErrors[keyof GetExternalSignInSettingsErrors];
+
+export type GetExternalSignInSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExternalSignInSettingsResponse;
+};
+
+export type GetExternalSignInSettingsResponse = GetExternalSignInSettingsResponses[keyof GetExternalSignInSettingsResponses];
+
+export type SetExternalSignInSettingsData = {
+    body: ExternalSignInSettingsBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/external-sign-in';
+};
+
+export type SetExternalSignInSettingsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SetExternalSignInSettingsError = SetExternalSignInSettingsErrors[keyof SetExternalSignInSettingsErrors];
+
+export type SetExternalSignInSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExternalSignInSettingsResponse;
+};
+
+export type SetExternalSignInSettingsResponse = SetExternalSignInSettingsResponses[keyof SetExternalSignInSettingsResponses];
+
+export type ImportUsersData = {
+    body: ImportUsersBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/import';
+};
+
+export type ImportUsersErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ImportUsersError = ImportUsersErrors[keyof ImportUsersErrors];
+
+export type ImportUsersResponses = {
+    /**
+     * Response Importusers
+     *
+     * Successful Response
+     */
+    201: Array<UserResponse>;
+};
+
+export type ImportUsersResponse = ImportUsersResponses[keyof ImportUsersResponses];
+
+export type ListUserImportCandidatesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Server Key
+         */
+        server_key: string;
+    };
+    url: '/api/v1/users/import-candidates';
+};
+
+export type ListUserImportCandidatesErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ListUserImportCandidatesError = ListUserImportCandidatesErrors[keyof ListUserImportCandidatesErrors];
+
+export type ListUserImportCandidatesResponses = {
+    /**
+     * Response Listuserimportcandidates
+     *
+     * Successful Response
+     */
+    200: Array<ImportCandidateResponse>;
+};
+
+export type ListUserImportCandidatesResponse = ListUserImportCandidatesResponses[keyof ListUserImportCandidatesResponses];
+
+export type ListUserImportSourcesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/import-sources';
+};
+
+export type ListUserImportSourcesErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+};
+
+export type ListUserImportSourcesError = ListUserImportSourcesErrors[keyof ListUserImportSourcesErrors];
+
+export type ListUserImportSourcesResponses = {
+    /**
+     * Response Listuserimportsources
+     *
+     * Successful Response
+     */
+    200: Array<ImportSourceResponse>;
+};
+
+export type ListUserImportSourcesResponse = ListUserImportSourcesResponses[keyof ListUserImportSourcesResponses];
+
 export type RemoveUserData = {
     body?: never;
     path: {
@@ -17330,6 +17869,106 @@ export type UpdateUserResponses = {
 };
 
 export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+
+export type LinkUserData = {
+    body: LinkUserBody;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{user_id}/link';
+};
+
+export type LinkUserErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type LinkUserError = LinkUserErrors[keyof LinkUserErrors];
+
+export type LinkUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserResponse;
+};
+
+export type LinkUserResponse = LinkUserResponses[keyof LinkUserResponses];
+
+export type UnlinkUserData = {
+    body: UnlinkUserBody;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{user_id}/unlink';
+};
+
+export type UnlinkUserErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type UnlinkUserError = UnlinkUserErrors[keyof UnlinkUserErrors];
+
+export type UnlinkUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserResponse;
+};
+
+export type UnlinkUserResponse = UnlinkUserResponses[keyof UnlinkUserResponses];
 
 export type ReadWantedData = {
     body?: never;

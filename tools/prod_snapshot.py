@@ -188,12 +188,27 @@ def scrub(source: Path, destination: Path) -> dict[str, int]:
                     )
                 counts["compat_indexer_resources"] = len(rows)
             if "users" in tables:
+                columns = {row[1] for row in connection.execute('PRAGMA table_info("users")')}
                 removed.update(
-                    hashed for (hashed,) in connection.execute("SELECT password_hash FROM users")
+                    hashed
+                    for (hashed,) in connection.execute(
+                        "SELECT password_hash FROM users WHERE password_hash IS NOT NULL"
+                    )
                 )
                 counts["users"] = connection.execute(
-                    "UPDATE users SET password_hash = '!scrubbed'"
+                    "UPDATE users SET password_hash = '!scrubbed' WHERE password_hash IS NOT NULL"
                 ).rowcount
+                if "external_user_id" in columns:
+                    removed.update(
+                        ext_id
+                        for (ext_id,) in connection.execute(
+                            "SELECT external_user_id FROM users WHERE external_user_id IS NOT NULL"
+                        )
+                    )
+                    connection.execute(
+                        "UPDATE users SET external_user_id = 'scrubbed-' || id"
+                        " WHERE external_user_id IS NOT NULL"
+                    )
             if "user_sessions" in tables:
                 removed.update(
                     digest

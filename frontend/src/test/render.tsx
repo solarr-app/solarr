@@ -54,10 +54,17 @@ const rolePermissions: Readonly<Record<Role, readonly Permission[]>> = {
 export function sessionFor(role: Role, username = role === 'admin' ? 'admin' : role): Session {
   return {
     authenticated: true,
+    externalSignIn: [],
     permissions: rolePermissions[role],
     principal: 'user',
     setupRequired: false,
-    user: { id: role === 'admin' ? 1 : role === 'editor' ? 2 : 3, role, username },
+    user: {
+      authServerName: null,
+      authSource: 'local',
+      id: role === 'admin' ? 1 : role === 'editor' ? 2 : 3,
+      role,
+      username,
+    },
     preferences: { libraryLayout: null },
     showsRequests: false,
     requestsEnabled: true,

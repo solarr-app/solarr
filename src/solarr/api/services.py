@@ -12,6 +12,12 @@ from pathlib import Path
 
 from sqlalchemy import Engine, text
 
+from solarr.accounts.external import (
+    ExternalAuthPolicy,
+    ExternalSignInSwitch,
+    ImportSource,
+    QuickConnectStore,
+)
 from solarr.accounts.preferences import InterfacePreferenceService
 from solarr.accounts.service import AccountService, InitialAdmin, RequestPolicy
 from solarr.acquisition.availability import AvailabilityGate
@@ -114,7 +120,7 @@ from solarr.plugins.default_sources import (
 from solarr.plugins.download_clients import DownloadClientService
 from solarr.plugins.indexers import IndexerService
 from solarr.plugins.managed.startup import prepare as prepare_managed_plugins
-from solarr.plugins.media_servers import MediaServerService
+from solarr.plugins.media_servers import MediaServerService, MediaServerUnreachable
 from solarr.plugins.metadata import AnswerCache, MetadataProviderService
 from solarr.plugins.notifications import NotifierService
 from solarr.plugins.provider_status import ProviderStatusService
@@ -186,8 +192,53 @@ from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
     METADATA_PROVIDER_KIND,
     NOTIFIER_KIND,
+    MediaServerUser,
     MetadataResult,
 )
+
+
+class _MediaServerIdentityAdapter:
+    """Adapt layer-5 ``MediaServerService`` to layer-1 ``ExternalIdentityProvider``."""
+
+    def __init__(self, servers: MediaServerService) -> None:
+        self._servers = servers
+
+    def import_sources(self) -> tuple[ImportSource, ...]:
+        return tuple(
+            ImportSource(
+                key=status.instance.key,
+                name=status.instance.name,
+                plugin_id=status.instance.plugin_id,
+                plugin_display_name=self._servers.plugin_display_name(status.instance.plugin_id),
+                enabled=status.instance.enabled,
+                status=status.status,
+            )
+            for status in self._servers.auth_sources()
+        )
+
+    def is_auth_capable(self, key: str) -> bool:
+        return self._servers.is_auth_capable(key)
+
+    def supports_quick_connect(self, key: str) -> bool:
+        return self._servers.supports_quick_connect(key)
+
+    def server_name(self, key: str) -> str | None:
+        if not self._servers.is_auth_capable(key):
+            return None
+        try:
+            return self._servers.get(key).instance.name
+        except LookupError:
+            return None
+
+    def list_users(self, key: str) -> tuple[MediaServerUser, ...]:
+        return self._servers.list_users(key)
+
+    def authenticate_user(self, key: str, username: str, password: str) -> MediaServerUser | None:
+        try:
+            return self._servers.authenticate_user(key, username, password)
+        except (LookupError, ValueError):
+            raise MediaServerUnreachable(f"Could not reach {key}.", server_name=key) from None
+
 
 logger = logging.getLogger("solarr.api")
 
@@ -972,6 +1023,7 @@ def build_services(
         writes,
         lambda: events.publish(RequestsSwitched()),
     )
+    external_sign_in_switch = ExternalSignInSwitch(HostSettingsStore(engine), writes)
     accounts = AccountService(
         AccountStore(engine),
         writes,
@@ -981,7 +1033,12 @@ def build_services(
             media_types.request_defaults,
             enabled=request_switch.enabled,
         ),
+        external=ExternalAuthPolicy(
+            _MediaServerIdentityAdapter(media_servers),
+            external_sign_in_switch,
+        ),
     )
+    quick_connect = QuickConnectStore()
     # What requesters looked up, apart from what the library asked.
     browsed = AnswerCache(lifetime=BROWSED_LIFETIME, size=BROWSED_HELD)
 
@@ -1131,6 +1188,7 @@ def build_services(
         file_organizations=file_organizations,
         cleanup=cleanup,
         accounts=accounts,
+        quick_connect=quick_connect,
         requests=request_store,
         request_switch=request_switch,
         title_requests=title_requests,

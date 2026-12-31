@@ -17,6 +17,7 @@ from ..models.session_response_principal_type_0 import (
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.external_sign_in_option_response import ExternalSignInOptionResponse
     from ..models.interface_preferences_response import InterfacePreferencesResponse
     from ..models.session_user_response import SessionUserResponse
 
@@ -43,6 +44,7 @@ class SessionResponse:
             setup_required (bool):
             shows_requests (bool):
             user (None | SessionUserResponse):
+            external_sign_in (list[ExternalSignInOptionResponse] | Unset):
     """
 
     authenticated: bool
@@ -53,9 +55,13 @@ class SessionResponse:
     setup_required: bool
     shows_requests: bool
     user: None | SessionUserResponse
+    external_sign_in: list[ExternalSignInOptionResponse] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.external_sign_in_option_response import (
+            ExternalSignInOptionResponse,  # noqa: PLC0415
+        )
         from ..models.interface_preferences_response import InterfacePreferencesResponse  # noqa: PLC0415
         from ..models.session_user_response import SessionUserResponse  # noqa: PLC0415
 
@@ -90,6 +96,13 @@ class SessionResponse:
         else:
             user = self.user
 
+        external_sign_in: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.external_sign_in, Unset):
+            external_sign_in = []
+            for external_sign_in_item_data in self.external_sign_in:
+                external_sign_in_item = external_sign_in_item_data.to_dict()
+                external_sign_in.append(external_sign_in_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -104,11 +117,16 @@ class SessionResponse:
                 "user": user,
             }
         )
+        if external_sign_in is not UNSET:
+            field_dict["external_sign_in"] = external_sign_in
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.external_sign_in_option_response import (
+            ExternalSignInOptionResponse,  # noqa: PLC0415
+        )
         from ..models.interface_preferences_response import InterfacePreferencesResponse  # noqa: PLC0415
         from ..models.session_user_response import SessionUserResponse  # noqa: PLC0415
 
@@ -175,6 +193,17 @@ class SessionResponse:
 
         user = _parse_user(d.pop("user"))
 
+        _external_sign_in = d.pop("external_sign_in", UNSET)
+        external_sign_in: list[ExternalSignInOptionResponse] | Unset = UNSET
+        if _external_sign_in is not UNSET:
+            external_sign_in = []
+            for external_sign_in_item_data in _external_sign_in:
+                external_sign_in_item = ExternalSignInOptionResponse.from_dict(
+                    external_sign_in_item_data
+                )
+
+                external_sign_in.append(external_sign_in_item)
+
         session_response = cls(
             authenticated=authenticated,
             permissions=permissions,
@@ -184,6 +213,7 @@ class SessionResponse:
             setup_required=setup_required,
             shows_requests=shows_requests,
             user=user,
+            external_sign_in=external_sign_in,
         )
 
         session_response.additional_properties = d

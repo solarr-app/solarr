@@ -292,3 +292,123 @@ test('a wrong setup code is said on the code field, and the form stays', async (
   await user.type(code, 'B')
   expect(code).not.toHaveAttribute('aria-invalid', 'true')
 })
+
+const externalOption = {
+  name: 'Home Jellyfin',
+  plugin_display_name: 'Jellyfin',
+  server_key: 'jf',
+  supports_quick_connect: true,
+}
+
+test('switches between Jellyfin and Solarr account sign-in and explains unreachable / collision errors', async () => {
+  let mode: 'unreachable' | 'collision' | 'ok' = 'unreachable'
+  const requests = stubHost({
+    'GET /api/v1/session': () =>
+      Response.json({ ...signedOut, external_sign_in: [externalOption] }),
+    'POST /api/v1/session': () => {
+      if (mode === 'unreachable') {
+        return Response.json(
+          {
+            detail: { code: 'auth_server_unreachable', message: 'Could not reach Home Jellyfin.' },
+          },
+          { status: 503 },
+        )
+      }
+      if (mode === 'collision') {
+        return Response.json(
+          { detail: { code: 'username_taken', message: 'Already exists.' } },
+          { status: 409 },
+        )
+      }
+      return Response.json({
+        ...admin,
+        user: {
+          auth_server_name: 'Home Jellyfin',
+          auth_source: 'external',
+          id: 2,
+          role: 'requester',
+          username: 'alice',
+        },
+      })
+    },
+  })
+  const onAuthenticated = vi.fn()
+  const user = userEvent.setup()
+  const { container } = renderApp(<LoginPage onAuthenticated={onAuthenticated} />, {
+    session: null,
+  })
+
+  expect(await screen.findByRole('radio', { name: 'Jellyfin' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'Solarr account' })).not.toBeChecked()
+  expect(screen.getByText('Sign in with your Home Jellyfin account.')).toBeInTheDocument()
+  await expectNoAccessibilityViolations(container)
+
+  await user.type(screen.getByLabelText('Username'), 'alice')
+  await user.type(screen.getByLabelText('Password'), 'jf-pw')
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Could not reach Home Jellyfin to check your sign-in. Try again later.',
+  )
+  expect(await posted(requests, '/api/v1/session')[0]?.json()).toEqual({
+    password: 'jf-pw',
+    server_key: 'jf',
+    username: 'alice',
+  })
+
+  mode = 'collision'
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'An account with this name already exists in Solarr. Sign in with your Solarr account instead, or ask your admin.',
+  )
+
+  // Switching to Solarr account hides Quick Connect and sends no server_key.
+  await user.click(screen.getByRole('radio', { name: 'Solarr account' }))
+  expect(screen.getByText('Sign in with your Solarr account.')).toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: 'Sign in with Quick Connect' }),
+  ).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('radio', { name: 'Jellyfin' }))
+  await user.type(screen.getByLabelText('Username'), 'alice')
+  await user.type(screen.getByLabelText('Password'), 'jf-pw')
+  mode = 'ok'
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  await vi.waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1))
+})
+
+test('Quick Connect shows the code, polls until authenticated, and signs in', async () => {
+  let polls = 0
+  stubHost({
+    'GET /api/v1/session': () =>
+      Response.json({ ...signedOut, external_sign_in: [externalOption] }),
+    'POST /api/v1/session/quick-connect': () =>
+      Response.json({ challenge_id: 'ch-1', code: '482910', expires_in: 600 }),
+    'POST /api/v1/session/quick-connect/poll': () => {
+      polls += 1
+      if (polls === 1) return Response.json({ session: null, status: 'pending' })
+      return Response.json({
+        session: {
+          ...admin,
+          user: {
+            auth_server_name: 'Home Jellyfin',
+            auth_source: 'external',
+            id: 2,
+            role: 'requester',
+            username: 'alice',
+          },
+        },
+        status: 'authenticated',
+      })
+    },
+  })
+  const onAuthenticated = vi.fn()
+  const user = userEvent.setup()
+  renderApp(<LoginPage onAuthenticated={onAuthenticated} />, { session: null })
+
+  await user.click(await screen.findByRole('button', { name: 'Sign in with Quick Connect' }))
+  expect(await screen.findByText('482910')).toBeInTheDocument()
+  expect(screen.getByText('Waiting for approval…')).toBeInTheDocument()
+  await vi.waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1), { timeout: 6000 })
+  expect(polls).toBeGreaterThanOrEqual(2)
+})

@@ -485,6 +485,16 @@ msgstr "{count, plural, one {Block # release?} other {Block # releases?}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.submit"
+msgstr "{count, plural, one {Import # user} other {Import # users}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.saved"
+msgstr "{count, plural, one {Imported # user.} other {Imported # users.}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.leave.question"
 msgstr "{count, plural, one {Leave without saving # change?} other {Leave without saving # changes?}}"
 
@@ -1055,6 +1065,16 @@ msgstr "{seeds} / {peers}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.external.unavailable"
+msgstr "{server} · unavailable"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "general.requests.externalNotice"
+msgstr "{server} users can sign in automatically as Requesters with default limits."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.perMinute"
 msgstr "{size} MB/min"
 
@@ -1217,6 +1237,16 @@ msgstr "{username} is now {role}."
 #: src/i18n/message-manifest.ts
 msgid "users.resetPassword.description"
 msgstr "{username} is signed out everywhere and signs in with this password next."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.saved"
+msgstr "{username} now signs in through {server}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.unlink.saved"
+msgstr "{username} now uses a local password."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1452,6 +1482,11 @@ msgstr "Accepted"
 #: src/i18n/message-manifest.ts
 msgid "profiles.qualities.none"
 msgstr "Accepts nothing yet"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.personLabel"
+msgstr "Account on {server}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1935,6 +1970,16 @@ msgstr "All titles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.label"
+msgstr "Allow new {server} users to sign in"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.labelGeneric"
+msgstr "Allow new media server users to sign in"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.upgradeAllowed"
 msgstr "Allow upgrades"
 
@@ -1942,6 +1987,11 @@ msgstr "Allow upgrades"
 #: src/i18n/message-manifest.ts
 msgid "release.refused.downloading"
 msgstr "Already downloading"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.status.imported"
+msgstr "Already imported"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2037,6 +2087,11 @@ msgstr "An account already exists on this host. Sign in with a username and pass
 #: src/i18n/message-manifest.ts
 msgid "users.duplicate"
 msgstr "An account with that username already exists."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.external.usernameTaken"
+msgstr "An account with this name already exists in Solarr. Sign in with your Solarr account instead, or ask your admin."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2452,6 +2507,11 @@ msgstr "Automatic search, retry and upgrades skip these releases. A search by ha
 #: src/i18n/message-manifest.ts
 msgid "block.explain"
 msgstr "Automatic search, retry and upgrades will skip it for this title. Blocking alone leaves the download client and every file untouched."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.subject"
+msgstr "automatic sign-in"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2915,6 +2975,11 @@ msgstr "Choose all items in {group}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.chooseOne"
+msgstr "Choose at least one person to import."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.import.mediaKind.hint"
 msgstr "Choose one kind to keep each application's guide formats apart under the same names."
 
@@ -3295,6 +3360,11 @@ msgstr "Connect a media server first"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.connectLink"
+msgstr "Connect a server in Media servers"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "host.connect"
 msgstr "Connect to this host"
 
@@ -3307,6 +3377,16 @@ msgstr "Connected seeds / peers"
 #: src/i18n/message-manifest.ts
 msgid "host.connecting"
 msgstr "Connecting…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.copied"
+msgstr "Copied"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.copy"
+msgstr "Copy code"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3330,8 +3410,23 @@ msgstr "Could not copy the key. Show it and copy it by hand."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.failed"
+msgstr "Could not import users"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.failed"
+msgstr "Could not link {username}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.explore.failed"
 msgstr "Could not load extra details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.external.unreachable"
+msgstr "Could not reach {server} to check your sign-in. Try again later."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3402,6 +3497,16 @@ msgstr "Could not save the setting"
 #: src/i18n/message-manifest.ts
 msgid "account.signOutFailed"
 msgstr "Could not sign out. {message}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.unlink.failed"
+msgstr "Could not switch {username} to a local password"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.failed"
+msgstr "Could not update automatic sign-in"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3720,11 +3825,6 @@ msgstr "Detail"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.details.title"
-msgstr "Details"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "target.item.details.short"
 msgstr "Details"
 
@@ -3746,6 +3846,11 @@ msgstr "Details"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "blocklist.column.identity"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.details.title"
 msgstr "Details"
 
 #. js-lingui-explicit-id
@@ -3810,6 +3915,11 @@ msgstr "Direction"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.status.disabled"
+msgstr "Disabled"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.componentStates.disabled"
 msgstr "Disabled"
 
@@ -3832,6 +3942,11 @@ msgstr "Disabled"
 #: src/i18n/message-manifest.ts
 msgid "qualitySizes.discard"
 msgstr "Discard changes"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.unlink.description"
+msgstr "Disconnects this account from its media server and signs {username} out everywhere."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4177,6 +4292,11 @@ msgstr "Enter the scene season and episode together"
 #: src/i18n/message-manifest.ts
 msgid "login.setupCode.missing"
 msgstr "Enter the setup code from Solarr's log."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.instructions"
+msgstr "Enter this code in {server} under Quick Connect."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4695,6 +4815,11 @@ msgstr "First day of the week"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.requestsOffHint"
+msgstr "First-time sign-in runs only while Requests is enabled."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "naming.invalid"
 msgstr "Fix the highlighted templates; nothing was saved."
 
@@ -4822,6 +4947,16 @@ msgstr "General"
 #: src/i18n/message-manifest.ts
 msgid "apiKey.generated"
 msgstr "Generated by Solarr and kept in config.toml beside the database."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.retry"
+msgstr "Get a new code"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.starting"
+msgstr "Getting code…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5110,6 +5245,21 @@ msgstr "Import for"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.button"
+msgstr "Import from {server}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.title"
+msgstr "Import from {server}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.titleGeneric"
+msgstr "Import from a media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.import.report"
 msgstr "Import report"
 
@@ -5137,6 +5287,11 @@ msgstr "Import subtitle files"
 #: src/i18n/message-manifest.ts
 msgid "formats.import.submit"
 msgstr "Import the document"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.buttonGeneric"
+msgstr "Import users"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5177,6 +5332,11 @@ msgstr "Imported disabled, because not every condition in it could be expressed.
 #: src/i18n/message-manifest.ts
 msgid "extraFiles.title"
 msgstr "Importing"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.subject"
+msgstr "importing users"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5435,17 +5595,17 @@ msgstr "Label and ID"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.details.language"
-msgstr "Language"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "formats.kind.language"
 msgstr "Language"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "formats.parameter.language"
+msgstr "Language"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.details.language"
 msgstr "Language"
 
 #. js-lingui-explicit-id
@@ -5645,6 +5805,31 @@ msgstr "Limit"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.link.title"
+msgstr "Link {username}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.submit"
+msgstr "Link account"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.action"
+msgstr "Link to {server}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.actionGeneric"
+msgstr "Link to media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.subject"
+msgstr "linking account"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.details.links"
 msgstr "Links"
 
@@ -5815,8 +6000,28 @@ msgstr "Media naming"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "login.method.mediaServer"
+msgstr "Media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.serverLabel"
+msgstr "Media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.serverFallback"
+msgstr "Media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.kind.mediaServer"
 msgstr "Media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "general.requests.externalNoticeGeneric"
+msgstr "Media server users can sign in automatically as Requesters with default limits."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6390,6 +6595,11 @@ msgstr "New files are named by it. Files you have keep their names until you org
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.savedOn"
+msgstr "New media server users can now sign in automatically."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "account.password.new"
 msgstr "New password"
 
@@ -6610,6 +6820,11 @@ msgstr "No media files found"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.noServer"
+msgstr "No media server that supports user sign-in is connected yet."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.empty.mediaServer"
 msgstr "No media servers yet"
 
@@ -6762,6 +6977,16 @@ msgstr "No titles match this view."
 #: src/i18n/message-manifest.ts
 msgid "requests.search.empty"
 msgstr "No titles matched “{term}”."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.none"
+msgstr "No unlinked active accounts are available on this server."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.empty"
+msgstr "No users were returned by this server."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7135,6 +7360,11 @@ msgstr "One title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.savedOff"
+msgstr "Only imported or linked users can sign in."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.parameter.others_only"
 msgstr "Only other languages"
 
@@ -7182,6 +7412,11 @@ msgstr "Open Downloads"
 #: src/i18n/message-manifest.ts
 msgid "activity.openFailed"
 msgstr "Open failed downloads"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.requestsLink"
+msgstr "Open General settings"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7320,12 +7555,12 @@ msgstr "Original language"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.details.originalTitle"
+msgid "target.metadata.originalTitle"
 msgstr "Original title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "target.metadata.originalTitle"
+msgid "requests.details.originalTitle"
 msgstr "Original title"
 
 #. js-lingui-explicit-id
@@ -7485,6 +7720,11 @@ msgstr "Payload format"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.people"
+msgstr "People to import"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.request.person"
 msgstr "Person"
 
@@ -7520,12 +7760,12 @@ msgstr "Plugin"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.person.sort.popular"
+msgid "requests.feed.popular"
 msgstr "Popular"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.feed.popular"
+msgid "requests.person.sort.popular"
 msgstr "Popular"
 
 #. js-lingui-explicit-id
@@ -7845,6 +8085,16 @@ msgstr "Queued / paused"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "login.quickConnect.codeLabel"
+msgstr "Quick Connect code"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.disabled"
+msgstr "Quick Connect is turned off on {server}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "shell.palette.quickJump"
 msgstr "Quick jump"
 
@@ -7880,12 +8130,12 @@ msgstr "rating"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.person.sort.rating"
+msgid "library.column.rating"
 msgstr "Rating"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "library.column.rating"
+msgid "requests.person.sort.rating"
 msgstr "Rating"
 
 #. js-lingui-explicit-id
@@ -8810,6 +9060,11 @@ msgstr "Review files"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "general.requests.externalNoticeLink"
+msgstr "Review or disable in Users"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "queue.rejections.profiles"
 msgstr "Review quality profiles"
 
@@ -9660,6 +9915,11 @@ msgstr "Selected folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.description"
+msgstr "Selected people sign in with their media server account. No new password is set."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.title.included"
 msgstr "Selected to request"
 
@@ -9715,6 +9975,11 @@ msgstr "Series folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "login.server.label"
+msgstr "Server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "folderBrowser.root"
 msgstr "Server root"
 
@@ -9722,6 +9987,11 @@ msgstr "Server root"
 #: src/i18n/message-manifest.ts
 msgid "apiKey.fromEnvironment"
 msgstr "Set by SOLARR_API_KEY where this host is started. Change it there and restart Solarr to use a different key."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.unlink.submit"
+msgstr "Set local password"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9870,12 +10140,12 @@ msgstr "Show key"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.person.hideBio"
+msgid "longText.less"
 msgstr "Show less"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "longText.less"
+msgid "requests.person.hideBio"
 msgstr "Show less"
 
 #. js-lingui-explicit-id
@@ -9905,6 +10175,16 @@ msgstr "Sign in to Solarr"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "login.quickConnect.button"
+msgstr "Sign in with Quick Connect"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.external.intro"
+msgstr "Sign in with your {server} account."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "login.intro"
 msgstr "Sign in with your Solarr account."
 
@@ -9912,6 +10192,11 @@ msgstr "Sign in with your Solarr account."
 #: src/i18n/message-manifest.ts
 msgid "account.signOut"
 msgstr "Sign out"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.method.label"
+msgstr "Sign-in method"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10022,6 +10307,11 @@ msgstr "Snapshot facts"
 #: src/i18n/message-manifest.ts
 msgid "brand.name"
 msgstr "Solarr"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.method.local"
+msgstr "Solarr account"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10460,6 +10750,21 @@ msgstr "Swipe left for {feed}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.unlink.title"
+msgstr "Switch {username} to a local password"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.unlink.action"
+msgstr "Switch to local password"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.unlink.subject"
+msgstr "switching to a local password"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.provenance.radarr"
 msgstr "Synced as Radarr"
 
@@ -10627,6 +10932,11 @@ msgstr "That setup code is not right. Copy it from Solarr's latest start in the 
 #: src/i18n/message-manifest.ts
 msgid "login.invalidCredentials"
 msgstr "That username and password did not match an account."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.external.invalid"
+msgstr "That username and password did not work, or this account cannot sign in yet."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -11635,6 +11945,11 @@ msgstr "They sign in with this username and password. Tell them the password ano
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "login.quickConnect.refused"
+msgstr "This account is not allowed to sign in to Solarr."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.credits.tmdb"
 msgstr "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
 
@@ -11642,6 +11957,16 @@ msgstr "This application uses TMDB and the TMDB APIs but is not endorsed, certif
 #: src/i18n/message-manifest.ts
 msgid "updates.unknownVersion"
 msgstr "This build does not know its version, so it cannot be compared."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.link.description"
+msgstr "This clears the local password and signs {username} out everywhere."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.expired"
+msgstr "This code expired. Get a new code to try again."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -12175,6 +12500,11 @@ msgstr "Unsaved quality size changes are lost when you leave this page."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.status.invalid_username"
+msgstr "Unsupported username"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "nav.unusedDownloads"
 msgstr "Unused downloads"
 
@@ -12315,6 +12645,11 @@ msgstr "Use defaults"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "login.quickConnect.usePassword"
+msgstr "Use password instead"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.field.secret.retain"
 msgstr "Use saved value"
 
@@ -12370,6 +12705,11 @@ msgstr "Username"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.import.status.username_taken"
+msgstr "Username in use"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.settings.users.title"
 msgstr "Users"
 
@@ -12377,6 +12717,11 @@ msgstr "Users"
 #: src/i18n/message-manifest.ts
 msgid "settings.section.users"
 msgstr "Users"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.pending"
+msgstr "users from media server"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -12432,6 +12777,11 @@ msgstr "Viewing recorded"
 #: src/i18n/message-manifest.ts
 msgid "requests.list.filter.waiting"
 msgstr "Waiting"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "login.quickConnect.waiting"
+msgstr "Waiting for approval…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -12607,6 +12957,11 @@ msgstr "When a download or a reviewed import brings subtitle files, Solarr can p
 #: src/i18n/message-manifest.ts
 msgid "unmonitorDeleted.description"
 msgstr "When a refresh finds that a file was deleted outside Solarr, Solarr removes its record and lists the item as missing. Turned on, it is also unmonitored, so it is not downloaded again. Nothing is checked while a root folder is missing or empty, in case its drive is not mounted."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.hint"
+msgstr "When Requests is on, first-time users get a Requester account with the default weekly limits."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

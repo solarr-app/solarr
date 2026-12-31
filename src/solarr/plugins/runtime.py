@@ -40,7 +40,7 @@ POOLS = {
     "download client": 4,
     "metadata provider": 4,
     "notifier": 2,
-    "media server": 1,
+    "media server": 4,
 }
 logger = logging.getLogger(__name__)
 

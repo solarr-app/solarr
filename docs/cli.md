@@ -350,6 +350,23 @@ uv run solarr --database solarr.db user create admin --role admin \
 `--password-file PATH` from a file (one trailing line break is dropped)
 instead of prompting; a password is never a command-line argument.
 
+With a connected media server that supports sign-in (such as Jellyfin), new
+users can sign in automatically as requesters once requests are enabled.
+Control that setting or import and link accounts directly:
+
+```bash
+solarr user external-sign-in              # show whether first-sign-in creation is on
+solarr user external-sign-in off          # require explicit import or link
+solarr user import-list [--server KEY]    # list people and their status
+solarr user import ID... [--server KEY] [--role requester|viewer|editor]
+solarr user link NAME ID [--server KEY]   # link a non-admin local account
+solarr user unlink NAME --password-stdin  # detach back to a local password
+```
+
+`import-list`, `import` and `link` require a running host (`--server`);
+`external-sign-in` and `unlink` also work offline with `--database`.
+`--server` is optional when exactly one auth-capable media server is enabled.
+
 ### Requests
 
 Requests are a beta and start switched off (`solarr request enable` / `solarr request disable`).

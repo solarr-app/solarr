@@ -80,6 +80,9 @@ HAND_WRITTEN = _routes(
     "GET /api/v1/series",
     "GET /api/v1/series/{key}",
     "GET /api/v1/users",
+    "GET /api/v1/users/external-sign-in",
+    "GET /api/v1/users/import-candidates",
+    "GET /api/v1/users/import-sources",
     "POST /api/v1/acquisitions",
     "POST /api/v1/acquisitions/{acquisition_id}/import",
     "POST /api/v1/custom-formats",
@@ -101,6 +104,9 @@ HAND_WRITTEN = _routes(
     "POST /api/v1/series",
     "POST /api/v1/upgrades",
     "POST /api/v1/users",
+    "POST /api/v1/users/import",
+    "POST /api/v1/users/{user_id}/link",
+    "POST /api/v1/users/{user_id}/unlink",
     "PUT /api/v1/custom-formats/{key}",
     "PUT /api/v1/download-clients/{key}",
     "PUT /api/v1/indexers/{key}",
@@ -113,6 +119,7 @@ HAND_WRITTEN = _routes(
     "PUT /api/v1/requests/defaults",
     "PUT /api/v1/root-folders/{path}",
     "PUT /api/v1/series/{key}",
+    "PUT /api/v1/users/external-sign-in",
     "PUT /api/v1/users/{user_id}",
     "DELETE /api/v1/custom-formats/{key}",
     "DELETE /api/v1/download-clients/{key}",
@@ -135,7 +142,8 @@ HAND_WRITTEN = _routes(
 #: Asking for titles and following one's requests need a signed-in Requester, which
 #: the CLI's API key is not. Reading ``/api/v1/requests/enabled`` is for Settings >
 #: General; from a shell ``request enable`` and ``request disable`` print the state
-#: and ``request list`` / ``request defaults`` say when requests are off.
+#: and ``request list`` / ``request defaults`` say when requests are off. Quick Connect
+#: initiation and polling are browser sign-in steps, like ``POST /api/v1/session``.
 NO_COMMAND = _routes(
     "GET /api/v1/activity",
     "GET /api/v1/events",
@@ -161,6 +169,8 @@ NO_COMMAND = _routes(
     "GET /api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
     "GET /api/v1/requests/titles/{kind}/{namespace}/{value}/poster",
     "GET /api/v1/session",
+    "POST /api/v1/session/quick-connect",
+    "POST /api/v1/session/quick-connect/poll",
     "GET /api/v1/session/preferences",
     "GET /api/v1/settings/api-key",
     "PATCH /api/v1/session/preferences",

@@ -5,10 +5,38 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol, cast, runtime_checkable
+from typing import Literal, Protocol, cast, runtime_checkable
 
 from .common import MEDIA_SERVER_KIND, ConfigurationUpgrade, PluginManifest, ProbeResult, non_blank
 from .metadata_provider import MetadataIdentifier
+
+QuickConnectState = Literal["pending", "authenticated", "expired"]
+
+
+@dataclass(frozen=True, slots=True)
+class MediaServerUser:
+    """One user account on a media server, identified by its stable server ID."""
+
+    id: str
+    username: str
+    disabled: bool = False
+
+    def __post_init__(self) -> None:
+        non_blank(self.id, "media server user ID")
+        non_blank(self.username, "media server username")
+        _bool_value(self.disabled, "media server user disabled state")
+
+
+@dataclass(frozen=True, slots=True)
+class QuickConnectChallenge:
+    """A pending Quick Connect pairing request; ``secret`` stays on the host."""
+
+    secret: str = field(repr=False)
+    code: str
+
+    def __post_init__(self) -> None:
+        non_blank(self.secret, "Quick Connect secret")
+        non_blank(self.code, "Quick Connect code")
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +146,46 @@ class LibraryUpdatingMediaServer(Protocol):
         none when it took them all, or when the connection's settings leave
         updates off. After an exception the host asks again with every path.
         """
+        ...
+
+
+@runtime_checkable
+class AuthenticatingMediaServer(Protocol):
+    """Optional capability: list users and verify credentials against the server.
+
+    The host calls it for a server whose manifest names ``user-auth``.
+    """
+
+    def list_users(self) -> tuple[MediaServerUser, ...]:
+        """Return every account on the server, including disabled ones."""
+        ...
+
+    def authenticate_user(self, username: str, password: str) -> MediaServerUser | None:
+        """Verify credentials; return ``None`` if refused or disabled, raise on server failure."""
+        ...
+
+
+@runtime_checkable
+class QuickConnectMediaServer(Protocol):
+    """Optional capability: passwordless Quick Connect sign-in.
+
+    The host calls it for a server whose manifest names ``quick-connect``.
+    """
+
+    def quick_connect_enabled(self) -> bool:
+        """Whether Quick Connect is enabled on the server."""
+        ...
+
+    def start_quick_connect(self) -> QuickConnectChallenge:
+        """Start a new pairing challenge and return its secret and display code."""
+        ...
+
+    def check_quick_connect(self, secret: str) -> QuickConnectState:
+        """Check a pairing request: ``pending``, ``authenticated``, or ``expired``."""
+        ...
+
+    def complete_quick_connect(self, secret: str) -> MediaServerUser | None:
+        """Exchange an approved secret for its user, or ``None`` if refused or disabled."""
         ...
 
 

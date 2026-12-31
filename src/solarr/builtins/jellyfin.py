@@ -16,7 +16,18 @@ definition = MediaServerDefinition(
         1,
         "1.0.0",
         1,
-        frozenset({"probe", "activity", "library-update", "movie", "series", "jellyfin"}),
+        frozenset(
+            {
+                "probe",
+                "activity",
+                "library-update",
+                "user-auth",
+                "quick-connect",
+                "movie",
+                "series",
+                "jellyfin",
+            }
+        ),
         (
             ConfigField(
                 "base_url",

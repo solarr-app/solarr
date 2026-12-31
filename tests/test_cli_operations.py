@@ -2224,3 +2224,175 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         off = host.cli(*command)
         assert off.returncode == 1
         assert "Requests are switched off." in off.stderr
+
+
+def test_user_external_auth_cli_and_offline_behavior(
+    tmp_path: Path, cli_process: CliProcess
+) -> None:
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from typing import override
+
+    from solarr.builtins.jellyfin import definition as jellyfin_definition
+    from solarr.plugins.channel import InProcessPluginChannel
+    from solarr.plugins.registry import HostPlugins, PluginRegistry
+
+    class Handler(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_GET(self) -> None:
+            if self.path == "/Users":
+                data = json.dumps(
+                    [
+                        {"Id": "jf-alice", "Name": "Alice", "Policy": {"IsDisabled": False}},
+                        {"Id": "jf-bob", "Name": "Bob", "Policy": {"IsDisabled": False}},
+                    ]
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+    jellyfin = HTTPServer(("127.0.0.1", 0), Handler)
+    jf_thread = Thread(target=jellyfin.serve_forever, daemon=True)
+    jf_thread.start()
+    database = tmp_path / "library.db"
+    app = create_app(
+        database,
+        API_KEY,
+        plugins=HostPlugins(
+            media_servers=PluginRegistry(
+                {jellyfin_definition.manifest.plugin_id: jellyfin_definition}, ()
+            ),
+            channel=InProcessPluginChannel(),
+        ),
+        scheduled_tasks=False,
+    )
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, access_log=False)
+    )
+    thread = Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 30
+    while not server.started:
+        assert time.monotonic() < deadline and thread.is_alive()
+        time.sleep(0.01)
+    try:
+        port = server.servers[0].sockets[0].getsockname()[1]
+        env = {
+            **os.environ,
+            "SOLARR_URL": f"http://127.0.0.1:{port}",
+            "SOLARR_API_KEY": API_KEY,
+        }
+        with httpx2.Client(base_url=env["SOLARR_URL"], headers={"X-Api-Key": API_KEY}) as api:
+            api.post(
+                "/api/v1/users",
+                json={"username": "admin", "password": "correct horse", "role": "admin"},
+            ).raise_for_status()
+            api.post(
+                "/api/v1/media-servers",
+                json={
+                    "key": "jf",
+                    "name": "Home Jellyfin",
+                    "plugin_id": jellyfin_definition.manifest.plugin_id,
+                    "configuration": {
+                        "base_url": f"http://127.0.0.1:{jellyfin.server_port}",
+                        "api_key": "admin-key",
+                    },
+                    "enabled": True,
+                },
+            ).raise_for_status()
+
+        # external-sign-in defaults on and flips off/on.
+        assert json.loads(cli_process.run("user", "external-sign-in", environment=env).stdout) == {
+            "auto_create": True
+        }
+        assert json.loads(
+            cli_process.run("user", "external-sign-in", "off", environment=env).stdout
+        ) == {"auto_create": False}
+
+        # import-list chains directly into import (sole enabled auth server needs no --server).
+        listed = json.loads(cli_process.run("user", "import-list", environment=env).stdout)
+        alice_id = next(item["id"] for item in listed if item["username"] == "Alice")
+        imported = json.loads(
+            cli_process.run("user", "import", alice_id, "--role", "viewer", environment=env).stdout
+        )
+        assert imported[0]["username"] == "Alice"
+        assert imported[0]["auth_source"] == "external"
+
+        # Add local bob, link to Jellyfin Bob, then unlink back to local password.
+        bob_id = next(item["id"] for item in listed if item["username"] == "Bob")
+        added = cli_process.run(
+            "user",
+            "add",
+            "bob",
+            "--role",
+            "editor",
+            "--password-stdin",
+            environment=env,
+            stdin="local-password-1\n",
+        )
+        assert added.returncode == 0, added.stderr
+        linked = json.loads(cli_process.run("user", "link", "bob", bob_id, environment=env).stdout)
+        assert linked["auth_source"] == "external"
+
+        # Text list prints AUTH column.
+        text_list = cli_process.run("user", "list", "--output", "text", environment=env)
+        assert text_list.returncode == 0, text_list.stderr
+        assert "AUTH" in text_list.stdout.splitlines()[0]
+        assert "external" in text_list.stdout
+
+        unlinked = json.loads(
+            cli_process.run(
+                "user",
+                "unlink",
+                "bob",
+                "--password-stdin",
+                environment=env,
+                stdin="detached-password-1\n",
+            ).stdout
+        )
+        assert unlinked["auth_source"] == "local"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        jellyfin.shutdown()
+
+    # Offline commands on the stopped database.
+    offline_env = {**os.environ}
+    offline_env.pop("SOLARR_URL", None)
+    offline_env.pop("SOLARR_API_KEY", None)
+    for refused in (
+        ("import-list",),
+        ("import", "jf-bob"),
+        ("link", "Alice", "jf-alice"),
+    ):
+        result = cli_process.run(
+            "--database", str(database), "user", *refused, environment=offline_env
+        )
+        assert result.returncode != 0
+        assert "requires a running host" in result.stderr
+
+    ext_off = cli_process.run(
+        "--database", str(database), "user", "external-sign-in", "on", environment=offline_env
+    )
+    assert ext_off.returncode == 0, ext_off.stderr
+    assert json.loads(ext_off.stdout) == {"auto_create": True}
+
+    off_unlink = cli_process.run(
+        "--database",
+        str(database),
+        "user",
+        "unlink",
+        "Alice",
+        "--password-stdin",
+        environment=offline_env,
+        stdin="offline-local-pass\n",
+    )
+    assert off_unlink.returncode == 0, off_unlink.stderr
+    assert json.loads(off_unlink.stdout)["auth_source"] == "local"

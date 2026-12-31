@@ -18,6 +18,7 @@ from solarr.api.accounts.models import (
     CalendarPageViewModel,
     CleanupPageViewModel,
     DisplayPreferencesModel,
+    ExternalSignInOptionResponse,
     HistoryPageViewModel,
     InterfacePreferencesResponse,
     LibraryPageViewModel,
@@ -89,14 +90,34 @@ def preferences_payload(
 def session_payload(host: Runtime, principal: Principal | None) -> SessionResponse:
     account = None if principal is None else principal.account
     requests_on = host.request_switch.enabled()
+    setup_needed = host.accounts.setup_required()
+    options = (
+        [
+            ExternalSignInOptionResponse(
+                server_key=option.server_key,
+                name=option.name,
+                plugin_display_name=option.plugin_display_name,
+                supports_quick_connect=option.supports_quick_connect,
+            )
+            for option in host.accounts.external_sign_in_options()
+        ]
+        if principal is None and not setup_needed
+        else []
+    )
     return SessionResponse(
         authenticated=principal is not None,
-        setup_required=host.accounts.setup_required(),
+        setup_required=setup_needed,
         principal=None if principal is None else principal.kind,
         user=(
             None
             if account is None
-            else SessionUserResponse(id=account.id, username=account.username, role=account.role)
+            else SessionUserResponse(
+                id=account.id,
+                username=account.username,
+                role=account.role,
+                auth_source="external" if account.is_external else "local",
+                auth_server_name=host.accounts.server_display_name(account.auth_server_key),
+            )
         ),
         permissions=[] if principal is None else sorted(principal.permissions),
         preferences=(
@@ -108,11 +129,13 @@ def session_payload(host: Runtime, principal: Principal | None) -> SessionRespon
             requests_on and principal is not None and principal.allows("requests.view")
         ),
         requests_enabled=principal is not None and requests_on,
+        external_sign_in=options,
     )
 
 
 def user_payload(host: Runtime, account: Account) -> UserResponse:
     allowances = host.accounts.kept_allowances(account)
+    is_external = account.is_external
     return UserResponse(
         id=account.id,
         username=account.username,
@@ -129,4 +152,11 @@ def user_payload(host: Runtime, account: Account) -> UserResponse:
                 for entry in allowances
             ]
         ),
+        auth_source="external" if is_external else "local",
+        auth_server_key=account.auth_server_key,
+        auth_server_name=host.accounts.server_display_name(account.auth_server_key),
+        auth_server_available=(
+            host.accounts.server_available(account.auth_server_key) if is_external else None
+        ),
+        external_user_id=account.external_user_id,
     )

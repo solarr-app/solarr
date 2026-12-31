@@ -13,6 +13,7 @@ from fastapi.security import APIKeyCookie, APIKeyHeader
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
 
+from solarr.accounts.external import QuickConnectStore
 from solarr.accounts.preferences import InterfacePreferenceService
 from solarr.accounts.service import (
     ADMIN_PERMISSIONS,
@@ -168,6 +169,7 @@ class Runtime:
     file_organizations: FileOrganizationService
     cleanup: CleanupService
     accounts: AccountService
+    quick_connect: QuickConnectStore
     preferences: InterfacePreferenceService
     log_settings: LogSettings
     search_sweep: SearchSweep

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
@@ -10,6 +11,7 @@ from http.client import HTTPResponse
 from pathlib import PurePosixPath, PureWindowsPath
 from time import monotonic
 from typing import cast
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 
@@ -17,8 +19,11 @@ from solarr_plugin_api import (
     ActivityItem,
     ActivitySnapshot,
     ActivityTarget,
+    MediaServerUser,
     MetadataIdentifier,
     ProbeResult,
+    QuickConnectChallenge,
+    QuickConnectState,
     http_origin,
 )
 
@@ -39,6 +44,8 @@ from ._http import (
     read_response,
     require_http_url,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 # A scan reads the inventory once overall and once per account: 7,700 items and
 # 12 accounts take about 35 s.
@@ -121,6 +128,121 @@ class JellyfinMediaServer:
             ):
                 pass
         return ()
+
+    def list_users(self) -> tuple[MediaServerUser, ...]:
+        with deadline_budget(_REQUEST_TIMEOUT):
+            payload = self._request("Users")
+        if not isinstance(payload, list):
+            raise TypeError("Jellyfin users response must be an array")
+        result: list[MediaServerUser] = []
+        seen: set[str] = set()
+        for value in cast(list[object], payload):
+            item = _object(value)
+            user_id = _text(item.get("Id")) if item is not None else ""
+            username = _text(item.get("Name")) if item is not None else ""
+            if not user_id or not username:
+                raise ValueError("Jellyfin returned an invalid user")
+            if user_id in seen:
+                raise ValueError("Jellyfin returned duplicate users")
+            seen.add(user_id)
+            policy = _object(item.get("Policy")) if item is not None else None
+            disabled = policy is not None and policy.get("IsDisabled") is True
+            result.append(MediaServerUser(user_id, username, disabled=disabled))
+        if len(result) > _MAX_USERS:
+            raise ValueError("Jellyfin user count exceeds the scan limit")
+        return tuple(result)
+
+    def authenticate_user(self, username: str, password: str) -> MediaServerUser | None:
+        if not username.strip() or not password:
+            return None
+        with deadline_budget(_REQUEST_TIMEOUT):
+            try:
+                payload = self._client_json(
+                    "Users/AuthenticateByName",
+                    {"Username": username, "Pw": password},
+                    method="POST",
+                )
+            except HTTPError as error:
+                error.close()
+                if error.code == 401:
+                    return None
+                raise RuntimeError(f"Jellyfin authentication returned HTTP {error.code}") from None
+            return self._finish_auth(payload)
+
+    def quick_connect_enabled(self) -> bool:
+        with deadline_budget(_REQUEST_TIMEOUT):
+            payload = self._client_json("QuickConnect/Enabled", method="GET")
+        if not isinstance(payload, bool):
+            raise TypeError("Jellyfin Quick Connect status must be a boolean")
+        return payload
+
+    def start_quick_connect(self) -> QuickConnectChallenge:
+        with deadline_budget(_REQUEST_TIMEOUT):
+            payload = self._client_json("QuickConnect/Initiate", method="POST")
+        root = _object(payload)
+        secret = _text(root.get("Secret")) if root is not None else ""
+        code = _text(root.get("Code")) if root is not None else ""
+        if not secret or not code:
+            raise ValueError("Jellyfin returned an invalid Quick Connect challenge")
+        return QuickConnectChallenge(secret, code)
+
+    def check_quick_connect(self, secret: str) -> QuickConnectState:
+        if not secret.strip():
+            return "expired"
+        query = urlencode({"secret": secret})
+        with deadline_budget(_REQUEST_TIMEOUT):
+            try:
+                payload = self._client_json(f"QuickConnect/Connect?{query}", method="GET")
+            except HTTPError as error:
+                error.close()
+                if error.code == 404:
+                    return "expired"
+                raise RuntimeError(
+                    f"Jellyfin Quick Connect check returned HTTP {error.code}"
+                ) from None
+        root = _object(payload)
+        if root is None:
+            raise ValueError("Jellyfin returned an invalid Quick Connect status")
+        return "authenticated" if root.get("Authenticated") is True else "pending"
+
+    def complete_quick_connect(self, secret: str) -> MediaServerUser | None:
+        if not secret.strip():
+            return None
+        with deadline_budget(_REQUEST_TIMEOUT):
+            try:
+                payload = self._client_json(
+                    "Users/AuthenticateWithQuickConnect",
+                    {"Secret": secret},
+                    method="POST",
+                )
+            except HTTPError as error:
+                error.close()
+                if error.code in (401, 404):
+                    return None
+                raise RuntimeError(
+                    f"Jellyfin Quick Connect sign-in returned HTTP {error.code}"
+                ) from None
+            return self._finish_auth(payload)
+
+    def _finish_auth(self, payload: object) -> MediaServerUser | None:
+        user, token = _parse_auth_result(payload)
+        try:
+            self._logout_token(token)
+        finally:
+            token = ""
+        return None if user.disabled else user
+
+    def _logout_token(self, token: str) -> None:
+        if not token:
+            return
+        try:
+            with self._open_client("Sessions/Logout", token=token, method="POST"):
+                pass
+        except HTTPError as error:
+            error.close()
+            _LOGGER.debug("Jellyfin session logout returned HTTP %s", error.code)
+        except Exception as error:  # noqa: BLE001 -- best-effort logout must not break sign-in
+            _LOGGER.debug("Jellyfin session logout failed: %s", type(error).__name__)
 
     def _mapped(self, path: str) -> str:
         if self._mapping is None:
@@ -237,6 +359,64 @@ class JellyfinMediaServer:
             method="GET" if body is None else "POST",
         )
         return credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT)
+
+    def _client_json(self, path: str, body: object = None, *, method: str) -> object:
+        with self._open_client(path, body=body, method=method) as response:
+            payload = read_response(response, limit=_RESPONSE_LIMIT)
+        if len(payload) > _RESPONSE_LIMIT:
+            raise ValueError("Jellyfin response exceeds the size limit")
+        return cast(object, json.loads(payload))
+
+    def _open_client(
+        self,
+        path: str,
+        body: object = None,
+        *,
+        token: str | None = None,
+        method: str | None = None,
+    ) -> HTTPResponse:
+        """A user-auth or Quick Connect request carrying no admin API key."""
+
+        headers = {
+            "Accept": "application/json",
+            "Authorization": _client_auth_header(token),
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        chosen_method = method if method is not None else ("GET" if body is None else "POST")
+        request = Request(
+            f"{self._base_url}/{path.lstrip('/')}",
+            data=None if body is None else json.dumps(body).encode(),
+            headers=headers,
+            method=chosen_method,
+        )
+        return credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT)
+
+
+def _client_auth_header(token: str | None = None) -> str:
+    header = 'MediaBrowser Client="Solarr", Device="Solarr", DeviceId="solarr", Version="1.0"'
+    if token is None:
+        return header
+    if any(character in token for character in ('"', "\\")) or any(
+        ord(character) < 32 or ord(character) == 127 for character in token
+    ):
+        raise ValueError("Jellyfin access token contains invalid header characters")
+    return f'{header}, Token="{token}"'
+
+
+def _parse_auth_result(payload: object) -> tuple[MediaServerUser, str]:
+    root = _object(payload)
+    if root is None:
+        raise ValueError("Jellyfin returned an invalid authentication response")
+    token = _text(root.get("AccessToken"))
+    user = _object(root.get("User"))
+    user_id = _text(user.get("Id")) if user is not None else ""
+    username = _text(user.get("Name")) if user is not None else ""
+    if not token or not user_id or not username:
+        raise ValueError("Jellyfin returned an incomplete authentication response")
+    policy = _object(user.get("Policy")) if user is not None else None
+    disabled = policy is not None and policy.get("IsDisabled") is True
+    return MediaServerUser(user_id, username, disabled=disabled), token
 
 
 def scan_budget(total: int, users: int) -> float:
