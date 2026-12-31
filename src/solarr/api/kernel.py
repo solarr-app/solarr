@@ -389,6 +389,10 @@ RequestsUse = Annotated[
     Principal,
     Depends(_requirement(Access(any_of=("requests.own", "requests.view"), users_only=True))),
 ]
+RequestsManage = Annotated[
+    Principal,
+    Depends(_requirement(Access(any_of=("requests.own", "requests.view")))),
+]
 RequestsView = Annotated[Principal, Depends(_requirement(Access("requests.view")))]
 UsersManageOrFirstRun = Annotated[
     Principal | None, Depends(_requirement(Access("users.manage", first_run=True)))

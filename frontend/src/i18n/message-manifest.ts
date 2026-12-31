@@ -8390,58 +8390,69 @@ export const messageDescriptors = {
     id: 'requests.job.submitting.seasons',
     message: '{count, plural, one {# season} other {# seasons}}',
   }),
-  'requests.job.searching': defineMessage({
-    id: 'requests.job.searching',
-    message: 'Searching for {title}…',
+  'requests.job.requested': defineMessage({
+    id: 'requests.job.requested',
+    message: 'Requested {title}',
   }),
-  'requests.job.searching.detail': defineMessage({
-    id: 'requests.job.searching.detail',
-    message: 'Looking for releases in the background.',
-  }),
-  'requests.job.searching.seasons': defineMessage({
-    id: 'requests.job.searching.seasons',
-    message:
-      '{count, plural, one {Looking for # season in the background.} other {Looking for # seasons in the background.}}',
-  }),
-  'requests.job.downloading': defineMessage({
-    id: 'requests.job.downloading',
-    message: 'Downloading {title}',
-  }),
-  'requests.job.downloading.detail': defineMessage({
-    id: 'requests.job.downloading.detail',
-    message: 'Release found and sent to your download client.',
+  'requests.job.requested.seasons': defineMessage({
+    id: 'requests.job.requested.seasons',
+    message: '{count, plural, one {# season} other {# seasons}}',
   }),
   'requests.job.available': defineMessage({
     id: 'requests.job.available',
     message: '{title} is available',
   }),
-  'requests.job.notOutYet': defineMessage({
-    id: 'requests.job.notOutYet',
-    message: 'Requested {title}',
+  'requests.job.removed': defineMessage({
+    id: 'requests.job.removed',
+    message: 'Removed request for {title}',
   }),
-  'requests.job.notOutYet.detail': defineMessage({
-    id: 'requests.job.notOutYet.detail',
-    message: 'Not released yet — Solarr will look for it automatically.',
-  }),
-  'requests.job.onHold': defineMessage({
-    id: 'requests.job.onHold',
-    message: '{title} needs attention',
-  }),
-  'requests.job.onHold.detail': defineMessage({
-    id: 'requests.job.onHold.detail',
-    message: 'Download is on hold.',
-  }),
-  'requests.job.notFoundYet': defineMessage({
-    id: 'requests.job.notFoundYet',
-    message: 'Requested {title}',
-  }),
-  'requests.job.notFoundYet.detail': defineMessage({
-    id: 'requests.job.notFoundYet.detail',
-    message: 'No release found yet — Solarr will keep checking.',
+  'requests.job.removed.part': defineMessage({
+    id: 'requests.job.removed.part',
+    message: 'Removed request for {title} ({part})',
   }),
   'requests.job.failed': defineMessage({
     id: 'requests.job.failed',
     message: 'Could not request {title}',
+  }),
+  'requests.list.actions': defineMessage({
+    id: 'requests.list.actions',
+    message: 'Actions for {subject}',
+  }),
+  'requests.remove.label': defineMessage({
+    id: 'requests.remove.label',
+    message: 'Remove',
+  }),
+  'requests.remove.confirm': defineMessage({
+    id: 'requests.remove.confirm',
+    message: 'Remove request',
+  }),
+  'requests.remove.question.own': defineMessage({
+    id: 'requests.remove.question.own',
+    message: 'Remove your request for {subject}?',
+  }),
+  'requests.remove.question.other': defineMessage({
+    id: 'requests.remove.question.other',
+    message: "Remove {person}'s request for {subject}?",
+  }),
+  'requests.remove.trigger.own': defineMessage({
+    id: 'requests.remove.trigger.own',
+    message: 'Remove request for {subject}',
+  }),
+  'requests.remove.trigger.other': defineMessage({
+    id: 'requests.remove.trigger.other',
+    message: "Remove {person}'s request for {subject}",
+  }),
+  'requests.remove.detail.own': defineMessage({
+    id: 'requests.remove.detail.own',
+    message: 'Library monitoring and downloads continue, and your weekly limit is not refunded.',
+  }),
+  'requests.remove.detail.other': defineMessage({
+    id: 'requests.remove.detail.other',
+    message: 'Library monitoring and downloads continue, and their weekly limit is not refunded.',
+  }),
+  'requests.remove.failed': defineMessage({
+    id: 'requests.remove.failed',
+    message: 'Could not remove request',
   }),
   'requests.tabs.label': defineMessage({
     id: 'requests.tabs.label',

@@ -90,6 +90,7 @@ import {
   previewManualImport,
   previewFileOrganization,
   refreshTarget,
+  removeRequest,
   requestTitle,
   runManualImport,
   retryAcquisition,
@@ -2046,6 +2047,26 @@ export function useRequestTitle(): UseMutationResult<
       if (codedRefusal(error, 'already_available') !== null) {
         void queryClient.invalidateQueries({ queryKey: ['requests'] })
       }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['requests'] })
+    },
+    retry: false,
+  })
+}
+
+/**
+ * Soft-delete one active request (own for a Requester, any for an Admin).
+ * Library monitoring and weekly limits remain unchanged.
+ */
+export function useRemoveRequest(): UseMutationResult<void, Error, number> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (requestId: number): Promise<void> => {
+      await removeRequest({
+        ...writing(),
+        path: { request_id: requestId },
+      })
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['requests'] })

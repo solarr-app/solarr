@@ -349,6 +349,56 @@ class RequestService:
             self._search(target, items)
         return outcome.rows
 
+    def remove(
+        self,
+        request_id: int,
+        *,
+        token: str | None,
+        allow_any: bool = False,
+    ) -> TitleRequest:
+        """Soft-delete one active request without changing the library or weekly limit.
+
+        Admins (``requests.view``, or API key with ``allow_any=True``) may remove
+        any active request; requesters (``requests.own``) may remove only their
+        own. Raises :class:`LookupError` when no matching active row exists, and
+        :class:`RequestRefused` when requests are off or the session lost access.
+        """
+
+        def _remove() -> tuple[TitleRequest, str]:
+            if not self._enabled():
+                raise RequestRefused("requests_off", "requests are switched off")
+            if token is not None:
+                principal = self._accounts.principal(token)
+                if principal is None:
+                    raise RequestRefused("kind_not_allowed", "the session may not remove requests")
+                if principal.allows("requests.view"):
+                    user_id: int | None = None
+                elif principal.account is not None and principal.allows("requests.own"):
+                    user_id = principal.account.id
+                else:
+                    raise RequestRefused("kind_not_allowed", "the session may not remove requests")
+                actor = principal.account.username if principal.account is not None else "api-key"
+            elif allow_any:
+                user_id = None
+                actor = "api-key"
+            else:
+                raise RequestRefused("kind_not_allowed", "the session may not remove requests")
+            removed = self._store.cancel(request_id, cancelled_at=self._clock(), user_id=user_id)
+            if removed is None:
+                raise LookupError(f"no request {request_id}")
+            return removed, actor
+
+        removed, actor = self._writes.run(_remove)
+        logger.info(
+            "%s removed request %d for %s %r%s",
+            actor,
+            removed.id,
+            removed.kind,
+            removed.title,
+            "" if removed.part_label is None else f" ({removed.part_label})",
+        )
+        return removed
+
     def remaining(self, user_id: int) -> tuple[Remaining, ...]:
         """What the account may ask for: one entry per allowed media type that is on."""
 

@@ -8,6 +8,7 @@ import { useI18n, useTranslate } from '../../i18n/i18n-context'
 import { Button, Checkbox, EmptyState, Fact, FactLine, Icon, Panel } from '../../ui'
 import { ItemStill } from '../item-still'
 import { ReadState } from '../read-state'
+import { RemoveRequestAction } from './remove-request-action'
 import { runtimeLabel } from './request-cells'
 import { HoldingMark, loadFailure, RequestStatusLabel } from './request-status'
 import type { SeasonChoice } from './use-season-choice'
@@ -19,10 +20,14 @@ import type { SeasonChoice } from './use-season-choice'
  */
 export function SeasonGuide({
   choice,
+  onRemoveError,
+  onRemoved,
   parts,
   title,
 }: Readonly<{
   choice: SeasonChoice
+  onRemoveError?: ((message: string) => void) | undefined
+  onRemoved?: (() => void) | undefined
   parts: readonly RequestablePart[]
   title: RequestableTitle
 }>) {
@@ -60,6 +65,8 @@ export function SeasonGuide({
             choice={choice}
             isExpanded={expanded.has(season.key)}
             key={season.key}
+            onRemoveError={onRemoveError}
+            onRemoved={onRemoved}
             onToggleExpand={() => toggleExpanded(season.key)}
             season={season}
             title={title}
@@ -73,12 +80,16 @@ export function SeasonGuide({
 function SeasonRow({
   choice,
   isExpanded,
+  onRemoveError,
+  onRemoved,
   onToggleExpand,
   season,
   title,
 }: Readonly<{
   choice: SeasonChoice
   isExpanded: boolean
+  onRemoveError?: ((message: string) => void) | undefined
+  onRemoved?: (() => void) | undefined
   onToggleExpand: () => void
   season: RequestablePart
   title: RequestableTitle
@@ -115,26 +126,36 @@ function SeasonRow({
             <RequestStatusLabel request={requested} />
           )}
         </div>
-        <button
-          aria-expanded={isExpanded}
-          aria-label={t(
-            isExpanded ? 'requests.guide.hideEpisodes' : 'requests.guide.showEpisodes',
-            {
-              part: season.label,
-            },
+        <div className="flex items-center gap-1">
+          {requested === undefined ? null : (
+            <RemoveRequestAction
+              onError={onRemoveError}
+              onRemoved={onRemoved}
+              request={requested}
+              shape="icon"
+            />
           )}
-          className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-sm px-2 text-body-sm text-fg-secondary hover:bg-surface-sunken hover:text-fg"
-          onClick={onToggleExpand}
-          type="button"
-        >
-          <span>{t('requests.guide.episodes')}</span>
-          <Icon
-            className={`size-4 transition-transform duration-[var(--solarr-duration-fast)] ${
-              isExpanded ? 'rotate-90' : ''
-            }`.trimEnd()}
-            name="chevron"
-          />
-        </button>
+          <button
+            aria-expanded={isExpanded}
+            aria-label={t(
+              isExpanded ? 'requests.guide.hideEpisodes' : 'requests.guide.showEpisodes',
+              {
+                part: season.label,
+              },
+            )}
+            className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-sm px-2 text-body-sm text-fg-secondary hover:bg-surface-sunken hover:text-fg"
+            onClick={onToggleExpand}
+            type="button"
+          >
+            <span>{t('requests.guide.episodes')}</span>
+            <Icon
+              className={`size-4 transition-transform duration-[var(--solarr-duration-fast)] ${
+                isExpanded ? 'rotate-90' : ''
+              }`.trimEnd()}
+              name="chevron"
+            />
+          </button>
+        </div>
       </div>
       {isExpanded ? <SeasonEpisodes heading={heading} season={season} title={title} /> : null}
     </li>

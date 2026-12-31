@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { Button, type ButtonVariant } from './button'
+import { Button, type ButtonProps, type ButtonVariant } from './button'
 import { useTranslate } from '../i18n/i18n-context'
 import { ModalDialog } from './modal-dialog'
 
 export type ConfirmActionProps = {
-  /** The trigger's visible text; unused when `isOpen` is given. */
-  label?: string
+  /** The trigger's visible text or icon; unused when `isOpen` is given. */
+  label?: ReactNode
   /** The trigger's accessible name, which carries what is being acted on. */
   triggerLabel?: string
   /** What confirming will do, stated before it happens. */
@@ -17,6 +17,7 @@ export type ConfirmActionProps = {
   onOpenChange?: (open: boolean) => void
   isPending?: boolean
   isDisabled?: boolean
+  shape?: ButtonProps['shape']
   variant?: ButtonVariant
   /**
    * The confirming button's tone. Required and only ever `critical`: every
@@ -52,6 +53,7 @@ export function ConfirmAction({
   onConfirm,
   onOpenChange,
   question,
+  shape,
   tone,
   triggerLabel,
   variant,
@@ -86,6 +88,7 @@ export function ConfirmAction({
           isPending={isPending ?? false}
           onPress={() => changeOpen(true)}
           ref={trigger}
+          shape={shape}
           variant={variant ?? 'secondary'}
         >
           {label}

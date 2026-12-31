@@ -290,3 +290,72 @@ def test_migration_0069_runs_twice(tmp_path: Path, real_migrations: None) -> Non
             )
         }
     assert {"requests", "request_allowances", "ix_requests_title", "ix_requests_counted"} <= held
+
+
+def test_cancelling_soft_deletes_without_refunding_weekly_limit(host: Host) -> None:
+    target = _add(host, _movie())
+    other_user = host.accounts.create("sam", "correct horse", "requester").id
+    (first,) = host.requests.record((_request(host.user, target),))
+
+    # Wrong user_id cannot cancel another user's request.
+    assert host.requests.cancel(first.id, cancelled_at=NOW, user_id=other_user) is None
+    assert len(host.requests.of_user(host.user)) == 1
+
+    cancelled = host.requests.cancel(first.id, cancelled_at=NOW, user_id=host.user)
+    assert cancelled is not None and cancelled.id == first.id
+    # Idempotent: cancelling again finds no active row.
+    assert host.requests.cancel(first.id, cancelled_at=NOW, user_id=host.user) is None
+    assert host.requests.of_user(host.user) == ()
+    assert host.requests.everyone() == ()
+    # Weekly limit still counts the soft-deleted row.
+    assert host.requests.counted_since(host.user, "movie", NOW - timedelta(days=7)) == 1
+
+    # Re-requesting the same title/part is allowed after cancellation.
+    (again,) = host.requests.record(
+        (_request(host.user, target, requested_at=NOW + timedelta(minutes=1)),)
+    )
+    assert again.id != first.id
+    assert len(host.requests.of_user(host.user)) == 1
+    assert host.requests.counted_since(host.user, "movie", NOW - timedelta(days=7)) == 2
+
+
+def test_deleted_account_does_not_recycle_request_ids(host: Host) -> None:
+    target = _add(host, _movie())
+    temp_user = host.accounts.create("temp", "correct horse", "requester").id
+    (first,) = host.requests.record((_request(temp_user, target),))
+    host.accounts.remove(temp_user)
+
+    (second,) = host.requests.record((_request(host.user, target),))
+    assert second.id > first.id
+
+
+def test_migration_0070_downgrades_cleanly_after_re_request_and_runs_twice(
+    tmp_path: Path, real_migrations: None
+) -> None:
+    del real_migrations
+    database = tmp_path / "library.db"
+    migrate(database)
+    engine = create_library_engine(database)
+    writes = WriteCoordinator()
+    accounts = AccountService(AccountStore(engine), writes)
+    accounts.create("admin", "correct horse", "admin")
+    user = accounts.create("ada", "correct horse", "requester").id
+    store = RequestStore(engine)
+    target = LibraryTarget("movie", "film")
+    (first,) = store.record((_request(user, target),))
+    assert store.cancel(first.id, cancelled_at=NOW, user_id=user) is not None
+    store.record((_request(user, target, requested_at=NOW + timedelta(minutes=1)),))
+    engine.dispose()
+
+    # Downgrade succeeds even when cancelled and active rows shared the same target/part,
+    # and preserves both rows for weekly-limit history.
+    downgrade_to(database, "0069_requests")
+    with closing(sqlite3.connect(database)) as connection:
+        rows = connection.execute("SELECT owner, target_key FROM requests ORDER BY id").fetchall()
+    assert rows == [(None, None), ("movie", "film")]
+
+    # Re-upgrading and running twice after an interrupted upgrade succeeds.
+    migrate(database)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE alembic_version SET version_num = '0069_requests'")
+    migrate(database)
