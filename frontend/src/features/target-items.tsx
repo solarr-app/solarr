@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 
 import { pendingMediaInterval, targetMediaQuery, type ItemMedia } from '../api/media-analysis'
-import { searchOperationsQuery } from '../api/queries'
+import { targetItemImageUrl } from '../api/artwork'
+import { itemDescriptionsQuery, searchOperationsQuery, type ItemDescription } from '../api/queries'
 import type { FileRemovalResult, ItemRow, SearchOperation, TargetDetail } from '../api/reads'
 import { groupLabel, trackLanguage } from '../i18n/host-words'
 import { useI18n, useTranslate, type Translate } from '../i18n/i18n-context'
@@ -22,6 +23,7 @@ import {
   type Column,
   type RowDetail,
 } from '../ui'
+import { ItemStill } from './item-still'
 import { mediaSummary } from './media-summary'
 import { useResponsivePaging } from './responsive-paging'
 import { operationOverlaps, SearchOperationStatus } from './search-operation-status'
@@ -38,20 +40,11 @@ import {
 } from './target-actions'
 import { WriteState } from './write-state'
 
+/** About what two lines of a phone card hold, in characters: a shorter description is all there. */
+const TWO_LINES = 60
+
 /** An open section stays short enough to leave its surrounding target context on screen. */
 const SECTION_PAGE_SIZE = 24
-
-/**
- * The section open on load: the newest one with anything out.
- *
- * Only one. Opening every section with work in it buried the season airing now
- * under thirty older ones, and each header already says what it lacks.
- */
-function openedSection(sections: readonly ItemSection[]): ItemSection | undefined {
-  return (
-    sections.find((section) => section.items.some((item) => !item.unreleased)) ?? sections.at(0)
-  )
-}
 
 /**
  * What the files these items actually have add up to, or null when saying.
@@ -97,6 +90,11 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
   const media = useItemMedia(detail)
   const operations = useQuery(searchOperationsQuery([detail.target]))
   const sections = sectionsOf(detail.items)
+  // A provider describes a divided title item by item; an undivided one as a whole.
+  const descriptions = useQuery({
+    ...itemDescriptionsQuery(detail.owner, detail.key),
+    enabled: sections !== null,
+  })
   // The host joins a target to every one of its items in one read, so the page
   // bound is applied here.
   const pages = Math.max(1, Math.ceil(detail.items.length / paging.pageSize))
@@ -118,6 +116,7 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
   const chosen = [...selected].filter((key) => known.has(key))
   const { columns, rowDetail } = useItemRows({
     canManage,
+    descriptions: descriptions.data,
     detail,
     isNarrow: paging.isNarrow,
     isSearchable: (key) =>
@@ -138,7 +137,6 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
     )
     return section === undefined || operation.items.length === 0 ? null : section.key
   }
-  const opened = sections === null ? undefined : openedSection(sections)
 
   const rows = useRef<HTMLDivElement>(null)
   const heldRow = useHeldRowFocus(rows)
@@ -186,7 +184,6 @@ export function TargetItems({ detail }: Readonly<{ detail: TargetDetail }>) {
                   <Section
                     columns={columns}
                     detail={detail}
-                    expanded={section === opened}
                     key={section.key === '' ? 'ungrouped' : section.key}
                     onChoose={canManage ? chooseAll : null}
                     rowDetail={rowDetail}
@@ -354,8 +351,6 @@ function useItemMedia(detail: TargetDetail): ReadonlyMap<string, ItemMedia> | un
 type SectionProps = {
   columns: readonly Column<ItemRow>[]
   detail: TargetDetail
-  /** Whether this section is the one the page opens on load. */
-  expanded: boolean
   /** Null for a role that cannot search, which is all choosing is for. */
   onChoose: ((keys: readonly string[], isSelected: boolean) => void) | null
   rowDetail: RowDetail<ItemRow>
@@ -375,7 +370,6 @@ type SectionProps = {
 function Section({
   columns,
   detail,
-  expanded,
   onChoose,
   rowDetail,
   section,
@@ -442,7 +436,6 @@ function Section({
         </>
       }
       data-testid={`target-group-${section.key === '' ? 'ungrouped' : section.key}`}
-      defaultExpanded={expanded}
       hint={facts.join(' · ')}
       indicator={
         total === 0 ? undefined : (
@@ -466,6 +459,7 @@ function Section({
           caption={t('target.group.caption', { group: label, title: detail.title })}
           columns={columns}
           data-testid={`target-items-${section.key === '' ? 'ungrouped' : section.key}`}
+          isFramed
           isRowSelected={(row) => selected.has(row.key)}
           rowDetail={rowDetail}
           rowKey={(row) => row.key}
@@ -479,6 +473,8 @@ function Section({
 
 type ItemRowsOptions = {
   canManage: boolean
+  /** By item key; undefined until read, and for a title nothing is told of. */
+  descriptions: ReadonlyMap<string, ItemDescription> | undefined
   detail: TargetDetail
   isNarrow: boolean
   /** Asked once for the page: a read per row would hold each Search back while it lands. */
@@ -492,6 +488,7 @@ type ItemRowsOptions = {
 /** The line each item gets, and what opens under it. */
 function useItemRows({
   canManage,
+  descriptions,
   detail,
   isNarrow,
   isSearchable,
@@ -506,6 +503,28 @@ function useItemRows({
     row.dated === null
       ? ''
       : formatDateTime(new Date(`${row.dated}T00:00:00`), { dateStyle: 'medium', relative: true })
+  const hasImages = [...(descriptions?.values() ?? [])].some((one) => one.hasImage)
+  const still = (row: ItemRow, className: string) =>
+    hasImages ? (
+      <ItemStill
+        className={className}
+        src={
+          descriptions?.get(row.key)?.hasImage === true
+            ? targetItemImageUrl(detail.owner, detail.key, row.key)
+            : null
+        }
+      />
+    ) : null
+  const overview = (row: ItemRow, isOpen: boolean) => {
+    const words = descriptions?.get(row.key)?.overview ?? ''
+    return words === '' ? null : (
+      <p
+        className={`max-w-prose text-body-sm text-pretty text-fg-secondary ${isOpen ? '' : 'line-clamp-2'}`.trimEnd()}
+      >
+        {words}
+      </p>
+    )
+  }
   const choose: Column<ItemRow> = {
     cell: (row) => (
       <Checkbox
@@ -547,18 +566,8 @@ function useItemRows({
   const facts: readonly Column<ItemRow>[] = isNarrow
     ? [
         {
-          // One card line for what a desktop row gives two columns.
-          cell: (row) => (
-            <div className="grid gap-0.5">
-              <span className="wrap-anywhere">{itemName(row)}</span>
-              <FactLine>
-                {date(row) === '' ? null : <Fact>{date(row)}</Fact>}
-                <Fact>
-                  <ItemState detail={detail} row={row} />
-                </Fact>
-              </FactLine>
-            </div>
-          ),
+          // Its date and file stand below, beside the still (`cardSummary`).
+          cell: (row) => <span className="wrap-anywhere">{itemName(row)}</span>,
           header: t('target.column.item'),
           id: 'item',
           mobilePriority: 'primary',
@@ -566,7 +575,16 @@ function useItemRows({
       ]
     : [
         {
-          cell: (row) => <span className="block min-w-48 wrap-anywhere">{itemName(row)}</span>,
+          cell: (row, isOpen) => (
+            // The words set the row's baseline, beside an image that starts at its top.
+            <div className="flex min-w-48 items-start gap-3">
+              {still(row, 'w-28 shrink-0 xl:w-32')}
+              <div className="grid min-w-0 flex-1 gap-0.5 self-baseline">
+                <span className="block wrap-anywhere">{itemName(row)}</span>
+                {overview(row, isOpen)}
+              </div>
+            </div>
+          ),
           header: t('target.column.item'),
           id: 'item',
         },
@@ -589,6 +607,24 @@ function useItemRows({
   return {
     columns: [...(canManage ? [choose] : []), ...facts, controls],
     rowDetail: {
+      cardSummary: (row, isOpen) => (
+        <div className="flex items-start gap-3">
+          {still(row, 'w-28 shrink-0')}
+          <div
+            className={`grid min-w-0 flex-1 gap-0.5 ${hasImages || !canManage ? '' : 'ps-7'}`.trimEnd()}
+          >
+            <FactLine>
+              {date(row) === '' ? null : <Fact>{date(row)}</Fact>}
+              <Fact>
+                <ItemState detail={detail} row={row} />
+              </Fact>
+            </FactLine>
+            {overview(row, isOpen)}
+          </div>
+        </div>
+      ),
+      opensOnPress: true,
+      unfoldsCells: (row) => (descriptions?.get(row.key)?.overview.length ?? 0) > TWO_LINES,
       label: (row) => t('target.item.details', { item: row.label }),
       render: (row) =>
         row.file === null ? null : (

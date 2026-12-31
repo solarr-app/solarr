@@ -278,13 +278,13 @@
  * their desktop gutters. Keep the same spacing token, but tighten its narrow
  * value once here so feature pages do not each invent a mobile padding.
  */
-@media (max-width: 30rem) {
+@media (max-width: 47.999rem) {
   :root {
-    --solarr-panel-padding: 1rem;
+    --solarr-panel-padding: 0.75rem;
   }
 
   :root[data-density='compact'] {
-    --solarr-panel-padding: 0.75rem;
+    --solarr-panel-padding: 0.625rem;
   }
 }
 

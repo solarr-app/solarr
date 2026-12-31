@@ -5,8 +5,10 @@ import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { sceneNumbersQuery } from '../api/scene-numbers'
+import { narrowDataQuery } from '../design/use-media-query'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { mediaKinds, mediaKindsWithoutAudiobookSearch } from '../test/media-kinds'
+import { setMedia } from '../test/media'
 import { renderApp, sessionFor } from '../test/render'
 import { TargetPage } from './target-page'
 
@@ -783,11 +785,81 @@ test('organizing files is in the title menu before removal, not a panel of its o
   await expectNoAccessibilityViolations(dialog)
 })
 
+test('seasons start folded, and a press on an episode opens its description and file', async () => {
+  const season = { key: 'season-1', kind: 'season', label: 'Season 1', number: 1, order: 1 }
+  const words = 'Sinclair remembers the Line.'
+  stubHost({
+    '/api/v1/library/tv/babylon-5': target({
+      item_count: 2,
+      items: [
+        { ...item, file: fileAt('/tv/b5/s01e01.mkv', 1024), group: season },
+        { ...item, file: null, group: season, key: 's01e02', label: 'S01E02' },
+      ],
+    }),
+    '/api/v1/library/tv/babylon-5/descriptions': [
+      { has_image: true, item: 's01e01', overview: words },
+    ],
+  })
+  const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+
+  const toggle = await screen.findByRole('button', { name: /^Season 1/ })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText('S01E01')).not.toBeInTheDocument()
+  await userEvent.click(toggle)
+
+  const overview = await screen.findByText(words)
+  const details = screen.getByRole('button', { name: 'Details for S01E01' })
+  const row = overview.closest('[data-row-key]') as HTMLElement
+  expect(new URL((row.querySelector('img') as HTMLImageElement).src).pathname).toBe(
+    '/api/v1/library/tv/babylon-5/items/s01e01/image',
+  )
+  await userEvent.click(overview)
+  expect(details).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('/tv/b5/s01e01.mkv')).toBeInTheDocument()
+  // A control in the row does its own work and leaves the row as it is.
+  await userEvent.click(within(row).getByRole('checkbox', { name: 'Choose S01E01' }))
+  expect(details).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.click(overview)
+  expect(details).toHaveAttribute('aria-expanded', 'false')
+  // With neither a file nor a description there is nothing to open.
+  expect(screen.queryByRole('button', { name: 'Details for S01E02' })).not.toBeInTheDocument()
+  await expectNoAccessibilityViolations(container)
+})
+
+test('on a phone a tap in the dialog of a row leaves the row and the dialog open', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  const season = { key: 'season-1', kind: 'season', label: 'Season 1', number: 1, order: 1 }
+  stubHost({
+    '/api/v1/library/tv/babylon-5': target({
+      item_count: 2,
+      items: [
+        { ...item, file: fileAt('/tv/b5/s01e01.mkv', 1024), group: season },
+        { ...item, file: null, group: season, key: 's01e02', label: 'S01E02' },
+      ],
+    }),
+    '/api/v1/library/tv/babylon-5/descriptions': [
+      { has_image: false, item: 's01e01', overview: 'Sinclair remembers the Line.' },
+      { has_image: false, item: 's01e02', overview: 'Short, and all there.' },
+    ],
+  })
+  renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
+  await userEvent.click(await screen.findByRole('button', { name: /^Season 1/ }))
+  await userEvent.click(await screen.findByText('Sinclair remembers the Line.'))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove file: S01E01' }))
+  const dialog = await screen.findByRole('dialog')
+  await userEvent.click(within(dialog).getByRole('heading'))
+  expect(dialog).toBeInTheDocument()
+  expect(within(dialog).getByRole('heading')).toBeInTheDocument()
+  // Nothing more to say of it than it already does.
+  expect(screen.getByText('Short, and all there.')).toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { hidden: true, name: 'Details for S01E02' }),
+  ).not.toBeInTheDocument()
+})
+
 test('a viewer reads the target without a single control that would change it', async () => {
   const season = { key: 'season-1', kind: 'season', label: 'Season 1', number: 1, order: 1 }
   stubHost({
-    // In a season with work in it, so the section opens and its controls are
-    // held back too.
     '/api/v1/library/tv/babylon-5': target({
       item_count: 2,
       items: [
@@ -803,6 +875,7 @@ test('a viewer reads the target without a single control that would change it', 
   })
 
   const media = await screen.findByRole('region', { name: 'Babylon 5 (1994)' })
+  await userEvent.click(screen.getByRole('button', { name: /^Season 1/ }))
   expect(screen.getByText('S01E01')).toBeInTheDocument()
   // What is set is still said; only the means to change it is gone.
   expect(screen.getByText('Monitoring')).toBeInTheDocument()

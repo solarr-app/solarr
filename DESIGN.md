@@ -599,7 +599,6 @@ Keep these structural rules consistent across every feature surface:
   footer above the buttons, keeping the result of an action in view.
   A form's actions start at its leading edge, the one that saves first, in a dialog and
   on a page alike. A confirmation that asks one question keeps its two at the end.
-- Loading: retain route chrome, section identity, and announced pending state.
 - Dialogs (`ModalDialog`, `ConfirmAction`) rise from the foot of the screen on a phone, as
   sheets do, and are centred from 40rem up. `BottomSheet` is for narrow screens only; wider
   ones show its content in the page or a side panel. Both are placed in the visible part of
@@ -608,6 +607,7 @@ Keep these structural rules consistent across every feature surface:
   By touch, both are pulled down to close from anywhere that is not scrolled down, under a
   handle (`SheetHandle`); pushed back before letting go, they stay. A pull is a dismissal:
   it never confirms.
+- Loading: retain route chrome, section identity, and announced pending state.
   One loading language (UX walkthrough finding R12):
   a page read draws a skeleton of the content it waits for (`ReadState`
   `pending="rows" | "posters" | "header"`, or `PendingSkeleton`); work with no
@@ -678,13 +678,19 @@ Keep these structural rules consistent across every feature surface:
   video, release, path and **Remove file** open under the row (`rowDetail`);
   the destructive act is never the row's loudest control. File state is one of
   quality and size, *Missing*, *Not out yet* or *No file*; *Not monitored* and
-  a download in progress are added, *Monitored* is not. Sections run newest
-  first, as Sonarr lists seasons, and only the newest one with anything out
-  starts open; each header carries its files, size, downloads in progress and
+  a download in progress are added, *Monitored* is not. An episode
+  also shows its still and two lines of its description (on a phone under the line,
+  with the date and file beside the still);
+  a press anywhere on the row, not only its chevron, opens the whole description and the
+  file facts (`rowDetail.opensOnPress`). Sections run newest
+  first, as Sonarr lists seasons, and all start folded, as on a request page; each header carries its files, size, downloads in progress and
   what is not out yet. A search within one section reports under that header
   (`SearchOperationStatus` `isInline`), folded or not, and others above the list.
   *Missing* means the same on the title, its sections, the Library and Wanted:
   out by the host's date, monitored, and without a file.
+- One frame at a time on a phone: a table alone in a folding section draws its rows to the
+  section's edges with a line between (`DataTable` `isFramed`), not each in a card. Below
+  48rem panels use the narrow `--spacing-panel`, set once in `tokens.css`.
 - Media-detail monitoring presets are immediate actions, with pending, success and
   error feedback beside the controls. Keep them repeatable after individual-item
   edits or failures. Derive the active preset from the persisted title and all
@@ -726,6 +732,9 @@ Keep these structural rules consistent across every feature surface:
   served by the host (ADR-0038); its season's other rows keep the room. On a phone the chosen
   seasons are requested from a bar at the foot of the screen, clear of the last row and of
   toasts. What cannot be requested says so where the button would be.
+- Discover and search results read ahead what the inspector shows (`useTitlePrefetch`): the
+  titles the reader stopped at, two at a time, and at once the one pointed at, focused or
+  touched. Nothing is read of what scrolls by, and a failure ends it for that list.
 - A trailer loads nothing from another site until *Play trailer* is pressed (ADR-0038).
 - A title page opens with what tells the title apart and how it stands (amending the
   earlier rule that kept occasional actions visible): name with
@@ -733,9 +742,6 @@ Keep these structural rules consistent across every feature surface:
   IMDb; a line of files, missing, size and the next or latest date; two lines of
   overview. Searching it is top right. Organize files, Refresh and Remove sit in
   the ⋯ menu beside it, removal last with its named confirmation, because they
-- Discover and search results read ahead what the inspector shows (`useTitlePrefetch`): the
-  titles the reader stopped at, two at a time, and at once the one pointed at, focused or
-  touched. Nothing is read of what scrolls by, and a failure ends it for that list.
   are the rarest things done there. An unresolved organization keeps a visible
   button naming its state, so trouble is found without opening the menu.
   Monitoring, profile, availability, numbering and tags share one row; path, added, ids,

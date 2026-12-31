@@ -1012,7 +1012,7 @@ async function rowGeometry(page) {
     throw new Error(`title page poster is ${cover.width}x${cover.height}`)
   }
   results.titlePoster = cover
-  // Only the newest season starts open; the first item is in season 1.
+  // Every season starts folded; the first item is in season 1.
   const season = page.getByRole('button', { name: /^Season 1\b/ }).first()
   await season.waitFor()
   if ((await season.getAttribute('aria-expanded')) === 'false') await season.click()

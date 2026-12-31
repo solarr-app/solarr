@@ -479,7 +479,7 @@ function seasonItem(season: number, number: number, hasFile: boolean) {
   }
 }
 
-test('a target the host divides reads newest section first, with that one open', async () => {
+test('a target the host divides reads newest section first, all folded', async () => {
   const loose = { ...seasonItem(1, 9, true), group: null, key: 'extra', label: 'Extra' }
   const completeSeason = Array.from({ length: 20 }, (_item, index) =>
     seasonItem(1, index + 1, true),
@@ -532,9 +532,9 @@ test('a target the host divides reads newest section first, with that one open',
     'target-group-specials',
     'target-group-ungrouped',
   ])
-  // Only an open section's rows are in the document: a closed one that still
-  // rendered its table would cost a long run its whole DOM.
-  expect(sections.querySelectorAll('table')).toHaveLength(1)
+  // A closed section that still rendered its table would cost a long run its
+  // whole DOM.
+  expect(sections.querySelectorAll('table')).toHaveLength(0)
   // The heading is the reader's words for the division plus what it holds.
   expect(screen.getByRole('button', { name: 'Season 2 0/20 with files' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^Other items/ })).toBeInTheDocument()
@@ -543,7 +543,8 @@ test('a target the host divides reads newest section first, with that one open',
       .getAllByRole('button', { name: /^(Season|Specials|Other items)/ })
       .filter((section) => section.getAttribute('aria-expanded') === 'true')
       .map((section) => section.textContent)
-  // Only the newest with anything out, however many older ones lack files.
+  expect(opened()).toEqual([])
+  await userEvent.click(screen.getByRole('button', { name: /^Season 6/ }))
   expect(opened()).toEqual([expect.stringContaining('Season 6')])
   expect(sections.querySelectorAll('[data-testid^="target-items-"] tbody tr')).toHaveLength(20)
   // Sectioned items are all on the page, so there is nothing left to page.
@@ -772,7 +773,7 @@ test('the target page heading is the target, not the word "Title"', async () => 
   expect(within(block).getByText('Movie')).toBeInTheDocument()
 })
 
-test('a long single section stays collapsed when its rows become mobile cards', async () => {
+test('a long single section opens to one page of mobile cards', async () => {
   setMedia({ [narrowDataQuery]: true })
   const items = Array.from({ length: 167 }, (_item, index) => seasonItem(1, index + 1, false))
   stubHost({
@@ -803,7 +804,8 @@ test('a long single section stays collapsed when its rows become mobile cards', 
 
   const section = await screen.findByRole('button', { name: /^Season 1/ })
   expect(section).toHaveAccessibleName(expect.stringContaining('167'))
-  expect(section).toHaveAttribute('aria-expanded', 'true')
+  expect(section).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(section)
   const episodes = screen.getByRole('list', { name: 'Season 1 of Babylon 5' })
   expect(episodes.children).toHaveLength(12)
   const firstEpisode = screen.getByRole('checkbox', { name: 'Choose S01E01' })
@@ -854,11 +856,11 @@ test('a season says what is here, coming and moving, and an announced one waits 
 
   const { container } = renderApp(<TargetPage itemKey="babylon-5" owner="tv" />)
 
-  expect(
+  await userEvent.click(
     await screen.findByRole('button', {
       name: 'Season 2 1/5 with files · 953.7MB · 1 downloading · 1 not out yet',
     }),
-  ).toHaveAttribute('aria-expanded', 'true')
+  )
   expect(
     screen.getByRole('button', { name: 'Season 3 0/2 with files · 2 not out yet' }),
   ).toHaveAttribute('aria-expanded', 'false')

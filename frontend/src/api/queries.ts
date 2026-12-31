@@ -106,6 +106,7 @@ import {
   listReleaseCandidates,
   listSearchOperations,
   readQueue,
+  listTargetItemDescriptions,
   readTarget,
   listQualitySizes,
   listTags,
@@ -740,6 +741,23 @@ export const tagsQuery = () =>
     queryKey: ['tags'] as const,
     queryFn: async (): Promise<readonly TagRow[]> => (await listTags(reading())).data.map(toTag),
     staleTime: 30_000,
+  })
+
+/** What a provider tells of one item of a target, beyond its name and date. */
+export type ItemDescription = { hasImage: boolean; overview: string }
+
+/** By item key, for the items anything is told of; read beside the detail, which stays small. */
+export const itemDescriptionsQuery = (owner: string, key: string) =>
+  queryOptions({
+    queryKey: ['target', owner, key, 'descriptions'] as const,
+    queryFn: async (): Promise<ReadonlyMap<string, ItemDescription>> =>
+      new Map(
+        (await listTargetItemDescriptions({ ...reading(), path: { key, owner } })).data.map(
+          (row) => [row.item, { hasImage: row.has_image, overview: row.overview.trim() }],
+        ),
+      ),
+    // Only a refresh changes it, and that invalidates the target's reads.
+    staleTime: 300_000,
   })
 
 /** One target, joined by the host: the detail page needs no follow-up read. */
