@@ -137,3 +137,55 @@ test('an explicit choice is written to storage and stops following the system', 
     theme: 'light',
   })
 })
+
+test('the pre-paint bootstrap syncs the theme-color meta tag and tolerates its absence', () => {
+  const meta = document.createElement('meta')
+  meta.setAttribute('name', 'theme-color')
+  meta.setAttribute('content', '#09090b')
+  document.head.append(meta)
+  try {
+    writeAppearance({ density: 'comfortable', theme: 'light' })
+    runInNewContext(appearanceBootstrapScript, { document, window })
+    expect(meta.getAttribute('content')).toBe('#fafafa')
+
+    writeAppearance({ density: 'comfortable', theme: 'dark' })
+    runInNewContext(appearanceBootstrapScript, { document, window })
+    expect(meta.getAttribute('content')).toBe('#09090b')
+
+    writeAppearance({ density: 'comfortable', theme: 'high-contrast' })
+    runInNewContext(appearanceBootstrapScript, { document, window })
+    expect(meta.getAttribute('content')).toBe('#ffffff')
+  } finally {
+    meta.remove()
+  }
+
+  expect(() => runInNewContext(appearanceBootstrapScript, { document, window })).not.toThrow()
+})
+
+test('switching themes updates the theme-color meta tag live', async () => {
+  const meta = document.createElement('meta')
+  meta.setAttribute('name', 'theme-color')
+  meta.setAttribute('content', '#09090b')
+  document.head.append(meta)
+  setMedia({ [colorSchemeQuery]: true })
+  const user = userEvent.setup()
+
+  try {
+    render(
+      <AppearanceProvider>
+        <Probe />
+      </AppearanceProvider>,
+    )
+
+    expect(await screen.findByTestId('resolved')).toHaveTextContent('dark')
+    expect(meta.getAttribute('content')).toBe('#09090b')
+
+    await user.click(screen.getByRole('button', { name: 'contrast' }))
+    expect(meta.getAttribute('content')).toBe('#ffffff')
+
+    await user.click(screen.getByRole('button', { name: 'light' }))
+    expect(meta.getAttribute('content')).toBe('#fafafa')
+  } finally {
+    meta.remove()
+  }
+})

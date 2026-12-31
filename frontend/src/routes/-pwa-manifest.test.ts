@@ -3,6 +3,8 @@ import path from 'node:path'
 
 import { expect, test } from 'vite-plus/test'
 
+import { Route } from './__root'
+
 type ManifestIcon = {
   src: string
   sizes: string
@@ -87,4 +89,21 @@ test('every manifest icon and apple-touch-icon exists as a valid PNG with exact 
     height: 180,
     width: 180,
   })
+})
+
+test('the root document head emits manifest, apple-touch-icon, and mobile PWA meta tags', () => {
+  const head = Route.options.head?.({} as never)
+  expect(head?.links).toEqual(
+    expect.arrayContaining([
+      { href: '/manifest.webmanifest', rel: 'manifest' },
+      { href: '/apple-touch-icon.png', rel: 'apple-touch-icon', sizes: '180x180' },
+    ]),
+  )
+  expect(head?.meta).toEqual(
+    expect.arrayContaining([
+      { content: '#09090b', name: 'theme-color' },
+      { content: 'yes', name: 'apple-mobile-web-app-capable' },
+      { content: 'Solarr', name: 'apple-mobile-web-app-title' },
+    ]),
+  )
 })

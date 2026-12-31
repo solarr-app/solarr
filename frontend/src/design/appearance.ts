@@ -26,6 +26,13 @@ export type SystemAppearance = {
 
 export const defaultAppearance: Appearance = { density: 'comfortable', theme: 'system' }
 
+/** Surface color tokens mirrored into `<meta name="theme-color">` for browser chrome. */
+export const themeColors: Readonly<Record<ResolvedTheme, string>> = {
+  dark: '#09090b',
+  'high-contrast': '#ffffff',
+  light: '#fafafa',
+}
+
 export const storageKey = 'solarr.appearance'
 
 export const colorSchemeQuery = '(prefers-color-scheme: dark)'
@@ -86,7 +93,13 @@ export function writeAppearance(
  * argument: the function is serialized into the page, where module scope does
  * not exist.
  */
-function appearanceBootstrap(key: string, dark: string, contrast: string, motion: string): void {
+function appearanceBootstrap(
+  key: string,
+  dark: string,
+  contrast: string,
+  motion: string,
+  colors: Readonly<Record<ResolvedTheme, string>>,
+): void {
   try {
     const root = document.documentElement
     const matches = (query: string) => window.matchMedia(query).matches
@@ -96,7 +109,7 @@ function appearanceBootstrap(key: string, dark: string, contrast: string, motion
       density?: unknown
     }
     const chosen = record.theme
-    root.dataset.theme =
+    const resolved: ResolvedTheme =
       chosen === 'light' || chosen === 'dark' || chosen === 'high-contrast'
         ? chosen
         : matches(contrast)
@@ -104,8 +117,11 @@ function appearanceBootstrap(key: string, dark: string, contrast: string, motion
           : matches(dark)
             ? 'dark'
             : 'light'
+    root.dataset.theme = resolved
     root.dataset.density = record.density === 'compact' ? 'compact' : 'comfortable'
     root.dataset.motion = matches(motion) ? 'reduced' : 'full'
+    const themeColor = document.querySelector('meta[name="theme-color"]')
+    if (themeColor !== null) themeColor.setAttribute('content', colors[resolved])
   } catch {
     // No storage or no media queries: the stylesheet's own defaults stand.
   }
@@ -116,6 +132,7 @@ export const appearanceBootstrapScript = `(${appearanceBootstrap.toString()})(${
   colorSchemeQuery,
   contrastQuery,
   reducedMotionQuery,
+  themeColors,
 ]
   .map((value) => JSON.stringify(value))
   .join(',')})`
@@ -148,5 +165,8 @@ export function applyAppearance(
   root.dataset.theme = resolved
   root.dataset.density = appearance.density
   root.dataset.motion = system.prefersReducedMotion ? 'reduced' : 'full'
+  root.ownerDocument
+    ?.querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', themeColors[resolved])
   return resolved
 }
