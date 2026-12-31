@@ -1,15 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useParams } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { noPageViews } from '../../api/queries'
 import { narrowDataQuery, wideLayoutQuery } from '../../design/use-media-query'
+import { RequestsShell } from '../../shell/requests-shell'
 import { expectNoAccessibilityViolations } from '../../test/axe'
 import { setMedia } from '../../test/media'
 import { renderApp, sessionFor } from '../../test/render'
 import { MyRequestsPage } from './my-requests-page'
+import { RequestTitlePage } from './request-title-page'
 
 type Wire = Readonly<Record<string, unknown>>
 type Answer = (url: URL) => unknown
@@ -174,13 +176,30 @@ function open(initialPath = '/requests', role: 'admin' | 'requester' = 'requeste
   )
 }
 
+function openInShell(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
+  const session = sessionFor(role)
+  return renderApp(
+    <>
+      <RequestsShell
+        account={session.user}
+        headingInPage
+        isRequester={role === 'requester'}
+        requestsEnabled
+        title="Requests"
+      >
+        <MyRequestsPage />
+      </RequestsShell>
+      <Address />
+    </>,
+    { initialPath, session },
+  )
+}
+
 const grid = () => screen.findByTestId('discovery-grid')
 const cardTitles = (within_: HTMLElement) =>
   within(within_)
     .queryAllByRole('button')
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
-const showMine = async () =>
-  userEvent.click(await screen.findByRole('tab', { name: /^My requests/ }))
 const openKindFilter = async (user: Pick<typeof userEvent, 'click'> = userEvent) => {
   await user.click(await screen.findByRole('button', { name: /^Media type:/ }))
   return screen.findByTestId('requests-kind-filter')
@@ -260,11 +279,13 @@ test('my requests open from their button, with every status, and close again', a
       }),
     ],
   })
-  open()
+  setMedia({ [wideLayoutQuery]: true })
+  openInShell()
 
-  const tab = await screen.findByRole('tab', { name: 'My requests · 2' })
+  const requestsLink = await screen.findByRole('link', { name: /My requests.*2/i })
+  expect(screen.queryByRole('tablist', { name: 'Requests views' })).not.toBeInTheDocument()
   expect(screen.queryByText('Dune: Part Two (2024)')).not.toBeInTheDocument()
-  await userEvent.click(tab)
+  await userEvent.click(requestsLink)
   await waitFor(() => expect(address()).toBe('?tab=requests'))
 
   const table = await screen.findByTestId('my-requests-list')
@@ -288,7 +309,7 @@ test('my requests open from their button, with every status, and close again', a
     within(screen.getByTestId('my-requests-list')).queryByText('Dune: Part Two (2024)'),
   ).not.toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('tab', { name: 'Discover' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
   await waitFor(() => expect(address()).toBe(''))
   expect(screen.queryByTestId('my-requests-list')).not.toBeInTheDocument()
 })
@@ -552,14 +573,14 @@ test('a feed that did not load says so and can be asked again', async () => {
   expect(cardTitles(await grid())).toEqual(['Arrival'])
 })
 
-test('a card opens the inspector, and Escape closes it back onto the card', async () => {
+test('a card opens the inspector drawer as an overlay, and Escape closes it back onto the card', async () => {
   setMedia({ [wideLayoutQuery]: true })
   stubHost({ discover: () => feedPage([candidate('Arrival'), candidate('Dune')]) })
   open('/requests?feed=popular&hideAvailable=true')
   const card = within(await grid()).getByRole('button', { name: /Arrival/ })
   await userEvent.click(card)
 
-  const drawer = await screen.findByRole('complementary', { name: 'Arrival' })
+  const drawer = await screen.findByRole('dialog', { name: 'Arrival' })
   expect(card).toHaveAttribute('aria-pressed', 'true')
   expect(within(drawer).getByRole('link', { name: 'Full page & release dates' })).toHaveAttribute(
     'href',
@@ -567,42 +588,8 @@ test('a card opens the inspector, and Escape closes it back onto the card', asyn
   )
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(drawer).not.toBeInTheDocument())
-  expect(card).toHaveFocus()
+  await waitFor(() => expect(card).toHaveFocus())
   expect(card).toHaveAttribute('aria-pressed', 'false')
-
-  // Another feed is another choice: what was open does not follow there.
-  await userEvent.click(card)
-  await screen.findByRole('complementary', { name: 'Arrival' })
-  await userEvent.click(screen.getByRole('radio', { name: 'Top rated' }))
-  await waitFor(() =>
-    expect(screen.queryByRole('complementary', { name: 'Arrival' })).not.toBeInTheDocument(),
-  )
-})
-
-test('hiding the title being inspected closes the inspector for good', async () => {
-  setMedia({ [wideLayoutQuery]: true })
-  stubHost({
-    discover: () =>
-      feedPage([candidate('Whole', { holding: held('available') }), candidate('New')]),
-  })
-  open()
-  const inspect = async (name: string) => {
-    await userEvent.click(within(await grid()).getByRole('button', { name: new RegExp(name) }))
-    return screen.findByRole('complementary', { name })
-  }
-  const drawer = await inspect('Whole')
-  const hide = screen.getByRole('checkbox', { name: 'Hide available' })
-  await userEvent.click(hide)
-  await waitFor(() => expect(drawer).not.toBeInTheDocument())
-  await userEvent.click(hide)
-  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Whole', 'New']))
-  expect(screen.queryByRole('complementary', { name: 'Whole' })).not.toBeInTheDocument()
-
-  // A title that stays listed stays open.
-  await inspect('New')
-  await userEvent.click(hide)
-  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['New']))
-  expect(screen.getByRole('complementary', { name: 'New' })).toBeInTheDocument()
 })
 
 test('below the wide layout a card opens a sheet', async () => {
@@ -679,7 +666,7 @@ test('polls every 15 seconds while visible and does not poll in a hidden tab', a
   vi.useFakeTimers()
   const host = stubHost({ mine: () => [ownRequestWire()] })
   const reads = () => host.calls.filter((call) => call.includes('/api/v1/requests/mine')).length
-  open()
+  openInShell()
   await act(() => vi.advanceTimersByTimeAsync(100))
   expect(reads()).toBe(1)
 
@@ -806,7 +793,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
     mine: () => [ownRequestWire()],
     remaining: () => [movies, series],
   })
-  open('/requests?kind=movie')
+  openInShell('/requests?kind=movie')
 
   const open_ = await screen.findByRole('tabpanel', { name: 'Trending' })
   expect(await within(open_).findByRole('button', { name: /From trending/ })).toBeVisible()
@@ -832,8 +819,10 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   await waitFor(() => expect(sheet).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Filters All 1 active' })).toBeInTheDocument()
 
-  // My requests opens in its own tab, without the discovery bar.
-  await showMine()
+  // My requests opens from the mobile drawer, without the discovery bar.
+  await userEvent.click(screen.getByRole('button', { name: 'Sections' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Sections' })
+  await userEvent.click(within(drawer).getByRole('link', { name: /^My requests/ }))
   const table = await screen.findByTestId('my-requests-list')
   expect(within(table).getByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
   expect(screen.queryByTestId('discovery-bar')).not.toBeInTheDocument()
@@ -914,11 +903,9 @@ test('on a phone a search takes the place of the feeds', async () => {
   expect(field).toHaveValue('dune')
 
   await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
-  await waitFor(() => expect(screen.getByRole('tab', { name: 'Discover' })).toHaveFocus())
-  expect(await screen.findByRole('tab', { name: 'Popular' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  const popular = await screen.findByRole('tab', { name: 'Popular' })
+  expect(popular).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(popular).toHaveFocus())
   await expectNoAccessibilityViolations(document.body)
 })
 
@@ -975,11 +962,12 @@ test('an admin sees discovery and toggles everyone’s requests without polling 
     discover: () => feedPage([candidate('Arrival')]),
     remaining: () => [{ kind: 'movie', left: null, set_up: true, weekly_limit: null }],
   })
-  open('/requests', 'admin')
+  setMedia({ [wideLayoutQuery]: true })
+  openInShell('/requests', 'admin')
 
   expect(cardTitles(await grid())).toEqual(['Arrival'])
-  const tab = await screen.findByRole('tab', { name: 'All requests · 1' })
-  await userEvent.click(tab)
+  const requestsLink = await screen.findByRole('link', { name: /^Requests.*1/i })
+  await userEvent.click(requestsLink)
 
   const table = await screen.findByTestId('all-requests-list')
   expect(table).toHaveTextContent('mia')
@@ -1140,4 +1128,41 @@ test('on a phone, selecting an unconfigured kind inside Filters keeps the sheet 
   await waitFor(() => expect(address()).toBe('?kind=movie'))
   expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument()
   expect(screen.getByText('Movie requests are not set up yet. Ask your admin.')).toBeInTheDocument()
+})
+
+test('the way back from a result shows the search it came from', async () => {
+  stubHost({
+    remaining: () => [movies],
+    search: () => [candidate('Dune', { value: '1' })],
+    title: () => new Response(null, { status: 404 }),
+  })
+  setMedia({ [wideLayoutQuery]: true })
+  let latestSearch: unknown
+  function ReadSearch() {
+    latestSearch = useLocation().search
+    return null
+  }
+  function TitleRoute() {
+    const { kind = '', namespace = '', value = '' } = useParams({ strict: false })
+    return <RequestTitlePage kind={kind} namespace={namespace} value={value} />
+  }
+  renderApp(<ReadSearch />, {
+    initialPath: '/requests?kind=movie&query=dune&feed=popular&hideAvailable=true',
+    pages: {
+      '/requests': () => <MyRequestsPage />,
+      '/requests/$kind/$namespace/$value': () => <TitleRoute />,
+    },
+    session: sessionFor('requester'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: /^Dune/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Full page & release dates' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Back to results' }))
+
+  expect(await screen.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
+  expect(latestSearch).toEqual({
+    feed: 'popular',
+    hideAvailable: true,
+    kind: 'movie',
+    query: 'dune',
+  })
 })

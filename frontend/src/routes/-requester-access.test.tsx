@@ -226,8 +226,8 @@ test('the menu holds Requests and Calendar only, and the start page opens Reques
     within(menu)
       .getAllByRole('link')
       .map((link) => link.textContent),
-  ).toEqual(['Requests', 'Calendar'])
-  for (const brand of screen.getAllByRole('link', { name: 'Solarr' })) {
+  ).toEqual(['Discover', 'My requests', 'Calendar'])
+  for (const brand of screen.getAllByRole('link', { name: /^Solarr/ })) {
     expect(brand).toHaveAttribute('href', '/requests')
   }
   expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
@@ -567,47 +567,6 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(landing))
 })
 
-test('the way back from a result shows the search it came from', async () => {
-  const state = host(requester)
-  const dune = {
-    abridged: null,
-    authors: [],
-    has_poster: false,
-    holding: null,
-    kind: 'movie',
-    namespace: 'tmdb',
-    narrators: [],
-    original_title: 'Dune',
-    overview: '',
-    title: 'Dune',
-    value: '1',
-    year: 2021,
-  }
-  state.answer = (path) => {
-    if (path === '/api/v1/requests/remaining') {
-      return Response.json([{ kind: 'movie', left: 3, set_up: true, weekly_limit: 5 }])
-    }
-    if (path === '/api/v1/requests/search') return Response.json([dune])
-    if (path.startsWith('/api/v1/requests/titles/')) return new Response(null, { status: 404 })
-    return Response.json([])
-  }
-  // Beside the results, not over them: a dialog's focus hangs React here, where
-  // the whole document is rendered inside its own body.
-  setMedia({ [wideLayoutQuery]: true })
-  const router = open('/requests?kind=movie&query=dune&feed=popular&hideAvailable=true')
-  await userEvent.click(await screen.findByRole('button', { name: /^Dune/ }))
-  await userEvent.click(await screen.findByRole('link', { name: 'Full page & release dates' }))
-  await userEvent.click(await screen.findByRole('link', { name: 'Back to results' }))
-
-  expect(await screen.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
-  expect(router.state.location.search).toEqual({
-    feed: 'popular',
-    hideAvailable: true,
-    kind: 'movie',
-    query: 'dune',
-  })
-})
-
 test('while requests are off, an admin finds /requests not found and turning them on reveals it without a reload', async () => {
   const state = host({ ...admin, requestsEnabled: false, showsRequests: false })
   setMedia({ [wideLayoutQuery]: true })
@@ -706,4 +665,79 @@ test('a feed that keeps failing is only news while the host answers nothing else
   expect(await screen.findByText('Reconnecting')).toBeInTheDocument()
   // The page stays: the host said last that the reader is signed in.
   expect(screen.getByRole('heading', { level: 1, name: 'Preferences' })).toBeInTheDocument()
+})
+
+test('an admin on /requests sees the standalone requests shell and can return to Admin', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  host({ ...admin, requestsEnabled: true, showsRequests: true })
+  const user = userEvent.setup()
+  const router = open('/requests')
+
+  await screen.findByRole('link', { name: 'Discover' })
+  const header = screen.getByRole('banner')
+  const nav = within(header).getByRole('navigation', { name: 'Sections' })
+  expect(within(nav).getByRole('link', { name: 'Discover' })).toBeInTheDocument()
+  expect(within(nav).getByRole('link', { name: /^Requests/ })).toBeInTheDocument()
+  expect(within(nav).queryByRole('link', { name: 'Calendar' })).not.toBeInTheDocument()
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Library' })).not.toBeInTheDocument()
+
+  await user.click(within(header).getByRole('link', { name: 'Admin' }))
+
+  await waitFor(() => expect(router.state.location.pathname).toBe('/queue'))
+  expect(await screen.findByTestId('shell-search')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument()
+})
+
+test('an admin on a request title page uses the standalone requests shell while /calendar stays in the admin shell', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  host({ ...admin, requestsEnabled: true, showsRequests: true })
+
+  const router = open('/requests/movie/tmdb/438631')
+  expect(await screen.findByRole('link', { name: 'Back to discovery' })).toBeInTheDocument()
+  expect(screen.queryByTestId('shell-search')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument()
+
+  await act(() => router.navigate({ href: '/calendar' }))
+  expect(await screen.findByTestId('shell-search')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument()
+})
+
+test('a Requester uses the standalone requests shell across /requests, /calendar, and /preferences', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  host({ ...requester, requestsEnabled: true })
+  const router = open('/requests')
+
+  await screen.findByRole('link', { name: 'Discover' })
+  const header = screen.getByRole('banner')
+  const nav = within(header).getByRole('navigation', { name: 'Sections' })
+  expect(within(nav).getByRole('link', { name: 'Discover' })).toBeInTheDocument()
+  expect(within(nav).getByRole('link', { name: /^My requests/ })).toBeInTheDocument()
+  expect(within(nav).getByRole('link', { name: 'Calendar' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /sidebar/i })).not.toBeInTheDocument()
+
+  await act(() => router.navigate({ to: '/preferences' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Preferences' })).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('banner')).getByRole('navigation', { name: 'Sections' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /sidebar/i })).not.toBeInTheDocument()
+})
+
+test('unmatched /requests/* paths do not render RequestsShell for a viewer or poll request counts', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const viewerState = host({ ...viewer, requestsEnabled: true })
+  open('/requests/bogus')
+  await notFound()
+  expect(screen.queryByRole('link', { name: 'Discover' })).not.toBeInTheDocument()
+  expect(viewerState.asked.filter((path) => path.startsWith('/api/v1/requests'))).toEqual([])
+})
+
+test('unmatched /requests/* paths do not poll /api/v1/requests/mine for a Requester', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const requesterState = host({ ...requester, requestsEnabled: true })
+  open('/requests/bogus')
+  await notFound()
+  expect(beyondSession(requesterState.asked)).toEqual([])
 })

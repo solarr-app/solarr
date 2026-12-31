@@ -28,6 +28,7 @@ import { RemovalNotices } from '../features/removal-notices'
 import { RequestNotices } from '../features/requests/request-notices'
 import { RequestsOffPage } from '../features/requests/requests-off-page'
 import { AppShell, SignInFrame } from '../shell/app-shell'
+import { RequestsShell } from '../shell/requests-shell'
 import { defaultNavigationSections, permittedSections } from '../shell/navigation'
 import { useHydrated } from '../shell/hydration'
 import { RouteProgress, SessionSplash } from '../shell/loading'
@@ -229,52 +230,80 @@ function Shell() {
   // Preferences instead of not-found or another role's pages.
   const requestsOff = signedIn !== null && isRequesterBlockedOff(signedIn, matches)
   const closed = !requestsOff && signedIn !== null && isClosedTo(signedIn, matches)
+  const matchedRouteId = matches.at(-1)?.routeId
+  const onRequestsRoute =
+    matchedRouteId === '/requests/' || matchedRouteId === '/requests/$kind/$namespace/$value'
+  const useRequestsShell = signedIn !== null && (requester || (onRequestsRoute && !closed))
+  const shellTitle = requestsOff
+    ? t('page.requests.title')
+    : closed
+      ? t('page.notFound.title')
+      : title
+  const shellHeadingInPage = requestsOff ? resolving : headingInPage || resolving
+  const content = (
+    <>
+      {resolving ? <SessionSplash /> : null}
+      <div
+        aria-hidden={resolving || undefined}
+        className={resolving ? 'invisible contents' : 'contents'}
+        inert={resolving}
+      >
+        {requestsOff ? <RequestsOffPage /> : closed ? <NotFoundPage /> : <Outlet />}
+      </div>
+    </>
+  )
   return (
     <>
       {resolving ? null : <RouteProgress />}
-      <AppShell
-        // Another account gets pages of its own, not what these have drawn.
-        key={generation}
-        account={signedIn?.user}
-        activity={
-          signedIn === null ? null : requester ? (
-            signedIn.requestsEnabled ? (
-              <RequestNotices />
-            ) : null
-          ) : (
-            <>
-              <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
-              {signedIn.permissions.includes('library.manage') ? <RemovalNotices /> : null}
-              {signedIn.requestsEnabled && signedIn.permissions.includes('requests.view') ? (
-                <RequestNotices />
-              ) : null}
-            </>
-          )
-        }
-        back={requester ? undefined : back}
-        // The splash names nothing yet; the page's heading arrives with it.
-        headingInPage={requestsOff ? resolving : headingInPage || resolving}
-        live={requester ? undefined : shownLive}
-        title={requestsOff ? t('page.requests.title') : closed ? t('page.notFound.title') : title}
-        {...(signedIn === null
-          ? {}
-          : {
-              sections: permittedSections(
-                defaultNavigationSections({ includeRequests: signedIn.showsRequests }),
-                signedIn.permissions,
-                { requestsEnabled: signedIn.requestsEnabled },
-              ),
-            })}
-      >
-        {resolving ? <SessionSplash /> : null}
-        <div
-          aria-hidden={resolving || undefined}
-          className={resolving ? 'invisible contents' : 'contents'}
-          inert={resolving}
+      {useRequestsShell ? (
+        <RequestsShell
+          // Another account gets pages of its own, not what these have drawn.
+          key={generation}
+          account={signedIn.user}
+          activity={signedIn.requestsEnabled ? <RequestNotices /> : null}
+          headingInPage={shellHeadingInPage}
+          isRequester={requester}
+          readCounts={onRequestsRoute}
+          requestsEnabled={signedIn.requestsEnabled}
+          showNav={!resolving && !requestsOff && !closed}
+          title={shellTitle}
         >
-          {requestsOff ? <RequestsOffPage /> : closed ? <NotFoundPage /> : <Outlet />}
-        </div>
-      </AppShell>
+          {content}
+        </RequestsShell>
+      ) : (
+        <AppShell
+          // Another account gets pages of its own, not what these have drawn.
+          key={generation}
+          account={signedIn?.user}
+          activity={
+            signedIn === null ? null : (
+              <>
+                <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
+                {signedIn.permissions.includes('library.manage') ? <RemovalNotices /> : null}
+                {signedIn.requestsEnabled && signedIn.permissions.includes('requests.view') ? (
+                  <RequestNotices />
+                ) : null}
+              </>
+            )
+          }
+          back={back}
+          // The splash names nothing yet; the page's heading arrives with it.
+          headingInPage={shellHeadingInPage}
+          live={shownLive}
+          title={shellTitle}
+          {...(signedIn === null
+            ? {}
+            : {
+                sections: permittedSections(
+                  defaultNavigationSections({ includeRequests: signedIn.showsRequests }),
+                  signedIn.permissions,
+                  { requestsEnabled: signedIn.requestsEnabled },
+                ),
+              })}
+        >
+          {content}
+        </AppShell>
+      )}
     </>
   )
 }

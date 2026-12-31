@@ -69,6 +69,8 @@ export function PopoverButton({
         shouldCloseOnInteractOutside={closesOn}
         className="max-h-[min(32rem,calc(100dvh-5rem))] w-[min(24rem,calc(100vw-1.5rem))] overflow-y-auto rounded-md border border-border bg-surface-overlay shadow-overlay"
         placement="bottom end"
+        // Override React Aria's inline zIndex: 100000 so ModalDialog (z-40) stacks above popovers.
+        style={{ zIndex: 30 }}
       >
         <Dialog className="grid gap-3 p-3 outline-hidden">
           {({ close }) => (

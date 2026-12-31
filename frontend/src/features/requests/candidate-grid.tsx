@@ -19,7 +19,7 @@ export const posterGridClass = [
 export type CandidateChoice = {
   /** The title being inspected, by its key. */
   selectedKey: string | null
-  onSelect: (candidate: RequestCandidate) => void
+  onSelect: (candidate: RequestCandidate, anchor?: HTMLElement | null) => void
 }
 
 /** Titles as posters, in the order they came. */
@@ -34,7 +34,10 @@ export function CandidateGrid({
   useLayoutEffect(() => {
     latest.current = onSelect
   })
-  const select = useCallback((candidate: RequestCandidate) => latest.current(candidate), [])
+  const select = useCallback(
+    (candidate: RequestCandidate, anchor?: HTMLElement | null) => latest.current(candidate, anchor),
+    [],
+  )
   const list = useRef<HTMLUListElement>(null)
   const ahead = useTitlePrefetch(list, candidates)
   return (

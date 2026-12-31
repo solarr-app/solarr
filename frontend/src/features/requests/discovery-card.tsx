@@ -12,7 +12,7 @@ export type DiscoveryCardProps = {
   candidate: RequestCandidate
   /** Whether this is the title being inspected. */
   isSelected: boolean
-  onSelect: (candidate: RequestCandidate) => void
+  onSelect: (candidate: RequestCandidate, anchor?: HTMLElement | null) => void
 }
 
 /**
@@ -32,10 +32,11 @@ export const DiscoveryCard = memo(function DiscoveryCard({
     <button
       aria-pressed={isSelected}
       className="group flex w-full min-w-0 cursor-pointer flex-col gap-0.5 rounded-md text-start"
+      data-discovery-card=""
       onClick={(event) => {
         // Safari does not focus a pressed button, and closing returns focus here.
         event.currentTarget.focus()
-        onSelect(candidate)
+        onSelect(candidate, event.currentTarget)
       }}
       type="button"
     >

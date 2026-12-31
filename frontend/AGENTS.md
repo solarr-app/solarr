@@ -47,3 +47,15 @@ removing or replacing a guard, run its
 - Compare coverage with an explicit, unchanged source scope; record actual
   executed cases and skips. Name-filtered feasibility runs are not proof of a
   physically pruned suite.
+- React Aria's `<Popover>` sets inline `style={{ zIndex: 100000 }}` via
+  `useOverlayPosition`, which overrides Tailwind `z-*` classes and paints above
+  `ModalDialog` (`z-40`). Every `<Popover>` must pass an explicit inline
+  `style={{ zIndex: 30 }}` (above sticky headers `z-20`, below modals `z-40`),
+  and any popover that can launch or sit beneath a modal must assert that
+  `Number(popover.style.zIndex) < 40`.
+- Never infer a `<Popover>`'s `triggerRef` anchor from `document.activeElement`
+  (in Firefox/Zen or during focus transitions, `activeElement` can be
+  `document.body`, pinning the popover to the top-left corner). Pass
+  `event.currentTarget` explicitly from the trigger handler, and verify popover
+  placement, scrolling, and modal stacking in real Chromium when changing
+  floating overlays.
