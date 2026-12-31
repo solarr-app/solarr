@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -84,6 +85,9 @@ class FeedRequest:
             raise ValueError("limit must be positive")
 
 
+_RELEASE_ASIN_RE = re.compile(r"^B0[A-Z0-9]{8}$")
+
+
 @dataclass(frozen=True, slots=True)
 class Release:
     """Normalized release evidence returned by every Indexer adapter.
@@ -108,7 +112,10 @@ class Release:
     several people separated by commas, and ``languages`` holds one name or
     code per entry. Blank or empty when it states none (additive, contract
     version 1). ``lead_narrator`` is a separately credited primary reader,
-    or blank when the indexer supplies no such credit.
+    ``runtime_minutes`` is an explicitly stated positive duration in minutes,
+    ``abridged`` is whether the indexer explicitly states abridged/unabridged,
+    and ``asin`` is an explicitly stated Audible ASIN; each defaults to blank
+    or None when unstated.
     """
 
     title: str
@@ -124,6 +131,9 @@ class Release:
     book_title: str = field(default="", kw_only=True)
     languages: tuple[str, ...] = field(default=(), kw_only=True)
     lead_narrator: str = field(default="", kw_only=True)
+    runtime_minutes: int | None = field(default=None, kw_only=True)
+    abridged: bool | None = field(default=None, kw_only=True)
+    asin: str = field(default="", kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.title, "release title")
@@ -145,9 +155,22 @@ class Release:
             object.__setattr__(self, "categories", tuple(dict.fromkeys(self.categories)))
         if not isinstance(self.languages, tuple):
             raise TypeError("release languages must be a tuple of strings")
+        if self.runtime_minutes is not None:
+            if isinstance(self.runtime_minutes, bool) or not isinstance(self.runtime_minutes, int):
+                raise TypeError("release runtime_minutes must be a positive integer")
+            if self.runtime_minutes < 1:
+                raise ValueError("release runtime_minutes must be a positive integer")
+        if self.abridged is not None and not isinstance(self.abridged, bool):
+            raise TypeError("release abridged must be a boolean")
+        if not isinstance(self.asin, str):
+            raise TypeError("release asin must be a string")
+        cleaned_asin = self.asin.strip().upper()
+        if cleaned_asin and _RELEASE_ASIN_RE.fullmatch(cleaned_asin) is None:
+            raise ValueError("release asin must be a valid Audible ASIN")
         object.__setattr__(self, "author", self.author.strip())
         object.__setattr__(self, "book_title", self.book_title.strip())
         object.__setattr__(self, "lead_narrator", self.lead_narrator.strip())
+        object.__setattr__(self, "asin", cleaned_asin)
         stripped = (language.strip() for language in self.languages)
         object.__setattr__(self, "languages", tuple(dict.fromkeys(filter(None, stripped))))
 

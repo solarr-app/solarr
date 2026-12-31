@@ -97,3 +97,67 @@ def test_normalize_isbn() -> None:
     assert audiobook_parser.normalize_isbn("0-8044-2957-x") == "080442957X"
     assert audiobook_parser.normalize_isbn("12345") is None
     assert audiobook_parser.normalize_isbn(None) is None
+
+
+def test_parse_description_extracts_labeled_facts_and_ignores_prose() -> None:
+    parsed = audiobook_parser.parse_description(
+        "[b]Quality:[/b] 96kbps; Unabridged.<br />"
+        "[b]Runtime:[/b] 21:02:04<br />"
+        "[b]Read by:[/b] Simon Vance, Scott Brick<br />"
+        "ASIN: b002v1of70"
+    )
+    assert parsed == audiobook_parser.AudiobookDescription(
+        lead_narrator="Simon Vance",
+        runtime_minutes=1262,
+        abridged=False,
+        asin="B002V1OF70",
+    )
+
+    prose = audiobook_parser.parse_description(
+        "<p>An abridged history of the desert that every reader of Dune will read by the sea.</p>"
+        "<p>An abridged history of art.</p>"
+        "<p>Not abridged.</p>"
+        "<p>Length: 5 hours</p>"
+    )
+    assert prose == audiobook_parser.AudiobookDescription()
+
+
+def test_parse_description_handles_abridged_labels_initials_links_and_conflicts() -> None:
+    assert audiobook_parser.parse_description("Abridged: No").abridged is False
+    assert audiobook_parser.parse_description("Abridged: FALSE").abridged is False
+    assert audiobook_parser.parse_description("Abridged: Yes").abridged is True
+    assert audiobook_parser.parse_description("Unabridged: No").abridged is True
+    assert audiobook_parser.parse_description("Unabridged: Yes").abridged is False
+    assert audiobook_parser.parse_description("Abridged: Unknown").abridged is None
+    assert audiobook_parser.parse_description("Unabridged").abridged is False
+    assert audiobook_parser.parse_description("Quality: Not abridged").abridged is False
+
+    assert audiobook_parser.parse_description("Reader: Michael J. Sullivan").lead_narrator == (
+        "Michael J. Sullivan"
+    )
+    assert audiobook_parser.parse_description("Reader: R. C. Bray").lead_narrator == "R. C. Bray"
+
+    assert (
+        audiobook_parser.parse_description(
+            '<a href="https://www.audible.com/pd/Dune/B002V1OF70">Audible</a>'
+        ).asin
+        == "B002V1OF70"
+    )
+    assert (
+        audiobook_parser.parse_description(
+            "[url=https://audible.com/pd/B002V1OF70]Listen[/url]"
+        ).asin
+        == "B002V1OF70"
+    )
+
+    # Conflicting fields in multi-book packs yield no evidence.
+    assert (
+        audiobook_parser.parse_description("Reader: Simon Vance\nReader: Scott Brick").lead_narrator
+        == ""
+    )
+    assert (
+        audiobook_parser.parse_description("Runtime: 5 hours\nRuntime: 12:12:00").runtime_minutes
+        is None
+    )
+    assert audiobook_parser.parse_description("Runtime: 5:00 / 12:12").runtime_minutes is None
+    assert audiobook_parser.parse_description("ASIN: B002V1OF70 / B0000547CO").asin == ""

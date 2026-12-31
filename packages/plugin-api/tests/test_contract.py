@@ -520,7 +520,15 @@ def test_a_settings_conversion_is_a_plain_function() -> None:
 
 def test_release_statements_are_optional_and_kept_stripped() -> None:
     plain = Release("R", "https://example.invalid/d", protocol="torrent")
-    assert (plain.author, plain.book_title, plain.languages) == ("", "", ())
+    assert (
+        plain.author,
+        plain.book_title,
+        plain.languages,
+        plain.lead_narrator,
+        plain.runtime_minutes,
+        plain.abridged,
+        plain.asin,
+    ) == ("", "", (), "", None, None, "")
 
     stated = Release(
         "R",
@@ -529,9 +537,28 @@ def test_release_statements_are_optional_and_kept_stripped() -> None:
         author=" Frank Herbert ",
         book_title=" Dune ",
         languages=("English", " ", "English ", "German"),
+        lead_narrator=" Scott Brick ",
+        runtime_minutes=1262,
+        abridged=False,
+        asin=" b002v1of70 ",
     )
-    assert (stated.author, stated.book_title) == ("Frank Herbert", "Dune")
+    assert (stated.author, stated.book_title, stated.lead_narrator) == (
+        "Frank Herbert",
+        "Dune",
+        "Scott Brick",
+    )
     assert stated.languages == ("English", "German")
+    assert (stated.runtime_minutes, stated.abridged, stated.asin) == (1262, False, "B002V1OF70")
 
     with pytest.raises(TypeError, match="languages"):
         Release("R", "https://example.invalid/d", protocol="torrent", languages="English")  # ty: ignore[invalid-argument-type] -- the test asserts the runtime refusal
+    with pytest.raises(ValueError, match="runtime_minutes"):
+        Release("R", "https://example.invalid/d", protocol="torrent", runtime_minutes=0)
+    with pytest.raises(TypeError, match="runtime_minutes"):
+        Release("R", "https://example.invalid/d", protocol="torrent", runtime_minutes=True)
+    with pytest.raises(TypeError, match="abridged"):
+        Release("R", "https://example.invalid/d", protocol="torrent", abridged="no")  # ty: ignore[invalid-argument-type] -- the test asserts the runtime refusal
+    with pytest.raises(ValueError, match="asin"):
+        Release("R", "https://example.invalid/d", protocol="torrent", asin="UNKNOWN")
+    with pytest.raises(TypeError, match="asin"):
+        Release("R", "https://example.invalid/d", protocol="torrent", asin=123)  # ty: ignore[invalid-argument-type] -- the test asserts the runtime refusal
