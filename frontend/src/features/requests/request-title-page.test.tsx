@@ -10,9 +10,25 @@ import { RequestTitlePage } from './request-title-page'
 type HostHandler = (url: URL, init?: RequestInit) => Response | Promise<Response>
 
 const isEpisodes = (url: URL) => /\/parts\/[^/]+\/items$/.test(decodeURIComponent(url.pathname))
+const isExplore = (url: URL) => url.pathname.endsWith('/explore')
 
 /** The episodes of any season, unless the test answers for them itself. */
 const noEpisodes: HostHandler = () => Response.json([])
+const emptyExplore: HostHandler = () =>
+  Response.json({
+    budget: null,
+    cast: [],
+    collection: null,
+    crew: [],
+    external_links: [],
+    original_country: '',
+    original_language: '',
+    original_title: '',
+    recommendations: [],
+    revenue: null,
+    similar: [],
+    tagline: '',
+  })
 
 function stubHost(handler: HostHandler, episodes: HostHandler = noEpisodes) {
   const calls: { body?: unknown; method: string; path: string }[] = []
@@ -29,9 +45,9 @@ function stubHost(handler: HostHandler, episodes: HostHandler = noEpisodes) {
         }
       }
       calls.push({ body, method: request.method, path: url.pathname + url.search })
-      return isEpisodes(url)
-        ? episodes(url, { method: request.method })
-        : handler(url, { method: request.method })
+      if (isEpisodes(url)) return episodes(url, { method: request.method })
+      if (isExplore(url)) return emptyExplore(url, { method: request.method })
+      return handler(url, { method: request.method })
     }),
   )
   return { calls }
@@ -600,13 +616,14 @@ test('title page polls every 15 seconds while visible and stops in a hidden tab'
   await act(async () => {
     await vi.advanceTimersByTimeAsync(100)
   })
-  const initial = host.calls.filter((c) => c.path.includes('/titles/movie/tmdb/329865')).length
+  const isTitle = (c: { path: string }) => c.path === '/api/v1/requests/titles/movie/tmdb/329865'
+  const initial = host.calls.filter(isTitle).length
   expect(initial).toBe(1)
 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_000)
   })
-  const afterVisible = host.calls.filter((c) => c.path.includes('/titles/movie/tmdb/329865')).length
+  const afterVisible = host.calls.filter(isTitle).length
   expect(afterVisible).toBe(2)
 
   Object.defineProperty(document, 'visibilityState', {
@@ -618,7 +635,7 @@ test('title page polls every 15 seconds while visible and stops in a hidden tab'
   await act(async () => {
     await vi.advanceTimersByTimeAsync(45_000)
   })
-  const afterHidden = host.calls.filter((c) => c.path.includes('/titles/movie/tmdb/329865')).length
+  const afterHidden = host.calls.filter(isTitle).length
   expect(afterHidden).toBe(afterVisible)
 })
 
@@ -1028,4 +1045,173 @@ test('an audiobook names its people, publisher, recording, length and place in a
     ['Publisher', 'Audible Studios'],
   ])
   expect(screen.queryByRole('region', { name: 'Release dates' })).toBeNull()
+})
+
+test('title page renders cast, collection with current mark, related switch, details, and retry on explore failure', async () => {
+  const user = userEvent.setup()
+  let failExplore = false
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      if (url.pathname.endsWith('/remaining')) {
+        return Response.json([{ kind: 'movie', left: 4, set_up: true, weekly_limit: 5 }])
+      }
+      if (url.pathname.endsWith('/explore')) {
+        if (failExplore) {
+          return Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+        }
+        return Response.json({
+          budget: 190000000,
+          cast: [
+            {
+              character: 'Paul Atreides',
+              episode_count: null,
+              has_image: true,
+              name: 'Timothée Chalamet',
+              namespace: 'tmdb',
+              value: '1190668',
+            },
+          ],
+          collection: {
+            items: [
+              {
+                abridged: null,
+                authors: [],
+                has_backdrop: false,
+                has_poster: false,
+                holding: { files: 1, items: 1, so_far: false, status: 'available' },
+                kind: 'movie',
+                namespace: 'tmdb',
+                narrators: [],
+                original_title: 'Dune',
+                overview: '',
+                rating: 7.8,
+                request_status: null,
+                title: 'Dune',
+                value: '438631',
+                year: 2021,
+              },
+              {
+                abridged: null,
+                authors: [],
+                has_backdrop: false,
+                has_poster: false,
+                holding: null,
+                kind: 'movie',
+                namespace: 'tmdb',
+                narrators: [],
+                original_title: 'Dune: Part Two',
+                overview: '',
+                rating: 8.2,
+                request_status: null,
+                title: 'Dune: Part Two',
+                value: '693134',
+                year: 2024,
+              },
+            ],
+            overview: 'Paul Atreides saga.',
+            title: 'Dune Collection',
+          },
+          crew: [
+            {
+              has_image: false,
+              name: 'Denis Villeneuve',
+              namespace: 'tmdb',
+              role: 'Director',
+              value: '137426',
+            },
+          ],
+          external_links: [
+            { kind: 'imdb', url: 'https://www.imdb.com/title/tt15239678/' },
+            { kind: 'tmdb', url: 'https://www.themoviedb.org/movie/693134' },
+          ],
+          original_country: 'US',
+          original_language: 'en',
+          original_title: 'Dune: Part Two',
+          recommendations: [
+            {
+              abridged: null,
+              authors: [],
+              has_backdrop: false,
+              has_poster: false,
+              holding: null,
+              kind: 'movie',
+              namespace: 'tmdb',
+              narrators: [],
+              original_title: 'Arrival',
+              overview: '',
+              rating: 7.9,
+              request_status: null,
+              title: 'Arrival',
+              value: '329865',
+              year: 2016,
+            },
+          ],
+          revenue: 714600000,
+          similar: [
+            {
+              abridged: null,
+              authors: [],
+              has_backdrop: false,
+              has_poster: false,
+              holding: null,
+              kind: 'movie',
+              namespace: 'tmdb',
+              narrators: [],
+              original_title: 'Blade Runner 2049',
+              overview: '',
+              rating: 7.6,
+              request_status: null,
+              title: 'Blade Runner 2049',
+              value: '335984',
+              year: 2017,
+            },
+          ],
+          tagline: 'Long live the fighters.',
+        })
+      }
+      return Response.json(
+        movieTitle({
+          collection_title: 'Dune Collection',
+          title: 'Dune: Part Two',
+          value: '693134',
+          year: 2024,
+        }),
+      )
+    }),
+  )
+
+  const first = renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="693134" />)
+
+  expect(await screen.findByRole('region', { name: 'Cast & crew' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Denis Villeneuve' })).toHaveAttribute(
+    'href',
+    '/requests/people/tmdb/137426',
+  )
+  expect(screen.getByRole('link', { name: /Timothée Chalamet/ })).toHaveAttribute(
+    'href',
+    '/requests/people/tmdb/1190668',
+  )
+  const collection = within(screen.getByRole('region', { name: 'Part of Dune Collection' }))
+  expect(collection.getByRole('link', { name: /Dune: Part Two/ })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  expect(screen.getByRole('link', { name: /Arrival/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Similar' }))
+  expect(await screen.findByRole('link', { name: /Blade Runner 2049/ })).toBeInTheDocument()
+
+  const details = within(screen.getByRole('region', { name: 'Details' }))
+  expect(details.getByText('Long live the fighters.')).toBeInTheDocument()
+  expect(details.getByRole('link', { name: 'IMDb' })).toHaveAttribute(
+    'href',
+    'https://www.imdb.com/title/tt15239678/',
+  )
+
+  // Degraded explore state keeps the hero intact and renders retry below.
+  first.unmount()
+  failExplore = true
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="693134" />)
+  expect(await screen.findByText('Could not load extra details')).toBeInTheDocument()
 })

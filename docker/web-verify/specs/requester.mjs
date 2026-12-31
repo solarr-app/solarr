@@ -17,6 +17,9 @@ import {
   sessionOf,
   show,
   titlePath,
+  DIRECTOR_NAME,
+  PERSON_ID,
+  PERSON_NAME,
   TRAILER_ID,
   UNAVAILABLE_ID,
   UNAVAILABLE_READ,
@@ -408,10 +411,50 @@ export function requestTitle(page, outDirectory) {
     ])
     if (title.y < art.y + art.height) fail('the title lies on the art')
     // Poster, title, request: side by side in that order, on a phone the request beneath.
-    const [poster, ask] = await Promise.all([main.locator('img[src$="/poster"]').boundingBox(), requestMovie.boundingBox()])
+    const [poster, ask] = await Promise.all([main.locator('img[src$="/poster"]').first().boundingBox(), requestMovie.boundingBox()])
     if (poster.x + poster.width > title.x) fail('the title is not beside its poster')
     if (phone ? ask.y < title.y + title.height : ask.x < title.x + title.width) fail('the request is not where it belongs')
     await shot('film-requestable')
+
+    // Exploration shelves below the fold: cast & crew, collection, recommendations/similar, details.
+    const castPanel = main.getByRole('region', { name: 'Cast & crew' })
+    await castPanel.waitFor()
+    await castPanel.getByRole('link', { name: DIRECTOR_NAME }).waitFor()
+    const claraLink = castPanel.getByRole('link', { name: new RegExp(PERSON_NAME) })
+    await claraLink.waitFor()
+    const collectionPanel = main.getByRole('region', { name: 'Part of Harbour Collection' })
+    const currentEntry = collectionPanel.getByRole('link', { name: /Harbour Lights/ })
+    if ((await currentEntry.getAttribute('aria-current')) !== 'page') fail('the current film is not marked in its collection')
+    const relatedPanel = main.getByRole('region', { name: 'More like this' })
+    await relatedPanel.getByRole('link', { name: /Paper Harbour/ }).waitFor()
+    await press(relatedPanel.getByRole('radio', { name: 'Similar', exact: true }))
+    await relatedPanel.getByRole('link', { name: /Glass Meridian/ }).waitFor()
+    const detailsPanel = main.getByRole('region', { name: 'Details' })
+    await detailsPanel.getByText('Every beacon tells a story.', { exact: true }).waitFor()
+    await detailsPanel.getByRole('link', { name: 'IMDb' }).waitFor()
+    await main.locator(`img[src$="/people/tmdb/${PERSON_ID}/image"]`).evaluate((node) => node.decode())
+    const exploreOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    if (exploreOverflow > 1) fail(`title explore overflows horizontally by ${exploreOverflow}px`)
+    await shot('film-explore')
+
+    // Follow cast member to the Person page and back through a credit.
+    await press(claraLink)
+    await main.getByRole('heading', { level: 1, name: PERSON_NAME }).waitFor()
+    await main.getByRole('link', { name: 'Back to Harbour Lights' }).waitFor()
+    await main.locator(`img[src$="/people/tmdb/${PERSON_ID}/image"]`).evaluate((node) => node.decode())
+    await press(main.getByRole('button', { name: 'Show full biography', exact: true }))
+    await main.getByRole('button', { name: 'Show less', exact: true }).waitFor()
+    const creditsGrid = main.getByTestId('person-credits-grid')
+    const dawnCredit = creditsGrid.getByRole('link', { name: /Harbour at Dawn/ })
+    await dawnCredit.getByText('Available', { exact: true }).waitFor()
+    const personOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    if (personOverflow > 1) fail(`person page overflows horizontally by ${personOverflow}px`)
+    await shot('person-detail')
+
+    await press(dawnCredit)
+    await heading('Harbour at Dawn').waitFor()
+    await main.getByRole('link', { name: `Back to ${PERSON_NAME}` }).waitFor()
+    await visit(movie('lights'), 'Harbour Lights')
 
     // Nothing is asked of YouTube before Play, and then the page's policy lets the player in.
     const beyond = []

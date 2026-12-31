@@ -27,9 +27,11 @@ import {
   toDiscoverResult,
   toRequestCandidate,
   toRequestablePartItem,
+  toRequestablePerson,
   toRequestDate,
   toRequestDefaults,
   toRequestableTitle,
+  toRequestableTitleExplore,
   toRootFolder,
   toSearchAnswer,
   toSearchOperation,
@@ -60,9 +62,11 @@ import {
   type DiscoveryFeed,
   type RequestCandidate,
   type RequestablePartItem,
+  type RequestablePerson,
   type RequestDate,
   type RequestDefaultsRow,
   type RequestableTitle,
+  type RequestableTitleExplore,
   type RootFolderRow,
   type SearchAnswer,
   type SearchOperation,
@@ -80,6 +84,7 @@ import {
   listCleanupScans,
   createSession as createSessionRequest,
   discoverRequestable,
+  exploreRequestableTitle,
   listCustomFormats,
   listMediaKinds,
   listMyRequestDates,
@@ -102,6 +107,7 @@ import {
   readRemainingRequests,
   readRequestDefaults,
   readRequestsEnabled,
+  readRequestablePerson,
   readRequestableTitle,
   listReleaseCandidates,
   listSearchOperations,
@@ -1328,6 +1334,33 @@ export const requestableTitleQuery = (kind: string, namespace: string, value: st
       hasActiveRequest(query.state.data?.requests) ? REQUESTER_ACTIVE_POLL_MS : REQUESTER_POLL_MS,
     retry: false,
     staleTime: 0,
+  })
+
+/** On-demand exploration data for a title (cast, crew, collection, recommendations, details). */
+export const requestableTitleExploreQuery = (kind: string, namespace: string, value: string) =>
+  queryOptions({
+    queryKey: ['requests', 'explore', kind, namespace, value] as const,
+    queryFn: async (): Promise<RequestableTitleExplore> =>
+      toRequestableTitleExplore(
+        (await exploreRequestableTitle({ ...reading(), path: { kind, namespace, value } })).data,
+      ),
+    meta: { routeProgress: false },
+    refetchInterval: false,
+    retry: false,
+    staleTime: 10 * 60_000,
+  })
+
+/** One person's biography and allowed credits. */
+export const requestablePersonQuery = (namespace: string, value: string) =>
+  queryOptions({
+    queryKey: ['requests', 'person', namespace, value] as const,
+    queryFn: async (): Promise<RequestablePerson> =>
+      toRequestablePerson(
+        (await readRequestablePerson({ ...reading(), path: { namespace, value } })).data,
+      ),
+    refetchInterval: false,
+    retry: false,
+    staleTime: 10 * 60_000,
   })
 
 /** The dates of the signed-in Requester's requests inside an inclusive window. */

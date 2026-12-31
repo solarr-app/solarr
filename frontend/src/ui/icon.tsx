@@ -35,6 +35,7 @@ export type IconName =
   | 'split'
   | 'info'
   | 'play'
+  | 'external-link'
 
 export type IconProps = {
   name: IconName
@@ -82,6 +83,7 @@ const paths: Record<IconName, string> = {
   merge: 'M6 4v4a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M6 20v-4a4 4 0 0 1 4-4',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-10v5.5m0-8.75v.01',
   play: 'M8 5.5v13l10.5-6.5L8 5.5Z',
+  'external-link': 'M14 5h5v5m0-5-8 8M10 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3',
   split: 'M12 20v-6a4 4 0 0 0-4-4H5m7 4a4 4 0 0 1 4-4h3M12 20V4m-4 3 4-3 4 3',
 }
 

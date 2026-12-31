@@ -8,10 +8,17 @@ from typing import Any
 
 from solarr.api.kernel import Runtime
 from solarr.api.requests.models import (
+    ExternalLinkResponse,
     NewRequesterResponse,
     OwnRequestResponse,
+    RequestableCastMemberResponse,
+    RequestableCollectionResponse,
+    RequestableCrewMemberResponse,
     RequestablePartItemResponse,
     RequestablePartResponse,
+    RequestablePersonCreditResponse,
+    RequestablePersonResponse,
+    RequestableTitleExploreResponse,
     RequestableTitleResponse,
     RequestCandidateResponse,
     RequestDefaultsResponse,
@@ -23,7 +30,12 @@ from solarr.library.readmodel import first_rating
 from solarr.media import ItemGroup
 from solarr.media.presentation import credits_for_role
 from solarr.media.requesting import RequestablePartItem
-from solarr.requests.browsing import FoundTitle, RequestableTitle
+from solarr.requests.browsing import (
+    FoundTitle,
+    RequestablePerson,
+    RequestableTitle,
+    TitleExplore,
+)
 from solarr.requests.status import Holding, RequestState
 from solarr.storage.requests import TitleRequest
 from solarr_plugin_api import MetadataResult
@@ -148,6 +160,76 @@ def part_item_payload(item: RequestablePartItem) -> RequestablePartItemResponse:
         runtime_minutes=item.runtime_minutes,
         overview=item.overview,
         has_image=bool(item.image_url),
+    )
+
+
+def title_explore_payload(explore: TitleExplore) -> RequestableTitleExploreResponse:
+    return RequestableTitleExploreResponse(
+        cast=[
+            RequestableCastMemberResponse(
+                namespace=member.namespace,
+                value=member.value,
+                name=member.name,
+                character=member.character,
+                episode_count=member.episode_count,
+                has_image=member.has_image,
+            )
+            for member in explore.cast
+        ],
+        crew=[
+            RequestableCrewMemberResponse(
+                namespace=member.namespace,
+                value=member.value,
+                name=member.name,
+                role=member.role,
+                has_image=member.has_image,
+            )
+            for member in explore.crew
+        ],
+        collection=None
+        if explore.collection is None
+        else RequestableCollectionResponse(
+            title=explore.collection.title,
+            overview=explore.collection.overview,
+            items=[candidate_payload(item) for item in explore.collection.items],
+        ),
+        recommendations=[candidate_payload(item) for item in explore.recommendations],
+        similar=[candidate_payload(item) for item in explore.similar],
+        tagline=explore.tagline,
+        budget=explore.budget,
+        revenue=explore.revenue,
+        original_title=explore.original_title,
+        original_language=explore.original_language,
+        original_country=explore.original_country,
+        external_links=[
+            ExternalLinkResponse(kind=link.kind, url=link.url) for link in explore.external_links
+        ],
+    )
+
+
+def person_payload(person: RequestablePerson) -> RequestablePersonResponse:
+    return RequestablePersonResponse(
+        namespace=person.namespace,
+        value=person.value,
+        name=person.name,
+        biography=person.biography,
+        known_for=person.known_for,
+        birthday=person.birthday,
+        deathday=person.deathday,
+        place_of_birth=person.place_of_birth,
+        has_image=person.has_image,
+        external_links=[
+            ExternalLinkResponse(kind=link.kind, url=link.url) for link in person.external_links
+        ],
+        credits=[
+            RequestablePersonCreditResponse(
+                title=candidate_payload(credit.title),
+                department=credit.department,
+                role=credit.role,
+                popularity=credit.popularity,
+            )
+            for credit in person.credits
+        ],
     )
 
 

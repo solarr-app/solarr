@@ -731,7 +731,14 @@ Keep these structural rules consistent across every feature surface:
   Failed saves retain the last confirmed selection; ordinary buttons remain unchanged.
 - A Requester's title page puts the art first, then the name, the request and the facts,
   then what the source knows more of: seasons, release dates, or a recording's edition,
-  each only where there is something to show. Looking at a season and choosing it are two
+  each only where there is something to show. Below those, on-demand horizontal scroll
+  shelves (`HorizontalStripPanel`) keep the page height bounded while letting readers
+  explore cast and crew, franchise or book-series entries (with the current title marked
+  `aria-current="page"`), and recommendations or similar titles, followed by a flat
+  details list with validated external links. Cast, crew, authors and narrators link to
+  dedicated person pages (`/requests/people/{namespace}/{value}`) inside `RequestsShell`,
+  showing a host-proxied portrait (omitted when absent), collapsible biography, external
+  links, and a wrapping credits grid (`posterGridClass`). Looking at a season and choosing it are two
   things: a box beside its name puts it in the request, and **Episodes** unfolds what is in
   it. Every season starts folded, since one season's episodes are several screens on a
   phone, and is read when unfolded. An episode shows its still where the source has one,

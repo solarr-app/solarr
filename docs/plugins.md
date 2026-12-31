@@ -206,6 +206,9 @@ manifest's capabilities name it for that kind:
 | --- | --- |
 | `browse:movie`, `browse:series`, `browse:audiobook` | `browse` (`DiscoveryMetadataProvider`) |
 | `bridge:series` (or `bridge:movie`, `bridge:audiobook`) | `bridge_identifier` (`IdentifierBridgeProvider`) |
+| `explore:movie`, `explore:series`, `explore:audiobook` | `explore_title` (`TitleExploreProvider`) |
+| `recommendations:movie`, `recommendations:series`, `recommendations:audiobook` | Ranks that provider before plain `explore:<kind>` providers |
+| `person:<namespace>` | `lookup_person` (`PersonMetadataProvider`) |
 
 ```python
     def browse(self, request: MetadataDiscoveryQuery) -> MetadataDiscoveryPage:

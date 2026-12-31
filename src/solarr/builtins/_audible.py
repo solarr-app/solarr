@@ -21,16 +21,24 @@ from solarr_plugin_api import (
     MetadataAlternateTitle,
     MetadataCandidate,
     MetadataCollection,
+    MetadataCollectionDetail,
     MetadataCredit,
+    MetadataCrewMember,
     MetadataDiscoveryPage,
     MetadataDiscoveryQuery,
+    MetadataExploreQuery,
+    MetadataExternalLink,
     MetadataIdentifier,
     MetadataImage,
     MetadataKind,
     MetadataLookup,
+    MetadataPerson,
+    MetadataPersonCredit,
+    MetadataPersonLookup,
     MetadataQuery,
     MetadataRating,
     MetadataResult,
+    MetadataTitleExplore,
     ProbeResult,
 )
 
@@ -249,6 +257,160 @@ class AudibleMetadataProvider:
             abridged=_abridged(product.get("format_type")),
         )
 
+    def explore_title(self, request: MetadataExploreQuery) -> MetadataTitleExplore | None:
+        if request.kind is not MetadataKind.AUDIOBOOK:
+            return None
+        asin: str | None = None
+        for identifier in request.identifiers:
+            if identifier.namespace != "audible":
+                continue
+            asin = _match_region_asin(identifier.value, self._region)
+            if asin is not None:
+                break
+        if asin is None:
+            return None
+        try:
+            payload = self._get(
+                f"1.0/catalog/products/{quote(asin, safe='')}"
+                f"?response_groups={_LOOKUP_GROUPS},relationships"
+                f"&image_sizes={_IMAGE_SIZES}"
+            )
+        except MetadataNotFound:
+            return None
+        product = object_value(payload.get("product"))
+        if product is None or _is_podcast(product) or not text_value(product.get("title")):
+            return None
+        product_asin = text_value(product.get("asin")) or asin
+        crew: list[MetadataCrewMember] = []
+        for credit in _credits(product):
+            if credit.role not in ("author", "narrator"):
+                continue
+            person_id = _person_identifier(self._region, credit.role, credit.name)
+            if person_id is None:
+                continue
+            crew.append(
+                MetadataCrewMember(
+                    person_id,
+                    credit.name,
+                    "Author" if credit.role == "author" else "Narrator",
+                )
+            )
+        similar = self._similar(product_asin)
+        collection = self._series_detail(product.get("series"))
+        links = (
+            MetadataExternalLink(
+                "audible", f"https://www.audible.{self._region}/pd/{quote(product_asin, safe='')}"
+            ),
+        )
+        return MetadataTitleExplore(
+            crew=tuple(crew),
+            collection=collection,
+            similar=similar,
+            external_links=links,
+            original_language=text_value(product.get("language")),
+        )
+
+    def _similar(self, asin: str) -> tuple[MetadataCandidate, ...]:
+        try:
+            payload = self._get(
+                f"1.0/catalog/products/{quote(asin, safe='')}/sims"
+                f"?response_groups={_SEARCH_GROUPS}"
+                f"&image_sizes={_IMAGE_SIZES}"
+                "&num_results=20"
+            )
+        except (MetadataNotFound, OSError, ValueError):
+            return ()
+        return self._candidates(objects_value(payload.get("products")), 20)
+
+    def _series_detail(self, value: object) -> MetadataCollectionDetail | None:
+        series_collection = _series_collection(value, self._region)
+        if series_collection is None:
+            return None
+        series_asin = _match_region_asin(series_collection.identifier.value, self._region)
+        if series_asin is None:
+            return None
+        try:
+            payload = self._get(
+                f"1.0/catalog/products/{quote(series_asin, safe='')}?response_groups=relationships"
+            )
+        except (MetadataNotFound, OSError, ValueError):
+            return None
+        parent = object_value(payload.get("product"))
+        if parent is None:
+            return None
+        children: list[tuple[tuple[int, float, str], str]] = []
+        seen_asins: set[str] = set()
+        for rel in objects_value(parent.get("relationships")):
+            if (
+                text_value(rel.get("relationship_type")) != "series"
+                or text_value(rel.get("relationship_to_product")) != "child"
+            ):
+                continue
+            child_asin = text_value(rel.get("asin"))
+            if not child_asin or child_asin in seen_asins:
+                continue
+            seen_asins.add(child_asin)
+            children.append((_series_sort_key(rel.get("sort")), child_asin))
+        children.sort(key=lambda entry: entry[0])
+        ordered_asins = [child_asin for _, child_asin in children[:20]]
+        if not ordered_asins:
+            return None
+        try:
+            batch = self._get(
+                "1.0/catalog/products"
+                f"?asins={quote(','.join(ordered_asins), safe=',')}"
+                f"&response_groups={_SEARCH_GROUPS}"
+                f"&image_sizes={_IMAGE_SIZES}"
+                "&products_sort_by=Relevance"
+            )
+        except (MetadataNotFound, OSError, ValueError):
+            return None
+        by_asin = {
+            candidate.identifier.value.split(":", 1)[-1]: candidate
+            for candidate in self._candidates(objects_value(batch.get("products")), 20)
+        }
+        items = tuple(by_asin[child] for child in ordered_asins if child in by_asin)
+        if not items:
+            return None
+        return MetadataCollectionDetail(
+            series_collection.title, series_collection.identifier, items=items
+        )
+
+    def lookup_person(self, request: MetadataPersonLookup) -> MetadataPerson | None:
+        if request.identifier.namespace != "audible":
+            return None
+        parts = request.identifier.value.split(":", 2)
+        if len(parts) != 3:
+            return None
+        region, role_kind, raw_name = parts
+        name = raw_name.strip()
+        if region.casefold() != self._region or role_kind not in ("author", "narrator") or not name:
+            return None
+        try:
+            payload = self._get(
+                "1.0/catalog/products"
+                f"?response_groups={_SEARCH_GROUPS}"
+                f"&image_sizes={_IMAGE_SIZES}"
+                "&num_results=50"
+                "&products_sort_by=Relevance"
+                f"&{role_kind}={quote(name, safe='')}"
+            )
+        except MetadataNotFound:
+            return None
+        candidates = self._candidates(objects_value(payload.get("products")), 50)
+        if not candidates:
+            return None
+        role_label = "Author" if role_kind == "author" else "Narrator"
+        credits = tuple(
+            MetadataPersonCredit(candidate, "crew", role=role_label) for candidate in candidates
+        )
+        return MetadataPerson(
+            identifier=request.identifier,
+            name=name,
+            known_for=role_label,
+            credits=credits,
+        )
+
 
 def _match_region_asin(value: str, region: str) -> str | None:
     if ":" not in value:
@@ -378,3 +540,21 @@ def _date(value: str) -> date | None:
 
 def _plain_text(value: object) -> str:
     return unescape(_TAGS.sub("", text_value(value))).strip()
+
+
+def _person_identifier(region: str, role_kind: str, name: str) -> MetadataIdentifier | None:
+    clean = name.replace("/", " ").strip()
+    if not clean:
+        return None
+    value = f"{region}:{role_kind}:{clean}"
+    if len(value) > 256:
+        return None
+    return MetadataIdentifier("audible", value)
+
+
+def _series_sort_key(value: object) -> tuple[int, float, str]:
+    text = text_value(value).strip()
+    try:
+        return (0, float(text), text)
+    except ValueError:
+        return (1, 0.0, text)

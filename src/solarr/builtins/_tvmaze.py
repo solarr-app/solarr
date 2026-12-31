@@ -22,13 +22,21 @@ from solarr_plugin_api import (
     EpisodeMetadata,
     MetadataAlternateTitle,
     MetadataCandidate,
+    MetadataCastMember,
+    MetadataCrewMember,
+    MetadataExploreQuery,
+    MetadataExternalLink,
     MetadataIdentifier,
     MetadataImage,
     MetadataKind,
     MetadataLookup,
+    MetadataPerson,
+    MetadataPersonCredit,
+    MetadataPersonLookup,
     MetadataQuery,
     MetadataRating,
     MetadataResult,
+    MetadataTitleExplore,
     ProbeResult,
 )
 
@@ -52,6 +60,10 @@ _EXTERNAL_NAMESPACES = {"thetvdb": "tvdb", "imdb": "imdb"}
 _LOOKUP_PARAMETERS = {"tvdb": "thetvdb", "imdb": "imdb"}
 #: The parts of a show its own record leaves out, read in the same request.
 _EMBED = "embed%5B%5D=episodes&embed%5B%5D=akas"
+_EXPLORE_EMBED = "embed%5B%5D=cast&embed%5B%5D=crew"
+_IMDB_TITLE_ID = re.compile(r"tt\d+")
+_IMDB_NAME_ID = re.compile(r"nm\d+")
+_CREW_ROLES = frozenset({"Creator", "Showrunner", "Executive Producer", "Director", "Writer"})
 _TAGS = re.compile(r"<[^>]+>")
 
 
@@ -159,7 +171,7 @@ class TvmazeMetadataProvider:
             ),
         )
 
-    def _resolve(self, identifier: MetadataIdentifier) -> JsonObject | None:
+    def _resolve(self, identifier: MetadataIdentifier, *, embed: str = _EMBED) -> JsonObject | None:
         """Read the full show, translating an external id through TVmaze first.
 
         `/lookup/shows` answers external ids but takes no `embed`, so an
@@ -169,14 +181,143 @@ class TvmazeMetadataProvider:
 
         value = quote(identifier.value, safe="")
         if identifier.namespace == "tvmaze":
-            return self._get(f"shows/{value}?{_EMBED}")
+            return self._get(f"shows/{value}?{embed}")
         parameter = _LOOKUP_PARAMETERS.get(identifier.namespace)
         if parameter is None:
             return None
         found = integer_value(self._get(f"lookup/shows?{parameter}={value}").get("id"))
         if found is None:
             return None
-        return self._get(f"shows/{found}?{_EMBED}")
+        return self._get(f"shows/{found}?{embed}")
+
+    def explore_title(self, request: MetadataExploreQuery) -> MetadataTitleExplore | None:
+        if request.kind is not MetadataKind.SERIES:
+            return None
+        show: JsonObject | None = None
+        for identifier in sorted(
+            request.identifiers,
+            key=lambda item: 0 if item.namespace == "tvmaze" else 1,
+        ):
+            if identifier.namespace != "tvmaze" and identifier.namespace not in _LOOKUP_PARAMETERS:
+                continue
+            try:
+                show = self._resolve(identifier, embed=_EXPLORE_EMBED)
+            except MetadataNotFound:
+                continue
+            if show is not None:
+                break
+        if show is None:
+            return None
+        embedded = object_value(show.get("_embedded")) or {}
+        cast: list[MetadataCastMember] = []
+        seen_cast: set[int] = set()
+        for row in objects_value(embedded.get("cast")):
+            person = object_value(row.get("person"))
+            if person is None:
+                continue
+            person_id = integer_value(person.get("id"))
+            name = text_value(person.get("name"))
+            if person_id is None or person_id <= 0 or not name or person_id in seen_cast:
+                continue
+            seen_cast.add(person_id)
+            character = text_value((object_value(row.get("character")) or {}).get("name"))
+            cast.append(
+                MetadataCastMember(
+                    MetadataIdentifier("tvmaze", str(person_id)),
+                    name,
+                    character=character,
+                    image_url=_image(person.get("image")),
+                )
+            )
+            if len(cast) == 20:
+                break
+        crew: list[MetadataCrewMember] = []
+        seen_crew: set[tuple[int, str]] = set()
+        for row in objects_value(embedded.get("crew")):
+            role = text_value(row.get("type"))
+            if role not in _CREW_ROLES:
+                continue
+            person = object_value(row.get("person"))
+            if person is None:
+                continue
+            person_id = integer_value(person.get("id"))
+            name = text_value(person.get("name"))
+            if person_id is None or person_id <= 0 or not name or (person_id, role) in seen_crew:
+                continue
+            seen_crew.add((person_id, role))
+            crew.append(
+                MetadataCrewMember(
+                    MetadataIdentifier("tvmaze", str(person_id)),
+                    name,
+                    role,
+                    image_url=_image(person.get("image")),
+                )
+            )
+            if len(crew) == 8:
+                break
+        links: list[MetadataExternalLink] = []
+        show_id = integer_value(show.get("id"))
+        if show_id is not None and show_id > 0:
+            links.append(MetadataExternalLink("tvmaze", f"https://www.tvmaze.com/shows/{show_id}"))
+        externals = object_value(show.get("externals")) or {}
+        imdb = text_value(externals.get("imdb"))
+        if imdb and _IMDB_TITLE_ID.fullmatch(imdb):
+            links.append(MetadataExternalLink("imdb", f"https://www.imdb.com/title/{imdb}/"))
+        tvdb = integer_value(externals.get("thetvdb"))
+        if tvdb is not None and tvdb > 0:
+            links.append(
+                MetadataExternalLink("tvdb", f"https://thetvdb.com/dereferrer/series/{tvdb}")
+            )
+        official = text_value(show.get("officialSite"))
+        if official.startswith(("http://", "https://")):
+            links.append(MetadataExternalLink("website", official))
+        return MetadataTitleExplore(
+            cast=tuple(cast),
+            crew=tuple(crew),
+            external_links=tuple(links),
+            original_language=text_value(show.get("language")),
+            original_country=_country(show),
+        )
+
+    def lookup_person(self, request: MetadataPersonLookup) -> MetadataPerson | None:
+        if request.identifier.namespace != "tvmaze":
+            return None
+        value = quote(request.identifier.value, safe="")
+        try:
+            person = self._get(f"people/{value}")
+        except MetadataNotFound:
+            return None
+        name = text_value(person.get("name"))
+        if not name:
+            return None
+        person_id = integer_value(person.get("id"))
+        page_id = (
+            str(person_id) if person_id is not None and person_id > 0 else request.identifier.value
+        )
+        try:
+            cast_rows = self._get_array(f"people/{value}/castcredits?embed=show")
+        except MetadataNotFound:
+            cast_rows = ()
+        try:
+            crew_rows = self._get_array(f"people/{value}/crewcredits?embed=show")
+        except MetadataNotFound:
+            crew_rows = ()
+        credits = (
+            *_tvmaze_person_credits(cast_rows, "cast"),
+            *_tvmaze_person_credits(crew_rows, "crew"),
+        )
+        country_name = text_value((object_value(person.get("country")) or {}).get("name"))
+        links = (MetadataExternalLink("tvmaze", f"https://www.tvmaze.com/people/{page_id}"),)
+        return MetadataPerson(
+            identifier=MetadataIdentifier("tvmaze", page_id),
+            name=name,
+            birthday=_date(text_value(person.get("birthday"))),
+            deathday=_date(text_value(person.get("deathday"))),
+            place_of_birth=country_name,
+            image_url=_image(person.get("image")),
+            external_links=links,
+            credits=credits,
+        )
 
 
 def _genres(show: JsonObject) -> tuple[str, ...]:
@@ -294,3 +435,40 @@ def _date(value: str) -> date | None:
         return date.fromisoformat(value)
     except ValueError:
         return None
+
+
+def _tvmaze_person_credits(
+    rows: tuple[JsonObject, ...], department: str
+) -> tuple[MetadataPersonCredit, ...]:
+    grouped: dict[str, tuple[MetadataCandidate, list[str]]] = {}
+    for row in rows:
+        show = object_value((object_value(row.get("_embedded")) or {}).get("show"))
+        if show is None:
+            continue
+        show_id = integer_value(show.get("id"))
+        title = text_value(show.get("name"))
+        if show_id is None or show_id <= 0 or not title:
+            continue
+        show_key = str(show_id)
+        role = text_value(row.get("type"))
+        existing = grouped.get(show_key)
+        if existing is None:
+            premiered = _date(text_value(show.get("premiered")))
+            rating = float_value((object_value(show.get("rating")) or {}).get("average"))
+            candidate = MetadataCandidate(
+                MetadataKind.SERIES,
+                MetadataIdentifier("tvmaze", show_key),
+                title,
+                year=premiered.year if premiered is not None else None,
+                overview=_plain_text(show.get("summary")),
+                poster_url=_image(show.get("image")),
+                rating=rating if rating is not None and rating > 0 else None,
+            )
+            grouped[show_key] = (candidate, [role] if role else [])
+        elif role and role not in existing[1]:
+            existing[1].append(role)
+    dept_value = "cast" if department == "cast" else "crew"
+    return tuple(
+        MetadataPersonCredit(candidate, dept_value, role=", ".join(roles))
+        for candidate, roles in grouped.values()
+    )

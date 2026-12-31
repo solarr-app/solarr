@@ -1825,6 +1825,22 @@ export type ExportedFormatResponse = {
 };
 
 /**
+ * ExternalLinkResponse
+ *
+ * One validated outbound reference link.
+ */
+export type ExternalLinkResponse = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * ExtraFilesBody
  */
 export type ExtraFilesBody = {
@@ -6087,6 +6103,80 @@ export type RequestVariantDefaultsResponse = {
 };
 
 /**
+ * RequestableCastMemberResponse
+ */
+export type RequestableCastMemberResponse = {
+    /**
+     * Character
+     */
+    character: string;
+    /**
+     * Episode Count
+     */
+    episode_count: number | null;
+    /**
+     * Has Image
+     */
+    has_image: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Namespace
+     */
+    namespace: string | null;
+    /**
+     * Value
+     */
+    value: string | null;
+};
+
+/**
+ * RequestableCollectionResponse
+ */
+export type RequestableCollectionResponse = {
+    /**
+     * Items
+     */
+    items: Array<RequestCandidateResponse>;
+    /**
+     * Overview
+     */
+    overview: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * RequestableCrewMemberResponse
+ */
+export type RequestableCrewMemberResponse = {
+    /**
+     * Has Image
+     */
+    has_image: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Namespace
+     */
+    namespace: string | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Value
+     */
+    value: string | null;
+};
+
+/**
  * RequestablePartItemResponse
  */
 export type RequestablePartItemResponse = {
@@ -6141,6 +6231,126 @@ export type RequestablePartResponse = {
      * Number
      */
     number: number | null;
+};
+
+/**
+ * RequestablePersonCreditResponse
+ */
+export type RequestablePersonCreditResponse = {
+    /**
+     * Department
+     */
+    department: 'cast' | 'crew';
+    /**
+     * Popularity
+     */
+    popularity: number | null;
+    /**
+     * Role
+     */
+    role: string;
+    title: RequestCandidateResponse;
+};
+
+/**
+ * RequestablePersonResponse
+ */
+export type RequestablePersonResponse = {
+    /**
+     * Biography
+     */
+    biography: string;
+    /**
+     * Birthday
+     */
+    birthday: string | null;
+    /**
+     * Credits
+     */
+    credits: Array<RequestablePersonCreditResponse>;
+    /**
+     * Deathday
+     */
+    deathday: string | null;
+    /**
+     * External Links
+     */
+    external_links: Array<ExternalLinkResponse>;
+    /**
+     * Has Image
+     */
+    has_image: boolean;
+    /**
+     * Known For
+     */
+    known_for: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Place Of Birth
+     */
+    place_of_birth: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * RequestableTitleExploreResponse
+ */
+export type RequestableTitleExploreResponse = {
+    /**
+     * Budget
+     */
+    budget: number | null;
+    /**
+     * Cast
+     */
+    cast: Array<RequestableCastMemberResponse>;
+    collection: RequestableCollectionResponse | null;
+    /**
+     * Crew
+     */
+    crew: Array<RequestableCrewMemberResponse>;
+    /**
+     * External Links
+     */
+    external_links: Array<ExternalLinkResponse>;
+    /**
+     * Original Country
+     */
+    original_country: string;
+    /**
+     * Original Language
+     */
+    original_language: string;
+    /**
+     * Original Title
+     */
+    original_title: string;
+    /**
+     * Recommendations
+     */
+    recommendations: Array<RequestCandidateResponse>;
+    /**
+     * Revenue
+     */
+    revenue: number | null;
+    /**
+     * Similar
+     */
+    similar: Array<RequestCandidateResponse>;
+    /**
+     * Tagline
+     */
+    tagline: string;
 };
 
 /**
@@ -14416,6 +14626,104 @@ export type ListMyRequestsResponses = {
 
 export type ListMyRequestsResponse = ListMyRequestsResponses[keyof ListMyRequestsResponses];
 
+export type ReadRequestablePersonData = {
+    body?: never;
+    path: {
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/people/{namespace}/{value}';
+};
+
+export type ReadRequestablePersonErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ReadRequestablePersonError = ReadRequestablePersonErrors[keyof ReadRequestablePersonErrors];
+
+export type ReadRequestablePersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestablePersonResponse;
+};
+
+export type ReadRequestablePersonResponse = ReadRequestablePersonResponses[keyof ReadRequestablePersonResponses];
+
+export type ReadRequestablePersonImageData = {
+    body?: never;
+    path: {
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/people/{namespace}/{value}/image';
+};
+
+export type ReadRequestablePersonImageErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * No such person, or they have no portrait.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * The source is not available.
+     */
+    503: Problem;
+};
+
+export type ReadRequestablePersonImageError = ReadRequestablePersonImageErrors[keyof ReadRequestablePersonImageErrors];
+
+export type ReadRequestablePersonImageResponses = {
+    /**
+     * The person portrait.
+     */
+    200: unknown;
+};
+
 export type ReadRemainingRequestsData = {
     body?: never;
     path?: never;
@@ -14608,6 +14916,60 @@ export type ReadRequestableBackdropResponses = {
      */
     200: unknown;
 };
+
+export type ExploreRequestableTitleData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/api/v1/requests/titles/{kind}/{namespace}/{value}/explore';
+};
+
+export type ExploreRequestableTitleErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ExploreRequestableTitleError = ExploreRequestableTitleErrors[keyof ExploreRequestableTitleErrors];
+
+export type ExploreRequestableTitleResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestableTitleExploreResponse;
+};
+
+export type ExploreRequestableTitleResponse = ExploreRequestableTitleResponses[keyof ExploreRequestableTitleResponses];
 
 export type ListRequestablePartItemsData = {
     body?: never;

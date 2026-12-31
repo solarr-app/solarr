@@ -19,7 +19,19 @@ definition = MetadataProviderDefinition(
         1,
         "1.2.0",
         1,
-        frozenset({"probe", "lookup", "search", "series", "episodes", "tvdb", "updates"}),
+        frozenset(
+            {
+                "probe",
+                "lookup",
+                "search",
+                "series",
+                "episodes",
+                "tvdb",
+                "updates",
+                "explore:series",
+                "person:tvdb",
+            }
+        ),
         (
             ConfigField(
                 "api_key",

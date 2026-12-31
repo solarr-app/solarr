@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from .common import (
     METADATA_PROVIDER_KIND,
@@ -172,6 +172,157 @@ class IdentifierBridgeProvider(Protocol):
     """Optional capability for providers that bridge external identifiers and rich detail."""
 
     def bridge_identifier(self, request: MetadataLookup) -> MetadataBridgeResult | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataExternalLink:
+    """One validated external reference link for a title or person."""
+
+    kind: str
+    url: str
+
+    def __post_init__(self) -> None:
+        non_blank(self.kind, "metadata external link kind")
+        non_blank(self.url, "metadata external link URL")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataExploreQuery:
+    """Request for rich title exploration data across all known identifiers."""
+
+    kind: MetadataKind
+    identifiers: tuple[MetadataIdentifier, ...]
+
+    def __post_init__(self) -> None:
+        if not self.identifiers:
+            raise ValueError("metadata explore query requires at least one identifier")
+        keys = tuple((item.namespace, item.value) for item in self.identifiers)
+        if len(keys) != len(set(keys)):
+            raise ValueError("metadata explore query identifiers must be unique")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataCastMember:
+    """One billed cast credit for a title."""
+
+    identifier: MetadataIdentifier
+    name: str
+    character: str = ""
+    image_url: str = ""
+    episode_count: int | None = None
+
+    def __post_init__(self) -> None:
+        non_blank(self.name, "metadata cast member name")
+        if self.episode_count is not None and self.episode_count < 0:
+            raise ValueError("metadata cast member episode count cannot be negative")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataCrewMember:
+    """One key crew credit for a title (director, writer, creator, author, narrator)."""
+
+    identifier: MetadataIdentifier
+    name: str
+    role: str
+    image_url: str = ""
+
+    def __post_init__(self) -> None:
+        non_blank(self.name, "metadata crew member name")
+        non_blank(self.role, "metadata crew member role")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataCollectionDetail:
+    """Ordered franchise or book-series entries connected to a title."""
+
+    title: str
+    identifier: MetadataIdentifier
+    overview: str = ""
+    items: tuple[MetadataCandidate, ...] = ()
+
+    def __post_init__(self) -> None:
+        non_blank(self.title, "metadata collection detail title")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataTitleExplore:
+    """On-demand exploration payload for a title (kept out of stored MetadataResult)."""
+
+    cast: tuple[MetadataCastMember, ...] = ()
+    crew: tuple[MetadataCrewMember, ...] = ()
+    collection: MetadataCollectionDetail | None = None
+    recommendations: tuple[MetadataCandidate, ...] = ()
+    similar: tuple[MetadataCandidate, ...] = ()
+    tagline: str = ""
+    budget: int | None = None
+    revenue: int | None = None
+    external_links: tuple[MetadataExternalLink, ...] = ()
+    original_title: str = ""
+    original_language: str = ""
+    original_country: str = ""
+
+    def __post_init__(self) -> None:
+        if self.budget is not None and self.budget < 0:
+            raise ValueError("metadata title explore budget cannot be negative")
+        if self.revenue is not None and self.revenue < 0:
+            raise ValueError("metadata title explore revenue cannot be negative")
+        country = self.original_country
+        if country and not (len(country) == 2 and country.isascii() and country.isupper()):
+            raise ValueError("metadata original country must be an ISO 3166-1 alpha-2 code")
+
+
+@runtime_checkable
+class TitleExploreProvider(Protocol):
+    """Optional capability for providers that supply cast, crew, collections, and recommendations."""
+
+    def explore_title(self, request: MetadataExploreQuery) -> MetadataTitleExplore | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataPersonLookup:
+    """Direct external-id lookup for a person (actor, director, creator, author, narrator)."""
+
+    identifier: MetadataIdentifier
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataPersonCredit:
+    """One title credit on a person page."""
+
+    candidate: MetadataCandidate
+    department: Literal["cast", "crew"]
+    role: str = ""
+    popularity: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.popularity is not None and self.popularity < 0:
+            raise ValueError("metadata person credit popularity cannot be negative")
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataPerson:
+    """Biography, portrait, external links, and credits for one person."""
+
+    identifier: MetadataIdentifier
+    name: str
+    biography: str = ""
+    known_for: str = ""
+    birthday: date | None = None
+    deathday: date | None = None
+    place_of_birth: str = ""
+    image_url: str = ""
+    external_links: tuple[MetadataExternalLink, ...] = ()
+    credits: tuple[MetadataPersonCredit, ...] = ()
+
+    def __post_init__(self) -> None:
+        non_blank(self.name, "metadata person name")
+
+
+@runtime_checkable
+class PersonMetadataProvider(Protocol):
+    """Optional capability for providers that resolve person profiles and credits."""
+
+    def lookup_person(self, request: MetadataPersonLookup) -> MetadataPerson | None: ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -232,7 +232,9 @@ function Shell() {
   const closed = !requestsOff && signedIn !== null && isClosedTo(signedIn, matches)
   const matchedRouteId = matches.at(-1)?.routeId
   const onRequestsRoute =
-    matchedRouteId === '/requests/' || matchedRouteId === '/requests/$kind/$namespace/$value'
+    matchedRouteId === '/requests/' ||
+    matchedRouteId === '/requests/$kind/$namespace/$value' ||
+    matchedRouteId === '/requests/people/$namespace/$value'
   const useRequestsShell = signedIn !== null && (requester || (onRequestsRoute && !closed))
   const shellTitle = requestsOff
     ? t('page.requests.title')

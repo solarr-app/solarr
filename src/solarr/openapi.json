@@ -3003,6 +3003,25 @@
         "title": "ExportedFormatResponse",
         "type": "object"
       },
+      "ExternalLinkResponse": {
+        "description": "One validated outbound reference link.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "url"
+        ],
+        "title": "ExternalLinkResponse",
+        "type": "object"
+      },
       "ExtraFilesBody": {
         "properties": {
           "extensions": {
@@ -10314,6 +10333,138 @@
         "title": "RequestVariantDefaultsResponse",
         "type": "object"
       },
+      "RequestableCastMemberResponse": {
+        "properties": {
+          "character": {
+            "title": "Character",
+            "type": "string"
+          },
+          "episode_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Count"
+          },
+          "has_image": {
+            "title": "Has Image",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "namespace",
+          "value",
+          "name",
+          "character",
+          "episode_count",
+          "has_image"
+        ],
+        "title": "RequestableCastMemberResponse",
+        "type": "object"
+      },
+      "RequestableCollectionResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequestCandidateResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "overview": {
+            "title": "Overview",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "overview",
+          "items"
+        ],
+        "title": "RequestableCollectionResponse",
+        "type": "object"
+      },
+      "RequestableCrewMemberResponse": {
+        "properties": {
+          "has_image": {
+            "title": "Has Image",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "namespace",
+          "value",
+          "name",
+          "role",
+          "has_image"
+        ],
+        "title": "RequestableCrewMemberResponse",
+        "type": "object"
+      },
       "RequestablePartItemResponse": {
         "properties": {
           "air_date": {
@@ -10416,6 +10567,232 @@
           "holding"
         ],
         "title": "RequestablePartResponse",
+        "type": "object"
+      },
+      "RequestablePersonCreditResponse": {
+        "properties": {
+          "department": {
+            "enum": [
+              "cast",
+              "crew"
+            ],
+            "title": "Department",
+            "type": "string"
+          },
+          "popularity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Popularity"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "title": {
+            "$ref": "#/components/schemas/RequestCandidateResponse"
+          }
+        },
+        "required": [
+          "title",
+          "department",
+          "role",
+          "popularity"
+        ],
+        "title": "RequestablePersonCreditResponse",
+        "type": "object"
+      },
+      "RequestablePersonResponse": {
+        "properties": {
+          "biography": {
+            "title": "Biography",
+            "type": "string"
+          },
+          "birthday": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthday"
+          },
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/RequestablePersonCreditResponse"
+            },
+            "title": "Credits",
+            "type": "array"
+          },
+          "deathday": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deathday"
+          },
+          "external_links": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalLinkResponse"
+            },
+            "title": "External Links",
+            "type": "array"
+          },
+          "has_image": {
+            "title": "Has Image",
+            "type": "boolean"
+          },
+          "known_for": {
+            "title": "Known For",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "place_of_birth": {
+            "title": "Place Of Birth",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "value",
+          "name",
+          "biography",
+          "known_for",
+          "birthday",
+          "deathday",
+          "place_of_birth",
+          "has_image",
+          "external_links",
+          "credits"
+        ],
+        "title": "RequestablePersonResponse",
+        "type": "object"
+      },
+      "RequestableTitleExploreResponse": {
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/RequestableCastMemberResponse"
+            },
+            "title": "Cast",
+            "type": "array"
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestableCollectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crew": {
+            "items": {
+              "$ref": "#/components/schemas/RequestableCrewMemberResponse"
+            },
+            "title": "Crew",
+            "type": "array"
+          },
+          "external_links": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalLinkResponse"
+            },
+            "title": "External Links",
+            "type": "array"
+          },
+          "original_country": {
+            "title": "Original Country",
+            "type": "string"
+          },
+          "original_language": {
+            "title": "Original Language",
+            "type": "string"
+          },
+          "original_title": {
+            "title": "Original Title",
+            "type": "string"
+          },
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/RequestCandidateResponse"
+            },
+            "title": "Recommendations",
+            "type": "array"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue"
+          },
+          "similar": {
+            "items": {
+              "$ref": "#/components/schemas/RequestCandidateResponse"
+            },
+            "title": "Similar",
+            "type": "array"
+          },
+          "tagline": {
+            "title": "Tagline",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cast",
+          "crew",
+          "collection",
+          "recommendations",
+          "similar",
+          "tagline",
+          "budget",
+          "revenue",
+          "original_title",
+          "original_language",
+          "original_country",
+          "external_links"
+        ],
+        "title": "RequestableTitleExploreResponse",
         "type": "object"
       },
       "RequestableTitleResponse": {
@@ -26482,6 +26859,213 @@
         "summary": "List My Requests"
       }
     },
+    "/api/v1/requests/people/{namespace}/{value}": {
+      "get": {
+        "description": "One person's biography and credits filtered to allowed media kinds.",
+        "operationId": "readRequestablePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestablePersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Requestable Person"
+      }
+    },
+    "/api/v1/requests/people/{namespace}/{value}/image": {
+      "get": {
+        "operationId": "readRequestablePersonImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "The person portrait."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such person, or they have no portrait."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The source is not available."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Read Requestable Person Image"
+      }
+    },
     "/api/v1/requests/remaining": {
       "get": {
         "operationId": "readRemainingRequests",
@@ -26882,6 +27466,122 @@
           }
         ],
         "summary": "Read Requestable Backdrop"
+      }
+    },
+    "/api/v1/requests/titles/{kind}/{namespace}/{value}/explore": {
+      "get": {
+        "description": "On-demand cast, crew, collections, recommendations, and external facts.",
+        "operationId": "exploreRequestableTitle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestableTitleExploreResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Explore Requestable Title"
       }
     },
     "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items": {

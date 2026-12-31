@@ -11,10 +11,14 @@ fill its caches.
 from __future__ import annotations
 
 import logging
+import re
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from threading import Lock
+from typing import Literal
+from urllib.parse import urlsplit
 
 from anyio import CapacityLimiter, to_thread
 from anyio.lowlevel import RunVar
@@ -32,7 +36,7 @@ from solarr.library.discovery import DEFAULT_SEARCH_RESULTS, DiscoveryService, o
 from solarr.library.media_types import MediaTypeDescriptor
 from solarr.log_text import strip_urls
 from solarr.media import ItemGroup, LibraryTarget, RequestablePartItem, requestable_module
-from solarr.plugins.metadata import AnswerCache, MetadataProviderService
+from solarr.plugins.metadata import AnswerCache, MetadataProviderService, UnservedNamespace
 from solarr.plugins.registry import ActivationError
 from solarr.requests.service import (
     BridgeIdentifierCache,
@@ -48,8 +52,11 @@ from solarr_plugin_api import (
     MetadataBridgeResult,
     MetadataCandidate,
     MetadataDiscoveryQuery,
+    MetadataExploreQuery,
+    MetadataExternalLink,
     MetadataIdentifier,
     MetadataKind,
+    MetadataPersonLookup,
     MetadataQuery,
     MetadataRating,
     MetadataResult,
@@ -60,14 +67,21 @@ __all__ = [
     "BROWSED_ARTWORK_BYTES",
     "BROWSED_HELD",
     "BROWSED_LIFETIME",
+    "PERSON_IMAGES_HELD",
     "POSTERS_HELD",
     "POSTER_LOOKUPS",
     "BridgeIdentifierCache",
     "BrowsedFeed",
+    "ExploredCastMember",
+    "ExploredCollection",
+    "ExploredCrewMember",
     "FoundTitle",
+    "PersonCredit",
     "RequestBrowser",
+    "RequestablePerson",
     "RequestableTitle",
     "SourceUnavailable",
+    "TitleExplore",
     "resolve_requestable",
 ]
 
@@ -84,9 +98,13 @@ BROWSED_ARTWORK_BYTES = 256 * 1024 * 1024
 POSTERS_HELD = 2048
 #: Backdrop addresses remembered from what requesters browsed or searched.
 BACKDROPS_HELD = 2048
+#: Person portrait addresses remembered from title explore and person reads.
+PERSON_IMAGES_HELD = 2048
 #: Posters looked up at once, on threads apart from the pool the host's reads
 #: run in, so a source that hangs holds up only posters.
 POSTER_LOOKUPS = 4
+
+_IMDB_TITLE_ID = re.compile(r"tt\d+")
 
 _LOOKUPS: RunVar[CapacityLimiter] = RunVar("request_poster_lookups")
 
@@ -143,6 +161,71 @@ class RequestableTitle:
     #: False for a read-only bridge summary with no native catalog match.
     requestable: bool = True
     has_backdrop: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ExploredCastMember:
+    namespace: str | None
+    value: str | None
+    name: str
+    character: str
+    episode_count: int | None
+    has_image: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ExploredCrewMember:
+    namespace: str | None
+    value: str | None
+    name: str
+    role: str
+    has_image: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ExploredCollection:
+    title: str
+    overview: str
+    items: tuple[FoundTitle, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TitleExplore:
+    cast: tuple[ExploredCastMember, ...]
+    crew: tuple[ExploredCrewMember, ...]
+    collection: ExploredCollection | None
+    recommendations: tuple[FoundTitle, ...]
+    similar: tuple[FoundTitle, ...]
+    tagline: str
+    budget: int | None
+    revenue: int | None
+    original_title: str
+    original_language: str
+    original_country: str
+    external_links: tuple[MetadataExternalLink, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PersonCredit:
+    title: FoundTitle
+    department: Literal["cast", "crew"]
+    role: str
+    popularity: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class RequestablePerson:
+    namespace: str
+    value: str
+    name: str
+    biography: str
+    known_for: str
+    birthday: date | None
+    deathday: date | None
+    place_of_birth: str
+    has_image: bool
+    external_links: tuple[MetadataExternalLink, ...]
+    credits: tuple[PersonCredit, ...]
 
 
 def _bridge_summary(kind: MetadataKind, bridge: MetadataBridgeResult) -> MetadataResult:
@@ -227,6 +310,7 @@ class RequestBrowser:
         #: (media type, identifier) to the address a source listed.
         self._posters: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
         self._backdrops: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
+        self._person_images: OrderedDict[MetadataIdentifier, str] = OrderedDict()
 
     def browse(
         self, user_id: int, kind: str | Sequence[str], feed: DiscoveryFeed, page: int = 1
@@ -341,6 +425,233 @@ class RequestBrowser:
             return ()
         requestable = requestable_module(descriptor.requestable, descriptor.owner)
         return requestable.request_part_items(metadata, part_key)
+
+    def explore(self, user_id: int, kind: str, identifier: MetadataIdentifier) -> TitleExplore:
+        """On-demand exploration sections for a title :meth:`title` answers for."""
+
+        descriptor, metadata, _, _ = self._described(user_id, kind, identifier)
+        identifiers = tuple(dict.fromkeys((identifier, *metadata.identifiers)))
+        try:
+            explored = self._providers.explore_title(
+                MetadataExploreQuery(descriptor.metadata_kind, identifiers),
+                answers=self._answers,
+            )
+        except _SOURCE_FAILURES as error:
+            raise self._unavailable(
+                f"exploring {kind} {identifier.namespace}:{identifier.value}", error
+            ) from None
+
+        allowed = self._allowed_kinds(user_id)
+        person_allowed: dict[str, bool] = {}
+
+        def can_open_person(namespace: str) -> bool:
+            if namespace not in person_allowed:
+                person_allowed[namespace] = self._providers.has_person_source(namespace, allowed)
+            return person_allowed[namespace]
+
+        cast: list[ExploredCastMember] = []
+        crew: list[ExploredCrewMember] = []
+        images_to_remember: dict[MetadataIdentifier, str] = {}
+        if explored is not None:
+            for member in explored.cast:
+                linked = can_open_person(member.identifier.namespace)
+                if linked and member.image_url:
+                    images_to_remember[member.identifier] = member.image_url
+                cast.append(
+                    ExploredCastMember(
+                        namespace=member.identifier.namespace if linked else None,
+                        value=member.identifier.value if linked else None,
+                        name=member.name,
+                        character=member.character,
+                        episode_count=member.episode_count,
+                        has_image=linked and bool(member.image_url),
+                    )
+                )
+            for member in explored.crew:
+                linked = can_open_person(member.identifier.namespace)
+                if linked and member.image_url:
+                    images_to_remember[member.identifier] = member.image_url
+                crew.append(
+                    ExploredCrewMember(
+                        namespace=member.identifier.namespace if linked else None,
+                        value=member.identifier.value if linked else None,
+                        name=member.name,
+                        role=member.role,
+                        has_image=linked and bool(member.image_url),
+                    )
+                )
+        if images_to_remember:
+            self._remember_person_images(images_to_remember)
+
+        collection: ExploredCollection | None = None
+        if explored is not None and explored.collection is not None:
+            col_items = self._annotate_sequence(user_id, explored.collection.items, allowed)
+            if col_items:
+                collection = ExploredCollection(
+                    title=explored.collection.title,
+                    overview=explored.collection.overview,
+                    items=col_items,
+                )
+        recommendations = (
+            self._annotate_sequence(user_id, explored.recommendations, allowed)
+            if explored is not None
+            else ()
+        )
+        similar = (
+            self._annotate_sequence(user_id, explored.similar, allowed)
+            if explored is not None
+            else ()
+        )
+        links = _safe_external_links(() if explored is None else explored.external_links, metadata)
+        return TitleExplore(
+            cast=tuple(cast),
+            crew=tuple(crew),
+            collection=collection,
+            recommendations=recommendations,
+            similar=similar,
+            tagline="" if explored is None else explored.tagline,
+            budget=None if explored is None else explored.budget,
+            revenue=None if explored is None else explored.revenue,
+            original_title=(
+                explored.original_title
+                if explored is not None and explored.original_title
+                else metadata.original_title
+            ),
+            original_language=(
+                explored.original_language
+                if explored is not None and explored.original_language
+                else metadata.original_language
+            ),
+            original_country=(
+                explored.original_country
+                if explored is not None and explored.original_country
+                else metadata.original_country
+            ),
+            external_links=links,
+        )
+
+    def person(self, user_id: int, identifier: MetadataIdentifier) -> RequestablePerson:
+        """One person's bio and allowed credits from a ``person:<namespace>`` provider."""
+
+        allowed = self._allowed_kinds(user_id)
+        if not allowed:
+            raise LookupError(_NOT_FOUND)
+        try:
+            resolved = self._providers.lookup_person(
+                MetadataPersonLookup(identifier),
+                allowed_kinds=allowed,
+                answers=self._answers,
+            )
+        except UnservedNamespace:
+            raise LookupError(_NOT_FOUND) from None
+        except _SOURCE_FAILURES as error:
+            raise self._unavailable(
+                f"looking up person {identifier.namespace}:{identifier.value}", error
+            ) from None
+        if resolved is None:
+            raise LookupError(_NOT_FOUND)
+        if resolved.image_url:
+            self._remember_person_images({resolved.identifier: resolved.image_url})
+        kept_credits = [
+            credit for credit in resolved.credits if credit.candidate.kind.value in allowed
+        ]
+        annotated = self._annotate_sequence(
+            user_id, [credit.candidate for credit in kept_credits], allowed
+        )
+        by_key = {(found.candidate.kind, found.candidate.identifier): found for found in annotated}
+        credits = tuple(
+            PersonCredit(
+                title=by_key[credit.candidate.kind, credit.candidate.identifier],
+                department=credit.department,
+                role=credit.role,
+                popularity=credit.popularity,
+            )
+            for credit in kept_credits
+            if (credit.candidate.kind, credit.candidate.identifier) in by_key
+        )
+        return RequestablePerson(
+            namespace=resolved.identifier.namespace,
+            value=resolved.identifier.value,
+            name=resolved.name,
+            biography=resolved.biography,
+            known_for=resolved.known_for,
+            birthday=resolved.birthday,
+            deathday=resolved.deathday,
+            place_of_birth=resolved.place_of_birth,
+            has_image=bool(resolved.image_url),
+            external_links=_filter_http_links(resolved.external_links),
+            credits=credits,
+        )
+
+    async def person_image(self, user_id: int, identifier: MetadataIdentifier) -> Artwork:
+        """The portrait of a person the requester may open; ``LookupError`` for none."""
+
+        url = await to_thread.run_sync(self._cached_person_image, user_id, identifier)
+        if url is None:
+            url = await to_thread.run_sync(
+                self._fetch_person_image_url, user_id, identifier, limiter=_lookup_limiter()
+            )
+        return await self._serve_url(url, "fetching a person portrait")
+
+    def _cached_person_image(self, user_id: int, identifier: MetadataIdentifier) -> str | None:
+        allowed = self._allowed_kinds(user_id)
+        if not self._providers.has_person_source(identifier.namespace, allowed):
+            raise LookupError(_NOT_FOUND)
+        with self._guard:
+            return self._person_images.get(identifier)
+
+    def _fetch_person_image_url(self, user_id: int, identifier: MetadataIdentifier) -> str:
+        allowed = self._allowed_kinds(user_id)
+        try:
+            resolved = self._providers.lookup_person(
+                MetadataPersonLookup(identifier),
+                allowed_kinds=allowed,
+                answers=self._answers,
+            )
+        except UnservedNamespace:
+            raise LookupError(_NOT_FOUND) from None
+        except _SOURCE_FAILURES as error:
+            raise self._unavailable(
+                f"looking up person {identifier.namespace}:{identifier.value}", error
+            ) from None
+        if resolved is None or not resolved.image_url:
+            raise LookupError(_NOT_FOUND)
+        self._remember_person_images({resolved.identifier: resolved.image_url})
+        return resolved.image_url
+
+    def _allowed_kinds(self, user_id: int) -> dict[str, MediaTypeDescriptor]:
+        account = self._accounts.get(user_id)
+        allowed: dict[str, MediaTypeDescriptor] = {}
+        for name in self._discovery.kinds:
+            try:
+                descriptor = self._requests.media_type(name)
+            except RequestRefused:
+                continue
+            if self._requests.allowance(account, name) is not None:
+                allowed[name] = descriptor
+        return allowed
+
+    def _annotate_sequence(
+        self,
+        user_id: int,
+        candidates: Sequence[MetadataCandidate],
+        allowed: Mapping[str, MediaTypeDescriptor],
+    ) -> tuple[FoundTitle, ...]:
+        filtered = tuple(one for one in candidates if one.kind.value in allowed)
+        if not filtered:
+            return ()
+        self._remember(filtered)
+        held = self._held_with_bridged(filtered)
+        return self._annotate(user_id, filtered, held, allowed)
+
+    def _remember_person_images(self, images: Mapping[MetadataIdentifier, str]) -> None:
+        with self._guard:
+            for identifier, url in images.items():
+                if url:
+                    self._person_images[identifier] = url
+                    self._person_images.move_to_end(identifier)
+            while len(self._person_images) > PERSON_IMAGES_HELD:
+                self._person_images.popitem(last=False)
 
     def _described(
         self, user_id: int, kind: str, identifier: MetadataIdentifier
@@ -663,3 +974,34 @@ class RequestBrowser:
     def _unavailable(self, doing: str, error: Exception) -> SourceUnavailable:
         logger.info("%s failed: %s: %s", doing, type(error).__name__, strip_urls(str(error)))
         return SourceUnavailable()
+
+
+def _filter_http_links(links: Iterable[MetadataExternalLink]) -> tuple[MetadataExternalLink, ...]:
+    kept: list[MetadataExternalLink] = []
+    seen: set[str] = set()
+    for link in links:
+        if link.kind in seen:
+            continue
+        parsed = urlsplit(link.url)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            continue
+        seen.add(link.kind)
+        kept.append(link)
+    return tuple(kept)
+
+
+def _safe_external_links(
+    links: Iterable[MetadataExternalLink], metadata: MetadataResult
+) -> tuple[MetadataExternalLink, ...]:
+    merged: list[MetadataExternalLink] = list(_filter_http_links(links))
+    seen = {link.kind for link in merged}
+    if "imdb" not in seen:
+        imdb = next((item.value for item in metadata.identifiers if item.namespace == "imdb"), "")
+        if imdb and _IMDB_TITLE_ID.fullmatch(imdb):
+            merged.append(MetadataExternalLink("imdb", f"https://www.imdb.com/title/{imdb}/"))
+            seen.add("imdb")
+    if "website" not in seen and metadata.website:
+        parsed = urlsplit(metadata.website)
+        if parsed.scheme.lower() in {"http", "https"} and parsed.netloc:
+            merged.append(MetadataExternalLink("website", metadata.website))
+    return tuple(merged)

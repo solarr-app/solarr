@@ -397,10 +397,16 @@ def test_only_the_compatibility_package_speaks_upstream_vocabulary() -> None:
     # database against a fresh one, so a migration that misspelled the resource
     # would back nothing up and fail loudly there.
     migrations = APPLICATION_ROOT / "storage" / "migrations"
+    # Built-in metadata adapters speak external provider API schemas (such as
+    # TheTVDB v4's `seriesId`), not Sonarr/Radarr compat schemas. They stay
+    # isolated from core via `test_builtin_adapters_do_not_import_application_modules`.
+    builtins = APPLICATION_ROOT / "builtins"
     outside = {
         _relative(path): sorted(literal for literal in literals if literal in path.read_text())
         for path in _application_sources()
-        if not path.is_relative_to(compat) and not path.is_relative_to(migrations)
+        if not path.is_relative_to(compat)
+        and not path.is_relative_to(migrations)
+        and not path.is_relative_to(builtins)
     }
     # Negative control: a literal nothing says any more would make this gate
     # pass by vacuity, so every one of them must still live inside compat/.

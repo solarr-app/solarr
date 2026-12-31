@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from threading import Event, Lock
@@ -21,12 +21,17 @@ from solarr_plugin_api import (
     MetadataCandidate,
     MetadataDiscoveryPage,
     MetadataDiscoveryQuery,
+    MetadataExploreQuery,
     MetadataKind,
     MetadataLookup,
+    MetadataPerson,
+    MetadataPersonLookup,
     MetadataProvider,
     MetadataQuery,
     MetadataResult,
+    MetadataTitleExplore,
     MetadataUpdates,
+    PluginManifest,
 )
 
 __all__ = [
@@ -212,6 +217,140 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
             raise failure
         return None
 
+    def _explore_provider(
+        self, key: str, request: MetadataExploreQuery
+    ) -> MetadataTitleExplore | None:
+        try:
+            return cast(MetadataTitleExplore | None, self._call(key, "explore_title", (request,)))
+        except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
+            raise ActivationError(self._failure(key, "explore_title", error)) from None
+
+    def explore_title(
+        self, request: MetadataExploreQuery, *, answers: AnswerCache | None = None
+    ) -> MetadataTitleExplore | None:
+        """Fetch on-demand exploration detail, preferring ``recommendations:<kind>`` providers.
+
+        Falls back across remaining ``explore:<kind>`` providers when a higher-tier
+        provider returns ``None`` or fails. Raises ``ActivationError`` only when
+        every tried provider failed and none answered.
+        """
+
+        keys = self.capable_keys(frozenset({f"explore:{request.kind.value}"}))
+        if not keys:
+            return None
+        preferred = set(self.capable_keys(frozenset({f"recommendations:{request.kind.value}"})))
+        ordered = (
+            *[key for key in keys if key in preferred],
+            *[key for key in keys if key not in preferred],
+        )
+        failure: ActivationError | None = None
+        for key in ordered:
+            try:
+                result = self._remembered(
+                    key, "explore_title", request, self._explore_provider, answers
+                )
+            except ActivationError as error:
+                logger.warning("%s", error)
+                failure = failure or error
+                continue
+            if result is not None:
+                return result
+        if failure is not None:
+            raise failure
+        return None
+
+    def has_person_source(self, namespace: str, allowed_kinds: Collection[str]) -> bool:
+        """Whether an enabled provider serves ``person:<namespace>`` for any allowed kind."""
+
+        if not allowed_kinds:
+            return False
+        return self._has_enabled_person_source(namespace, allowed_kinds, unknown=False)
+
+    def _person_keys(self, namespace: str, allowed_kinds: Collection[str]) -> tuple[str, ...]:
+        if not allowed_kinds:
+            return ()
+        instances = {item.key: item for item in self._store.list()}
+        result: list[str] = []
+        for key in self.capable_keys(frozenset({f"person:{namespace}"})):
+            instance = instances.get(key)
+            if instance is None:
+                continue
+            try:
+                manifest = self._registry.manifest(instance.plugin_id)
+            except LookupError:
+                continue
+            if _manifest_covers_any_kind(manifest, allowed_kinds):
+                result.append(key)
+        return tuple(result)
+
+    def _has_enabled_person_source(
+        self, namespace: str, allowed_kinds: Collection[str], *, unknown: bool
+    ) -> bool:
+        if not allowed_kinds:
+            return False
+        required = f"person:{namespace}"
+        for instance in self._store.list():
+            if not instance.enabled:
+                continue
+            try:
+                manifest = self._registry.manifest(instance.plugin_id)
+            except LookupError:
+                if unknown:
+                    return True
+                continue
+            if required in manifest.capabilities and _manifest_covers_any_kind(
+                manifest, allowed_kinds
+            ):
+                return True
+        return False
+
+    def _person_provider(self, key: str, request: MetadataPersonLookup) -> MetadataPerson | None:
+        try:
+            return cast(MetadataPerson | None, self._call(key, "lookup_person", (request,)))
+        except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
+            raise ActivationError(self._failure(key, "lookup_person", error)) from None
+
+    def lookup_person(
+        self,
+        request: MetadataPersonLookup,
+        *,
+        allowed_kinds: Collection[str],
+        answers: AnswerCache | None = None,
+    ) -> MetadataPerson | None:
+        """Resolve a person through ``person:<namespace>`` providers covering ``allowed_kinds``.
+
+        Raises ``UnservedNamespace`` when no enabled provider serves this namespace
+        for any allowed kind, ``LookupError`` when one is enabled but not running,
+        and ``ActivationError`` when all tried providers fail.
+        """
+
+        namespace = request.identifier.namespace
+        if not allowed_kinds:
+            raise UnservedNamespace(f"no allowed media kinds for person/{namespace} lookup")
+        keys = self._person_keys(namespace, allowed_kinds)
+        if not keys:
+            absent = (
+                LookupError
+                if self._has_enabled_person_source(namespace, allowed_kinds, unknown=True)
+                else UnservedNamespace
+            )
+            raise absent(f"no enabled metadata provider serves person/{namespace} lookup")
+        failure: ActivationError | None = None
+        for key in keys:
+            try:
+                result = self._remembered(
+                    key, "lookup_person", request, self._person_provider, answers
+                )
+            except ActivationError as error:
+                logger.warning("%s", error)
+                failure = failure or error
+                continue
+            if result is not None:
+                return result
+        if failure is not None:
+            raise failure
+        return None
+
     def discover(
         self, request: MetadataQuery, *, answers: AnswerCache | None = None
     ) -> tuple[MetadataCandidate, ...]:
@@ -351,6 +490,13 @@ class MetadataProviderService(PluginInstanceService[MetadataProvider]):
             should_hold=lambda: self.configuration_generation == generation,
             is_present=is_present,
         )
+
+
+def _manifest_covers_any_kind(manifest: PluginManifest, allowed_kinds: Collection[str]) -> bool:
+    for kind in allowed_kinds:
+        if manifest.capabilities & {kind, f"explore:{kind}", f"browse:{kind}"}:
+            return True
+    return False
 
 
 def _clone_error(error: BaseException) -> BaseException:

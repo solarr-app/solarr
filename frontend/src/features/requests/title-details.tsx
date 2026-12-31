@@ -4,8 +4,9 @@ import type { RequestableTitle } from '../../api/reads'
 import type { MessageKey } from '../../i18n/catalog'
 import { useI18n } from '../../i18n/i18n-context'
 import { localIsoDate } from '../../routing/search'
+import type { TitleOrigin } from '../../routing/state'
 import { Badge, Panel } from '../../ui'
-import { runtimeLabel } from './request-cells'
+import { RequestPersonLink, runtimeLabel } from './request-cells'
 
 /** When a title comes out in each way it does, as far as the source knows. */
 export function ReleaseDates({ title }: Readonly<{ title: RequestableTitle }>) {
@@ -55,16 +56,52 @@ export function hasEdition(title: RequestableTitle): boolean {
 }
 
 /** What tells this recording apart: who reads it, whether it is cut, how long it runs. */
-export function EditionDetails({ title }: Readonly<{ title: RequestableTitle }>) {
+export function EditionDetails({
+  narratorLinks,
+  title,
+}: Readonly<{
+  narratorLinks?: ReadonlyMap<string, Readonly<{ namespace: string; value: string }>> | undefined
+  title: RequestableTitle
+}>) {
   const { formatList, t } = useI18n()
   if (!hasEdition(title)) return null
   const { abridged, collectionPosition: position, collectionTitle, narrators, publisher } = title
+  const origin: TitleOrigin = {
+    kind: title.kind,
+    namespace: title.namespace,
+    title: title.title,
+    value: title.value,
+  }
   const series =
     collectionTitle === null || position === null
       ? collectionTitle
       : t('requests.edition.position', { position, title: collectionTitle })
+  const narratorNode: ReactNode =
+    narrators.length === 0
+      ? null
+      : narratorLinks === undefined || narratorLinks.size === 0
+        ? formatList(narrators)
+        : narrators.map((name, index) => {
+            const person = narratorLinks.get(name)
+            return (
+              <span key={`${name}:${index}`}>
+                {index > 0 ? ', ' : null}
+                {person === undefined ? (
+                  name
+                ) : (
+                  <RequestPersonLink
+                    className="text-accent underline decoration-border-strong underline-offset-2 hover:decoration-accent"
+                    fromTitle={origin}
+                    person={person}
+                  >
+                    {name}
+                  </RequestPersonLink>
+                )}
+              </span>
+            )
+          })
   const rows: readonly (readonly [MessageKey, ReactNode])[] = [
-    ['requests.edition.narrators', narrators.length === 0 ? null : formatList(narrators)],
+    ['requests.edition.narrators', narratorNode],
     ['requests.edition.series', series],
     ['requests.edition.length', runtimeLabel(t, title.runtimeMinutes)],
     [

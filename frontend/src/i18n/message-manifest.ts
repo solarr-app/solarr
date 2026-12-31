@@ -425,6 +425,7 @@ export const messageDescriptors = {
   'nav.requests': defineMessage({ id: 'nav.requests', message: 'Requests' }),
   'page.requests.title': defineMessage({ id: 'page.requests.title', message: 'Requests' }),
   'page.request.title': defineMessage({ id: 'page.request.title', message: 'Request' }),
+  'page.request.person': defineMessage({ id: 'page.request.person', message: 'Person' }),
   'nav.settings': defineMessage({ id: 'nav.settings', message: 'Settings' }),
   'page.componentStates.actions': defineMessage({
     id: 'page.componentStates.actions',
@@ -8059,6 +8060,113 @@ export const messageDescriptors = {
     message: 'Back to results',
   }),
   'requests.title.by': defineMessage({ id: 'requests.title.by', message: 'By {names}' }),
+  'requests.title.byLabel': defineMessage({ id: 'requests.title.byLabel', message: 'By' }),
+  'requests.backTo': defineMessage({ id: 'requests.backTo', message: 'Back to {name}' }),
+  'requests.strip.previous': defineMessage({
+    id: 'requests.strip.previous',
+    message: 'Previous in {section}',
+  }),
+  'requests.strip.next': defineMessage({
+    id: 'requests.strip.next',
+    message: 'Next in {section}',
+  }),
+  'requests.links.audible': defineMessage({ id: 'requests.links.audible', message: 'Audible' }),
+  'requests.links.imdb': defineMessage({ id: 'requests.links.imdb', message: 'IMDb' }),
+  'requests.links.tmdb': defineMessage({ id: 'requests.links.tmdb', message: 'TMDB' }),
+  'requests.links.tvdb': defineMessage({ id: 'requests.links.tvdb', message: 'TheTVDB' }),
+  'requests.links.tvmaze': defineMessage({ id: 'requests.links.tvmaze', message: 'TVmaze' }),
+  'requests.links.website': defineMessage({
+    id: 'requests.links.website',
+    message: 'Official website',
+  }),
+  'requests.explore.castAndCrew': defineMessage({
+    id: 'requests.explore.castAndCrew',
+    message: 'Cast & crew',
+  }),
+  'requests.explore.castStripLabel': defineMessage({
+    id: 'requests.explore.castStripLabel',
+    message: 'Cast',
+  }),
+  'requests.explore.collectionStripLabel': defineMessage({
+    id: 'requests.explore.collectionStripLabel',
+    message: 'Entries in {title}',
+  }),
+  'requests.explore.moreLikeThis': defineMessage({
+    id: 'requests.explore.moreLikeThis',
+    message: 'More like this',
+  }),
+  'requests.explore.relatedSwitch': defineMessage({
+    id: 'requests.explore.relatedSwitch',
+    message: 'Related titles source',
+  }),
+  'requests.explore.recommended': defineMessage({
+    id: 'requests.explore.recommended',
+    message: 'Recommended',
+  }),
+  'requests.explore.similar': defineMessage({ id: 'requests.explore.similar', message: 'Similar' }),
+  'requests.explore.viewing': defineMessage({ id: 'requests.explore.viewing', message: 'Viewing' }),
+  'requests.explore.failed': defineMessage({
+    id: 'requests.explore.failed',
+    message: 'Could not load extra details',
+  }),
+  'requests.details.title': defineMessage({ id: 'requests.details.title', message: 'Details' }),
+  'requests.details.tagline': defineMessage({ id: 'requests.details.tagline', message: 'Tagline' }),
+  'requests.details.originalTitle': defineMessage({
+    id: 'requests.details.originalTitle',
+    message: 'Original title',
+  }),
+  'requests.details.language': defineMessage({
+    id: 'requests.details.language',
+    message: 'Language',
+  }),
+  'requests.details.country': defineMessage({ id: 'requests.details.country', message: 'Country' }),
+  'requests.details.budget': defineMessage({ id: 'requests.details.budget', message: 'Budget' }),
+  'requests.details.revenue': defineMessage({
+    id: 'requests.details.revenue',
+    message: 'Box office',
+  }),
+  'requests.details.links': defineMessage({ id: 'requests.details.links', message: 'Links' }),
+  'requests.person.pending': defineMessage({
+    id: 'requests.person.pending',
+    message: 'person details',
+  }),
+  'requests.person.born': defineMessage({ id: 'requests.person.born', message: 'Born {date}' }),
+  'requests.person.died': defineMessage({ id: 'requests.person.died', message: 'Died {date}' }),
+  'requests.person.showBio': defineMessage({
+    id: 'requests.person.showBio',
+    message: 'Show full biography',
+  }),
+  'requests.person.hideBio': defineMessage({
+    id: 'requests.person.hideBio',
+    message: 'Show less',
+  }),
+  'requests.person.credits': defineMessage({
+    id: 'requests.person.credits',
+    message: 'Credits ({count})',
+  }),
+  'requests.person.department': defineMessage({
+    id: 'requests.person.department',
+    message: 'Role filter',
+  }),
+  'requests.person.cast': defineMessage({ id: 'requests.person.cast', message: 'Cast' }),
+  'requests.person.crew': defineMessage({ id: 'requests.person.crew', message: 'Crew' }),
+  'requests.person.sort': defineMessage({ id: 'requests.person.sort', message: 'Sort credits' }),
+  'requests.person.sort.popular': defineMessage({
+    id: 'requests.person.sort.popular',
+    message: 'Popular',
+  }),
+  'requests.person.sort.newest': defineMessage({
+    id: 'requests.person.sort.newest',
+    message: 'Newest',
+  }),
+  'requests.person.sort.rating': defineMessage({
+    id: 'requests.person.sort.rating',
+    message: 'Rating',
+  }),
+  'requests.person.noCredits': defineMessage({
+    id: 'requests.person.noCredits',
+    message: 'No matching credits.',
+  }),
   'requests.title.votes': defineMessage({
     id: 'requests.title.votes',
     message: '{count, plural, one {# vote} other {# votes}}',

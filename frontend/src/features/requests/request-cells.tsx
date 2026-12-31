@@ -2,27 +2,69 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { type Translate, useI18n } from '../../i18n/i18n-context'
-import type { RequestsSearch } from '../../routing/state'
+import type { PersonOrigin, RequestsSearch, TitleOrigin } from '../../routing/state'
 
 /** A link to one title's page as a Requester reads it. */
 export function RequestTitleLink({
   children,
   className,
+  current = false,
   from,
+  fromPerson,
+  fromTitle,
   title,
 }: Readonly<{
   children: ReactNode
   className: string
+  /** Marks the currently viewed title inside a collection strip. */
+  current?: boolean | undefined
   /** The search this is a result of. */
   from?: RequestsSearch | undefined
+  /** The person page this title was opened from. */
+  fromPerson?: PersonOrigin | undefined
+  /** The title page this related title was opened from. */
+  fromTitle?: TitleOrigin | undefined
   title: Readonly<{ kind: string; namespace: string; value: string }>
+}>) {
+  const state =
+    from === undefined && fromPerson === undefined && fromTitle === undefined
+      ? undefined
+      : {
+          ...(from === undefined ? {} : { requests: from }),
+          ...(fromPerson === undefined ? {} : { fromPerson }),
+          ...(fromTitle === undefined ? {} : { fromTitle }),
+        }
+  return (
+    <Link
+      aria-current={current ? 'page' : undefined}
+      className={className}
+      params={{ kind: title.kind, namespace: title.namespace, value: title.value }}
+      {...(state === undefined ? {} : { state })}
+      to="/requests/$kind/$namespace/$value"
+    >
+      {children}
+    </Link>
+  )
+}
+
+/** A link to one person's page as a Requester reads it. */
+export function RequestPersonLink({
+  children,
+  className,
+  fromTitle,
+  person,
+}: Readonly<{
+  children: ReactNode
+  className: string
+  fromTitle?: TitleOrigin | undefined
+  person: Readonly<{ namespace: string; value: string }>
 }>) {
   return (
     <Link
       className={className}
-      params={{ kind: title.kind, namespace: title.namespace, value: title.value }}
-      {...(from === undefined ? {} : { state: { requests: from } })}
-      to="/requests/$kind/$namespace/$value"
+      params={{ namespace: person.namespace, value: person.value }}
+      {...(fromTitle === undefined ? {} : { state: { fromTitle } })}
+      to="/requests/people/$namespace/$value"
     >
       {children}
     </Link>

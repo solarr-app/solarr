@@ -2340,6 +2340,11 @@ msgstr "At most {value}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.links.audible"
+msgstr "Audible"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.item.media"
 msgstr "Audio and video"
 
@@ -2490,6 +2495,11 @@ msgstr "Back"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.backTo"
+msgstr "Back to {name}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "shell.requests.backToAdmin"
 msgstr "Back to Admin"
 
@@ -2635,8 +2645,23 @@ msgstr "Book folder in a series"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.person.born"
+msgstr "Born {date}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.details.revenue"
+msgstr "Box office"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "folderBrowser.browse"
 msgstr "Browse…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.details.budget"
+msgstr "Budget"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2647,6 +2672,11 @@ msgstr "Build the document"
 #: src/i18n/message-manifest.ts
 msgid "formats.exporting"
 msgstr "Building…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.title.byLabel"
+msgstr "By"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2722,6 +2752,21 @@ msgstr "Cancellation requested"
 #: src/i18n/message-manifest.ts
 msgid "session.unreachableTitle"
 msgstr "Cannot reach this host"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.explore.castStripLabel"
+msgstr "Cast"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.cast"
+msgstr "Cast"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.explore.castAndCrew"
+msgstr "Cast & crew"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3285,6 +3330,11 @@ msgstr "Could not copy the key. Show it and copy it by hand."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.explore.failed"
+msgstr "Could not load extra details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.remove.failed"
 msgstr "Could not remove request"
 
@@ -3365,6 +3415,11 @@ msgstr "Couldn't check for updates. Last checked {time}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.details.country"
+msgstr "Country"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.tags.create"
 msgstr "Create a tag"
 
@@ -3402,6 +3457,16 @@ msgstr "Creating…"
 #: src/i18n/message-manifest.ts
 msgid "system.credits.title"
 msgstr "Credits"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.credits"
+msgstr "Credits ({count})"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.crew"
+msgstr "Crew"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3655,6 +3720,11 @@ msgstr "Detail"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.details.title"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.item.details.short"
 msgstr "Details"
 
@@ -3722,6 +3792,11 @@ msgstr "Diagnostic log"
 #: src/i18n/message-manifest.ts
 msgid "providers.test.notOk"
 msgstr "Did not reach it"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.died"
+msgstr "Died {date}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4112,6 +4187,11 @@ msgstr "Enter whole numbers, or leave a field empty"
 #: src/i18n/message-manifest.ts
 msgid "target.scene.source.manual"
 msgstr "Entered manually"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.explore.collectionStripLabel"
+msgstr "Entries in {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4960,6 +5040,11 @@ msgstr "Image base URL"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.links.imdb"
+msgstr "IMDb"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.field.imdbId"
 msgstr "IMDb id"
 
@@ -5350,6 +5435,11 @@ msgstr "Label and ID"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.details.language"
+msgstr "Language"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.kind.language"
 msgstr "Language"
 
@@ -5552,6 +5642,11 @@ msgstr "Light"
 #: src/i18n/message-manifest.ts
 msgid "users.requests.column.limit"
 msgstr "Limit"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.details.links"
+msgstr "Links"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6045,6 +6140,11 @@ msgstr "More actions for {subject}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.explore.moreLikeThis"
+msgstr "More like this"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.guidance.indexersSharedSource"
 msgstr "More than one of these indexers comes from the same Prowlarr, so check it first."
 
@@ -6305,8 +6405,18 @@ msgstr "New tag"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.person.sort.newest"
+msgstr "Newest"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.spotlight.next"
 msgstr "Next"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.strip.next"
+msgstr "Next in {section}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6482,6 +6592,11 @@ msgstr "No match"
 #: src/i18n/message-manifest.ts
 msgid "formats.test.unmatched"
 msgstr "No match"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.noCredits"
+msgstr "No matching credits."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6975,6 +7090,11 @@ msgstr "Off"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.links.website"
+msgstr "Official website"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.age"
 msgstr "Older than (days)"
 
@@ -7200,6 +7320,11 @@ msgstr "Original language"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.details.originalTitle"
+msgstr "Original title"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.metadata.originalTitle"
 msgstr "Original title"
 
@@ -7360,6 +7485,16 @@ msgstr "Payload format"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "page.request.person"
+msgstr "Person"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.pending"
+msgstr "person details"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.release.physical"
 msgstr "Physical"
 
@@ -7382,6 +7517,11 @@ msgstr "Playing loads the video from youtube-nocookie.com."
 #: src/i18n/message-manifest.ts
 msgid "providers.column.plugin"
 msgstr "Plugin"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.sort.popular"
+msgstr "Popular"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7502,6 +7642,11 @@ msgstr "Preview this title to compare its managed files with the configured name
 #: src/i18n/message-manifest.ts
 msgid "requests.spotlight.previous"
 msgstr "Previous"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.strip.previous"
+msgstr "Previous in {section}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7735,6 +7880,11 @@ msgstr "rating"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.person.sort.rating"
+msgstr "Rating"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.column.rating"
 msgstr "Rating"
 
@@ -7845,6 +7995,11 @@ msgstr "Recently added"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.explore.recommended"
+msgstr "Recommended"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "shell.reconnecting"
 msgstr "Reconnecting"
 
@@ -7907,6 +8062,11 @@ msgstr "Regenerating the API key"
 #: src/i18n/message-manifest.ts
 msgid "system.guidance.hostPlugins"
 msgstr "Reinstall or remove the plugins that failed to load, then restart Solarr."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.explore.relatedSwitch"
+msgstr "Related titles source"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8490,17 +8650,17 @@ msgstr "Requesting {title}…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "shell.requests.tag"
-msgstr "Requests"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "nav.requests"
 msgstr "Requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "page.requests.title"
+msgstr "Requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "shell.requests.tag"
 msgstr "Requests"
 
 #. js-lingui-explicit-id
@@ -8702,6 +8862,11 @@ msgstr "Role"
 #: src/i18n/message-manifest.ts
 msgid "users.role"
 msgstr "Role"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.department"
+msgstr "Role filter"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9685,6 +9850,11 @@ msgstr "Show fewer"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.person.showBio"
+msgstr "Show full biography"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.mine.full"
 msgstr "Show full list"
 
@@ -9697,6 +9867,11 @@ msgstr "Show full message"
 #: src/i18n/message-manifest.ts
 msgid "apiKey.show"
 msgstr "Show key"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.hideBio"
+msgstr "Show less"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9747,6 +9922,11 @@ msgstr "Signed in as {username}"
 #: src/i18n/message-manifest.ts
 msgid "login.submitting"
 msgstr "Signing in…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.explore.similar"
+msgstr "Similar"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9952,6 +10132,11 @@ msgstr "Sonarr and Radarr number their sources differently, so a source conditio
 #: src/i18n/message-manifest.ts
 msgid "cleanup.filter.sort"
 msgstr "Sort by"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.person.sort"
+msgstr "Sort credits"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10327,6 +10512,11 @@ msgstr "Table options"
 #: src/i18n/message-manifest.ts
 msgid "providers.tags.title"
 msgstr "Tag scope"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.details.tagline"
+msgstr "Tagline"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -11410,6 +11600,11 @@ msgstr "These titles will change"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.links.tvdb"
+msgstr "TheTVDB"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.scene.rowSource.thexem"
 msgstr "TheXEM"
 
@@ -11745,6 +11940,11 @@ msgstr "Titles with any of these tags"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.links.tmdb"
+msgstr "TMDB"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "parse.field.tmdbId"
 msgstr "TMDB id"
 
@@ -11862,6 +12062,11 @@ msgstr "TV"
 #: src/i18n/message-manifest.ts
 msgid "system.credits.tvmaze"
 msgstr "TV information provided by TVmaze, licensed under CC BY-SA."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.links.tvmaze"
+msgstr "TVmaze"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -12212,6 +12417,11 @@ msgstr "View details"
 #: src/i18n/message-manifest.ts
 msgid "role.viewer"
 msgstr "Viewer"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.explore.viewing"
+msgstr "Viewing"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

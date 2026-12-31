@@ -53,6 +53,7 @@ import { Route as SystemParseRouteImport } from './routes/system.parse'
 import { Route as SystemStatusRouteImport } from './routes/system.status'
 import { Route as LibraryOwnerKeyRouteImport } from './routes/library.$owner.$key'
 import { Route as RequestsKindNamespaceValueRouteImport } from './routes/requests.$kind.$namespace.$value'
+import { Route as RequestsPeopleNamespaceValueRouteImport } from './routes/requests.people.$namespace.$value'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -316,6 +317,16 @@ const RequestsKindNamespaceValueRoute =
       (d) => d.Route,
     ),
   )
+const RequestsPeopleNamespaceValueRoute =
+  RequestsPeopleNamespaceValueRouteImport.update({
+    id: '/requests/people/$namespace/$value',
+    path: '/requests/people/$namespace/$value',
+    getParentRoute: () => rootRouteImport,
+  } as any).lazy(() =>
+    import('./routes/requests.people.$namespace.$value.lazy').then(
+      (d) => d.Route,
+    ),
+  )
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -361,6 +372,7 @@ export interface FileRoutesByFullPath {
   '/system/': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
   '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
+  '/requests/people/$namespace/$value': typeof RequestsPeopleNamespaceValueRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -403,6 +415,7 @@ export interface FileRoutesByTo {
   '/system': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
   '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
+  '/requests/people/$namespace/$value': typeof RequestsPeopleNamespaceValueRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -450,6 +463,7 @@ export interface FileRoutesById {
   '/system/': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
   '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
+  '/requests/people/$namespace/$value': typeof RequestsPeopleNamespaceValueRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -497,6 +511,7 @@ export interface FileRouteTypes {
     | '/system/'
     | '/library/$owner/$key'
     | '/requests/$kind/$namespace/$value'
+    | '/requests/people/$namespace/$value'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -539,6 +554,7 @@ export interface FileRouteTypes {
     | '/system'
     | '/library/$owner/$key'
     | '/requests/$kind/$namespace/$value'
+    | '/requests/people/$namespace/$value'
   id:
     | '__root__'
     | '/'
@@ -585,6 +601,7 @@ export interface FileRouteTypes {
     | '/system/'
     | '/library/$owner/$key'
     | '/requests/$kind/$namespace/$value'
+    | '/requests/people/$namespace/$value'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -603,6 +620,7 @@ export interface RootRouteChildren {
   WantedRoute: typeof WantedRoute
   RequestsIndexRoute: typeof RequestsIndexRoute
   RequestsKindNamespaceValueRoute: typeof RequestsKindNamespaceValueRoute
+  RequestsPeopleNamespaceValueRoute: typeof RequestsPeopleNamespaceValueRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -915,6 +933,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RequestsKindNamespaceValueRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/requests/people/$namespace/$value': {
+      id: '/requests/people/$namespace/$value'
+      path: '/requests/people/$namespace/$value'
+      fullPath: '/requests/people/$namespace/$value'
+      preLoaderRoute: typeof RequestsPeopleNamespaceValueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1030,6 +1055,7 @@ const rootRouteChildren: RootRouteChildren = {
   WantedRoute: WantedRoute,
   RequestsIndexRoute: RequestsIndexRoute,
   RequestsKindNamespaceValueRoute: RequestsKindNamespaceValueRoute,
+  RequestsPeopleNamespaceValueRoute: RequestsPeopleNamespaceValueRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
