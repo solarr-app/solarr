@@ -330,14 +330,23 @@ export function requests(page, outDirectory) {
     await page.reload()
     await searched('a reload')
 
-    // To another media type by keyboard: the arrows move within the switch,
-    // which a phone keeps in its filters.
+    // Select multiple media types (Movies + TV) by keyboard, then narrow to TV;
+    // a phone keeps the filter chips inside its Filters sheet.
     if (phone) await press(main.getByRole('button', { name: /^Filters/ }))
-    await press(page.getByRole('radio', { name: 'All', exact: true }), 'ArrowRight')
+    await press(page.getByRole('checkbox', { name: 'Movies', exact: true }), 'Space')
     await page.waitForURL((url) => url.searchParams.get('kind') === 'movie')
-    await press(page.getByRole('radio', { name: 'Movies', exact: true }), 'ArrowRight')
-    await page.waitForURL((url) => url.searchParams.get('kind') === 'series' && url.searchParams.get('query') === 'harbour')
-    if (!await page.getByRole('radio', { name: 'TV', exact: true }).isChecked()) fail('the arrow did not reach TV')
+    await press(page.getByRole('checkbox', { name: 'TV', exact: true }), 'Space')
+    await page.waitForURL(
+      (url) => url.searchParams.get('kind') === 'movie,series' && url.searchParams.get('query') === 'harbour',
+    )
+    if (!await page.getByRole('checkbox', { name: 'Movies', exact: true }).isChecked()) fail('Movies was not checked')
+    if (!await page.getByRole('checkbox', { name: 'TV', exact: true }).isChecked()) fail('TV was not checked')
+    await shot('multi-kind')
+    await press(page.getByRole('checkbox', { name: 'Movies', exact: true }), 'Space')
+    await page.waitForURL(
+      (url) => url.searchParams.get('kind') === 'series' && url.searchParams.get('query') === 'harbour',
+    )
+    if (!await page.getByRole('checkbox', { name: 'TV', exact: true }).isChecked()) fail('TV did not stay checked')
     if (phone) {
       await shot('filters')
       await press(page.getByRole('button', { name: 'Done', exact: true }))
