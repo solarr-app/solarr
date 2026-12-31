@@ -599,6 +599,14 @@ Keep these structural rules consistent across every feature surface:
   A form's actions start at its leading edge, the one that saves first, in a dialog and
   on a page alike. A confirmation that asks one question keeps its two at the end.
 - Loading: retain route chrome, section identity, and announced pending state.
+- Dialogs (`ModalDialog`, `ConfirmAction`) rise from the foot of the screen on a phone, as
+  sheets do, and are centred from 40rem up. `BottomSheet` is for narrow screens only; wider
+  ones show its content in the page or a side panel. Both are placed in the visible part of
+  the screen, by React Aria's `--visual-viewport-height` (`visibleAreaClass`), never by `dvh`
+  or the screen's own bottom edge, which a phone's toolbar and keyboard can cover.
+  By touch, both are pulled down to close from anywhere that is not scrolled down, under a
+  handle (`SheetHandle`); pushed back before letting go, they stay. A pull is a dismissal:
+  it never confirms.
   One loading language (UX walkthrough finding R12):
   a page read draws a skeleton of the content it waits for (`ReadState`
   `pending="rows" | "posters" | "header"`, or `PendingSkeleton`); work with no
