@@ -236,6 +236,13 @@ export function usePageViews(): PageViews {
   return useInterfacePreferences()?.pages ?? noPageViews
 }
 
+function sameRememberedValue(left: unknown, right: unknown): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => item === right[index])
+  }
+  return left === right
+}
+
 /**
  * Save what the reader just changed on a page.
  *
@@ -263,7 +270,7 @@ export function useRememberPage<Page extends RememberedPage>(
     const values: Readonly<Record<string, unknown>> = view
     const changed = Object.fromEntries(
       Object.entries(values).filter(
-        ([key, value]) => touched.includes(key) && saved[key] !== value,
+        ([key, value]) => touched.includes(key) && !sameRememberedValue(saved[key], value),
       ),
     ) as Partial<PageViews[Page]>
     const layoutChanged = layout !== undefined && layout !== preferences.libraryLayout

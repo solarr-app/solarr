@@ -4765,6 +4765,7 @@ export type PageViewsModel = {
     history?: HistoryPageViewModel | null;
     library?: LibraryPageViewModel | null;
     queue?: QueuePageViewModel | null;
+    requests?: RequestsPageViewModel | null;
     wanted?: WantedPageViewModel | null;
 };
 
@@ -6261,6 +6262,16 @@ export type RequestsEnabledResponse = {
      * Enabled
      */
     enabled: boolean;
+};
+
+/**
+ * RequestsPageViewModel
+ */
+export type RequestsPageViewModel = {
+    /**
+     * Kinds
+     */
+    kinds?: Array<string> | null;
 };
 
 /**
@@ -14237,7 +14248,7 @@ export type DiscoverRequestableData = {
         /**
          * Kind
          */
-        kind?: string;
+        kind?: Array<string> | null;
         /**
          * Page
          */
@@ -14419,7 +14430,7 @@ export type SearchRequestableData = {
         /**
          * Kind
          */
-        kind: string;
+        kind: Array<string>;
         /**
          * Term
          */

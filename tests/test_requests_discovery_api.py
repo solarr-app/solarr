@@ -360,6 +360,69 @@ def test_discover_reports_unsupported_and_unavailable_kinds_and_search_kind_all(
     assert "secret outage token" not in degraded_resp.text
 
 
+def test_multiple_explicit_kinds_filter_discover_and_search(host: DiscoveryHost) -> None:
+    film = MetadataCandidate(
+        MetadataKind.MOVIE,
+        MetadataIdentifier("tmdb", "101"),
+        "Star Movie",
+        year=2025,
+    )
+    show = MetadataCandidate(
+        MetadataKind.SERIES,
+        MetadataIdentifier("tmdb", "202"),
+        "Star Show",
+        year=2025,
+    )
+    DUAL.tmdb_pages[(MetadataKind.MOVIE, DiscoveryFeed.TRENDING, 1)] = MetadataDiscoveryPage(
+        (film,), has_more=False
+    )
+    DUAL.tmdb_pages[(MetadataKind.SERIES, DiscoveryFeed.TRENDING, 1)] = MetadataDiscoveryPage(
+        (show,), has_more=False
+    )
+    DUAL.tmdb_candidates = [film]
+    DUAL.tvdb_candidates = [show]
+    _, token = host.person()
+
+    discover_resp = host.client.get(
+        "/api/v1/requests/discover?feed=trending&kind=series&kind=movie&page=1",
+        headers=_as(token),
+    )
+    assert discover_resp.status_code == 200, discover_resp.text
+    discover = discover_resp.json()
+    assert [item["kind"] for item in discover["items"]] == ["movie", "series"]
+    # Audiobook was not requested, so it is not listed as unsupported.
+    assert discover["unsupported_kinds"] == []
+    assert discover["unavailable_kinds"] == []
+
+    search_resp = host.client.get(
+        "/api/v1/requests/search?kind=movie&kind=series&term=Star",
+        headers=_as(token),
+    )
+    assert search_resp.status_code == 200, search_resp.text
+    assert [item["kind"] for item in search_resp.json()] == ["movie", "series"]
+
+    # Combining 'all' with a specific kind is invalid.
+    mixed = host.client.get("/api/v1/requests/discover?kind=all&kind=movie", headers=_as(token))
+    assert mixed.status_code == 422, mixed.text
+
+    # Including a disallowed kind refuses the whole request with 404.
+    movie_only = host.runtime.accounts.create(
+        "movieonly",
+        PASSWORD,
+        "requester",
+        requests=[
+            RequestAllowance("movie", True, None),
+            RequestAllowance("series", False, None),
+            RequestAllowance("audiobook", False, None),
+        ],
+    )
+    movie_only_token = host.runtime.accounts.open_session(movie_only.id)
+    disallowed = host.client.get(
+        "/api/v1/requests/discover?kind=movie&kind=series", headers=_as(movie_only_token)
+    )
+    assert disallowed.status_code == 404, disallowed.text
+
+
 def test_unbridgeable_tmdb_series_is_read_only_and_bridge_failure_is_503(
     host: DiscoveryHost,
 ) -> None:

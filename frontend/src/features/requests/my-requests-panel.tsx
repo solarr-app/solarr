@@ -5,9 +5,10 @@ import { requestablePosterUrl } from '../../api/artwork'
 import { myRequestsQuery } from '../../api/queries'
 import type { OwnRequest, RequestStatus } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
-import { useTranslate } from '../../i18n/i18n-context'
+import { useI18n, useTranslate } from '../../i18n/i18n-context'
 import { Button, EmptyState, RadioGroup, TextField } from '../../ui'
 import { ReadState } from '../read-state'
+import { KindFilterChips } from './discovery-controls'
 import { PhoneFilterBar } from './phone-filter-bar'
 import { RequestTitleLink } from './request-cells'
 import { RequestList, type RequestListProps } from './request-list'
@@ -48,16 +49,27 @@ export function FilteredRequests<TRow extends OwnRequest>({
 }: Readonly<
   Omit<RequestListProps<TRow>, 'testId'> & { searchPlaceholder: string; testId: string }
 >) {
-  const t = useTranslate()
+  const { formatList, t } = useI18n()
   const isNarrow = useMediaQuery(narrowDataQuery)
   const [status, setStatus] = useState<RequestStatusFilter>('all')
-  const [kind, setKind] = useState('all')
+  const [selectedKinds, setSelectedKinds] = useState<readonly string[]>([])
   const [query, setQuery] = useState('')
 
   const kinds = [...new Set(rows.map((row) => row.kind))].sort((a, b) => kindRank(a) - kindRank(b))
+  const activeKinds = kinds.filter((entry) => selectedKinds.includes(entry))
+  const isAllKinds = activeKinds.length === 0 || activeKinds.length === kinds.length
+  const toggleKind = (kind: string, checked: boolean) => {
+    if (isAllKinds) {
+      const next = checked ? [kind] : kinds.filter((entry) => entry !== kind)
+      setSelectedKinds(next.length === kinds.length ? [] : next)
+      return
+    }
+    const next = checked ? [...activeKinds, kind] : activeKinds.filter((entry) => entry !== kind)
+    setSelectedKinds(next.length === 0 || next.length === kinds.length ? [] : next)
+  }
   const term = query.trim().toLowerCase()
   const matches = (row: TRow) =>
-    (kind === 'all' || row.kind === kind) &&
+    (isAllKinds || activeKinds.includes(row.kind)) &&
     [row.title, row.partLabel, list.personOf?.(row)].some((words) =>
       words?.toLowerCase().includes(term),
     )
@@ -69,7 +81,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
           <Button
             onPress={() => {
               setStatus('all')
-              setKind('all')
+              setSelectedKinds([])
               setQuery('')
             }}
           >
@@ -108,29 +120,27 @@ export function FilteredRequests<TRow extends OwnRequest>({
   )
   const kindFilter =
     kinds.length > 1 ? (
-      <RadioGroup
-        label={t('requests.kind.label')}
+      <KindFilterChips
+        isAll={isAllKinds}
+        kinds={kinds}
         labelHidden={!isNarrow}
-        onChange={setKind}
-        options={[
-          { label: kindChoiceLabel(t, 'all'), value: 'all' },
-          ...kinds.map((entry) => ({ label: requestKindSwitchLabel(t, entry), value: entry })),
-        ]}
-        value={kind}
-        variant={isNarrow ? 'pills' : 'segmented'}
+        onSelectAll={() => setSelectedKinds([])}
+        onToggle={toggleKind}
+        selected={activeKinds}
       />
     ) : undefined
+  const phoneKindLabel =
+    kindFilter === undefined
+      ? undefined
+      : isAllKinds
+        ? kindChoiceLabel(t, 'all')
+        : formatList(activeKinds.map((entry) => requestKindSwitchLabel(t, entry)))
 
   if (isNarrow) {
     return (
       // Not a grid, where the search would stick only within its own row.
       <div className="flex flex-col gap-2">
-        <PhoneFilterBar
-          active={0}
-          kind={kindFilter === undefined ? undefined : kindChoiceLabel(t, kind)}
-          search={search}
-          testId="requests-bar"
-        >
+        <PhoneFilterBar active={0} kind={phoneKindLabel} search={search} testId="requests-bar">
           {kindFilter}
         </PhoneFilterBar>
         <SwipePager

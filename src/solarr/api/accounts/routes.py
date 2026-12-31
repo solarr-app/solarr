@@ -36,6 +36,7 @@ from solarr.accounts.preferences import (
     PageViews,
     PosterSize,
     QueuePageView,
+    RequestsPageView,
     WantedPageView,
 )
 from solarr.accounts.service import (
@@ -62,6 +63,7 @@ from solarr.api.accounts.models import (
     PageViewsModel,
     QueuePageViewModel,
     RemovedUserResponse,
+    RequestsPageViewModel,
     SessionResponse,
     ShellPreferencesModel,
     UserResponse,
@@ -153,6 +155,13 @@ def _page_views(model: PageViewsModel | None) -> PageViews:
                 kind: AddChoices(**choices.model_dump())
                 for kind, choices in ((pages.add or AddPageViewModel()).kinds or {}).items()
             }
+        ),
+        requests=RequestsPageView(
+            kinds=(
+                None
+                if (req_kinds := (pages.requests or RequestsPageViewModel()).kinds) is None
+                else tuple(req_kinds)
+            )
         ),
     )
 

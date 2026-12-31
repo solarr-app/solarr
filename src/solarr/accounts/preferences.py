@@ -270,6 +270,8 @@ class AddChoices:
 
 #: Media kinds one account's Add page remembers; the host has two today.
 MAX_ADD_KINDS = 16
+#: Media kinds one account's Requests page filter remembers.
+MAX_REQUEST_KINDS = 16
 #: A folder's path or a profile's key, which no host word holds.
 MAX_CHOICE_LENGTH = 1024
 
@@ -277,6 +279,11 @@ MAX_CHOICE_LENGTH = 1024
 @dataclass(frozen=True, slots=True)
 class AddPageView:
     kinds: Mapping[HostWord, AddChoices] = dataclass_field(default_factory=dict[str, AddChoices])
+
+
+@dataclass(frozen=True, slots=True)
+class RequestsPageView:
+    kinds: tuple[HostWord, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,6 +298,7 @@ class PageViews:
     wanted: WantedPageView = WantedPageView()
     cleanup: CleanupPageView = CleanupPageView()
     add: AddPageView = AddPageView()
+    requests: RequestsPageView = RequestsPageView()
 
 
 @dataclass(frozen=True, slots=True)
@@ -451,6 +459,19 @@ def _choice(value: object) -> str | None:
     return value if isinstance(value, str) and 0 < len(value) <= MAX_CHOICE_LENGTH else None
 
 
+def _requests_view(stored: object) -> RequestsPageView:
+    raw = _field(stored, "kinds")
+    if not isinstance(raw, list):
+        return RequestsPageView()
+    seen: list[HostWord] = []
+    for entry in cast("list[object]", raw):
+        if isinstance(entry, str) and _HOST_WORD.match(entry) and entry not in seen:
+            seen.append(entry)
+            if len(seen) == MAX_REQUEST_KINDS:
+                break
+    return RequestsPageView(kinds=tuple(seen) if seen else None)
+
+
 def _pages(stored: object) -> PageViews:
     return PageViews(
         library=_page_view(LibraryPageView, _field(stored, "library")),
@@ -461,6 +482,7 @@ def _pages(stored: object) -> PageViews:
         wanted=_page_view(WantedPageView, _field(stored, "wanted")),
         cleanup=_page_view(CleanupPageView, _field(stored, "cleanup")),
         add=_add_view(_field(stored, "add")),
+        requests=_requests_view(_field(stored, "requests")),
     )
 
 

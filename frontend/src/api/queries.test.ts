@@ -571,4 +571,13 @@ test('remembered pages read from the host and patch back under its own keys', ()
   expect(toPageViewsPatch('history', { event: 'imported' })).toEqual({
     history: { event: 'imported' },
   })
+  expect(toPageViews({ requests: { kinds: ['movie', 'series'] } }).requests).toEqual({
+    kinds: ['movie', 'series'],
+  })
+  expect(toPageViewsPatch('requests', { kinds: ['movie', 'series'] })).toEqual({
+    requests: { kinds: ['movie', 'series'] },
+  })
+  expect(toPageViewsPatch('requests', { kinds: null })).toEqual({
+    requests: { kinds: null },
+  })
 })

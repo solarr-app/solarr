@@ -228,8 +228,10 @@ class RequestBrowser:
         self._posters: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
         self._backdrops: OrderedDict[tuple[str, MetadataIdentifier], str] = OrderedDict()
 
-    def browse(self, user_id: int, kind: str, feed: DiscoveryFeed, page: int = 1) -> BrowsedFeed:
-        """Browse one page of a discovery feed across allowed kinds (or ``"all"``).
+    def browse(
+        self, user_id: int, kind: str | Sequence[str], feed: DiscoveryFeed, page: int = 1
+    ) -> BrowsedFeed:
+        """Browse one page of a discovery feed across one, several, or ``"all"`` kinds.
 
         Kinds whose providers do not support browsing land in
         ``unsupported_kinds``; kinds whose browse call fails land in
@@ -267,11 +269,11 @@ class RequestBrowser:
         items = self._annotate(user_id, offered, held, by_kind)
         return BrowsedFeed(items, has_more, tuple(unsupported), tuple(unavailable))
 
-    def search(self, user_id: int, kind: str, term: str) -> tuple[FoundTitle, ...]:
+    def search(self, user_id: int, kind: str | Sequence[str], term: str) -> tuple[FoundTitle, ...]:
         """What the sources list for a term, each title from one of them.
 
-        Accepts ``kind="all"`` across allowed and set-up kinds. Raises
-        ``LookupError`` for a media type the person may not request,
+        Accepts one kind, several kinds, or ``"all"`` allowed and set-up kinds.
+        Raises ``LookupError`` for a media type the person may not request,
         ``ValueError`` for a blank term and :class:`SourceUnavailable`.
         """
 
@@ -281,6 +283,7 @@ class RequestBrowser:
         by_kind = {descriptor.metadata_kind.value: descriptor for descriptor in descriptors}
         per_kind: list[tuple[MetadataCandidate, ...]] = []
         first_error: SourceUnavailable | None = None
+        multi = len(descriptors) > 1
         for descriptor in descriptors:
             name = descriptor.metadata_kind.value
             query = MetadataQuery(descriptor.metadata_kind, cleaned, limit=DEFAULT_SEARCH_RESULTS)
@@ -288,7 +291,7 @@ class RequestBrowser:
                 found = self._providers.discover(query, answers=self._answers)
             except _SOURCE_FAILURES as error:
                 failure = self._unavailable(f"searching for {name} titles", error)
-                if kind != "all":
+                if not multi:
                     raise failure from None
                 first_error = first_error or failure
                 continue
@@ -297,7 +300,7 @@ class RequestBrowser:
             if first_error is not None:
                 raise first_error
             return ()
-        limit = DEFAULT_SEARCH_RESULTS if kind == "all" else None
+        limit = DEFAULT_SEARCH_RESULTS if multi else None
         offered, held = self._dedupe_and_remember(per_kind, limit=limit)
         return self._annotate(user_id, offered, held, by_kind)
 
@@ -611,8 +614,15 @@ class RequestBrowser:
         with self._guard:
             return cache.get((kind, identifier))
 
-    def _target_kinds(self, user_id: int, kind: str) -> tuple[MediaTypeDescriptor, ...]:
-        if kind == "all":
+    def _target_kinds(
+        self, user_id: int, kind: str | Sequence[str]
+    ) -> tuple[MediaTypeDescriptor, ...]:
+        requested = (kind,) if isinstance(kind, str) else tuple(dict.fromkeys(kind))
+        if not requested:
+            raise ValueError("at least one media kind is required")
+        if "all" in requested:
+            if len(requested) > 1:
+                raise ValueError("cannot combine 'all' with specific media kinds")
             descriptors = tuple(
                 self._media_type(name)
                 for name in self._discovery.kinds
@@ -622,10 +632,24 @@ class RequestBrowser:
             if not descriptors:
                 raise LookupError(_NOT_FOUND)
             return descriptors
-        descriptor = self._media_type(kind)
-        if not self._may_request(user_id, kind):
+        validated = {}
+        for name in requested:
+            descriptor = self._media_type(name)
+            if not self._may_request(user_id, name):
+                raise LookupError(_NOT_FOUND)
+            validated[name] = descriptor
+        if len(validated) == 1:
+            return (next(iter(validated.values())),)
+        # Keep host discovery order for deterministic interleaving, and only
+        # query kinds that are set up (matching ``all``).
+        ordered = [name for name in self._discovery.kinds if name in validated]
+        ordered.extend(name for name in validated if name not in ordered)
+        descriptors = tuple(
+            validated[name] for name in ordered if self._requests.defaults.get(name) is not None
+        )
+        if not descriptors:
             raise LookupError(_NOT_FOUND)
-        return (descriptor,)
+        return descriptors
 
     def _media_type(self, kind: str) -> MediaTypeDescriptor:
         try:

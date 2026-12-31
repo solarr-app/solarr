@@ -8036,6 +8036,16 @@
               }
             ]
           },
+          "requests": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestsPageViewModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "wanted": {
             "anyOf": [
               {
@@ -10694,6 +10704,30 @@
           "enabled"
         ],
         "title": "RequestsEnabledResponse",
+        "type": "object"
+      },
+      "RequestsPageViewModel": {
+        "additionalProperties": false,
+        "properties": {
+          "kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kinds"
+          }
+        },
+        "title": "RequestsPageViewModel",
         "type": "object"
       },
       "ResolutionResponse": {
@@ -26097,7 +26131,7 @@
     },
     "/api/v1/requests/discover": {
       "get": {
-        "description": "Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).",
+        "description": "Browse one page of a discovery feed across one, several, or ``all`` kinds.",
         "operationId": "discoverRequestable",
         "parameters": [
           {
@@ -26114,10 +26148,22 @@
             "name": "kind",
             "required": false,
             "schema": {
-              "default": "all",
-              "maxLength": 32,
-              "title": "Kind",
-              "type": "string"
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 16,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
             }
           },
           {
@@ -26447,7 +26493,7 @@
     },
     "/api/v1/requests/search": {
       "get": {
-        "description": "Search one allowed kind, or ``all`` allowed, set-up kinds.",
+        "description": "Search one, several, or ``all`` allowed, set-up kinds.",
         "operationId": "searchRequestable",
         "parameters": [
           {
@@ -26455,9 +26501,15 @@
             "name": "kind",
             "required": true,
             "schema": {
-              "maxLength": 32,
+              "items": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 16,
+              "minItems": 1,
               "title": "Kind",
-              "type": "string"
+              "type": "array"
             }
           },
           {

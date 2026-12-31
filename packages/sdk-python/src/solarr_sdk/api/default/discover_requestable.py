@@ -16,7 +16,7 @@ from ...types import UNSET, Response, Unset
 def _get_kwargs(
     *,
     feed: DiscoveryFeed | Unset = UNSET,
-    kind: str | Unset = "all",
+    kind: list[str] | None | Unset = UNSET,
     page: int | Unset = 1,
 ) -> dict[str, Any]:
 
@@ -28,7 +28,15 @@ def _get_kwargs(
 
     params["feed"] = json_feed
 
-    params["kind"] = kind
+    json_kind: list[str] | None | Unset
+    if isinstance(kind, Unset):
+        json_kind = UNSET
+    elif isinstance(kind, list):
+        json_kind = kind
+
+    else:
+        json_kind = kind
+    params["kind"] = json_kind
 
     params["page"] = page
 
@@ -118,16 +126,16 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     feed: DiscoveryFeed | Unset = UNSET,
-    kind: str | Unset = "all",
+    kind: list[str] | None | Unset = UNSET,
     page: int | Unset = 1,
 ) -> Response[DiscoverRequestableResponse | HTTPValidationError | Problem | Problem]:
     """Discover Requestable
 
-     Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).
+     Browse one page of a discovery feed across one, several, or ``all`` kinds.
 
     Args:
         feed (DiscoveryFeed | Unset): Named discovery feeds a metadata provider can browse.
-        kind (str | Unset):  Default: 'all'.
+        kind (list[str] | None | Unset):
         page (int | Unset):  Default: 1.
 
     Raises:
@@ -155,16 +163,16 @@ def sync(
     *,
     client: AuthenticatedClient,
     feed: DiscoveryFeed | Unset = UNSET,
-    kind: str | Unset = "all",
+    kind: list[str] | None | Unset = UNSET,
     page: int | Unset = 1,
 ) -> DiscoverRequestableResponse | HTTPValidationError | Problem | Problem | None:
     """Discover Requestable
 
-     Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).
+     Browse one page of a discovery feed across one, several, or ``all`` kinds.
 
     Args:
         feed (DiscoveryFeed | Unset): Named discovery feeds a metadata provider can browse.
-        kind (str | Unset):  Default: 'all'.
+        kind (list[str] | None | Unset):
         page (int | Unset):  Default: 1.
 
     Raises:
@@ -187,16 +195,16 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     feed: DiscoveryFeed | Unset = UNSET,
-    kind: str | Unset = "all",
+    kind: list[str] | None | Unset = UNSET,
     page: int | Unset = 1,
 ) -> Response[DiscoverRequestableResponse | HTTPValidationError | Problem | Problem]:
     """Discover Requestable
 
-     Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).
+     Browse one page of a discovery feed across one, several, or ``all`` kinds.
 
     Args:
         feed (DiscoveryFeed | Unset): Named discovery feeds a metadata provider can browse.
-        kind (str | Unset):  Default: 'all'.
+        kind (list[str] | None | Unset):
         page (int | Unset):  Default: 1.
 
     Raises:
@@ -222,16 +230,16 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     feed: DiscoveryFeed | Unset = UNSET,
-    kind: str | Unset = "all",
+    kind: list[str] | None | Unset = UNSET,
     page: int | Unset = 1,
 ) -> DiscoverRequestableResponse | HTTPValidationError | Problem | Problem | None:
     """Discover Requestable
 
-     Browse one page of a discovery feed across allowed, set-up kinds (or ``all``).
+     Browse one page of a discovery feed across one, several, or ``all`` kinds.
 
     Args:
         feed (DiscoveryFeed | Unset): Named discovery feeds a metadata provider can browse.
-        kind (str | Unset):  Default: 'all'.
+        kind (list[str] | None | Unset):
         page (int | Unset):  Default: 1.
 
     Raises:

@@ -1,8 +1,8 @@
-import { type RefObject, useState } from 'react'
+import { type RefObject, useId, useState } from 'react'
 
 import type { RemainingRequests } from '../../api/reads'
-import { useTranslate } from '../../i18n/i18n-context'
-import { Button, Checkbox, Fact, FactLine, RadioGroup, TextField } from '../../ui'
+import { useI18n, useTranslate } from '../../i18n/i18n-context'
+import { Button, Checkbox, Fact, FactLine, TextField } from '../../ui'
 import { PhoneFilterBar } from './phone-filter-bar'
 import { kindChoiceLabel, remainingLabel, requestKindSwitchLabel } from './request-status'
 import type { RequestsView } from './use-requests-view'
@@ -64,30 +64,79 @@ export function RequestSearch({
   )
 }
 
-/** Which media type is listed; with one there is nothing to choose. */
+/**
+ * Multi-select media type filter chips (`All` plus each allowed media type).
+ * With fewer than two media types there is nothing to filter.
+ */
+export function KindFilterChips({
+  className,
+  isAll,
+  kinds,
+  labelHidden = false,
+  onSelectAll,
+  onToggle,
+  selected,
+}: Readonly<{
+  className?: string
+  isAll: boolean
+  kinds: readonly string[]
+  labelHidden?: boolean
+  onSelectAll: () => void
+  onToggle: (kind: string, checked: boolean) => void
+  selected: readonly string[]
+}>) {
+  const t = useTranslate()
+  const labelId = useId()
+  if (kinds.length < 2) return null
+  return (
+    <div
+      aria-labelledby={labelId}
+      className={['grid content-start gap-1.5', className ?? ''].join(' ').trimEnd()}
+      role="group"
+    >
+      <span className={labelHidden ? 'sr-only' : 'text-label text-fg-secondary'} id={labelId}>
+        {t('requests.kind.label')}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Checkbox
+          isReadOnly={isAll}
+          isSelected={isAll}
+          label={kindChoiceLabel(t, 'all')}
+          onChange={(checked) => {
+            if (checked) onSelectAll()
+          }}
+          variant="chip"
+        />
+        {kinds.map((kind) => (
+          <Checkbox
+            isSelected={!isAll && selected.includes(kind)}
+            key={kind}
+            label={requestKindSwitchLabel(t, kind)}
+            onChange={(checked) => onToggle(kind, checked)}
+            variant="chip"
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Which media types are listed; with one there is nothing to choose. */
 export function KindSwitch({
   allowed,
   className,
   variant = 'segmented',
   view,
 }: Readonly<DiscoveryControlsProps & { className?: string; variant?: 'segmented' | 'pills' }>) {
-  const t = useTranslate()
-  if (allowed.length < 2) return null
   return (
-    <RadioGroup
+    <KindFilterChips
       {...(className === undefined ? {} : { className })}
-      label={t('requests.kind.label')}
+      isAll={view.isAll}
+      kinds={allowed.map((entry) => entry.kind)}
       labelHidden={variant === 'segmented'}
-      onChange={(kind) => view.show({ kind: kind === 'all' ? undefined : kind })}
-      options={[
-        { label: kindChoiceLabel(t, 'all'), value: 'all' },
-        ...allowed.map((entry) => ({
-          label: requestKindSwitchLabel(t, entry.kind),
-          value: entry.kind,
-        })),
-      ]}
-      value={view.kind}
-      variant={variant}
+      onSelectAll={view.selectAllKinds}
+      onToggle={view.toggleKind}
+      selected={view.kinds}
     />
   )
 }
@@ -109,14 +158,20 @@ export function HideAvailable({
   )
 }
 
-/** What is left this week: of the one media type listed, or of each in short. */
+/** What is left this week: of the one media type listed, or of each selected in short. */
 export function WeeklyQuota({
   allowed,
   className,
-  kind,
-}: Readonly<{ allowed: readonly RemainingRequests[]; className?: string; kind: string }>) {
+  kinds,
+}: Readonly<{
+  allowed: readonly RemainingRequests[]
+  className?: string
+  kinds: readonly string[]
+}>) {
   const t = useTranslate()
-  const listed = allowed.filter((entry) => entry.setUp && (kind === 'all' || entry.kind === kind))
+  const listed = allowed.filter(
+    (entry) => entry.setUp && (kinds.length === 0 || kinds.includes(entry.kind)),
+  )
   const limited = listed.filter((entry) => entry.left !== null && entry.weeklyLimit !== null)
   const [only] = listed
   if (only === undefined) return null
@@ -160,15 +215,28 @@ export function WeeklyQuota({
 /** A phone's search and filters, with the feed tabs stuck right below them. */
 export function DiscoveryBar({
   allowed,
+  canBrowse = true,
   formRef,
   view,
-}: Readonly<DiscoveryControlsProps & { formRef: RefObject<HTMLFormElement | null> }>) {
-  const t = useTranslate()
+}: Readonly<
+  DiscoveryControlsProps & { canBrowse?: boolean; formRef: RefObject<HTMLFormElement | null> }
+>) {
+  const { formatList, t } = useI18n()
+  const kindLabel =
+    allowed.length < 2
+      ? undefined
+      : view.isAll
+        ? kindChoiceLabel(t, 'all')
+        : formatList(view.kinds.map((kind) => requestKindSwitchLabel(t, kind)))
   return (
     <PhoneFilterBar
       active={view.hideAvailable ? 1 : 0}
-      kind={allowed.length < 2 ? undefined : kindChoiceLabel(t, view.kind)}
-      search={<RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />}
+      kind={kindLabel}
+      search={
+        canBrowse ? (
+          <RequestSearch className="min-w-0 flex-1" formRef={formRef} view={view} />
+        ) : null
+      }
       testId="discovery-bar"
     >
       <KindSwitch allowed={allowed} variant="pills" view={view} />
