@@ -90,3 +90,17 @@ seasons, episodes and release dates before asking.
   not requested.
 - **A feed that fails is said so**, by media type, and does not hide the others.
   A source that offers no feeds can still be searched.
+
+## Amendment (2026-12-31): removing requests
+
+Requesters and admins can remove recorded requests (`DELETE /api/v1/requests/{request_id}`).
+
+- **Record-only soft delete.** Removal stamps `cancelled_at` on the request row
+  and hides it from lists, calendar entries and title/Discover badges, while
+  leaving the library title, monitoring, searches and downloads untouched.
+- **Limits are not refunded.** `counted_since` still counts soft-deleted rows,
+  while `ix_requests_title` is narrowed to active rows so a title or season can
+  be requested again later under the usual rules.
+- **Same privacy boundary.** `requests.view` (Admin / API key) may remove any
+  active request; `requests.own` (signed-in Requester) may remove only their
+  own, receiving the same `404` for another user's id as for a nonexistent id.

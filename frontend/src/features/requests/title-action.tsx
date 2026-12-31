@@ -4,6 +4,7 @@ import type { RequestableTitle } from '../../api/reads'
 import { type Translate, useTranslate } from '../../i18n/i18n-context'
 import { Button } from '../../ui'
 import { Dock } from './dock'
+import { RemoveRequestAction } from './remove-request-action'
 import {
   HoldingMark,
   isCompleteHolding,
@@ -19,6 +20,10 @@ export type TitleActionProps = {
   hasBar: boolean
   /** Takes the reader to where seasons are chosen. */
   onChoose: () => void
+  /** Called if removing the active whole-title request fails. */
+  onRemoveError?: ((message: string) => void) | undefined
+  /** Called after the active whole-title request is removed. */
+  onRemoved?: (() => void) | undefined
   request: TitleRequest
   title: RequestableTitle
 }
@@ -28,6 +33,8 @@ export function TitleAction({
   choice,
   hasBar,
   onChoose,
+  onRemoveError,
+  onRemoved,
   request,
   title,
 }: Readonly<TitleActionProps>) {
@@ -43,9 +50,17 @@ export function TitleAction({
   const action = (): ReactNode => {
     if (!isDivided && active !== undefined) {
       return (
-        <Said>
-          <RequestStatusLabel request={active} />
-        </Said>
+        <div className="flex flex-wrap items-center gap-2">
+          <Said>
+            <RequestStatusLabel request={active} />
+          </Said>
+          <RemoveRequestAction
+            onError={onRemoveError}
+            onRemoved={onRemoved}
+            request={active}
+            variant="secondary"
+          />
+        </div>
       )
     }
     if (!isDivided && isCompleteHolding(title.holding)) {

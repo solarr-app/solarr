@@ -1,4 +1,5 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { expectNoAccessibilityViolations } from '../../test/axe'
@@ -140,10 +141,46 @@ test('lists everyone’s requests newest first each opening its title, with art 
   expect(new URL(art.src).pathname).toBe('/api/v1/library/tv/severance/poster')
   expect(rows[2]?.querySelector('img')).toBeNull()
 
-  // Read-only: nothing to press inside the list.
-  expect(within(table).queryAllByRole('button')).toHaveLength(0)
+  // Each row has a Remove button sitting above the stretched link.
+  expect(within(table).getAllByRole('button', { name: /^Remove / })).toHaveLength(3)
 
   await expectNoAccessibilityViolations(container)
+})
+
+test('admin can remove a user request after critical confirmation', async () => {
+  const user = userEvent.setup()
+  let rows = [...sampleRequests]
+  const deleted: string[] = []
+  stubHost({
+    'DELETE /api/v1/requests/102': () => {
+      deleted.push('102')
+      rows = rows.filter((row) => row.id !== 102)
+      return Response.json({ id: 102, removed: true })
+    },
+    'GET /api/v1/requests': () => Response.json(rows),
+  })
+  renderApp(<AllRequestsPage />, {
+    initialPath: '/requests',
+    session: sessionFor('admin', 'ada'),
+  })
+
+  const table = await screen.findByTestId('all-requests-list')
+  await user.click(
+    within(table).getByRole('button', { name: "Remove mia's request for Severance (Season 2)" }),
+  )
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveTextContent("Remove mia's request for Severance (Season 2)?")
+  expect(dialog).toHaveTextContent(
+    'Library monitoring and downloads continue, and their weekly limit is not refunded.',
+  )
+  await user.click(within(dialog).getByRole('button', { name: 'Remove request' }))
+
+  expect(deleted).toEqual(['102'])
+  await waitFor(() =>
+    expect(within(screen.getByTestId('all-requests-list')).getAllByRole('listitem')).toHaveLength(
+      2,
+    ),
+  )
 })
 
 test('a role without requests.view is refused and never fetches requests', async () => {

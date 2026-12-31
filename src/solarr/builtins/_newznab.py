@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from html import unescape
 from urllib.parse import urlencode
 from xml.etree import ElementTree
 
+from solarr_parser import audiobook_parser
 from solarr_plugin_api import (
     SEARCH_KIND_ANIME,
     SEARCH_KIND_AUDIOBOOK,
@@ -33,28 +32,6 @@ _MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 #: The longest configurable timeout: a challenge solver behind the indexer may
 #: take 60 seconds by default before the indexer itself answers.
 _MAX_TIMEOUT = 90.0
-
-_DESCRIPTION_BREAK = re.compile(r"</?(?:p|div|li|br)\b[^<>]*>", re.IGNORECASE)
-_DESCRIPTION_TAG = re.compile(r"<[^<>]*>")
-_LEAD_NARRATOR = re.compile(
-    r"(?:^|[.!?]\s+|\n\s*)(?i:read by|narrated by)\s*:?[^\S\n]*"
-    r"(?P<name>[^,.;\n]{3,80})(?=[,.;\n]|$)"
-)
-
-
-def _description_narrator(description: str) -> str:
-    """Read an explicit lead credit without treating the whole synopsis as evidence."""
-
-    plain = unescape(_DESCRIPTION_TAG.sub("", _DESCRIPTION_BREAK.sub("\n", description[:8192])))
-    for credit in _LEAD_NARRATOR.finditer(plain.strip()):
-        name = credit["name"].strip()
-        words = name.split()
-        if 2 <= len(words) <= 6 and all(
-            word[0].isupper() and word.replace("-", "").replace("'", "").replace("’", "").isalpha()
-            for word in words
-        ):
-            return name
-    return ""
 
 
 class NewznabIndexer:
@@ -341,6 +318,12 @@ class NewznabIndexer:
             leechers = attributes.get("leechers")
             if peers is None and seeders is not None and leechers is not None:
                 peers = seeders + leechers
+            is_audiobook = bool(set(item_categories).intersection(_AUDIOBOOK_DEFAULT) or book_title)
+            described = (
+                audiobook_parser.parse_description(item.findtext("description") or "")
+                if is_audiobook
+                else audiobook_parser.AudiobookDescription()
+            )
             releases.append(
                 Release(
                     title,
@@ -356,9 +339,10 @@ class NewznabIndexer:
                     categories=tuple(item_categories),
                     author=", ".join(filter(None, authors)),
                     book_title=book_title,
-                    lead_narrator=_description_narrator(item.findtext("description") or "")
-                    if set(item_categories).intersection(_AUDIOBOOK_DEFAULT) or book_title
-                    else "",
+                    lead_narrator=described.lead_narrator,
+                    runtime_minutes=described.runtime_minutes,
+                    abridged=described.abridged,
+                    asin=described.asin,
                     # NewznabRssParser.GetLanguages: some indexers use an
                     # element instead of the attribute.
                     languages=tuple(filter(str.strip, languages))

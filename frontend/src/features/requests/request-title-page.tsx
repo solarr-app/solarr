@@ -7,7 +7,7 @@ import type { RemainingRequests, RequestableTitle } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useTranslate } from '../../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../../shell/page-title'
-import { Icon } from '../../ui'
+import { ErrorState, Icon } from '../../ui'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
 import { isNotFound, remainingLabel, titleLoadFailure } from './request-status'
@@ -82,12 +82,19 @@ function TitleDetail({
   remaining,
   title,
 }: Readonly<{ remaining: readonly RemainingRequests[] | undefined; title: RequestableTitle }>) {
+  const t = useTranslate()
   const request = useTitleRequest(title, remaining)
   const choice = useSeasonChoice(title, request)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const hasBar = isNarrow && choice.chosen.length > 0
   useDockRoom(hasBar)
   const [isTrailerOpen, setIsTrailerOpen] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+
+  const handleRemoved = () => {
+    setRemoveError(null)
+    request.clearAnnouncement()
+  }
 
   const outcome = useRef<HTMLDivElement>(null)
   // Asked for from far down a season, a refusal would be said out of sight.
@@ -112,6 +119,8 @@ function TitleDetail({
             choice={choice}
             hasBar={hasBar}
             onChoose={showSeasons}
+            onRemoveError={setRemoveError}
+            onRemoved={handleRemoved}
             request={request}
             title={title}
           />
@@ -122,15 +131,26 @@ function TitleDetail({
       {/* Out of the flow while it has nothing to say, but there to announce it. */}
       <div
         className={
-          request.announcement === null && request.refusal === null ? 'absolute' : 'grid gap-2'
+          request.announcement === null && request.refusal === null && removeError === null
+            ? 'absolute'
+            : 'grid gap-2'
         }
         ref={outcome}
       >
         <TitleRequestOutcome request={request} />
+        {removeError === null ? null : (
+          <ErrorState description={removeError} title={t('requests.remove.failed')} />
+        )}
       </div>
       {title.parts === null || title.parts.length === 0 ? null : (
         <div className="scroll-mt-20" ref={seasons}>
-          <SeasonGuide choice={choice} parts={title.parts} title={title} />
+          <SeasonGuide
+            choice={choice}
+            onRemoveError={setRemoveError}
+            onRemoved={handleRemoved}
+            parts={title.parts}
+            title={title}
+          />
         </div>
       )}
       <ReleaseDates title={title} />

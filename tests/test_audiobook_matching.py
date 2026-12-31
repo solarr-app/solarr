@@ -1106,6 +1106,9 @@ def _offered(
     title: str = "",
     languages: tuple[str, ...] = (),
     lead_narrator: str = "",
+    runtime_minutes: int | None = None,
+    abridged: bool | None = None,
+    asin: str = "",
 ) -> tuple[str | None, str | None]:
     """The mismatch and the refusal of a release its indexer says more about."""
 
@@ -1117,6 +1120,9 @@ def _offered(
         book_title=title,
         languages=languages,
         lead_narrator=lead_narrator,
+        runtime_minutes=runtime_minutes,
+        abridged=abridged,
+        asin=asin,
     )
     claims = ClaimCoordinator((module,)).resolve(
         name, scope=(LibraryTarget("audiobook", key),), offered=release
@@ -1140,6 +1146,83 @@ def test_indexer_lead_narrator_distinguishes_recordings() -> None:
     )
     assert _offered(module, name, lead_narrator="Dylan Reilly Fitzpatrick")[0] == (
         "the indexer credits Dylan Reilly Fitzpatrick as narrator"
+    )
+    # "Full Cast" is a production label, not a person's name.
+    assert _offered(_module(DUNE), name, lead_narrator="Full Cast") == (None, None)
+
+
+def test_indexer_stated_runtime_abridged_and_asin() -> None:
+    long_book = _running(_book("long", asin="B002V1OF70"), 682)
+    short_book = _running(_book("short", asin="B0000547CO"), 213)
+    module = _module(long_book, short_book)
+    name = "Frank Herbert - Dune [M4B]"
+
+    # Runtime from description distinguishes recordings and rejects wrong lengths.
+    assert _offered(module, name, key="long", runtime_minutes=213)[0] == (
+        "the indexer says it runs 3 h 33 min, the book 11 h 22 min"
+    )
+    assert _offered(module, name, key="long", runtime_minutes=680) == (None, None)
+
+    # Abridged state from description contradicts an unabridged recording.
+    assert _offered(_module(long_book), name, key="long", abridged=True)[0] == (
+        "the indexer says it is abridged"
+    )
+    assert _offered(_module(long_book), name, key="long", abridged=False) == (None, None)
+
+    # ASIN from description contradicts another library recording, refuses an unknown ASIN,
+    # and resolves between namesakes.
+    assert _offered(module, name, key="long", asin="B0000547CO")[0] == (
+        "the indexer states the ASIN of another recording"
+    )
+    assert _offered(_module(long_book), name, key="long", asin="B0UNKNOWN1") == (
+        None,
+        "the indexer states another ASIN",
+    )
+    # Even when the release name carries the book's own ASIN, a conflicting indexer ASIN refuses.
+    assert _offered(
+        _module(long_book), "Frank Herbert - Dune [M4B] [B002V1OF70]", key="long", asin="B0UNKNOWN1"
+    ) == (None, "the indexer states another ASIN")
+    assert _offered(module, name, key="long", asin="B002V1OF70") == (None, None)
+
+
+def test_discover_falls_back_to_shorter_title_when_indexer_evidence_contradicts_longer() -> None:
+    adaptation = _running(
+        _book(
+            "adaptation",
+            "George Orwell's 1984",
+            author="George Orwell",
+            narrator="Andrew Garfield",
+            asin="B0CR55267T",
+        ),
+        213,
+    )
+    original = _running(
+        _book(
+            "original",
+            "1984",
+            author="George Orwell",
+            narrator="Simon Prebble",
+            asin="B002V19RO6",
+        ),
+        682,
+    )
+    module = _module(adaptation, original)
+    release = Release(
+        "George Orwell's 1984 [M4B]",
+        "http://feed.invalid/1",
+        protocol="torrent",
+        runtime_minutes=682,
+    )
+    claims = ClaimCoordinator((module,)).resolve(release.title, offered=release)
+    assert [claim.target.key for claim in claims] == ["original"]
+
+
+def test_reader_label_credits_narrator() -> None:
+    module = _module(DUNE)
+
+    assert _refusal(module, "Frank Herbert - Dune (Reader: Scott Brick) [M4B]") is None
+    assert _mismatch(module, "Frank Herbert - Dune (Reader: Simon Vance) [M4B]") == (
+        "it is read by Simon Vance"
     )
 
 
@@ -1446,4 +1529,148 @@ def test_the_books_asin_also_settles_a_number_in_a_stated_title() -> None:
     assert _offered(module, "Frank Herbert - Station Eleven MP3", title="Station 11 CD MP3") == (
         None,
         "the indexer calls it Station 11 CD MP3",
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "George Orwell's 1984 [M4B]",
+        "George Orwell’s 1984 (2024) [M4B]",
+        "George Orwells 1984 [M4B]",
+        "George Orwell - George Orwell's 1984 [M4B]",
+    ],
+)
+def test_a_longer_written_title_rival_refuses_automatic_grab_for_the_shorter_book(
+    name: str,
+) -> None:
+    adaptation = _running(
+        _book(
+            "adaptation",
+            "George Orwell's 1984",
+            author="George Orwell",
+            narrator="Andrew Garfield",
+            asin="B0CR55267T",
+        ),
+        213,
+    )
+    original = _running(
+        _book(
+            "original",
+            "1984",
+            author="George Orwell",
+            narrator="Simon Prebble",
+            asin="B002V19RO6",
+        ),
+        682,
+    )
+    module = _module(adaptation, original)
+
+    assert _mismatch(module, name, "original") is None
+    assert _refusal(module, name, "original") == (
+        "the library has another book whose title fits the name better"
+    )
+    assert _refusal(module, name, "adaptation") is None
+
+
+def test_a_longer_title_rival_yields_to_clear_evidence_for_the_shorter_book() -> None:
+    adaptation = _running(
+        _book(
+            "adaptation",
+            "George Orwell's 1984",
+            author="George Orwell",
+            narrator="Andrew Garfield",
+            asin="B0CR55267T",
+        ),
+        213,
+    )
+    original = _running(
+        _book(
+            "original",
+            "1984",
+            author="George Orwell",
+            narrator="Simon Prebble",
+            asin="B002V19RO6",
+        ),
+        682,
+    )
+    module = _module(adaptation, original)
+
+    assert _refusal(module, "George Orwell - 1984 [M4B]", "original") is None
+    assert _refusal(module, "George Orwell's 1984 B002V19RO6 [M4B]", "original") is None
+    assert _refusal(module, "George Orwell's 1984 [11h 22m] [M4B]", "original") is None
+    assert _refusal(module, "George Orwell's 1984 read by Simon Prebble [M4B]", "original") is None
+
+
+def test_a_production_tagged_longer_title_rival_still_blocks_the_shorter_book() -> None:
+    adaptation = _book(
+        "adaptation",
+        "George Orwell's 1984",
+        author="George Orwell",
+        narrator="Full Cast",
+    )
+    original = _book("original", "1984", author="George Orwell", narrator="Simon Prebble")
+    module = _module(adaptation, original)
+
+    assert _refusal(module, "George Orwell's 1984 [M4B]", "original") == (
+        "the library has another book whose title fits the name better"
+    )
+
+
+def test_a_stated_title_matching_a_longer_rival_respects_release_evidence() -> None:
+    adaptation = _running(
+        _book(
+            "adaptation",
+            "George Orwell's 1984",
+            author="George Orwell",
+            narrator="Andrew Garfield",
+            asin="B0CR55267T",
+        ),
+        213,
+    )
+    original = _running(
+        _book(
+            "original",
+            "1984",
+            author="George Orwell",
+            narrator="Simon Prebble",
+            asin="B002V19RO6",
+        ),
+        682,
+    )
+    module = _module(adaptation, original)
+
+    assert _offered(
+        module,
+        "George Orwell - 1984 [M4B]",
+        key="original",
+        title="George Orwell's 1984",
+    ) == (None, "the indexer calls it George Orwell's 1984")
+    assert _offered(
+        module,
+        "George Orwell - 1984 [11h 22m] [M4B]",
+        key="original",
+        title="George Orwell's 1984",
+    ) == (None, None)
+    assert _offered(
+        module,
+        "George Orwell - 1984 B002V19RO6 [M4B]",
+        key="original",
+        title="George Orwell's 1984",
+    ) == (None, None)
+
+
+def test_a_longer_rival_elsewhere_in_the_name_does_not_refuse_a_standalone_title() -> None:
+    chronicles = _book("chronicles", "Dune Chronicles")
+    dune = _book("dune", "Dune", series="Dune Chronicles")
+    module = _module(chronicles, dune)
+
+    assert _refusal(module, "Frank Herbert - Dune Chronicles - Dune [M4B]", "dune") is None
+
+
+def test_leading_the_rival_remains_a_namesake() -> None:
+    module = _module(_book("dune", "Dune"), _book("the-dune", "The Dune"))
+
+    assert _refusal(module, "Frank Herbert - The Dune [M4B]", "dune") == (
+        "the library has two recordings of this book; the name does not say which"
     )

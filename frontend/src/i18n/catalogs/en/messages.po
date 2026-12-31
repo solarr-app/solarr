@@ -395,6 +395,11 @@ msgstr "{count, plural, one {# season} other {# seasons}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.job.requested.seasons"
+msgstr "{count, plural, one {# season} other {# seasons}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "release.fact.seeders"
 msgstr "{count, plural, one {# seeder} other {# seeders}}"
 
@@ -482,11 +487,6 @@ msgstr "{count, plural, one {Block # release?} other {Block # releases?}}"
 #: src/i18n/message-manifest.ts
 msgid "qualitySizes.leave.question"
 msgstr "{count, plural, one {Leave without saving # change?} other {Leave without saving # changes?}}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.job.searching.seasons"
-msgstr "{count, plural, one {Looking for # season in the background.} other {Looking for # seasons in the background.}}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -1145,11 +1145,6 @@ msgstr "{title} is being searched for"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.job.onHold"
-msgstr "{title} needs attention"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "import.add.done"
 msgstr "{title} was added."
 
@@ -1537,6 +1532,11 @@ msgstr "Actions"
 #: src/i18n/message-manifest.ts
 msgid "users.column.actions"
 msgstr "Actions"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.list.actions"
+msgstr "Actions for {subject}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3275,6 +3275,11 @@ msgstr "Could not copy the key. Show it and copy it by hand."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.remove.failed"
+msgstr "Could not remove request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.remove.failed"
 msgstr "Could not remove the downloads"
 
@@ -3855,11 +3860,6 @@ msgstr "Download failed: {subject}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.job.onHold.detail"
-msgstr "Download is on hold."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "history.detail.acquisition"
 msgstr "Download number"
 
@@ -3902,11 +3902,6 @@ msgstr "Downloading"
 #: src/i18n/message-manifest.ts
 msgid "activity.running.downloading"
 msgstr "Downloading {subject}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.job.downloading"
-msgstr "Downloading {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5520,6 +5515,16 @@ msgstr "Library entry"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.remove.detail.other"
+msgstr "Library monitoring and downloads continue, and their weekly limit is not refunded."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remove.detail.own"
+msgstr "Library monitoring and downloads continue, and your weekly limit is not refunded."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.poster.caption"
 msgstr "Library titles, one card each"
 
@@ -5607,11 +5612,6 @@ msgstr "Log level"
 #: src/i18n/message-manifest.ts
 msgid "page.componentStates.longStrings"
 msgstr "Long strings"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.job.searching.detail"
-msgstr "Looking for releases in the background."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6545,11 +6545,6 @@ msgstr "No release date known yet: only a search you start can grab it. Refresh 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.job.notFoundYet.detail"
-msgstr "No release found yet — Solarr will keep checking."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "queue.noRelease"
 msgstr "No release was chosen"
 
@@ -6732,11 +6727,6 @@ msgstr "Not out yet · {date}"
 #: src/i18n/message-manifest.ts
 msgid "target.pathUnknown"
 msgstr "Not recorded"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.job.notOutYet.detail"
-msgstr "Not released yet — Solarr will look for it automatically."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -7930,11 +7920,6 @@ msgstr "Release dates"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.job.downloading.detail"
-msgstr "Release found and sent to your download client."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "formats.kind.release-group"
 msgstr "Release group"
 
@@ -8095,6 +8080,11 @@ msgstr "Remove"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.remove.label"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.selection.question"
 msgstr "Remove {count, plural, one {# download} other {# downloads}} from the download client and delete the data?"
 
@@ -8137,6 +8127,16 @@ msgstr "Remove {name}? Every profile that scores it stops scoring it."
 #: src/i18n/message-manifest.ts
 msgid "providers.remove.question"
 msgstr "Remove {name}? This host stops using it and forgets its configuration."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remove.trigger.other"
+msgstr "Remove {person}'s request for {subject}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remove.question.other"
+msgstr "Remove {person}'s request for {subject}?"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8225,6 +8225,16 @@ msgstr "Remove limits"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.remove.confirm"
+msgstr "Remove request"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.remove.trigger.own"
+msgstr "Remove request for {subject}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.selection.remove"
 msgstr "Remove selected"
 
@@ -8270,6 +8280,11 @@ msgstr "Remove with data"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.remove.question.own"
+msgstr "Remove your request for {subject}?"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.status.removed"
 msgstr "Removed"
 
@@ -8287,6 +8302,16 @@ msgstr "Removed {username}."
 #: src/i18n/message-manifest.ts
 msgid "history.removed"
 msgstr "Removed from Downloads"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.job.removed"
+msgstr "Removed request for {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.job.removed.part"
+msgstr "Removed request for {title} ({part})"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8435,12 +8460,7 @@ msgstr "Requested"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.job.notOutYet"
-msgstr "Requested {title}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.job.notFoundYet"
+msgid "requests.job.requested"
 msgstr "Requested {title}"
 
 #. js-lingui-explicit-id
@@ -9202,11 +9222,6 @@ msgstr "Searching for {subject}"
 #: src/i18n/message-manifest.ts
 msgid "calendar.search.started"
 msgstr "Searching for {subject}."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.job.searching"
-msgstr "Searching for {title}…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

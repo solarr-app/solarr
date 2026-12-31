@@ -1821,6 +1821,7 @@ COMMANDS = (
         "what requesters asked for, newest first, and what became of it",
         columns=Columns(
             (
+                Column("ID", "id"),
                 Column("BY", "username"),
                 Column("TITLE", "title"),
                 Column("YEAR", "year"),
@@ -1830,6 +1831,13 @@ COMMANDS = (
                 Column("REQUESTED", "requested_at", instant),
             )
         ),
+    ),
+    HttpCommand(
+        ("request", "remove"),
+        "DELETE",
+        "/api/v1/requests/{request_id}",
+        "remove one request from the list; library monitoring and weekly limits stay as they are",
+        (Argument("request_id", "path", "the request, as request list shows it", metavar="ID"),),
     ),
 )
 

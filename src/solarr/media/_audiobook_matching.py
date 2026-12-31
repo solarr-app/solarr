@@ -431,6 +431,9 @@ class BookIndex:
                 found = set(by_asin)
             else:
                 found = {key for key in found if not self._numbered_rival(key, name)}
+                uncontradicted = {key for key in found if self.mismatch(key, name) is None}
+                if any(self.refusal(key, name) is None for key in uncontradicted):
+                    found = uncontradicted
                 longest = max((lengths[key] for key in found), default=0)
                 found = {key for key in found if lengths[key] == longest}
             if len(found) > 1:
@@ -473,14 +476,31 @@ class BookIndex:
         book = indexed.book
         if name.asin in self._asins and name.asin not in book.asins:
             return "it states the ASIN of another recording"
+        stated_asin = normalize_asin(name.stated.asin)
+        if stated_asin in self._asins and stated_asin not in book.asins:
+            return "the indexer states the ASIN of another recording"
         if None not in (name.abridged, book.abridged) and name.abridged != book.abridged:
             return "it is abridged" if name.abridged else "it is unabridged"
+        if (
+            None not in (name.stated.abridged, book.abridged)
+            and name.stated.abridged != book.abridged
+        ):
+            return (
+                "the indexer says it is abridged"
+                if name.stated.abridged
+                else "the indexer says it is unabridged"
+            )
         # "Read by Full Cast" names no narrator to compare.
         readers = [stated for stated in name.narrators if not only_states_a_production(stated)]
         if readers and book.narrators and not self._narrator_shared(indexed, name):
             return f"it is read by {', '.join(readers)}"
         lead = name.stated.lead_narrator
-        if lead and indexed.narrator_words and name_words(lead) not in indexed.narrator_words:
+        if (
+            lead
+            and not only_states_a_production(lead)
+            and indexed.narrator_words
+            and name_words(lead) not in indexed.narrator_words
+        ):
             return f"the indexer credits {lead} as narrator"
         # As above, a recording with no narrator on record is contradicted by none.
         named = self._named_recordings(key, name) if book.narrators else {}
@@ -546,14 +566,18 @@ class BookIndex:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
         others = (*authors, *narrators, *series)
-        alone = [
-            binding
+        standalone_by_binding = {
+            binding: kept
             for binding, spans in titles.items()
-            if any(
-                not any(a <= start and end <= b and b - a > end - start for a, b in others)
-                for start, end in spans
+            if (
+                kept := [
+                    (start, end)
+                    for start, end in spans
+                    if not any(a <= start and end <= b and b - a > end - start for a, b in others)
+                ]
             )
-        ]
+        }
+        alone = list(standalone_by_binding)
         if not alone:
             return "the name does not give the title on its own"
         if all(binding in indexed.short for binding in alone):
@@ -562,6 +586,14 @@ class BookIndex:
             return "the name states another ASIN"
         if self._namesake(key, name, titles):
             return "the library has two recordings of this book; the name does not say which"
+        standalone = [
+            span
+            for binding, spans in standalone_by_binding.items()
+            if binding not in indexed.short
+            for span in spans
+        ]
+        if self._longer_title_rival(key, name, standalone):
+            return "the library has another book whose title fits the name better"
         if self._numbered_rival(key, name):
             return "the library has another book whose title fits the name as well"
         return None
@@ -647,6 +679,52 @@ class BookIndex:
             default=None,
         )
 
+    def _longer_title_rival(
+        self,
+        key: str,
+        name: ReleaseName,
+        standalone: Sequence[Span],
+        *,
+        evidence: ReleaseName | None = None,
+    ) -> bool:
+        """Whether another book's written whole title covers every standalone title span.
+
+        Catches cases like ``George Orwell's 1984`` beside ``1984`` where the
+        other book's extra words are explained as a possessive author, without
+        letting rewritten numbers or subtitle-only bindings steal a match.
+        """
+
+        if not standalone:
+            return False
+        check = evidence or name
+        if check.asin in self._books[key].book.asins:
+            return False
+        words = _name(name)
+        namesakes = self._namesakes(key, self._title_runs(key, name))
+        for other in self._candidates(name) - {key} - namesakes:
+            other_indexed = self._books[other]
+            if not (
+                other_indexed.authors & self._books[key].authors
+                or self._author_stated(other, check)
+            ):
+                continue
+            if self._contradiction(other, check) is not None or (
+                check is not name and self._contradiction(other, name) is not None
+            ):
+                continue
+            rival_spans = [
+                span
+                for binding, spans in self._written_runs(other, words).items()
+                if binding not in other_indexed.short
+                for span in spans
+            ]
+            if rival_spans and all(
+                any(a <= start and end <= b and b - a > end - start for a, b in rival_spans)
+                for start, end in standalone
+            ):
+                return True
+        return False
+
     def _numbered_rival(self, key: str, name: ReleaseName) -> bool:
         """Whether a title that fits only by its number fits another book no worse.
 
@@ -722,9 +800,12 @@ class BookIndex:
         ):
             return f"the indexer says it is by {stated.author}"
         if name_words(stated.title) and not self._title_agrees(
-            key, stated.title, own_asin=name.asin in indexed.book.asins
+            key, stated.title, own_asin=name.asin in indexed.book.asins, evidence=name
         ):
             return f"the indexer calls it {stated.title}"
+        stated_asin = normalize_asin(stated.asin)
+        if stated_asin is not None and stated_asin not in indexed.book.asins:
+            return "the indexer states another ASIN"
         if name.languages and stated.languages:
             book = indexed.book.language
             language = parse_languages(book)[0] if book else Language.UNKNOWN
@@ -737,7 +818,14 @@ class BookIndex:
                 )
         return None
 
-    def _title_agrees(self, key: str, stated: str, *, own_asin: bool) -> bool:
+    def _title_agrees(
+        self,
+        key: str,
+        stated: str,
+        *,
+        own_asin: bool,
+        evidence: ReleaseName | None = None,
+    ) -> bool:
         """Whether a title the indexer states is this book's and says nothing else of it.
 
         One that leaves the subtitle out agrees: the name is what must give it.
@@ -769,10 +857,14 @@ class BookIndex:
             for spans in self._title_runs(key, read, own_asin=own_asin).values()
             for span in spans
         ]
-        if not any(
-            not any(a <= start and end <= b and b - a > end - start for a, b in others)
+        standalone = [
+            (start, end)
             for start, end in titles
-        ):
+            if not any(a <= start and end <= b and b - a > end - start for a, b in others)
+        ]
+        if not standalone:
+            return False
+        if not own_asin and self._longer_title_rival(key, read, standalone, evidence=evidence):
             return False
         covered = _positions(words, indexed.book.series_position)
         covered |= _written_positions(read.words, indexed.book.series_position, titles, series)
@@ -885,21 +977,34 @@ class BookIndex:
     def _runtime_mismatch(self, indexed: _Indexed, name: ReleaseName) -> str | None:
         """Whether the check of the finished download would refuse the stated length."""
 
-        stated, book = name.runtime, indexed.book.runtime_minutes
-        if stated is None or not book:
+        book = indexed.book.runtime_minutes
+        if not book:
             return None
-        words = _name(name)
-        # A title or a series may be called "24 Hours"; one that also stands
-        # elsewhere in the name leaves this a running time.
-        own = [*self._title_runs(indexed.book.key, name).values()]
-        own += [_runs(words, phrase) for phrase in _forms(indexed.book.series)]
-        if any(spans and all(_overlaps(stated.words, [span]) for span in spans) for spans in own):
-            return None
-        # The length nearest to the book's that the name may have rounded.
-        nearest = min(max(book, stated.minutes - stated.rounding), stated.minutes + stated.rounding)
-        if _length_doubt(nearest, book) is None:
-            return None
-        return f"it runs {_duration(stated.minutes * 60)}, the book {_duration(book * 60)}"
+        stated = name.runtime
+        if stated is not None:
+            words = _name(name)
+            # A title or a series may be called "24 Hours"; one that also stands
+            # elsewhere in the name leaves this a running time.
+            own = [*self._title_runs(indexed.book.key, name).values()]
+            own += [_runs(words, phrase) for phrase in _forms(indexed.book.series)]
+            if not any(
+                spans and all(_overlaps(stated.words, [span]) for span in spans) for spans in own
+            ):
+                # The length nearest to the book's that the name may have rounded.
+                nearest = min(
+                    max(book, stated.minutes - stated.rounding), stated.minutes + stated.rounding
+                )
+                if _length_doubt(nearest, book) is not None:
+                    return (
+                        f"it runs {_duration(stated.minutes * 60)}, the book {_duration(book * 60)}"
+                    )
+        indexer_runtime = name.stated.runtime_minutes
+        if indexer_runtime is not None and _length_doubt(indexer_runtime, book) is not None:
+            return (
+                f"the indexer says it runs {_duration(indexer_runtime * 60)}, "
+                f"the book {_duration(book * 60)}"
+            )
+        return None
 
     def _namesake(self, key: str, name: ReleaseName, titles: dict[Words, list[Span]]) -> bool:
         """Whether another recording of this title and author fits the name too."""

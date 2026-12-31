@@ -265,11 +265,15 @@ test.each(['drawer', 'sheet'] as const)(
     await expectNoAccessibilityViolations(document.body)
     await user.click(request)
 
-    expect(await within(panel).findByText('Requested Arrival.')).toBeVisible()
     expect(posted).toEqual([{ kind: 'movie', namespace: 'tmdb', parts: [], value: '329865' }])
-    expect(await within(panel).findByText('Searching')).toBeVisible()
-    expect(within(panel).queryByRole('button', { name: 'Request movie' })).toBeNull()
-    await waitFor(() => expect(panel).toContainElement(document.activeElement as HTMLElement))
+    if (mode === 'sheet') {
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    } else {
+      expect(await within(panel).findByText('Requested Arrival.')).toBeVisible()
+      expect(await within(panel).findByText('Searching')).toBeVisible()
+      expect(within(panel).queryByRole('button', { name: 'Request movie' })).toBeNull()
+      await waitFor(() => expect(panel).toContainElement(document.activeElement as HTMLElement))
+    }
   },
 )
 
@@ -560,4 +564,25 @@ test('a TV show side drawer expands a season to show its episode overviews', asy
 
   expect(await within(panel).findByText('Good News About Hell')).toBeInTheDocument()
   expect(within(panel).getByText('Mark leads a team of office workers.')).toBeInTheDocument()
+})
+
+test('mobile sheet closes automatically when a request succeeds, and stays open on refusal', async () => {
+  stubHost(wireTitle())
+  const { user } = await openFeed('sheet')
+  const sheet = screen.getByRole('dialog')
+  await user.click(await within(sheet).findByRole('button', { name: 'Request movie' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  cleanup()
+  stubHost(wireTitle(), {
+    refusal: Response.json(
+      { detail: { code: 'limit_reached', left: 0, message: 'This is over your weekly limit.' } },
+      { status: 409 },
+    ),
+  })
+  const second = await openFeed('sheet')
+  const secondSheet = screen.getByRole('dialog')
+  await second.user.click(await within(secondSheet).findByRole('button', { name: 'Request movie' }))
+  expect(await within(secondSheet).findByText(/This is over your weekly limit/)).toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
 })

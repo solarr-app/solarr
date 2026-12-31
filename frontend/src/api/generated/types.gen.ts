@@ -6042,6 +6042,22 @@ export type RequestHoldingResponse = {
 };
 
 /**
+ * RequestRemovedResponse
+ *
+ * Confirmation of one soft-deleted request.
+ */
+export type RequestRemovedResponse = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Removed
+     */
+    removed: boolean;
+};
+
+/**
  * RequestVariantDefaultsResponse
  *
  * The folder and profile of one variant of a media type, as saved; null
@@ -14756,6 +14772,48 @@ export type ReadRequestablePosterResponses = {
      */
     200: unknown;
 };
+
+export type RemoveRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: number;
+    };
+    query?: never;
+    url: '/api/v1/requests/{request_id}';
+};
+
+export type RemoveRequestErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RemoveRequestError = RemoveRequestErrors[keyof RemoveRequestErrors];
+
+export type RemoveRequestResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestRemovedResponse;
+};
+
+export type RemoveRequestResponse = RemoveRequestResponses[keyof RemoveRequestResponses];
 
 export type ResolveNameData = {
     body: ResolveBody;

@@ -7,7 +7,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, func, or_, select
+from sqlalchemy import Engine, func, or_, select, update
 
 from solarr.accounts.service import RequestAllowance
 from solarr.media import LibraryTarget
@@ -117,22 +117,53 @@ class RequestStore:
             return tuple(_request(row) for row in rows)
 
     def of_user(self, user_id: int) -> tuple[TitleRequest, ...]:
-        """One person's requests, newest first."""
+        """One person's active requests, newest first."""
 
-        statement = select(RequestRow).where(RequestRow.user_id == user_id).order_by(*_NEWEST_FIRST)
+        statement = (
+            select(RequestRow)
+            .where(RequestRow.user_id == user_id, RequestRow.cancelled_at.is_(None))
+            .order_by(*_NEWEST_FIRST)
+        )
         with store_session(self._engine) as session:
             return tuple(_request(row) for row in session.scalars(statement))
 
     def everyone(self) -> tuple[tuple[TitleRequest, str], ...]:
-        """Every request with its requester's username, newest first."""
+        """Every active request with its requester's username, newest first."""
 
         statement = (
             select(RequestRow, UserRow.username)
             .join(UserRow, UserRow.id == RequestRow.user_id)
+            .where(RequestRow.cancelled_at.is_(None))
             .order_by(*_NEWEST_FIRST)
         )
         with store_session(self._engine) as session:
             return tuple((_request(row), username) for row, username in session.execute(statement))
+
+    def cancel(
+        self,
+        request_id: int,
+        *,
+        cancelled_at: datetime,
+        user_id: int | None = None,
+    ) -> TitleRequest | None:
+        """Soft-delete one active request, scoped to ``user_id`` when given.
+
+        Returns the cancelled request, or ``None`` when no matching active row
+        exists. Cancelled rows remain stored so weekly limits are not refunded.
+        """
+
+        conditions = [RequestRow.id == request_id, RequestRow.cancelled_at.is_(None)]
+        if user_id is not None:
+            conditions.append(RequestRow.user_id == user_id)
+        statement = (
+            update(RequestRow)
+            .where(*conditions)
+            .values(cancelled_at=_store_time(cancelled_at))
+            .returning(RequestRow)
+        )
+        with store_session(self._engine) as session, session.begin():
+            row = session.scalars(statement).first()
+            return None if row is None else _request(row)
 
     def counted_since(self, user_id: int, kind: str, since: datetime) -> int:
         """How many of one media type a person asked for from ``since`` on.
@@ -153,12 +184,12 @@ class RequestStore:
             return session.scalar(statement) or 0
 
     def anything_to_show(self) -> bool:
-        """Whether an account is a requester or a request is recorded, which is
+        """Whether an account is a requester or an active request is recorded, which is
         when an admin is offered the list of requests."""
 
         statement = select(
             or_(
-                select(RequestRow.id).exists(),
+                select(RequestRow.id).where(RequestRow.cancelled_at.is_(None)).exists(),
                 select(UserRow.id).where(UserRow.role == "requester").exists(),
             )
         )

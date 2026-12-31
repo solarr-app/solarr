@@ -10235,6 +10235,25 @@
         "title": "RequestHoldingResponse",
         "type": "object"
       },
+      "RequestRemovedResponse": {
+        "description": "Confirmation of one soft-deleted request.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ],
+        "title": "RequestRemovedResponse",
+        "type": "object"
+      },
       "RequestVariantDefaultsResponse": {
         "description": "The folder and profile of one variant of a media type, as saved; null\ntakes the type's own.",
         "properties": {
@@ -27213,6 +27232,85 @@
           }
         ],
         "summary": "Read Requestable Poster"
+      }
+    },
+    "/api/v1/requests/{request_id}": {
+      "delete": {
+        "description": "Remove one active request without changing the library or refunding limits.",
+        "operationId": "removeRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestRemovedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Remove Request"
       }
     },
     "/api/v1/resolve": {

@@ -126,9 +126,10 @@ function InspectContent({
   from,
   heading,
   mode,
+  onClose,
   onWatchTrailer,
 }: Readonly<
-  Omit<QuickInspectProps, 'onClose'> & {
+  QuickInspectProps & {
     /** The drawer's own; a sheet has one already. */
     heading?: ReactNode
   }
@@ -206,7 +207,13 @@ function InspectContent({
             onRetry={isNotFound(titleQuery.error) ? undefined : () => void titleQuery.refetch()}
             subject={t('requests.title.pending')}
           >
-            {(loaded) => <InspectRequest from={from} title={loaded} />}
+            {(loaded) => (
+              <InspectRequest
+                from={from}
+                onRequested={mode === 'sheet' ? onClose : undefined}
+                title={loaded}
+              />
+            )}
           </ReadState>
           <div className="grid" data-half="">
             <RequestTitleLink className={secondaryLinkClass} from={from} title={candidate}>
@@ -302,8 +309,13 @@ function Backdrop({ isDrawer, src }: Readonly<{ isDrawer: boolean; src: string |
  */
 function InspectRequest({
   from,
+  onRequested,
   title,
-}: Readonly<{ from: RequestsSearch; title: RequestableTitle }>) {
+}: Readonly<{
+  from: RequestsSearch
+  onRequested?: (() => void) | undefined
+  title: RequestableTitle
+}>) {
   const t = useTranslate()
   const remaining = useQuery(remainingRequestsQuery())
   const request = useTitleRequest(title, remaining.data)
@@ -352,7 +364,9 @@ function InspectRequest({
             <Button
               isDisabled={atLimit}
               isPending={request.isPending}
-              onPress={() => request.submit(onlyPart === undefined ? [] : [onlyPart.key])}
+              onPress={() =>
+                request.submit(onlyPart === undefined ? [] : [onlyPart.key], onRequested)
+              }
               variant="primary"
             >
               {onlyPart === undefined
