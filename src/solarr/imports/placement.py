@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from time import monotonic, time
 
-from solarr.acquisition.blocklist import BlocklistEntry, entry_for
+from solarr.acquisition.blocklist import IMPORT_FAILURE_PREFIX, BlocklistEntry, entry_for
 from solarr.acquisition.contract import AcquirableModule, TransferLifecycle
 from solarr.events import AcquisitionUpdated, EventBus, ImportCompleted
 from solarr.files.library_folders import make_folders
@@ -218,7 +218,8 @@ class ImportPlacement:
         path_for: Callable[[LibraryTarget], str | None] = _no_path,
         target_exists: Callable[[LibraryTarget], bool] = _always_exists,
         metadata_for: Callable[[LibraryTarget], MetadataResult | None] | None = None,
-        block_release: Callable[[BlocklistEntry], object] | None = None,
+        block_release: Callable[[BlocklistEntry], tuple[BlocklistEntry, bool] | None] | None = None,
+        replace_blocked: Callable[[BlocklistEntry], None] | None = None,
         remove_file: Callable[[LibraryTarget, str], object] | None = None,
         observe_status: Callable[[str, Exception | None], None] | None = None,
         observe_transfer: Callable[[AcquisitionRecord, DownloadStatus | Exception], None]
@@ -233,6 +234,7 @@ class ImportPlacement:
         clock: Callable[[], float] = time,
     ) -> None:
         self._block_release = block_release
+        self._replace_blocked = replace_blocked
         self._clock = clock
         self._download_clients = download_clients
         self._events = events
@@ -988,11 +990,11 @@ class ImportPlacement:
         block = self._block_release
         entry = None
         if block is not None and record.release is not None:
-            entry = entry_for(record, f"Import failed: {message}")
+            entry = entry_for(record, f"{IMPORT_FAILURE_PREFIX}{message}")
             message = f"{message}; release blocklisted"
         failed = replace(record, state=AcquisitionState.FAILED, message=message, import_failures=())
 
-        def settle() -> AcquisitionRecord:
+        def settle() -> tuple[AcquisitionRecord, BlocklistEntry | None]:
             self._store.require_canonical(record.id)
             current, _layout = self._store.get(record.id)
             if current.state is not AcquisitionState.GRABBED or (
@@ -1000,16 +1002,21 @@ class ImportPlacement:
                 current.handle,
             ) != (record.download_client, record.handle):
                 raise SettledElsewhere(current)
-            if block is not None and entry is not None:
-                block(entry)
-            return self._store.update(failed)
+            blocked = block(entry) if block is not None and entry is not None else None
+            new_block = blocked[0] if blocked is not None and blocked[1] else None
+            return self._store.update(failed), new_block
 
         try:
-            updated = self._writes.run(settle)
+            updated, new_block = self._writes.run(settle)
         except SettledElsewhere as settled:
             return settled.record
         if self._events is not None:
             self._events.publish(AcquisitionUpdated(updated))
+        if new_block is not None and not updated.manual and self._replace_blocked is not None:
+            try:
+                self._replace_blocked(new_block)
+            except Exception:
+                logger.exception("could not search for a replacement for download %s", updated.id)
         return updated
 
     def _update(self, record: AcquisitionRecord) -> AcquisitionRecord:

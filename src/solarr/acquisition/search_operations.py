@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -235,12 +235,16 @@ class SearchOperationCoordinator:
         category: str = "",
         *,
         quiet: bool = False,
+        require_eligible: Callable[[], None] | None = None,
         candidates: Sequence[tuple[Release, str]] | None = None,
     ) -> SearchOperation:
         """Reserve and schedule a search, or join the one already holding its scope.
 
         ``quiet`` belongs to the caller that creates the operation: a caller
         joining an existing one inherits how its outcome is logged.
+
+        ``require_eligible`` belongs to the operation's creator. It may raise
+        before an automatic replacement searches or dispatches.
 
         ``candidates`` are judged instead of searching (ADR-0057). Such an
         operation is never joined, and never joins: either way the scope is
@@ -270,6 +274,7 @@ class SearchOperationCoordinator:
                         operation.generation,
                         operation.target,
                         quiet=quiet,
+                        require_eligible=require_eligible,
                         candidates=candidates,
                     ),
                     lane="search",
@@ -344,10 +349,17 @@ class SearchOperationCoordinator:
         target: LibraryTarget,
         *,
         quiet: bool = False,
+        require_eligible: Callable[[], None] | None = None,
         candidates: Sequence[tuple[Release, str]] | None = None,
     ) -> dict[str, object]:
         try:
-            return self._run(operation_id, generation, quiet=quiet, candidates=candidates)
+            return self._run(
+                operation_id,
+                generation,
+                quiet=quiet,
+                require_eligible=require_eligible,
+                candidates=candidates,
+            )
         finally:
             with self._submissions:
                 self._supplied.discard(operation_id)
@@ -366,6 +378,7 @@ class SearchOperationCoordinator:
         generation: int,
         *,
         quiet: bool,
+        require_eligible: Callable[[], None] | None,
         candidates: Sequence[tuple[Release, str]] | None,
     ) -> dict[str, object]:
         # Every progress write below is retried until it lands. Each is fenced by
@@ -403,9 +416,13 @@ class SearchOperationCoordinator:
             current = self._store.get(operation_id)
             if self._jobs.closing or current.cancel_requested:
                 return 0.0
+            if require_eligible is not None:
+                require_eligible()
             return seconds_left(current) or 0.0
 
         def authorize_dispatch() -> None:
+            if require_eligible is not None:
+                require_eligible()
             if not self._store.begin_dispatch(operation_id, generation):
                 raise SearchTerminalError(self._store.get(operation_id))
 
@@ -413,6 +430,8 @@ class SearchOperationCoordinator:
             self._commit_late(operation_id, record, layout)
 
         try:
+            if require_eligible is not None:
+                require_eligible()
             result = self._acquisitions.run_automatic(
                 operation.target,
                 operation.item_keys,

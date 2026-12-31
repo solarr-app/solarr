@@ -111,6 +111,44 @@ def test_the_sweep_replaces_a_book_that_lost_a_file(
     assert dispatched == [imports.MP3]
 
 
+def test_a_failed_repair_download_gets_a_replacement(
+    book: imports.Book, transfer: imports.Transfer, dispatched: list[str]
+) -> None:
+    first = imports.MP3
+    alternative = "Frank Herbert - Dune [MP3]"
+    added = book.client.post(
+        "/api/v1/indexers",
+        headers=imports.HEADERS,
+        json={
+            "key": "offers",
+            "name": "Offers",
+            "plugin_id": "example.pipeline.indexer",
+            "configuration": {
+                "endpoint": "http://offers.invalid",
+                "protocol": "torrent",
+                "catalog": f"titles:{first}|{alternative}",
+            },
+        },
+    )
+    assert added.status_code in (200, 201), added.text
+    _at_the_cutoff(book)
+    _lose(book, "2.mp3")
+    assert "1 grabbed" in book.runtime.search_sweep.run()
+    [grabbed] = book.runtime.acquisitions.live()
+    assert grabbed.release is not None
+    book.acquisition = grabbed.id
+    transfer.hold(("archive.zip",))
+
+    assert book.run().state is AcquisitionState.FAILED
+
+    operations = book.runtime.search_operations.list_target(book.target)
+    assert len(operations) == 2, "the failed repair should start a replacement search"
+    assert book.runtime.jobs.poll(operations[0].job_id, timeout=5).state == "completed"
+    [replacement] = book.runtime.acquisitions.live()
+    assert replacement.release is not None and replacement.release.title != grabbed.release.title
+    assert dispatched == [grabbed.release.title, replacement.release.title]
+
+
 def test_the_feed_repairs_too(book: imports.Book, dispatched: list[str]) -> None:
     added = book.client.post(
         "/api/v1/indexers",

@@ -201,8 +201,8 @@ class AcquisitionRecord:
     superseded_at: datetime | None = None
     superseded_reason: str | None = None
     #: A person chose this release (an interactive grab), not a search, RSS
-    #: sync or the sweep. Its import refusal is theirs to judge, so it is
-    #: never blocklisted for them.
+    #: sync or the sweep. An import failure can block it without automatically
+    #: searching for a replacement.
     manual: bool = False
     #: Why its search chose no release; None when it chose one, and for
     #: records written before this was stored.

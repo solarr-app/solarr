@@ -51,6 +51,7 @@ __all__ = [
 ]
 
 #: What a native block records when the person gave no reason of their own.
+IMPORT_FAILURE_PREFIX = "Import failed: "
 MANUAL_REASON = "Manually blocklisted"
 LIVE_TRANSFER = "the blocked download is still in Downloads; remove it to search again"
 #: The download client refused or could not be told to remove the transfer, so
