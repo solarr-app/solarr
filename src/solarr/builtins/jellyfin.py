@@ -1,4 +1,4 @@
-"""Bundled read-only Jellyfin activity connector definition."""
+"""Bundled Jellyfin connector definition: activity, and library updates when asked for."""
 
 from solarr_plugin_api import (
     MEDIA_SERVER_KIND,
@@ -7,6 +7,7 @@ from solarr_plugin_api import (
     PluginManifest,
 )
 
+from ._activity import update_library_field
 from ._jellyfin import JellyfinMediaServer
 
 definition = MediaServerDefinition(
@@ -15,7 +16,7 @@ definition = MediaServerDefinition(
         1,
         "1.0.0",
         1,
-        frozenset({"probe", "activity", "movie", "series", "jellyfin"}),
+        frozenset({"probe", "activity", "library-update", "movie", "series", "jellyfin"}),
         (
             ConfigField(
                 "base_url",
@@ -29,6 +30,25 @@ definition = MediaServerDefinition(
                 destination_fields=("base_url",),
                 label="API key",
                 help="Create one in Jellyfin under Dashboard → API Keys.",
+            ),
+            update_library_field(
+                "Tell Jellyfin which folder to read again when Solarr imports, renames or "
+                "deletes a file."
+            ),
+            ConfigField(
+                "map_from",
+                False,
+                label="Folder in Solarr",
+                help="Only when Jellyfin sees your library under another path: the folder as "
+                "Solarr sees it.",
+                example="/data/media",
+            ),
+            ConfigField(
+                "map_to",
+                False,
+                label="Same folder in Jellyfin",
+                help="That folder as Jellyfin sees it.",
+                example="/media",
             ),
         ),
         kind=MEDIA_SERVER_KIND,

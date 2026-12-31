@@ -65,6 +65,10 @@ sandbox: a plugin can do whatever Solarr's user can. Install only code you trust
 | Notifier | `NotifierDefinition` | `solarr.notifiers` | Webhook |
 | Media server | `MediaServerDefinition` | `solarr.media_servers` | Jellyfin, Audiobookshelf |
 
+A media server that can look again at changed folders names `library-update` and the
+kinds it holds (`movie`, `series`, `audiobook`) in its capabilities, and implements
+`LibraryUpdatingMediaServer`.
+
 The contract is the `solarr-plugin-api` package
 ([source](../packages/plugin-api/src/solarr_plugin_api)). It has no dependencies, and each
 protocol's docstring states what the host expects.

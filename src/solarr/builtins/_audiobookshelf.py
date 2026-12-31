@@ -1,4 +1,4 @@
-"""Bounded, read-only Audiobookshelf activity inventory adapter.
+"""Bounded Audiobookshelf adapter: reads activity, and starts a library scan when asked to.
 
 A wrong "not listened to" can lead a person to delete a book somebody heard, so
 what cannot be read for certain fails the snapshot or leaves a book unknown.
@@ -12,6 +12,8 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from http.client import HTTPResponse
+from pathlib import PurePosixPath
 from time import monotonic
 from typing import cast
 from urllib.parse import quote, urlencode, urlsplit
@@ -33,7 +35,7 @@ from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
 from ._activity import SCAN_BASE_TIMEOUT as _SCAN_BASE_TIMEOUT
 from ._activity import SCAN_PAGE_ALLOWANCE as _SCAN_PAGE_ALLOWANCE
 from ._activity import SCAN_TIMEOUT_LIMIT as _SCAN_TIMEOUT_LIMIT
-from ._activity import JsonObject, json_object, text
+from ._activity import JsonObject, json_object, text, updates_enabled
 from ._http import (
     credential_urlopen_no_redirect,
     deadline_budget,
@@ -45,6 +47,7 @@ _ITEM_PAGE_SIZE = 500
 # Each session repeats its book's metadata, description included.
 _SESSION_PAGE_SIZE = 250
 _MAX_SESSIONS = 200_000
+_SCANNING = ("library-scan", "library-match-all")
 # An account's answer holds all its progress, podcast episodes too, unpaged.
 _ACCOUNT_RESPONSE_LIMIT = 16 * 1024 * 1024
 
@@ -62,6 +65,7 @@ class AudiobookshelfMediaServer:
         if not (self._api_key.isascii() and self._api_key.isprintable()):
             # http.client repeats a header it refuses, key and all.
             raise ValueError("Audiobookshelf API key contains characters that cannot be sent")
+        self._updates = updates_enabled(configuration)
 
     def probe(self) -> ProbeResult:
         try:
@@ -118,10 +122,70 @@ class AudiobookshelfMediaServer:
                 history.session(row)
         return ActivitySnapshot(datetime.now(UTC), users, tuple(history.targets()))
 
+    def update_library(self, paths: tuple[str, ...]) -> tuple[str, ...]:
+        """Start a scan of each book library that holds one of the folders.
+
+        Audiobookshelf answers a scan request before it acts on it, and drops
+        one for a library it is already scanning, whose scan may have passed
+        the new folder. So the folders of that library are returned instead.
+        Its call for a single path is no use here: it does nothing, and says
+        nothing, for a library whose folder watcher is off.
+        """
+
+        if not self._updates or not paths:
+            return ()
+        busy: list[str] = []
+        wanted: set[str] = set()
+        with deadline_budget(_REQUEST_TIMEOUT):
+            folders = self._book_library_folders()
+            scanning = self._scanning()
+            for path in paths:
+                holding = {
+                    key
+                    for key, roots in folders.items()
+                    if any(PurePosixPath(path).is_relative_to(root) for root in roots)
+                }
+                # Audiobookshelf may see the library under another path than
+                # Solarr. Then any library may hold it, so all must be free: one
+                # scanned now would be the busy one next time.
+                libraries = holding or set(folders)
+                if scanning.isdisjoint(libraries):
+                    wanted |= libraries
+                else:
+                    busy.append(path)
+            for key in sorted(wanted):
+                with self._open(f"api/libraries/{quote(key, safe='')}/scan", "POST"):
+                    pass
+        return tuple(busy)
+
+    def _scanning(self) -> set[str]:
+        """The libraries that drop a scan request now: a scan or a match of all books runs."""
+
+        result: set[str] = set()
+        for row in _rows(self._object("api/tasks"), "tasks"):
+            task = json_object(row)
+            if task is None:
+                raise ValueError("Audiobookshelf returned an invalid task")
+            data = json_object(task.get("data"))
+            if task.get("action") in _SCANNING and not task.get("isFinished") and data:
+                result.add(text(data.get("libraryId")))
+        return result
+
+    def _book_library_folders(self) -> dict[str, list[str]]:
+        result: dict[str, list[str]] = {}
+        for key, library in self._libraries().items():
+            if text(library.get("mediaType")) == "book":
+                folders = [json_object(row) for row in _rows(library, "folders")]
+                paths = [text(folder.get("fullPath")) for folder in folders if folder is not None]
+                result[key] = [path for path in paths if path]
+        return result
+
+    def _libraries(self) -> dict[str, JsonObject]:
+        return _by_id(_rows(self._object("api/libraries"), "libraries"), "library")
+
     def _book_libraries(self) -> list[str]:
-        libraries = _by_id(_rows(self._object("api/libraries"), "libraries"), "library")
         result: list[str] = []
-        for key, library in libraries.items():
+        for key, library in self._libraries().items():
             media_type = text(library.get("mediaType"))
             if not media_type:
                 raise ValueError("Audiobookshelf returned an invalid library")
@@ -174,17 +238,20 @@ class AudiobookshelfMediaServer:
         return total, rows
 
     def _object(self, path: str, limit: int = _RESPONSE_LIMIT) -> JsonObject:
-        request = Request(
-            f"{self._base_url}/{path}",
-            headers={"Accept": "application/json", "Authorization": f"Bearer {self._api_key}"},
-            method="GET",
-        )
-        with credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT) as response:
+        with self._open(path, "GET") as response:
             payload = read_capped(response, limit=limit, source="Audiobookshelf")
         result = json_object(json.loads(payload))
         if result is None:
             raise ValueError("Audiobookshelf returned an invalid response")
         return result
+
+    def _open(self, path: str, method: str) -> HTTPResponse:
+        request = Request(
+            f"{self._base_url}/{path}",
+            headers={"Accept": "application/json", "Authorization": f"Bearer {self._api_key}"},
+            method=method,
+        )
+        return credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT)
 
 
 @dataclass

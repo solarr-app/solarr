@@ -48,6 +48,8 @@ def _codec(kind: str, method: str) -> TypeAdapter[Any]:
             return TypeAdapter(ActivitySnapshot)
         case "searches":
             return TypeAdapter(bool)
+        case "update_library":
+            return TypeAdapter(tuple[str, ...])
         case "minimum_seeders":
             return TypeAdapter(int)
         case "notify" | "remove":

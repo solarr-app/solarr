@@ -61,6 +61,7 @@ from solarr.library.cleanup import CleanupInventory, CleanupService
 from solarr.library.discovery import DiscoveryService, KindBinding
 from solarr.library.file_organization import FileOrganizationService, ManagedLocation
 from solarr.library.media_analysis import MediaAnalysisService, MediaAnalysisSettings
+from solarr.library.media_server_updates import MediaServerUpdates
 from solarr.library.media_types import (
     REQUEST_DEFAULTS,
     HostMediaModule,
@@ -234,6 +235,7 @@ class HostResources:
     removal_runner: LibraryRemovalRunner | None = None
     acquisition_monitor: AcquisitionMonitor | None = None
     notifiers: NotifierService | None = None
+    media_server_updates: MediaServerUpdates | None = None
     stop_plugin_startups: list[Callable[[], None]] = field(default_factory=list)
     join_plugin_startups: list[Callable[[], None]] = field(default_factory=list)
     providers: dict[str, ProviderSource] = field(default_factory=dict)
@@ -767,6 +769,15 @@ def build_services(
             notifiers.dispatch(notification)
 
     resources.notification_subscription = events.subscribe(ImportCompleted, dispatch_notification)
+
+    def changed_folder(target: LibraryTarget) -> tuple[str, str] | None:
+        # A kind that is off says nothing, as in its notifications.
+        if not media_types.enabled(target.owner) or not (path := path_for(target)):
+            return None
+        return media_types.get(target.owner).external_kind, path
+
+    resources.media_server_updates = MediaServerUpdates(media_servers, changed_folder)
+    resources.media_server_updates.subscribe(events)
     unmonitor_deleted_settings = UnmonitorDeletedSettings(HostSettingsStore(engine))
     missing_files = MissingFileScan(
         files,

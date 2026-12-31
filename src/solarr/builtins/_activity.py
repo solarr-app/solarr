@@ -1,8 +1,11 @@
-"""What the bounded media-server activity adapters hold in common."""
+"""What the bounded media-server adapters hold in common."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import cast
+
+from solarr_plugin_api import ConfigChoice, ConfigField
 
 REQUEST_TIMEOUT = 10.0
 # A scan's budget grows with the pages it must fetch, from a base for the first
@@ -26,3 +29,21 @@ def json_object(value: object) -> JsonObject | None:
 
 def text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+def update_library_field(help_text: str) -> ConfigField:
+    return ConfigField(
+        "update_library",
+        False,
+        label="Update library",
+        help=help_text,
+        choices=(ConfigChoice("no", "Off"), ConfigChoice("yes", "After each change")),
+        default="no",
+    )
+
+
+def updates_enabled(configuration: Mapping[str, str]) -> bool:
+    choice = configuration.get("update_library", "no")
+    if choice not in ("yes", "no"):
+        raise ValueError("update library must be yes or no")
+    return choice == "yes"

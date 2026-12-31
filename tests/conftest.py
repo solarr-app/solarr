@@ -23,6 +23,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from pkgutil import iter_modules
 from threading import Thread
+from time import monotonic, sleep
 from types import FunctionType, ModuleType
 from typing import Any, cast, override
 from unittest.mock import patch
@@ -531,3 +532,10 @@ def enable_requests(database: Path) -> None:
         HostSettingsStore(engine).set("requests.enabled", "true")
     finally:
         engine.dispose()
+
+
+def wait_for(reached: Callable[[], bool]) -> None:
+    deadline = monotonic() + 30
+    while not reached():
+        assert monotonic() < deadline, "timed out"
+        sleep(0.01)

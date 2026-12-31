@@ -1,4 +1,4 @@
-"""Bounded, read-only Jellyfin activity inventory adapter."""
+"""Bounded Jellyfin adapter: reads activity, and reports changed folders when asked to."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import json
 import math
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
+from http.client import HTTPResponse
+from pathlib import PurePosixPath, PureWindowsPath
 from time import monotonic
 from typing import cast
 from urllib.parse import urlencode, urlsplit
@@ -28,7 +30,7 @@ from ._activity import RESPONSE_LIMIT as _RESPONSE_LIMIT
 from ._activity import SCAN_BASE_TIMEOUT as _SCAN_BASE_TIMEOUT
 from ._activity import SCAN_PAGE_ALLOWANCE as _SCAN_PAGE_ALLOWANCE
 from ._activity import SCAN_TIMEOUT_LIMIT as _SCAN_TIMEOUT_LIMIT
-from ._activity import JsonObject
+from ._activity import JsonObject, updates_enabled
 from ._activity import json_object as _object
 from ._activity import text as _text
 from ._http import (
@@ -76,6 +78,13 @@ class JellyfinMediaServer:
             ord(character) < 32 or ord(character) == 127 for character in self._api_key
         ):
             raise ValueError("Jellyfin API key cannot contain quoted-header control characters")
+        self._updates = updates_enabled(configuration)
+        here = configuration.get("map_from", "").strip()
+        there = configuration.get("map_to", "").strip()
+        if bool(here) != bool(there):
+            raise ValueError("a folder mapping needs the folder in Solarr and in Jellyfin")
+        server_path = PureWindowsPath if "\\" in there else PurePosixPath
+        self._mapping = (PurePosixPath(here), server_path(there)) if here else None
 
     def probe(self) -> ProbeResult:
         try:
@@ -96,6 +105,29 @@ class JellyfinMediaServer:
             global_items = self._items(None)
             per_user = {user_id: self._items(user_id) for user_id in users}
         return _snapshot(users, global_items, per_user)
+
+    def update_library(self, paths: tuple[str, ...]) -> tuple[str, ...]:
+        """Report the folders as changed, which Jellyfin reads again in its own time.
+
+        Jellyfin refreshes the nearest folder it knows, so a new title is found
+        through its library's folder.
+        """
+
+        if self._updates and paths:
+            updates = [{"Path": self._mapped(path), "UpdateType": "Modified"} for path in paths]
+            with (
+                deadline_budget(_REQUEST_TIMEOUT),
+                self._open("Library/Media/Updated", {"Updates": updates}),
+            ):
+                pass
+        return ()
+
+    def _mapped(self, path: str) -> str:
+        if self._mapping is None:
+            return path
+        here, there = self._mapping
+        own = PurePosixPath(path)
+        return str(there / own.relative_to(here)) if own.is_relative_to(here) else path
 
     def _total(self) -> int:
         query = {
@@ -183,19 +215,28 @@ class JellyfinMediaServer:
         raise ValueError("Jellyfin inventory exceeds the page limit")
 
     def _request(self, path: str) -> object:
-        request = Request(
-            f"{self._base_url}/{path.lstrip('/')}",
-            headers={
-                "Accept": "application/json",
-                "Authorization": f'MediaBrowser Token="{self._api_key}"',
-            },
-            method="GET",
-        )
-        with credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT) as response:
+        with self._open(path) as response:
             payload = read_response(response, limit=_RESPONSE_LIMIT)
         if len(payload) > _RESPONSE_LIMIT:
             raise ValueError("Jellyfin response exceeds the size limit")
         return cast(object, json.loads(payload))
+
+    def _open(self, path: str, body: object = None) -> HTTPResponse:
+        """A read, or a write when there is a ``body``."""
+
+        headers = {
+            "Accept": "application/json",
+            "Authorization": f'MediaBrowser Token="{self._api_key}"',
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        request = Request(
+            f"{self._base_url}/{path.lstrip('/')}",
+            data=None if body is None else json.dumps(body).encode(),
+            headers=headers,
+            method="GET" if body is None else "POST",
+        )
+        return credential_urlopen_no_redirect(request, timeout=_REQUEST_TIMEOUT)
 
 
 def scan_budget(total: int, users: int) -> float:
