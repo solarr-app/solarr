@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 class UpdatingServers(Protocol):
     def update_keys(self, kind: str) -> tuple[str, ...]: ...
 
-    def update_library(self, key: str, paths: tuple[str, ...]) -> bool: ...
+    def update_library(self, key: str, paths: tuple[str, ...]) -> tuple[str, ...]: ...
 
 
 @dataclass(slots=True)
@@ -172,18 +172,19 @@ class MediaServerUpdates:
                 continue
             update.attempts += 1
             try:
-                taken = self._servers.update_library(key, tuple(sorted(update.paths)))
+                left = self._servers.update_library(key, tuple(sorted(update.paths)))
+                # Only what was asked: a plugin does not add to it.
+                update.paths.intersection_update(left)
                 problem = f"media server {key!r} stayed busy"
             except Exception as error:  # noqa: BLE001 -- one server never keeps the others waiting
-                taken = False
                 problem = str(error)
                 if update.attempts == 1:
                     logger.warning("%s; trying again", problem)
-            if not (taken or last or update.attempts >= self._attempts):
+            if update.paths and not last and update.attempts < self._attempts:
                 update.due = monotonic() + self._retry
                 continue
             del self._updates[key]
-            if not taken:
+            if update.paths:
                 logger.warning(
                     "%s; its library was not updated for %d changed title(s)",
                     problem,

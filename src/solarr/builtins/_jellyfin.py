@@ -106,7 +106,7 @@ class JellyfinMediaServer:
             per_user = {user_id: self._items(user_id) for user_id in users}
         return _snapshot(users, global_items, per_user)
 
-    def update_library(self, paths: tuple[str, ...]) -> bool:
+    def update_library(self, paths: tuple[str, ...]) -> tuple[str, ...]:
         """Report the folders as changed, which Jellyfin reads again in its own time.
 
         Jellyfin refreshes the nearest folder it knows, so a new title is found
@@ -120,7 +120,7 @@ class JellyfinMediaServer:
                 self._open("Library/Media/Updated", {"Updates": updates}),
             ):
                 pass
-        return True
+        return ()
 
     def _mapped(self, path: str) -> str:
         if self._mapping is None:

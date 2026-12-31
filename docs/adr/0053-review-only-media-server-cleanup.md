@@ -65,8 +65,8 @@ Amended 2026-12-31. Cleanup stays review only, and a snapshot only reads. Separa
 connection may ask its server to read changed title folders again: an optional
 `library-update` capability (`LibraryUpdatingMediaServer`), off by default through the
 connection's own `update_library` setting. It shares the connection because the address
-and credential are the same; a notifier would ask for both twice. The plugin says whether
-the server took the request, and the host owns gathering, retries and giving up. Nothing
+and credential are the same; a notifier would ask for both twice. The plugin returns the
+folders the server cannot take now, so one busy library does not hold up others, and the host owns gathering, retries and giving up. Nothing
 waiting is stored: a missed update costs only the wait for the server's own scan.
 Jellyfin takes paths, as Sonarr's connection does, with an optional folder mapping.
 Audiobookshelf gets a library scan, because its call for one path is silently ignored

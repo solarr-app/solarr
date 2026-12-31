@@ -108,15 +108,15 @@ class LibraryUpdatingMediaServer(Protocol):
     the title's kind (``movie``, ``series`` or ``audiobook``).
     """
 
-    def update_library(self, paths: tuple[str, ...]) -> bool:
+    def update_library(self, paths: tuple[str, ...]) -> tuple[str, ...]:
         """Ask the server to read these title folders again.
 
         ``paths`` are absolute and as Solarr sees them; several imports close
         together arrive as one call. Do not wait for the server to finish
-        reading. Answer ``True`` when the server took the request, or when the
-        connection's settings leave updates off. Answer ``False`` when it cannot
-        take one now, such as during a scan: the host then asks again later with
-        the same paths, as it does after an exception.
+        reading. Return the paths the server cannot take now, such as those of a
+        library it is scanning: the host asks again later with these. Return
+        none when it took them all, or when the connection's settings leave
+        updates off. After an exception the host asks again with every path.
         """
         ...
 

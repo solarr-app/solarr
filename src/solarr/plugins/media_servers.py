@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from typing import cast
 
 from solarr.host import WriteCoordinator
 from solarr.plugins.channel import PluginChannel
@@ -55,19 +56,19 @@ class MediaServerService(PluginInstanceService[MediaServer]):
 
         return self.capable_keys(frozenset({"library-update", kind}))
 
-    def update_library(self, key: str, paths: tuple[str, ...]) -> bool:
-        """Whether the server took the update; False asks for it again later.
+    def update_library(self, key: str, paths: tuple[str, ...]) -> tuple[str, ...]:
+        """The paths the server could not take now, to ask about again later.
 
         A connection removed or switched off since has nothing left to take.
         """
 
         try:
             if not self._store.get(key).enabled:
-                return True
+                return ()
         except LookupError:
-            return True
+            return ()
         try:
-            return bool(self._call(key, "update_library", (paths,)))
+            return cast(tuple[str, ...], self._call(key, "update_library", (paths,)))
         except Exception as error:  # noqa: BLE001 -- plugins cannot escape the host lifecycle boundary
             raise ActivationError(self._failure(key, "library update", error)) from None
 

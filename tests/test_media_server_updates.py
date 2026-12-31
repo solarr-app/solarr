@@ -111,15 +111,17 @@ def _adapter(
 def test_a_connection_updates_nothing_until_asked_to(
     definition: MediaServerDefinition, url: str
 ) -> None:
-    assert _adapter(definition, url).update_library(("/data/movies/Heat",))
-    assert _adapter(definition, url, update_library="yes").update_library(())
+    assert _adapter(definition, url).update_library(("/data/movies/Heat",)) == ()
+    assert _adapter(definition, url, update_library="yes").update_library(()) == ()
     assert _Server.calls == []
 
 
 def test_jellyfin_is_told_every_folder_at_once(url: str) -> None:
     _Server.status = HTTPStatus.NO_CONTENT
 
-    assert _adapter(jellyfin, url, update_library="yes").update_library(("/a/Heat", "/a/Dune"))
+    assert (
+        _adapter(jellyfin, url, update_library="yes").update_library(("/a/Heat", "/a/Dune")) == ()
+    )
 
     assert _Server.posted() == [
         (
@@ -177,14 +179,16 @@ def test_a_refused_update_is_an_error(url: str) -> None:
 def test_audiobookshelf_scans_the_library_holding_the_book(
     url: str, paths: tuple[str, ...], scanned: list[str]
 ) -> None:
-    assert _adapter(audiobookshelf, url, update_library="yes").update_library(paths)
+    assert _adapter(audiobookshelf, url, update_library="yes").update_library(paths) == ()
 
     assert _Server.posted() == [(f"/api/libraries/{key}/scan", None) for key in scanned]
     assert _Server.credentials == {f"Bearer {_KEY}"}
 
 
 @pytest.mark.parametrize("action", ("library-scan", "library-match-all"))
-def test_audiobookshelf_is_busy_while_it_scans_that_library(url: str, action: str) -> None:
+def test_audiobookshelf_returns_the_folders_of_a_library_it_is_scanning(
+    url: str, action: str
+) -> None:
     adapter = _adapter(audiobookshelf, url, update_library="yes")
     task: dict[str, object] = {
         "action": action,
@@ -193,14 +197,16 @@ def test_audiobookshelf_is_busy_while_it_scans_that_library(url: str, action: st
     }
     _Server.tasks = [task]
 
-    assert not adapter.update_library(("/data/books/Dune",))
-    # Neither is scanned, or the one that was idle would be busy next time.
-    assert not adapter.update_library(("/data/books/Dune", "/data/books-more/Dune"))
+    dune, other, unknown = "/data/books/Dune", "/data/books-more/Dune", "/elsewhere/Dune"
+    assert adapter.update_library((dune,)) == (dune,)
+    # Any library may hold it, so none is scanned while one is busy.
+    assert adapter.update_library((unknown,)) == (unknown,)
     assert _Server.posted() == []
 
-    assert adapter.update_library(("/data/books-more/Dune",))
+    # One library's scan does not hold up the others.
+    assert adapter.update_library((dune, other)) == (dune,)
     task["isFinished"] = True
-    assert adapter.update_library(("/data/books/Dune",))
+    assert adapter.update_library((dune,)) == ()
     assert [path for path, _ in _Server.posted()] == [
         "/api/libraries/more/scan",
         "/api/libraries/books/scan",
@@ -210,7 +216,9 @@ def test_audiobookshelf_is_busy_while_it_scans_that_library(url: str, action: st
 class _Servers:
     """Servers by the kinds they hold, answering from a script and then taking everything."""
 
-    def __init__(self, kinds: Mapping[str, str], answers: list[bool | Exception] | None = None):
+    def __init__(
+        self, kinds: Mapping[str, str], answers: list[tuple[str, ...] | Exception] | None = None
+    ):
         self._kinds = kinds
         self._answers = answers or []
         self.calls: list[tuple[str, tuple[str, ...]]] = []
@@ -218,9 +226,9 @@ class _Servers:
     def update_keys(self, kind: str) -> tuple[str, ...]:
         return tuple(key for key, held in self._kinds.items() if held == kind)
 
-    def update_library(self, key: str, paths: tuple[str, ...]) -> bool:
+    def update_library(self, key: str, paths: tuple[str, ...]) -> tuple[str, ...]:
         self.calls.append((key, paths))
-        answer = self._answers.pop(0) if self._answers else True
+        answer = self._answers.pop(0) if self._answers else ()
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -256,7 +264,7 @@ def test_a_steady_stream_of_changes_does_not_hold_an_update_back() -> None:
 
 
 def test_a_busy_or_failing_server_is_asked_again(caplog: pytest.LogCaptureFixture) -> None:
-    servers = _Servers({"films": "movie"}, [False, ActivationError("films failed"), True])
+    servers = _Servers({"films": "movie"}, [("/data/a",), ActivationError("films failed")])
     updates = _fast(servers, _folder)
     updates.submit(LibraryTarget("movie", "a"))
 
@@ -265,6 +273,18 @@ def test_a_busy_or_failing_server_is_asked_again(caplog: pytest.LogCaptureFixtur
 
     assert servers.calls == [("films", ("/data/a",))] * 3
     assert "was not updated" not in caplog.text
+
+
+def test_only_the_folders_a_server_returned_are_asked_again() -> None:
+    servers = _Servers({"films": "movie"}, [("/data/b", "/etc")])
+    updates = _fast(servers, _folder)
+    for key in ("a", "b"):
+        updates.submit(LibraryTarget("movie", key))
+
+    wait_for(lambda: len(servers.calls) == 2)
+    updates.shutdown()
+
+    assert servers.calls == [("films", ("/data/a", "/data/b")), ("films", ("/data/b",))]
 
 
 def test_a_server_that_never_answers_is_given_up_on(caplog: pytest.LogCaptureFixture) -> None:
@@ -289,7 +309,7 @@ def test_stopping_reports_what_was_still_gathered() -> None:
 
 
 def test_stopping_asks_a_waiting_server_once_more() -> None:
-    servers = _Servers({"films": "movie"}, [False])
+    servers = _Servers({"films": "movie"}, [("/data/a",)])
     updates = _fast(servers, _folder, retry=60)
     updates.submit(LibraryTarget("movie", "a"))
     wait_for(lambda: bool(servers.calls))
@@ -321,7 +341,7 @@ def test_a_slow_server_does_not_hold_up_the_change() -> None:
 
     class Slow(_Servers):
         @override
-        def update_library(self, key: str, paths: tuple[str, ...]) -> bool:
+        def update_library(self, key: str, paths: tuple[str, ...]) -> tuple[str, ...]:
             entered.set()
             assert release.wait(5)
             return super().update_library(key, paths)
@@ -361,14 +381,14 @@ def test_the_service_asks_only_running_servers_of_the_kind(tmp_path: Path, url: 
 
     assert service.update_keys("audiobook") == ("shelf",)
     assert service.update_keys("movie") == ()
-    assert service.update_library("shelf", ("/data/books/Dune",)) is True
+    assert service.update_library("shelf", ("/data/books/Dune",)) == ()
     _Server.status = HTTPStatus.INTERNAL_SERVER_ERROR
     with pytest.raises(ActivationError) as caught:
         service.update_library("shelf", ("/data/books/Dune",))
     assert _KEY not in str(caught.value)
     # Removed while an update waited: nothing is left to tell.
     service.remove("shelf")
-    assert service.update_library("shelf", ("/data/books/Dune",)) is True
+    assert service.update_library("shelf", ("/data/books/Dune",)) == ()
     engine.dispose()
 
 

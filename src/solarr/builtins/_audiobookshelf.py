@@ -122,37 +122,41 @@ class AudiobookshelfMediaServer:
                 history.session(row)
         return ActivitySnapshot(datetime.now(UTC), users, tuple(history.targets()))
 
-    def update_library(self, paths: tuple[str, ...]) -> bool:
+    def update_library(self, paths: tuple[str, ...]) -> tuple[str, ...]:
         """Start a scan of each book library that holds one of the folders.
 
         Audiobookshelf answers a scan request before it acts on it, and drops
         one for a library it is already scanning, whose scan may have passed
-        the new folder. So that library is reported as busy instead. Its call
-        for a single path is no use here: it does nothing, and says nothing,
-        for a library whose folder watcher is off.
+        the new folder. So the folders of that library are returned instead.
+        Its call for a single path is no use here: it does nothing, and says
+        nothing, for a library whose folder watcher is off.
         """
 
         if not self._updates or not paths:
-            return True
+            return ()
+        busy: list[str] = []
+        wanted: set[str] = set()
         with deadline_budget(_REQUEST_TIMEOUT):
             folders = self._book_library_folders()
-            wanted: set[str] = set()
+            scanning = self._scanning()
             for path in paths:
                 holding = {
                     key
                     for key, roots in folders.items()
                     if any(PurePosixPath(path).is_relative_to(root) for root in roots)
                 }
-                # Audiobookshelf may see the library under another path than Solarr.
-                wanted |= holding or set(folders)
-            # All or none: the host asks again for every path, and a library
-            # scanned now would be the busy one then.
-            if not self._scanning().isdisjoint(wanted):
-                return False
+                # Audiobookshelf may see the library under another path than
+                # Solarr. Then any library may hold it, so all must be free: one
+                # scanned now would be the busy one next time.
+                libraries = holding or set(folders)
+                if scanning.isdisjoint(libraries):
+                    wanted |= libraries
+                else:
+                    busy.append(path)
             for key in sorted(wanted):
                 with self._open(f"api/libraries/{quote(key, safe='')}/scan", "POST"):
                     pass
-        return True
+        return tuple(busy)
 
     def _scanning(self) -> set[str]:
         """The libraries that drop a scan request now: a scan or a match of all books runs."""
