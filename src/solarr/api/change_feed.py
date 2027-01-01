@@ -2,29 +2,162 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+import copy
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
+from contextlib import aclosing, suppress
 from time import monotonic
+from typing import Any, override
 
-from fastapi import APIRouter, Request
-from fastapi.sse import EventSourceResponse
+import anyio
+import anyio.lowlevel
+from fastapi import APIRouter, Request, Response
+from fastapi.routing import (
+    APIRoute,
+    _effective_route_context_var,
+    get_request_handler,
+)
+from fastapi.sse import KEEPALIVE_COMMENT, EventSourceResponse, format_sse_event
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import StreamingResponse
+from starlette.types import Send
 
 from solarr.api.kernel import LibraryRead, runtime_of
 from solarr.changefeed import ChangeEvent, ChangeFeed
 from solarr.host import HostApiKey
 
-#: How long the change feed's generator waits for a notice before yielding
-#: control. Nothing is written when the wait expires — FastAPI's own SSE
-#: transport inserts the idle keepalive comment on the same 15 second cadence —
-#: but the generator has to come back for the disconnect check, or a browser
-#: that closed a quiet stream would hold a subscription until the host's next
-#: write.
+#: How long the change feed waits for a notice before sending an idle keepalive
+#: comment and checking whether the connection or credential has ended.
 CHANGE_FEED_IDLE_SECONDS = 15.0
 
 
+class _ChangeFeedResponse(StreamingResponse):
+    """SSE response that cancels its producer before closing its receive stream.
+
+    FastAPI 0.168.5's built-in ``EventSourceResponse`` handler pushes
+    ``receive_stream.aclose`` onto the request ``AsyncExitStack`` *after*
+    entering ``_sse_producer_cm()``, so LIFO teardown on client disconnect
+    closes the receive stream while the producer/keepalive task group is still
+    sending into it, raising ``ExceptionGroup(anyio.BrokenResourceError)``.
+    """
+
+    media_type = "text/event-stream"
+
+    def __init__(
+        self,
+        events: AsyncGenerator[ChangeEventResponse],
+        *,
+        status_code: int = 200,
+        headers: Mapping[str, str] | None = None,
+        background: BackgroundTask | None = None,
+    ) -> None:
+        merged = {
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            **(dict(headers) if headers is not None else {}),
+        }
+        super().__init__(
+            content=iter(()),
+            status_code=status_code,
+            headers=merged,
+            media_type=self.media_type,
+            background=background,
+        )
+        self._events = events
+
+    @override
+    async def stream_response(self, send: Send) -> None:
+        try:
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": self.status_code,
+                    "headers": self.raw_headers,
+                }
+            )
+        except OSError:
+            await self._events.aclose()
+            return
+        send_stream, receive_stream = anyio.create_memory_object_stream[bytes](max_buffer_size=1)
+
+        async def _producer() -> None:
+            async with send_stream, aclosing(self._events):
+                async for item in self._events:
+                    await send_stream.send(format_sse_event(data_str=item.model_dump_json()))
+
+        # Enter ``receive_stream`` outside the task group so teardown cancels
+        # and joins ``_producer`` before closing the receive end. Catch OSError
+        # only at the ASGI ``send`` boundary so ASGI 2.4+ client disconnects do
+        # not escape wrapped in a TaskGroup ExceptionGroup while genuine
+        # producer errors still propagate.
+        disconnected = False
+        async with receive_stream, anyio.create_task_group() as tg:
+            tg.start_soon(_producer)
+            try:
+                while True:
+                    try:
+                        with anyio.fail_after(CHANGE_FEED_IDLE_SECONDS):
+                            chunk = await receive_stream.receive()
+                    except TimeoutError:
+                        chunk = KEEPALIVE_COMMENT
+                    except anyio.EndOfStream:
+                        break
+                    try:
+                        await send({"type": "http.response.body", "body": chunk, "more_body": True})
+                    except OSError:
+                        disconnected = True
+                        break
+                    await anyio.lowlevel.checkpoint()
+            finally:
+                tg.cancel_scope.cancel()
+
+        if not disconnected:
+            with suppress(OSError):
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+
+class _ChangeFeedRoute(APIRoute):
+    """Keep ``EventSourceResponse`` for OpenAPI while streaming safely at runtime."""
+
+    @override
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        route: Any = self
+        effective_context = _effective_route_context_var.get()
+        if effective_context is not None and effective_context.original_route is self:
+            route = effective_context
+
+        dependant = copy.copy(route.dependant)
+        response_param = dependant.response_param_name or "_solarr_dependency_response"
+        original_has_response = dependant.response_param_name is not None
+        dependant.response_param_name = response_param
+
+        async def endpoint(**values: Any) -> Response:
+            dependency_response = (
+                values[response_param] if original_has_response else values.pop(response_param)
+            )
+            response = _ChangeFeedResponse(self.endpoint(**values))
+            if isinstance(dependency_response, Response):
+                if dependency_response.status_code is not None:
+                    response.status_code = dependency_response.status_code
+                response.headers.raw.extend(dependency_response.headers.raw)
+            return response
+
+        dependant.call = endpoint
+        return get_request_handler(
+            dependant=dependant,
+            body_field=route.body_field,
+            status_code=route.status_code,
+            response_class=_ChangeFeedResponse,
+            dependency_overrides_provider=route.dependency_overrides_provider,
+            embed_body_fields=route._embed_body_fields,
+            strict_content_type=route.strict_content_type,
+            form_limits=self.form_limits,
+        )
+
+
 def build_router(*, changes: ChangeFeed, host_key: HostApiKey) -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(route_class=_ChangeFeedRoute)
 
     @router.get(
         "/api/v1/events",

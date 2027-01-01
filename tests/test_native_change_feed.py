@@ -23,11 +23,15 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from starlette.types import Message, Scope
 
+from solarr.accounts.service import SESSION_TOUCH_INTERVAL
+from solarr.api import change_feed
 from solarr.api.app import create_app
 from solarr.api.kernel import Runtime
+from solarr.changefeed import ChangeFeed
+from solarr.host import HostApiKey
 from solarr.media import LibraryTarget
 
 from .conftest import enable_requests
@@ -338,3 +342,244 @@ def test_switching_requests_announces_on_the_change_feed(tmp_path: Path) -> None
 
     notices = asyncio.run(run())
     assert [notice["scope"] for notice in notices] == ["requests"]
+
+
+def test_disconnect_while_events_are_queued_closes_quietly_without_leaking_subscriber(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Client disconnect while events are backed up must not raise BrokenResourceError."""
+
+    async def run() -> int:
+        app = create_app(tmp_path / "solarr.db", API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            host = _host(app)
+            disconnected = asyncio.Event()
+            delivered = asyncio.Event()
+
+            async def receive() -> Message:
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                if message["type"] == "http.response.body" and message.get("body"):
+                    delivered.set()
+                    # Slow consumer: let the producer fill its buffer and block
+                    # on send before the client hangs up.
+                    await asyncio.sleep(0.05)
+                    disconnected.set()
+
+            async with asyncio.timeout(PATIENCE_SECONDS):
+                task = asyncio.create_task(app(_scope(HEADERS), receive, send))
+                while not delivered.is_set() and not task.done():
+                    await asyncio.to_thread(host.details.set_monitoring, TARGET, monitored=False)
+                    await asyncio.sleep(0.005)
+                for _ in range(5):
+                    await asyncio.to_thread(host.details.set_monitoring, TARGET, monitored=False)
+                await task
+            assert delivered.is_set()
+            return app.state.change_feed.subscribers
+
+    with caplog.at_level(logging.ERROR):
+        remaining = asyncio.run(run())
+    assert remaining == 0
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+def test_disconnect_during_keepalive_closes_quietly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Idle keepalives are emitted and disconnecting during them leaves no error or leak."""
+
+    monkeypatch.setattr(change_feed, "CHANGE_FEED_IDLE_SECONDS", 0.02)
+
+    async def run() -> tuple[list[bytes], int]:
+        app = create_app(tmp_path / "solarr.db", API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            disconnected = asyncio.Event()
+            keepalives: list[bytes] = []
+
+            async def receive() -> Message:
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                if message["type"] == "http.response.body":
+                    chunk = cast(bytes, message.get("body", b""))
+                    if chunk.startswith(b":"):
+                        keepalives.append(chunk)
+                        # Hold send open across another keepalive interval before disconnecting.
+                        await asyncio.sleep(0.05)
+                        disconnected.set()
+
+            async with asyncio.timeout(PATIENCE_SECONDS):
+                await app(_scope(HEADERS), receive, send)
+            return keepalives, app.state.change_feed.subscribers
+
+    with caplog.at_level(logging.ERROR):
+        keepalives, remaining = asyncio.run(run())
+    assert keepalives
+    assert remaining == 0
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+def test_genuine_error_inside_change_feed_is_still_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Unexpected failures inside the feed still surface and log an error."""
+
+    async def run() -> tuple[bool, int]:
+        database = tmp_path / "solarr.db"
+        enable_requests(database)
+        app = create_app(database, API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            host = _host(app)
+            admin = host.accounts.create("admin", "correct horse", "admin")
+            token = host.accounts.open_session(admin.id)
+            disconnected = asyncio.Event()
+            delivered = asyncio.Event()
+
+            async def receive() -> Message:
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                if message["type"] == "http.response.body" and message.get("body"):
+                    delivered.set()
+
+            def broken_principal(_token: str) -> Any:
+                raise RuntimeError("account store broke")
+
+            task = asyncio.create_task(
+                app(_scope({"Cookie": f"solarr_session={token}"}), receive, send)
+            )
+            raised = False
+            try:
+                async with asyncio.timeout(PATIENCE_SECONDS):
+                    while not delivered.is_set() and not task.done():
+                        await asyncio.to_thread(
+                            host.details.set_monitoring, TARGET, monitored=False
+                        )
+                        await asyncio.sleep(0.01)
+                    monkeypatch.setattr(host.accounts, "principal", broken_principal)
+                    await asyncio.to_thread(host.details.set_monitoring, TARGET, monitored=False)
+                    try:
+                        await task
+                    except* RuntimeError as group:
+                        raised = any("account store broke" in str(exc) for exc in group.exceptions)
+            finally:
+                disconnected.set()
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+            return raised, app.state.change_feed.subscribers
+
+    with caplog.at_level(logging.ERROR):
+        raised, remaining = asyncio.run(run())
+    assert raised is True
+    assert remaining == 0
+    errors = [record for record in caplog.records if record.levelno >= logging.ERROR]
+    assert any("/api/v1/events failed unexpectedly" in record.getMessage() for record in errors)
+
+
+def test_asgi_2_4_disconnect_during_keepalive_closes_quietly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """ASGI 2.4+ transport errors on send end the stream cleanly without logging an error."""
+
+    monkeypatch.setattr(change_feed, "CHANGE_FEED_IDLE_SECONDS", 0.02)
+
+    async def run() -> int:
+        app = create_app(tmp_path / "solarr.db", API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            scope = _scope(HEADERS)
+            scope["asgi"] = {"version": "3.0", "spec_version": "2.4"}
+
+            async def receive() -> Message:
+                await asyncio.sleep(PATIENCE_SECONDS)
+                return {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                if message["type"] == "http.response.body":
+                    raise BrokenPipeError("client closed socket")
+
+            async with asyncio.timeout(PATIENCE_SECONDS):
+                await app(scope, receive, send)
+            return app.state.change_feed.subscribers
+
+    with caplog.at_level(logging.ERROR):
+        remaining = asyncio.run(run())
+    assert remaining == 0
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+def test_session_renewal_cookie_is_sent_on_change_feed_connect(tmp_path: Path) -> None:
+    """Opening /api/v1/events with a due-for-renewal session preserves Set-Cookie."""
+
+    async def run() -> Message:
+        database = tmp_path / "solarr.db"
+        enable_requests(database)
+        app = create_app(database, API_KEY, frontend_root=tmp_path / "no-spa")
+        async with app.router.lifespan_context(app):
+            host = _host(app)
+            admin = host.accounts.create("admin", "correct horse", "admin")
+            token = host.accounts.open_session(admin.id)
+            stale = int(SESSION_TOUCH_INTERVAL.total_seconds()) + 60
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute(
+                    "UPDATE user_sessions SET last_used_at = datetime('now', ? || ' seconds')",
+                    (f"-{stale}",),
+                )
+            started: Message = {}
+            disconnected = asyncio.Event()
+
+            async def receive() -> Message:
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                if message["type"] == "http.response.start":
+                    started.update(message)
+                    disconnected.set()
+
+            async with asyncio.timeout(PATIENCE_SECONDS):
+                await app(_scope({"Cookie": f"solarr_session={token}"}), receive, send)
+            return started
+
+    started = asyncio.run(run())
+    assert started["status"] == 200
+    set_cookies = [
+        value.decode() for name, value in started["headers"] if name.lower() == b"set-cookie"
+    ]
+    assert any("solarr_session=" in header for header in set_cookies)
+
+
+def test_change_feed_honours_included_router_dependencies_and_overrides(tmp_path: Path) -> None:
+    """Custom SSE route preserves FastAPI's effective router dependencies and overrides."""
+
+    def guard() -> None:
+        raise HTTPException(status_code=418, detail="blocked by router")
+
+    async def run(*, override_guard: bool) -> int:
+        app = FastAPI()
+        app.include_router(
+            change_feed.build_router(changes=ChangeFeed(), host_key=HostApiKey(tmp_path, API_KEY)),
+            dependencies=[Depends(guard)],
+        )
+        if override_guard:
+            app.dependency_overrides[guard] = lambda: (_ for _ in ()).throw(
+                HTTPException(status_code=451, detail="blocked by override")
+            )
+        started: Message = {}
+
+        async def receive() -> Message:
+            return {"type": "http.disconnect"}
+
+        async def send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                started.update(message)
+
+        await app(_scope(HEADERS), receive, send)
+        return int(started["status"])
+
+    assert asyncio.run(run(override_guard=False)) == 418
+    assert asyncio.run(run(override_guard=True)) == 451
