@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from solarr.library.media_types import CoverAspect
 from solarr.requests.status import RequestStatus
 
 
@@ -40,6 +41,8 @@ class OwnRequestResponse(BaseModel):
     overview: str
     #: The poster route serves it; a source's address is not sent (ADR-0038).
     has_poster: bool
+    #: How cover art for this kind should be framed in the UI.
+    cover_aspect: CoverAspect = "poster"
 
 
 class ListedRequestResponse(OwnRequestResponse):
@@ -77,6 +80,8 @@ class RequestCandidateResponse(BaseModel):
     has_poster: bool
     #: The backdrop route serves it; a source's address is not sent (ADR-0038).
     has_backdrop: bool
+    #: How cover art for this kind should be framed in the UI.
+    cover_aspect: CoverAspect = "poster"
     #: Null: no mark.
     holding: RequestHoldingResponse | None
     #: Rolled-up status of the reader's active requests for this title.
@@ -139,6 +144,8 @@ class RequestableTitleResponse(BaseModel):
     requestable: bool
     has_poster: bool
     has_backdrop: bool
+    #: How cover art for this kind should be framed in the UI.
+    cover_aspect: CoverAspect = "poster"
     #: Null for a title that is requested as a whole.
     parts: list[RequestablePartResponse] | None
     #: The reader's own.
@@ -153,6 +160,8 @@ class RemainingRequestsResponse(BaseModel):
     #: Null is no limit.
     weekly_limit: int | None
     left: int | None
+    #: How cover art for this kind should be framed in the UI.
+    cover_aspect: CoverAspect = "poster"
 
 
 class RequestDateResponse(BaseModel):

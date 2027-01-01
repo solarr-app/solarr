@@ -26,6 +26,7 @@ from solarr.api.requests.models import (
     RequestVariantDefaultsResponse,
 )
 from solarr.library.artwork import poster_url_of
+from solarr.library.media_types import CoverAspect
 from solarr.library.readmodel import first_rating
 from solarr.media import ItemGroup
 from solarr.media.presentation import credits_for_role
@@ -59,7 +60,10 @@ def title_fields(request: TitleRequest) -> dict[str, Any]:
 
 
 def own_request_fields(
-    request: TitleRequest, state: RequestState, metadata: MetadataResult | None
+    request: TitleRequest,
+    state: RequestState,
+    metadata: MetadataResult | None,
+    cover_aspect: CoverAspect = "poster",
 ) -> dict[str, Any]:
     return {
         **title_fields(request),
@@ -73,6 +77,7 @@ def own_request_fields(
         "progress": state.progress,
         "overview": "" if metadata is None else metadata.overview,
         "has_poster": metadata is not None and bool(poster_url_of(metadata)),
+        "cover_aspect": cover_aspect,
     }
 
 
@@ -89,6 +94,7 @@ def request_rows(host: Runtime, requests: Sequence[TitleRequest]) -> dict[int, d
             request,
             states[request.id],
             None if request.target is None else described.get(request.target),
+            host.media_types.cover_aspect_for_kind(request.kind),
         )
         for request in requests
         if request.id in states
@@ -120,7 +126,7 @@ def _first_rating_votes(metadata: MetadataResult) -> int | None:
     return votes if votes > 0 else None
 
 
-def candidate_payload(result: FoundTitle) -> RequestCandidateResponse:
+def candidate_payload(host: Runtime, result: FoundTitle) -> RequestCandidateResponse:
     found = result.candidate
     return RequestCandidateResponse(
         kind=found.kind.value,
@@ -136,6 +142,7 @@ def candidate_payload(result: FoundTitle) -> RequestCandidateResponse:
         rating=found.rating,
         has_poster=bool(found.poster_url),
         has_backdrop=bool(found.backdrop_url),
+        cover_aspect=host.media_types.cover_aspect_for_kind(found.kind.value),
         holding=holding_payload(result.holding),
         request_status=result.request_status,
     )
@@ -163,7 +170,7 @@ def part_item_payload(item: RequestablePartItem) -> RequestablePartItemResponse:
     )
 
 
-def title_explore_payload(explore: TitleExplore) -> RequestableTitleExploreResponse:
+def title_explore_payload(host: Runtime, explore: TitleExplore) -> RequestableTitleExploreResponse:
     return RequestableTitleExploreResponse(
         cast=[
             RequestableCastMemberResponse(
@@ -191,10 +198,10 @@ def title_explore_payload(explore: TitleExplore) -> RequestableTitleExploreRespo
         else RequestableCollectionResponse(
             title=explore.collection.title,
             overview=explore.collection.overview,
-            items=[candidate_payload(item) for item in explore.collection.items],
+            items=[candidate_payload(host, item) for item in explore.collection.items],
         ),
-        recommendations=[candidate_payload(item) for item in explore.recommendations],
-        similar=[candidate_payload(item) for item in explore.similar],
+        recommendations=[candidate_payload(host, item) for item in explore.recommendations],
+        similar=[candidate_payload(host, item) for item in explore.similar],
         tagline=explore.tagline,
         budget=explore.budget,
         revenue=explore.revenue,
@@ -207,7 +214,7 @@ def title_explore_payload(explore: TitleExplore) -> RequestableTitleExploreRespo
     )
 
 
-def person_payload(person: RequestablePerson) -> RequestablePersonResponse:
+def person_payload(host: Runtime, person: RequestablePerson) -> RequestablePersonResponse:
     return RequestablePersonResponse(
         namespace=person.namespace,
         value=person.value,
@@ -223,7 +230,7 @@ def person_payload(person: RequestablePerson) -> RequestablePersonResponse:
         ],
         credits=[
             RequestablePersonCreditResponse(
-                title=candidate_payload(credit.title),
+                title=candidate_payload(host, credit.title),
                 department=credit.department,
                 role=credit.role,
                 popularity=credit.popularity,
@@ -269,6 +276,7 @@ def requestable_title_payload(
         requestable=title.requestable,
         has_poster=bool(poster_url_of(metadata)),
         has_backdrop=title.has_backdrop,
+        cover_aspect=host.media_types.cover_aspect_for_kind(title.kind),
         parts=None
         if title.parts is None
         else [part_payload(group, title.part_holdings.get(group.key)) for group in title.parts],

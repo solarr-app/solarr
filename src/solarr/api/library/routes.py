@@ -309,6 +309,7 @@ def build_router() -> APIRouter:
             "acquisition_enabled": host.media_types.acquisition_enabled_for(owner),
             "enabled": host.media_types.enabled(owner),
             "optional": descriptor.optional,
+            "cover_aspect": descriptor.cover_aspect,
         }
 
     @router.get(

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from solarr.api.acquisitions.models import QueueRowResponse
 from solarr.api.item_files.models import FileRemovalOutcomeResponse, ItemFileResponse
 from solarr.api.manual_import.models import ItemGroupResponse
+from solarr.library.media_types import CoverAspect
 
 
 class TargetDetailsResponse(BaseModel):
@@ -312,6 +313,8 @@ class MediaKindResponse(BaseModel):
     enabled: bool
     #: Whether it can be switched off at all.
     optional: bool
+    #: How cover art for this kind should be framed in the UI.
+    cover_aspect: CoverAspect
 
 
 class BulkEditOutcomeResponse(BaseModel):

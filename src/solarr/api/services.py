@@ -422,6 +422,7 @@ def _build_media_types(
                 optional=True,
                 label="Audiobooks",
                 default_source="audible",
+                cover_aspect="square",
             ),
         )
     )

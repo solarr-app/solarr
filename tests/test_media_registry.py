@@ -16,9 +16,12 @@ from solarr.library.discovery import KindBinding, MetadataAdd
 from solarr.library.media_types import MediaTypeDescriptor, MediaTypeRegistry, RequestDefault
 from solarr.library.writes import RefreshOutcome
 from solarr.media import (
+    AUDIOBOOK_NAMING,
+    DEFAULT_AUDIOBOOK_READER,
     DEFAULT_VIDEO_READER,
     MOVIE_NAMING,
     TV_NAMING,
+    AudiobookModule,
     LibraryTarget,
     MovieModule,
     TvModule,
@@ -182,6 +185,36 @@ def test_library_store_loads_registered_owner_module_without_kind_branch(tmp_pat
             store.module("unknown", {})
     finally:
         store.close()
+
+
+def test_cover_aspect_defaults_to_poster_and_audiobook_is_square() -> None:
+    movie = _descriptor("movie")
+    tv = _descriptor("tv", presentation_kind="series", metadata_kind=MetadataKind.SERIES)
+    audiobook = MediaTypeDescriptor(
+        owner="audiobook",
+        presentation_kind="audiobook",
+        quality_domain="audiobook",
+        reader=DEFAULT_AUDIOBOOK_READER,
+        naming=AUDIOBOOK_NAMING,
+        feed_categories=(3030,),
+        metadata_kind=MetadataKind.AUDIOBOOK,
+        build_module=lambda _key=None: AudiobookModule("audiobook", ()),
+        discovery=KindBinding("audiobook", cast(MetadataAdd, _noop_add)),
+        remove_target=_noop_remove,
+        refresh_target=_noop_refresh,
+        request_default=RequestDefault(False, 5),
+        request_word="Audiobook",
+        cover_aspect="square",
+    )
+    registry = MediaTypeRegistry((movie, tv, audiobook))
+
+    assert movie.cover_aspect == "poster"
+    assert tv.cover_aspect == "poster"
+    assert audiobook.cover_aspect == "square"
+    assert registry.cover_aspect_for_kind("movie") == "poster"
+    assert registry.cover_aspect_for_kind("series") == "poster"
+    assert registry.cover_aspect_for_kind("audiobook") == "square"
+    assert registry.cover_aspect_for_kind("unknown_historical") == "poster"
 
 
 def test_importing_discovery_and_media_types_has_no_circular_import() -> None:

@@ -742,6 +742,7 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "acquisition_enabled": True,
                 "enabled": True,
                 "optional": False,
+                "cover_aspect": "poster",
             },
             {
                 "id": "tv",
@@ -750,6 +751,7 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "acquisition_enabled": True,
                 "enabled": True,
                 "optional": False,
+                "cover_aspect": "poster",
             },
             {
                 "id": "audiobook",
@@ -758,6 +760,7 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "acquisition_enabled": True,
                 "enabled": True,
                 "optional": True,
+                "cover_aspect": "square",
             },
         ]
 
