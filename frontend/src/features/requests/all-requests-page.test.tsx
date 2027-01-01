@@ -1,3 +1,4 @@
+import { useLocation } from '@tanstack/react-router'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
@@ -118,6 +119,9 @@ test('lists everyone’s requests newest first each opening its title, with art 
   expect(rows[0]).toHaveTextContent('4 of 10 episodes')
   expect(
     within(rows[0] as HTMLElement).getByRole('link', { name: 'Severance (2022)' }),
+  ).toHaveAttribute('href', '/discover/series/tvdb/371980')
+  expect(
+    within(rows[0] as HTMLElement).getByRole('link', { name: 'Library: Severance (2022)' }),
   ).toHaveAttribute('href', '/library/tv/severance')
 
   expect(rows[1]).toHaveTextContent('sam')
@@ -125,15 +129,19 @@ test('lists everyone’s requests newest first each opening its title, with art 
   expect(rows[1]).toHaveTextContent('Available')
   expect(
     within(rows[1] as HTMLElement).getByRole('link', { name: 'Dune: Part Two (2024)' }),
+  ).toHaveAttribute('href', '/discover/movie/tmdb/693134')
+  expect(
+    within(rows[1] as HTMLElement).getByRole('link', { name: 'Library: Dune: Part Two (2024)' }),
   ).toHaveAttribute('href', '/library/movie/dune-part-two')
 
-  // A removed title opens the page it can be asked for on.
+  // A removed title opens the page it can be asked for on, with no Library link.
   expect(rows[2]).toHaveTextContent('mia')
   expect(rows[2]).toHaveTextContent('Old Film (1999)')
   expect(rows[2]).toHaveTextContent('Removed')
   expect(
     within(rows[2] as HTMLElement).getByRole('link', { name: 'Old Film (1999)' }),
-  ).toHaveAttribute('href', '/requests/movie/tmdb/999')
+  ).toHaveAttribute('href', '/discover/movie/tmdb/999')
+  expect(within(rows[2] as HTMLElement).queryByRole('link', { name: /^Library:/ })).toBeNull()
 
   expect(rows[0]).toHaveTextContent('Office memories are separated.')
   expect(rows[0]).toHaveTextContent('Asked for by mia')
@@ -194,6 +202,39 @@ test('a role without requests.view is refused and never fetches requests', async
 
   expect(await screen.findByText("Your role can't do this")).toBeInTheDocument()
   expect(requests).toHaveLength(0)
+})
+
+test('media type filter writes ?media= instead of ?kind= so it never collides with legacy Discover redirects', async () => {
+  const user = userEvent.setup()
+  stubHost({
+    'GET /api/v1/requests': () => Response.json(sampleRequests),
+  })
+  function ReadSearch() {
+    return <output data-testid="search">{useLocation().searchStr}</output>
+  }
+  renderApp(
+    <>
+      <AllRequestsPage />
+      <ReadSearch />
+    </>,
+    {
+      initialPath: '/requests',
+      session: sessionFor('admin', 'ada'),
+    },
+  )
+
+  await screen.findByTestId('all-requests-list')
+  await user.click(screen.getByRole('button', { name: /Media type/ }))
+  await user.click(await screen.findByRole('option', { name: 'Movies' }))
+
+  await waitFor(() => {
+    const qs = screen.getByTestId('search').textContent ?? ''
+    expect(qs).toBe('?media=movie')
+    expect(qs).not.toContain('kind=')
+  })
+  const list = screen.getByTestId('all-requests-list')
+  expect(within(list).getByText('Dune: Part Two (2024)')).toBeInTheDocument()
+  expect(within(list).queryByText('Severance (2022)')).toBeNull()
 })
 
 test('the open list asks again every 30 seconds', async () => {

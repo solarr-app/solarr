@@ -12,7 +12,7 @@ import type { RequestablePart, RequestCandidate, RequestableTitle } from '../../
 import type { MessageKey } from '../../i18n/catalog'
 import { kindLabel } from '../../i18n/host-words'
 import { useTranslate } from '../../i18n/i18n-context'
-import type { RequestsSearch } from '../../routing/state'
+import type { DiscoverSearch } from '../../routing/state'
 import { BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
@@ -41,7 +41,7 @@ export type QuickInspectProps = {
   /** Called with the trailer's video key. */
   onWatchTrailer: (trailerId: string) => void
   /** The feed or search the full page leads back to. */
-  from: RequestsSearch
+  from: DiscoverSearch
 }
 
 /** A look at one title without leaving the feed, and the request for it. */
@@ -383,7 +383,7 @@ function InspectRequest({
   onRequested,
   title,
 }: Readonly<{
-  from: RequestsSearch
+  from: DiscoverSearch
   onRequested?: (() => void) | undefined
   title: RequestableTitle
 }>) {

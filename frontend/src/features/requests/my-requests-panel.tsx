@@ -1,11 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import { requestablePosterUrl } from '../../api/artwork'
 import { myRequestsQuery } from '../../api/queries'
 import type { OwnRequest, RequestStatus } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
+import { memberOf } from '../../routing/search'
+import {
+  requestStatusFilters,
+  type RequestStatusFilter,
+  type RequestsListSearch,
+} from '../../routing/state'
 import { Button, EmptyState, RadioGroup, Select, TextField } from '../../ui'
 import { ReadState } from '../read-state'
 import { PhoneFilterBar } from './phone-filter-bar'
@@ -13,8 +19,6 @@ import { RequestTitleLink } from './request-cells'
 import { RequestList, type RequestListProps } from './request-list'
 import { kindChoiceLabel, loadFailure, requestKindSwitchLabel } from './request-status'
 import { SwipePager } from './swipe-pager'
-
-type RequestStatusFilter = 'all' | 'active' | 'waiting' | 'available'
 
 /** The order Discover lists the media types in; one this client does not know goes last. */
 const kindOrder: readonly string[] = ['movie', 'series', 'audiobook']
@@ -36,9 +40,48 @@ function matchesStatusFilter(status: RequestStatus, filter: RequestStatusFilter)
   return status === 'available'
 }
 
+/** URL-backed filters for `/requests` using `{ status, media, q }` (never `kind`). */
+export function useRequestsListFilters(): {
+  search: RequestsListSearch
+  status: RequestStatusFilter
+  media: string
+  q: string
+  update: (change: Partial<RequestsListSearch>, options?: { replace?: boolean }) => void
+} {
+  const raw: RequestsListSearch = useSearch({ strict: false })
+  const navigate = useNavigate()
+  const status: RequestStatusFilter = raw.status ?? 'all'
+  const media = raw.media ?? 'all'
+  const q = raw.q ?? ''
+  const search: RequestsListSearch = {
+    ...(raw.media === undefined ? {} : { media: raw.media }),
+    ...(raw.q === undefined ? {} : { q: raw.q }),
+    ...(raw.status === undefined || raw.status === 'all' ? {} : { status: raw.status }),
+  }
+  const update = (change: Partial<RequestsListSearch>, { replace = false } = {}) => {
+    void navigate({
+      replace,
+      resetScroll: false,
+      search: (current): RequestsListSearch => {
+        const nextStatus =
+          'status' in change ? change.status : memberOf(requestStatusFilters, current.status)
+        const nextMedia = 'media' in change ? change.media : current.media
+        const nextQ = 'q' in change ? change.q : current.q
+        return {
+          ...(nextMedia === undefined || nextMedia === 'all' ? {} : { media: nextMedia }),
+          ...(nextQ === undefined || nextQ === '' ? {} : { q: nextQ }),
+          ...(nextStatus === undefined || nextStatus === 'all' ? {} : { status: nextStatus }),
+        }
+      },
+      to: '/requests',
+    })
+  }
+  return { media, q, search, status, update }
+}
+
 /**
- * A list of requests under the same controls as Discover: search, media type and
- * status. On a phone the search sticks and the statuses are swiped between.
+ * A list of requests under URL-backed controls: search (`q`), media type (`media`)
+ * and status (`status`). On a phone the search sticks and the statuses are swiped between.
  */
 export function FilteredRequests<TRow extends OwnRequest>({
   rows,
@@ -50,9 +93,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
 >) {
   const { t } = useI18n()
   const isNarrow = useMediaQuery(narrowDataQuery)
-  const [status, setStatus] = useState<RequestStatusFilter>('all')
-  const [selectedKind, setSelectedKind] = useState<string>('all')
-  const [query, setQuery] = useState('')
+  const { media: selectedKind, q: query, status, update } = useRequestsListFilters()
 
   const kinds = [...new Set(rows.map((row) => row.kind))].sort((a, b) => kindRank(a) - kindRank(b))
   const activeKind = selectedKind !== 'all' && kinds.includes(selectedKind) ? selectedKind : 'all'
@@ -69,9 +110,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
         action={
           <Button
             onPress={() => {
-              setStatus('all')
-              setSelectedKind('all')
-              setQuery('')
+              update({ media: undefined, q: undefined, status: undefined })
             }}
           >
             {t('requests.list.filter.clear')}
@@ -100,7 +139,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
       className={isNarrow ? 'min-w-0 flex-1' : 'min-w-48 flex-1'}
       label={t('requests.list.filter.search')}
       labelHidden
-      onChange={setQuery}
+      onChange={(next) => update({ q: next === '' ? undefined : next }, { replace: true })}
       placeholder={searchPlaceholder}
       type="search"
       value={query}
@@ -116,7 +155,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
       isNarrow ? (
         <RadioGroup
           label={t('requests.kind.label')}
-          onChange={setSelectedKind}
+          onChange={(next) => update({ media: next === 'all' ? undefined : next })}
           options={kindOptions.map((option) => ({ label: option.label, value: option.id }))}
           value={activeKind}
           variant="pills"
@@ -127,7 +166,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
           isActive={activeKind !== 'all'}
           label={t('requests.kind.label')}
           labelHidden
-          onChange={setSelectedKind}
+          onChange={(next) => update({ media: next === 'all' ? undefined : next })}
           options={kindOptions}
           value={activeKind}
         />
@@ -144,7 +183,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
         </PhoneFilterBar>
         <SwipePager
           label={t('requests.list.filter.status')}
-          onChange={setStatus}
+          onChange={(next) => update({ status: next === 'all' ? undefined : next })}
           options={statuses}
           renderPane={under}
           value={status}
@@ -162,7 +201,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
       <RadioGroup
         label={t('requests.list.filter.status')}
         labelHidden
-        onChange={setStatus}
+        onChange={(next) => update({ status: next === 'all' ? undefined : next })}
         options={statuses}
         value={status}
         variant="pills"
@@ -201,6 +240,7 @@ export function MyRequests() {
 
 function FilterableMyRequests({ rows }: Readonly<{ rows: readonly OwnRequest[] }>) {
   const t = useTranslate()
+  const { search } = useRequestsListFilters()
 
   const isOver = (row: OwnRequest) => row.status === 'available' || row.status === 'removed'
   const ordered = [...rows.filter((row) => !isOver(row)), ...rows.filter(isOver)]
@@ -209,7 +249,7 @@ function FilterableMyRequests({ rows }: Readonly<{ rows: readonly OwnRequest[] }
       caption={t('requests.list.caption')}
       posterUrl={(row) => requestablePosterUrl(row.kind, row.namespace, row.value)}
       renderLink={(row, className, title) => (
-        <RequestTitleLink className={className} title={row}>
+        <RequestTitleLink className={className} origin={{ search, to: '/requests' }} title={row}>
           {title}
         </RequestTitleLink>
       )}

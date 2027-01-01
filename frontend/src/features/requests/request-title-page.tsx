@@ -10,7 +10,9 @@ import {
 import type { RemainingRequests, RequestableTitle } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useTranslate } from '../../i18n/i18n-context'
+import { popDetailState } from '../../routing/state'
 import { PageHeader, useStatePageTitle } from '../../shell/page-title'
+import { usePermission } from '../../shell/permissions'
 import { ErrorState, Icon } from '../../ui'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
@@ -43,9 +45,14 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   const data = titleQuery.data
   const heading = data === undefined ? null : titleWithYear(data.title, data.year)
   useStatePageTitle(heading, { inPage: true })
+  const origin = useLocation({ select: (location) => location.state.origin })
   const cameFrom = useLocation({ select: (location) => location.state.requests })
   const fromTitle = useLocation({ select: (location) => location.state.fromTitle })
   const fromPerson = useLocation({ select: (location) => location.state.fromPerson })
+  const parentChain = useLocation({ select: (location) => location.state.parentChain })
+  const backState = popDetailState({ origin, parentChain, requests: cameFrom })
+  const discoverBackSearch = origin?.to === '/discover' ? origin.search : cameFrom
+  const canOwnRequests = usePermission('requests.own')
   const quota = remainingQuery.data?.find((entry) => entry.kind === kind)
 
   return (
@@ -53,6 +60,7 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         {fromPerson !== undefined ? (
           <RequestPersonLink
+            backState={backState ?? null}
             className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
             person={fromPerson}
           >
@@ -61,20 +69,32 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
           </RequestPersonLink>
         ) : fromTitle !== undefined ? (
           <RequestTitleLink
+            backState={backState ?? null}
             className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
             title={fromTitle}
           >
             <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
             {t('requests.backTo', { name: fromTitle.title })}
           </RequestTitleLink>
-        ) : (
+        ) : origin?.to === '/requests' ? (
           <Link
             className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
-            search={cameFrom ?? {}}
+            search={origin.search ?? {}}
             to="/requests"
           >
             <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
-            {t(cameFrom?.query ? 'requests.title.backToResults' : 'requests.title.back')}
+            {t('requests.backTo', {
+              name: t(canOwnRequests ? 'requests.list.title' : 'requests.all.title'),
+            })}
+          </Link>
+        ) : (
+          <Link
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            search={discoverBackSearch ?? {}}
+            to="/discover"
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t(discoverBackSearch?.query ? 'requests.title.backToResults' : 'requests.title.back')}
           </Link>
         )}
         {data?.requestable && quota?.setUp ? (

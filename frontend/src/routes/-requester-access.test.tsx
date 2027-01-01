@@ -24,12 +24,13 @@ type Account = {
 }
 
 const requester: Account = { id: 3, permissions: ['requests.own'], role: 'requester' }
-const viewer: Account = { id: 2, permissions: ['library.read'], role: 'viewer' }
+const viewer: Account = { id: 2, permissions: ['library.read', 'discover.browse'], role: 'viewer' }
 const admin: Account = {
   id: 1,
   permissions: [
     'library.manage',
     'library.read',
+    'discover.browse',
     'requests.view',
     'settings.manage',
     'users.manage',
@@ -40,6 +41,9 @@ const admin: Account = {
 const marked = [
   '/',
   '/calendar',
+  '/discover/',
+  '/discover/$kind/$namespace/$value',
+  '/discover/people/$namespace/$value',
   '/preferences',
   '/requests/',
   '/requests/$kind/$namespace/$value',
@@ -312,11 +316,11 @@ test('Preferences shows password, date and appearance, without start page and no
   expect(screen.queryByText(/filters you last chose/)).not.toBeInTheDocument()
 })
 
-test('the request pages are not found for anyone else', async () => {
+test('the requests list page is not found for a viewer', async () => {
   host(viewer)
   const router = open('/requests')
   await notFound()
-  await act(() => router.navigate({ href: '/requests/movie/tmdb/1' }))
+  await act(() => router.navigate({ href: '/requests?tab=requests' }))
   await notFound()
 })
 
@@ -449,8 +453,8 @@ test('a viewer has no /requests page', async () => {
   expect(state.asked).not.toContain('/api/v1/requests')
 })
 
-test('an admin can open a request title page while requests are enabled, and a viewer cannot', async () => {
-  const state = host({ ...admin, requestsEnabled: true, showsRequests: true })
+test('an admin and a viewer can open a discover title page even while requests are off', async () => {
+  const state = host({ ...admin, requestsEnabled: false, showsRequests: false })
   state.answer = (path) =>
     path === '/api/v1/requests/titles/movie/tmdb/438631/explore'
       ? Response.json({
@@ -502,12 +506,14 @@ test('an admin can open a request title page while requests are enabled, and a v
             year: 2021,
           })
         : Response.json([])
-  open('/requests/movie/tmdb/438631')
+  const router = open('/requests/movie/tmdb/438631')
   expect(await screen.findByRole('heading', { level: 1, name: 'Dune (2021)' })).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/discover/movie/tmdb/438631')
 
-  state.account = { ...viewer, requestsEnabled: true }
-  open('/requests/movie/tmdb/438631')
-  await notFound()
+  state.account = { ...viewer, requestsEnabled: false }
+  const viewerRouter = open('/requests/movie/tmdb/438631')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Dune (2021)' })).toBeInTheDocument()
+  expect(viewerRouter.state.location.pathname).toBe('/discover/movie/tmdb/438631')
 })
 
 const signedOut = {
@@ -547,7 +553,7 @@ test.each([
   [requester, '/library', '/requests'],
   [requester, '/library/movie/held?view=table', '/requests'],
   [requester, '/settings/users', '/requests'],
-  [requester, '/requests/movie/tmdb/1', '/requests/movie/tmdb/1'],
+  [requester, '/requests/movie/tmdb/1', '/discover/movie/tmdb/1'],
   [requester, '/calendar', '/calendar'],
   [admin, '/settings/users', '/settings/users'],
 ])('signing in as %o to %s ends on %s', async (account, target, landing) => {

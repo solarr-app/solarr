@@ -8,7 +8,8 @@ import type { RequestablePerson, RequestablePersonCredit } from '../../api/reads
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n } from '../../i18n/i18n-context'
 import { PageHeader, useStatePageTitle } from '../../shell/page-title'
-import type { PersonOrigin } from '../../routing/state'
+import { usePermission } from '../../shell/permissions'
+import { popDetailState, type PersonOrigin } from '../../routing/state'
 import {
   Button,
   Checkbox,
@@ -23,7 +24,7 @@ import {
 import { ReadState } from '../read-state'
 import { isAvailable, posterGridClass } from './candidate-grid'
 import { PersonPortrait } from './person-portrait'
-import { Rating, RequestTitleLink } from './request-cells'
+import { Rating, RequestPersonLink, RequestTitleLink } from './request-cells'
 import { isNotFound, kindChoiceLabel, titleLoadFailure, TitleStateBadge } from './request-status'
 import { ExternalLinksList } from './title-explore'
 
@@ -46,28 +47,56 @@ export function RequestPersonPage({ namespace, value }: Readonly<RequestPersonPa
   const personQuery = useQuery(requestablePersonQuery(namespace, value))
   const data = personQuery.data
   useStatePageTitle(data?.name ?? null, { inPage: true })
+  const origin = useLocation({ select: (location) => location.state.origin })
+  const cameFrom = useLocation({ select: (location) => location.state.requests })
   const fromTitle = useLocation({ select: (location) => location.state.fromTitle })
+  const fromPerson = useLocation({ select: (location) => location.state.fromPerson })
+  const parentChain = useLocation({ select: (location) => location.state.parentChain })
+  const backState = popDetailState({ origin, parentChain, requests: cameFrom })
+  const discoverBackSearch = origin?.to === '/discover' ? origin.search : cameFrom
+  const canOwnRequests = usePermission('requests.own')
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {fromTitle === undefined ? (
-          <Link
-            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
-            search={{}}
-            to="/requests"
-          >
-            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
-            {t('requests.title.back')}
-          </Link>
-        ) : (
+        {fromTitle !== undefined ? (
           <RequestTitleLink
+            backState={backState ?? null}
             className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
             title={fromTitle}
           >
             <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
             {t('requests.backTo', { name: fromTitle.title })}
           </RequestTitleLink>
+        ) : fromPerson !== undefined ? (
+          <RequestPersonLink
+            backState={backState ?? null}
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            person={fromPerson}
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t('requests.backTo', { name: fromPerson.name })}
+          </RequestPersonLink>
+        ) : origin?.to === '/requests' ? (
+          <Link
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            search={origin.search ?? {}}
+            to="/requests"
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t('requests.backTo', {
+              name: t(canOwnRequests ? 'requests.list.title' : 'requests.all.title'),
+            })}
+          </Link>
+        ) : (
+          <Link
+            className="-ms-1 inline-flex min-h-6 items-center gap-1 text-body-sm text-accent underline"
+            search={discoverBackSearch ?? {}}
+            to="/discover"
+          >
+            <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
+            {t(discoverBackSearch?.query ? 'requests.title.backToResults' : 'requests.title.back')}
+          </Link>
         )}
       </div>
       {data === undefined ? <PageHeader title={t('page.request.person')} /> : null}

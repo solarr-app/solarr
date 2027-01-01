@@ -229,13 +229,21 @@ function Shell() {
   // While requests are off, a Requester sees one page at every address except
   // Preferences instead of not-found or another role's pages.
   const requestsOff = signedIn !== null && isRequesterBlockedOff(signedIn, matches)
-  const closed = !requestsOff && signedIn !== null && isClosedTo(signedIn, matches)
+  const closed =
+    !requestsOff &&
+    signedIn !== null &&
+    isClosedTo(signedIn, matches, location.search as Record<string, unknown>)
   const matchedRouteId = matches.at(-1)?.routeId
   const onRequestsRoute =
     matchedRouteId === '/requests/' ||
     matchedRouteId === '/requests/$kind/$namespace/$value' ||
     matchedRouteId === '/requests/people/$namespace/$value'
-  const useRequestsShell = signedIn !== null && (requester || (onRequestsRoute && !closed))
+  const onDiscoverRoute =
+    matchedRouteId === '/discover/' ||
+    matchedRouteId === '/discover/$kind/$namespace/$value' ||
+    matchedRouteId === '/discover/people/$namespace/$value'
+  const useRequestsShell =
+    signedIn !== null && (requester || ((onRequestsRoute || onDiscoverRoute) && !closed))
   const shellTitle = requestsOff
     ? t('page.requests.title')
     : closed

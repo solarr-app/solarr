@@ -1,6 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-/** One person's biography and credits on the requests side. */
+/** Legacy redirect to the canonical Discover person page. */
 export const Route = createFileRoute('/requests/people/$namespace/$value')({
-  staticData: { permission: 'requests.view', requester: true, titleKey: 'page.request.person' },
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      params,
+      replace: true,
+      to: '/discover/people/$namespace/$value',
+    })
+  },
+  staticData: { permission: 'discover.browse', requester: true, titleKey: 'page.request.person' },
 })

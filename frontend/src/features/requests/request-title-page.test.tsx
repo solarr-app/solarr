@@ -1187,11 +1187,11 @@ test('title page renders cast, collection with current mark, related switch, det
   expect(await screen.findByRole('region', { name: 'Cast & crew' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Denis Villeneuve' })).toHaveAttribute(
     'href',
-    '/requests/people/tmdb/137426',
+    '/discover/people/tmdb/137426',
   )
   expect(screen.getByRole('link', { name: /Timothée Chalamet/ })).toHaveAttribute(
     'href',
-    '/requests/people/tmdb/1190668',
+    '/discover/people/tmdb/1190668',
   )
   const collection = within(screen.getByRole('region', { name: 'Part of Dune Collection' }))
   expect(collection.getByRole('link', { name: /Dune: Part Two/ })).toHaveAttribute(

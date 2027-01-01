@@ -375,7 +375,7 @@ test.each(['drawer', 'sheet'] as const)(
       within(panel).getByRole('link', {
         name: mode === 'drawer' ? 'Full page & episode guide' : 'Episodes & info',
       }),
-    ).toHaveAttribute('href', '/requests/series/tmdb/95396')
+    ).toHaveAttribute('href', '/discover/series/tmdb/95396')
   },
 )
 
@@ -431,7 +431,7 @@ test('several open seasons are chosen on the full page, never requested from her
 
   expect(await within(panel).findByRole('link', { name: 'Choose seasons' })).toHaveAttribute(
     'href',
-    '/requests/series/tmdb/95396',
+    '/discover/series/tmdb/95396',
   )
   expect(within(panel).queryByRole('button', { name: /Request/ })).toBeNull()
   expect(posted).toEqual([])

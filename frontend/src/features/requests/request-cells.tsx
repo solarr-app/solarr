@@ -1,70 +1,114 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { type Translate, useI18n } from '../../i18n/i18n-context'
-import type { PersonOrigin, RequestsSearch, TitleOrigin } from '../../routing/state'
+import {
+  pushDetailState,
+  type DetailParent,
+  type DiscoverSearch,
+  type PersonOrigin,
+  type SurfaceOrigin,
+  type TitleOrigin,
+} from '../../routing/state'
 
-/** A link to one title's page as a Requester reads it. */
+export type DetailLinkState = {
+  origin?: SurfaceOrigin | undefined
+  fromTitle?: TitleOrigin | undefined
+  fromPerson?: PersonOrigin | undefined
+  parentChain?: readonly DetailParent[] | undefined
+}
+
+function useCurrentDetailState() {
+  const origin = useLocation({ select: (location) => location.state.origin })
+  const requests = useLocation({ select: (location) => location.state.requests })
+  const fromTitle = useLocation({ select: (location) => location.state.fromTitle })
+  const fromPerson = useLocation({ select: (location) => location.state.fromPerson })
+  const parentChain = useLocation({ select: (location) => location.state.parentChain })
+  return { fromPerson, fromTitle, origin, parentChain, requests }
+}
+
+/** A link to one title's page on Discover. */
 export function RequestTitleLink({
+  backState,
   children,
   className,
   current = false,
   from,
   fromPerson,
   fromTitle,
+  origin,
   title,
 }: Readonly<{
+  /** Pre-computed popped state when stepping back through a multi-hop chain (`null` clears state). */
+  backState?: DetailLinkState | null | undefined
   children: ReactNode
   className: string
   /** Marks the currently viewed title inside a collection strip. */
   current?: boolean | undefined
-  /** The search this is a result of. */
-  from?: RequestsSearch | undefined
+  /** The Discover search this is a result of. */
+  from?: DiscoverSearch | undefined
   /** The person page this title was opened from. */
   fromPerson?: PersonOrigin | undefined
   /** The title page this related title was opened from. */
   fromTitle?: TitleOrigin | undefined
+  /** Root surface (`{ to: '/discover' | '/requests', search }`) this title was opened from. */
+  origin?: SurfaceOrigin | undefined
   title: Readonly<{ kind: string; namespace: string; value: string }>
 }>) {
+  const currentState = useCurrentDetailState()
   const state =
-    from === undefined && fromPerson === undefined && fromTitle === undefined
-      ? undefined
-      : {
-          ...(from === undefined ? {} : { requests: from }),
-          ...(fromPerson === undefined ? {} : { fromPerson }),
-          ...(fromTitle === undefined ? {} : { fromTitle }),
-        }
+    backState !== undefined
+      ? (backState ?? undefined)
+      : fromPerson !== undefined
+        ? pushDetailState(currentState, { kind: 'person', target: fromPerson })
+        : fromTitle !== undefined
+          ? pushDetailState(currentState, { kind: 'title', target: fromTitle })
+          : origin !== undefined
+            ? { origin }
+            : from !== undefined
+              ? { origin: { search: from, to: '/discover' as const } }
+              : undefined
   return (
     <Link
       aria-current={current ? 'page' : undefined}
       className={className}
       params={{ kind: title.kind, namespace: title.namespace, value: title.value }}
       {...(state === undefined ? {} : { state })}
-      to="/requests/$kind/$namespace/$value"
+      to="/discover/$kind/$namespace/$value"
     >
       {children}
     </Link>
   )
 }
 
-/** A link to one person's page as a Requester reads it. */
+/** A link to one person's page on Discover. */
 export function RequestPersonLink({
+  backState,
   children,
   className,
   fromTitle,
   person,
 }: Readonly<{
+  /** Pre-computed popped state when stepping back through a multi-hop chain (`null` clears state). */
+  backState?: DetailLinkState | null | undefined
   children: ReactNode
   className: string
   fromTitle?: TitleOrigin | undefined
   person: Readonly<{ namespace: string; value: string }>
 }>) {
+  const currentState = useCurrentDetailState()
+  const state =
+    backState !== undefined
+      ? (backState ?? undefined)
+      : fromTitle !== undefined
+        ? pushDetailState(currentState, { kind: 'title', target: fromTitle })
+        : undefined
   return (
     <Link
       className={className}
       params={{ namespace: person.namespace, value: person.value }}
-      {...(fromTitle === undefined ? {} : { state: { fromTitle } })}
-      to="/requests/people/$namespace/$value"
+      {...(state === undefined ? {} : { state })}
+      to="/discover/people/$namespace/$value"
     >
       {children}
     </Link>

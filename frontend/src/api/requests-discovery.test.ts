@@ -107,25 +107,49 @@ test("a part's items are read once when asked for and never polled", async () =>
   expect(options.refetchInterval).toBe(false)
 })
 
-test('the requests address keeps a discovery view and drops values it does not know', () => {
+test('the requests address keeps canonical list params and legacy discovery params, dropping unknown values', () => {
   const read = Route.options.validateSearch as (search: Record<string, unknown>) => object
 
   expect(
-    read({ feed: 'upcoming', hideAvailable: 'true', kind: 'all', query: 'dune', tab: 'requests' }),
+    read({
+      feed: 'upcoming',
+      hideAvailable: 'true',
+      kind: 'all',
+      media: 'movie',
+      q: 'arrakis',
+      query: 'dune',
+      status: 'active',
+      tab: 'requests',
+    }),
   ).toStrictEqual({
     feed: 'upcoming',
     hideAvailable: true,
     kind: 'all',
+    media: 'movie',
+    q: 'arrakis',
     query: 'dune',
+    status: 'active',
     tab: 'requests',
   })
   expect(
-    read({ feed: 'newest', hideAvailable: 'yes', kind: '', query: 3, tab: 'unknown' }),
+    read({
+      feed: 'newest',
+      hideAvailable: 'yes',
+      kind: '',
+      media: '',
+      q: 7,
+      query: 3,
+      status: 'bogus',
+      tab: 'unknown',
+    }),
   ).toStrictEqual({
     feed: undefined,
     hideAvailable: undefined,
     kind: undefined,
+    media: undefined,
+    q: undefined,
     query: undefined,
+    status: undefined,
     tab: undefined,
   })
 })

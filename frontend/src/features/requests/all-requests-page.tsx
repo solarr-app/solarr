@@ -9,13 +9,14 @@ import { usePermission } from '../../shell/permissions'
 import { EmptyState, Panel } from '../../ui'
 import { ReadState } from '../read-state'
 import { RoleRefusal } from '../role-refusal'
-import { FilteredRequests } from './my-requests-panel'
+import { titleWithYear } from '../subject'
+import { FilteredRequests, useRequestsListFilters } from './my-requests-panel'
 import { RequestTitleLink } from './request-cells'
 
 /**
  * Everyone's requests, newest first, for an administrator (`requests.view`).
- * Read-only: each title opens its library page, which does the rest, or once
- * removed the page it can be asked for on.
+ * Each title opens its Discover detail page in the Frontend surface, with a
+ * secondary Library link on held titles.
  */
 export function AllRequestsPage() {
   const t = useTranslate()
@@ -50,6 +51,7 @@ export function AllRequests() {
 
 function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>) {
   const t = useTranslate()
+  const { search } = useRequestsListFilters()
 
   if (rows.length === 0) {
     return <EmptyState title={t('requests.all.empty')} />
@@ -64,21 +66,22 @@ function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>)
           ? targetPosterUrl(row.owner, row.key)
           : requestablePosterUrl(row.kind, row.namespace, row.value)
       }
-      renderLink={(row, className, title) =>
+      renderLink={(row, className, title) => (
+        <RequestTitleLink className={className} origin={{ search, to: '/requests' }} title={row}>
+          {title}
+        </RequestTitleLink>
+      )}
+      renderSecondaryLink={(row) =>
         row.owner !== null && row.key !== null ? (
           <Link
-            className={className}
+            aria-label={`${t('nav.library')}: ${titleWithYear(row.title, row.year)}`}
+            className="text-body-sm font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
             params={{ key: row.key, owner: row.owner }}
             to="/library/$owner/$key"
           >
-            {title}
+            {t('nav.library')}
           </Link>
-        ) : (
-          // Removed from the library, it can still be looked at and asked for again.
-          <RequestTitleLink className={className} title={row}>
-            {title}
-          </RequestTitleLink>
-        )
+        ) : null
       }
       rows={rows}
       searchPlaceholder={t('requests.all.filter.placeholder')}
