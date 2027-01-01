@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useInterfacePreferences, useSavePreferences } from '../api/preferences'
 import {
-  canOpenRequests,
   sessionQuery,
   type InterfacePreferences,
   type MutableNotice,
   type StartPage,
   type Weekday,
 } from '../api/queries'
+import { canBrowseDiscover } from '../routing/requester-access'
 import type { MessageKey } from '../i18n/catalog'
 import { useI18n, useTranslate } from '../i18n/i18n-context'
 import { formattingLocale } from '../i18n/locales'
@@ -18,15 +18,25 @@ import { usePermission } from '../shell/permissions'
 import { Checkbox, EmptyState, Panel, Select } from '../ui'
 import { WriteState } from './write-state'
 
-const startPageKeys: Readonly<Record<StartPage, MessageKey>> = {
+type StartPageOption = 'automatic' | StartPage
+
+const startPageKeys: Readonly<Record<StartPageOption, MessageKey>> = {
+  automatic: 'interface.startPage.automatic',
+  discover: 'requests.discover.title',
   library: 'nav.library',
   wanted: 'nav.wanted',
   calendar: 'nav.calendar',
   queue: 'nav.queue',
-  discover: 'nav.requests',
 }
 
-const startPages = Object.keys(startPageKeys) as StartPage[]
+const startPages: readonly StartPageOption[] = [
+  'automatic',
+  'discover',
+  'library',
+  'wanted',
+  'calendar',
+  'queue',
+]
 
 const noticeKeys: Readonly<Record<MutableNotice, MessageKey>> = {
   grabbed: 'interface.notices.grabbed',
@@ -75,12 +85,13 @@ function StartPageChoice({ preferences }: Readonly<{ preferences: InterfacePrefe
   const t = useTranslate()
   const save = useSavePreferences()
   const session = useQuery(sessionQuery()).data
-  const requestsAvailable = session !== undefined && canOpenRequests(session)
-  const availablePages = requestsAvailable
+  const discoverAvailable = session !== undefined && canBrowseDiscover(session)
+  const availablePages = discoverAvailable
     ? startPages
     : startPages.filter((page) => page !== 'discover')
-  const chosen = preferences.startPage ?? 'library'
-  const value = chosen === 'discover' && !requestsAvailable ? 'library' : chosen
+  const chosen = preferences.startPage ?? null
+  const value: StartPageOption =
+    chosen === null ? 'automatic' : chosen === 'discover' && !discoverAvailable ? 'library' : chosen
   return (
     <div className="grid max-w-md gap-2">
       <Select
@@ -88,7 +99,9 @@ function StartPageChoice({ preferences }: Readonly<{ preferences: InterfacePrefe
         description={t('interface.startPage.description')}
         isPending={save.isPending}
         label={t('interface.startPage')}
-        onChange={(page: StartPage) => save.mutate({ startPage: page === 'library' ? null : page })}
+        onChange={(page: StartPageOption) =>
+          save.mutate({ startPage: page === 'automatic' ? null : page })
+        }
         options={availablePages.map((page) => ({ id: page, label: t(startPageKeys[page]) }))}
         value={value}
       />

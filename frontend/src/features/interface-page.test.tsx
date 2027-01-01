@@ -112,7 +112,7 @@ test('a notice box stays focusable while its write is out, and waits for it', as
   expect(saved).toEqual([{ notices: { muted: ['grabbed'] } }])
 })
 
-test('the start page saves at once, the Library as the built-in one', async () => {
+test('the start page offers Automatic, Discover, Library, Wanted, Calendar, Downloads and saves explicit choices', async () => {
   const saved = stubHost((body) =>
     Response.json({
       library: {
@@ -125,26 +125,41 @@ test('the start page saves at once, the Library as the built-in one', async () =
       },
       notices: { muted: [] },
       shell: { start_page: null, ...(body as { shell?: object }).shell },
-      version: 1,
+      version: 2,
     }),
   )
   const user = userEvent.setup()
   const { container } = renderApp(<InterfacePage />, {
-    session: { ...sessionFor('viewer'), preferences: { libraryLayout: null } },
+    session: { ...sessionFor('viewer'), preferences: { libraryLayout: null, startPage: null } },
   })
 
-  const start = await screen.findByRole('button', { name: /Library\s*Start page/ })
+  const start = await screen.findByRole('button', { name: /Automatic\s*Start page/ })
   await user.click(start)
+  const options = within(await screen.findByRole('listbox'))
+    .getAllByRole('option')
+    .map((option) => option.textContent)
+  expect(options).toEqual(['Automatic', 'Discover', 'Library', 'Wanted', 'Calendar', 'Downloads'])
+
+  await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Library' }))
+  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'library' } }]))
+
+  await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
+  await user.click(
+    within(await screen.findByRole('listbox')).getByRole('option', { name: 'Automatic' }),
+  )
+  await waitFor(() => expect(saved.at(-1)).toEqual({ shell: { start_page: null } }))
+
+  await user.click(await screen.findByRole('button', { name: /Automatic\s*Start page/ }))
   await user.click(
     within(await screen.findByRole('listbox')).getByRole('option', { name: 'Calendar' }),
   )
 
-  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'calendar' } }]))
+  await waitFor(() => expect(saved.at(-1)).toEqual({ shell: { start_page: 'calendar' } }))
   expect(await screen.findByText('Preferences saved.')).toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
 })
 
-test('Requests is offered as a start page only when enabled and permitted', async () => {
+test('Discover is offered as a start page for discover.browse roles regardless of requestsEnabled', async () => {
   const saved = stubHost((body) =>
     Response.json({
       library: {
@@ -157,50 +172,36 @@ test('Requests is offered as a start page only when enabled and permitted', asyn
       },
       notices: { muted: [] },
       shell: { start_page: null, ...(body as { shell?: object }).shell },
-      version: 1,
+      version: 2,
     }),
   )
   const user = userEvent.setup()
 
-  const adminView = renderApp(<InterfacePage />, {
+  const viewerOff = renderApp(<InterfacePage />, {
     session: {
-      ...sessionFor('admin'),
-      preferences: { libraryLayout: null },
-      requestsEnabled: true,
-    },
-  })
-  await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
-  await user.click(
-    within(await screen.findByRole('listbox')).getByRole('option', { name: 'Requests' }),
-  )
-  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'discover' } }]))
-  adminView.unmount()
-
-  // Disabled on the host: Requests is not offered, and a stored 'discover' choice displays Library.
-  const disabledView = renderApp(<InterfacePage />, {
-    session: {
-      ...sessionFor('admin'),
-      preferences: { libraryLayout: null, startPage: 'discover' },
+      ...sessionFor('viewer'),
+      preferences: { libraryLayout: null, startPage: null },
       requestsEnabled: false,
     },
   })
-  await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
-  expect(
-    within(await screen.findByRole('listbox')).queryByRole('option', { name: 'Requests' }),
-  ).toBeNull()
-  disabledView.unmount()
+  await user.click(await screen.findByRole('button', { name: /Automatic\s*Start page/ }))
+  await user.click(
+    within(await screen.findByRole('listbox')).getByRole('option', { name: 'Discover' }),
+  )
+  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'discover' } }]))
+  viewerOff.unmount()
 
-  // Viewer without requests.view: Requests is not offered.
-  renderApp(<InterfacePage />, {
-    session: {
-      ...sessionFor('viewer'),
-      preferences: { libraryLayout: null },
-      requestsEnabled: true,
-    },
-  })
+  // Role lacking discover.browse: Discover is hidden, and a stored 'discover' choice displays Library.
+  const withoutDiscover = {
+    ...sessionFor('viewer'),
+    permissions: ['library.read'] as const,
+    preferences: { libraryLayout: null, startPage: 'discover' as const },
+    requestsEnabled: true,
+  }
+  renderApp(<InterfacePage />, { session: withoutDiscover })
   await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
   expect(
-    within(await screen.findByRole('listbox')).queryByRole('option', { name: 'Requests' }),
+    within(await screen.findByRole('listbox')).queryByRole('option', { name: 'Discover' }),
   ).toBeNull()
 })
 

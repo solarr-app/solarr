@@ -244,6 +244,11 @@ function Shell() {
     matchedRouteId === '/discover/people/$namespace/$value'
   const useRequestsShell =
     signedIn !== null && (requester || ((onRequestsRoute || onDiscoverRoute) && !closed))
+  const showRequestNotices =
+    signedIn !== null &&
+    (signedIn.permissions.includes('requests.view') ||
+      signedIn.permissions.includes('library.manage') ||
+      (requester && signedIn.requestsEnabled))
   const shellTitle = requestsOff
     ? t('page.requests.title')
     : closed
@@ -270,10 +275,10 @@ function Shell() {
           // Another account gets pages of its own, not what these have drawn.
           key={generation}
           account={signedIn.user}
-          activity={signedIn.requestsEnabled ? <RequestNotices /> : null}
+          activity={showRequestNotices ? <RequestNotices /> : null}
           headingInPage={shellHeadingInPage}
           isRequester={requester}
-          readCounts={onRequestsRoute}
+          readCounts={onRequestsRoute || onDiscoverRoute}
           requestsEnabled={signedIn.requestsEnabled}
           showNav={!resolving && !requestsOff && !closed}
           title={shellTitle}
@@ -290,9 +295,7 @@ function Shell() {
               <>
                 <ActivityCenter live={live} muted={signedIn.preferences?.mutedNotices ?? []} />
                 {signedIn.permissions.includes('library.manage') ? <RemovalNotices /> : null}
-                {signedIn.requestsEnabled && signedIn.permissions.includes('requests.view') ? (
-                  <RequestNotices />
-                ) : null}
+                {showRequestNotices ? <RequestNotices /> : null}
               </>
             )
           }
@@ -304,11 +307,9 @@ function Shell() {
           {...(signedIn === null
             ? {}
             : {
-                sections: permittedSections(
-                  defaultNavigationSections({ includeRequests: signedIn.showsRequests }),
-                  signedIn.permissions,
-                  { requestsEnabled: signedIn.requestsEnabled },
-                ),
+                sections: permittedSections(defaultNavigationSections(), signedIn.permissions, {
+                  requestsEnabled: signedIn.requestsEnabled,
+                }),
               })}
         >
           {content}

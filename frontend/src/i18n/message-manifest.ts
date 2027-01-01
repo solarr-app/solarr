@@ -771,17 +771,9 @@ export const messageDescriptors = {
     id: 'shell.navigationLandmark',
     message: 'Sections',
   }),
-  'shell.requests.admin': defineMessage({
-    id: 'shell.requests.admin',
-    message: 'Admin',
-  }),
-  'shell.requests.backToAdmin': defineMessage({
-    id: 'shell.requests.backToAdmin',
-    message: 'Back to Admin',
-  }),
-  'shell.requests.tag': defineMessage({
-    id: 'shell.requests.tag',
-    message: 'Requests',
+  'shell.manage': defineMessage({
+    id: 'shell.manage',
+    message: 'Manage',
   }),
   'shell.skipToContent': defineMessage({
     id: 'shell.skipToContent',
@@ -7239,6 +7231,10 @@ export const messageDescriptors = {
       'Saved to your account, so these follow you to every browser you sign in from. Pages remember the layout, sort and filters you last chose on them.',
   }),
   'interface.startPage': defineMessage({ id: 'interface.startPage', message: 'Start page' }),
+  'interface.startPage.automatic': defineMessage({
+    id: 'interface.startPage.automatic',
+    message: 'Automatic',
+  }),
   'interface.startPage.description': defineMessage({
     id: 'interface.startPage.description',
     message: 'Where Solarr opens after you sign in, and where the logo leads.',

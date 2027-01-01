@@ -1069,34 +1069,94 @@ test('the brand leads to the start page the reader chose', async () => {
   expect(new URL(home.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe('/wanted')
 })
 
-test('the brand leads to Requests when chosen and available, otherwise falls back to Library', async () => {
+test('the AppShell brand stays on Library when start page is Discover or Automatic after setup', async () => {
   setMedia({ [wideLayoutQuery]: true })
-  const enabled = renderApp(shell(), {
+  const explicit = renderApp(shell(), {
     initialPath: '/queue',
     session: {
       ...sessionFor('admin'),
       preferences: { libraryLayout: null, startPage: 'discover' },
       requestsEnabled: true,
+      setupComplete: true,
     },
   })
-  const toRequests = await screen.findByRole('link', { name: 'Solarr' })
-  expect(new URL(toRequests.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe(
-    '/requests',
+  const explicitBrand = await screen.findByRole('link', { name: 'Solarr' })
+  expect(new URL(explicitBrand.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe(
+    '/library',
   )
-  enabled.unmount()
+  explicit.unmount()
 
   renderApp(shell(), {
     initialPath: '/queue',
     session: {
       ...sessionFor('admin'),
-      preferences: { libraryLayout: null, startPage: 'discover' },
+      preferences: { libraryLayout: null, startPage: null },
       requestsEnabled: false,
+      setupComplete: true,
     },
   })
-  const toLibrary = await screen.findByRole('link', { name: 'Solarr' })
-  expect(new URL(toLibrary.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe(
+  const automaticBrand = await screen.findByRole('link', { name: 'Solarr' })
+  expect(new URL(automaticBrand.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe(
     '/library',
   )
+})
+
+test('Discover footer switch renders in expanded sidebar, folded rail tooltip, and mobile drawer for discover.browse', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const user = userEvent.setup()
+  const expanded = renderApp(shell(), {
+    initialPath: '/library',
+    session: sessionFor('viewer'),
+  })
+  const sidebar = await screen.findByRole('complementary', { name: 'Sections' })
+  const discover = within(sidebar).getByRole('link', { name: 'Discover' })
+  expect(discover).toHaveAttribute('href', '/discover')
+  expect(
+    within(within(sidebar).getByRole('navigation', { name: 'Sections' })).queryByRole('link', {
+      name: 'Discover',
+    }),
+  ).toBeNull()
+  expanded.unmount()
+
+  localStorage.setItem(sidebarStorageKey, 'collapsed')
+  const folded = renderApp(shell(), {
+    initialPath: '/library',
+    session: sessionFor('viewer'),
+  })
+  const foldedDiscover = await screen.findByRole('link', { name: 'Discover' })
+  expect(within(foldedDiscover).getByText('Discover')).toHaveClass('sr-only')
+  const foldedSidebar = screen.getByRole('complementary', { name: 'Sections' })
+  const previous = within(foldedSidebar).getByRole('link', { name: 'Component states' })
+  previous.focus()
+  await user.tab()
+  expect(foldedDiscover).toHaveFocus()
+  await waitFor(async () => {
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Discover')
+  })
+  folded.unmount()
+  localStorage.clear()
+
+  setMedia({ [wideLayoutQuery]: false })
+  const mobile = renderApp(shell(), {
+    initialPath: '/library',
+    session: sessionFor('admin'),
+  })
+  await user.click(await screen.findByRole('button', { name: 'Sections' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Sections' })
+  expect(within(drawer).getByRole('link', { name: 'Discover' })).toHaveAttribute(
+    'href',
+    '/discover',
+  )
+  mobile.unmount()
+
+  setMedia({ [wideLayoutQuery]: true })
+  const withoutDiscover = {
+    ...sessionFor('viewer'),
+    permissions: ['library.read'] as const,
+  }
+  renderApp(shell(), { initialPath: '/library', session: withoutDiscover })
+  const restrictedSidebar = await screen.findByRole('complementary', { name: 'Sections' })
+  expect(within(restrictedSidebar).queryByRole('link', { name: 'Discover' })).toBeNull()
 })
 
 test('in the folded rail the mark alone names the way home, by keyboard too', async () => {
@@ -1212,19 +1272,19 @@ test('an editor is offered adding and importing but not settings', () => {
   expect(permittedSections(fullModel, sessionFor('admin').permissions)).toEqual(fullModel)
 })
 
-test('Requests appears in operator navigation only when enabled and requests.view is held', () => {
-  const withRequests = navigationSections({ includeRequests: true })
+test('Requests is removed from operator navigation while Add remains during Slice 2', () => {
+  const adminIds = permittedSections(navigationSections(), sessionFor('admin').permissions).map(
+    (section) => section.id,
+  )
+  expect(adminIds).not.toContain('requests')
+  expect(adminIds).toContain('add')
   expect(
-    permittedSections(withRequests, sessionFor('admin').permissions).map((section) => section.id),
-  ).toContain('requests')
+    permittedSections(navigationSections(), sessionFor('editor').permissions).map(
+      (section) => section.id,
+    ),
+  ).toContain('add')
   expect(
-    permittedSections(withRequests, sessionFor('editor').permissions).map((section) => section.id),
-  ).not.toContain('requests')
-  expect(
-    permittedSections(withRequests, sessionFor('viewer').permissions).map((section) => section.id),
-  ).not.toContain('requests')
-  expect(
-    permittedSections(navigationSections(), sessionFor('admin').permissions).map(
+    permittedSections(navigationSections(), sessionFor('viewer').permissions).map(
       (section) => section.id,
     ),
   ).not.toContain('requests')

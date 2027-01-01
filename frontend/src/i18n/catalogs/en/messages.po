@@ -1875,11 +1875,6 @@ msgstr "Adding…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "shell.requests.admin"
-msgstr "Admin"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "role.admin"
 msgstr "Admin"
 
@@ -2510,6 +2505,11 @@ msgstr "Author folder"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "interface.startPage.automatic"
+msgstr "Automatic"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.title"
 msgstr "Automatic search"
 
@@ -2602,11 +2602,6 @@ msgstr "Back"
 #: src/i18n/message-manifest.ts
 msgid "requests.backTo"
 msgstr "Back to {name}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "shell.requests.backToAdmin"
-msgstr "Back to Admin"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5985,6 +5980,11 @@ msgstr "Make yourself a Requester"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "shell.manage"
+msgstr "Manage"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.remove.deleteFiles.warning"
 msgstr "Managed library files will be permanently deleted. Download-client data and torrents are not changed."
 
@@ -8986,11 +8986,6 @@ msgstr "Requests"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "page.requests.title"
-msgstr "Requests"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "shell.requests.tag"
 msgstr "Requests"
 
 #. js-lingui-explicit-id
