@@ -628,9 +628,16 @@ def test_resolve_unavailable_reasons_and_source_unavailable(
 def test_resolve_permissions(host: _Host) -> None:
     STUB.tmdb_movies[MetadataIdentifier("tmdb", "77")] = _movie("77", "Perm Film")
     url = "/api/v1/library/resolve?kind=movie&namespace=tmdb&value=77"
+    batch_url = "/api/v1/library/resolve/batch"
+    batch_body = {"items": [{"kind": "movie", "namespace": "tmdb", "value": "77"}]}
 
     assert host.client.get(url).status_code == 401
     assert host.client.get(url, headers=_as(host.requester_token)).status_code == 403
+    assert host.client.post(batch_url, json=batch_body).status_code == 401
+    assert (
+        host.client.post(batch_url, headers=_as(host.requester_token), json=batch_body).status_code
+        == 403
+    )
     for headers in (
         HEADERS,
         _as(host.admin_token),
@@ -639,6 +646,8 @@ def test_resolve_permissions(host: _Host) -> None:
     ):
         answer = host.client.get(url, headers=headers)
         assert answer.status_code == 200, answer.text
+        batch_answer = host.client.post(batch_url, headers=headers, json=batch_body)
+        assert batch_answer.status_code == 200, batch_answer.text
 
 
 def test_resolve_batch_local_only_status_bridge_cache_ambiguity_and_bounds(
