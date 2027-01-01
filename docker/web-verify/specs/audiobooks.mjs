@@ -429,8 +429,6 @@ export async function audiobooks(page, outDirectory) {
 
     async function add(searchFor, narrator, picture) {
       const inspect = await openRecording(searchFor, narrator)
-      // Let any background SSE resolution refetch from a previous add settle.
-      await page.waitForTimeout(400)
       const addButton = inspect.getByRole('button', { name: 'Add audiobook', exact: true })
       await addButton.and(page.locator(':enabled')).waitFor()
       await press(addButton)
@@ -438,8 +436,6 @@ export async function audiobooks(page, outDirectory) {
       const submit = modal.getByRole('button', { name: 'Add audiobook', exact: true })
       await submit.and(page.locator(':enabled')).waitFor()
       if (picture) await shot(picture, { fullPage: false })
-      await page.waitForTimeout(200)
-      await submit.and(page.locator(':enabled')).waitFor()
       await press(submit)
       await modal.waitFor({ state: 'hidden' })
       if (!phone) {
@@ -449,7 +445,6 @@ export async function audiobooks(page, outDirectory) {
       } else {
         await inspect.waitFor({ state: 'hidden' })
       }
-      await page.waitForTimeout(400)
     }
     await add('The Way of Kings', 'Michael Kramer', 'add-dialog')
     await add('Dune', 'Scott Brick')

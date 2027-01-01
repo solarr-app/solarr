@@ -821,7 +821,6 @@ test('Admin and Editor open AddRequestModal from QuickInspect on unheld movie an
       minimum_availability: 'released',
       namespace: 'tmdb',
       parts: [],
-      profile: 'hd-1080p',
       root_folder: '/media/archive',
       value: '329865',
     })
@@ -971,6 +970,41 @@ test('QuickInspect held series excludes refused and requested parts from openPar
       value: '95396',
     }),
   )
+})
+
+test('QuickInspect complete held movie for operator shows one Available badge beside Open in Library', async () => {
+  stubOperatorInspect(wireTitle({ holding: null }), {
+    batchMatches: [
+      {
+        files: 1,
+        items: 1,
+        kind: 'movie',
+        namespace: 'tmdb',
+        so_far: false,
+        status: 'available',
+        target: 'movie/arrival',
+        value: '329865',
+      },
+    ],
+    resolve: () =>
+      Response.json({
+        addable: false,
+        native: { namespace: 'tmdb', value: '329865' },
+        refused_parts: [],
+        target: 'movie/arrival',
+        unavailable_reason: 'refused',
+      }),
+  })
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('admin') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(panel).findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(within(panel).getAllByText('Available')).toHaveLength(1)
+  expect(within(panel).queryByRole('button', { name: 'Add movie' })).toBeNull()
 })
 
 test('QuickInspect Viewer sees Open in Library and live status badge with zero Add or defaults calls', async () => {

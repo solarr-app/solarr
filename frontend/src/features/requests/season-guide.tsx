@@ -51,10 +51,7 @@ export function SeasonGuide({
     <Panel
       actions={
         canChoose && open.length > 1 ? (
-          <Button
-            isDisabled={choice.isRefreshing}
-            onPress={isAllChosen ? choice.clear : choice.chooseAll}
-          >
+          <Button onPress={isAllChosen ? choice.clear : choice.chooseAll}>
             {t(isAllChosen ? 'requests.title.clearSelection' : 'requests.title.selectMissing')}
           </Button>
         ) : null
@@ -115,7 +112,6 @@ function SeasonRow({
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {canSelect ? (
             <Checkbox
-              isDisabled={choice.isRefreshing}
               isSelected={isChosen}
               label={t('requests.title.include', { part: season.label })}
               labelHidden

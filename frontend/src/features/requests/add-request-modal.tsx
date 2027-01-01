@@ -210,7 +210,6 @@ function AddRequestForm({
   const isResolutionBlocked =
     request.isOperator &&
     (request.isResolutionPending ||
-      request.isResolutionRefreshing ||
       request.resolutionError !== null ||
       request.unavailableReason !== null)
   const initialFolder = folders.find((one) => one.path === kindDefault?.rootFolderKey) ?? folders[0]
@@ -235,18 +234,19 @@ function AddRequestForm({
       onSubmit={(event) => {
         event.preventDefault()
         if (request.isPending || isResolutionBlocked) return
+        const overrides = {
+          ...(rootFolder !== (kindDefault?.rootFolderKey ?? '') ? { rootFolder } : {}),
+          ...(profile !== (kindDefault?.profileKey ?? '') ? { profile } : {}),
+          ...(isMovie ? { minimumAvailability } : {}),
+          ...(isSeries && numbering !== SUGGESTED ? { numbering } : {}),
+        }
         request.submit(
           parts.map((part) => part.key),
           () => {
             onClose()
             onSubmitted?.()
           },
-          {
-            profile,
-            rootFolder,
-            ...(isMovie ? { minimumAvailability } : {}),
-            ...(isSeries && numbering !== SUGGESTED ? { numbering } : {}),
-          },
+          Object.keys(overrides).length === 0 ? undefined : overrides,
         )
       }}
     >

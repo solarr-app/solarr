@@ -27,7 +27,12 @@ import { hostBaseUrl } from './deployment'
 import { readChangeFeed } from './generated/sdk.gen'
 import type { ChangeEventResponse } from './generated/types.gen'
 import { activityKey } from './activity'
-import { libraryResolveKey, requestsEnabledKey, sessionKey } from './queries'
+import {
+  libraryResolveBatchKey,
+  libraryResolveKey,
+  requestsEnabledKey,
+  sessionKey,
+} from './queries'
 import { trackedRequestsKey } from './request-jobs'
 
 /**
@@ -92,10 +97,10 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
 
 /** The keys a scope's notice reaches besides its own. */
 const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
-  activity: [['search-operations'], ['requests'], libraryResolveKey],
+  activity: [['search-operations'], ['requests'], libraryResolveBatchKey],
   library: [['requests'], libraryResolveKey],
-  queue: [['requests'], libraryResolveKey],
-  target: [libraryResolveKey],
+  queue: [['requests'], libraryResolveBatchKey],
+  target: [libraryResolveBatchKey],
   // Every other read that leaves out a kind switched off. The host publishes
   // this one scope for a switch, so the list is kept here alone.
   'media-kinds': [

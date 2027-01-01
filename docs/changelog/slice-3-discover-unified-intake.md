@@ -7,4 +7,4 @@
 ### Changed
 
 - The standalone **Add** entry has been retired from the Manage sidebar. Existing `/add` links and bookmarks redirect (`replace`) to `/discover` while preserving `kind` and `query` for Admins, Editors, and Viewers; Requesters visiting `/add` continue to receive `404`.
-- The Command Palette stays available inside the Manage console using the shared `add-form.tsx` modal, and its fallback search action now opens `/discover?query=…`. Empty-library and Library-tab add links now open `/discover`.
+- The Command Palette stays available inside the Manage console using the shared Add modal, and its fallback search action now opens `/discover?query=…`. Empty-library and Library-tab add links now open `/discover`.

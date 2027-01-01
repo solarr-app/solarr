@@ -260,7 +260,7 @@ export function useTitleRequest(
     (kindRemaining?.canRequest ?? false) &&
     (isOperator ? resolution?.addable === true : true) &&
     blocked === null
-  const canSubmit = canChooseSeasons && !(isOperator && isResolutionRefreshing)
+  const canSubmit = canChooseSeasons
 
   const { error } = requestMutation
   // Asked from a page gone stale: good news, so it is told as such.
@@ -305,7 +305,7 @@ export function useTitleRequest(
     retryResolution,
     statusRef,
     submit: (parts, onRequested, overrides) => {
-      if (isOperator && (isResolutionBlocked || isResolutionRefreshing)) return
+      if (isOperator && isResolutionBlocked) return
       setRequested(null)
       const jobId = startRequestJob(queryClient, {
         partsCount: parts.length,

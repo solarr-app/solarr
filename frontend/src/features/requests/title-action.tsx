@@ -12,7 +12,6 @@ import {
   HoldingMark,
   isCompleteHolding,
   isSourceUnavailable,
-  OperatorTargetStatusBadge,
   remainingLabel,
   RequestStatusLabel,
   unavailableReasonMessage,
@@ -99,7 +98,6 @@ export function TitleAction({
     isOperator,
     isPending,
     isResolutionPending,
-    isResolutionRefreshing,
     left,
     libraryTarget,
     needsAddModal,
@@ -167,19 +165,15 @@ export function TitleAction({
         </div>
       )
     }
-    // State 5: complete held title shows Open in Library beside Available.
+    // State 5: TitleStage already shows OperatorTargetStatusBadge when operatorTarget exists.
     if (isComplete && (!isDivided || libraryTarget !== null)) {
+      if (operatorTarget !== null) {
+        return libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />
+      }
       return (
         <div className="flex flex-wrap items-center gap-2">
           <Said>
-            {operatorTarget !== null ? (
-              <OperatorTargetStatusBadge
-                soFar={operatorTarget.soFar}
-                status={operatorTarget.status}
-              />
-            ) : (
-              <HoldingMark holding={title.holding} />
-            )}
+            <HoldingMark holding={title.holding} />
           </Said>
           {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
         </div>
@@ -216,7 +210,7 @@ export function TitleAction({
       )
     }
     if (blocked !== null) return <Said>{blocked}</Said>
-    if (!canSubmit && !(isOperator && isResolutionRefreshing)) {
+    if (!canSubmit) {
       if (libraryTarget !== null) return <OpenInLibraryLink target={libraryTarget} />
       return !isDivided && operatorTarget === null && title.holding !== null ? (
         <Said>
@@ -234,7 +228,7 @@ export function TitleAction({
             <HoldingMark holding={title.holding} />
           ) : null}
           <Button
-            isDisabled={isAtLimit || (isOperator && isResolutionRefreshing)}
+            isDisabled={isAtLimit}
             isPending={isPending}
             onPress={() => {
               if (needsAddModal && onOpenAddModal !== undefined) {
@@ -267,7 +261,6 @@ export function TitleAction({
         {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
         <SeasonSubmit
           choice={choice}
-          isDisabled={isOperator && isResolutionRefreshing}
           isOperator={isOperator}
           isPending={isPending}
           onOpenAddModal={needsAddModal ? onOpenAddModal : undefined}
@@ -301,7 +294,6 @@ export function SeasonRequestBar({
   const isBlocked =
     request.isOperator &&
     (request.isResolutionPending ||
-      request.isResolutionRefreshing ||
       request.resolutionError !== null ||
       request.unavailableReason !== null ||
       request.needsDefaults)

@@ -39,11 +39,12 @@ Use **Test** on each connection before saving it.
 ## Add titles
 
 Search on **Discover** (`/discover`) under the **Movies**, **TV**, or **Audiobooks**
-tab, open a title, and press **Add**. For a new title, the compact Add modal opens
-pre-filled with your **Default add destinations** (root folder and quality profile,
-plus movie minimum availability or series numbering) — set them under
+(when enabled) tab, open a title, and press **Add**. For a new title, the compact Add
+modal opens pre-filled with your **Default add destinations** (root folder and quality
+profile, plus movie minimum availability or series numbering) — set them under
 Settings → General → **Default add destinations** first. Titles already in your
-library show **Open in Library** and add in one click without requiring defaults.
+library show **Open in Library**; those that still have missing or unmonitored items
+add in one click without requiring defaults.
 From then on Solarr acquires monitored titles in three ways:
 
 - **RSS sync** reads what each indexer recently published, every 15 minutes.

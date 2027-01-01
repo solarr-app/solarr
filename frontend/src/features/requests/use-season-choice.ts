@@ -13,8 +13,6 @@ export type SeasonChoice = {
   open: readonly RequestablePart[]
   /** Whether any of them may be chosen right now. */
   canChoose: boolean
-  /** Whether background resolution refetch is disabling season controls in place. */
-  isRefreshing: boolean
   /** What the reader picked, in the order of the seasons. */
   chosen: readonly RequestablePart[]
   /** What the button asks for: the pick, or the only season there is. */
@@ -44,7 +42,6 @@ export function useSeasonChoice(title: RequestableTitle, request: TitleRequest):
   const chosen = canChoose ? open.filter((part) => picked.includes(part.key)) : []
   const due = chosen.length === 0 && canChoose && open.length === 1 ? open : chosen
   const clear = () => setPicked([])
-  const isRefreshing = request.isOperator && request.isResolutionRefreshing
   return {
     canChoose,
     chooseAll: () => setPicked(open.map((part) => part.key)),
@@ -52,7 +49,6 @@ export function useSeasonChoice(title: RequestableTitle, request: TitleRequest):
     clear,
     due,
     isOverLimit: request.left !== null && due.length > request.left,
-    isRefreshing,
     open,
     refusedParts: request.refusedParts,
     requestedByPart,

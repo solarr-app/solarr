@@ -353,8 +353,69 @@ test('Editor opens series modal with selected season pills and submits numbering
     namespace: 'tvdb',
     numbering: 'anime',
     parts: ['season:1', 'season:2'],
-    profile: 'hd-1080p',
-    root_folder: '/media/shows',
+    value: '371980',
+  })
+})
+
+test('omits unchanged root_folder and profile defaults to preserve backend variant defaults', async () => {
+  const { calls } = stubModalHost()
+  const user = userEvent.setup()
+  const view = renderApp(<Harness parts={[season1]} title={series} />, {
+    session: sessionFor('admin'),
+  })
+
+  const dialog = await screen.findByRole('dialog', { name: 'Add Severance (2022)' })
+  await user.click(await within(dialog).findByRole('button', { name: 'Add Season 1' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  expect(
+    calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+  ).toEqual({
+    kind: 'series',
+    namespace: 'tvdb',
+    parts: ['season:1'],
+    value: '371980',
+  })
+  view.unmount()
+
+  const movieHost = stubModalHost()
+  renderApp(<Harness />, { session: sessionFor('admin') })
+  const movieDialog = await screen.findByRole('dialog', { name: 'Add Arrival (2016)' })
+  await user.click(await within(movieDialog).findByRole('button', { name: 'Add movie' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  expect(
+    movieHost.calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')
+      ?.body,
+  ).toEqual({
+    kind: 'movie',
+    minimum_availability: 'released',
+    namespace: 'tmdb',
+    parts: [],
+    value: '329865',
+  })
+})
+
+test('sends explicit fallback root_folder when default root folder is missing from folder list', async () => {
+  const { calls } = stubModalHost({
+    folders: [{ name: 'Archive', path: '/media/archive' }],
+  })
+  const user = userEvent.setup()
+  renderApp(<Harness parts={[season1]} title={series} />, {
+    session: sessionFor('admin'),
+  })
+
+  const dialog = await screen.findByRole('dialog', { name: 'Add Severance (2022)' })
+  await user.click(await within(dialog).findByRole('button', { name: 'Add Season 1' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  expect(
+    calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+  ).toEqual({
+    kind: 'series',
+    namespace: 'tvdb',
+    parts: ['season:1'],
+    root_folder: '/media/archive',
     value: '371980',
   })
 })

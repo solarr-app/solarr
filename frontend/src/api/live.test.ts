@@ -123,7 +123,7 @@ test('a media kind switching asks again for every read that depends on kinds', (
   ])
 })
 
-test('activity, library, queue, and target notices also invalidate library-resolve', () => {
+test('activity, queue, and target notices invalidate library-resolve batch while library keeps library-resolve', () => {
   const notice = (scope: string, owner: string | null = null, key: string | null = null) => ({
     key,
     owner,
@@ -131,12 +131,14 @@ test('activity, library, queue, and target notices also invalidate library-resol
     seq: 1,
   })
 
-  expect(changeQueryKeys(notice('activity'))).toContainEqual(['library-resolve'])
+  expect(changeQueryKeys(notice('activity'))).toContainEqual(['library-resolve', 'batch'])
+  expect(changeQueryKeys(notice('activity'))).not.toContainEqual(['library-resolve'])
   expect(changeQueryKeys(notice('library'))).toContainEqual(['library-resolve'])
-  expect(changeQueryKeys(notice('queue'))).toContainEqual(['library-resolve'])
+  expect(changeQueryKeys(notice('queue'))).toContainEqual(['library-resolve', 'batch'])
+  expect(changeQueryKeys(notice('queue'))).not.toContainEqual(['library-resolve'])
   expect(changeQueryKeys(notice('target', 'movie', 'arrival'))).toEqual([
     ['target', 'movie', 'arrival'],
-    ['library-resolve'],
+    ['library-resolve', 'batch'],
   ])
   expect(changeQueryKeys(notice('target', 'movie', null))).toEqual([])
 })
@@ -178,7 +180,7 @@ test('a burst is coalesced into one invalidation per read', async () => {
   expect(live.invalidate.mock.calls.map(([call]) => call?.queryKey)).toEqual([
     ['queue'],
     ['requests'],
-    ['library-resolve'],
+    ['library-resolve', 'batch'],
     ['history'],
     ['target', 'movie', 'arrival'],
   ])
@@ -196,7 +198,7 @@ test('a search starting or ending also refreshes the pages that report on it', a
     ['activity'],
     ['search-operations'],
     ['requests'],
-    ['library-resolve'],
+    ['library-resolve', 'batch'],
   ])
   live.stop()
 })

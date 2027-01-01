@@ -1638,7 +1638,6 @@ test('Admin and Editor open AddRequestModal on unheld movie with defaults set an
       minimum_availability: 'announced',
       namespace: 'tmdb',
       parts: [],
-      profile: 'uhd-4k',
       root_folder: '/media/archive',
       value: '329865',
     })
@@ -1679,8 +1678,6 @@ test('Admin and Editor open AddRequestModal on unheld series with selected seaso
     namespace: 'tvdb',
     numbering: 'daily',
     parts: ['season:1', 'season:2'],
-    profile: 'hd-1080p',
-    root_folder: '/media/shows',
     value: '371980',
   })
 })
@@ -1978,7 +1975,7 @@ test('complete held movie shows Open in Library beside Available instead of refu
     'href',
     '/library/movie/arrival?tagIds=%5B%5D',
   )
-  expect(screen.getAllByText('Available').length).toBeGreaterThanOrEqual(1)
+  expect(screen.getAllByText('Available')).toHaveLength(1)
   expect(screen.queryByText('Cannot be added right now.')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Add movie' })).toBeNull()
 })
@@ -2059,7 +2056,7 @@ test('resolving a bridged native identifier invalidates libraryResolveBatchKey o
   expect(batchInvalidations).toHaveLength(1)
 })
 
-test('background resolve refetch keeps checkboxes, SeasonRequestBar, and Add button mounted and disabled in place', async () => {
+test('background resolve refetch keeps checkboxes, SeasonRequestBar, and Add button enabled and usable', async () => {
   setMedia({ [narrowDataQuery]: true })
   const user = userEvent.setup()
   let finishRefetch: (() => void) | null = null
@@ -2107,16 +2104,19 @@ test('background resolve refetch keeps checkboxes, SeasonRequestBar, and Add but
   })
 
   await waitFor(() => expect(finishRefetch).not.toBeNull())
-  // Controls stay mounted and disabled in place (no unmount to PendingState).
+  // Controls stay mounted, enabled, and interactive during background refetch.
   expect(screen.getByRole('checkbox', { name: 'Include Season 1 in request' })).toBe(season1)
-  expect(season1).toBeDisabled()
+  expect(season1).toBeEnabled()
   expect(screen.getByTestId('season-request-bar')).toBe(bar)
-  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeDisabled()
+  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeEnabled()
   expect(screen.queryByText(/Loading library status/i)).toBeNull()
+
+  const season2 = screen.getByRole('checkbox', { name: 'Include Season 2 in request' })
+  await user.click(season2)
+  expect(within(bar).getByRole('button', { name: 'Add 2 seasons' })).toBeEnabled()
 
   await act(async () => {
     finishRefetch?.()
   })
-  await waitFor(() => expect(season1).toBeEnabled())
-  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeEnabled()
+  expect(within(bar).getByRole('button', { name: 'Add 2 seasons' })).toBeEnabled()
 })

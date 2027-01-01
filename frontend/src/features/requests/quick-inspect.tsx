@@ -417,7 +417,6 @@ function InspectRequest({
     isComplete,
     isOperator,
     isResolutionPending,
-    isResolutionRefreshing,
     kindRemaining,
     left,
     libraryTarget,
@@ -455,11 +454,7 @@ function InspectRequest({
           ? t('requests.inspect.noParts')
           : null
         : blocked
-  const canRequest =
-    (canSubmit || (isOperator && isResolutionRefreshing)) &&
-    !settled &&
-    title.requestable !== false &&
-    reason === null
+  const canRequest = canSubmit && !settled && title.requestable !== false && reason === null
   const atLimit = left !== null && left < 1
 
   const operatorStatus =
@@ -507,16 +502,9 @@ function InspectRequest({
       ) : (
         <>
           {reason === null ? null : <p className="text-body text-fg-secondary">{reason}</p>}
-          {isComplete && libraryTarget !== null ? (
+          {isComplete && libraryTarget !== null && operatorTarget === null ? (
             <div className="flex flex-wrap items-center gap-2">
-              {operatorTarget !== null ? (
-                <OperatorTargetStatusBadge
-                  soFar={operatorTarget.soFar}
-                  status={operatorTarget.status}
-                />
-              ) : (
-                <HoldingMark holding={title.holding} />
-              )}
+              <HoldingMark holding={title.holding} />
               <OpenInLibraryLink target={libraryTarget} />
             </div>
           ) : libraryTarget !== null ? (
@@ -532,7 +520,7 @@ function InspectRequest({
                 </RequestTitleLink>
               ) : (
                 <Button
-                  isDisabled={atLimit || (isOperator && isResolutionRefreshing)}
+                  isDisabled={atLimit}
                   isPending={request.isPending}
                   onPress={() => {
                     const selected = onlyPart === undefined ? [] : [onlyPart]

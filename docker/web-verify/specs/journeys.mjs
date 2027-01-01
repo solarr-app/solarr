@@ -328,7 +328,7 @@ export async function add(
 ) {
   await page.goto(`${stack.solarr}/discover?kind=${kind}`, { waitUntil: 'domcontentloaded' })
   await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(title)
-  await page.locator('main').getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('searchbox', { name: 'Search', exact: true }).press('Enter')
   await page
     .getByTestId('request-search-results')
     .getByRole('button', { name: new RegExp(title) })
@@ -342,12 +342,7 @@ export async function add(
   const candidate = await decoded(page, title, /\/api\/v1\/requests\/titles\//)
 
   if (kind === 'series') {
-    const chooseSeasons = inspect.getByRole('link', { name: 'Choose seasons', exact: true })
-    if ((await chooseSeasons.count()) > 0) {
-      await chooseSeasons.click()
-    } else {
-      await inspect.getByRole('link', { name: /Full page|Episodes & info/ }).click()
-    }
+    await inspect.getByRole('link', { name: 'Full page & episode guide', exact: true }).click()
     await page.waitForURL(/\/discover\/series\//, { timeout: LONG })
     await page.getByRole('checkbox', { name: 'Include Season 1 in request', exact: true }).focus()
     await page.keyboard.press(' ')
